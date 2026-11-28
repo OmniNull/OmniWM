@@ -73,6 +73,7 @@ extension WorkspaceManager {
     }
 
     private func publishInitialWindowState(_ token: WindowToken, minimized: Bool) {
+        reserveScriptWindowGeometry()
         if scriptWindowOpenObserver != nil { publishOpenedWindow(token) }
         if minimized, scriptWindowMinimizeObserver != nil { publishWindowState(
             .windowMinimize,
@@ -118,6 +119,7 @@ extension WorkspaceManager {
                 initialFrame: initialFrame
             )
         )
+        reserveScriptWindowGeometry()
         if let handle = windowQueries.handle(for: token) {
             onWindowPresenceObserved?(handle)
         }

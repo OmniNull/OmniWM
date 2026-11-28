@@ -282,6 +282,7 @@ Each list holds up to 256 rows and 128 KiB of base fields. `truncated.<list>` is
 | `window.minimize` | `id`, `bundleId`, `minimized`, `missed` | Latest per window |
 | `window.fullscreen` | `id`, `bundleId`, `fullscreen`, `missed` | Latest per window |
 | `window.update_state` | `id`, `bundleId`, `floating`, `missed` | Latest per window |
+| `window.moved`, `window.resized` | `id`, `bundleId`, `frame`, `previousFrame`, `missed` | Latest per window and event name |
 | `app.activated`, `app.deactivated` | `bundleId`, `name`, `missed` | Latest per event name |
 | `app.hidden`, `app.shown`, `app.launched`, `app.quit` | `bundleId`, `name`, `missed` | Each |
 | `system.sleep`, `system.wake` | `missed` | Each |
@@ -289,9 +290,11 @@ Each list holds up to 256 rows and 128 KiB of base fields. `truncated.<list>` is
 
 - **Latest:** if several of these happen before the handler runs, it gets the last one.
 - **Each:** queued in order, with up to 64 waiting.
-- **`missed`:** for queued events, counts events dropped because 64 were already waiting. For app activation and deactivation, counts unread replacements of the same event name that passed at least one listener's filter.
+- **`missed`:** for queued events, counts events dropped because 64 were already waiting. For app activation and deactivation, counts unread replacements of the same event name that passed a filter. For window moves and resizes, counts unread replacements of the same event name for that window that passed a filter.
 
 Handlers last until the next reload.
+
+Window geometry events use the same coordinates as [frames](#reads). The first clean observation silently establishes the previous frame. An origin change fires `window.moved`, a size change fires `window.resized`, and a change to both can fire both. During a tracked drag, OmniWM observes the window at release and compares that frame to its earlier position. Geometry events skip OmniWM's own frame writes, Niri scroll animations and parked or hidden windows.
 
 `layout.changed` is one global notification. It fires when windows change Niri columns, columns are renumbered, a column's relation to the viewport or its mode changes, or a workspace switches between Niri and Dwindle, including an empty workspace. Pixel-only scroll ticks, bar appearance changes and Dwindle split ratio edits leave this listener idle. Registration and reload start with a silent baseline.
 
@@ -497,6 +500,19 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 ## Recipes
 
 Put these in `init.luau`, and save the file to apply them.
+
+**Show where a floating window lands.** Drag a floating window by its title bar and release it to see its final position.
+
+```lua
+omniwm.on("window.moved", function(e: ConfigWindowGeometry)
+    for _, window in e.windows or {} do
+        if window.id == e.id and window.floating then
+            omniwm.notify(string.format("Window moved to (%.0f, %.0f)", e.frame.x, e.frame.y))
+            return
+        end
+    end
+end, { reads = { "windows" } })
+```
 
 **Notify when Safari becomes active.** Switch to Safari to see the notice.
 

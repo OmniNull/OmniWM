@@ -275,6 +275,11 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
             case .systemSleep,
                  .systemWake: ("ConfigSystemEvent", "{ read missed: number }")
             case .systemTheme: ("ConfigThemeEvent", "{ read theme: \"light\" | \"dark\" }")
+            case .windowMoved,
+                 .windowResized: (
+                    "ConfigWindowGeometry",
+                    windowStateFields("frame: ConfigRect, read previousFrame: ConfigRect?")
+                )
             }
             if let fields {
                 let declaration = "export type \(name) = ConfigLookups & \(fields)"

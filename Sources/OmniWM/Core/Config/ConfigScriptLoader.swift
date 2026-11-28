@@ -72,6 +72,8 @@ enum ConfigScriptEventKind: String, CaseIterable, Sendable {
     case systemSleep = "system.sleep"
     case systemWake = "system.wake"
     case systemTheme = "system.theme"
+    case windowMoved = "window.moved"
+    case windowResized = "window.resized"
 
     enum Delivery {
         case latest, edge, latestPerWindow
@@ -91,7 +93,9 @@ enum ConfigScriptEventKind: String, CaseIterable, Sendable {
         case .windowTitle,
              .windowMinimize,
              .windowFullscreen,
-             .windowUpdateState: .latestPerWindow
+             .windowUpdateState,
+             .windowMoved,
+             .windowResized: .latestPerWindow
         default: .edge
         }
     }

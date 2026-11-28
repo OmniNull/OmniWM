@@ -385,11 +385,17 @@ extension MouseEventHandler {
             observedFrame: observedFrame, lastAppliedFrame: lastAppliedFrame,
             receivedFrameChange: drag.receivedFrameChange
         )
+        let needsCorrection = finishedLiveDrag || excludedFrameWrite || observedDisplacement
+        if drag.pointerWasDragged,
+           needsCorrection || drag.receivedFrameChange || drag.dwindleResizeWorkspaceId != nil
+        {
+            observeReleasedTiledScriptGeometry(entry.token, frame: observedFrame, controller: controller)
+        }
         settleReleasedNativeTitleBarDrag(
             drag,
             entry: entry,
             observedFrame: observedFrame,
-            needsCorrection: finishedLiveDrag || excludedFrameWrite || observedDisplacement
+            needsCorrection: needsCorrection
         )
     }
 

@@ -175,6 +175,31 @@ EVENT_FILTER_PATHS = ("controller", "manager", "latest", "title")
 EVENT_FILTER_VARIANTS = ("control", "hit", "miss", "partial")
 ROUTES.update((*APP_ACTIVATION_ROUTES, *SYSTEM_EVENT_ROUTES))
 ROUTES.update(f"filter/{path}-{variant}" for path in EVENT_FILTER_PATHS for variant in EVENT_FILTER_VARIANTS)
+WINDOW_GEOMETRY_QUERIES = {
+    "geometry/dormant": (1, 1, 0, 0),
+    "geometry/dormant-floating": (0, 0, 0, 0),
+    "geometry/dormant-tiled": (0, 0, 0, 1),
+    "geometry/app-move": (1, 1, 0, 0),
+    "geometry/own": (1, 1, 0, 0),
+    "geometry/floating-drag": (1, 1, 0, 0),
+    "geometry/tiled-drag": (0, 0, 0, 1),
+}
+ROUTES.update(WINDOW_GEOMETRY_QUERIES)
+WINDOW_GEOMETRY_PRODUCER_COSTS = {
+    "geometry/dormant": (38, 55, 5, 7, 6, 0, 0, 7, 7, 0, 0, 0, 0, 2, 3, 20, 18, 0),
+    "geometry/dormant-floating": (6, 11, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0),
+    "geometry/dormant-tiled": (34, 51, 3, 17, 11, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 25, 19, 0),
+    "geometry/app-move": (43, 60, 5, 7, 6, 0, 0, 8, 8, 0, 0, 0, 0, 3, 4, 23, 22, 0),
+    "geometry/own": (42, 61, 3, 5, 7, 0, 0, 6, 6, 0, 0, 0, 0, 2, 3, 20, 17, 0),
+    "geometry/floating-drag": (56, 81, 3, 5, 13, 0, 0, 4, 4, 0, 0, 0, 0, 3, 4, 38, 32, 0),
+    "geometry/tiled-drag": (36, 53, 3, 3, 11, 0, 0, 3, 3, 0, 0, 0, 0, 1, 1, 28, 23, 0),
+}
+WINDOW_GEOMETRY_DELIVERY_ROUTES = ("geometry/app-move", "geometry/floating-drag", "geometry/tiled-drag")
+WINDOW_GEOMETRY_DELIVERY_COSTS = {
+    "dequeue": (3, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 4, 0),
+    "config": (5, 8, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 8, 1),
+    "completion": (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 0),
+}
 NATIVE_EVENT_EXACT_COSTS = {
     ("app/drain-control", "producer"): (4, 10, 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0),
     ("app/drain-listened", "completion"): (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 0),
@@ -765,6 +790,30 @@ def check_native_events(table, output):
     print("native events: exact dormant, unfiltered, hit, miss and partial routes, with sample mask transfers measured")
 
 
+def check_window_geometry(table, output):
+    fields = tuple(NO_OBSERVER_OWNERSHIP)
+    empty = tuple(NO_OBSERVER_OWNERSHIP.values())
+    queries = {
+        route: tuple(map(int, counts)) for route, *counts in re.findall(
+            r"^queries/(geometry/\S+) tasks=(\d+) deferred=(\d+) drag=(\d+) terminal=(\d+)$", output, re.M
+        )
+    }
+    if queries != WINDOW_GEOMETRY_QUERIES:
+        sys.exit(f"Geometry task and query counts: expected {WINDOW_GEOMETRY_QUERIES}, measured {queries}")
+    for route in WINDOW_GEOMETRY_QUERIES:
+        for phase in PHASES:
+            measured = tuple(int(table[route, phase][field]) for field in fields)
+            if phase == "producer":
+                expected = WINDOW_GEOMETRY_PRODUCER_COSTS[route]
+            elif route in WINDOW_GEOMETRY_DELIVERY_ROUTES:
+                expected = WINDOW_GEOMETRY_DELIVERY_COSTS[phase]
+            else:
+                expected = empty
+            if measured != expected:
+                sys.exit(f"{route}/{phase}: expected {fields} {expected}, measured {measured}")
+    print("window geometry: exact dormant, app move, native write and drag costs, with terminal task and query counts")
+
+
 def check_costs(output):
     rows = [line.split() for line in output.splitlines()]
     header = next(row for row in rows if row and row[0] == "route")
@@ -784,6 +833,7 @@ def check_costs(output):
     check_widget_flex(table)
     check_layout_events(table)
     check_native_events(table, output)
+    check_window_geometry(table, output)
     for route in ("settings/key", "script/plain-key"):
         producer = table[route, "producer"]
         if int(producer["R"]) > NATIVE_RETAIN_CEILING or int(producer["L"]) > NATIVE_RELEASE_CEILING:

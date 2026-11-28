@@ -87,26 +87,26 @@ final class AXFrameApplicationLedger {
     }
 
     func shouldSuppressFrameChangeRelayout(for windowId: Int, observedFrame: CGRect?) -> Bool {
-        if pendingFrameWrites[windowId] != nil {
-            return true
+        if pendingFrameWrites[windowId] != nil { return true }
+        let disposition = appliedFrameDisposition(for: windowId, observedFrame: observedFrame)
+        if disposition == .invalidatesAppliedFrame { appliedFrameStates.removeValue(forKey: windowId) }
+        return disposition == .matchesOwnFrame
+    }
+
+    func frameObservationDisposition(for windowId: Int, observedFrame: CGRect) -> AXFrameObservationDisposition {
+        if let pending = pendingFrameWrites[windowId]?.frame {
+            return AXFrameObservationDisposition.matches(observedFrame, pending) ? .matchesOwnFrame : .pendingWrite
         }
+        return appliedFrameDisposition(for: windowId, observedFrame: observedFrame)
+    }
+
+    private func appliedFrameDisposition(for windowId: Int, observedFrame: CGRect?) -> AXFrameObservationDisposition {
+        guard let appliedState = appliedFrameStates[windowId] else { return .external }
         guard let observedFrame else {
-            if appliedFrameStates[windowId]?.convergedTargetFrame != nil {
-                appliedFrameStates.removeValue(forKey: windowId)
-            }
-            return false
+            return appliedState.convergedTargetFrame == nil ? .external : .invalidatesAppliedFrame
         }
-        guard let appliedState = appliedFrameStates[windowId] else {
-            return false
-        }
-        guard observedFrame.approximatelyEqual(
-            to: appliedState.frame,
-            tolerance: FrameTolerance.frameWrite
-        ) else {
-            appliedFrameStates.removeValue(forKey: windowId)
-            return false
-        }
-        return true
+        return AXFrameObservationDisposition
+            .matches(observedFrame, appliedState.frame) ? .matchesOwnFrame : .invalidatesAppliedFrame
     }
 
     func rekeyWindowState(oldWindowId: Int, newWindowId: Int) {

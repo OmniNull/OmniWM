@@ -24,7 +24,9 @@ extension ConfigScriptEventKind {
              .windowTitle,
              .windowMinimize,
              .windowFullscreen,
-             .windowUpdateState: .bundleId
+             .windowUpdateState,
+             .windowMoved,
+             .windowResized: .bundleId
         case .windowOpen,
              .windowClose,
              .windowMoveToWorkspace: [.bundleId, .workspace]

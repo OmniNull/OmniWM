@@ -90,7 +90,9 @@ extension MouseEventHandler {
                 if handler.eventIntake.recordPendingLeftMouseDragTarget(
                     at: location, windowId: windowId, timestamp: timestamp, hasActivePress: activePressTimestamp != nil
                 ) { return }
-                handler.dispatchAnnotatedLeftMouseDragged(at: location, windowIdUnderPointer: windowId)
+                handler.dispatchAnnotatedLeftMouseDragged(
+                    at: location, windowIdUnderPointer: windowId, timestamp: timestamp
+                )
             }
         } else {
             _ = MouseEventHandler.processTapCallback(type: type, event: event)

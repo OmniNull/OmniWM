@@ -223,6 +223,8 @@ extension ConfigScriptEventKind {
         case .systemSleep: 25
         case .systemWake: 26
         case .systemTheme: 27
+        case .windowMoved: 28
+        case .windowResized: 29
         }
     }
 }

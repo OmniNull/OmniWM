@@ -46,6 +46,7 @@ final class WorkspaceManager {
         ((WorkspaceDescriptor.ID?, InvalidationDomain, SessionSurfaceInvalidationScope) -> Void)?
     var scriptWindowOpenObserver: ConfigScriptEventObservers?
     var scriptWindowCloseObserver: ConfigScriptEventObservers?
+    var scriptGeometryObserver: ConfigScriptEventObservers?
     var scriptWindowMinimizeObserver: ConfigScriptEventObservers? {
         get { world.scriptWindowMinimizeObserver }
         set { world.scriptWindowMinimizeObserver = newValue }
@@ -86,7 +87,6 @@ final class WorkspaceManager {
     var onHostedFamilyWorkspaceChanged: ((WindowToken, WorkspaceDescriptor.ID) -> Void)?
     var onDeferredWorkspaceMonitorMove: ((WorkspaceMonitorMoveOutcome) -> Void)?
     var onAnimationMotionsWillBeRemoved: ((Set<WorkspaceDescriptor.ID>) -> Void)?
-
     init(settings: SettingsStore) {
         self.settings = settings
         if monitors.isEmpty { monitors = [Monitor.fallback()] }

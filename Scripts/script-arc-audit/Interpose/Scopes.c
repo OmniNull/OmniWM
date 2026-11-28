@@ -28,6 +28,7 @@ struct sample {
 static struct sample samples[phase_count], native_key;
 static _Atomic bool producing, skipping_seed, resumed;
 static _Atomic(const void *) worker;
+static _Atomic(const void *) main_producer_task;
 static unsigned seed_entries, expected_seeds, wake_count;
 static bool followed;
 static uint64_t wake_retains, wake_releases;
@@ -43,10 +44,16 @@ static void require(bool passed, const char *reason) {
     }
 }
 
+static bool is_producing(void) {
+    if (atomic_load_explicit(&producing, memory_order_relaxed)) return true;
+    const void *task = atomic_load_explicit(&main_producer_task, memory_order_relaxed);
+    return task && task == swift_task_getCurrent();
+}
+
 static struct sample *current(void) {
     bool on_main = pthread_main_np();
     if (on_main && notifying_main_observer) return NULL;
-    if (on_main && atomic_load_explicit(&producing, memory_order_relaxed)) return &samples[producer];
+    if (on_main && is_producing()) return &samples[producer];
     const void *task = atomic_load_explicit(&worker, memory_order_acquire);
     if (!task || swift_task_getCurrent() != task || atomic_load(&skipping_seed)) return NULL;
     if (!on_main) return &samples[config];
@@ -128,7 +135,7 @@ void script_arc_observe_park(void) {
 }
 
 void script_arc_record_wake(void (*resume)(void *), void *continuation) {
-    if (!atomic_load_explicit(&producing, memory_order_relaxed) || !pthread_main_np()) { resume(continuation); return; }
+    if (!pthread_main_np() || !is_producing()) { resume(continuation); return; }
     arc_audit_counts before = samples[producer].swift;
     resume(continuation);
     wake_count++;
@@ -139,9 +146,9 @@ void script_arc_record_wake(void (*resume)(void *), void *continuation) {
 void script_arc_install(void) { arc_audit_install_scoped(swift_scope); }
 
 void script_arc_begin(void) {
-    require(!atomic_load(&worker) && !atomic_load(&producing), "overlapping workloads");
+    require(!atomic_load(&worker) && !atomic_load(&producing) && !atomic_load(&main_producer_task), "overlapping workloads");
     memset(samples, 0, sizeof(samples));
-    seed_entries = wake_count = 0;
+    seed_entries = expected_seeds = wake_count = 0;
     wake_retains = wake_releases = 0;
     followed = false;
     atomic_store(&resumed, false);
@@ -158,6 +165,12 @@ void script_arc_follow(const void *task, bool has_seed) {
     atomic_store(&worker, task);
 }
 
+void script_arc_follow_main_task(const void *task) {
+    require(pthread_main_np() && task && !atomic_load(&producing) && !atomic_load(&main_producer_task),
+            "missing or overlapping producer task");
+    atomic_store_explicit(&main_producer_task, task, memory_order_relaxed);
+}
+
 void script_arc_follow_timer(void) {
     require(!pthread_main_np(), "timer clock ticked on main");
     script_arc_begin();
@@ -168,6 +181,7 @@ void script_arc_follow_timer(void) {
 void script_arc_finish(void) {
     require(!park_observer, "worker did not park");
     atomic_store(&worker, NULL);
+    atomic_store_explicit(&main_producer_task, NULL, memory_order_relaxed);
     require(seed_entries == expected_seeds && !atomic_load(&skipping_seed), "busy-worker seed never handed off to the measured key");
 }
 

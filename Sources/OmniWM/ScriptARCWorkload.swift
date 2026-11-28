@@ -44,7 +44,7 @@ final class ScriptARCFixture {
     var scriptSessionSerial: UInt128 = 0
     private(set) var titleReads = 0
 
-    init(directory: URL, snapshotRows: Int? = nil) throws {
+    init(directory: URL, snapshotRows: Int? = nil, ownedWindowRegistry: OwnedWindowRegistry = .shared) throws {
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
             runtimeState: RuntimeStateStore(directory: directory, deferSaves: false),
@@ -59,7 +59,8 @@ final class ScriptARCFixture {
         controller = WMController(
             settings: settings,
             clipboardHistoryDirectory: directory,
-            diagnosticsDirectory: directory
+            diagnosticsDirectory: directory,
+            ownedWindowRegistry: ownedWindowRegistry
         )
         script = ConfigScriptController(
             fileURL: directory.appendingPathComponent("init.luau"),
@@ -495,4 +496,5 @@ private func measureEventFamilies(in directory: URL) async throws {
     try measureOrdinaryNiriReconcile(in: directory)
     try await measureAppAndSystemEvents(in: directory)
     try await measureEventFilters(in: directory)
+    try await measureWindowGeometryEvents(in: directory)
 }

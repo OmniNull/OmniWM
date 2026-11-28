@@ -45,6 +45,8 @@ struct LeftMouseDownIntake: Sendable {
     let windowServerFrames: [WindowToken: CGRect]
     var dragTarget: (location: CGPoint, windowId: Int)?
     var clickCount: Int64 = 1
+    var scriptGeometryGeneration: UInt64 = 0
+    var scriptGeometryWindowID: UInt32 = 0
 }
 
 struct MouseScrollIntake: Sendable {

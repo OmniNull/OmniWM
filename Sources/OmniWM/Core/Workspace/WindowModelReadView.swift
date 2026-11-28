@@ -13,6 +13,10 @@ extension WindowModel {
             self.model = model
         }
 
+        var count: Int {
+            model.entries.count
+        }
+
         func handle(for token: WindowToken) -> WindowHandle? {
             model.handle(for: token)
         }

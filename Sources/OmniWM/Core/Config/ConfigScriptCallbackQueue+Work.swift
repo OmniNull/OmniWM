@@ -71,6 +71,11 @@ extension ConfigScriptCallbackQueue {
         case working
         case parked(UnsafeContinuation<Void, Never>)
         case retired
+
+        var isRetired: Bool {
+            if case .retired = self { return true }
+            return false
+        }
     }
 
     enum WindowStateKey: Hashable {
@@ -186,5 +191,9 @@ extension ConfigScriptCallbackQueue {
 extension ConfigScriptEventKind {
     var countsLatestReplacements: Bool {
         self == .appActivated || self == .appDeactivated
+    }
+
+    var isWindowGeometry: Bool {
+        self == .windowMoved || self == .windowResized
     }
 }

@@ -19,7 +19,7 @@ final class ConfigScriptCallbackQueue {
     private var work: [Work?]
     private var pendingEvents: [ConfigScriptEventKind: Int] = [:]
     private var pendingWindowStates: [WindowStateKey: Int] = [:]
-    private var lastWindowStateSlot = 0
+    private var lastWindowStateSlot: Int?
     private var missedWindowStates: UInt64 = 0
     var feedback = ConfigScriptEventFeedback()
     private var head = 0
@@ -68,8 +68,7 @@ final class ConfigScriptCallbackQueue {
     }
 
     var isRetired: Bool {
-        if case .retired = state { return true }
-        return false
+        state.isRetired
     }
 
     var isParked: Bool {
@@ -87,10 +86,9 @@ final class ConfigScriptCallbackQueue {
     }
 
     private func notifyParkWaiters() {
-        if !parkWaiters.isEmpty {
-            for waiter in parkWaiters { waiter.resume() }
-            parkWaiters.removeAll()
-        }
+        guard !parkWaiters.isEmpty else { return }
+        for waiter in parkWaiters { waiter.resume() }
+        parkWaiters.removeAll()
     }
 
     var hasCapacity: Bool {
@@ -113,9 +111,12 @@ final class ConfigScriptCallbackQueue {
     }
 
     func recordMissedMinimizations(_ count: Int) {
-        guard !allExcluded(.windowMinimize, by: feedback.currentExclusions) else { return }
-        missedWindowStates += UInt64(count)
-        if !pendingWindowStates.isEmpty { work[lastWindowStateSlot]?.missed = missedWindowStates }
+        if !allExcluded(.windowMinimize, by: feedback.currentExclusions) { recordMissedWindowStates(UInt64(count)) }
+    }
+
+    private func recordMissedWindowStates(_ count: UInt64) {
+        missedWindowStates += count
+        if let slot = lastWindowStateSlot, !pendingWindowStates.isEmpty { work[slot]?.missed = missedWindowStates }
     }
 
     func recordMissedEdges(_ count: Int, kind: ConfigScriptEventKind) {
@@ -271,19 +272,21 @@ final class ConfigScriptCallbackQueue {
         _ trigger: consuming Trigger, key: WindowStateKey, kind: ConfigScriptEventKind,
         excluding: ConfigScriptListenerMask?, focus: ConfigScriptFocusBaseline
     ) -> Int? {
+        let geometry = kind.isWindowGeometry
+        if geometry, allExcluded(kind, by: excluding) { return nil }
         if let slot = pendingWindowStates[key] {
             work[slot]!.trigger = trigger
             work[slot]!.focus = focus
+            if geometry { work[slot]!.missed &+= 1 }
             return slot
         }
-        if let excluding, allExcluded(kind, by: excluding) { return nil }
+        if !geometry, let excluding, allExcluded(kind, by: excluding) { return nil }
         guard pendingWindowStates.count < Self.windowStateCapacity else {
-            missedWindowStates += 1
-            work[lastWindowStateSlot]?.missed = missedWindowStates
+            if !geometry { recordMissedWindowStates(1) }
             return nil
         }
-        let slot = append(Work(trigger: trigger, missed: missedWindowStates, focus: focus))
-        lastWindowStateSlot = slot
+        let slot = append(Work(trigger: trigger, missed: geometry ? 0 : missedWindowStates, focus: focus))
+        if !geometry { lastWindowStateSlot = slot }
         pendingWindowStates[key] = slot
         return slot
     }
@@ -430,6 +433,7 @@ extension ConfigScriptCallbackQueue {
             script_arc_check_dequeue()
         #endif
         let queueSlot = head
+        if lastWindowStateSlot == queueSlot { lastWindowStateSlot = nil }
         let next = work[queueSlot].take()!
         head = (head + 1) % work.count
         pendingCount -= 1

@@ -700,6 +700,7 @@ export type ConfigWindowState = ConfigLookups & { read id: string, read bundleId
 export type ConfigAppEvent = ConfigLookups & { read bundleId: string?, read name: string?, read missed: number }
 export type ConfigSystemEvent = ConfigLookups & { read missed: number }
 export type ConfigThemeEvent = ConfigLookups & { read theme: "light" | "dark" }
+export type ConfigWindowGeometry = ConfigLookups & { read id: string, read bundleId: string?, read frame: ConfigRect, read previousFrame: ConfigRect?, read missed: number }
 
 export type ConfigEvents =
     { read on: (name: "workspace.active", callback: (event: ConfigWorkspaceEvent) -> (), options: ConfigEventOptions<{ read workspace: ConfigFilterValues? }>?) -> () }
@@ -730,6 +731,8 @@ export type ConfigEvents =
     & { read on: (name: "system.sleep", callback: (event: ConfigSystemEvent) -> (), options: ConfigReadOptions?) -> () }
     & { read on: (name: "system.wake", callback: (event: ConfigSystemEvent) -> (), options: ConfigReadOptions?) -> () }
     & { read on: (name: "system.theme", callback: (event: ConfigThemeEvent) -> (), options: ConfigReadOptions?) -> () }
+    & { read on: (name: "window.moved", callback: (event: ConfigWindowGeometry) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "window.resized", callback: (event: ConfigWindowGeometry) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
 
 export type ConfigCommands = {
     read appNewWindow: (app_id: string) -> ConfigAction,

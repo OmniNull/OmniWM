@@ -17,7 +17,7 @@ final class ConfigScriptEventFilterDeclarationTests: XCTestCase {
             case .bundleId: [
                     .appActivated, .appDeactivated, .appHidden, .appShown, .appLaunched, .appQuit,
                     .windowActive, .windowOpen, .windowClose, .windowMoveToWorkspace,
-                    .windowTitle, .windowMinimize, .windowFullscreen, .windowUpdateState
+                    .windowTitle, .windowMinimize, .windowFullscreen, .windowUpdateState, .windowMoved, .windowResized
                 ]
             case .workspace: [
                     .workspaceActive, .workspaceCreated, .workspaceRemoved, .workspaceMoveToMonitor,
