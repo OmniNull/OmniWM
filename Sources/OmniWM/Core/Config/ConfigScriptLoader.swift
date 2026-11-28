@@ -40,6 +40,7 @@ struct ConfigScriptNamedCommand: Equatable, Sendable {
     let source: String
     let line: Int
     var reads: ConfigScriptReads = []
+    var fromWidgets = false
 }
 
 enum ConfigScriptEventKind: String, CaseIterable, Sendable {

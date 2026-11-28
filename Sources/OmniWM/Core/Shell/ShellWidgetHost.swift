@@ -320,6 +320,7 @@ final class ShellWidgetHost {
     let barData: @MainActor () -> [ShellBarKey: ShellBarData]
     let onLayoutChange: @MainActor () -> Void
     let onCommand: @MainActor (ShellRequest, ShellCommandOrigin) -> Void
+    var onFlexCommand: (@MainActor (String) -> ConfigScriptWidgetCommandAdmission)?
     let onMenu: @MainActor (ShellMenuRequest) -> Void
     let onPreview: @MainActor (ShellPreviewRequest) -> Void
     let onDrag: @MainActor (ShellDragRequest) -> Void

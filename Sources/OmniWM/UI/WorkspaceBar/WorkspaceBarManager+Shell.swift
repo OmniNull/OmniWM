@@ -152,6 +152,9 @@ extension WorkspaceBarManager {
             if notificationBadges.mode != .off { shellHost?.updateBars() }
             publishShellBadges()
         }
+        host.onFlexCommand = { [weak self] name in
+            self?.controller?.enqueueWidgetFlexCommand(name) ?? .unavailable
+        }
         host.setBarColors(accent: settings.workspaceBar.accentColor, foreground: settings.workspaceBar.textColor)
         host.onPaletteChange = { [weak self] theme in
             self?.controller?.appThemePaletteDidChange(theme)

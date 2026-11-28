@@ -142,6 +142,7 @@ int16_t shellAtom(lua_State *L, const char *s, size_t length);
 int encodeEntry(lua_State *L);
 int popoutAction(lua_State *L);
 int runRequest(lua_State *L);
+int invokeFlexCommand(lua_State *L);
 int logMessage(lua_State *L);
 int localizeMessage(lua_State *L);
 void installFormat(lua_State *L, ShellPackage &package);

@@ -169,7 +169,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
 
     declare omniwm: ConfigDispatch & ConfigEvents & ConfigTimers & {
         read cmd: ConfigCommands,
-        read command: (name: string, callback: ConfigFunction, options: ConfigReadOptions?) -> (),
+        read command: (name: string, callback: ConfigFunction, options: ConfigCommandOptions?) -> (),
         read act: ConfigActionBuilders,
         read openApp: (bundleId: string) -> (),
         read launch: (argv: { string }) -> (),
@@ -378,7 +378,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         XCTAssertTrue(definitions
             .contains("{ read mode: (name: string, options: { read oneShot: boolean? }?) -> ConfigAction }"))
         XCTAssertTrue(definitions
-            .contains("command: (name: string, callback: ConfigFunction, options: ConfigReadOptions?) -> ()"))
+            .contains("command: (name: string, callback: ConfigFunction, options: ConfigCommandOptions?) -> ()"))
         XCTAssertTrue(definitions.contains("read dispatch: (action: ConfigAction) -> ()"))
         XCTAssertTrue(definitions.contains(#"read dispatch: (kind: "window", action: "focus", id: string) -> ()"#))
         XCTAssertTrue(definitions.contains("callbackOptions: ConfigReadOptions) -> ConfigTimer"))
@@ -402,6 +402,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
 private let lookupDefinitions = """
 export type ConfigRead = "workspaceWindows" | "windows" | "workspaces" | "monitors" | "placement" | "focusTarget" | "dwindle" | "marks" | "apps" | "rules" | "workspaceBar" | "shell" | "frames" | "columns" | "details"
 export type ConfigReadOptions = { reads: { ConfigRead } }
+export type ConfigCommandOptions = { read reads: { read [number]: ConfigRead }?, read fromWidgets: boolean? }
 export type ConfigRect = { read x: number, read y: number, read width: number, read height: number }
 export type ConfigWindowRow = {
     read id: string, read bundleId: string?, read title: string?, read workspace: string,

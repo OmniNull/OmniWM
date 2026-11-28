@@ -120,6 +120,34 @@ Async callbacks and coroutines retain their component identity. A coroutine whos
 
 <LuauDeclaration name="omniwm.store" />
 
+## Flex commands
+
+Use `omniwm.invokeFlexCommand(name)` in a widget's mouse click handler to run a command that explicitly enables `fromWidgets` in [init.luau](/config/init-luau/#commands-from-widgets). Pass the exact command name, including case.
+
+After adding the [Focus left command](/config/init-luau/#recipes), use this button in a bar widget's `init.luau`. The tooltip identifies the button.
+
+```lua
+function render()
+    return ui.box{
+        w = 80,
+        h = 24,
+        radius = 6,
+        fill = "accent",
+        help = "Focus left",
+        cursor = "pointer",
+        onClick = function(_ctx: Context, _event: Event)
+            omniwm.invokeFlexCommand("Focus left")
+        end,
+    }
+end
+```
+
+Mouse clicks on bar, popout and drawer widgets can submit one request per handler. Names can use up to 16 KiB of UTF-8 text on one line, and each widget can have up to eight requests waiting for delivery. Keyboard activation, render, service callbacks, gestures and programmatic triggers are refused. A successful handler submits its request without waiting for Flex. Flex runs it with the same interaction focus and declared reads as a palette command.
+
+A widget reload or removal drops work that has yet to reach Flex. OmniWM resolves the exact name in the active Flex configuration at admission. After admission, a successful Flex reload drops any remaining work from the old configuration. Invalid calls fail the handler. Submission refusals, including an unavailable command, paused Shell, unavailable Flex, disabled OmniWM, Overview or a full Flex queue, appear in the widget log without failing the handler. Errors while running the admitted command use Flex diagnostics.
+
+<LuauDeclaration name="omniwm.invokeFlexCommand" />
+
 ## App windows
 
 In a hosted app window, `omniwm.windows.open(id)` opens a child window the app declares, such as a confirmation sheet or a Preferences window, and `omniwm.windows.close(id)` closes it. Call them from that window's UI handlers; bars and popouts can't use them. The optional callback receives `ok` and, on failure, an `error` message.

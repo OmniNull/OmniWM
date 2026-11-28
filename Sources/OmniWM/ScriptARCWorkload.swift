@@ -446,6 +446,7 @@ private func measureRuntimeControls(in directory: URL) async throws {
     try await measureLayoutChanged(in: directory)
     try await measureHeldKeys(in: directory)
     try await measureOneShotModes(in: directory)
+    try await measureWidgetFlex(in: directory)
 }
 
 @MainActor

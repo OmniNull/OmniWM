@@ -132,6 +132,27 @@ SHELL_CONTROL_COSTS = {
 ROUTES.add(SHELL_CONTROL)
 ROUTES.update(f"shell/{action}" for action in SHELL_CONTROL_COSTS)
 ROUTES.update(f"native/shell-{action}" for action in SHELL_CONTROL_COSTS)
+WIDGET_PALETTE_CONTROL = "palette/flex-control"
+WIDGET_SHELL_ROUTES = (
+    "widget/plain-render", "widget/plain-click", "widget/plain-gesture",
+    "widget/worker-flex-click", "widget/worker-flex-full", "widget/worker-flex-retired",
+    "widget/worker-flex-failed-handler",
+)
+WIDGET_FLEX_REFUSALS = ("widget/flex-full", "widget/flex-retired", "widget/flex-failed-handler")
+WIDGET_EXACT_COSTS = {
+    ("widget/ingress-click", "producer"): (19, 19, 1, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 12, 0),
+    ("widget/ingress-gesture", "producer"): (22, 21, 2, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 12, 0),
+    ("widget/plain-render", "config"): (98, 105, 3, 8, 0, 0, 0, 2, 3, 1, 0, 0, 0, 3, 2, 140, 148, 0),
+    ("widget/plain-delivery", "producer"): (66, 100, 8, 8, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 62, 80, 0),
+    ("widget/plain-click", "config"): (54, 86, 9, 15, 0, 0, 0, 2, 3, 1, 0, 0, 0, 3, 2, 61, 103, 0),
+    ("widget/plain-gesture", "config"): (54, 91, 9, 15, 0, 0, 0, 2, 3, 1, 0, 0, 0, 3, 2, 61, 108, 0),
+    ("widget/worker-flex-click", "config"): (68, 103, 12, 21, 0, 0, 0, 2, 3, 1, 0, 0, 0, 3, 2, 74, 119, 0),
+    ("widget/flex-click", "producer"): (6, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 0),
+    ("widget/flex-full", "producer"): (3, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    ("palette/flex-control", "producer"): (3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 0),
+}
+ROUTES.update((WIDGET_PALETTE_CONTROL, "widget/flex-click", *WIDGET_SHELL_ROUTES, *WIDGET_FLEX_REFUSALS))
+ROUTES.update(route for route, _ in WIDGET_EXACT_COSTS)
 LAYOUT_CHANGES = ("layout/renumber", "layout/viewport", "layout/layout-only")
 LAYOUT_DORMANT_COSTS = {
     "layout/dormant-full": (69, 95, 5, 7, 12, 1, 0, 2, 3, 1, 0, 0, 0, 0, 0, 32, 51, 0),
@@ -597,6 +618,36 @@ def check_shell_controls(table):
                 sys.exit(f"{key}: expected {fields} {expected}, measured {measured}")
 
 
+def check_widget_flex(table):
+    fields = tuple(NO_OBSERVER_OWNERSHIP)
+    empty = tuple(NO_OBSERVER_OWNERSHIP.values())
+
+    def costs(route, phase):
+        return tuple(int(table[route, phase][field]) for field in fields)
+
+    for (route, phase), expected in WIDGET_EXACT_COSTS.items():
+        actual = costs(route, phase)
+        if actual != expected:
+            sys.exit(f"{route}/{phase}: expected {fields} {expected}, measured {actual}")
+    for route in WIDGET_SHELL_ROUTES:
+        if any(costs(route, phase) != empty for phase in PHASES if phase != "config"):
+            sys.exit(f"{route}: widget worker handling should be confined to its own actor")
+        if int(table[route, "config"]["VM"]) != 0:
+            sys.exit(f"{route}: widget handling may not enter Flex")
+    for route in ("widget/worker-flex-full", "widget/worker-flex-retired"):
+        if costs(route, "config") != costs("widget/worker-flex-click", "config"):
+            sys.exit(f"{route}: the outcome on main may not change the widget worker's handoff")
+    for route in WIDGET_FLEX_REFUSALS:
+        if any(costs(route, phase) != empty for phase in PHASES if phase != "producer"):
+            sys.exit(f"{route}: a refused widget request may not enqueue Flex work")
+        if route != "widget/flex-full" and costs(route, "producer") != empty:
+            sys.exit(f"{route}: a failed or retired widget request may not reach Flex admission")
+    for phase in PHASES[1:]:
+        if costs("widget/flex-click", phase) != costs(WIDGET_PALETTE_CONTROL, phase):
+            sys.exit(f"widget/flex-click/{phase}: admitted work must match the palette route")
+    print("widget Flex: Shell and Flex phases are measured separately, and only live admitted work enters Flex")
+
+
 def check_layout_events(table):
     fields = tuple(NO_OBSERVER_OWNERSHIP)
     idle = tuple(NO_OBSERVER_OWNERSHIP.values())
@@ -647,6 +698,7 @@ def check_costs(output):
     check_workspace_actions(table)
     check_rule_apply(table)
     check_shell_controls(table)
+    check_widget_flex(table)
     check_layout_events(table)
     for route in ("settings/key", "script/plain-key"):
         producer = table[route, "producer"]

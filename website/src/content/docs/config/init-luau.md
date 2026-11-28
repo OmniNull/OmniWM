@@ -40,7 +40,7 @@ Shortcuts, commands, event listeners and rules are declared while the file loads
 | `omniwm.keymap.set(chord, action, opts?)` | Binds a shortcut, such as `"Control+Option+K"`, to an action. `opts.modeKey` also binds a key for Prefix and Window mode. With `opts.mode`, the chord is a key inside a [key mode](#key-modes) instead. Use `opts.repeatWhileHeld = true` to [repeat](#repeat-while-held) a mode key or sided shortcut. Set `opts.onRelease = true` to [run on release](#run-on-release). |
 | `omniwm.keymap.mode(name, opts?)` | Declares a [key mode](#key-modes) and returns the action that enters it. Set `opts.oneShot = true` for a [one-shot mode](#one-shot-modes). |
 | `omniwm.keymap.set(chord, function(ctx) … end, opts?)` | Runs a function instead. `opts` can also hold `reads`. |
-| `omniwm.command(name, function(ctx) … end, opts?)` | Adds a command to the command palette. |
+| `omniwm.command(name, function(ctx) … end, opts?)` | Adds a command to the command palette. Set `opts.fromWidgets = true` to let [OmniShell buttons](#commands-from-widgets) run it. |
 | `omniwm.on(event, function(e) … end, opts?)` | Handles an [event](#events). |
 | `omniwm.timer({ afterSeconds = n }, fn)` or `omniwm.timer({ everySeconds = n }, fn)` | Starts a [timer](#timers) that runs `fn` once or repeatedly. Returns a handle with `cancel()` and `rearm(seconds)`. Pass `{ reads = … }` to give `fn` a context. |
 | `omniwm.cmd.<name>(…)` | Builds a built-in action for `keymap.set` or `dispatch`, such as `omniwm.cmd.focus("left")`. |
@@ -66,6 +66,14 @@ Use the first word of an [`omniwmctl` command](/reference/cli/commands/) as the 
 local wm = omniwm
 wm.keymap.set("Control+Option+2", wm.cmd.switchWorkspace(2))
 ```
+
+## Commands from widgets
+
+Set `fromWidgets = true` on a named command in `init.luau` to make it callable by its exact name from an [OmniShell click handler](/omnishell/reference/services/#flex-commands). The command stays available in the palette. It receives the same interaction focus and [declared reads](#reads) as a palette invocation, even when the widget is on a different display.
+
+A mouse click on a bar, popout or drawer can submit one command. The handler finishes independently of the command. OmniWM resolves the name against the active Flex configuration when it receives the request. After admission, a successful Flex reload drops work that still belongs to the old configuration. A widget reload or removal drops requests that have yet to reach Flex.
+
+The widget logs refusals for unexported commands, paused Shell, unavailable Flex, disabled OmniWM, active Overview and full queues. Errors after admission appear in Flex's usual [diagnostics](#when-a-callback-fails).
 
 ## Key modes
 
@@ -469,6 +477,14 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 ## Recipes
 
 Put these in `init.luau`, and save the file to apply them.
+
+**Focus left from a widget button.** Save this command in `init.luau`, then add the [OmniShell button](/omnishell/reference/services/#flex-commands) and click it.
+
+```lua
+omniwm.command("Focus left", function()
+    omniwm.dispatch(omniwm.cmd.focus("left"))
+end, { fromWidgets = true })
+```
 
 **Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds. Run it again before the notice appears to restart the wait.
 

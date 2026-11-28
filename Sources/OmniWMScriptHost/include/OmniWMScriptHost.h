@@ -610,6 +610,11 @@ typedef struct omni_config_binding_options {
     bool on_release;
 } omni_config_binding_options;
 
+typedef struct omni_config_named_function_options {
+    uint32_t reads;
+    bool from_widgets;
+} omni_config_named_function_options;
+
 typedef struct omni_config_callbacks {
     bool (*resolve)(void *context, uint16_t group, const omni_config_word *words, size_t count,
         omni_config_location location, uint32_t *action_id, char *error, size_t capacity);
@@ -622,8 +627,8 @@ typedef struct omni_config_callbacks {
         omni_config_location location, char *error, size_t capacity);
     bool (*dispatch)(void *context, uint32_t action_id, omni_config_location location, char *error, size_t capacity);
     void (*log)(void *context, omni_config_span message, omni_config_location location);
-    bool (*named_function)(void *context, bool is_event, omni_config_span name, uint32_t callback_id, uint32_t reads,
-        omni_config_location location, char *error, size_t capacity);
+    bool (*named_function)(void *context, bool is_event, omni_config_span name, uint32_t callback_id,
+        omni_config_named_function_options options, omni_config_location location, char *error, size_t capacity);
     bool (*effect)(void *context, omni_config_effect_kind kind, const omni_config_span *words, size_t count,
         omni_config_location location, uint32_t *action_id, char *error, size_t capacity);
     bool (*window)(void *context, const omni_config_span *words, size_t count, uint64_t selector,
@@ -751,6 +756,18 @@ omni_status omni_instance_set_value(omni_instance *instance, const char *key, co
 bool omni_instance_needs_render(omni_instance *instance, omni_view view, uint64_t changed) OMNI_NOEXCEPT;
 omni_status omni_instance_render(omni_instance *instance, omni_view view, uint64_t budget_ns, omni_render_stats *stats, char *error, size_t error_capacity) OMNI_NOEXCEPT;
 omni_status omni_instance_invoke(omni_instance *instance, omni_view view, uint32_t action, uint64_t source, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) OMNI_NOEXCEPT;
+typedef enum omni_flex_command_staging_result {
+    OMNI_FLEX_COMMAND_STAGED,
+    OMNI_FLEX_COMMAND_DUPLICATE,
+    OMNI_FLEX_COMMAND_FULL
+} omni_flex_command_staging_result;
+typedef struct omni_flex_command_sink {
+    void *context;
+    omni_flex_command_staging_result (*stage)(void *context, const uint8_t *name, size_t size);
+} omni_flex_command_sink;
+omni_status omni_instance_invoke_click(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
+    const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
+    const omni_flex_command_sink *sink) OMNI_NOEXCEPT;
 omni_status omni_instance_trigger(omni_instance *instance, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) OMNI_NOEXCEPT;
 const uint8_t *omni_instance_output(const omni_instance *instance, omni_view view, size_t *size) OMNI_NOEXCEPT;
 void omni_instance_discard_output(omni_instance *instance, omni_view view) OMNI_NOEXCEPT;

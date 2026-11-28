@@ -6,9 +6,16 @@ import OmniWMScriptHost
 import Synchronization
 
 struct ShellWidgetScriptRequest: Equatable, Sendable {
+    enum Kind: Sendable { case run, flexCommand }
+
     let bar: ShellBarKey?
     let text: String
     var owner: ShellServiceOwner?
+    var kind = Kind.run
+}
+
+struct ShellWidgetFlexCommand: Equatable, Sendable {
+    let name: String
 }
 
 struct ShellWidgetDelivery: Sendable {
@@ -42,6 +49,10 @@ struct ShellWidgetDelivery: Sendable {
     var backgroundDemand: UInt64?
     var reload = false
     var requests: [ShellWidgetScriptRequest] = []
+    var flexCommands: [ShellWidgetFlexCommand] {
+        requests.compactMap { $0.kind == .flexCommand ? ShellWidgetFlexCommand(name: $0.text) : nil }
+    }
+
     var configurationRequests: [ShellConfigurationRequest] = []
     var desktopRequests: [ShellDesktopSubmission] = []
     var windowRequests: [ShellWindowRequest] = []
@@ -54,6 +65,8 @@ struct ShellWidgetDelivery: Sendable {
 }
 
 final class ShellWidgetOutbox: Sendable {
+    static let flexCommandLimit = 8
+
     private struct InvocationKey: Hashable {
         let name: String
         let generation: Int
@@ -133,6 +146,22 @@ final class ShellWidgetOutbox: Sendable {
         }
         if needsDelivery {
             deliver()
+        }
+    }
+
+    func canStageFlexCommand(name: String, generation: Int) -> Bool {
+        state.withLock { state in
+            guard let index = state.pending.index(forKey: name) else { return true }
+            let previous = state.pending.values[index].generation
+            if previous != generation { return previous < generation }
+            return state.pending.values[index].requests.count { $0.kind == .flexCommand } < Self.flexCommandLimit
+        }
+    }
+
+    func stageFlexCommand(_ command: ShellWidgetFlexCommand, name: String, generation: Int) {
+        state.withLock { state in
+            let key = InvocationKey(name: name, generation: generation)
+            state.invoking[key]?.requests.append(.init(bar: nil, text: command.name, kind: .flexCommand))
         }
     }
 

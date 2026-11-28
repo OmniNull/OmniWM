@@ -100,6 +100,7 @@ extension ShellWidgetHost {
     private func connectDrawer(_ drawer: ShellEdgeDrawer, members: [(state: WidgetState, key: ShellBarKey)]) {
         for (section, member) in zip(drawer.sections, members) {
             section.surface.assetFolders = member.state.assetPackages
+            section.surface.allowsFlexCommands = true
             connectResourceDrop(
                 section.surface,
                 key: ShellTreeKey(bar: member.key, view: .popout),
@@ -167,6 +168,47 @@ extension ShellWidgetHost {
         }
         publishDemand()
         onPopoutChange()
+    }
+
+    func runRequests(of delivery: ShellWidgetDelivery, for state: WidgetState) {
+        for request in delivery.requests {
+            if request.kind == .flexCommand {
+                if delivery.failure == nil { deliverFlexCommand(
+                    request.text,
+                    for: state,
+                    generation: delivery.generation
+                ) }
+                continue
+            }
+            guard let action = ShellAction(request.text) else {
+                report(state, ShellScriptFailure(
+                    kind: .runtime,
+                    message: "omniwm.run command is not an omniwmctl, shell or volume command"
+                ))
+                continue
+            }
+            run(
+                action,
+                origin: ShellCommandOrigin(
+                    monitor: request.bar?.monitor ?? Monitor
+                        .ID(displayId: NSScreen.main?.displayId ?? CGMainDisplayID()),
+                    widget: state.name, command: request.text
+                ),
+                for: state
+            )
+        }
+    }
+
+    func deliverFlexCommandsAfterRenderFailure(_ delivery: borrowing ShellWidgetDelivery, for state: WidgetState) {
+        for request in delivery.requests where request.kind == .flexCommand {
+            deliverFlexCommand(request.text, for: state, generation: delivery.generation)
+        }
+    }
+
+    func deliverFlexCommand(_ name: String, for state: WidgetState, generation: Int) {
+        guard state.package?.generation == generation else { return }
+        let refusal = isPaused ? "OmniShell is paused" : (onFlexCommand?(name) ?? .unavailable).refusalReason
+        if let refusal { logCommandFailure("Flex command '\(name)': \(refusal)", widget: state.name) }
     }
 
     func logCommandFailure(_ message: String, widget: String) {

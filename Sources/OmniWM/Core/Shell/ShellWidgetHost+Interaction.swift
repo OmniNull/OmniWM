@@ -66,6 +66,7 @@ extension ShellWidgetHost {
               let published = state.instances[key]?.sequences[view.rawValue],
               source == nil || interactionSurface(key: ShellTreeKey(bar: key, view: view), for: state) === source
         else { return }
+        event.grantsFlexCommand = event.grantsFlexCommand && source != nil
         let sequence = click.sequence ?? published
         ShellFrameTrace.shared.record(.enqueue, context: event.trace)
         if event.isGesture {
@@ -399,6 +400,7 @@ extension ShellWidgetHost {
             self?.closePopout()
         }
         popout.surface.assetFolders = state.assetPackages
+        popout.surface.allowsFlexCommands = true
         connectResourceDrop(popout.surface, key: ShellTreeKey(bar: key, view: .popout), widget: state.name)
         connectResourceDrag(popout.surface, key: ShellTreeKey(bar: key, view: .popout), widget: state.name)
         popout.surface.onAction = { [weak self, weak state, weak surface = popout.surface] click in

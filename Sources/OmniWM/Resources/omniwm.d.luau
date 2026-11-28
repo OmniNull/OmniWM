@@ -1198,6 +1198,7 @@ declare omniwm: {
     config: {
         set: (key: string, value: ComponentValue, callback: ConfigCallback?) -> (ServiceHandle?, string?),
     },
+    invokeFlexCommand: (name: string) -> (),
     run: (command: string) -> (),
     log: (...any) -> (),
     l10n: (key: string, ...any) -> string,

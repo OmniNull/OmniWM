@@ -24,6 +24,7 @@ extension ShellWidgetHost {
         connectResourceDrop(surface, key: ShellTreeKey(bar: key, view: .bar), widget: name)
         connectResourceDrag(surface, key: ShellTreeKey(bar: key, view: .bar), widget: name)
         surface.drawsRootMaterial = key.placement == .island
+        surface.allowsFlexCommands = key.placement == .bar
         surface.onAction = { [weak self, weak state, weak surface] click in
             guard let self, let state else { return }
             perform(click, view: .bar, key: key, for: state, from: surface)
@@ -235,10 +236,11 @@ extension ShellWidgetHost {
             }
         }
         if let background = delivery.backgroundDemand { state.backgroundDemand = background }
-        if tripsAfter(delivery, of: state) { return }
         if let failure = delivery.failure {
+            deliverFlexCommandsAfterRenderFailure(delivery, for: state)
+            if tripsAfter(delivery, of: state) { return }
             report(state, failure)
-        }
+        } else if tripsAfter(delivery, of: state) { return }
         runRequests(of: delivery, for: state)
         enqueueConfigurationRequests(delivery.configurationRequests, to: state)
         if delivery.reload {
@@ -315,27 +317,6 @@ extension ShellWidgetHost {
         for instance in state.instances.values { instance.surface?.cancelInput() }
         if popout?.widget == state.name { popout?.surface.cancelInput() }
         for section in drawer?.sections ?? [] where section.widget == state.name { section.surface.cancelInput() }
-    }
-
-    private func runRequests(of delivery: ShellWidgetDelivery, for state: WidgetState) {
-        for request in delivery.requests {
-            guard let action = ShellAction(request.text) else {
-                report(state, ShellScriptFailure(
-                    kind: .runtime,
-                    message: "omniwm.run command is not an omniwmctl, shell or volume command"
-                ))
-                continue
-            }
-            run(
-                action,
-                origin: ShellCommandOrigin(
-                    monitor: request.bar?.monitor ?? Monitor
-                        .ID(displayId: NSScreen.main?.displayId ?? CGMainDisplayID()),
-                    widget: state.name, command: request.text
-                ),
-                for: state
-            )
-        }
     }
 
     private func resetIfStale(_ state: WidgetState, for delivery: ShellWidgetDelivery) {

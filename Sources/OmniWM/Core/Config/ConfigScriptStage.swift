@@ -148,15 +148,15 @@ extension ConfigScriptStage {
                 let source = stage.pointee.name(of: location.source_id)
                 Log.config.notice("\(source):\(location.line): \(text)")
             },
-            named_function: { context, isEvent, name, function, mask, location, error, capacity in
+            named_function: { context, isEvent, name, function, options, location, error, capacity in
                 guard let context else { return false }
                 do throws(ConfigScriptError) {
                     let stage = context.assumingMemoryBound(to: ConfigScriptStage.self)
-                    let reads = ConfigScriptReads(rawValue: mask)
                     if isEvent {
+                        let reads = ConfigScriptReads(rawValue: options.reads)
                         try stage.pointee.addEvent(name, function: function, reads: reads, location: location)
                     } else {
-                        try stage.pointee.addNamedCommand(name, function: function, reads: reads, location: location)
+                        try stage.pointee.addCommand(name, function: function, options: options, location: location)
                     }
                     return true
                 } catch let failure {
@@ -350,8 +350,9 @@ extension ConfigScriptStage {
         return id
     }
 
-    private mutating func addNamedCommand(
-        _ span: omni_config_span, function: UInt32, reads: ConfigScriptReads, location: omni_config_location
+    private mutating func addCommand(
+        _ span: omni_config_span, function: UInt32, options: omni_config_named_function_options,
+        location: omni_config_location
     ) throws(ConfigScriptError) {
         let name = try Self.string(span).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.rangeOfCharacter(from: .controlCharacters) == nil else {
@@ -368,7 +369,7 @@ extension ConfigScriptStage {
         commandNames[name] = namedCommands.count
         namedCommands.append(ConfigScriptNamedCommand(
             name: name, function: id, source: sources.name(of: location.source_id), line: Int(location.line),
-            reads: reads
+            reads: ConfigScriptReads(rawValue: options.reads), fromWidgets: options.from_widgets
         ))
     }
 

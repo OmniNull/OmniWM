@@ -266,11 +266,10 @@ extension ShellWidgetPackage {
         }
         hydrate(key, instance)
         installProviderStateBeforeAction(action, view: view, instance: instance, script: script)
-        let sourceID = event.sourceID
         let bytes = event.bytes
         let trace = traceContext(key, view: view.traceLabel, continuing: ShellFrameTrace.current)
         ShellFrameTrace.shared.record(.handlerStart, context: trace)
-        let status = invokeHandler(action, view: view, instance: instance, sourceID: sourceID, bytes: bytes)
+        let status = invokeHandler(action, view: view, instance: instance, event: event, bytes: bytes)
         ShellFrameTrace.shared.record(.handlerEnd, context: trace)
         failed = status != OMNI_OK
         if status == OMNI_ERR_COMPONENT {
@@ -293,11 +292,16 @@ extension ShellWidgetPackage {
         _ action: UInt32,
         view: ShellWidgetView,
         instance: OpaquePointer,
-        sourceID: UInt64,
+        event: borrowing ShellEvent,
         bytes: [UInt8]
     ) -> omni_status {
-        bytes.withUnsafeBufferPointer { bytes in
-            omni_instance_invoke(
+        let sourceID = event.sourceID
+        let grantsFlexCommand = event.grantsFlexCommand && event.invocationID != nil
+        return bytes.withUnsafeBufferPointer { bytes in
+            if grantsFlexCommand {
+                return invokeFlexClick(action, view: view, instance: instance, sourceID: sourceID, bytes: bytes)
+            }
+            return omni_instance_invoke(
                 instance,
                 view.wire,
                 action,

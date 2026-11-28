@@ -171,7 +171,7 @@ let package = Package(
                 "ScriptARCWorkspaceScrollWorkload.swift", "ScriptARCOrdinaryNiriReconcile.swift",
                 "ScriptARCRuleApplyWorkload.swift", "ScriptARCShellControlWorkload.swift",
                 "ScriptARCLayoutChangedWorkload.swift", "ScriptARCHeldKeyWorkload.swift",
-                "ScriptARCOneShotModeWorkload.swift"
+                "ScriptARCOneShotModeWorkload.swift", "ScriptARCWidgetFlexWorkload.swift"
             ] : [],
             resources: [
                 .process("Resources"),

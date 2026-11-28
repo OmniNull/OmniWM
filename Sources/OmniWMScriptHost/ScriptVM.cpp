@@ -668,6 +668,8 @@ omni_vm *omni_vm_create(size_t memory_limit_bytes, const char *data_keys, size_t
         lua_getglobal(L, "omniwm");
         lua_pushcfunction(L, runRequest, "run");
         lua_setfield(L, -2, "run");
+        lua_pushcfunction(L, invokeFlexCommand, "invokeFlexCommand");
+        lua_setfield(L, -2, "invokeFlexCommand");
         lua_pushcfunction(L, logMessage, "log");
         lua_setfield(L, -2, "log");
         lua_pushcfunction(L, localizeMessage, "l10n");

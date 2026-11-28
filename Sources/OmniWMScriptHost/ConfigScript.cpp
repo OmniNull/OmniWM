@@ -346,7 +346,7 @@ uint32_t readMask(lua_State *L, ConfigVM &vm, omni_config_location site) {
 }
 
 omni_config_binding_options callbackOptions(lua_State *L, ConfigVM &vm, omni_config_location site,
-    bool binding, bool function) {
+    bool binding, bool function, bool *fromWidgets = nullptr) {
     omni_config_binding_options options{};
     if (lua_isnoneornil(L, 3)) {
         return options;
@@ -374,10 +374,16 @@ omni_config_binding_options callbackOptions(lua_State *L, ConfigVM &vm, omni_con
             options.on_release = lua_toboolean(L, -1) != 0;
         } else if (function && key == "reads") {
             options.reads = readMask(L, vm, site);
+        } else if (fromWidgets && key == "fromWidgets") {
+            if (lua_type(L, -1) != LUA_TBOOLEAN) {
+                reject(L, vm, site, "fromWidgets expects a boolean");
+            }
+            *fromWidgets = lua_toboolean(L, -1) != 0;
         } else {
             reject(L, vm, site, binding ?
                 "unknown keymap.set option; expected modeKey, mode, repeatWhileHeld, onRelease or reads on a function" :
-                "unknown callback option; expected reads");
+                fromWidgets ? "unknown command option; expected reads or fromWidgets" :
+                    "unknown callback option; expected reads");
         }
         lua_pop(L, 1);
     }
@@ -518,9 +524,14 @@ int namedFunction(lua_State *L) {
             "omniwm.command expects a name and a function");
     }
     auto name = token(L, vm, 1, site);
-    const auto options = callbackOptions(L, vm, site, false, true);
+    bool fromWidgets = false;
+    const auto options = callbackOptions(L, vm, site, false, true, event ? nullptr : &fromWidgets);
+    if (fromWidgets && !validFlexCommandName(name.data, name.length)) {
+        reject(L, vm, site, "a command exported to widgets needs a nonempty, single-line UTF-8 name");
+    }
     uint32_t id = registerFunction(L, vm, site, options.reads, event);
-    if (!vm.callbacks.named_function(vm.context, event, name, id, options.reads, site, vm.failure, sizeof vm.failure)) {
+    if (!vm.callbacks.named_function(vm.context, event, name, id, {options.reads, fromWidgets},
+        site, vm.failure, sizeof vm.failure)) {
         reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid named function");
     }
     return 0;
