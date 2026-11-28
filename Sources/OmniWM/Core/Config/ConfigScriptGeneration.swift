@@ -187,6 +187,7 @@ actor ConfigScriptGeneration {
         omni_config_destroy(current)
         resident = nil
         timerWorkers.runtime = nil
+        timerWorkers.now = nil
         stage = ConfigScriptStage(hyperMask: 0, fileURL: nil)
     }
 
@@ -271,9 +272,10 @@ actor ConfigScriptGeneration {
         }
         if stats.cancelled_timers != 0 { timerWorkers.cancel(mask: stats.cancelled_timers) }
         defer { stage.dispatched = [] }
-        if stats.created_timers != 0 {
-            try finishTimerCreation(
-                in: resident, mask: stats.created_timers, successful: diagnostic == nil, storeUsed: stats.store_used
+        if stats.created_timers | stats.rearmed_timers != 0 {
+            try finishTimerEdits(
+                in: resident, created: stats.created_timers, rearmed: stats.rearmed_timers,
+                successful: diagnostic == nil, storeUsed: stats.store_used
             )
         } else if stats.store_used {
             try finishStore(committing: diagnostic == nil)
@@ -285,8 +287,12 @@ actor ConfigScriptGeneration {
         )
     }
 
+    var timerGenerationActive: Bool {
+        !timersRetired.load(ordering: .acquiring)
+    }
+
     var canRunTimers: Bool {
-        !timersRetired.load(ordering: .acquiring) && !Task.isCancelled
+        timerGenerationActive && !Task.isCancelled
     }
 
     nonisolated func retireTimers() {
@@ -300,25 +306,41 @@ actor ConfigScriptGeneration {
         releaseIdleVM()
     }
 
-    private func finishTimerCreation(
-        in resident: OpaquePointer, mask: UInt32, successful: Bool, storeUsed: Bool
+    private func finishTimerEdits(
+        in resident: OpaquePointer, created: UInt32, rearmed: UInt32, successful: Bool, storeUsed: Bool
     ) throws(ConfigScriptError) {
         var commit = false
         defer {
-            omni_config_finish_timers(resident, mask, commit)
-            if commit {
-                var slots = mask
-                while slots != 0 {
-                    let slot = slots.trailingZeroBitCount
-                    slots &= slots - 1
-                    if let timer = ConfigScriptTimer.at(UInt32(slot), in: resident) { schedule(timer) }
-                }
-            }
+            if created != 0 { omni_config_finish_timers(resident, created, commit) }
+            if commit { commitTimerEdits(in: resident, created: created, rearmed: rearmed) }
         }
         if storeUsed { try finishStore(committing: successful && canRunTimers) }
         guard successful else { return }
         guard canRunTimers, timerWorkers.runtime != nil else { throw Self.retired }
         commit = true
+    }
+
+    private func commitTimerEdits(in resident: OpaquePointer, created: UInt32, rearmed: UInt32) {
+        let committedAt = rearmed == 0 ? nil : timerWorkers.now?()
+        var slots = created | rearmed
+        while slots != 0 {
+            let slot = UInt32(slots.trailingZeroBitCount)
+            let bit = UInt32(1) << slot
+            slots &= slots - 1
+            let arm: ConfigScriptTimerWorkers.Arm? = if let committedAt, rearmed & bit != 0 {
+                timerWorkers.newArm(deadline: committedAt.advanced(by: .seconds(omni_config_timer_rearm(
+                    resident,
+                    slot
+                ))))
+            } else {
+                nil
+            }
+            if created & bit != 0 {
+                if let timer = ConfigScriptTimer.at(slot, in: resident) { schedule(timer, arm: arm) }
+            } else if let arm {
+                timerWorkers.replaceArm(bit, with: arm)
+            }
+        }
     }
 
     private func sourceName(_ id: UInt32) -> String {

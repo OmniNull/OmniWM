@@ -671,7 +671,7 @@ export type ConfigContext = ConfigLookups & {
 
 export type ConfigFunction = (context: ConfigContext) -> ()
 export type ConfigTimerOptions = { read afterSeconds: number, read everySeconds: nil } | { read afterSeconds: nil, read everySeconds: number }
-export type ConfigTimer = { read cancel: () -> () }
+export type ConfigTimer = { read cancel: () -> (), read rearm: (seconds: number) -> boolean }
 
 export type ConfigWindowDestination =
     { read display: string, read column: number? }

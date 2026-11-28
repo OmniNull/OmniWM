@@ -460,6 +460,7 @@ typedef struct omni_config_timer {
     bool repeats;
     double seconds;
     uint32_t reads;
+    double first_seconds;
 } omni_config_timer;
 
 typedef struct omni_config_rect {
@@ -647,6 +648,7 @@ typedef struct omni_config_stats {
     uint32_t module_executions;
     uint32_t cancelled_timers;
     uint32_t created_timers;
+    uint32_t rearmed_timers;
     uint64_t allocations;
     bool store_used;
 } omni_config_stats;
@@ -661,6 +663,7 @@ omni_status omni_config_invoke(omni_config_vm *resident, uint32_t callback_id, o
     uint64_t cpu_budget_ns, void *context, omni_config_stats *stats, char *error, size_t error_capacity) OMNI_NOEXCEPT;
 void omni_config_destroy(omni_config_vm *resident) OMNI_NOEXCEPT;
 const omni_config_timer *omni_config_timer_at(const omni_config_vm *resident, uint32_t slot) OMNI_NOEXCEPT;
+double omni_config_timer_rearm(const omni_config_vm *resident, uint32_t slot) OMNI_NOEXCEPT;
 void omni_config_finish_timers(omni_config_vm *resident, uint32_t mask, bool commit) OMNI_NOEXCEPT;
 void omni_config_release_timer(omni_config_vm *resident, uint32_t callback_id) OMNI_NOEXCEPT;
 uint64_t omni_config_live_vm_count(void) OMNI_NOEXCEPT;

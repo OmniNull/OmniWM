@@ -62,8 +62,13 @@ TIMER_EDIT_COSTS = {
     "timer/edit-control": (1, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
     "timer/create": (16, 12, 3, 7, 0, 0, 0, 1, 1, 0, 0, 0, 0, 2, 1, 0, 2, 1),
     "timer/cancel": (1, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
-    "timer/refused": (2, 3, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 1),
-    "timer/retire": (1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0),
+    "timer/refused": (2, 3, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 1),
+    "timer/retire": (2, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0),
+}
+TIMER_REFUSED_COLD_TLS = (2, 3, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 1)
+TIMER_REARM_COSTS = {
+    "timer/rearm": (7, 8, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+    "timer/replace-wait": (13, 15, 2, 4, 0, 0, 0, 1, 1, 0, 0, 0, 0, 3, 3, 0, 0, 0),
 }
 CALLBACK_DISPATCH_ROUTES = ("key/dispatch-window", "key/cmd-in-callback", "key/cmd-prebuilt", "key/cmd-build-argument")
 MARK_COST_FIELDS = ("R", "L", "obj", "heap", "bR", "bL")
@@ -157,7 +162,7 @@ ROUTES.update("owned/" + kind for kind in DYNAMIC_EVENT_STRINGS)
 ROUTES.update("native/" + kind + suffix for kind in CATALOG_TRANSACTIONS for suffix in ("", "+script"))
 ROUTES.update("native/" + kind + suffix for kind in WINDOW_TRANSACTION_KINDS for suffix in ("", "+script"))
 ROUTES.update(("native/focus", *TIMER_ROUTES, *MULTIWORD_ROUTES, *WORKSPACE_KEYS))
-ROUTES.update((*DYNAMIC_TIMER_BASELINES, *TIMER_EDIT_COSTS))
+ROUTES.update((*DYNAMIC_TIMER_BASELINES, *TIMER_EDIT_COSTS, *TIMER_REARM_COSTS))
 ROUTES.update("native/" + kind + suffix for kind in TITLE_TRANSACTIONS for suffix in ("", "+script"))
 PHASES = ("producer", "dequeue", "config", "completion")
 PUBLISHED_REFUSAL = ({"R": 0, "L": 0, "obj": 0, "heap": 0, "VM": 0},
@@ -475,14 +480,14 @@ def check_timers(table):
         actual = costs(route, "config")
         if actual != expected:
             sys.exit(f"{route}/config: expected {fields} {expected}, measured {actual}")
-    for route, expected in TIMER_EDIT_COSTS.items():
+    for route, expected in (TIMER_EDIT_COSTS | TIMER_REARM_COSTS).items():
         for phase in PHASES:
             actual = costs(route, phase)
-            budget = expected if phase == "config" else idle
-            if route == "timer/refused" and phase == "config" and actual[heap_index] <= budget[heap_index]:
-                budget = budget[:heap_index] + (actual[heap_index],) + budget[heap_index + 1:]
-            if actual != budget:
-                sys.exit(f"{route}/{phase}: expected {fields} {budget}, measured {actual}")
+            allowed = {expected if phase == "config" else idle}
+            if route == "timer/refused" and phase == "config":
+                allowed.add(TIMER_REFUSED_COLD_TLS)
+            if actual not in allowed:
+                sys.exit(f"{route}/{phase}: expected {fields} {sorted(allowed)}, measured {actual}")
 
 
 def check_store(table, output):

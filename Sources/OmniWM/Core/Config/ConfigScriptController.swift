@@ -46,6 +46,7 @@ final class ConfigScriptController {
     let observation: SettingsFileObservation
     let loader: ConfigScriptLoader
     private let timerSleep: ConfigScriptTimerSleep
+    private let timerNow: ConfigScriptTimerNow
     @ObservationIgnored private(set) var timerWorker: Task<Void, Never>?
     private let didChangeBindings: @MainActor (ConfigScriptShortcutResolution) -> Void
     @ObservationIgnored var onDiagnosticChanged: (@MainActor (String?) -> Void)?
@@ -95,6 +96,7 @@ final class ConfigScriptController {
         loader: ConfigScriptLoader = ConfigScriptLoader(),
         wmController: WMController? = nil,
         timerSleep: @escaping ConfigScriptTimerSleep = { try await Task.sleep(for: $0) },
+        timerNow: @escaping ConfigScriptTimerNow = { ContinuousClock().now },
         didChangeBindings: @escaping @MainActor (ConfigScriptShortcutResolution) -> Void
     ) {
         self.wmController = wmController
@@ -102,6 +104,7 @@ final class ConfigScriptController {
         self.settings = settings
         self.loader = loader
         self.timerSleep = timerSleep
+        self.timerNow = timerNow
         self.didChangeBindings = didChangeBindings
         observation = SettingsFileObservation(
             directoryURL: self.fileURL.deletingLastPathComponent(),
@@ -376,10 +379,18 @@ extension ConfigScriptController {
 
     private func installTimers(_ timers: [ConfigScriptTimer]) -> Task<Void, Never>? {
         guard let queue = callbackQueue, let controller = wmController else { return nil }
-        let setup = Task { [generation = queue.generation, timerSleep, weak self, weak queue, weak controller] in
+        let setup = Task { [
+            generation = queue.generation,
+            timerSleep,
+            timerNow,
+            weak self,
+            weak queue,
+            weak controller
+        ] in
             await generation.startTimers(
                 timers,
                 sleep: timerSleep,
+                now: timerNow,
                 capture: { [weak self, weak queue, weak controller] reads in
                     guard !Task.isCancelled, let self, let queue, let controller,
                           callbackQueue === queue else { return nil }

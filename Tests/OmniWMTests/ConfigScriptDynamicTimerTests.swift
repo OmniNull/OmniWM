@@ -310,6 +310,8 @@ final class ConfigScriptDynamicTimerTests: XCTestCase {
             "    for i = 1, \(limit) do",
             "        omniwm.timer({afterSeconds = \(reminder)}, function() omniwm.notify('\(message)') end)",
             "    end",
+            "    assert(not expired.rearm(\(reminder)))",
+            "    assert(not cancelled.rearm(\(reminder)))",
             "    expired.cancel()",
             "    cancelled.cancel()",
             "end)"

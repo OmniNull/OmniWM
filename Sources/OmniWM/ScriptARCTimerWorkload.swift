@@ -51,6 +51,59 @@ private actor ScriptARCTimerRetirementClock {
     }
 }
 
+private actor ScriptARCTimerReplacementClock {
+    private enum Wait {
+        case original, replacement, noSuccessor
+    }
+
+    private let original: Duration
+    private let replacement: Duration
+    private var next = Wait.original
+    private var observer: CheckedContinuation<Void, Never>?
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    init(original: Duration, replacement: Duration) {
+        self.original = original
+        self.replacement = replacement
+    }
+
+    func sleep(for duration: Duration) async {
+        let wait = next
+        switch wait {
+        case .original:
+            precondition(duration == original)
+        case .replacement:
+            script_arc_finish()
+            precondition(duration == replacement)
+        case .noSuccessor:
+            preconditionFailure("A successor started before the original wait exited, or after retirement")
+        }
+        precondition(waiter == nil)
+        next = .noSuccessor
+        await withCheckedContinuation { continuation in
+            waiter = continuation
+            observer?.resume()
+            observer = nil
+        }
+        precondition(Task.isCancelled)
+        if wait == .original {
+            next = .replacement
+            script_arc_follow_timer()
+        }
+    }
+
+    func waitUntilAsleep() async {
+        guard waiter == nil else { return }
+        await withCheckedContinuation { observer = $0 }
+    }
+
+    func releaseWaiter() {
+        guard let waiter else { preconditionFailure("The timer did not install its wait") }
+        self.waiter = nil
+        waiter.resume()
+    }
+}
+
 extension ConfigScriptGeneration {
     fileprivate func measureTimerEdit(_ function: Int) -> ConfigScriptError? {
         script_arc_follow_timer()
@@ -91,6 +144,7 @@ extension ScriptARCFixture {
             )
         }
         try await timerEdits()
+        try await timerReplacement()
     }
 
     private func measureTimerFiring(
@@ -181,5 +235,46 @@ extension ScriptARCFixture {
         await generation.waitForTimers()
         script_arc_finish()
         if report { script_arc_report("timer/retire", "timer/cancel", 0) }
+    }
+
+    private func timerReplacement() async throws {
+        let original = Self.timerAuditInterval
+        let replacement = original + original
+        let now = ContinuousClock.now
+        let source = """
+        local wm = omniwm
+        local timer
+        wm.command('Create timer', function()
+            timer = wm.timer({afterSeconds=\(original)}, function()
+                wm.dispatch(wm.cmd.focusMonitor('next'))
+            end, {reads={'workspaceWindows'}})
+        end)
+        wm.command('Rearm timer', function() assert(timer.rearm(\(replacement))) end)
+        """
+        for report in [false, true] {
+            let mask = controller.settings.hyperKeyModifiers.carbonMask
+            let evaluation = try await loader.evaluate(Data(source.utf8), hyperMask: mask)
+            guard let generation = evaluation.generation,
+                  let create = evaluation.namedCommands.first(where: { $0.name == "Create timer" })?.function,
+                  let rearm = evaluation.namedCommands.first(where: { $0.name == "Rearm timer" })?.function
+            else { throw ScriptARCError("Missing timer rearm fixture") }
+            let clock = ScriptARCTimerReplacementClock(original: .seconds(original), replacement: .seconds(replacement))
+            await generation.startTimers([], sleep: { await clock.sleep(for: $0) }, now: { now }, capture: { _ in
+                preconditionFailure("A superseded timer wait captured a snapshot")
+            }, deliver: { _, _ in
+                preconditionFailure("A superseded timer wait delivered a callback result")
+            })
+            let creation = try await generation.invoke(function: create, context: .init())
+            precondition(creation.batch == nil)
+            await clock.waitUntilAsleep()
+            if let diagnostic = await generation.measureTimerEdit(rearm) { throw diagnostic }
+            if report { script_arc_report("timer/rearm", "timer/edit-control", 1) }
+            await clock.releaseWaiter()
+            await clock.waitUntilAsleep()
+            if report { script_arc_report("timer/replace-wait", "timer/rearm", 0) }
+            await generation.stopTimers()
+            await clock.releaseWaiter()
+            await generation.waitForTimers()
+        }
     }
 }

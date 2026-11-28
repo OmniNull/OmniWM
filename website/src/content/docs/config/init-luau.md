@@ -42,7 +42,7 @@ Shortcuts, commands, event listeners and rules are declared while the file loads
 | `omniwm.keymap.set(chord, function(ctx) … end, opts?)` | Runs a function instead. `opts` can also hold `reads`. |
 | `omniwm.command(name, function(ctx) … end, opts?)` | Adds a command to the command palette. |
 | `omniwm.on(event, function(e) … end, opts?)` | Handles an [event](#events). |
-| `omniwm.timer({ afterSeconds = n }, fn)` or `omniwm.timer({ everySeconds = n }, fn)` | Starts a [timer](#timers) that runs `fn` once or repeatedly. Returns a handle with `cancel()`. Pass `{ reads = … }` to give `fn` a context. |
+| `omniwm.timer({ afterSeconds = n }, fn)` or `omniwm.timer({ everySeconds = n }, fn)` | Starts a [timer](#timers) that runs `fn` once or repeatedly. Returns a handle with `cancel()` and `rearm(seconds)`. Pass `{ reads = … }` to give `fn` a context. |
 | `omniwm.cmd.<name>(…)` | Builds a built-in action for `keymap.set` or `dispatch`, such as `omniwm.cmd.focus("left")`. |
 | `omniwm.act.openApp(bundleId)`, `omniwm.act.launch(argv)`, `omniwm.act.notify(text)` | Builds an action that opens an app, launches a program or shows a notice. |
 | `omniwm.dispatch(action)` | Queues an action from a callback. |
@@ -430,6 +430,10 @@ A timer can start when the file loads or from a shortcut, command, event listene
 
 When a callback creates a timer, its delay starts after the callback returns successfully and any [saved values](#saved-values) are written. If either fails, that new timer never runs. A refusal from a later native action leaves the timer running.
 
+Call `handle.rearm(seconds)` to change just the next delay. It returns `true` for a live timer and `false` for a canceled or completed timer. The delay has the same 1-second minimum. During load, the delay starts when the script becomes active. In a callback, the new delay starts after the callback and any saved values succeed. If you rearm the same timer more than once in a callback, the last delay wins.
+
+A timer can rearm itself, including a one-shot. Its current run and actions finish first. If the new deadline passes during delivery, the timer runs once as soon as delivery finishes. A repeating timer returns to its original `everySeconds` interval after the run you rescheduled.
+
 Call `handle.cancel()` to stop a timer. You can cancel one as soon as you create it. Canceling an existing timer still takes effect if the callback fails. The handle belongs to the script that created it. A successful reload or stopping Flex cancels that script's timers. A failed reload keeps them running.
 
 The 16-timer limit includes timers declared at load, timers created by callbacks, and timers still being delivered.
@@ -453,7 +457,7 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Time:** 100 ms of Lua CPU to load, and 25 ms per callback.
 - **Source:** up to 1 MiB, in up to 64 modules.
 - **Declarations:** up to 4,096 each of shortcuts, rules and callback functions, and up to 4,096 stored actions sharing 1 MiB of text.
-- **Per run:** up to 64 actions, effects or new timer declarations combined, and separately up to 64 log lines. The log cap also applies while loading.
+- **Per run:** up to 64 actions, effects, timer creations or rearms combined, and separately up to 64 log lines. The log cap also applies while loading.
 - **Window marks:** each mark dispatch uses one action slot and takes a single name string. The `marks` read holds up to 256 rows and 128 KiB.
 - **Waiting presses:** up to 8 shortcut or command presses can wait. Further presses are dropped with an error.
 - **Reads:** list and detail limits are described under [Reads](#reads).
@@ -466,11 +470,16 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 
 Put these in `init.luau`, and save the file to apply them.
 
-**Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds.
+**Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds. Run it again before the notice appears to restart the wait.
 
 ```lua
+local pending: ConfigTimer? = nil
 omniwm.command("Remind me after a pause", function()
-    omniwm.timer({ afterSeconds = 2 }, function()
+    if pending and pending.rearm(2) then
+        return
+    end
+    pending = omniwm.timer({ afterSeconds = 2 }, function()
+        pending = nil
         omniwm.notify("Ready")
     end)
 end)

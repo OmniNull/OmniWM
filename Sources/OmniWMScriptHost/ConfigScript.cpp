@@ -53,8 +53,12 @@ struct ReleasableCallbackSlots {
         return available ? static_cast<uint32_t>(__builtin_ctz(available)) : Capacity;
     }
 
+    Slot *at(uint32_t position) {
+        return contains(position) ? &slots[position] : nullptr;
+    }
+
     const Slot *at(uint32_t position) const {
-        return position < Capacity && (occupied & (uint32_t{1} << position)) ? &slots[position] : nullptr;
+        return contains(position) ? &slots[position] : nullptr;
     }
 
     const Slot *find(uint32_t identity) const {
@@ -74,6 +78,10 @@ struct ReleasableCallbackSlots {
     }
 
 private:
+    bool contains(uint32_t position) const {
+        return position < Capacity && (occupied & (uint32_t{1} << position));
+    }
+
     std::array<Slot, Capacity> slots{};
     uint32_t occupied = 0;
 };
@@ -87,6 +95,8 @@ struct ConfigVM : ModuleRuntime {
     uint32_t nextTimerIdentity = timerCallbackBase;
     uint32_t pendingTimers = 0;
     uint32_t cancelledTimers = 0;
+    uint32_t rearmedTimers = 0;
+    std::array<double, OMNI_CONFIG_TIMER_LIMIT> timerRearmSeconds{};
     unsigned commands = 0;
     unsigned storeWrites = 0;
     bool storeUsed = false;
@@ -109,6 +119,7 @@ struct ConfigVM : ModuleRuntime {
         uint32_t bit = uint32_t{1} << position;
         pendingTimers &= ~bit;
         cancelledTimers &= ~bit;
+        rearmedTimers &= ~bit;
     }
 
     void finishTimers(uint32_t mask, bool commit) {
@@ -117,6 +128,15 @@ struct ConfigVM : ModuleRuntime {
             releaseTimer(__builtin_ctz(reclaim));
         }
         pendingTimers &= ~mask;
+    }
+
+    void finishLoadedTimers() {
+        finishTimers(pendingTimers, true);
+        for (uint32_t remaining = rearmedTimers; remaining; remaining &= remaining - 1) {
+            uint32_t position = __builtin_ctz(remaining);
+            timerCallbacks.at(position)->payload.first_seconds = timerRearmSeconds[position];
+        }
+        rearmedTimers = 0;
     }
 
     ~ConfigVM() {
@@ -379,6 +399,17 @@ uint32_t registerFunction(lua_State *L, ConfigVM &vm, omni_config_location site,
     return id;
 }
 
+double timerInterval(lua_State *L, ConfigVM &vm, int index, omni_config_location site) {
+    double seconds = lua_tonumber(L, index);
+    if (!std::isfinite(seconds) || seconds < OMNI_CONFIG_TIMER_MINIMUM_SECONDS ||
+        seconds > static_cast<double>(INT64_MAX / 1000000000)) {
+        std::snprintf(vm.failure, sizeof vm.failure, "timer interval must be at least %u second and fit in signed nanoseconds",
+            OMNI_CONFIG_TIMER_MINIMUM_SECONDS);
+        reject(L, vm, site, vm.failure);
+    }
+    return seconds;
+}
+
 int cancelTimer(lua_State *L) {
     auto &vm = declarations(L);
     if (lua_gettop(L) != 0) {
@@ -386,9 +417,36 @@ int cancelTimer(lua_State *L) {
     }
     uint32_t identity = lua_tounsigned(L, lua_upvalueindex(1));
     if (vm.timerCallbacks.find(identity)) {
-        vm.cancelledTimers |= uint32_t{1} << TimerCallbacks::index(identity);
+        uint32_t bit = uint32_t{1} << TimerCallbacks::index(identity);
+        vm.cancelledTimers |= bit;
+        vm.rearmedTimers &= ~bit;
     }
     return 0;
+}
+
+int rearmTimer(lua_State *L) {
+    auto &vm = declarations(L);
+    auto site = declarationSite(L, vm);
+    if (lua_gettop(L) != 1 || lua_type(L, 1) != LUA_TNUMBER) {
+        reject(L, vm, site, "timer.rearm expects one numeric interval");
+    }
+    double seconds = timerInterval(L, vm, 1, site);
+    uint32_t identity = lua_tounsigned(L, lua_upvalueindex(1));
+    uint32_t position = TimerCallbacks::index(identity);
+    uint32_t bit = uint32_t{1} << position;
+    bool live = vm.timerCallbacks.find(identity) && !(vm.cancelledTimers & bit);
+    if (live) {
+        if (vm.invoking) {
+            if (vm.commands == OMNI_CONFIG_COMMAND_LIMIT) {
+                reject(L, vm, site, "callback command limit exceeded");
+            }
+            ++vm.commands;
+        }
+        vm.timerRearmSeconds[position] = seconds;
+        vm.rearmedTimers |= bit;
+    }
+    lua_pushboolean(L, live);
+    return 1;
 }
 
 int addTimer(lua_State *L) {
@@ -417,13 +475,7 @@ int addTimer(lua_State *L) {
     if ((!repeats && name != "afterSeconds") || lua_type(L, -1) != LUA_TNUMBER) {
         reject(L, vm, site, "a timer needs numeric afterSeconds or everySeconds");
     }
-    double seconds = lua_tonumber(L, -1);
-    if (!std::isfinite(seconds) || seconds < OMNI_CONFIG_TIMER_MINIMUM_SECONDS ||
-        seconds > static_cast<double>(INT64_MAX / 1000000000)) {
-        std::snprintf(vm.failure, sizeof vm.failure, "timer interval must be at least %u second and fit in signed nanoseconds",
-            OMNI_CONFIG_TIMER_MINIMUM_SECONDS);
-        reject(L, vm, site, vm.failure);
-    }
+    double seconds = timerInterval(L, vm, -1, site);
     lua_pop(L, 1);
     if (lua_next(L, 1)) {
         reject(L, vm, site, "a timer accepts only one interval");
@@ -436,16 +488,19 @@ int addTimer(lua_State *L) {
         reject(L, vm, site, "config function limit exceeded");
     }
     uint32_t identity = vm.nextTimerIdentity | position;
-    vm.timerCallbacks.reserve(L, 2, identity, site, {identity, repeats, seconds, options.reads});
+    vm.timerCallbacks.reserve(L, 2, identity, site, {identity, repeats, seconds, options.reads, 0});
     vm.nextTimerIdentity += OMNI_CONFIG_TIMER_LIMIT;
     vm.pendingTimers |= uint32_t{1} << position;
     if (vm.invoking) {
         ++vm.commands;
     }
-    lua_createtable(L, 0, 1);
+    lua_createtable(L, 0, 2);
     lua_pushunsigned(L, identity);
     lua_pushcclosure(L, cancelTimer, "cancel", 1);
     lua_setfield(L, -2, "cancel");
+    lua_pushunsigned(L, identity);
+    lua_pushcclosure(L, rearmTimer, "rearm", 1);
+    lua_setfield(L, -2, "rearm");
     lua_setreadonly(L, -1, true);
     return 1;
 }
@@ -2279,7 +2334,7 @@ omni_status omni_config_load(const char *chunk_name, omni_config_span source,
         stats->module_executions = owned->moduleExecutions;
     }
     if (status == OMNI_OK && resident) {
-        owned->finishTimers(owned->pendingTimers, true);
+        owned->finishLoadedTimers();
         if (!owned->functions.empty() || owned->timerCallbacks.occupiedMask()) {
             lua_settop(owned->thread, 0);
             owned->context = nullptr;
@@ -2292,6 +2347,13 @@ omni_status omni_config_load(const char *chunk_name, omni_config_span source,
 const omni_config_timer *omni_config_timer_at(const omni_config_vm *vm, uint32_t position) noexcept {
     const auto *slot = vm ? vm->timerCallbacks.at(position) : nullptr;
     return slot && !(vm->cancelledTimers & (uint32_t{1} << position)) ? &slot->payload : nullptr;
+}
+
+double omni_config_timer_rearm(const omni_config_vm *vm, uint32_t position) noexcept {
+    if (!vm || vm->invoking || position >= OMNI_CONFIG_TIMER_LIMIT || !(vm->rearmedTimers & (uint32_t{1} << position))) {
+        return 0;
+    }
+    return vm->timerRearmSeconds[position];
 }
 
 void omni_config_finish_timers(omni_config_vm *vm, uint32_t mask, bool commit) noexcept {
@@ -2345,6 +2407,7 @@ omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_co
     vm->location = function.declaration;
     vm->failure[0] = '\0';
     vm->rejected = false;
+    vm->rearmedTimers = 0;
     vm->commands = 0;
     vm->storeWrites = 0;
     vm->storeUsed = false;
@@ -2386,9 +2449,13 @@ omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_co
         }
         stats->cancelled_timers = vm->cancelledTimers & ~previouslyCancelled & ~vm->pendingTimers;
         stats->created_timers = vm->pendingTimers;
+        stats->rearmed_timers = vm->rearmedTimers;
         stats->store_used = vm->storeUsed;
-    } else if (vm->pendingTimers) {
-        vm->finishTimers(vm->pendingTimers, false);
+    } else {
+        if (vm->pendingTimers) {
+            vm->finishTimers(vm->pendingTimers, false);
+        }
+        vm->rearmedTimers = 0;
     }
     return status;
 }

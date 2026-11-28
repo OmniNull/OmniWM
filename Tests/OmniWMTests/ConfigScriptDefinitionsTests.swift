@@ -382,6 +382,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         XCTAssertTrue(definitions.contains("read dispatch: (action: ConfigAction) -> ()"))
         XCTAssertTrue(definitions.contains(#"read dispatch: (kind: "window", action: "focus", id: string) -> ()"#))
         XCTAssertTrue(definitions.contains("callbackOptions: ConfigReadOptions) -> ConfigTimer"))
+        XCTAssertTrue(definitions.contains("read rearm: (seconds: number) -> boolean"))
         XCTAssertTrue(definitions.contains("read log: (...any) -> ()"))
         let switcherDirections = union(IPCWindowSwitcherDirection.allCases.map(\.rawValue))
         let scopes = union(IPCWindowSwitcherScope.allCases.map(\.rawValue))
@@ -515,5 +516,5 @@ export type ConfigContext = ConfigLookups & {
 
 export type ConfigFunction = (context: ConfigContext) -> ()
 export type ConfigTimerOptions = { read afterSeconds: number, read everySeconds: nil } | { read afterSeconds: nil, read everySeconds: number }
-export type ConfigTimer = { read cancel: () -> () }
+export type ConfigTimer = { read cancel: () -> (), read rearm: (seconds: number) -> boolean }
 """
