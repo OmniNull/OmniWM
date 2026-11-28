@@ -39,6 +39,10 @@ final class EventInterpreter: EventIntakeSink {
         case let .application(event):
             handleApplicationIntakeEvent(event, sequence: stamped.seq, controller: controller)
 
+        case let .observedApplication(event, identity):
+            handleApplicationIntakeEvent(event, sequence: stamped.seq, controller: controller)
+            ConfigScriptEventObservers.applicationChanged(event, identity: identity, controller: controller)
+
         case let .axWindow(event):
             handleAXWindowIntakeEvent(event, sequence: stamped.seq, controller: controller)
 
@@ -133,9 +137,11 @@ final class EventInterpreter: EventIntakeSink {
         case .systemSleep:
             _ = controller.workspaceManager.recordReconcileEvent(.systemSleep(source: .service))
             controller.mouseEventHandler.suspendMultitouchForSleep()
+            ConfigScriptEventObservers.systemSlept(controller: controller)
 
         case .systemWake:
             controller.serviceLifecycleManager.handleSystemWake()
+            ConfigScriptEventObservers.systemWoke(controller: controller)
 
         default:
             preconditionFailure("Unexpected non-lifecycle intake event")

@@ -55,6 +55,7 @@ final class WMController {
     private(set) var windowSwitcherInputAvailable = false
     var keyboardModeKind = KeyboardModeKind.normal
     @ObservationIgnored var scriptFocusObservers = ConfigScriptFocusObservers()
+    @ObservationIgnored var scriptLifecycleObservers = ConfigScriptLifecycleObservers()
     @ObservationIgnored var scriptModeObserver: ConfigScriptEventObservers?
     @ObservationIgnored var scriptLayoutObserver: ConfigScriptEventObservers?
     @ObservationIgnored

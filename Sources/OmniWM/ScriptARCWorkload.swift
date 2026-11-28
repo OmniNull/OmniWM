@@ -493,4 +493,6 @@ private func measureEventFamilies(in directory: URL) async throws {
     try await measureWorkspaceScrolls(in: directory)
     try await measureRuleApply(in: directory)
     try measureOrdinaryNiriReconcile(in: directory)
+    try await measureAppAndSystemEvents(in: directory)
+    try await measureEventFilters(in: directory)
 }

@@ -100,6 +100,13 @@ extension ConfigScriptEventPayload.Edge {
             value.kind = OMNI_WINDOW_FLOATING
             value.flag = flag
             return body(value)
+        case .missed:
+            value.kind = OMNI_EDGE_MISSED
+            return body(value)
+        case let .appearance(dark):
+            value.kind = OMNI_EDGE_APPEARANCE
+            value.flag = dark
+            return body(value)
         case let .geometry(frame, previousFrame, visibleFrame, previousVisibleFrame):
             value.kind = OMNI_EDGE_GEOMETRY
             value.frame = Self.rect(frame)

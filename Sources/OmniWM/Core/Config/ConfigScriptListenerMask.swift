@@ -15,8 +15,9 @@ struct ConfigScriptListenerMask: Equatable, ExpressibleByArrayLiteral {
         occupied == 0
     }
 
-    func contains(_ index: Int) -> Bool {
-        words[index / UInt64.bitWidth] & (1 << (index % UInt64.bitWidth)) != 0
+    @inline(never)
+    borrowing func contains(_ index: Int) -> Bool {
+        words.span[index / UInt64.bitWidth] & (1 << (index % UInt64.bitWidth)) != 0
     }
 
     mutating func insert(_ index: Int) {

@@ -29,7 +29,10 @@ final class ConfigScriptWidgetCommandTests: XCTestCase {
         try await reject([
             ("wm.command('Button', callback, {fromWidgets = 'yes'})", "fromWidgets expects a boolean"),
             ("wm.command('Button', callback, {fromWidget = true})", "unknown command option"),
-            ("wm.on('config.reloaded', callback, {fromWidgets = true})", "unknown callback option"),
+            (
+                "wm.on('config.reloaded', callback, {fromWidgets = true})",
+                "unknown event option; expected reads or filter"
+            ),
             (
                 "wm.timer({afterSeconds = \(OMNI_CONFIG_TIMER_MINIMUM_SECONDS)}, callback, {fromWidgets = true})",
                 "unknown callback option"

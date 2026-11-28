@@ -25,6 +25,7 @@ final class ConfigScriptEventObservers {
     var windowStates = ConfigScriptObservedWindowStates()
     var catalogMonitorContext: WorkspaceManager.MonitorResolutionContext?
     var layoutBaseline = ConfigScriptLayoutBaseline.waitingForServices
+    var lastPublishedAppearance: Bool?
     private var queue: ConfigScriptCallbackQueue?
     private let deliver: (@MainActor (ConfigScriptEventKind, ConfigScriptEventPayload) -> Void)?
 
@@ -61,6 +62,7 @@ final class ConfigScriptEventObservers {
         installWindowEdges(on: controller, kinds: kinds)
         installWindowStates(on: controller, kinds: kinds)
         installTopologyEdges(on: controller, kinds: kinds)
+        installAppSystem(on: controller, kinds: kinds)
         if kinds.contains(.layoutChanged) {
             installLayoutObserver(on: controller)
         }
@@ -72,6 +74,7 @@ final class ConfigScriptEventObservers {
         detachWindowEdges(from: controller)
         detachWindowStates(from: controller)
         detachTopologyEdges(from: controller)
+        detachAppSystem(from: controller)
         if let focusReceiver { NotificationCenter.default.removeObserver(focusReceiver) }
         controller.scriptFocusObservers.remove(self)
         if controller.scriptModeObserver === self { controller.scriptModeObserver = nil }

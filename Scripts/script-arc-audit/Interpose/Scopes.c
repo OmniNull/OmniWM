@@ -22,6 +22,8 @@ struct sample {
     arc_audit_counts swift;
     uint64_t foreign[foreign_count];
     uint64_t vm;
+    uint64_t filter_masks_stored;
+    uint64_t filter_masks_taken;
 };
 static struct sample samples[phase_count], native_key;
 static _Atomic bool producing, skipping_seed, resumed;
@@ -208,14 +210,31 @@ void script_arc_check_native_key(void) {
             "plain script and Settings keys must cost exactly the same through the matched handler");
 }
 
+void script_arc_event_filter_mask_stored(void) {
+    struct sample *s = current();
+    if (s) s->filter_masks_stored++;
+}
+
+void script_arc_event_filter_mask_taken(void) {
+    struct sample *s = current();
+    if (s) s->filter_masks_taken++;
+}
+
 void script_arc_report(const char *route, const char *control, unsigned callbacks) {
     require(samples[producer].vm == 0 && samples[dequeue].vm == 0 && samples[completion].vm == 0,
             "main entered the config VM");
     require(samples[config].vm == callbacks, "delivered callback count differs from accepted work");
     if (!strcmp(route, "key/idle") || !strcmp(route, "key/busy"))
         printf("wake/%s resumes=%u retains=%" PRIu64 " releases=%" PRIu64 "\n", route, wake_count, wake_retains, wake_releases);
+    bool filter_probe = !strncmp(route, "filter/", sizeof("filter/") - 1);
+    if (filter_probe)
+        printf("masks/%s stored=%" PRIu64 " taken=%" PRIu64 "\n", route,
+               samples[producer].filter_masks_stored, samples[dequeue].filter_masks_taken);
     for (enum phase p = producer; p < phase_count; p++) {
         struct sample *s = &samples[p];
+        if (filter_probe)
+            require((p == producer || !s->filter_masks_stored) && (p == dequeue || !s->filter_masks_taken),
+                    "sample filter mask transferred outside producer or dequeue");
         if (!followed && !callbacks && p != producer) {
             struct sample empty = {0};
             require(memcmp(&empty, s, sizeof(empty)) == 0, "native control scheduled script work");

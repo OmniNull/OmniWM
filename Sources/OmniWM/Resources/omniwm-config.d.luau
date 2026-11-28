@@ -683,6 +683,8 @@ export type ConfigWorkspaceSelector = string | number | { read id: string }
 export type ConfigRuleApplyTarget = { read windowId: string } | { read pid: number }
 export type ConfigFloatingFrame = { read x: number?, read y: number?, read width: number?, read height: number? }
 
+export type ConfigFilterValues = string | { read [number]: string }
+export type ConfigEventOptions<Filter> = { read reads: { read [number]: ConfigRead }?, read filter: Filter? }
 export type ConfigWorkspaceEvent = ConfigLookups & { read id: string?, read name: string? }
 export type ConfigWindowEvent = ConfigLookups & { read id: string?, read bundleId: string? }
 export type ConfigMonitorEvent = ConfigLookups & { read id: string?, read name: string? }
@@ -695,27 +697,39 @@ export type ConfigWindowTitle = ConfigLookups & { read id: string, read bundleId
 export type ConfigWindowMinimize = ConfigLookups & { read id: string, read bundleId: string?, read minimized: boolean, read missed: number }
 export type ConfigWindowFullscreen = ConfigLookups & { read id: string, read bundleId: string?, read fullscreen: boolean, read missed: number }
 export type ConfigWindowState = ConfigLookups & { read id: string, read bundleId: string?, read floating: boolean, read missed: number }
+export type ConfigAppEvent = ConfigLookups & { read bundleId: string?, read name: string?, read missed: number }
+export type ConfigSystemEvent = ConfigLookups & { read missed: number }
+export type ConfigThemeEvent = ConfigLookups & { read theme: "light" | "dark" }
 
 export type ConfigEvents =
-    { read on: (name: "workspace.active", callback: (event: ConfigWorkspaceEvent) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "window.active", callback: (event: ConfigWindowEvent) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "monitor.focused", callback: (event: ConfigMonitorEvent) -> (), options: ConfigReadOptions?) -> () }
+    { read on: (name: "workspace.active", callback: (event: ConfigWorkspaceEvent) -> (), options: ConfigEventOptions<{ read workspace: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "window.active", callback: (event: ConfigWindowEvent) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "monitor.focused", callback: (event: ConfigMonitorEvent) -> (), options: ConfigEventOptions<{ read monitor: ConfigFilterValues? }>?) -> () }
     & { read on: (name: "keybinds.submap", callback: (event: ConfigSubmapEvent) -> (), options: ConfigReadOptions?) -> () }
     & { read on: (name: "config.reloaded", callback: (event: ConfigReloadEvent) -> (), options: ConfigReadOptions?) -> () }
     & { read on: (name: "layout.changed", callback: (event: ConfigLookups) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "window.open", callback: (event: ConfigWindowEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "window.close", callback: (event: ConfigWindowEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "window.move_to_workspace", callback: (event: ConfigWindowEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "workspace.created", callback: (event: ConfigWorkspaceEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "workspace.removed", callback: (event: ConfigWorkspaceEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "workspace.move_to_monitor", callback: (event: ConfigWorkspaceEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "monitor.added", callback: (event: ConfigMonitorEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "monitor.removed", callback: (event: ConfigMonitorEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "monitor.layout_changed", callback: (event: ConfigMonitorEdge) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "window.title", callback: (event: ConfigWindowTitle) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "window.minimize", callback: (event: ConfigWindowMinimize) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "window.fullscreen", callback: (event: ConfigWindowFullscreen) -> (), options: ConfigReadOptions?) -> () }
-    & { read on: (name: "window.update_state", callback: (event: ConfigWindowState) -> (), options: ConfigReadOptions?) -> () }
+    & { read on: (name: "window.open", callback: (event: ConfigWindowEdge) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues?, read workspace: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "window.close", callback: (event: ConfigWindowEdge) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues?, read workspace: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "window.move_to_workspace", callback: (event: ConfigWindowEdge) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues?, read workspace: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "workspace.created", callback: (event: ConfigWorkspaceEdge) -> (), options: ConfigEventOptions<{ read workspace: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "workspace.removed", callback: (event: ConfigWorkspaceEdge) -> (), options: ConfigEventOptions<{ read workspace: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "workspace.move_to_monitor", callback: (event: ConfigWorkspaceEdge) -> (), options: ConfigEventOptions<{ read workspace: ConfigFilterValues?, read monitor: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "monitor.added", callback: (event: ConfigMonitorEdge) -> (), options: ConfigEventOptions<{ read monitor: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "monitor.removed", callback: (event: ConfigMonitorEdge) -> (), options: ConfigEventOptions<{ read monitor: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "monitor.layout_changed", callback: (event: ConfigMonitorEdge) -> (), options: ConfigEventOptions<{ read monitor: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "window.title", callback: (event: ConfigWindowTitle) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "window.minimize", callback: (event: ConfigWindowMinimize) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "window.fullscreen", callback: (event: ConfigWindowFullscreen) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "window.update_state", callback: (event: ConfigWindowState) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "app.activated", callback: (event: ConfigAppEvent) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "app.deactivated", callback: (event: ConfigAppEvent) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "app.hidden", callback: (event: ConfigAppEvent) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "app.shown", callback: (event: ConfigAppEvent) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "app.launched", callback: (event: ConfigAppEvent) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "app.quit", callback: (event: ConfigAppEvent) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
+    & { read on: (name: "system.sleep", callback: (event: ConfigSystemEvent) -> (), options: ConfigReadOptions?) -> () }
+    & { read on: (name: "system.wake", callback: (event: ConfigSystemEvent) -> (), options: ConfigReadOptions?) -> () }
+    & { read on: (name: "system.theme", callback: (event: ConfigThemeEvent) -> (), options: ConfigReadOptions?) -> () }
 
 export type ConfigCommands = {
     read appNewWindow: (app_id: string) -> ConfigAction,

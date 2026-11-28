@@ -265,7 +265,7 @@ Each list holds up to 256 rows and 128 KiB of base fields. `truncated.<list>` is
 
 ## Events
 
-`omniwm.on(name, function(e) … end, { reads = … })`. Every event also carries the lists you declared.
+`omniwm.on(name, function(e) … end, opts?)`. Use `opts.reads` to include the lists you declare. Use `opts.filter` to select events by name or bundle ID.
 
 | Event | Fields | Delivery |
 | --- | --- | --- |
@@ -282,16 +282,36 @@ Each list holds up to 256 rows and 128 KiB of base fields. `truncated.<list>` is
 | `window.minimize` | `id`, `bundleId`, `minimized`, `missed` | Latest per window |
 | `window.fullscreen` | `id`, `bundleId`, `fullscreen`, `missed` | Latest per window |
 | `window.update_state` | `id`, `bundleId`, `floating`, `missed` | Latest per window |
+| `app.activated`, `app.deactivated` | `bundleId`, `name`, `missed` | Latest per event name |
+| `app.hidden`, `app.shown`, `app.launched`, `app.quit` | `bundleId`, `name`, `missed` | Each |
+| `system.sleep`, `system.wake` | `missed` | Each |
+| `system.theme` | `theme`, either `light` or `dark` | Latest |
 
 - **Latest:** if several of these happen before the handler runs, it gets the last one.
 - **Each:** queued in order, with up to 64 waiting.
-- **`missed`:** counts events dropped because 64 were already waiting.
+- **`missed`:** for queued events, counts events dropped because 64 were already waiting. For app activation and deactivation, counts unread replacements of the same event name that passed at least one listener's filter.
 
 Handlers last until the next reload.
 
 `layout.changed` is one global notification. It fires when windows change Niri columns, columns are renumbered, a column's relation to the viewport or its mode changes, or a workspace switches between Niri and Dwindle, including an empty workspace. Pixel-only scroll ticks, bar appearance changes and Dwindle split ratio edits leave this listener idle. Registration and reload start with a silent baseline.
 
 Declare `"workspaces"` and `"details"` to read current layout and column data. Several changes can coalesce into one callback, and its reads describe the captured state. A layout action dispatched from the listener can cause a later notification, so check the current state before dispatching.
+
+OmniWM excludes its own process from app events. An `app.launched` handler can run before the app's windows are tracked. Activation and deactivation use separate pending slots, so their relative order can vary while a callback is busy. Use the latest `app.activated` event to react to the frontmost app.
+
+A `system.sleep` listener can't delay sleep, and it can run after wake if the queue was busy. `system.theme` fires when the appearance flips, including while OmniWM's app theming is off. Registration starts with a silent appearance baseline.
+
+### Event filters
+
+Each filter field takes a string or a nonempty list of strings. A list matches any of its values, and an event must match every field you supply. Comparisons are case sensitive and use the current value, including the destination name on move events.
+
+| Field | Events |
+| --- | --- |
+| `bundleId` | All `app.*` events and every `window.*` event listed above |
+| `workspace` | `workspace.active`, `workspace.created`, `workspace.removed`, `workspace.move_to_monitor`, `window.open`, `window.close`, `window.move_to_workspace` |
+| `monitor` | `monitor.focused`, `monitor.added`, `monitor.removed`, `monitor.layout_changed`, `workspace.move_to_monitor` |
+
+Use raw workspace names and display names. A sample that matches no listener leaves the pending event in place. A newer matching sample can replace an older pending one in the shared slot, even when the samples match different listeners.
 
 ## Window actions
 
@@ -477,6 +497,14 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 ## Recipes
 
 Put these in `init.luau`, and save the file to apply them.
+
+**Notify when Safari becomes active.** Switch to Safari to see the notice.
+
+```lua
+omniwm.on("app.activated", function(e: ConfigAppEvent)
+    omniwm.notify(e.name or "Safari")
+end, { filter = { bundleId = "com.apple.Safari" } })
+```
 
 **Focus left from a widget button.** Save this command in `init.luau`, then add the [OmniShell button](/omnishell/reference/services/#flex-commands) and click it.
 

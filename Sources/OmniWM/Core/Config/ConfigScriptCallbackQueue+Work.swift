@@ -4,6 +4,19 @@
 import OmniWMScriptHost
 
 extension ConfigScriptCallbackQueue {
+    static func publish(
+        _ kind: ConfigScriptEventKind, _ event: consuming ConfigScriptNativeEvent,
+        in queue: inout ConfigScriptCallbackQueue?, controller: WMController
+    ) {
+        queue?.enqueue(kind, argument: consume event, controller: controller)
+    }
+
+    static func publishTitle(
+        _ title: consuming ConfigScriptWindowTitle, in queue: inout ConfigScriptCallbackQueue?, controller: WMController
+    ) {
+        queue?.enqueueTitle(consume title, controller: controller)
+    }
+
     static let capacity = 8
     static let edgeCapacity = Int(OMNI_CONFIG_COMMAND_LIMIT)
     static let windowStateCapacity = Int(OMNI_CONFIG_COMMAND_LIMIT)
@@ -33,6 +46,33 @@ extension ConfigScriptCallbackQueue {
         return .window(kind, token, epoch)
     }
 
+    static func allExcluded(
+        in listeners: borrowing [Listener], by causes: borrowing ConfigScriptListenerMask?,
+        filtering sample: borrowing ConfigScriptListenerMask?
+    ) -> Bool {
+        for position in listeners.indices {
+            let index = listeners[position].index
+            if !excludes(index, by: causes, filtering: sample) { return false }
+        }
+        return true
+    }
+
+    nonisolated static func excludes(
+        _ index: Int, by causes: borrowing ConfigScriptListenerMask?,
+        filtering sample: borrowing ConfigScriptListenerMask?
+    ) -> Bool {
+        if causes != nil, causes!.contains(index) { return true }
+        if sample != nil { return sample!.contains(index) }
+        return false
+    }
+
+    enum WorkerState {
+        case starting
+        case working
+        case parked(UnsafeContinuation<Void, Never>)
+        case retired
+    }
+
     enum WindowStateKey: Hashable {
         case window(ConfigScriptEventKind, WindowToken, UInt64)
     }
@@ -40,6 +80,35 @@ extension ConfigScriptCallbackQueue {
     struct Listener {
         let function: Int
         let index: Int
+    }
+
+    @MainActor
+    struct EventConfiguration {
+        let listeners: [ConfigScriptEventKind: [Listener]]
+        let reads: [ConfigScriptEventKind: EventReads]?
+        let capacity: Int
+        let stateCount: Int
+        let windowSlots: Int
+
+        init(_ events: [ConfigScriptEventListener]) {
+            var listeners: [ConfigScriptEventKind: [Listener]] = [:]
+            var demands: [ConfigScriptEventKind: EventReads] = [:]
+            for (index, row) in events.enumerated() {
+                listeners[row.kind, default: []].append(Listener(function: row.function, index: index))
+                if !row.reads.isEmpty {
+                    demands[row.kind, default: EventReads()].all.formUnion(row.reads)
+                    demands[row.kind, default: EventReads()].readers.append((index, row.reads))
+                }
+            }
+            self.listeners = listeners
+            reads = demands.isEmpty ? nil : demands
+            stateCount = listeners.keys.count { $0.delivery == .latest }
+            let edgeSlots = listeners.keys.contains { $0.delivery == .edge } ? ConfigScriptCallbackQueue
+                .edgeCapacity : 0
+            windowSlots = listeners.keys.contains { $0.delivery == .latestPerWindow }
+                ? ConfigScriptCallbackQueue.windowStateCapacity : 0
+            capacity = ConfigScriptCallbackQueue.capacity + stateCount + edgeSlots + windowSlots
+        }
     }
 
     struct Declaration {
@@ -51,10 +120,17 @@ extension ConfigScriptCallbackQueue {
         var all: ConfigScriptReads = []
         var readers: [(function: Int, reads: ConfigScriptReads)] = []
 
-        func demand(excluding functions: ConfigScriptListenerMask) -> ConfigScriptReads {
-            if functions.isEmpty { return all }
+        func demand(
+            excluding causes: borrowing ConfigScriptListenerMask?,
+            filtering sample: borrowing ConfigScriptListenerMask?
+        ) -> ConfigScriptReads {
+            if causes == nil, sample == nil { return all }
             var demand: ConfigScriptReads = []
-            for reader in readers where !functions.contains(reader.function) { demand.formUnion(reader.reads) }
+            for reader in readers
+                where !ConfigScriptCallbackQueue.excludes(reader.function, by: causes, filtering: sample)
+            {
+                demand.formUnion(reader.reads)
+            }
             return demand
         }
     }
@@ -82,6 +158,7 @@ extension ConfigScriptCallbackQueue {
         var event: ConfigScriptQueuedEvent?
         var missed: UInt64 = 0
         var excluded: ConfigScriptListenerMask?
+        var filtered = ConfigScriptEventFiltering.ResidentMask()
         var listenerIndex = 0
         var listeners: ArraySlice<Listener>?
 
@@ -91,10 +168,10 @@ extension ConfigScriptCallbackQueue {
 
         mutating func nextListener() -> Int? {
             while let function = listeners?.popFirst() {
-                if excluded?.contains(function.index) != true {
-                    listenerIndex = function.index
-                    return function.function
-                }
+                if excluded?.contains(function.index) == true { continue }
+                if filtered.contains(function.index) { continue }
+                listenerIndex = function.index
+                return function.function
             }
             return nil
         }
@@ -103,5 +180,11 @@ extension ConfigScriptCallbackQueue {
             if listeners?.isEmpty == false { return event }
             return event.take()
         }
+    }
+}
+
+extension ConfigScriptEventKind {
+    var countsLatestReplacements: Bool {
+        self == .appActivated || self == .appDeactivated
     }
 }

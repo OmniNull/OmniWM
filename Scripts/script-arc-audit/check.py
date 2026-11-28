@@ -165,6 +165,53 @@ ROUTES.update((
     "layout/subscribed-tick", "layout/unchanged", "layout/interactive-subscribed", "layout/interactive-tabbed-subscribed",
     "layout/summary", "layout/summary-tabbed", "layout/enqueue", *LAYOUT_CHANGES,
 ))
+APP_ACTIVATION_ROUTES = tuple(
+    f"app/{boundary}-{status}" for boundary in ("ingress", "drain") for status in ("control", "dormant", "listened")
+)
+SYSTEM_EVENT_ROUTES = tuple(
+    f"system/{kind}-{status}" for kind in ("sleep", "wake", "theme") for status in ("dormant", "listened")
+) + ("system/theme-unchanged",)
+EVENT_FILTER_PATHS = ("controller", "manager", "latest", "title")
+EVENT_FILTER_VARIANTS = ("control", "hit", "miss", "partial")
+ROUTES.update((*APP_ACTIVATION_ROUTES, *SYSTEM_EVENT_ROUTES))
+ROUTES.update(f"filter/{path}-{variant}" for path in EVENT_FILTER_PATHS for variant in EVENT_FILTER_VARIANTS)
+NATIVE_EVENT_EXACT_COSTS = {
+    ("app/drain-control", "producer"): (4, 10, 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0),
+    ("app/drain-listened", "completion"): (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 0),
+    ("app/drain-listened", "config"): (2, 5, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 7, 1),
+    ("app/drain-listened", "dequeue"): (3, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 4, 0),
+    ("app/drain-listened", "producer"): (6, 12, 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 6, 0),
+    ("app/ingress-control", "producer"): (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    ("app/ingress-listened", "producer"): (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0),
+    ("filter/controller-control", "completion"): (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 3, 0),
+    ("filter/controller-control", "config"): (6, 11, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 8, 1),
+    ("filter/controller-control", "dequeue"): (5, 3, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 4, 0),
+    ("filter/controller-control", "producer"): (45, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 39, 29, 0),
+    ("filter/controller-miss", "producer"): (1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0),
+    ("filter/latest-control", "completion"): (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 3, 0),
+    ("filter/latest-control", "config"): (6, 11, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 8, 1),
+    ("filter/latest-control", "dequeue"): (46, 45, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 39, 31, 0),
+    ("filter/latest-control", "producer"): (2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 0),
+    ("filter/latest-miss", "producer"): (1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 0),
+    ("filter/manager-control", "completion"): (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 3, 0),
+    ("filter/manager-control", "config"): (7, 15, 1, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 6, 14, 1),
+    ("filter/manager-control", "dequeue"): (5, 3, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 4, 0),
+    ("filter/manager-control", "producer"): (45, 46, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 40, 32, 0),
+    ("filter/manager-miss", "producer"): (1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 6, 0),
+    ("filter/title-control", "completion"): (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 3, 0),
+    ("filter/title-control", "config"): (3, 8, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 6, 1),
+    ("filter/title-control", "dequeue"): (46, 45, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 39, 31, 0),
+    ("filter/title-control", "producer"): (2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0),
+    ("filter/title-miss", "producer"): (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0),
+    ("system/sleep-listened", "completion"): (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 0),
+    ("system/sleep-listened", "config"): (4, 9, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 7, 1),
+    ("system/sleep-listened", "dequeue"): (3, 3, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 0),
+    ("system/sleep-listened", "producer"): (3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 0),
+    ("system/theme-listened", "completion"): (1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 0),
+    ("system/theme-listened", "config"): (4, 9, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 7, 1),
+    ("system/theme-listened", "dequeue"): (3, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 4, 0),
+    ("system/theme-listened", "producer"): (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0),
+}
 COMMAND_SELECTORS = ("cmd/integer", "cmd/string-index", "cmd/invalid-selector", "window/integer", "window/string-index")
 ROUTES.update(COMMAND_SELECTORS)
 CALLBACK_COMMAND_BUILDS = {
@@ -682,6 +729,42 @@ def check_layout_events(table):
                 sys.exit(f"{route}/{phase}: scene publication must deliver one ordinary layout event")
 
 
+def check_native_events(table, output):
+    fields = tuple(NO_OBSERVER_OWNERSHIP)
+    empty = tuple(NO_OBSERVER_OWNERSHIP.values())
+
+    def check(route, phase, control=None):
+        expected = NATIVE_EVENT_EXACT_COSTS.get((control or route, phase), empty)
+        measured = tuple(int(table[route, phase][field]) for field in fields)
+        if measured != expected:
+            sys.exit(f"{route}/{phase}: expected {fields} {expected}, measured {measured}")
+
+    app_system_controls = {
+        "app/ingress-dormant": "app/ingress-control",
+        "app/drain-dormant": "app/drain-control",
+        "system/wake-listened": "system/sleep-listened",
+    }
+    for route in (*APP_ACTIVATION_ROUTES, *SYSTEM_EVENT_ROUTES):
+        for phase in PHASES:
+            check(route, phase, app_system_controls.get(route))
+
+    mask_counts = {
+        route: (int(stored), int(taken)) for route, stored, taken in re.findall(
+            r"^masks/(filter/\S+) stored=(\d+) taken=(\d+)$", output, re.M
+        )
+    }
+    for path in EVENT_FILTER_PATHS:
+        for variant in EVENT_FILTER_VARIANTS:
+            route = f"filter/{path}-{variant}"
+            for phase in PHASES:
+                control = f"filter/{path}-control" if variant in ("hit", "partial") else None
+                check(route, phase, control)
+            expected = (1, 1) if variant == "partial" else (0, 0)
+            if mask_counts.get(route) != expected:
+                sys.exit(f"{route}: expected {expected} sample mask transfers, measured {mask_counts.get(route)}")
+    print("native events: exact dormant, unfiltered, hit, miss and partial routes, with sample mask transfers measured")
+
+
 def check_costs(output):
     rows = [line.split() for line in output.splitlines()]
     header = next(row for row in rows if row and row[0] == "route")
@@ -700,6 +783,7 @@ def check_costs(output):
     check_shell_controls(table)
     check_widget_flex(table)
     check_layout_events(table)
+    check_native_events(table, output)
     for route in ("settings/key", "script/plain-key"):
         producer = table[route, "producer"]
         if int(producer["R"]) > NATIVE_RETAIN_CEILING or int(producer["L"]) > NATIVE_RELEASE_CEILING:

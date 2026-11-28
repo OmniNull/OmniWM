@@ -16,6 +16,8 @@ struct ConfigScriptNativeEvent: Sendable {
         case minimized(Bool)
         case fullscreen(Bool)
         case floating(Bool)
+        case missed
+        case appearance(dark: Bool)
         case workspace(id: UUID?, name: String?, previousId: UUID? = nil, previousName: String? = nil)
         case monitor(id: Monitor.ID?, name: String?, previousId: Monitor.ID? = nil, previousName: String? = nil)
         case geometry(
@@ -30,6 +32,8 @@ struct ConfigScriptNativeEvent: Sendable {
             case let .minimized(value): .minimized(value)
             case let .fullscreen(value): .fullscreen(value)
             case let .floating(value): .floating(value)
+            case .missed: .missed
+            case let .appearance(dark): .appearance(dark: dark)
             case let .workspace(id, name, previous, previousName):
                 .workspace(id: id?.uuidString, name: name, previousId: previous?.uuidString, previousName: previousName)
             case let .monitor(id, name, previous, previousName):

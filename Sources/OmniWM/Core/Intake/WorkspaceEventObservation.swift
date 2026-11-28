@@ -41,7 +41,11 @@ struct WorkspaceEventObservation {
             guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
                 return
             }
-            EventIntake.post(.application(.activated(pid: app.processIdentifier)))
+            EventIntake.postApplication(
+                .activated(pid: app.processIdentifier),
+                bundleId: app.bundleIdentifier,
+                name: app.localizedName
+            )
         }
     }
 
@@ -54,7 +58,9 @@ struct WorkspaceEventObservation {
             guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
                 return
             }
-            EventIntake.post(.application(.deactivated(pid: app.processIdentifier)))
+            EventIntake.postApplication(
+                .deactivated(pid: app.processIdentifier), bundleId: app.bundleIdentifier, name: app.localizedName
+            )
         }
     }
 
@@ -90,9 +96,11 @@ struct WorkspaceEventObservation {
             outcome: .observed,
             source: .service
         )
-        let didEnqueue = EventIntake
-            .post(hidden ? .application(.hidden(pid: app.processIdentifier)) :
-                .application(.unhidden(pid: app.processIdentifier)))
+        let didEnqueue = EventIntake.postApplication(
+            hidden ? .hidden(pid: app.processIdentifier) : .unhidden(pid: app.processIdentifier),
+            bundleId: app.bundleIdentifier,
+            name: app.localizedName
+        )
         AppVisibilityTrace.record(
             .intake,
             pid: app.processIdentifier,

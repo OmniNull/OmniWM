@@ -111,7 +111,7 @@ extension WMController {
         surfaceReconciler.noteWorldChanged()
     }
 
-    private static var effectiveAppearanceUsesDarkAqua: Bool {
+    static var effectiveAppearanceUsesDarkAqua: Bool {
         NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
@@ -123,16 +123,24 @@ extension WMController {
             options: [.new]
         ) { [weak self] _, _ in
             Task { @MainActor [weak self] in
-                self?.refreshBorderAppearance()
-                self?.workspaceBarManager.refreshShellAppearance()
+                self?.refreshEffectiveAppearance(dark: Self.effectiveAppearanceUsesDarkAqua)
             }
         }
     }
 
     func refreshBorderAppearance() {
-        let isDark = Self.effectiveAppearanceUsesDarkAqua
-        guard borderUsesDarkAppearance != isDark else { return }
-        borderUsesDarkAppearance = isDark
+        refreshBorderAppearance(dark: Self.effectiveAppearanceUsesDarkAqua)
+    }
+
+    func refreshEffectiveAppearance(dark: Bool) {
+        refreshBorderAppearance(dark: dark)
+        workspaceBarManager.refreshShellAppearance()
+        noteConfigScriptAppearance(dark: dark)
+    }
+
+    private func refreshBorderAppearance(dark: Bool) {
+        guard borderUsesDarkAppearance != dark else { return }
+        borderUsesDarkAppearance = dark
         surfaceReconciler.noteBorderChanged()
     }
 

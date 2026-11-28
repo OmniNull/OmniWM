@@ -233,7 +233,10 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
     }
 
     private func eventDefinitions() -> String {
-        var payloads: [String] = []
+        var payloads = [
+            "export type ConfigFilterValues = string | { read [number]: string }",
+            "export type ConfigEventOptions<Filter> = { read reads: { read [number]: ConfigRead }?, read filter: Filter? }"
+        ]
         let windowEdge = "{ read id: string, read bundleId: string?, read workspaceId: string?, " +
             "read workspaceName: string?, read previousWorkspaceId: string?, read previousWorkspaceName: string?, read missed: number }"
         let workspaceEdge = "{ read id: string, read name: string, read monitorId: string?, " +
@@ -263,6 +266,15 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
             case .windowMinimize: ("ConfigWindowMinimize", windowStateFields("minimized: boolean"))
             case .windowFullscreen: ("ConfigWindowFullscreen", windowStateFields("fullscreen: boolean"))
             case .windowUpdateState: ("ConfigWindowState", windowStateFields("floating: boolean"))
+            case .appActivated,
+                 .appDeactivated,
+                 .appHidden,
+                 .appShown,
+                 .appLaunched,
+                 .appQuit: ("ConfigAppEvent", "{ read bundleId: string?, read name: string?, read missed: number }")
+            case .systemSleep,
+                 .systemWake: ("ConfigSystemEvent", "{ read missed: number }")
+            case .systemTheme: ("ConfigThemeEvent", "{ read theme: \"light\" | \"dark\" }")
             }
             if let fields {
                 let declaration = "export type \(name) = ConfigLookups & \(fields)"
@@ -270,11 +282,23 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
             }
             overloads
                 .append(
-                    "{ read on: (name: \(kind.rawValue.debugDescription), callback: (event: \(name)) -> (), options: ConfigReadOptions?) -> () }"
+                    "{ read on: (name: \(kind.rawValue.debugDescription), callback: (event: \(name)) -> (), options: \(eventOptions(kind))?) -> () }"
                 )
         }
         return payloads.joined(separator: "\n") + "\n\nexport type ConfigEvents =\n    " +
             overloads.joined(separator: "\n    & ")
+    }
+
+    private func eventOptions(_ kind: ConfigScriptEventKind) -> String {
+        let allowed = kind.filterFields
+        guard !allowed.isEmpty else { return "ConfigReadOptions" }
+        let fields: [(ConfigScriptEventFilterFields, String)] = [
+            (.bundleId, "bundleId"), (.workspace, "workspace"), (.monitor, "monitor")
+        ]
+        let selected = fields.compactMap { field, name in
+            allowed.contains(field) ? "read \(name): ConfigFilterValues?" : nil
+        }
+        return "ConfigEventOptions<{ \(selected.joined(separator: ", ")) }>"
     }
 
     private func windowStateFields(_ field: String) -> String {

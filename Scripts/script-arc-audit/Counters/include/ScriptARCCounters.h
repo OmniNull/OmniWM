@@ -24,3 +24,5 @@ void script_arc_watch_park(const void *task, void *observer);
 void script_arc_hold_next_entry(void *observer);
 void script_arc_release_entry(void);
 void script_arc_finish_entry(void);
+void script_arc_event_filter_mask_stored(void);
+void script_arc_event_filter_mask_taken(void);

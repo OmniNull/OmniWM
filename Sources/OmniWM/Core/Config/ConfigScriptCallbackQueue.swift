@@ -9,18 +9,12 @@ import OmniWMScriptHost
 
 @MainActor
 final class ConfigScriptCallbackQueue {
-    private enum WorkerState {
-        case starting
-        case working
-        case parked(UnsafeContinuation<Void, Never>)
-        case retired
-    }
-
     let generation: ConfigScriptGeneration
     let ruleApplyGeneration = ConfigScriptCallbackQueue.nextRuleApplyGeneration()
     let declarations: [Int: Declaration]
     private let listeners: [ConfigScriptEventKind: [Listener]]
     private let eventReads: [ConfigScriptEventKind: EventReads]?
+    private var filtering: ConfigScriptEventFiltering
     private var snapshotPool = ConfigScriptSnapshotPool()
     private var work: [Work?]
     private var pendingEvents: [ConfigScriptEventKind: Int] = [:]
@@ -60,23 +54,13 @@ final class ConfigScriptCallbackQueue {
             )
         }
         declarations = sites
-        var listeners: [ConfigScriptEventKind: [Listener]] = [:]
-        var demands: [ConfigScriptEventKind: EventReads] = [:]
-        for (index, row) in events.enumerated() {
-            listeners[row.kind, default: []].append(Listener(function: row.function, index: index))
-            if !row.reads.isEmpty {
-                demands[row.kind, default: EventReads()].all.formUnion(row.reads)
-                demands[row.kind, default: EventReads()].readers.append((index, row.reads))
-            }
-        }
-        self.listeners = listeners
-        eventReads = demands.isEmpty ? nil : demands
-        let stateCount = listeners.keys.count { $0.delivery == .latest }
-        let edgeSlots = listeners.keys.contains { $0.delivery == .edge } ? Self.edgeCapacity : 0
-        let windowSlots = listeners.keys.contains { $0.delivery == .latestPerWindow } ? Self.windowStateCapacity : 0
-        work = [Work?](repeating: nil, count: Self.capacity + stateCount + edgeSlots + windowSlots)
-        pendingEvents.reserveCapacity(stateCount)
-        pendingWindowStates.reserveCapacity(windowSlots)
+        let configuration = EventConfiguration(events)
+        listeners = configuration.listeners
+        eventReads = configuration.reads
+        work = [Work?](repeating: nil, count: configuration.capacity)
+        filtering = ConfigScriptEventFiltering(events: events, capacity: configuration.capacity)
+        pendingEvents.reserveCapacity(configuration.stateCount)
+        pendingWindowStates.reserveCapacity(configuration.windowSlots)
     }
 
     var hasCloseListener: Bool {
@@ -119,16 +103,9 @@ final class ConfigScriptCallbackQueue {
         guard let queue, let reads = queue.declarations[function]?.reads else { return .notFound }
         guard queue.hasCapacity else { return .windowActionFailed }
         queue.outstandingPresses += 1
-        queue.append(Work(trigger: .function(function, queue.capture(reads: reads, controller: controller))))
+        _ = queue.append(Work(trigger: .function(function, queue.capture(reads: reads, controller: controller))))
         queue.wake(controller)
         return .executed
-    }
-
-    static func publish(
-        _ kind: ConfigScriptEventKind, _ event: consuming ConfigScriptNativeEvent,
-        in queue: inout ConfigScriptCallbackQueue?, controller: WMController
-    ) {
-        queue?.enqueue(kind, argument: consume event, controller: controller)
     }
 
     func hasPendingMinimize(_ token: WindowToken, epoch: UInt64) -> Bool {
@@ -150,13 +127,13 @@ final class ConfigScriptCallbackQueue {
         if pendingEdges > 0 { work[lastEdgeSlot]?.missed = missedEdges }
     }
 
-    private func enqueue(
+    func enqueue(
         _ kind: ConfigScriptEventKind, argument: consuming ConfigScriptNativeEvent, controller: WMController
     ) {
         if case .retired = state { return }
-        let mask = exclusions(kind, argument: argument, controller: controller)
+        let mask = feedback.exclusions(for: kind, argument: argument, controller: controller)
         if stage(kind, consume argument, excluding: mask, manager: controller.workspaceManager, capture: {
-            eventCapture(kind, excluding: $0, controller: controller)
+            eventCapture(kind, excluding: $0, filtering: $1, controller: controller)
         }) { wake(controller) }
     }
 
@@ -180,10 +157,10 @@ final class ConfigScriptCallbackQueue {
         } else if let confirmed {
             mask = Self.combined(mask, confirmed)
         }
-        if stage(kind, consume event, excluding: mask, manager: manager, capture: { excluded in
+        if stage(kind, consume event, excluding: mask, manager: manager, capture: { excluded, filtered in
             if eventReads?[kind] != nil {
                 guard let controller = executionController else { return nil }
-                return eventCapture(kind, excluding: excluded, controller: controller)
+                return eventCapture(kind, excluding: excluded, filtering: filtered, controller: controller)
             }
             return ConfigScriptCapture(
                 target: manager.configScriptTarget(session: input.session.identity, apps: input.apps), snapshot: nil
@@ -194,78 +171,83 @@ final class ConfigScriptCallbackQueue {
     private func stage(
         _ kind: ConfigScriptEventKind, _ argument: consuming ConfigScriptNativeEvent,
         excluding excluded: ConfigScriptListenerMask?, manager: WorkspaceManager,
-        capture: (ConfigScriptListenerMask?) -> ConfigScriptCapture?
+        capture: (borrowing ConfigScriptListenerMask?, borrowing ConfigScriptListenerMask?) -> ConfigScriptCapture?
     ) -> Bool {
+        let sample = filtering.exclusions(for: kind) { $0.matches(kind, event: argument) }
+        if sample.excludesAll { return false }
+        if sample.applied, excluded != nil, allExcluded(kind, by: excluded, filtering: sample.excluded) { return false }
+        let slot: Int
         switch kind.delivery {
         case .edge:
-            if allExcluded(kind, by: excluded) { return false }
+            if !sample.applied, allExcluded(kind, by: excluded) { return false }
             guard pendingEdges < Self.edgeCapacity else {
                 recordMissedEdges(1)
                 return false
             }
-            guard let capture = capture(excluded) else { return false }
-            lastEdgeSlot = append(Work(
+            guard let capture = capture(excluded, sample.excluded) else { return false }
+            slot = append(Work(
                 trigger: .event(kind, consume argument, excluding: excluded, capture: consume capture),
                 missed: missedEdges
             ))
+            lastEdgeSlot = slot
             pendingEdges += 1
         case .latest:
-            let slot = pendingEvents[kind]
-            if slot == nil, allExcluded(kind, by: excluded) { return false }
-            let next = Work(
-                trigger: .event(kind, consume argument, excluding: excluded, capture: nil),
-                focus: manager.configScriptFocusBaseline
-            )
-            if let slot {
-                work[slot] = consume next
-            } else {
-                pendingEvents[kind] = append(consume next)
-            }
+            guard let index = stageLatest(
+                kind, consume argument, excluding: excluded, focus: manager.configScriptFocusBaseline
+            ) else { return false }
+            slot = index
         case .latestPerWindow:
             guard let key = Self.windowKey(kind, argument),
-                  storeWindowState(
+                  let index = storeWindowState(
                       .event(kind, consume argument, excluding: excluded, capture: nil),
                       key: key,
                       kind: kind,
                       excluding: excluded,
                       focus: manager.configScriptFocusBaseline
                   ) else { return false }
+            slot = index
         }
+        filtering.store(consume sample, at: slot)
         return true
     }
 
-    private func allExcluded(_ kind: ConfigScriptEventKind, by mask: ConfigScriptListenerMask?) -> Bool {
-        guard let mask, let index = listeners.index(forKey: kind) else { return false }
-        let registered = listeners.values[index]
-        for position in registered.indices where !mask.contains(registered[position].index) { return false }
-        return true
+    private func stageLatest(
+        _ kind: ConfigScriptEventKind, _ argument: consuming ConfigScriptNativeEvent,
+        excluding excluded: ConfigScriptListenerMask?, focus: @autoclosure () -> ConfigScriptFocusBaseline
+    ) -> Int? {
+        let slot = pendingEvents[kind]
+        if slot == nil || kind.countsLatestReplacements, allExcluded(kind, by: excluded) { return nil }
+        let next = Work(
+            trigger: .event(kind, consume argument, excluding: excluded, capture: nil),
+            missed: kind.countsLatestReplacements ? slot.map { work[$0]!.missed &+ 1 } ?? 0 : 0,
+            focus: focus()
+        )
+        if let slot {
+            work[slot] = consume next
+            return slot
+        }
+        let index = append(consume next)
+        pendingEvents[kind] = index
+        return index
     }
 
-    private func exclusions(
-        _ kind: ConfigScriptEventKind, argument: borrowing ConfigScriptNativeEvent, controller: WMController
-    ) -> ConfigScriptListenerMask? {
-        if kind == .windowClose, let token = argument.windowToken {
-            return feedback.closeExclusions(token: token)
-        }
-        var mask = feedback.exclusions(for: kind, controller: controller)
-        if kind == .windowFullscreen,
-           let cause = controller.workspaceManager.scriptWindowFullscreenObserver?.windowStates.confirmingFullscreen
-        {
-            mask = Self.combined(mask, cause.excludingSelf)
-        }
-        return mask
-    }
-
-    static func publishTitle(
-        _ title: consuming ConfigScriptWindowTitle, in queue: inout ConfigScriptCallbackQueue?, controller: WMController
-    ) {
-        queue?.enqueueTitle(consume title, controller: controller)
+    private func allExcluded(
+        _ kind: ConfigScriptEventKind, by mask: borrowing ConfigScriptListenerMask?,
+        filtering sample: borrowing ConfigScriptListenerMask? = nil
+    ) -> Bool {
+        if mask == nil, sample == nil { return false }
+        guard let index = listeners.index(forKey: kind) else { return false }
+        return Self.allExcluded(in: listeners.values[index], by: mask, filtering: sample)
     }
 
     func enqueueTitle(_ title: consuming ConfigScriptWindowTitle, controller: WMController) {
         if case .retired = state { return }
         let key = WindowStateKey.window(.windowTitle, title.token, title.epoch)
         let excluded = feedback.currentExclusions
+        let sample = filtering.exclusions(for: .windowTitle) { $0.matchesBundle(title.bundle) }
+        if sample.excludesAll { return }
+        if sample.applied, excluded != nil,
+           allExcluded(.windowTitle, by: excluded, filtering: sample.excluded) { return }
         let trigger: Trigger
         if let excluded {
             trigger = .causedTitle(consume title, excluding: excluded)
@@ -273,7 +255,14 @@ final class ConfigScriptCallbackQueue {
             trigger = .title(consume title)
         }
         let focus = controller.workspaceManager.configScriptFocusBaseline
-        if storeWindowState(consume trigger, key: key, kind: .windowTitle, excluding: excluded, focus: focus) {
+        if let index = storeWindowState(
+            consume trigger,
+            key: key,
+            kind: .windowTitle,
+            excluding: excluded,
+            focus: focus
+        ) {
+            filtering.store(consume sample, at: index)
             wake(controller)
         }
     }
@@ -281,22 +270,22 @@ final class ConfigScriptCallbackQueue {
     private func storeWindowState(
         _ trigger: consuming Trigger, key: WindowStateKey, kind: ConfigScriptEventKind,
         excluding: ConfigScriptListenerMask?, focus: ConfigScriptFocusBaseline
-    ) -> Bool {
+    ) -> Int? {
         if let slot = pendingWindowStates[key] {
             work[slot]!.trigger = trigger
             work[slot]!.focus = focus
-            return true
+            return slot
         }
-        if let excluding, allExcluded(kind, by: excluding) { return false }
+        if let excluding, allExcluded(kind, by: excluding) { return nil }
         guard pendingWindowStates.count < Self.windowStateCapacity else {
             missedWindowStates += 1
             work[lastWindowStateSlot]?.missed = missedWindowStates
-            return false
+            return nil
         }
         let slot = append(Work(trigger: trigger, missed: missedWindowStates, focus: focus))
         lastWindowStateSlot = slot
         pendingWindowStates[key] = slot
-        return true
+        return slot
     }
 
     func capture(
@@ -310,15 +299,15 @@ final class ConfigScriptCallbackQueue {
     }
 
     private func eventCapture(
-        _ kind: ConfigScriptEventKind, excluding functions: ConfigScriptListenerMask?, controller: WMController,
+        _ kind: ConfigScriptEventKind, excluding functions: borrowing ConfigScriptListenerMask?,
+        filtering sample: borrowing ConfigScriptListenerMask?, controller: WMController,
         focus: ConfigScriptFocusBaseline? = nil
     ) -> ConfigScriptCapture {
         guard let demand = eventReads?[kind] else { return capture(reads: [], controller: controller, focus: focus) }
-        let reads = if let functions { demand.demand(excluding: functions) } else { demand.all }
+        let reads = demand.demand(excluding: functions, filtering: sample)
         return capture(reads: reads, controller: controller, focus: focus)
     }
 
-    @discardableResult
     private func append(_ next: consuming Work) -> Int {
         let slot = (head + pendingCount) % work.count
         work[slot] = next
@@ -415,6 +404,7 @@ extension ConfigScriptCallbackQueue {
             slot.event = nil
             slot.capture = nil
             if slot.excluded != nil { slot.excluded = nil }
+            slot.filtered.clear()
             if slot.listeners != nil { slot.listeners = nil }
         }
     }
@@ -430,6 +420,7 @@ extension ConfigScriptCallbackQueue {
         snapshotPool = ConfigScriptSnapshotPool()
         pendingEvents.removeAll()
         pendingWindowStates.removeAll()
+        filtering.retire()
         feedback = ConfigScriptEventFeedback()
         pendingCount = 0
     }
@@ -438,7 +429,8 @@ extension ConfigScriptCallbackQueue {
         #if OMNIWM_SCRIPT_ARC_AUDIT
             script_arc_check_dequeue()
         #endif
-        let next = work[head].take()!
+        let queueSlot = head
+        let next = work[queueSlot].take()!
         head = (head + 1) % work.count
         pendingCount -= 1
         slot.missed = next.missed
@@ -450,10 +442,12 @@ extension ConfigScriptCallbackQueue {
         case let .title(title):
             pendingWindowStates.removeValue(forKey: .window(.windowTitle, title.token, title.epoch))
             slot.event = .title(consume title)
+            filtering.take(at: queueSlot, into: &slot.filtered)
             return prepareEvent(.windowTitle, capture: nil, focus: focus, into: &slot, controller: controller)
         case let .causedTitle(title, excluded):
             pendingWindowStates.removeValue(forKey: .window(.windowTitle, title.token, title.epoch))
             slot.event = .title(consume title)
+            filtering.take(at: queueSlot, into: &slot.filtered)
             slot.excluded = excluded
             return prepareEvent(.windowTitle, capture: nil, focus: focus, into: &slot, controller: controller)
         case let .event(kind, payload, excluded, queuedCapture):
@@ -466,6 +460,7 @@ extension ConfigScriptCallbackQueue {
             var payload = consume payload
             payload.attachCapturedSession(queuedCapture!.target.sessionID)
             slot.event = .native(consume payload)
+            filtering.take(at: queueSlot, into: &slot.filtered)
             slot.excluded = excluded
             return prepareEvent(kind, capture: queuedCapture, focus: focus, into: &slot, controller: controller)
         }
@@ -475,25 +470,27 @@ extension ConfigScriptCallbackQueue {
         _ kind: ConfigScriptEventKind, capture: ConfigScriptCapture?, focus: ConfigScriptFocusBaseline?,
         into slot: inout InFlight, controller: WMController
     ) -> Int? {
-        let function: Int
-        if let handlers = listeners[kind] {
-            var index = handlers.startIndex
-            while index < handlers.endIndex, slot.excluded?.contains(handlers[index].index) == true {
-                handlers.formIndex(after: &index)
-            }
-            guard index < handlers.endIndex else {
-                slot = InFlight()
-                return nil
-            }
-            function = handlers[index].function
-            slot.listenerIndex = handlers[index].index
-            handlers.formIndex(after: &index)
-            if index < handlers.endIndex { slot.listeners = handlers[index...] }
-        } else {
+        guard let handlers = listeners[kind] else {
             slot = InFlight()
             return nil
         }
-        slot.capture = capture ?? eventCapture(kind, excluding: slot.excluded, controller: controller, focus: focus)
+        var index = handlers.startIndex
+        while index < handlers.endIndex {
+            let listener = handlers[index].index
+            if slot.excluded?.contains(listener) != true, !slot.filtered.contains(listener) { break }
+            handlers.formIndex(after: &index)
+        }
+        guard index < handlers.endIndex else {
+            slot = InFlight()
+            return nil
+        }
+        let function = handlers[index].function
+        slot.listenerIndex = handlers[index].index
+        handlers.formIndex(after: &index)
+        if index < handlers.endIndex { slot.listeners = handlers[index...] }
+        slot.capture = capture ?? eventCapture(
+            kind, excluding: slot.excluded, filtering: slot.filtered.readsMask, controller: controller, focus: focus
+        )
         return function
     }
 }

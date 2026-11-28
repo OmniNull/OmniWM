@@ -63,6 +63,15 @@ enum ConfigScriptEventKind: String, CaseIterable, Sendable {
     case windowMinimize = "window.minimize"
     case windowFullscreen = "window.fullscreen"
     case windowUpdateState = "window.update_state"
+    case appActivated = "app.activated"
+    case appDeactivated = "app.deactivated"
+    case appHidden = "app.hidden"
+    case appShown = "app.shown"
+    case appLaunched = "app.launched"
+    case appQuit = "app.quit"
+    case systemSleep = "system.sleep"
+    case systemWake = "system.wake"
+    case systemTheme = "system.theme"
 
     enum Delivery {
         case latest, edge, latestPerWindow
@@ -75,7 +84,10 @@ enum ConfigScriptEventKind: String, CaseIterable, Sendable {
              .monitorFocused,
              .keybindsSubmap,
              .configReloaded,
-             .layoutChanged: .latest
+             .layoutChanged,
+             .appActivated,
+             .appDeactivated,
+             .systemTheme: .latest
         case .windowTitle,
              .windowMinimize,
              .windowFullscreen,
@@ -91,11 +103,14 @@ struct ConfigScriptEventListener: Equatable, Sendable {
     let source: String
     let line: Int
     var reads: ConfigScriptReads = []
+    var filter: ConfigScriptEventFilter?
 }
 
 struct ConfigScriptEventPayload: Equatable, Sendable {
     enum Edge: Equatable, Sendable {
         case title(String)
+        case missed
+        case appearance(dark: Bool)
         case minimized(Bool)
         case fullscreen(Bool)
         case floating(Bool)

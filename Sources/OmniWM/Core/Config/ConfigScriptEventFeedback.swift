@@ -89,6 +89,21 @@ struct ConfigScriptEventFeedback {
         applying?.excludingSelf
     }
 
+    mutating func exclusions(
+        for kind: ConfigScriptEventKind, argument: borrowing ConfigScriptNativeEvent, controller: WMController
+    ) -> ConfigScriptListenerMask? {
+        if kind == .windowClose, let token = argument.windowToken {
+            return closeExclusions(token: token)
+        }
+        var mask = exclusions(for: kind, controller: controller)
+        if kind == .windowFullscreen,
+           let cause = controller.workspaceManager.scriptWindowFullscreenObserver?.windowStates.confirmingFullscreen
+        {
+            mask = ConfigScriptCallbackQueue.combined(mask, cause.excludingSelf)
+        }
+        return mask
+    }
+
     mutating func exclusions(for kind: ConfigScriptEventKind, controller: WMController) -> ConfigScriptListenerMask? {
         if let applying { return applying.excludingSelf }
         guard let focus = deferredFocus else { return nil }

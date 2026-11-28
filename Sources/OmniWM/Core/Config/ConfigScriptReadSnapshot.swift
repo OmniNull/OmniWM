@@ -18,7 +18,7 @@ struct ConfigScriptSnapshot: Sendable {
         try withExtendedLifetime(reservation) { try bytes.withUnsafeBytes(read) }
     }
 
-    #if DEBUG || OMNIWM_CONFIG_CALLBACK_TRACE
+    #if DEBUG || OMNIWM_CONFIG_CALLBACK_TRACE || OMNIWM_SCRIPT_ARC_AUDIT
         @MainActor static var captures = 0
     #endif
 
@@ -130,7 +130,7 @@ extension WMController {
             reads: reads, session: session, resolution: resolution, to: &output, scratch: &scratch
         )
         appendScriptRecords(reads: reads, origin: origin, resolution: resolution, to: &output, scratch: &scratch)
-        #if DEBUG || OMNIWM_CONFIG_CALLBACK_TRACE
+        #if DEBUG || OMNIWM_CONFIG_CALLBACK_TRACE || OMNIWM_SCRIPT_ARC_AUDIT
             ConfigScriptSnapshot.captures += 1
         #endif
     }

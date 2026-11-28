@@ -345,8 +345,80 @@ uint32_t readMask(lua_State *L, ConfigVM &vm, omni_config_location site) {
     return mask;
 }
 
+struct EventFilterStorage {
+    std::vector<omni_config_span> bundleId, workspace, monitor;
+
+    static omni_config_filter_values view(const std::vector<omni_config_span> &values) {
+        return {values.data(), values.size()};
+    }
+};
+
+omni_config_span filterWord(lua_State *L, ConfigVM &vm, omni_config_location site) {
+    if (lua_type(L, -1) != LUA_TSTRING) {
+        reject(L, vm, site, "event filter values must be strings");
+    }
+    return token(L, vm, -1, site);
+}
+
+void readFilterValues(lua_State *L, ConfigVM &vm, omni_config_location site, std::vector<omni_config_span> &values) {
+    if (lua_type(L, -1) == LUA_TSTRING) {
+        chargeTokenBytes(L, vm, sizeof(omni_config_span), site);
+        values.push_back(filterWord(L, vm, site));
+        return;
+    }
+    if (!lua_istable(L, -1)) {
+        reject(L, vm, site, "an event filter field needs a string or a nonempty list of strings");
+    }
+    const int table = lua_gettop(L);
+    const size_t length = lua_objlen(L, table);
+    if (length == 0) {
+        reject(L, vm, site, "an event filter list must not be empty");
+    }
+    if (length > (OMNI_CONFIG_BYTE_LIMIT - vm.tokenBytes) / sizeof(omni_config_span)) {
+        reject(L, vm, site, "config declarations exceeded their byte limit");
+    }
+    chargeTokenBytes(L, vm, length * sizeof(omni_config_span), site);
+    values.resize(length);
+    size_t used = 0;
+    lua_pushnil(L);
+    while (lua_next(L, table)) {
+        const double index = lua_tonumber(L, -2);
+        if (lua_type(L, -2) != LUA_TNUMBER || !(index >= 1 && index <= static_cast<double>(length)) || std::trunc(index) != index) {
+            reject(L, vm, site, "an event filter list must be a dense array of strings");
+        }
+        values[static_cast<size_t>(index) - 1] = filterWord(L, vm, site);
+        ++used;
+        lua_pop(L, 1);
+    }
+    if (used != length) {
+        reject(L, vm, site, "an event filter list must be a dense array of strings");
+    }
+}
+
+void readEventFilter(lua_State *L, ConfigVM &vm, omni_config_location site, EventFilterStorage &filter) {
+    if (!lua_istable(L, -1)) {
+        reject(L, vm, site, "an event filter must be a table");
+    }
+    const int table = lua_gettop(L);
+    lua_pushnil(L);
+    while (lua_next(L, table)) {
+        const auto word = token(L, vm, -2, site);
+        const std::string_view key(word.data, word.length);
+        if (key == "bundleId") {
+            readFilterValues(L, vm, site, filter.bundleId);
+        } else if (key == "workspace") {
+            readFilterValues(L, vm, site, filter.workspace);
+        } else if (key == "monitor") {
+            readFilterValues(L, vm, site, filter.monitor);
+        } else {
+            reject(L, vm, site, "unknown event filter field; expected bundleId, workspace or monitor");
+        }
+        lua_pop(L, 1);
+    }
+}
+
 omni_config_binding_options callbackOptions(lua_State *L, ConfigVM &vm, omni_config_location site,
-    bool binding, bool function, bool *fromWidgets = nullptr) {
+    bool binding, bool function, bool *fromWidgets = nullptr, EventFilterStorage *filter = nullptr) {
     omni_config_binding_options options{};
     if (lua_isnoneornil(L, 3)) {
         return options;
@@ -379,11 +451,13 @@ omni_config_binding_options callbackOptions(lua_State *L, ConfigVM &vm, omni_con
                 reject(L, vm, site, "fromWidgets expects a boolean");
             }
             *fromWidgets = lua_toboolean(L, -1) != 0;
+        } else if (filter && key == "filter") {
+            readEventFilter(L, vm, site, *filter);
         } else {
             reject(L, vm, site, binding ?
                 "unknown keymap.set option; expected modeKey, mode, repeatWhileHeld, onRelease or reads on a function" :
                 fromWidgets ? "unknown command option; expected reads or fromWidgets" :
-                    "unknown callback option; expected reads");
+                filter ? "unknown event option; expected reads or filter" : "unknown callback option; expected reads");
         }
         lua_pop(L, 1);
     }
@@ -525,12 +599,19 @@ int namedFunction(lua_State *L) {
     }
     auto name = token(L, vm, 1, site);
     bool fromWidgets = false;
-    const auto options = callbackOptions(L, vm, site, false, true, event ? nullptr : &fromWidgets);
+    EventFilterStorage filter;
+    const auto options = callbackOptions(L, vm, site, false, true, event ? nullptr : &fromWidgets,
+        event ? &filter : nullptr);
     if (fromWidgets && !validFlexCommandName(name.data, name.length)) {
         reject(L, vm, site, "a command exported to widgets needs a nonempty, single-line UTF-8 name");
     }
     uint32_t id = registerFunction(L, vm, site, options.reads, event);
-    if (!vm.callbacks.named_function(vm.context, event, name, id, {options.reads, fromWidgets},
+    const omni_config_event_filter fields{
+        EventFilterStorage::view(filter.bundleId), EventFilterStorage::view(filter.workspace),
+        EventFilterStorage::view(filter.monitor)
+    };
+    const bool filtered = fields.bundle_id.count || fields.workspace.count || fields.monitor.count;
+    if (!vm.callbacks.named_function(vm.context, event, name, id, {options.reads, fromWidgets, filtered ? &fields : nullptr},
         site, vm.failure, sizeof vm.failure)) {
         reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid named function");
     }
@@ -2252,7 +2333,11 @@ void pushContext(lua_State *L, const omni_config_trigger &trigger, bool event, u
     field("bundleId", trigger.bundle_id);
     field(event ? "name" : "workspace", trigger.name);
     field("layout", trigger.layout);
-    if (edge) {
+    if (edge && edge->kind == OMNI_EDGE_APPEARANCE) {
+        const char *theme = edge->flag ? "dark" : "light";
+        lua_pushstring(L, theme);
+        lua_rawsetfield(L, -2, "theme");
+    } else if (edge) {
         lua_pushnumber(L, static_cast<double>(edge->missed));
         lua_rawsetfield(L, -2, "missed");
         if (edge->kind == OMNI_WINDOW_TITLE) {
@@ -2265,7 +2350,7 @@ void pushContext(lua_State *L, const omni_config_trigger &trigger, bool event, u
             setRect(L, "previousFrame", edge->previous_frame);
             setRect(L, "visibleFrame", edge->visible_frame);
             setRect(L, "previousVisibleFrame", edge->previous_visible_frame);
-        } else {
+        } else if (edge->kind == OMNI_EDGE_WORKSPACE || edge->kind == OMNI_EDGE_MONITOR) {
             const bool workspace = edge->kind == OMNI_EDGE_WORKSPACE;
             field(workspace ? "workspaceId" : "monitorId", edge->id);
             field(workspace ? "workspaceName" : "monitorName", edge->name);

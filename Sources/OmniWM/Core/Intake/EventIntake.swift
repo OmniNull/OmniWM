@@ -4,10 +4,12 @@
 import CoreGraphics
 import Foundation
 import os
+import Synchronization
 
 enum IntakeEvent: Sendable {
     case axWindow(AXWindowIntakeEvent)
     case application(ApplicationIntakeEvent)
+    case observedApplication(ApplicationIntakeEvent, ScriptApplicationIntake)
     case activationFactsResolved(ActivationFacts)
     case focusedAdmissionRetryFactRequestSuperseded(AdmissionRetryExecution)
     case activeSpaceChanged
@@ -186,6 +188,7 @@ final class EventIntake {
     }
 
     private nonisolated let buffer = OSAllocatedUnfairLock(initialState: Buffer())
+    nonisolated let scriptApplicationRegistration = Atomic<UInt64>(0)
     private weak var sink: EventIntakeSink?
 
     nonisolated var lastSeq: UInt64 {
@@ -479,6 +482,16 @@ extension EventIntake {
             }
             return pressIndex != nil
         }
+    }
+}
+
+extension EventIntake {
+    nonisolated static var active: EventIntake? {
+        activeIntake.withLock { $0 }
+    }
+
+    nonisolated static var activeApplicationRegistration: UInt64 {
+        activeIntake.withLock { $0?.scriptApplicationRegistration.load(ordering: .acquiring) ?? 0 }
     }
 }
 

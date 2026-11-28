@@ -153,8 +153,7 @@ extension ConfigScriptStage {
                 do throws(ConfigScriptError) {
                     let stage = context.assumingMemoryBound(to: ConfigScriptStage.self)
                     if isEvent {
-                        let reads = ConfigScriptReads(rawValue: options.reads)
-                        try stage.pointee.addEvent(name, function: function, reads: reads, location: location)
+                        try stage.pointee.addEvent(name, function: function, options: options, location: location)
                     } else {
                         try stage.pointee.addCommand(name, function: function, options: options, location: location)
                     }
@@ -402,16 +401,20 @@ extension ConfigScriptStage {
     }
 
     private mutating func addEvent(
-        _ span: omni_config_span, function: UInt32, reads: ConfigScriptReads, location: omni_config_location
+        _ span: omni_config_span, function: UInt32, options: omni_config_named_function_options,
+        location: omni_config_location
     ) throws(ConfigScriptError) {
         let name = try Self.string(span)
         guard let kind = ConfigScriptEventKind(rawValue: name) else {
             throw ConfigScriptError(line: nil, message: "Unknown event '\(name)'.")
         }
         let id = register(function)
-        events.append(ConfigScriptEventListener(
+        try events.append(ConfigScriptEventListener(
             kind: kind, function: id, source: sources.name(of: location.source_id), line: Int(location.line),
-            reads: reads
+            reads: ConfigScriptReads(rawValue: options.reads), filter: ConfigScriptEventFilter.decode(
+                options.filter,
+                for: kind
+            )
         ))
     }
 

@@ -470,7 +470,8 @@ typedef struct omni_config_rect {
 
 typedef enum omni_config_edge_kind {
     OMNI_EDGE_WORKSPACE, OMNI_EDGE_MONITOR, OMNI_EDGE_GEOMETRY, OMNI_WINDOW_TITLE,
-    OMNI_WINDOW_MINIMIZED, OMNI_WINDOW_FULLSCREEN, OMNI_WINDOW_FLOATING
+    OMNI_WINDOW_MINIMIZED, OMNI_WINDOW_FULLSCREEN, OMNI_WINDOW_FLOATING,
+    OMNI_EDGE_MISSED, OMNI_EDGE_APPEARANCE
 } omni_config_edge_kind;
 
 typedef struct omni_config_edge {
@@ -610,9 +611,19 @@ typedef struct omni_config_binding_options {
     bool on_release;
 } omni_config_binding_options;
 
+typedef struct omni_config_filter_values {
+    const omni_config_span *words;
+    size_t count;
+} omni_config_filter_values;
+
+typedef struct omni_config_event_filter {
+    omni_config_filter_values bundle_id, workspace, monitor;
+} omni_config_event_filter;
+
 typedef struct omni_config_named_function_options {
     uint32_t reads;
     bool from_widgets;
+    const omni_config_event_filter *filter;
 } omni_config_named_function_options;
 
 typedef struct omni_config_callbacks {
