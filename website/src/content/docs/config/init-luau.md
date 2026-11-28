@@ -33,7 +33,7 @@ Use `omniwm.notify(text)` to show a message on screen instead.
 
 ## Functions
 
-Shortcuts, commands, events, timers and rules are declared while the file loads. Callbacks queue actions and effects, which OmniWM applies in order once the callback succeeds. An action that needs the focused window can fail if focus has moved by then, which stops the remaining actions.
+Shortcuts, commands, event listeners and rules are declared while the file loads. Timers can also be created from a callback. Callbacks queue actions and effects, which OmniWM applies in order once the callback succeeds. An action that needs the focused window can fail if focus has moved by then, which stops the remaining actions.
 
 | Call | What it does |
 | --- | --- |
@@ -42,7 +42,7 @@ Shortcuts, commands, events, timers and rules are declared while the file loads.
 | `omniwm.keymap.set(chord, function(ctx) … end, opts?)` | Runs a function instead. `opts` can also hold `reads`. |
 | `omniwm.command(name, function(ctx) … end, opts?)` | Adds a command to the command palette. |
 | `omniwm.on(event, function(e) … end, opts?)` | Handles an [event](#events). |
-| `omniwm.timer({ afterSeconds = n }, fn)` or `omniwm.timer({ everySeconds = n }, fn)` | Runs `fn` once or repeatedly, and returns a value with `cancel()`. Pass a function and `{ reads = … }` to give it a context. |
+| `omniwm.timer({ afterSeconds = n }, fn)` or `omniwm.timer({ everySeconds = n }, fn)` | Starts a [timer](#timers) that runs `fn` once or repeatedly. Returns a handle with `cancel()`. Pass `{ reads = … }` to give `fn` a context. |
 | `omniwm.cmd.<name>(…)` | Builds a built-in action for `keymap.set` or `dispatch`, such as `omniwm.cmd.focus("left")`. |
 | `omniwm.act.openApp(bundleId)`, `omniwm.act.launch(argv)`, `omniwm.act.notify(text)` | Builds an action that opens an app, launches a program or shows a notice. |
 | `omniwm.dispatch(action)` | Queues an action from a callback. |
@@ -424,6 +424,16 @@ omniwm.command("Set Writing Mode", function()
 end)
 ```
 
+## Timers
+
+A timer can start when the file loads or from a shortcut, command, event listener or another timer. Use `afterSeconds` for one run or `everySeconds` to repeat. Each delay is at least 1 second. A repeating timer starts its next delay when its current run and delivery finish.
+
+When a callback creates a timer, its delay starts after the callback returns successfully and any [saved values](#saved-values) are written. If either fails, that new timer never runs. A refusal from a later native action leaves the timer running.
+
+Call `handle.cancel()` to stop a timer. You can cancel one as soon as you create it. Canceling an existing timer still takes effect if the callback fails. The handle belongs to the script that created it. A successful reload or stopping Flex cancels that script's timers. A failed reload keeps them running.
+
+The 16-timer limit includes timers declared at load, timers created by callbacks, and timers still being delivered.
+
 ## Saved values
 
 `omniwm.store` keeps small values through reloads and restarts, such as a list of apps a callback picked. It works in callbacks, not while the file loads.
@@ -443,11 +453,11 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Time:** 100 ms of Lua CPU to load, and 25 ms per callback.
 - **Source:** up to 1 MiB, in up to 64 modules.
 - **Declarations:** up to 4,096 each of shortcuts, rules and callback functions, and up to 4,096 stored actions sharing 1 MiB of text.
-- **Per run:** up to 64 actions or effects, and separately up to 64 log lines. The log cap also applies while loading.
+- **Per run:** up to 64 actions, effects or new timer declarations combined, and separately up to 64 log lines. The log cap also applies while loading.
 - **Window marks:** each mark dispatch uses one action slot and takes a single name string. The `marks` read holds up to 256 rows and 128 KiB.
 - **Waiting presses:** up to 8 shortcut or command presses can wait. Further presses are dropped with an error.
 - **Reads:** list and detail limits are described under [Reads](#reads).
-- **Timers:** up to 16, each at least 1 second.
+- **Timers:** up to 16 per script, with a minimum delay of 1 second. See [Timers](#timers).
 - **`launch`:** up to 64 arguments of 4 KiB each, 32 KiB in all.
 - **Other text:** bundle IDs up to 255 bytes, and notice text up to 512 bytes.
 - **Saved values:** up to 128 keys, strings up to 4 KiB, lists up to 64 strings, and 64 KiB once saved. A callback can change the store up to 64 times.
@@ -455,6 +465,16 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 ## Recipes
 
 Put these in `init.luau`, and save the file to apply them.
+
+**Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds.
+
+```lua
+omniwm.command("Remind me after a pause", function()
+    omniwm.timer({ afterSeconds = 2 }, function()
+        omniwm.notify("Ready")
+    end)
+end)
+```
 
 **Mark and summon an editor.** Focus a tiled editor and press Control + Option + Shift + E to mark it. Run **Show Editor Mark** from the command palette or `omniwmctl window mark list` to see its workspace. On another workspace, focus a tiled window and press Control + Option + Shift + S to bring the editor beside it. The recipe also works with a mark you set from the CLI.
 

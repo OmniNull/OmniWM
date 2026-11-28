@@ -4,8 +4,18 @@
 import OmniWMScriptHost
 
 extension ConfigScriptCallbackQueue {
+    static let capacity = 8
     static let edgeCapacity = Int(OMNI_CONFIG_COMMAND_LIMIT)
     static let windowStateCapacity = Int(OMNI_CONFIG_COMMAND_LIMIT)
+
+    static func startWorker(
+        after timerSetup: Task<Void, Never>?, run: @escaping @MainActor () async -> Void
+    ) -> Task<Void, Never> {
+        Task {
+            await timerSetup?.value
+            await run()
+        }
+    }
 
     static func combined(
         _ current: ConfigScriptListenerMask?,

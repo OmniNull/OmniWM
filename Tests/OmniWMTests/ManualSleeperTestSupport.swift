@@ -23,7 +23,7 @@ final class ManualSleeper {
         waiters.count
     }
 
-    func sleep(for duration: Duration) async throws {
+    func sleep(for duration: Duration, onWaiting: @MainActor @Sendable () -> Void = {}) async throws {
         requestedDurations.append(duration)
         try Task.checkCancellation()
         if permits > 0 {
@@ -36,6 +36,7 @@ final class ManualSleeper {
             await withCheckedContinuation { continuation in
                 waiters.append(Waiter(id: id, continuation: continuation))
                 resumeSatisfiedPendingSleepsWaits()
+                onWaiting()
             }
         } onCancel: {
             Task { @MainActor [weak self] in

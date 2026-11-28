@@ -237,7 +237,6 @@ final class ConfigScriptController {
                 if commandsChanged { onCommandsChanged?() }
                 publishDiagnostics(overrides: resolved.overrides)
                 installEvents(evaluation?.events ?? [])
-                if let timers = evaluation?.timers, !timers.isEmpty { installTimers(timers) }
                 return true
             }
         }
@@ -362,7 +361,8 @@ extension ConfigScriptController {
                 )
             }
         ) }
-        callbackQueue?.activate(owner: self, controller: controller)
+        let timerSetup = installTimers(evaluation?.timers ?? [])
+        callbackQueue?.activate(owner: self, controller: controller, timerSetup: timerSetup)
     }
 
     private func retireCallbacks() {
@@ -374,10 +374,10 @@ extension ConfigScriptController {
         callbackQueue = nil
     }
 
-    private func installTimers(_ timers: [ConfigScriptTimer]) {
-        guard let queue = callbackQueue, let controller = wmController else { return }
-        timerWorker = Task { [generation = queue.generation, timerSleep, weak self, weak queue, weak controller] in
-            await generation.runTimers(
+    private func installTimers(_ timers: [ConfigScriptTimer]) -> Task<Void, Never>? {
+        guard let queue = callbackQueue, let controller = wmController else { return nil }
+        let setup = Task { [generation = queue.generation, timerSleep, weak self, weak queue, weak controller] in
+            await generation.startTimers(
                 timers,
                 sleep: timerSleep,
                 capture: { [weak self, weak queue, weak controller] reads in
@@ -392,6 +392,13 @@ extension ConfigScriptController {
                 }
             )
         }
+        if !timers.isEmpty {
+            timerWorker = Task { [generation = queue.generation] in
+                await setup.value
+                await generation.waitForTimers()
+            }
+        }
+        return setup
     }
 
     private func installEvents(_ events: [ConfigScriptEventListener]) {

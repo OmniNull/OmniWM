@@ -18,6 +18,8 @@ namespace {
 using namespace omni_detail;
 
 constexpr int actionTag = 1;
+constexpr uint32_t timerCallbackBase = uint32_t{1} << 31;
+static_assert(OMNI_CONFIG_DECLARATION_LIMIT < timerCallbackBase);
 constexpr size_t maximumRuleFields = 14;
 constexpr size_t maximumDestinationFields = 8;
 std::atomic<uint64_t> liveVMs{0};
@@ -31,10 +33,59 @@ struct Callback {
     uint32_t reads;
 };
 
+template<typename Payload, uint32_t Capacity>
+struct ReleasableCallbackSlots {
+    static_assert(Capacity > 0 && Capacity <= 32 && (Capacity & (Capacity - 1)) == 0);
+
+    struct Slot {
+        uint32_t identity;
+        int ref;
+        omni_config_location declaration;
+        Payload payload;
+    };
+
+    static constexpr uint32_t index(uint32_t identity) { return identity & (Capacity - 1); }
+
+    uint32_t occupiedMask() const { return occupied; }
+
+    uint32_t vacant() const {
+        uint32_t available = ~occupied & (UINT32_MAX >> (32 - Capacity));
+        return available ? static_cast<uint32_t>(__builtin_ctz(available)) : Capacity;
+    }
+
+    const Slot *at(uint32_t position) const {
+        return position < Capacity && (occupied & (uint32_t{1} << position)) ? &slots[position] : nullptr;
+    }
+
+    const Slot *find(uint32_t identity) const {
+        const auto *slot = at(index(identity));
+        return slot && slot->identity == identity ? slot : nullptr;
+    }
+
+    void reserve(lua_State *L, int function, uint32_t identity, omni_config_location declaration, Payload payload) {
+        uint32_t position = index(identity);
+        slots[position] = {identity, lua_ref(L, function), declaration, payload};
+        occupied |= uint32_t{1} << position;
+    }
+
+    void release(lua_State *L, uint32_t position) {
+        lua_unref(L, slots[position].ref);
+        occupied &= ~(uint32_t{1} << position);
+    }
+
+private:
+    std::array<Slot, Capacity> slots{};
+    uint32_t occupied = 0;
+};
+
+using TimerCallbacks = ReleasableCallbackSlots<omni_config_timer, OMNI_CONFIG_TIMER_LIMIT>;
+
 struct ConfigVM : ModuleRuntime {
     omni_config_callbacks callbacks;
     std::vector<Callback> functions;
-    std::vector<omni_config_timer> configuredTimers;
+    TimerCallbacks timerCallbacks;
+    uint32_t nextTimerIdentity = timerCallbackBase;
+    uint32_t pendingTimers = 0;
     uint32_t cancelledTimers = 0;
     unsigned commands = 0;
     unsigned storeWrites = 0;
@@ -48,6 +99,26 @@ struct ConfigVM : ModuleRuntime {
 
     ConfigVM(const omni_config_callbacks &callbacks, void *context)
         : ModuleRuntime(callbacks.read_module, context, trackConfigMetrics ? &vmEntries : nullptr), callbacks(callbacks) {}
+
+    bool declaredFunctionsAreFull() const {
+        return functions.size() + __builtin_popcount(timerCallbacks.occupiedMask()) >= OMNI_CONFIG_DECLARATION_LIMIT;
+    }
+
+    void releaseTimer(uint32_t position) {
+        timerCallbacks.release(thread, position);
+        uint32_t bit = uint32_t{1} << position;
+        pendingTimers &= ~bit;
+        cancelledTimers &= ~bit;
+    }
+
+    void finishTimers(uint32_t mask, bool commit) {
+        mask &= pendingTimers;
+        for (uint32_t reclaim = commit ? mask & cancelledTimers : mask; reclaim; reclaim &= reclaim - 1) {
+            releaseTimer(__builtin_ctz(reclaim));
+        }
+        pendingTimers &= ~mask;
+    }
+
     ~ConfigVM() {
         if (main != nullptr) {
             closeRuntime(*this);
@@ -299,12 +370,12 @@ omni_config_binding_options callbackOptions(lua_State *L, ConfigVM &vm, omni_con
     return options;
 }
 
-uint32_t registerFunction(lua_State *L, ConfigVM &vm, omni_config_location site, uint32_t reads, bool event = false, bool timer = false) {
-    if (vm.functions.size() == OMNI_CONFIG_DECLARATION_LIMIT) {
+uint32_t registerFunction(lua_State *L, ConfigVM &vm, omni_config_location site, uint32_t reads, bool event = false) {
+    if (vm.declaredFunctionsAreFull()) {
         reject(L, vm, site, "config function limit exceeded");
     }
     uint32_t id = static_cast<uint32_t>(vm.functions.size());
-    vm.functions.push_back({lua_ref(L, 2), site, event, timer, reads});
+    vm.functions.push_back({lua_ref(L, 2), site, event, false, reads});
     return id;
 }
 
@@ -313,22 +384,28 @@ int cancelTimer(lua_State *L) {
     if (lua_gettop(L) != 0) {
         reject(L, vm, declarationSite(L, vm), "timer.cancel expects no arguments");
     }
-    vm.cancelledTimers |= uint32_t(1) << lua_tointeger(L, lua_upvalueindex(1));
+    uint32_t identity = lua_tounsigned(L, lua_upvalueindex(1));
+    if (vm.timerCallbacks.find(identity)) {
+        vm.cancelledTimers |= uint32_t{1} << TimerCallbacks::index(identity);
+    }
     return 0;
 }
 
 int addTimer(lua_State *L) {
     auto &vm = declarations(L);
     auto site = declarationSite(L, vm);
-    if (vm.invoking) {
-        reject(L, vm, site, "omniwm.timer is only available while loading the config");
-    }
     if (lua_gettop(L) < 2 || lua_gettop(L) > 3 || !lua_istable(L, 1) || !lua_isfunction(L, 2)) {
         reject(L, vm, site, "omniwm.timer expects an interval table and a function");
     }
-    static_assert(OMNI_CONFIG_TIMER_LIMIT <= sizeof(vm.cancelledTimers) * 8);
-    if (vm.configuredTimers.size() >= OMNI_CONFIG_TIMER_LIMIT) {
+    if (vm.invoking && vm.commands == OMNI_CONFIG_COMMAND_LIMIT) {
+        reject(L, vm, site, "callback command limit exceeded");
+    }
+    uint32_t position = vm.timerCallbacks.vacant();
+    if (position == OMNI_CONFIG_TIMER_LIMIT) {
         reject(L, vm, site, "timer limit exceeded");
+    }
+    if (!vm.nextTimerIdentity) {
+        reject(L, vm, site, "timer handle identity limit exceeded");
     }
     lua_pushnil(L);
     if (!lua_next(L, 1)) {
@@ -351,14 +428,22 @@ int addTimer(lua_State *L) {
     if (lua_next(L, 1)) {
         reject(L, vm, site, "a timer accepts only one interval");
     }
-    auto index = static_cast<int>(vm.configuredTimers.size());
     const auto options = callbackOptions(L, vm, site, false, true);
     if (!lua_isnoneornil(L, 3) && !options.reads) {
         reject(L, vm, site, "timer callback options must declare at least one read");
     }
-    vm.configuredTimers.push_back({registerFunction(L, vm, site, options.reads, false, true), repeats, seconds, options.reads});
+    if (!vm.invoking && vm.declaredFunctionsAreFull()) {
+        reject(L, vm, site, "config function limit exceeded");
+    }
+    uint32_t identity = vm.nextTimerIdentity | position;
+    vm.timerCallbacks.reserve(L, 2, identity, site, {identity, repeats, seconds, options.reads});
+    vm.nextTimerIdentity += OMNI_CONFIG_TIMER_LIMIT;
+    vm.pendingTimers |= uint32_t{1} << position;
+    if (vm.invoking) {
+        ++vm.commands;
+    }
     lua_createtable(L, 0, 1);
-    lua_pushinteger(L, index);
+    lua_pushunsigned(L, identity);
     lua_pushcclosure(L, cancelTimer, "cancel", 1);
     lua_setfield(L, -2, "cancel");
     lua_setreadonly(L, -1, true);
@@ -2192,20 +2277,33 @@ omni_status omni_config_load(const char *chunk_name, omni_config_span source,
         }
         stats->location = owned->location;
         stats->module_executions = owned->moduleExecutions;
-        stats->cancelled_timers = owned->cancelledTimers;
     }
-    if (status == OMNI_OK && resident &&
-        owned->functions.size() > static_cast<size_t>(__builtin_popcount(owned->cancelledTimers))) {
-        lua_settop(owned->thread, 0);
-        owned->context = nullptr;
-        *resident = owned.release();
+    if (status == OMNI_OK && resident) {
+        owned->finishTimers(owned->pendingTimers, true);
+        if (!owned->functions.empty() || owned->timerCallbacks.occupiedMask()) {
+            lua_settop(owned->thread, 0);
+            owned->context = nullptr;
+            *resident = owned.release();
+        }
     }
     return status;
 }
 
-const omni_config_timer *omni_config_timers(const omni_config_vm *vm, size_t *count) noexcept {
-    *count = vm->configuredTimers.size();
-    return vm->configuredTimers.data();
+const omni_config_timer *omni_config_timer_at(const omni_config_vm *vm, uint32_t position) noexcept {
+    const auto *slot = vm ? vm->timerCallbacks.at(position) : nullptr;
+    return slot && !(vm->cancelledTimers & (uint32_t{1} << position)) ? &slot->payload : nullptr;
+}
+
+void omni_config_finish_timers(omni_config_vm *vm, uint32_t mask, bool commit) noexcept {
+    if (vm && !vm->invoking) {
+        vm->finishTimers(mask, commit);
+    }
+}
+
+void omni_config_release_timer(omni_config_vm *vm, uint32_t callback_id) noexcept {
+    if (vm && !vm->invoking && vm->timerCallbacks.find(callback_id)) {
+        vm->releaseTimer(TimerCallbacks::index(callback_id));
+    }
 }
 
 omni_status omni_config_evaluate(const char *chunk_name, omni_config_span source,
@@ -2223,11 +2321,25 @@ omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_co
     if (error && error_capacity) {
         error[0] = '\0';
     }
-    if (!vm || callback_id >= vm->functions.size() || !cpu_budget_ns || vm->invoking) {
+    if (!vm || !cpu_budget_ns || vm->invoking || vm->pendingTimers) {
         copyMessage("invalid config callback", error, error_capacity);
         return OMNI_ERR_INTERNAL;
     }
-    auto &function = vm->functions[callback_id];
+    Callback function;
+    if (callback_id & timerCallbackBase) {
+        const auto *timer = vm->timerCallbacks.find(callback_id);
+        if (!timer || (vm->cancelledTimers & (uint32_t{1} << TimerCallbacks::index(callback_id)))) {
+            copyMessage("invalid config callback", error, error_capacity);
+            return OMNI_ERR_INTERNAL;
+        }
+        function = {timer->ref, timer->declaration, false, true, timer->payload.reads};
+    } else {
+        if (callback_id >= vm->functions.size()) {
+            copyMessage("invalid config callback", error, error_capacity);
+            return OMNI_ERR_INTERNAL;
+        }
+        function = vm->functions[callback_id];
+    }
     vm->context = context;
     vm->invoking = true;
     vm->location = function.declaration;
@@ -2272,8 +2384,11 @@ omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_co
             stats->allocations = vm->allocations - allocations;
             stats->peak_bytes = vm->peak;
         }
-        stats->cancelled_timers = vm->cancelledTimers & ~previouslyCancelled;
+        stats->cancelled_timers = vm->cancelledTimers & ~previouslyCancelled & ~vm->pendingTimers;
+        stats->created_timers = vm->pendingTimers;
         stats->store_used = vm->storeUsed;
+    } else if (vm->pendingTimers) {
+        vm->finishTimers(vm->pendingTimers, false);
     }
     return status;
 }

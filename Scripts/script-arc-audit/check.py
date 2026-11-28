@@ -52,6 +52,19 @@ WORKSPACE_KEYS = {f"{prefix}workspace-key/{action}-{outcome}" for prefix in ("",
                   for action in ("next", "previous", "back")
                   for outcome in ("noop", "switch")}
 TIMER_ROUTES = ("timer/empty", "timer/reads", "timer/effect")
+DYNAMIC_TIMER_BASELINES = {"timer/dynamic-" + route.split("/", 1)[1]: route for route in TIMER_ROUTES}
+DYNAMIC_TIMER_CONFIG_HEAPS = {"timer/dynamic-reads": 3}
+TIMER_UNTOUCHED_KEY_CONFIG_COSTS = {
+    "key/idle": (2, 4, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 7, 1),
+    "key/cmd-prebuilt": (3, 5, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 8, 1),
+}
+TIMER_EDIT_COSTS = {
+    "timer/edit-control": (1, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+    "timer/create": (16, 12, 3, 7, 0, 0, 0, 1, 1, 0, 0, 0, 0, 2, 1, 0, 2, 1),
+    "timer/cancel": (1, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+    "timer/refused": (2, 3, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 1),
+    "timer/retire": (1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0),
+}
 CALLBACK_DISPATCH_ROUTES = ("key/dispatch-window", "key/cmd-in-callback", "key/cmd-prebuilt", "key/cmd-build-argument")
 MARK_COST_FIELDS = ("R", "L", "obj", "heap", "bR", "bL")
 MARK_COSTS = {
@@ -144,6 +157,7 @@ ROUTES.update("owned/" + kind for kind in DYNAMIC_EVENT_STRINGS)
 ROUTES.update("native/" + kind + suffix for kind in CATALOG_TRANSACTIONS for suffix in ("", "+script"))
 ROUTES.update("native/" + kind + suffix for kind in WINDOW_TRANSACTION_KINDS for suffix in ("", "+script"))
 ROUTES.update(("native/focus", *TIMER_ROUTES, *MULTIWORD_ROUTES, *WORKSPACE_KEYS))
+ROUTES.update((*DYNAMIC_TIMER_BASELINES, *TIMER_EDIT_COSTS))
 ROUTES.update("native/" + kind + suffix for kind in TITLE_TRANSACTIONS for suffix in ("", "+script"))
 PHASES = ("producer", "dequeue", "config", "completion")
 PUBLISHED_REFUSAL = ({"R": 0, "L": 0, "obj": 0, "heap": 0, "VM": 0},
@@ -432,6 +446,43 @@ def check_held_keys(table):
                 sys.exit(f"{route}/{phase}: expected {fields} {baseline}, measured {actual}")
         if int(table[route, "producer"]["VM"]):
             sys.exit(f"{route}: a built-in shortcut must not enter the config VM")
+
+
+def check_timers(table):
+    fields = tuple(NO_OBSERVER_OWNERSHIP)
+    idle = tuple(NO_OBSERVER_OWNERSHIP.values())
+    heap_index = fields.index("heap")
+
+    def costs(route, phase):
+        return tuple(int(table[route, phase][field]) for field in fields)
+
+    for route in TIMER_ROUTES:
+        if int(table[route, "config"]["VM"]) != 1:
+            sys.exit(f"{route}: each timer must fire once on the config executor")
+        for phase in ("producer", "dequeue", "completion"):
+            if (route, phase) in {("timer/reads", "dequeue"), ("timer/effect", "completion")}:
+                continue
+            if costs(route, phase) != idle:
+                sys.exit(f"{route}/{phase}: only a declared capture or real effect needs main: {costs(route, phase)}")
+    for route, control in DYNAMIC_TIMER_BASELINES.items():
+        for phase in PHASES:
+            actual, expected = costs(route, phase), costs(control, phase)
+            if phase == "config" and route in DYNAMIC_TIMER_CONFIG_HEAPS:
+                expected = expected[:heap_index] + (DYNAMIC_TIMER_CONFIG_HEAPS[route],) + expected[heap_index + 1:]
+            if actual != expected:
+                sys.exit(f"{route}/{phase}: expected {control} {fields} {expected}, measured {actual}")
+    for route, expected in TIMER_UNTOUCHED_KEY_CONFIG_COSTS.items():
+        actual = costs(route, "config")
+        if actual != expected:
+            sys.exit(f"{route}/config: expected {fields} {expected}, measured {actual}")
+    for route, expected in TIMER_EDIT_COSTS.items():
+        for phase in PHASES:
+            actual = costs(route, phase)
+            budget = expected if phase == "config" else idle
+            if route == "timer/refused" and phase == "config" and actual[heap_index] <= budget[heap_index]:
+                budget = budget[:heap_index] + (actual[heap_index],) + budget[heap_index + 1:]
+            if actual != budget:
+                sys.exit(f"{route}/{phase}: expected {fields} {budget}, measured {actual}")
 
 
 def check_store(table, output):
@@ -779,15 +830,7 @@ def check_costs(output):
                   *SHELL_CAPTURES):
         if not re.search(rf"^snapshot-bytes {re.escape(route)} [1-9][0-9]*$", output, re.M):
             sys.exit(f"Missing snapshot byte count for {route}")
-    for route in TIMER_ROUTES:
-        if int(table[route, "config"]["VM"]) != 1:
-            sys.exit(f"{route}: each timer must fire once on the config executor")
-        for phase in ("producer", "dequeue", "completion"):
-            if (route, phase) in {("timer/reads", "dequeue"), ("timer/effect", "completion")}:
-                continue
-            counts = table[route, phase]
-            if any(int(counts[field]) for field in NO_OBSERVER_OWNERSHIP):
-                sys.exit(f"{route}/{phase}: only a declared capture or real effect needs main: {counts}")
+    check_timers(table)
     for route, (budget, ownership) in EXACT_COSTS.items():
         for metric, allowed in budget.items():
             actual = int(table[route][metric])

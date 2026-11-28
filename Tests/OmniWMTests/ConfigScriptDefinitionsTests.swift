@@ -224,8 +224,8 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
             { read set: (chord: string, action: ConfigAction, options: { read modeKey: string?, read mode: string?, read repeatWhileHeld: boolean?, read onRelease: boolean?, read reads: nil }?) -> () }
             & { read set: (chord: string, callback: ConfigFunction, options: { read modeKey: string?, read mode: string?, read repeatWhileHeld: boolean?, read onRelease: boolean?, read reads: { read [number]: ConfigRead }? }?) -> () }
             & { read mode: (name: string, options: { read oneShot: boolean? }?) -> ConfigAction }
-        export type ConfigTimers = { read timer: (options: ConfigTimerOptions, callback: () -> ()) -> ConfigTimer }
-            & { read timer: (options: ConfigTimerOptions, callback: ConfigFunction, optionsForCallback: ConfigReadOptions) -> ConfigTimer }
+        export type ConfigTimers = { read timer: (interval: ConfigTimerOptions, handler: () -> ()) -> ConfigTimer }
+            & { read timer: (interval: ConfigTimerOptions, handler: ConfigFunction, callbackOptions: ConfigReadOptions) -> ConfigTimer }
 
         \(hostDefinitions)
 
@@ -381,7 +381,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
             .contains("command: (name: string, callback: ConfigFunction, options: ConfigReadOptions?) -> ()"))
         XCTAssertTrue(definitions.contains("read dispatch: (action: ConfigAction) -> ()"))
         XCTAssertTrue(definitions.contains(#"read dispatch: (kind: "window", action: "focus", id: string) -> ()"#))
-        XCTAssertTrue(definitions.contains("optionsForCallback: ConfigReadOptions) -> ConfigTimer"))
+        XCTAssertTrue(definitions.contains("callbackOptions: ConfigReadOptions) -> ConfigTimer"))
         XCTAssertTrue(definitions.contains("read log: (...any) -> ()"))
         let switcherDirections = union(IPCWindowSwitcherDirection.allCases.map(\.rawValue))
         let scopes = union(IPCWindowSwitcherScope.allCases.map(\.rawValue))

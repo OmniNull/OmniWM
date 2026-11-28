@@ -9,8 +9,6 @@ import OmniWMScriptHost
 
 @MainActor
 final class ConfigScriptCallbackQueue {
-    static let capacity = 8
-
     private enum WorkerState {
         case starting
         case working
@@ -347,10 +345,10 @@ extension ConfigScriptCallbackQueue {
         }
     }
 
-    func activate(owner: ConfigScriptController, controller: WMController?) {
+    func activate(owner: ConfigScriptController, controller: WMController?, timerSetup: Task<Void, Never>?) {
         precondition(worker == nil)
         executionController = controller
-        worker = Task { [weak owner] in
+        worker = Self.startWorker(after: timerSetup) { [weak owner] in
             defer {
                 self.worker = nil
                 self.notifyParkWaiters()
@@ -425,6 +423,7 @@ extension ConfigScriptCallbackQueue {
         if case .retired = state { return }
         let previous = state
         state = .retired
+        generation.retireTimers()
         worker?.cancel()
         if case let .parked(continuation) = previous { continuation.resume() }
         work.removeAll()

@@ -5,6 +5,7 @@ import Dispatch
 import Foundation
 import OmniWMAutomation
 import OmniWMScriptHost
+import Synchronization
 
 struct ConfigScriptContext: Equatable, Sendable {
     var windowId: String?
@@ -91,6 +92,7 @@ actor ConfigScriptGeneration {
     private var stage = ConfigScriptStage(hyperMask: 0, fileURL: nil)
     private var functions: [Int: UInt32] = [:]
     var timerWorkers = ConfigScriptTimerWorkers()
+    private nonisolated let timersRetired = Atomic(false)
 
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
@@ -158,7 +160,7 @@ actor ConfigScriptGeneration {
             stage = declarations.forCallbacks()
             stage.store = ConfigScriptStoreAccess(store: store)
             functions = declarations.functions
-            timers = ConfigScriptTimer.declarations(in: resident, cancelled: stats.cancelled_timers)
+            timers = ConfigScriptTimer.declarations(in: resident)
         }
         return ConfigScriptEvaluation(
             bindings: declarations.bindings, peakBytes: stats.peak_bytes, rules: declarations.rules,
@@ -173,10 +175,18 @@ actor ConfigScriptGeneration {
         omni_config_destroy(resident)
     }
 
-    func releaseFinishedTimerVM() {
-        guard functions.isEmpty, let current = resident else { return }
+    func releaseTimer(_ timer: ConfigScriptTimer) {
+        if let resident { omni_config_release_timer(resident, timer.reference) }
+        releaseIdleVM()
+    }
+
+    private func releaseIdleVM() {
+        guard timerWorkers.jobs.isEmpty,
+              functions.isEmpty || timersRetired.load(ordering: .acquiring), let current = resident
+        else { return }
         omni_config_destroy(current)
         resident = nil
+        timerWorkers.runtime = nil
         stage = ConfigScriptStage(hyperMask: 0, fileURL: nil)
     }
 
@@ -261,12 +271,54 @@ actor ConfigScriptGeneration {
         }
         if stats.cancelled_timers != 0 { timerWorkers.cancel(mask: stats.cancelled_timers) }
         defer { stage.dispatched = [] }
-        if stats.store_used { try finishStore(committing: diagnostic == nil) }
+        if stats.created_timers != 0 {
+            try finishTimerCreation(
+                in: resident, mask: stats.created_timers, successful: diagnostic == nil, storeUsed: stats.store_used
+            )
+        } else if stats.store_used {
+            try finishStore(committing: diagnostic == nil)
+        }
         if let diagnostic { throw diagnostic }
         return ConfigScriptInvocation(
             batch: stage.dispatched.isEmpty ? nil : stage.dispatched,
             allocations: Int(stats.allocations)
         )
+    }
+
+    var canRunTimers: Bool {
+        !timersRetired.load(ordering: .acquiring) && !Task.isCancelled
+    }
+
+    nonisolated func retireTimers() {
+        guard !timersRetired.exchange(true, ordering: .acquiringAndReleasing) else { return }
+        Task { await stopTimers() }
+    }
+
+    func stopTimers() {
+        timersRetired.store(true, ordering: .releasing)
+        timerWorkers.stop()
+        releaseIdleVM()
+    }
+
+    private func finishTimerCreation(
+        in resident: OpaquePointer, mask: UInt32, successful: Bool, storeUsed: Bool
+    ) throws(ConfigScriptError) {
+        var commit = false
+        defer {
+            omni_config_finish_timers(resident, mask, commit)
+            if commit {
+                var slots = mask
+                while slots != 0 {
+                    let slot = slots.trailingZeroBitCount
+                    slots &= slots - 1
+                    if let timer = ConfigScriptTimer.at(UInt32(slot), in: resident) { schedule(timer) }
+                }
+            }
+        }
+        if storeUsed { try finishStore(committing: successful && canRunTimers) }
+        guard successful else { return }
+        guard canRunTimers, timerWorkers.runtime != nil else { throw Self.retired }
+        commit = true
     }
 
     private func sourceName(_ id: UInt32) -> String {
