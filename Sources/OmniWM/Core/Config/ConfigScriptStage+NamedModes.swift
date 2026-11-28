@@ -8,15 +8,16 @@ extension ConfigScriptStage {
                 line: nil, message: "Mode '\(name)' isn't declared. Declare it with omniwm.keymap.mode first."
             )
         }
-        guard let slot = NamedKeyModes.slot(for: row.chord) else {
+        guard NamedKeyModes.slot(for: row.chord) != nil else {
             throw ConfigScriptError(
                 line: nil,
-                message: "'\(row.rawChord)' in mode \(name) must be one key, with Shift at most, other than Escape."
+                message: "'\(row.rawChord)' in mode \(name) must be one key other than Escape"
+                    + " with optional unsided Shift, Control, Option or Command."
             )
         }
         var count = 0
         for prior in bindings where prior.mode == mode.id {
-            guard NamedKeyModes.slot(for: prior.chord) != slot else {
+            guard prior.chord != row.chord else {
                 throw ConfigScriptError(
                     line: nil,
                     message: "'\(row.rawChord)' in mode \(name) is already bound at \(prior.source):\(prior.line)."

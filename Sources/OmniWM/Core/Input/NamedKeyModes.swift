@@ -13,7 +13,7 @@ struct NamedKeyModes: Equatable {
         fileprivate let slots: [UInt8]
 
         init(id: Int, name: String, entries: [KeyboardModeTable.Entry], oneShot: Bool = false) {
-            var slots = [UInt8](repeating: 0, count: NamedKeyModes.keyCodeLimit * 2)
+            var slots = [UInt8](repeating: 0, count: NamedKeyModes.slotCount)
             for (index, entry) in entries.enumerated() {
                 if let slot = NamedKeyModes.slot(for: entry.binding) { slots[slot] = UInt8(index + 1) }
             }
@@ -28,7 +28,12 @@ struct NamedKeyModes: Equatable {
     static let modeLimit = 16
     static let nameLimit = 32
     static let keyLimit = 64
-    fileprivate static let keyCodeLimit = 128
+    private static let keyCodeLimit = 128
+    private static let modifierBitCount = 4
+    private static let slotCount = keyCodeLimit << modifierBitCount
+    private static let carbonModifierMask = UInt32(shiftKey | controlKey | optionKey | cmdKey)
+    private static let eventModifierMask = CGEventFlags.maskShift.rawValue
+        | CGEventFlags.maskControl.rawValue | CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskCommand.rawValue
     private static let reservedNames: Set<String> = ["normal", "paused", "prefix", "window"]
     private static let modifierKeyCodes: Set<UInt32> = [
         kVK_Shift, kVK_RightShift, kVK_Control, kVK_RightControl, kVK_Option, kVK_RightOption,
@@ -72,16 +77,21 @@ struct NamedKeyModes: Equatable {
 
     func entryIndex(in index: Int, keyCode: UInt32, rawFlags: UInt64) -> Int? {
         guard keyCode < UInt32(Self.keyCodeLimit) else { return nil }
-        let shifted = rawFlags & CGEventFlags.maskShift.rawValue != 0 ? 1 : 0
-        let slot = Int(modes[index].slots[Int(keyCode) << 1 | shifted])
+        let slot = Int(modes[index].slots[Self.slot(keyCode: keyCode, rawFlags: rawFlags)])
         return slot == 0 ? nil : slot - 1
     }
 
     static func slot(for key: KeyBinding) -> Int? {
-        guard KeyboardModeTable.isSupported(key), key.keyCode < UInt32(keyCodeLimit),
+        guard !key.isUnassigned, key.sidedModifiers.isEmpty, key.modifiers & ~carbonModifierMask == 0,
+              key.keyCode < UInt32(keyCodeLimit), key.keyCode != UInt32(kVK_Escape),
               !modifierKeyCodes.contains(key.keyCode)
         else { return nil }
-        return Int(key.keyCode) << 1 | (key.modifiers & UInt32(shiftKey) != 0 ? 1 : 0)
+        return slot(keyCode: key.keyCode, rawFlags: ModifierFlagMask.independentFlags(carbon: key.modifiers))
+    }
+
+    private static func slot(keyCode: UInt32, rawFlags: UInt64) -> Int {
+        let modifiers = (rawFlags & eventModifierMask) >> CGEventFlags.maskShift.rawValue.trailingZeroBitCount
+        return Int(keyCode) << modifierBitCount | Int(modifiers)
     }
 
     static func isValidName(_ name: String) -> Bool {

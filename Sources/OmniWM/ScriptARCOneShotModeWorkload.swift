@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Carbon
+import CoreGraphics
 import Foundation
 import ScriptARCCounters
 
@@ -42,6 +43,7 @@ extension ScriptARCFixture {
         wm.keymap.mode("audit-once", { oneShot = true })
         local focus = wm.cmd.focusMonitor("next")
         wm.keymap.set("H", focus, { mode = "audit-ordinary" })
+        wm.keymap.set("Control+Option+Shift+Command+L", focus, { mode = "audit-ordinary" })
         wm.keymap.set("H", focus, { mode = "audit-once" })
         wm.keymap.set("J", focus, { mode = "audit-once", repeatWhileHeld = true })
         wm.keymap.set("K", focus, { mode = "audit-once", onRelease = true })
@@ -60,6 +62,7 @@ extension ScriptARCFixture {
         else { throw ScriptARCError("Missing one-shot mode control or treatment") }
         measureOneShotPresses(ordinary: .named(ordinary), oneShot: .named(oneShot))
         measureOneShotHeldKeys(in: .named(oneShot))
+        measureNamedChords(in: .named(ordinary))
         hotkeys.keyboardModeInput.state = .normal
     }
 
@@ -120,7 +123,32 @@ extension ScriptARCFixture {
         ])
     }
 
-    private func measureOneShotKey(_ key: UInt32, from mode: KeyboardModeInput.State, steps: [OneShotKeyStep]) {
+    private func measureNamedChords(in mode: KeyboardModeInput.State) {
+        let key = UInt32(kVK_ANSI_L)
+        let modifiers: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
+        measureOneShotKey(key, from: mode, rawFlags: modifiers.rawValue, steps: [
+            OneShotKeyStep(
+                input: .press,
+                after: mode,
+                route: "named/chord-hit",
+                control: "oneshot/ordinary-press",
+                fires: true
+            )
+        ])
+        measureOneShotKey(key, from: mode, rawFlags: modifiers.subtracting(.maskCommand).rawValue, steps: [
+            OneShotKeyStep(
+                input: .press,
+                after: mode,
+                route: "named/chord-miss",
+                control: "oneshot/miss",
+                consumes: false
+            )
+        ])
+    }
+
+    private func measureOneShotKey(
+        _ key: UInt32, from mode: KeyboardModeInput.State, rawFlags: UInt64 = 0, steps: [OneShotKeyStep]
+    ) {
         let hotkeys = controller.hotkeys
         for report in [false, true] {
             hotkeys.keyboardModeInput.state = mode
@@ -141,8 +169,8 @@ extension ScriptARCFixture {
                 let before = controller.userActionCount
                 script_arc_begin()
                 let consumed = switch step.input {
-                case .press: hotkeys.dispatchCommandKeyDown(keyCode: key, rawFlags: 0)
-                case .repeatPress: hotkeys.dispatchCommandKeyDown(keyCode: key, rawFlags: 0, isRepeat: true)
+                case .press: hotkeys.dispatchCommandKeyDown(keyCode: key, rawFlags: rawFlags)
+                case .repeatPress: hotkeys.dispatchCommandKeyDown(keyCode: key, rawFlags: rawFlags, isRepeat: true)
                 case .release: hotkeys.releaseSuppressedKey(key)
                 }
                 script_arc_end()

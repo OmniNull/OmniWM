@@ -78,14 +78,7 @@ struct ConfigScriptValidatedShortcuts {
         }
         var claims: [UInt32: [Claim]] = [:]
         for var row in declarations where row.mode == nil {
-            let parsed = mask == hyperMask ? row.chord : KeySymbolMapper.fromHumanReadable(
-                row.rawChord,
-                hyperMask: hyperMask
-            )
-            guard let key = parsed, !key.isUnassigned else {
-                reject(row, message: "Invalid chord '\(row.rawChord)'.")
-                continue
-            }
+            guard let key = resolvedChord(for: row, parsedWith: mask, hyperMask: hyperMask) else { continue }
             if let prior = claims[key.keyCode]?.first(where: { $0.chord.conflicts(with: key) }) {
                 reject(
                     row,
@@ -115,20 +108,44 @@ struct ConfigScriptValidatedShortcuts {
             ordinary.append(row)
             Self.addClaims(for: row, to: &claims)
         }
-        validateNamed(declarations, against: claims)
+        validateNamed(declarations, against: &claims, parsedWith: mask, hyperMask: hyperMask)
     }
 
-    private mutating func validateNamed(_ declarations: [ConfigScriptBinding], against claims: [UInt32: [Claim]]) {
-        for row in declarations where row.mode != nil {
-            if let prior = claims[row.chord.keyCode]?.first(where: {
-                $0.scope == .ordinary && $0.chord.conflicts(with: row.chord)
+    private mutating func resolvedChord(
+        for row: ConfigScriptBinding, parsedWith mask: UInt32, hyperMask: UInt32
+    ) -> KeyBinding? {
+        let parsed = mask == hyperMask ? row.chord : KeySymbolMapper.fromHumanReadable(
+            row.rawChord,
+            hyperMask: hyperMask
+        )
+        guard let parsed, !parsed.isUnassigned else {
+            reject(row, message: "Invalid chord '\(row.rawChord)'.")
+            return nil
+        }
+        return parsed
+    }
+
+    private mutating func validateNamed(
+        _ declarations: [ConfigScriptBinding], against claims: inout [UInt32: [Claim]],
+        parsedWith mask: UInt32, hyperMask: UInt32
+    ) {
+        for var row in declarations where row.mode != nil {
+            guard let key = resolvedChord(for: row, parsedWith: mask, hyperMask: hyperMask) else { continue }
+            if let prior = claims[key.keyCode]?.first(where: {
+                switch $0.scope {
+                case .ordinary: $0.chord.conflicts(with: key)
+                case .named: $0.row.mode == row.mode && $0.chord == key
+                case .modeKey: false
+                }
             }) {
-                reject(
-                    row,
-                    message: "'\(row.rawChord)' in a mode conflicts with the shortcut at \(prior.row.source):\(prior.row.line)."
-                )
+                let reason = prior.scope == .ordinary ? "in a mode conflicts with the shortcut" : "in this mode is already bound"
+                reject(row, message: "'\(row.rawChord)' \(reason) at \(prior.row.source):\(prior.row.line).")
             } else {
+                row.chord = key
                 named.append(row)
+                if mask != hyperMask {
+                    claims[key.keyCode, default: []].append(Claim(row: row, chord: key, scope: .named))
+                }
             }
         }
     }

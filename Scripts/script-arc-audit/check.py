@@ -259,6 +259,11 @@ ONE_SHOT_KEY_COSTS = {
     "oneshot/release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 0),
 }
 ROUTES.update(ONE_SHOT_KEY_COSTS)
+MODE_CHORD_COSTS = {
+    "named/chord-hit": ONE_SHOT_KEY_COSTS["oneshot/ordinary-press"],
+    "named/chord-miss": ONE_SHOT_KEY_COSTS["oneshot/miss"],
+}
+ROUTES.update(MODE_CHORD_COSTS)
 STORE_ROUTES = ("store/get", "store/get-list", "store/equal-set", "store/changed-set", "store/batch-8",
                 "store/large-write", "store/cold-get")
 STORE_WRITES = {"store/changed-set": 1, "store/batch-8": 1, "store/large-write": 1}
@@ -419,7 +424,7 @@ def check_named_keys(table):
 def check_held_keys(table):
     fields = tuple(NO_OBSERVER_OWNERSHIP)
     idle = tuple(NO_OBSERVER_OWNERSHIP.values())
-    for route, expected in (HELD_KEY_COSTS | RELEASE_KEY_COSTS | ONE_SHOT_KEY_COSTS).items():
+    for route, expected in (HELD_KEY_COSTS | RELEASE_KEY_COSTS | ONE_SHOT_KEY_COSTS | MODE_CHORD_COSTS).items():
         for phase in PHASES:
             baseline = expected if phase == "producer" else idle
             actual = tuple(int(table[route, phase][field]) for field in fields)

@@ -151,8 +151,8 @@ struct KeyboardModeInput: Equatable {
         mode index: Int,
         in modes: borrowing NamedKeyModes
     ) -> Decision {
-        if rawFlags & Self.commandModifierMask != 0 { return Decision() }
         if keyCode == UInt32(kVK_Escape) {
+            guard rawFlags & Self.commandModifierMask == 0 else { return Decision() }
             state = .normal
             return Decision(consumed: true)
         }

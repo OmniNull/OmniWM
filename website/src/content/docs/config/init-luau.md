@@ -69,15 +69,25 @@ wm.keymap.set("Control+Option+2", wm.cmd.switchWorkspace(2))
 
 ## Key modes
 
-A key mode gives plain keys their own meaning until you leave it, like Hyprland's submaps. `omniwm.keymap.mode(name)` declares one and returns the action that enters it. Bind that action to a shortcut, or dispatch it from a callback. `omniwm.keymap.set(key, action, { mode = name })` binds a key inside the mode, and a function works there too.
+A key mode gives keys and chords their own meaning until you leave it, like Hyprland's submaps. `omniwm.keymap.mode(name)` declares one and returns the action that enters it. Bind that action to a shortcut, or dispatch it from a callback. `omniwm.keymap.set(key, action, { mode = name })` binds a key inside the mode, and a function works there too.
 
-- A key in a mode is one key, with Shift at most. Each mode keeps its own keys, so H can resize in one mode and move a window in another.
-- Escape leaves the mode, and so does `omniwm.cmd.exitKeyboardMode()`. Keys the mode doesn't bind, and shortcuts with Command, Control or Option, still reach your apps, and the mode stays on.
+- A mode chord uses one key with any combination of Shift, Control, Option and Command. Use unsided modifier names such as `Option`. Distinct modes can bind the same chord.
+- Escape leaves the mode, and so does `omniwm.cmd.exitKeyboardMode()`. Unbound chords pass through to shortcuts and apps while the mode stays active.
 - One mode is on at a time. Entering another mode, Pause, Prefix or Window mode replaces it. A mode has no timeout, and reloading `init.luau` leaves it.
 - While a mode is on, the indicator shows its name and keys, and the `keybinds.submap` event reports its name.
 - A name has up to 32 lowercase letters, digits, `-` and `_`, and starts with a letter. `normal`, `paused`, `prefix` and `window` are taken. A config declares at most 16 modes, each with 1 to 64 keys. An overlapping global chord in the same script rejects the load.
-- A key in a mode can take over a global shortcut from Settings. That saved shortcut is inactive even outside the mode while the script binding is loaded.
+- A mode chord masks a conflicting Settings shortcut while the script is loaded, including outside the mode. The config notice identifies the saved shortcut and the winning binding.
 - Key modes need Input Monitoring, like Prefix and Window mode.
+
+**Navigate with Control in a mode.** Enter with Control + Option + Shift + I, then use Control + H or Control + L to focus left or right. Escape leaves the mode.
+
+```lua
+local wm = omniwm
+local navigate = wm.keymap.mode("navigate")
+wm.keymap.set("Control+Option+Shift+I", navigate)
+wm.keymap.set("Control+H", wm.cmd.focus("left"), { mode = "navigate" })
+wm.keymap.set("Control+L", wm.cmd.focus("right"), { mode = "navigate" })
+```
 
 ## One-shot modes
 

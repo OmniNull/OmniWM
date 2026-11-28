@@ -110,9 +110,14 @@ final class NamedKeyModeTests: XCTestCase {
         XCTAssertEqual(input.state, .normal)
     }
 
-    func testTheTableAcceptsOnlyPlainOrShiftedKeysAndValidNames() {
-        XCTAssertNotNil(NamedKeyModes.slot(for: key(keyH, modifiers: shiftKey)))
-        XCTAssertNil(NamedKeyModes.slot(for: key(keyH, modifiers: controlKey)))
+    func testTheTableAcceptsUnsidedModifierChordsAndValidNames() {
+        for modifiers in [0, shiftKey, controlKey, optionKey, cmdKey, shiftKey | controlKey | optionKey | cmdKey] {
+            XCTAssertNotNil(NamedKeyModes.slot(for: key(keyH, modifiers: modifiers)))
+        }
+        let control = UInt32(controlKey)
+        XCTAssertNil(NamedKeyModes.slot(for: KeyBinding(
+            keyCode: keyH, modifiers: control, sidedModifiers: SidedModifiers(left: control)
+        )))
         XCTAssertNil(NamedKeyModes.slot(for: key(keyEscape)))
         for modifier in [kVK_Shift, kVK_RightShift, kVK_Control, kVK_Option, kVK_Command, kVK_CapsLock, kVK_Function] {
             XCTAssertNil(NamedKeyModes.slot(for: key(UInt32(modifier))), "\(modifier)")
@@ -209,8 +214,8 @@ final class NamedKeyModeTests: XCTestCase {
             (resizeKeys + "omniwm.keymap.set('H', omniwm.cmd.focus('right'), { mode = 'resize' })", "already bound"),
             (resizeKeys + "omniwm.keymap.set('Escape', omniwm.cmd.focus('right'), { mode = 'resize' })", "one key"),
             (
-                resizeKeys + "omniwm.keymap.set('Control+L', omniwm.cmd.focus('right'), { mode = 'resize' })",
-                "one key"
+                resizeKeys + "omniwm.keymap.set('LeftControl+L', omniwm.cmd.focus('right'), { mode = 'resize' })",
+                "'LeftControl+L' in mode resize must be one key other than Escape with optional unsided"
             ),
             (
                 resizeKeys + "omniwm.keymap.set('L', omniwm.cmd.focus('right'), { mode = 'resize', modeKey = 'J' })",
@@ -280,13 +285,16 @@ final class NamedKeyModeTests: XCTestCase {
         let controller = InputControllerTestSupport.controller(for: self)
         let script = script(for: controller)
         let name = "resize"
-        let chord = "Shift+H"
-        let lines = [
-            "omniwm.keymap.mode('\(name)')",
-            "omniwm.keymap.set('\(chord)', omniwm.cmd.focus('left'), { mode = '\(name)' })"
-        ]
-        let winner = KeyboardModeTable.Entry(binding: key(keyH, modifiers: shiftKey), command: .focus(.left))
-        for savedChord in [chord, "Left\(chord)"] {
+        let cases = ["Shift+H", "Control+Option+Command+H"].flatMap { chord in
+            [(chord, chord), (chord, "Left\(chord)")]
+        }
+        for (chord, savedChord) in cases {
+            let lines = [
+                "omniwm.keymap.mode('\(name)')",
+                "omniwm.keymap.set('\(chord)', omniwm.cmd.focus('left'), { mode = '\(name)' })"
+            ]
+            let key = try XCTUnwrap(KeySymbolMapper.fromHumanReadable(chord))
+            let winner = KeyboardModeTable.Entry(binding: key, command: .focus(.left))
             let trigger = try XCTUnwrap(KeySymbolMapper.fromHumanReadable(savedChord))
             let saved = HotkeyBinding(id: "focus.right", command: .focus(.right), binding: trigger)
             controller.settings.hotkeyBindings = [saved]
@@ -375,15 +383,44 @@ final class NamedKeyModeTests: XCTestCase {
         let controller = InputControllerTestSupport.controller(for: self)
         controller.settings.hotkeyBindings = []
         let script = script(for: controller)
-        try await publish(resizeKeys, into: script)
-        let originalModes = controller.hotkeys.namedKeyModes
-        try await publish(
-            resizeKeys + "omniwm.keymap.set('H', omniwm.cmd.focus('right'))",
-            into: script
-        )
-        XCTAssertTrue(controller.settings.configScriptLoadError?.contains("in a mode conflicts with") == true)
-        XCTAssertEqual(controller.hotkeys.namedKeyModes, originalModes)
-        XCTAssertTrue(controller.hotkeys.configuration.bindings.isEmpty)
-        XCTAssertNil(controller.settings.configScriptShortcutConflicts)
+        for chord in ["H", "Control+Option+Command+H"] {
+            let namedKeys = [
+                "omniwm.keymap.mode('resize')",
+                "omniwm.keymap.set('\(chord)', omniwm.cmd.focus('left'), { mode = 'resize' })"
+            ]
+            try await publish(namedKeys.joined(separator: "\n"), into: script)
+            XCTAssertNil(controller.settings.configScriptLoadError)
+            let originalModes = controller.hotkeys.namedKeyModes
+            let global = "omniwm.keymap.set('\(chord)', omniwm.cmd.focus('right'))"
+            try await publish((namedKeys + [global]).joined(separator: "\n"), into: script)
+            XCTAssertTrue(
+                controller.settings.configScriptLoadError?.contains("'\(chord)' in a mode conflicts with") == true
+            )
+            XCTAssertEqual(controller.hotkeys.namedKeyModes, originalModes)
+            XCTAssertTrue(controller.hotkeys.configuration.bindings.isEmpty)
+            XCTAssertNil(controller.settings.configScriptShortcutConflicts)
+        }
+    }
+
+    func testDistinctModesCanDeclareTheSameModifiedChord() async throws {
+        let chord = "Shift+Control+Option+Command+H"
+        let lines = [
+            "omniwm.keymap.mode('resize')",
+            "omniwm.keymap.mode('move')",
+            "omniwm.keymap.set('\(chord)', omniwm.cmd.focus('left'), { mode = 'resize' })",
+            "omniwm.keymap.set('\(chord)', omniwm.cmd.move('left'), { mode = 'move' })"
+        ]
+        let controller = InputControllerTestSupport.controller(for: self)
+        controller.settings.hotkeyBindings = []
+        let script = script(for: controller)
+        try await publish(lines.joined(separator: "\n"), into: script)
+        XCTAssertNil(controller.settings.configScriptLoadError)
+        let key = try XCTUnwrap(KeySymbolMapper.fromHumanReadable(chord))
+        let modes = controller.hotkeys.namedKeyModes.modes
+        XCTAssertEqual(modes.map(\.name), ["resize", "move"])
+        XCTAssertEqual(modes.map(\.entries), [
+            [KeyboardModeTable.Entry(binding: key, command: .focus(.left))],
+            [KeyboardModeTable.Entry(binding: key, command: .move(.left))]
+        ])
     }
 }

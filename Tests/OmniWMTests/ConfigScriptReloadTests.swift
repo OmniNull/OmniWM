@@ -218,6 +218,39 @@ final class ConfigScriptReloadTests: XCTestCase {
         XCTAssertNil(fixture.script.diagnostic)
         XCTAssertEqual(fixture.script.effectiveBindings.first?.binding.chordBinding?.modifiers, newMask)
     }
+
+    func testNamedHyperChordRevalidatesWhenTheMaskChanges() async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let initial = HyperKeyModifiers.default
+        let updated = try XCTUnwrap(initial.setting(UInt32(cmdKey), included: false))
+        fixture.settings.hyperKeyModifiers = initial
+        let fixedChord = "\(updated.humanReadableString)+H"
+        let lines = [
+            "omniwm.keymap.mode('resize')",
+            "omniwm.keymap.set('Hyper+H', omniwm.cmd.focus('left'), { mode = 'resize' })",
+            "omniwm.keymap.set('\(fixedChord)', omniwm.cmd.focus('right'), { mode = 'resize' })"
+        ]
+        try fixture.write(lines.joined(separator: "\n"))
+        let loaded = await ConfigScriptLoader().load(fileURL: fixture.file, hyperMask: initial.carbonMask)
+        XCTAssertTrue(fixture.script.apply(loaded, hyperMask: initial.carbonMask))
+        XCTAssertNil(fixture.script.diagnostic)
+        let before = try XCTUnwrap(fixture.script.resolveBindings(for: []).namedModes.modes.first)
+        XCTAssertEqual(before.entries.map(\.command), [.focus(.left), .focus(.right)])
+
+        fixture.settings.hyperKeyModifiers = updated
+        let key = try XCTUnwrap(KeySymbolMapper.fromHumanReadable(fixedChord, hyperMask: updated.carbonMask))
+        let setting = HotkeyBinding(id: "focus.up", command: .focus(.up), binding: key)
+        let resolution = fixture.script.resolveBindings(for: [setting])
+        fixture.script.publishDiagnostics(overrides: resolution.overrides)
+        let after = try XCTUnwrap(resolution.namedModes.modes.first)
+        XCTAssertEqual(after.entries, [KeyboardModeTable.Entry(binding: key, command: .focus(.left))])
+        XCTAssertEqual(resolution.bindings.first?.binding, .unassigned)
+        XCTAssertEqual(resolution.overrides.map(\.modeName), [after.name])
+        let diagnostic = try XCTUnwrap(fixture.script.diagnostic)
+        XCTAssertTrue(diagnostic.contains("init.luau:\(lines.count):"), diagnostic)
+        XCTAssertTrue(diagnostic.contains("'\(fixedChord)' in this mode is already bound"), diagnostic)
+    }
 }
 
 extension ConfigScriptReloadTests {
