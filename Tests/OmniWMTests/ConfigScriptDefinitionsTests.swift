@@ -161,7 +161,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         read notify: (text: string) -> ConfigAction,
     }
 
-    export type ConfigStoreValue = boolean | number | string | { string }
+    export type ConfigStoreValue = boolean | number | string | { ConfigStoreValue } | { [string]: ConfigStoreValue }
     export type ConfigStore = {
         read get: (key: string) -> ConfigStoreValue?,
         read set: (key: string, value: ConfigStoreValue?) -> (),

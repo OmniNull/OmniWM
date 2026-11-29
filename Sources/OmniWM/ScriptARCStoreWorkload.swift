@@ -11,6 +11,8 @@ func measureStore(in directory: URL) async throws {
     try await fixture.storeRoutes()
     let reopened = try ScriptARCFixture(directory: location)
     try await reopened.coldStoreRoute()
+    let nested = try ScriptARCFixture(directory: directory.appendingPathComponent("store-nested"))
+    try await nested.nestedStoreRoutes()
 }
 
 @MainActor
@@ -53,6 +55,36 @@ extension ScriptARCFixture {
     end)
     """
 
+    private static let nestedStoreScript = """
+    local wm = omniwm
+    local note = "A" .. string.rep("é", 16)
+    local profile = {
+        windows = {
+            { name = "Editor", config = { numbers = { 4, -1.5 }, active = true } },
+            { name = "Browser", config = { numbers = { 2, 8.5 }, active = false } },
+        },
+        note = note,
+        extras = {},
+    }
+    local equalProfile = {
+        extras = {},
+        note = note,
+        windows = {
+            { config = { active = true, numbers = { 4, -1.5 } }, name = "Editor" },
+            { config = { active = false, numbers = { 2, 8.5 } }, name = "Browser" },
+        },
+    }
+    wm.keymap.set("Control+Option+1", function()
+        local stored = wm.store.get("audit.profile")
+        assert(stored ~= profile and stored.windows ~= profile.windows)
+        assert(stored.windows[1].config.numbers[2] == profile.windows[1].config.numbers[2])
+        assert(stored.windows[2].config.active == false and stored.note == note)
+        assert(next(stored.extras) == nil)
+    end)
+    wm.keymap.set("Control+Option+3", function() wm.store.set("audit.profile", equalProfile) end)
+    wm.keymap.set("Control+Option+7", function() wm.store.set("audit.profile", profile) end)
+    """
+
     fileprivate func storeRoutes() async throws {
         _ = try await acceptTitleScript(Self.storeScript)
         let control = try binding("Control+Option+0")
@@ -82,6 +114,17 @@ extension ScriptARCFixture {
         _ = try await acceptTitleScript(Self.storeScript)
         try await function(try binding("Control+Option+0"), route: "store/control", busy: false, report: false)
         try await storePress(try binding("Control+Option+1"), route: "store/cold-get", writes: false, report: true)
+    }
+
+    fileprivate func nestedStoreRoutes() async throws {
+        _ = try await acceptTitleScript(Self.nestedStoreScript)
+        let get = try binding("Control+Option+1")
+        let equal = try binding("Control+Option+3")
+        try await storePress(try binding("Control+Option+7"), route: "store/seed", writes: true, report: false)
+        for report in [false, true] {
+            try await storePress(get, route: "store/get-nested", writes: false, report: report)
+            try await storePress(equal, route: "store/equal-nested-set", writes: false, report: report)
+        }
     }
 
     private func storePress(_ command: HotkeyCommand, route: String, writes: Bool, report: Bool) async throws {

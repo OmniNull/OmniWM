@@ -377,7 +377,11 @@ MODE_CHORD_COSTS = {
 }
 ROUTES.update(MODE_CHORD_COSTS)
 STORE_ROUTES = ("store/get", "store/get-list", "store/equal-set", "store/changed-set", "store/batch-8",
-                "store/large-write", "store/cold-get")
+                "store/large-write", "store/cold-get", "store/get-nested", "store/equal-nested-set")
+STORE_NESTED_CONFIG_COSTS = {
+    "store/get-nested": (17, 19, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 19, 19, 1),
+    "store/equal-nested-set": (22, 43, 11, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 37, 58, 1),
+}
 STORE_WRITES = {"store/changed-set": 1, "store/batch-8": 1, "store/large-write": 1}
 ROUTES.update(("store/control", *STORE_ROUTES))
 SHARED_LISTENER_FIELDS = ("R", "L", "obj", "VM")
@@ -600,8 +604,12 @@ def check_store(table, output):
         writes = re.search(rf"^store-writes {re.escape(route)} (\d+)$", output, re.M)
         if not writes or int(writes.group(1)) != STORE_WRITES.get(route, 0):
             sys.exit(f"{route} must replace the store file {STORE_WRITES.get(route, 0)} times per callback")
+    for route, expected in STORE_NESTED_CONFIG_COSTS.items():
+        measured = tuple(int(table[route, "config"][field]) for field in fields)
+        if measured != expected:
+            sys.exit(f"{route}/config: expected {fields} {expected}, measured {measured}")
     print("store: callbacks that skip it cost what any function key costs; its cost stays on the script worker, "
-          "with one file replacement per changed callback and none otherwise")
+          "with exact nested-worker costs, one file replacement per changed callback and none otherwise")
 
 
 def check_marks(table):

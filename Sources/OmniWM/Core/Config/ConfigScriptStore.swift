@@ -5,162 +5,6 @@ import Foundation
 import OmniWMScriptHost
 import Synchronization
 
-enum ConfigScriptStoreValue: Equatable, Sendable, Codable {
-    case boolean(Bool)
-    case number(Double)
-    case string(String)
-    case list([String])
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let value = try? container.decode(Bool.self) {
-            self = .boolean(value)
-        } else if let value = try? container.decode(Double.self) {
-            self = .number(value)
-        } else if let value = try? container.decode(String.self) {
-            self = .string(value)
-        } else {
-            self = try .list(container.decode([String].self))
-        }
-    }
-
-    init(_ value: omni_config_store_value) throws(ConfigScriptError) {
-        let items = UnsafeBufferPointer(start: value.items, count: value.items == nil ? 0 : value.count)
-        switch value.kind {
-        case OMNI_CONFIG_STORE_BOOLEAN:
-            self = .boolean(value.boolean)
-        case OMNI_CONFIG_STORE_NUMBER:
-            self = .number(value.number)
-        case OMNI_CONFIG_STORE_STRING where items.count == 1:
-            self = try .string(Self.text(items[0]))
-        case OMNI_CONFIG_STORE_LIST where items.count == value.count && items.count <= ConfigScriptStore.listLimit:
-            var list: [String] = []
-            list.reserveCapacity(items.count)
-            for item in items {
-                try list.append(Self.text(item))
-            }
-            self = .list(list)
-        default:
-            throw ConfigScriptError(line: nil, message: "Unsupported store value.")
-        }
-    }
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        switch (lhs, rhs) {
-        case let (.boolean(left), .boolean(right)): left == right
-        case let (.number(left), .number(right)): left.bitPattern == right.bitPattern
-        case let (.string(left), .string(right)): sameBytes(left, right)
-        case let (.list(left), .list(right)): sameBytes(left, right)
-        default: false
-        }
-    }
-
-    private static func sameBytes(_ left: [String], _ right: [String]) -> Bool {
-        left.withUnsafeBufferPointer { lhs in
-            right.withUnsafeBufferPointer { rhs in
-                guard lhs.count == rhs.count else { return false }
-                guard lhs.baseAddress != rhs.baseAddress else { return true }
-                for index in lhs.indices where !sameBytes(lhs[index], rhs[index]) {
-                    return false
-                }
-                return true
-            }
-        }
-    }
-
-    private static func sameBytes(_ left: String, _ right: String) -> Bool {
-        let compared = left.utf8.withContiguousStorageIfAvailable { lhs in
-            right.utf8.withContiguousStorageIfAvailable { rhs in
-                lhs.count == rhs.count && (lhs.isEmpty || lhs.baseAddress == rhs.baseAddress
-                    || memcmp(lhs.baseAddress!, rhs.baseAddress!, lhs.count) == 0)
-            }
-        }
-        return (compared ?? nil) ?? left.utf8.elementsEqual(right.utf8)
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case let .boolean(value): try container.encode(value)
-        case let .number(value): try container.encode(value)
-        case let .string(value): try container.encode(value)
-        case let .list(value): try container.encode(value)
-        }
-    }
-
-    static func textBytes(of raw: omni_config_store_value) -> Int {
-        guard raw.kind == OMNI_CONFIG_STORE_STRING || raw.kind == OMNI_CONFIG_STORE_LIST, let items = raw.items else {
-            return 0
-        }
-        return UnsafeBufferPointer(start: items, count: raw.count).reduce(0) { $0 + $1.length }
-    }
-
-    var textBytes: Int {
-        switch self {
-        case .boolean,
-             .number: 0
-        case let .string(value): value.utf8.count
-        case let .list(value): value.reduce(0) { $0 + $1.utf8.count }
-        }
-    }
-
-    var isWithinLimits: Bool {
-        switch self {
-        case .boolean: true
-        case let .number(value): value.isFinite
-        case let .string(value): value.utf8.count <= ConfigScriptStore.stringLimit
-        case let .list(value):
-            value.count <= ConfigScriptStore.listLimit
-                && value.allSatisfy { $0.utf8.count <= ConfigScriptStore.stringLimit }
-        }
-    }
-
-    func write(to read: inout omni_config_store_read) -> Bool {
-        var offset = 0
-        switch self {
-        case let .boolean(value):
-            read.value.kind = OMNI_CONFIG_STORE_BOOLEAN
-            read.value.boolean = value
-        case let .number(value):
-            read.value.kind = OMNI_CONFIG_STORE_NUMBER
-            read.value.number = value
-        case let .string(value):
-            guard Self.copy(value, into: &read, at: 0, offset: &offset) else { return false }
-            read.value.kind = OMNI_CONFIG_STORE_STRING
-            read.value.count = 1
-        case let .list(values):
-            guard values.count <= ConfigScriptStore.listLimit else { return false }
-            for index in values.indices {
-                guard Self.copy(values[index], into: &read, at: index, offset: &offset) else { return false }
-            }
-            read.value.kind = OMNI_CONFIG_STORE_LIST
-            read.value.count = values.count
-        }
-        read.value.items = UnsafePointer(read.items)
-        return true
-    }
-
-    private static func copy(
-        _ text: String, into read: inout omni_config_store_read, at index: Int, offset: inout Int
-    ) -> Bool {
-        let count = text.utf8.count
-        guard let bytes = read.bytes, let items = read.items, count <= read.capacity - offset else { return false }
-        let start = bytes + offset
-        UnsafeMutableRawBufferPointer(start: start, count: count).copyBytes(from: text.utf8)
-        items[index] = omni_config_span(data: start, length: count)
-        offset += count
-        return true
-    }
-
-    private static func text(_ span: omni_config_span) throws(ConfigScriptError) -> String {
-        let bytes = UnsafeRawBufferPointer(start: span.data, count: span.length)
-        guard let text = String(validating: bytes, as: UTF8.self) else {
-            throw ConfigScriptError(line: nil, message: "Store text must be valid UTF-8.")
-        }
-        return text
-    }
-}
-
 enum ConfigScriptStoreError: Error, Equatable {
     case corrupt
     case tooLarge
@@ -181,12 +25,15 @@ final class ConfigScriptStore: Sendable {
     struct Snapshot: Equatable, Sendable {
         var values: [String: ConfigScriptStoreValue] = [:]
         var bytes = 0
+        var wireBytes = 0
     }
 
     static let keyLimit = 128
-    static let keyLength = 64
+    static let keyLength = Int(OMNI_CONFIG_STORE_KEY_LENGTH)
     static let stringLimit = Int(OMNI_CONFIG_STORE_STRING_LIMIT)
     static let listLimit = Int(OMNI_CONFIG_STORE_LIST_LIMIT)
+    static let depthLimit = Int(OMNI_CONFIG_STORE_DEPTH_LIMIT)
+    static let wireLimit = Int(OMNI_CONFIG_STORE_WIRE_LIMIT)
     static let byteLimit = Int(OMNI_CONFIG_STORE_BYTE_LIMIT)
 
     let fileURL: URL
@@ -225,7 +72,10 @@ final class ConfigScriptStore: Sendable {
     }
 
     static func key(_ span: omni_config_span) throws(ConfigScriptError) -> String {
-        let bytes = UnsafeRawBufferPointer(start: span.data, count: span.length)
+        try key(UnsafeRawBufferPointer(start: span.data, count: span.length))
+    }
+
+    static func key(_ bytes: UnsafeRawBufferPointer) throws(ConfigScriptError) -> String {
         guard isValidKey(bytes) else {
             throw ConfigScriptError(
                 line: nil,
@@ -264,12 +114,15 @@ final class ConfigScriptStore: Sendable {
               values.count <= keyLimit
         else { return .failure(.corrupt) }
         var bytes = 0
+        var wireBytes = 0
         for (key, value) in values {
-            guard isValidKey(key.utf8), value.isWithinLimits else { return .failure(.corrupt) }
-            bytes += key.utf8.count + value.textBytes
+            guard isValidKey(key.utf8) else { return .failure(.corrupt) }
+            let counts = value.byteCounts
+            bytes += key.utf8.count + counts.text
+            wireBytes += counts.wire
         }
-        guard bytes <= byteLimit else { return .failure(.corrupt) }
-        return .success(Snapshot(values: values, bytes: bytes))
+        guard bytes <= byteLimit, wireBytes <= wireLimit else { return .failure(.corrupt) }
+        return .success(Snapshot(values: values, bytes: bytes, wireBytes: wireBytes))
     }
 }
 
@@ -283,30 +136,41 @@ struct ConfigScriptStoreStage {
     }
 
     mutating func set(
-        _ key: String, to raw: omni_config_store_value, at site: omni_config_location
+        _ key: String, to wire: omni_config_span, at site: omni_config_location
     ) throws(ConfigScriptError) {
         let previous = snapshot.values[key]
         guard previous != nil || snapshot.values.count < ConfigScriptStore.keyLimit else {
             throw ConfigScriptError(line: nil, message: "The store holds at most \(ConfigScriptStore.keyLimit) keys.")
         }
-        let bytes = snapshot.bytes - (previous.map { key.utf8.count + $0.textBytes } ?? 0)
-            + key.utf8.count + ConfigScriptStoreValue.textBytes(of: raw)
+        let value = try ConfigScriptStoreValue(wire: wire)
+        guard previous != value else { return }
+        let previousCounts = previous?.byteCounts ?? ConfigScriptStoreValue.ByteCounts()
+        let keyBytes = previous == nil ? key.utf8.count : 0
+        let bytes = snapshot.bytes - previousCounts.text + keyBytes + value.byteCounts.text
         guard bytes <= ConfigScriptStore.byteLimit else {
             throw ConfigScriptError(
                 line: nil,
                 message: "The store holds at most \(ConfigScriptStore.byteLimit / 1024) KiB of keys and text."
             )
         }
-        let value = try ConfigScriptStoreValue(raw)
-        guard previous != value else { return }
+        let wireBytes = snapshot.wireBytes - previousCounts.wire + wire.length
+        guard wireBytes <= ConfigScriptStore.wireLimit else {
+            throw ConfigScriptError(
+                line: nil,
+                message: "The store holds at most \(ConfigScriptStore.wireLimit / 1024) KiB of encoded values."
+            )
+        }
         snapshot.values[key] = value
         snapshot.bytes = bytes
+        snapshot.wireBytes = wireBytes
         location = location ?? site
     }
 
     mutating func clear(_ key: String, at site: omni_config_location) {
         guard let previous = snapshot.values.removeValue(forKey: key) else { return }
-        snapshot.bytes -= key.utf8.count + previous.textBytes
+        let counts = previous.byteCounts
+        snapshot.bytes -= key.utf8.count + counts.text
+        snapshot.wireBytes -= counts.wire
         location = location ?? site
     }
 

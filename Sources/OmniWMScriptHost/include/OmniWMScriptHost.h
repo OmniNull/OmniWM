@@ -449,9 +449,19 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_DWINDLE_MEMBER_LIMIT 256u
 
 #define OMNI_CONFIG_STORE_STRING_LIMIT 4096u
+#define OMNI_CONFIG_STORE_KEY_LENGTH 64u
 #define OMNI_CONFIG_STORE_LIST_LIMIT 64u
+#define OMNI_CONFIG_STORE_DEPTH_LIMIT 8u
 #define OMNI_CONFIG_STORE_BYTE_LIMIT 65536u
+#define OMNI_CONFIG_STORE_WIRE_LIMIT 327680u
 #define OMNI_CONFIG_STORE_WRITE_LIMIT 64u
+
+#define OMNI_CONFIG_STORE_FALSE 1u
+#define OMNI_CONFIG_STORE_TRUE 2u
+#define OMNI_CONFIG_STORE_NUMBER 3u
+#define OMNI_CONFIG_STORE_STRING 4u
+#define OMNI_CONFIG_STORE_LIST 5u
+#define OMNI_CONFIG_STORE_TABLE 6u
 
 typedef struct omni_config_vm omni_config_vm;
 
@@ -566,32 +576,15 @@ typedef struct omni_config_dwindle_tree {
     size_t member_count;
 } omni_config_dwindle_tree;
 
-typedef enum omni_config_store_kind {
-    OMNI_CONFIG_STORE_NONE,
-    OMNI_CONFIG_STORE_BOOLEAN,
-    OMNI_CONFIG_STORE_NUMBER,
-    OMNI_CONFIG_STORE_STRING,
-    OMNI_CONFIG_STORE_LIST
-} omni_config_store_kind;
-
-typedef struct omni_config_store_value {
-    omni_config_store_kind kind;
-    bool boolean;
-    double number;
-    const omni_config_span *items;
-    size_t count;
-} omni_config_store_value;
-
 typedef struct omni_config_store_read {
-    omni_config_store_value value;
     char *bytes;
     size_t capacity;
-    omni_config_span *items;
+    size_t size;
 } omni_config_store_read;
 
 typedef struct omni_config_store_callbacks {
     bool (*get)(void *context, omni_config_span key, omni_config_store_read *read, char *error, size_t capacity);
-    bool (*set)(void *context, omni_config_span key, const omni_config_store_value *value,
+    bool (*set)(void *context, omni_config_span key, omni_config_span value,
         omni_config_location location, char *error, size_t capacity);
     bool (*clear)(void *context, const omni_config_span *key, omni_config_location location, char *error,
         size_t capacity);

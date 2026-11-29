@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <string_view>
 #include <utility>
 
@@ -1247,40 +1248,259 @@ omni_config_span storeKey(lua_State *L, ConfigVM &vm, omni_config_location site)
     return key;
 }
 
-omni_config_span storeText(lua_State *L, ConfigVM &vm, int index, omni_config_location site) {
-    omni_config_span text;
-    text.data = lua_tolstring(L, index, &text.length);
-    if (text.length > OMNI_CONFIG_STORE_STRING_LIMIT) {
-        std::snprintf(vm.failure, sizeof vm.failure, "store strings are at most %u bytes",
-            OMNI_CONFIG_STORE_STRING_LIMIT);
-        reject(L, vm, site, vm.failure);
+static_assert(OMNI_CONFIG_STORE_STRING_LIMIT <= UINT16_MAX && OMNI_CONFIG_STORE_KEY_LENGTH <= UINT16_MAX);
+static_assert(OMNI_CONFIG_STORE_LIST_LIMIT <= UINT8_MAX);
+static_assert(OMNI_CONFIG_STORE_WIRE_LIMIT >= 5 * OMNI_CONFIG_STORE_BYTE_LIMIT);
+static_assert(sizeof(double) == sizeof(uint64_t) && std::numeric_limits<double>::is_iec559);
+
+constexpr int storeStackSlots = 2 * OMNI_CONFIG_STORE_DEPTH_LIMIT + 2;
+
+void prepareStoreWire(lua_State *L, ConfigVM &vm, omni_config_location site) {
+    if (!lua_checkstack(L, storeStackSlots)) {
+        reject(L, vm, site, "store values exceed the Lua stack limit");
     }
-    return text;
+    if (vm.storeBytes.empty()) {
+        vm.storeBytes.resize(OMNI_CONFIG_STORE_WIRE_LIMIT);
+    }
 }
 
-size_t storeList(lua_State *L, ConfigVM &vm, omni_config_location site, omni_config_span *items) {
-    const int length = lua_objlen(L, 2);
-    if (length > static_cast<int>(OMNI_CONFIG_STORE_LIST_LIMIT)) {
-        std::snprintf(vm.failure, sizeof vm.failure, "store lists hold at most %u strings",
-            OMNI_CONFIG_STORE_LIST_LIMIT);
-        reject(L, vm, site, vm.failure);
+void checkStoreInterrupt(lua_State *L) {
+    if (auto interrupt = __atomic_load_n(&lua_callbacks(L)->interrupt, __ATOMIC_RELAXED)) {
+        interrupt(L, -1);
     }
-    int count = 0;
-    lua_pushnil(L);
-    while (lua_next(L, 2)) {
-        const double key = lua_type(L, -2) == LUA_TNUMBER ? lua_tonumber(L, -2) : 0;
-        if (!(key >= 1 && key <= length && key == static_cast<int>(key)) || lua_type(L, -1) != LUA_TSTRING) {
-            reject(L, vm, site, "store lists must be arrays of strings without holes");
-        }
-        items[static_cast<int>(key) - 1] = storeText(L, vm, -1, site);
-        count++;
-        lua_pop(L, 1);
-    }
-    if (count != length) {
-        reject(L, vm, site, "store lists must be arrays of strings without holes");
-    }
-    return static_cast<size_t>(count);
 }
+
+class StoreWireWriter {
+public:
+    StoreWireWriter(lua_State *L, ConfigVM &vm, omni_config_location site) : L(L), vm(vm), site(site) {}
+
+    omni_config_span encode(int index) {
+        writeValue(index, 0);
+        return {vm.storeBytes.data(), size};
+    }
+
+private:
+    struct Shape {
+        uint8_t tag = OMNI_CONFIG_STORE_TABLE;
+        uint8_t count = 0;
+    };
+
+    lua_State *L;
+    ConfigVM &vm;
+    omni_config_location site;
+    size_t size = 0;
+    std::array<const void *, OMNI_CONFIG_STORE_DEPTH_LIMIT> ancestors{};
+
+    char *append(size_t length) {
+        if (length > vm.storeBytes.size() - size) {
+            std::snprintf(vm.failure, sizeof vm.failure, "store value exceeds the %u-byte wire limit",
+                OMNI_CONFIG_STORE_WIRE_LIMIT);
+            reject(L, vm, site, vm.failure);
+        }
+        char *bytes = vm.storeBytes.data() + size;
+        size += length;
+        return bytes;
+    }
+
+    template<typename UInt>
+    void write(UInt value) {
+        auto *bytes = reinterpret_cast<uint8_t *>(append(sizeof value));
+        for (size_t i = 0; i < sizeof value; i++) {
+            bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+        }
+    }
+
+    void writeText(int index, bool key) {
+        size_t length = 0;
+        const char *text = lua_tolstring(L, index, &length);
+        if (key && (length == 0 || length > OMNI_CONFIG_STORE_KEY_LENGTH)) {
+            std::snprintf(vm.failure, sizeof vm.failure, "Store keys need 1 to %u letters, digits, '.', '_' or '-'.",
+                OMNI_CONFIG_STORE_KEY_LENGTH);
+            reject(L, vm, site, vm.failure);
+        }
+        if (length > OMNI_CONFIG_STORE_STRING_LIMIT) {
+            std::snprintf(vm.failure, sizeof vm.failure, "store strings are at most %u bytes",
+                OMNI_CONFIG_STORE_STRING_LIMIT);
+            reject(L, vm, site, vm.failure);
+        }
+        write(static_cast<uint16_t>(length));
+        std::memcpy(append(length), text, length);
+    }
+
+    [[noreturn]] void rejectShape() const {
+        reject(L, vm, site, "store tables need string keys or consecutive integer keys starting at 1");
+    }
+
+    Shape shapeOf(int index) {
+        Shape shape;
+        int maximumIndex = 0;
+        for (int next = 0;;) {
+            next = lua_rawiter(L, index, next);
+            checkStoreInterrupt(L);
+            if (next < 0) { break; }
+            if (shape.count == OMNI_CONFIG_STORE_LIST_LIMIT) {
+                std::snprintf(vm.failure, sizeof vm.failure, "store lists and tables hold at most %u entries",
+                    OMNI_CONFIG_STORE_LIST_LIMIT);
+                reject(L, vm, site, vm.failure);
+            }
+            uint8_t tag = OMNI_CONFIG_STORE_TABLE;
+            switch (lua_type(L, -2)) {
+            case LUA_TNUMBER: {
+                const double key = lua_tonumber(L, -2);
+                if (!(key >= 1 && key <= OMNI_CONFIG_STORE_LIST_LIMIT && key == std::trunc(key))) { rejectShape(); }
+                maximumIndex = std::max(maximumIndex, static_cast<int>(key));
+                tag = OMNI_CONFIG_STORE_LIST;
+                break;
+            }
+            case LUA_TSTRING:
+                break;
+            default:
+                rejectShape();
+            }
+            if (shape.count && shape.tag != tag) { rejectShape(); }
+            shape.tag = tag;
+            shape.count++;
+            lua_pop(L, 2);
+        }
+        if (shape.tag == OMNI_CONFIG_STORE_LIST && maximumIndex != shape.count) { rejectShape(); }
+        return shape;
+    }
+
+    void writeTable(int index, size_t depth) {
+        if (depth == ancestors.size()) {
+            std::snprintf(vm.failure, sizeof vm.failure, "store tables are at most %u levels deep",
+                OMNI_CONFIG_STORE_DEPTH_LIMIT);
+            reject(L, vm, site, vm.failure);
+        }
+        index = lua_absindex(L, index);
+        const auto end = ancestors.begin() + depth;
+        const auto identity = lua_topointer(L, index);
+        if (std::find(ancestors.begin(), end, identity) != end) {
+            reject(L, vm, site, "store tables must be acyclic");
+        }
+        ancestors[depth] = identity;
+        const auto shape = shapeOf(index);
+        write(shape.tag);
+        write(shape.count);
+        if (shape.tag == OMNI_CONFIG_STORE_LIST) {
+            for (int child = 1; child <= shape.count; child++) {
+                lua_rawgeti(L, index, child);
+                writeValue(-1, depth + 1);
+                lua_pop(L, 1);
+            }
+        } else {
+            for (int next = 0; (next = lua_rawiter(L, index, next)) >= 0;) {
+                writeText(-2, true);
+                writeValue(-1, depth + 1);
+                lua_pop(L, 2);
+            }
+        }
+    }
+
+    void writeValue(int index, size_t depth) {
+        checkStoreInterrupt(L);
+        switch (lua_type(L, index)) {
+        case LUA_TBOOLEAN:
+            write(static_cast<uint8_t>(lua_toboolean(L, index) ? OMNI_CONFIG_STORE_TRUE : OMNI_CONFIG_STORE_FALSE));
+            return;
+        case LUA_TNUMBER: {
+            const double number = lua_tonumber(L, index);
+            if (!std::isfinite(number)) { reject(L, vm, site, "store numbers must be finite"); }
+            uint64_t bits;
+            std::memcpy(&bits, &number, sizeof bits);
+            write(static_cast<uint8_t>(OMNI_CONFIG_STORE_NUMBER));
+            write(bits);
+            return;
+        }
+        case LUA_TSTRING:
+            write(static_cast<uint8_t>(OMNI_CONFIG_STORE_STRING));
+            writeText(index, false);
+            return;
+        case LUA_TTABLE:
+            writeTable(index, depth);
+            return;
+        default:
+            reject(L, vm, site, "store values must be booleans, numbers, strings, lists or tables");
+        }
+    }
+};
+
+class StoreWireReader {
+public:
+    StoreWireReader(const char *bytes, size_t size) : bytes(bytes), remaining(size) {}
+
+    bool push(lua_State *L) { return pushValue(L, 0) && remaining == 0; }
+
+private:
+    const char *bytes;
+    size_t remaining;
+
+    template<typename UInt>
+    bool read(UInt &value) {
+        if (remaining < sizeof value) { return false; }
+        value = 0;
+        for (size_t i = 0; i < sizeof value; i++) {
+            value |= static_cast<UInt>(static_cast<uint8_t>(bytes[i])) << (8 * i);
+        }
+        bytes += sizeof value;
+        remaining -= sizeof value;
+        return true;
+    }
+
+    bool pushText(lua_State *L, bool key) {
+        uint16_t length;
+        if (!read(length) || length > remaining || (key && length == 0)
+            || length > (key ? OMNI_CONFIG_STORE_KEY_LENGTH : OMNI_CONFIG_STORE_STRING_LIMIT)) {
+            return false;
+        }
+        lua_pushlstring(L, bytes, length);
+        bytes += length;
+        remaining -= length;
+        return true;
+    }
+
+    bool pushTable(lua_State *L, size_t depth, bool list) {
+        uint8_t count;
+        if (depth == OMNI_CONFIG_STORE_DEPTH_LIMIT || !read(count) || count > OMNI_CONFIG_STORE_LIST_LIMIT
+            || (list && !count)) {
+            return false;
+        }
+        lua_createtable(L, list ? count : 0, list ? 0 : count);
+        for (int child = 1; child <= count; child++) {
+            if ((!list && !pushText(L, true)) || !pushValue(L, depth + 1)) { return false; }
+            if (list) { lua_rawseti(L, -2, child); } else { lua_rawset(L, -3); }
+        }
+        return true;
+    }
+
+    bool pushValue(lua_State *L, size_t depth) {
+        checkStoreInterrupt(L);
+        uint8_t tag;
+        if (!read(tag)) { return false; }
+        switch (tag) {
+        case OMNI_CONFIG_STORE_FALSE:
+        case OMNI_CONFIG_STORE_TRUE:
+            lua_pushboolean(L, tag == OMNI_CONFIG_STORE_TRUE);
+            return true;
+        case OMNI_CONFIG_STORE_NUMBER: {
+            uint64_t bits;
+            if (!read(bits)) { return false; }
+            double number;
+            std::memcpy(&number, &bits, sizeof number);
+            if (!std::isfinite(number)) { return false; }
+            lua_pushnumber(L, number);
+            return true;
+        }
+        case OMNI_CONFIG_STORE_STRING:
+            return pushText(L, false);
+        case OMNI_CONFIG_STORE_LIST:
+        case OMNI_CONFIG_STORE_TABLE:
+            return pushTable(L, depth, tag == OMNI_CONFIG_STORE_LIST);
+        default:
+            return false;
+        }
+    }
+};
 
 int storeGet(lua_State *L) {
     ConfigVM &vm = declarations(L);
@@ -1290,34 +1510,15 @@ int storeGet(lua_State *L) {
         reject(L, vm, site, "omniwm.store.get expects a key");
     }
     const auto key = storeKey(L, vm, site);
-    if (vm.storeBytes.empty()) {
-        vm.storeBytes.resize(OMNI_CONFIG_STORE_BYTE_LIMIT);
-    }
-    std::array<omni_config_span, OMNI_CONFIG_STORE_LIST_LIMIT> items;
-    omni_config_store_read read{{}, vm.storeBytes.data(), vm.storeBytes.size(), items.data()};
+    prepareStoreWire(L, vm, site);
+    omni_config_store_read read{vm.storeBytes.data(), vm.storeBytes.size(), 0};
     if (!vm.callbacks.store.get(vm.context, key, &read, vm.failure, sizeof vm.failure)) {
         reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid store read");
     }
-    switch (read.value.kind) {
-    case OMNI_CONFIG_STORE_BOOLEAN:
-        lua_pushboolean(L, read.value.boolean);
-        break;
-    case OMNI_CONFIG_STORE_NUMBER:
-        lua_pushnumber(L, read.value.number);
-        break;
-    case OMNI_CONFIG_STORE_STRING:
-        lua_pushlstring(L, items[0].data, items[0].length);
-        break;
-    case OMNI_CONFIG_STORE_LIST:
-        lua_createtable(L, static_cast<int>(read.value.count), 0);
-        for (size_t index = 0; index < read.value.count; index++) {
-            lua_pushlstring(L, items[index].data, items[index].length);
-            lua_rawseti(L, -2, static_cast<int>(index + 1));
-        }
-        break;
-    default:
+    if (read.size == 0) {
         lua_pushnil(L);
-        break;
+    } else if (read.size > vm.storeBytes.size() || !StoreWireReader(vm.storeBytes.data(), read.size).push(L)) {
+        reject(L, vm, site, "invalid store read");
     }
     return 1;
 }
@@ -1330,41 +1531,17 @@ int storeSet(lua_State *L) {
         reject(L, vm, site, "omniwm.store.set expects a key and a value");
     }
     const auto key = storeKey(L, vm, site);
-    std::array<omni_config_span, OMNI_CONFIG_STORE_LIST_LIMIT> items;
-    omni_config_store_value value{};
-    value.items = items.data();
-    switch (lua_type(L, 2)) {
-    case LUA_TBOOLEAN:
-        value.kind = OMNI_CONFIG_STORE_BOOLEAN;
-        value.boolean = lua_toboolean(L, 2) != 0;
-        break;
-    case LUA_TNUMBER:
-        value.kind = OMNI_CONFIG_STORE_NUMBER;
-        value.number = lua_tonumber(L, 2);
-        if (!std::isfinite(value.number)) {
-            reject(L, vm, site, "store numbers must be finite");
-        }
-        break;
-    case LUA_TSTRING:
-        value.kind = OMNI_CONFIG_STORE_STRING;
-        items[0] = storeText(L, vm, 2, site);
-        value.count = 1;
-        break;
-    case LUA_TTABLE:
-        value.kind = OMNI_CONFIG_STORE_LIST;
-        value.count = storeList(L, vm, site, items.data());
-        break;
-    case LUA_TNIL:
+    if (lua_isnil(L, 2)) {
         countStoreWrite(L, vm, site);
         if (!vm.callbacks.store.clear(vm.context, &key, site, vm.failure, sizeof vm.failure)) {
             reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid store write");
         }
         return 0;
-    default:
-        reject(L, vm, site, "store values must be booleans, numbers, strings or lists of strings");
     }
+    prepareStoreWire(L, vm, site);
+    const auto value = StoreWireWriter(L, vm, site).encode(2);
     countStoreWrite(L, vm, site);
-    if (!vm.callbacks.store.set(vm.context, key, &value, site, vm.failure, sizeof vm.failure)) {
+    if (!vm.callbacks.store.set(vm.context, key, value, site, vm.failure, sizeof vm.failure)) {
         reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid store write");
     }
     return 0;

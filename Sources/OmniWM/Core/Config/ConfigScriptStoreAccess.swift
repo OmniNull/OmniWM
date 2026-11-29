@@ -21,7 +21,7 @@ struct ConfigScriptStoreAccess {
     }
 
     mutating func set(
-        _ span: omni_config_span, to value: omni_config_store_value, at site: omni_config_location
+        _ span: omni_config_span, to value: omni_config_span, at site: omni_config_location
     ) throws(ConfigScriptError) {
         let key = try ConfigScriptStore.key(span)
         try load()
@@ -62,9 +62,8 @@ extension ConfigScriptStage {
                 }
             },
             set: { context, key, value, location, error, capacity in
-                guard let value else { return false }
                 return Self.withStore(context, error: error, capacity: capacity) { access throws(ConfigScriptError) in
-                    try access.set(key, to: value.pointee, at: location)
+                    try access.set(key, to: value, at: location)
                 }
             },
             clear: { context, key, location, error, capacity in

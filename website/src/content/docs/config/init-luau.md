@@ -473,9 +473,10 @@ The 16-timer limit includes timers declared at load, timers created by callbacks
 
 `omniwm.store` keeps small values through reloads and restarts, such as a list of apps a callback picked. It works in callbacks, not while the file loads.
 
-- **Reading:** `omniwm.store.get(key)` returns the value, or `nil`. A list comes back as a new table, so changing it changes nothing until you `set` it.
-- **Saving:** `omniwm.store.set(key, value)` takes a boolean, a finite number, a string or a list of strings. `set(key, nil)` removes the key, as `omniwm.store.clear(key)` does, and `omniwm.store.clear()` removes them all.
-- **When it's saved:** a callback sees its own changes right away. OmniWM saves them together when the callback succeeds, and a failed callback saves nothing. Setting the value a key already has writes nothing.
+- **Reading:** `omniwm.store.get(key)` returns the value, or `nil`. A table comes back as a new copy, nested tables included, so changing it changes nothing until you `set` it.
+- **Saving:** `omniwm.store.set(key, value)` takes a boolean, a finite number, a string, or a table of these, and tables can hold tables. For example, `{ apps = { "com.apple.Safari" }, options = { enabled = true } }`. `set(key, nil)` removes the key, as `omniwm.store.clear(key)` does, and `omniwm.store.clear()` removes them all.
+- **Lists and tables:** keys 1, 2, 3 and so on make a list, and string keys make a table. `{}` is an empty table. Keys inside a table follow the same rule as store keys. Mixed keys, gaps and a table that contains itself are refused.
+- **When it's saved:** a callback sees its own changes right away. OmniWM saves them together when the callback succeeds, and a failed callback saves nothing. If the saved file would pass 64 KiB, the save fails and the old file stays. Setting the value a key already has writes nothing.
 - **Keys:** 1 to 64 letters, digits, `.`, `_` and `-`, and case matters. Dotted keys such as `work.apps` keep modules apart.
 - **The file:** `~/.local/state/omniwm/script-store.json` by default. If its contents aren't valid, `get`, `set` and `clear(key)` report an error and leave it alone, and `omniwm.store.clear()` starts over. If the file can't be read at all, for example because of its permissions, every store call reports that and nothing replaces it. If a save fails, the callback reports an error at its first change and its actions don't run.
 
@@ -495,7 +496,7 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Timers:** up to 16 per script, with a minimum delay of 1 second. See [Timers](#timers).
 - **`launch`:** up to 64 arguments of 4 KiB each, 32 KiB in all.
 - **Other text:** bundle IDs up to 255 bytes, and notice text up to 512 bytes.
-- **Saved values:** up to 128 keys, strings up to 4 KiB, lists up to 64 strings, and 64 KiB once saved. A callback can change the store up to 64 times.
+- **Saved values:** up to 128 keys, 8 levels of tables, 64 entries in each list or table, strings up to 4 KiB, and 64 KiB once saved. A callback can change the store up to 64 times.
 
 ## Recipes
 
@@ -1106,7 +1107,7 @@ wm.command("Remember Work Apps", function(ctx: ConfigContext)
     if not windows or (ctx.truncated and ctx.truncated.workspaceWindows) then
         return
     end
-    local apps: { string } = {}
+    local apps: { ConfigStoreValue } = {}
     local seen: { [string]: boolean } = {}
     for _, window in windows do
         local app = window.bundleId
@@ -1123,7 +1124,9 @@ wm.command("Open Work Apps", function()
     local apps = wm.store.get(key)
     if type(apps) == "table" then
         for _, app in apps do
-            wm.openApp(app)
+            if type(app) == "string" then
+                wm.openApp(app)
+            end
         end
     end
 end)

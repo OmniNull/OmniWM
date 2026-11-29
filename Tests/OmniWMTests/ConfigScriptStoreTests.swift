@@ -76,7 +76,7 @@ final class ConfigScriptStoreTests: XCTestCase {
         try await expect(writes, shows: [])
         XCTAssertEqual(
             contents,
-            #"{"apps":["com.apple.Safari","org.mozilla.firefox"],"flag":true,"half":0.5,"none":[],"off":false,"one":1,"#
+            #"{"apps":["com.apple.Safari","org.mozilla.firefox"],"flag":true,"half":0.5,"none":{},"off":false,"one":1,"#
                 + #""path":"a/b \"c\""}"#
         )
         let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
@@ -122,8 +122,11 @@ final class ConfigScriptStoreTests: XCTestCase {
     func testInvalidKeysValuesAndShapesAreRefusedAtTheirLine() async throws {
         let keyMessage = "Store keys need 1 to \(ConfigScriptStore.keyLength) letters, digits, '.', '_' or '-'."
         let longKey = String(repeating: "k", count: ConfigScriptStore.keyLength + 1)
-        let listMessage = "store lists must be arrays of strings without holes"
-        let valueMessage = "store values must be booleans, numbers, strings or lists of strings"
+        let shapeMessage = "store tables need string keys or consecutive integer keys starting at 1"
+        let valueMessage = "store values must be booleans, numbers, strings, lists or tables"
+        let depth = ConfigScriptStore.depthLimit
+        let count = ConfigScriptStore.listLimit + 1
+        let countMessage = "store lists and tables hold at most \(ConfigScriptStore.listLimit) entries"
         let cases: [(String, String)] = [
             ("omniwm.store.set('bad key', 1)", keyMessage),
             ("omniwm.store.set('', 1)", keyMessage),
@@ -136,18 +139,32 @@ final class ConfigScriptStoreTests: XCTestCase {
             ("omniwm.store.set('k', function() end)", valueMessage),
             ("omniwm.store.set('k', 0 / 0)", "store numbers must be finite"),
             ("omniwm.store.set('k', math.huge)", "store numbers must be finite"),
-            ("omniwm.store.set('k', { 'a', nil, 'c' })", listMessage),
-            ("omniwm.store.set('k', { a = 'b' })", listMessage),
-            ("omniwm.store.set('k', { 1 })", listMessage),
+            ("omniwm.store.set('k', { { 'a', nil, 'c' } })", shapeMessage),
+            ("omniwm.store.set('k', { 'a', key = 'b' })", shapeMessage),
+            ("omniwm.store.set('k', { [0.5] = 'a' })", shapeMessage),
+            ("omniwm.store.set('k', { [true] = 'a' })", shapeMessage),
+            ("omniwm.store.set('k', { nested = { ['bad key'] = 'a' } })", keyMessage),
+            ("omniwm.store.set('k', { nested = math.huge })", "store numbers must be finite"),
+            ("omniwm.store.set('k', { nested = function() end })", valueMessage),
+            ("local v = {} v.next = v omniwm.store.set('k', v)", "store tables must be acyclic"),
+            (
+                "local v = {} for i = 1, \(depth) do v = { child = v } end omniwm.store.set('k', v)",
+                "store tables are at most \(depth) levels deep"
+            ),
             (
                 "omniwm.store.set('k', string.rep('x', \(ConfigScriptStore.stringLimit + 1)))",
                 "store strings are at most \(ConfigScriptStore.stringLimit) bytes"
             ),
             (
-                "omniwm.store.set('k', table.create(\(ConfigScriptStore.listLimit + 1), 'x'))",
-                "store lists hold at most \(ConfigScriptStore.listLimit) strings"
+                "omniwm.store.set('k', table.create(\(count), 'x'))", countMessage
             ),
-            ("omniwm.store.set('k', '\\255')", "Store text must be valid UTF-8.")
+            ("local v = {} for i = 1, \(count) do v['k' .. i] = true end omniwm.store.set('k', v)", countMessage),
+            (
+                "local v = table.create(\(count - 1), string.rep('x', \(ConfigScriptStore.stringLimit))) "
+                    + "omniwm.store.set('k', { v, v })",
+                "store value exceeds the \(ConfigScriptStore.wireLimit)-byte wire limit"
+            ),
+            ("omniwm.store.set('k', { '\\255' })", "Store text must be valid UTF-8.")
         ]
         for (statement, message) in cases {
             let lines = ["local before = 1", statement]
@@ -225,7 +242,7 @@ final class ConfigScriptStoreTests: XCTestCase {
 
     func testAnUnreadableStoreIsReportedAndClearingEverythingStartsOver() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for corrupt in ["not json", #"{"bad key":1}"#, #"{"k":[1]}"#] {
+        for corrupt in ["not json", #"{"bad key":1}"#, #"{"k":[null]}"#, #"{"k":{"invalid key":1}}"#] {
             try Data(corrupt.utf8).write(to: fileURL)
             for statement in ["omniwm.store.get('k')", "omniwm.store.set('k', 1)", "omniwm.store.clear('k')"] {
                 let error = try await refusal([statement])
@@ -307,15 +324,17 @@ final class ConfigScriptStoreTests: XCTestCase {
         let first = [
             "omniwm.store.set('s', \(composed))",
             "omniwm.store.set('l', { \(composed) })",
-            "omniwm.store.set('n', 0)"
+            "omniwm.store.set('n', 0)",
+            "omniwm.store.set('t', { nested = { string = \(composed) } })"
         ]
         try await expect(first, store: store, shows: [])
         let read = "omniwm.notify(#omniwm.store.get('s') .. ',' .. #omniwm.store.get('l')[1] .. ',' "
-            + ".. tostring(1 / omniwm.store.get('n')))"
-        let expected = "\(decomposedBytes),\(decomposedBytes),-inf"
+            + ".. tostring(1 / omniwm.store.get('n')) .. ',' .. #omniwm.store.get('t').nested.string)"
+        let expected = "\(decomposedBytes),\(decomposedBytes),-inf,\(decomposedBytes)"
         let second = [
             "omniwm.store.set('s', \(decomposed))", "omniwm.store.set('l', { \(decomposed) })",
-            "omniwm.store.set('n', -0)", read
+            "omniwm.store.set('n', -0)",
+            "omniwm.store.set('t', { nested = { string = \(decomposed) } })", read
         ]
         try await expect(second, store: store, shows: [expected])
         try await expect([read], store: ConfigScriptStore(fileURL: fileURL), shows: [expected])
@@ -349,7 +368,7 @@ final class ConfigScriptStoreTests: XCTestCase {
             let body = elements.reduce(0) { total, element in
                 total + 2 + element.utf8.reduce(0) { $0 + ($1 == quote ? 2 : 1) }
             }
-            return #"{"k":["#.utf8.count + body + elements.count - 1 + "]}".utf8.count
+            return #"{"k":{"nested":["#.utf8.count + body + elements.count - 1 + "]}}".utf8.count
         }
         let full = String(repeating: "\"", count: ConfigScriptStore.stringLimit)
         var count = 0
@@ -363,26 +382,40 @@ final class ConfigScriptStoreTests: XCTestCase {
         func statement(extra: Int) -> String {
             "local list = table.create(\(count), string.rep('\"', \(ConfigScriptStore.stringLimit))) "
                 + "table.insert(list, string.rep('\"', \(room / 2)) .. string.rep('a', \(room % 2 + extra))) "
-                + "omniwm.store.set('k', list)"
+                + "omniwm.store.set('k', { nested = list }) "
+                + "assert(omniwm.store.get('k').nested[#list] == list[#list])"
         }
-        let over = try await refusal([statement(extra: 1)])
+        let store = ConfigScriptStore(fileURL: fileURL)
+        try await expect([statement(extra: 0)], store: store, shows: [])
+        let saved = try Data(contentsOf: fileURL)
+        XCTAssertEqual(saved.count, ConfigScriptStore.byteLimit)
+        let over = try await refusal([statement(extra: 1)], store: store)
         XCTAssertEqual(over.line, line(of: 0))
         XCTAssertEqual(over.message, ConfigScriptStoreError.tooLarge.message)
-        XCTAssertNil(contents)
-        try await expect([statement(extra: 0)], shows: [])
-        XCTAssertEqual(try Data(contentsOf: fileURL).count, ConfigScriptStore.byteLimit)
+        XCTAssertEqual(try Data(contentsOf: fileURL), saved)
+        let read = [
+            "local values = omniwm.store.get('k').nested",
+            "assert(#values == \(count + 1) and #values[#values] == \(last.utf8.count))"
+        ]
+        try await expect(read, store: store, shows: [])
+        try await expect(read, shows: [])
     }
 
-    func testAReturnedListIsACopy() async throws {
+    func testNestedTablesAreCopiedFromTheirInputAndAgainOnEveryRead() async throws {
         let lines = [
-            "omniwm.store.set('l', { 'a' })",
-            "local list = omniwm.store.get('l')",
-            "table.insert(list, 'b')",
-            "omniwm.notify(tostring(#omniwm.store.get('l')))"
+            "local nested = { first = { 'a' } }",
+            "omniwm.store.set('tree', { nested, nested })",
+            "nested.first[1] = 'changed-input'"
         ]
-        try await expect(lines, shows: ["1"])
-        try await expect(Array(lines.dropFirst()), shows: ["1"])
-        XCTAssertEqual(contents, #"{"l":["a"]}"#)
+        let read = [
+            "local copy = omniwm.store.get('tree')",
+            "assert(copy[1].first[1] == 'a' and copy[2].first[1] == 'a')",
+            "copy[1].first[1] = 'changed-copy'",
+            "assert(copy[2].first[1] == 'a' and omniwm.store.get('tree')[1].first[1] == 'a')"
+        ]
+        try await expect(lines + read, shows: [])
+        try await expect(read, shows: [])
+        XCTAssertEqual(contents, #"{"tree":[{"first":["a"]},{"first":["a"]}]}"#)
     }
 
     func testEventTimerAndShortcutCallbacksShareTheStore() async throws {
@@ -501,14 +534,144 @@ final class ConfigScriptStoreTests: XCTestCase {
 
     func testAnUnchangedStoreIsNotRewritten() async throws {
         let store = ConfigScriptStore(fileURL: fileURL)
-        try await expect(["omniwm.store.set('k', { 'a' })"], store: store, shows: [])
+        try await expect(
+            ["omniwm.store.set('k', { first = { 'a', false }, second = { value = -0 } })"],
+            store: store,
+            shows: []
+        )
         let written = try XCTUnwrap(SettingsFileAccess.currentFingerprint(at: fileURL))
         let unchanged = [
-            "omniwm.store.set('k', { 'a' })", "omniwm.store.set('j', 2)", "omniwm.store.clear('j')",
+            "omniwm.store.set('k', { second = { value = -0 }, first = { 'a', false } })",
+            "omniwm.store.set('j', 2)", "omniwm.store.clear('j')",
             "omniwm.store.clear('missing')"
         ]
         try await expect(unchanged, store: store, shows: [])
         try await expect(unchanged, store: ConfigScriptStore(fileURL: fileURL), shows: [])
         XCTAssertEqual(SettingsFileAccess.currentFingerprint(at: fileURL), written)
+        try await expect([
+            "omniwm.store.set('k', { second = { value = 0 }, first = { 'a', false } })",
+            "assert(1 / omniwm.store.get('k').second.value == math.huge)"
+        ], store: store, shows: [])
+        XCTAssertNotEqual(SettingsFileAccess.currentFingerprint(at: fileURL), written)
+        try await expect(["assert(1 / omniwm.store.get('k').second.value == math.huge)"], shows: [])
+    }
+
+    func testNestedStoreRoundTripsEveryStructuralLimit() async throws {
+        let depth = ConfigScriptStore.depthLimit
+        let entries = ConfigScriptStore.listLimit
+        let key = String(repeating: "k", count: ConfigScriptStore.keyLength)
+        let stringSize = ConfigScriptStore.stringLimit
+        let write = [
+            "local map = {}",
+            "for i = 1, \(entries - 1) do map[tostring(i)] = i end",
+            "map['\(key)'] = string.rep('x', \(stringSize))",
+            "local result = table.create(\(entries), false)",
+            "result[\(entries)] = map",
+            "for _ = 1, \(depth - 2) do result = { child = result } end",
+            "omniwm.store.set('max', result)"
+        ]
+        let read = [
+            "local value = omniwm.store.get('max')",
+            "for _ = 1, \(depth - 2) do value = value.child end",
+            "assert(#value == \(entries) and value[1] == false)",
+            "local map = value[\(entries)]",
+            "assert(map[1] == nil and map['\(key)'] == string.rep('x', \(stringSize)))",
+            "local count = 0",
+            "for _ in map do count += 1 end",
+            "assert(count == \(entries))",
+            "for i = 1, \(entries - 1) do assert(map[tostring(i)] == i) end"
+        ]
+        try await expect(write + read, shows: [])
+        try await expect(read, shows: [])
+    }
+
+    func testReadsAValueWhoseWireExceedsTheJSONCap() async throws {
+        let key = "wide"
+        let number = 0
+        let tagSize = MemoryLayout<UInt8>.size
+        let stringOverhead = tagSize + MemoryLayout<UInt16>.size
+        let listHeader = tagSize + MemoryLayout<UInt8>.size
+        let separator = ",".utf8.count
+        let jsonNumberSize = String(number).utf8.count + separator
+        let jsonStringOverhead = "\"\"".utf8.count + separator
+        let numericWireGain = tagSize + MemoryLayout<Double>.size - jsonNumberSize
+        let envelopeSize = "{\"\(key)\":[]}".utf8.count - separator
+        let numberCount = (envelopeSize - listHeader + jsonStringOverhead) / numericWireGain + 1
+        let textBudget = ConfigScriptStore.byteLimit - envelopeSize - numberCount * jsonNumberSize
+        let fullStringSize = ConfigScriptStore.stringLimit + jsonStringOverhead
+        let fullStrings = textBudget / fullStringSize
+        let tailLength = textBudget % fullStringSize - jsonStringOverhead
+        XCTAssertGreaterThanOrEqual(tailLength, 0)
+        let stringCount = fullStrings + 1
+        let elements = numberCount + stringCount
+        XCTAssertLessThanOrEqual(elements, ConfigScriptStore.listLimit)
+        let wireSize = listHeader + numberCount * (tagSize + MemoryLayout<Double>.size)
+            + fullStrings * ConfigScriptStore.stringLimit + tailLength + stringCount * stringOverhead
+        XCTAssertGreaterThan(wireSize, ConfigScriptStore.byteLimit)
+        XCTAssertLessThanOrEqual(wireSize, ConfigScriptStore.wireLimit)
+        let write = [
+            "local list = table.create(\(numberCount), \(number))",
+            "local full = string.rep('x', \(ConfigScriptStore.stringLimit))",
+            "for _ = 1, \(fullStrings) do table.insert(list, full) end",
+            "table.insert(list, string.rep('y', \(tailLength)))",
+            "omniwm.store.set('\(key)', list)"
+        ]
+        let read = [
+            "local value = omniwm.store.get('\(key)')",
+            "assert(#value == \(elements) and value[\(numberCount)] == \(number))",
+            "assert(value[\(numberCount + 1)] == string.rep('x', \(ConfigScriptStore.stringLimit)))",
+            "assert(value[\(elements)] == string.rep('y', \(tailLength)))"
+        ]
+        try await expect(write + read, shows: [])
+        XCTAssertEqual(try Data(contentsOf: fileURL).count, ConfigScriptStore.byteLimit)
+        try await expect(read, shows: [])
+    }
+
+    func testReadsAndRetainsAnExistingFlatFile() async throws {
+        let legacy = #"{"flag":true,"number":-0,"text":"saved","list":["one","two"],"empty":[]}"#
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(legacy.utf8).write(to: fileURL)
+        let fingerprint = try XCTUnwrap(SettingsFileAccess.currentFingerprint(at: fileURL))
+        let read = [
+            "local get = omniwm.store.get",
+            "assert(get('flag') == true and 1 / get('number') == -math.huge and get('text') == 'saved')",
+            "assert(table.concat(get('list'), ',') == 'one,two' and next(get('empty')) == nil)",
+            "omniwm.store.set('empty', {})"
+        ]
+        try await expect(read, shows: [])
+        XCTAssertEqual(SettingsFileAccess.currentFingerprint(at: fileURL), fingerprint)
+        XCTAssertEqual(contents, legacy)
+    }
+
+    func testStagingBoundsAggregateWireWithNoStringData() throws {
+        let width = ConfigScriptStore.listLimit
+        let capacity = ConfigScriptStore.wireLimit
+        let numberSize = MemoryLayout<Double>.size + MemoryLayout<UInt8>.size
+        let numberBytesPerBranch = width * width * numberSize
+        let branches = (capacity / 2) / numberBytesPerBranch + 1
+        let leaf = ConfigScriptStoreValue.list(Array(repeating: .number(0), count: width))
+        let branch = ConfigScriptStoreValue.list(Array(repeating: leaf, count: width))
+        let value = ConfigScriptStoreValue.list(Array(repeating: branch, count: branches))
+        var storage = [CChar](repeating: 0, count: capacity)
+        try storage.withUnsafeMutableBufferPointer { bytes in
+            var read = omni_config_store_read(bytes: bytes.baseAddress, capacity: bytes.count, size: 0)
+            XCTAssertTrue(value.write(to: &read))
+            XCTAssertGreaterThan(read.size, capacity / 2)
+            let wire = omni_config_span(data: UnsafePointer(read.bytes), length: read.size)
+            let site = omni_config_location()
+            var stage = ConfigScriptStoreStage(snapshot: .init())
+            try stage.set("first", to: wire, at: site)
+            let before = stage.snapshot
+            XCTAssertThrowsError(try stage.set("second", to: wire, at: site)) { error in
+                XCTAssertEqual(
+                    (error as? ConfigScriptError)?.message,
+                    "The store holds at most \(capacity / 1024) KiB of encoded values."
+                )
+            }
+            XCTAssertEqual(stage.snapshot, before)
+            stage.clear("first", at: site)
+            try stage.set("second", to: wire, at: site)
+            XCTAssertEqual(stage.snapshot.values, ["second": value])
+        }
     }
 }
