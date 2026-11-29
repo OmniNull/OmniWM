@@ -165,6 +165,8 @@ ROUTES.update((
     "layout/subscribed-tick", "layout/unchanged", "layout/interactive-subscribed", "layout/interactive-tabbed-subscribed",
     "layout/summary", "layout/summary-tabbed", "layout/enqueue", *LAYOUT_CHANGES,
 ))
+SHORTCUT_YIELD_ROUTES = ("yield/focus-dormant", "yield/focus-enter", "yield/focus-unchanged", "yield/focus-leave")
+ROUTES.update(SHORTCUT_YIELD_ROUTES)
 APP_ACTIVATION_ROUTES = tuple(
     f"app/{boundary}-{status}" for boundary in ("ingress", "drain") for status in ("control", "dormant", "listened")
 )
@@ -822,6 +824,37 @@ def check_window_geometry(table, output):
     print("window geometry: exact dormant, app move, native write and drag costs, with terminal task and query counts")
 
 
+def check_shortcut_yield(table, output):
+    sizes = re.search(r"^shortcut-yield-expect yielded=(\d+) kept=(\d+)$", output, re.M)
+    if not sizes or not all(map(int, sizes.groups())):
+        sys.exit("Shortcut yield needs both yielded and kept chords")
+    yielded, kept = map(int, sizes.groups())
+    expected_calls = {
+        "yield/focus-dormant": (0, 0),
+        "yield/focus-enter": (0, yielded),
+        "yield/focus-unchanged": (0, 0),
+        "yield/focus-leave": (yielded, 0),
+        "yield/published-enter": (0, yielded),
+        "yield/published-leave": (yielded, 0),
+        "yield/rebuild": (kept, kept),
+        "yield/resume": (kept, 0),
+    }
+    calls = {
+        route: (int(registered), int(unregistered)) for route, registered, unregistered in re.findall(
+            r"^registrations/(yield/\S+) registered=(\d+) unregistered=(\d+)$", output, re.M
+        )
+    }
+    if calls != expected_calls:
+        sys.exit(f"Shortcut registrations: expected {expected_calls}, measured {calls}")
+    empty = tuple(NO_OBSERVER_OWNERSHIP.values())
+    for route in SHORTCUT_YIELD_ROUTES:
+        for phase in PHASES:
+            actual = tuple(int(table[route, phase][field]) for field in NO_OBSERVER_OWNERSHIP)
+            if actual != empty:
+                sys.exit(f"{route}/{phase}: expected {tuple(NO_OBSERVER_OWNERSHIP)} {empty}, measured {actual}")
+    print("shortcut yield: exact focus costs, one registry call per changed chord, rebuild and resume respect yield")
+
+
 def check_costs(output):
     rows = [line.split() for line in output.splitlines()]
     header = next(row for row in rows if row and row[0] == "route")
@@ -842,6 +875,7 @@ def check_costs(output):
     check_layout_events(table)
     check_native_events(table, output)
     check_window_geometry(table, output)
+    check_shortcut_yield(table, output)
     for route in ("settings/key", "script/plain-key"):
         producer = table[route, "producer"]
         if int(producer["R"]) > NATIVE_RETAIN_CEILING or int(producer["L"]) > NATIVE_RELEASE_CEILING:

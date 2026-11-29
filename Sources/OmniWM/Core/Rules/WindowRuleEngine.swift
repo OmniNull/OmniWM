@@ -17,10 +17,12 @@ final class WindowRuleEngine {
     }
 
     private(set) var compiledUserRules: [CompiledWindowRule] = []
+    private(set) var shortcutMatchers: [CompiledWindowRule] = []
     private(set) var rebuildCount: UInt64 = 0
     private let builtInRules: [CompiledWindowRule]
     private var titleRules: [CompiledWindowRule] = []
     private(set) var invalidRegexMessagesByRuleId: [UUID: String] = [:]
+    var shortcutYields = WindowRuleShortcutYields()
 
     private(set) var hasDynamicReevaluationRules = false
     private let eligibilityPolicy: WindowEligibilityPolicy
@@ -69,22 +71,43 @@ final class WindowRuleEngine {
     }
 
     func requiresTitle(for bundleId: String?, appName: String? = nil) -> Bool {
-        eligibilityPolicy.requiresPictureInPictureTitle(for: bundleId)
-            || titleRules.contains { $0.matchesApp(bundleId: bundleId, appName: appName) }
+        if requiresDecisionTitle(for: bundleId, appName: appName) { return true }
+        for rule in shortcutMatchers where rule.requiresTitle
+            && rule.matchesApp(bundleId: bundleId, appName: appName)
+        {
+            return true
+        }
+        return false
+    }
+
+    private func requiresDecisionTitle(for bundleId: String?, appName: String?) -> Bool {
+        if eligibilityPolicy.requiresPictureInPictureTitle(for: bundleId) { return true }
+        for rule in titleRules where rule.matchesApp(bundleId: bundleId, appName: appName) {
+            return true
+        }
+        return false
     }
 
     func rebuild(rules: [AppRule]) {
         rebuildCount &+= 1
         var invalidRegexMessagesByRuleId: [UUID: String] = [:]
+        var shortcutMatchers: [CompiledWindowRule] = []
         compiledUserRules = rules.enumerated().compactMap { index, rule in
             guard rule.hasIdentifyingMatcher, rule.hasEffect else { return nil }
-            return CompiledWindowRule.compile(
+            guard let compiled = CompiledWindowRule.compile(
                 rule: rule,
                 source: .user,
                 order: index,
                 invalidRegexMessagesByRuleId: &invalidRegexMessagesByRuleId
-            )
+            ) else { return nil }
+            guard !rule.passThrough.isEmpty else { return compiled }
+            shortcutMatchers.append(compiled)
+            guard rule.hasWindowManagementEffect else { return nil }
+            var management = rule
+            management.passThrough = .unspecified
+            return CompiledWindowRule(rule: management, source: .user, titleRegex: compiled.titleRegex, order: index)
         }
+        self.shortcutMatchers = shortcutMatchers
         self.invalidRegexMessagesByRuleId = invalidRegexMessagesByRuleId
 
         titleRules = (builtInRules + compiledUserRules).filter(\.requiresTitle)
@@ -141,7 +164,7 @@ final class WindowRuleEngine {
             return decision
         }
         if facts.ax.title == nil,
-           requiresTitle(for: facts.ax.bundleId, appName: facts.appName)
+           requiresDecisionTitle(for: facts.ax.bundleId, appName: facts.appName)
         {
             return matches.fallbackDecision(disposition: .undecided, deferredReason: .requiredTitleMissing)
         }

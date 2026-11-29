@@ -402,10 +402,23 @@ Hand-edited rules and one shortcut per action live in `settings.luau` and the Se
 
 `omniwm.rule { … }` takes the same fields as [`appRules`](/config/settings-reference/#apprules) in `settings.luau`.
 - **Matchers:** `bundleId`, `appNameSubstring`, `titleSubstring`, `titleRegex`, `axRole` and `axSubrole`.
-- **Effects:** `layout` (`"auto"`, `"tile"` or `"float"`), `assignToWorkspace`, `assignToWorkspaceForAllWindows`, `initialContainerPrimarySpan`, `minWidth`, `minHeight` and `scratchpad`.
+- **Effects:** `layout` (`"auto"`, `"tile"` or `"float"`), `assignToWorkspace`, `assignToWorkspaceForAllWindows`, `initialContainerPrimarySpan`, `minWidth`, `minHeight`, `scratchpad` and `passThrough`.
 - **`id`:** optional, but it must not repeat an ID from Settings.
 
 A title rule is checked again when a window's title changes.
+
+**Let an app keep some shortcuts.** `passThrough` lists shortcuts that go to the app instead of OmniWM while a matching window has focus. Here Option+H and Option+L reach Ghostty:
+
+```luau
+omniwm.rule {
+    bundleId = "com.mitchellh.ghostty",
+    passThrough = { "Option+H", "Option+L" },
+}
+```
+
+- **Names:** the same as `keymap.set`, up to 64 per rule. A name OmniWM doesn't recognize rejects the load.
+- **Several rules:** when more than one rule matches the window, the app gets the shortcuts from all of them.
+- **Global shortcuts only:** mouse bindings, and keys in key modes, Prefix and Window mode, work as usual.
 
 ### Re-apply rules to open windows
 

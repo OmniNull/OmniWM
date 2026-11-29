@@ -20,6 +20,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
     case minWidth
     case minHeight
     case scratchpad
+    case passThrough
 
     enum Kind {
         case string
@@ -28,6 +29,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
         case boolean
         case number
         case integer
+        case chordList
     }
 
     var kind: Kind {
@@ -39,6 +41,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
              .minWidth,
              .minHeight: .number
         case .scratchpad: .integer
+        case .passThrough: .chordList
         case .bundleId,
              .appNameSubstring,
              .titleSubstring,
@@ -51,6 +54,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
 
     static func decode(
         _ fields: UnsafeBufferPointer<omni_config_field>,
+        passThrough chords: UnsafeBufferPointer<omni_config_span>?,
         ordinal: UInt32
     ) throws(ConfigScriptError) -> AppRule {
         var values: [Self: omni_config_field] = [:]
@@ -84,9 +88,30 @@ enum ConfigScriptRuleField: String, CaseIterable {
             minHeight: values[.minHeight]?.number_value,
             scratchpad: values[.scratchpad].flatMap { Int(exactly: $0.number_value) }
         )
-        let errors = IPCRuleValidator.validate(definition).messages
+        let passThrough = try decodePassThrough(chords)
+        let errors = IPCRuleValidator.validate(definition, hasShortcutPassThrough: !passThrough.isEmpty)
+            .messages
         guard errors.isEmpty else { throw invalid(errors.joined(separator: ". ")) }
-        return AppRule(definition: definition, id: ruleID)
+        return AppRule(definition: definition, id: ruleID, passThrough: passThrough)
+    }
+
+    private static func decodePassThrough(
+        _ chords: UnsafeBufferPointer<omni_config_span>?
+    ) throws(ConfigScriptError) -> AppRuleShortcutPassThrough {
+        guard let chords else { return .unspecified }
+        guard chords.count <= AppRuleShortcutPassThrough.maximumCount else {
+            throw invalid("Too many keyboard chords in rule passThrough.")
+        }
+        var words: [String] = []
+        words.reserveCapacity(chords.count)
+        for chord in chords {
+            words.append(try string(chord))
+        }
+        do throws(AppRuleShortcutPassThrough.ValidationError) {
+            return try AppRuleShortcutPassThrough(words)
+        } catch {
+            throw invalid(error.description)
+        }
     }
 
     private func accepts(_ field: omni_config_field) -> Bool {
@@ -97,6 +122,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
         case .boolean: field.kind == OMNI_CONFIG_BOOLEAN
         case .number: field.kind == OMNI_CONFIG_NUMBER
         case .integer: field.kind == OMNI_CONFIG_NUMBER && Int(exactly: field.number_value) != nil
+        case .chordList: false
         }
     }
 

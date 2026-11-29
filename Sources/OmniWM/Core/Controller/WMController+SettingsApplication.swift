@@ -23,6 +23,7 @@ extension WMController {
         setAnimationSpeed(settings.animationSpeed, persist: false)
         applyCurrentAppearance()
 
+        updateAppRules()
         updateHotkeyBindings(settings.hotkeyBindings)
         updateWindowSwitcherSettings()
         updateKeyboardModeSettings()
@@ -38,7 +39,6 @@ extension WMController {
         updateMonitorNiriSettings()
         updateMonitorDwindleSettings()
         updateMonitorGapSettings()
-        updateAppRules()
 
         borderSettingsChanged()
         setOverviewEnabled(settings.overview.enabled)

@@ -62,10 +62,20 @@ struct CompiledWindowRule {
     }
 
     func matches(_ facts: WindowRuleFacts) -> Bool {
-        guard matchesApp(bundleId: facts.ax.bundleId, appName: facts.appName) else { return false }
+        matches(
+            bundleId: facts.ax.bundleId, appName: facts.appName, title: facts.ax.title,
+            role: facts.ax.role, subrole: facts.ax.subrole
+        )
+    }
+
+    func matches(
+        bundleId: borrowing String?, appName: borrowing String?, title: String?,
+        role: borrowing String?, subrole: borrowing String?
+    ) -> Bool {
+        guard matchesApp(bundleId: bundleId, appName: appName) else { return false }
 
         if let titleSubstring = nonEmpty(rule.titleSubstring) {
-            guard let title = facts.ax.title,
+            guard let title,
                   title.localizedCaseInsensitiveContains(titleSubstring)
             else {
                 return false
@@ -73,18 +83,18 @@ struct CompiledWindowRule {
         }
 
         if let titleRegex {
-            guard let title = facts.ax.title else { return false }
+            guard let title else { return false }
             let range = NSRange(title.startIndex..., in: title)
             guard titleRegex.firstMatch(in: title, range: range) != nil else {
                 return false
             }
         }
 
-        if let axRole = nonEmpty(rule.axRole), facts.ax.role != axRole {
+        if let axRole = nonEmpty(rule.axRole), role != axRole {
             return false
         }
 
-        if let axSubrole = nonEmpty(rule.axSubrole), facts.ax.subrole != axSubrole {
+        if let axSubrole = nonEmpty(rule.axSubrole), subrole != axSubrole {
             return false
         }
 

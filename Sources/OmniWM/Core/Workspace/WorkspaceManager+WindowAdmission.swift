@@ -61,15 +61,20 @@ extension WorkspaceManager {
         let minimized = isMinimized && setWindowMinimized(
             true, token: token, source: .workspaceManager, publishesEvent: existingIsAX != nil
         )
-        if let handle = windowQueries.handle(for: token) {
-            onWindowPresenceObserved?(handle)
-        }
+        publishNativeWindowPresence(token)
         if txn.plan.focusSession != nil {
             notifySessionStateChanged()
             drainPendingRuntimeMonitorOverrideClears()
         }
         if existingIsAX == nil { publishInitialWindowState(token, minimized: minimized) }
         return token
+    }
+
+    private func publishNativeWindowPresence(_ token: WindowToken) {
+        onRuleShortcutFactsChanged?(token)
+        if let handle = windowQueries.handle(for: token) {
+            onWindowPresenceObserved?(handle)
+        }
     }
 
     private func publishInitialWindowState(_ token: WindowToken, minimized: Bool) {
@@ -187,6 +192,8 @@ extension WorkspaceManager {
             )
         )
 
+        if oldToken != newToken { onRuleShortcutFactsChanged?(oldToken) }
+        onRuleShortcutFactsChanged?(newToken)
         let focusChanged = auxiliaryFocusStateChanged(from: previousFocus)
         if focusChanged || scratchpadIndex(for: newToken) != nil {
             notifySessionStateChanged()

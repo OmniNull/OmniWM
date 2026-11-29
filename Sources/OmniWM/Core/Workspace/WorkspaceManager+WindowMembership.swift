@@ -51,6 +51,7 @@ extension WorkspaceManager {
                 source: .workspaceManager
             )
         )
+        onRuleShortcutFactsChanged?(entry.token)
         _ = removeNativeFullscreenRecord(containing: entry.token)
         quietArrivalTokens.remove(entry.token)
         if removesNativeFullscreenFocusOwner {

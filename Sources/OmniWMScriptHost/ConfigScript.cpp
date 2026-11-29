@@ -693,16 +693,66 @@ struct FieldMessages {
     const char *badValue;
 };
 
+struct RulePassThrough {
+    std::array<omni_config_span, OMNI_CONFIG_RULE_PASS_THROUGH_LIMIT> chords;
+    size_t length = 0;
+    bool present = false;
+
+    void read(lua_State *L, ConfigVM &vm, omni_config_location site) {
+        constexpr const char *badShape = "rule passThrough expects a dense list of keyboard chord strings";
+        if (!lua_istable(L, -1)) {
+            reject(L, vm, site, badShape);
+        }
+        const int table = lua_gettop(L);
+        length = lua_objlen(L, table);
+        if (length > chords.size()) {
+            reject(L, vm, site, "too many keyboard chords in rule passThrough");
+        }
+        chargeTokenBytes(L, vm, length * sizeof(omni_config_span), site);
+        size_t used = 0;
+        lua_pushnil(L);
+        while (lua_next(L, table)) {
+            const double index = lua_type(L, -2) == LUA_TNUMBER ? lua_tonumber(L, -2) : 0;
+            if (!(index >= 1 && index <= static_cast<double>(length)) ||
+                std::trunc(index) != index || lua_type(L, -1) != LUA_TSTRING) {
+                reject(L, vm, site, badShape);
+            }
+            const auto value = token(L, vm, -1, site);
+            if (value.length > OMNI_CONFIG_RULE_CHORD_BYTE_LIMIT) {
+                reject(L, vm, site, "a keyboard chord in rule passThrough is too long");
+            }
+            chords[static_cast<size_t>(index) - 1] = value;
+            ++used;
+            lua_pop(L, 1);
+        }
+        if (used != length) {
+            reject(L, vm, site, badShape);
+        }
+        present = true;
+    }
+};
+
+template <bool readsPassThrough = false>
 size_t readFields(lua_State *L, ConfigVM &vm, int index, omni_config_location site, omni_config_field *fields,
-    size_t capacity, FieldMessages messages) {
+    size_t capacity, FieldMessages messages, RulePassThrough *passThrough = nullptr) {
     size_t count = 0;
     lua_pushnil(L);
     while (lua_next(L, index)) {
-        if (count == capacity) {
+        if (!readsPassThrough && count == capacity) {
             reject(L, vm, site, messages.tooMany);
         }
         omni_config_field field{};
         field.name = token(L, vm, -2, site);
+        if constexpr (readsPassThrough) {
+            if (std::string_view(field.name.data, field.name.length) == "passThrough") {
+                passThrough->read(L, vm, site);
+                lua_pop(L, 1);
+                continue;
+            }
+            if (count == capacity) {
+                reject(L, vm, site, messages.tooMany);
+            }
+        }
         switch (lua_type(L, -1)) {
         case LUA_TSTRING:
             field.kind = OMNI_CONFIG_STRING;
@@ -738,9 +788,12 @@ int addRule(lua_State *L) {
         reject(L, vm, site, "config rule limit exceeded");
     }
     std::array<omni_config_field, maximumRuleFields> fields;
-    const size_t count = readFields(L, vm, 1, site, fields.data(), fields.size(),
-        {"too many fields in rule", "rule fields must be strings, numbers or booleans"});
-    if (!vm.callbacks.rule(vm.context, fields.data(), count, site, vm.failure, sizeof vm.failure)) {
+    RulePassThrough passThrough;
+    const size_t count = readFields<true>(L, vm, 1, site, fields.data(), fields.size(),
+        {"too many fields in rule", "rule fields must be strings, numbers or booleans"}, &passThrough);
+    if (!vm.callbacks.rule(vm.context, fields.data(), count,
+        passThrough.present ? passThrough.chords.data() : nullptr, passThrough.length,
+        site, vm.failure, sizeof vm.failure)) {
         reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid rule");
     }
     vm.rules++;

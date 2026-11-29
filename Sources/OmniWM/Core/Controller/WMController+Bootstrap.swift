@@ -230,6 +230,9 @@ extension WMController {
         force: Bool = false,
         scriptResolution: ConfigScriptShortcutResolution? = nil
     ) {
+        if let mask = windowRuleEngine.shortcutYields.hyperMask, mask != settings.hyperKeyModifiers.carbonMask {
+            reloadRuleShortcutYields()
+        }
         let resolved = scriptResolution ?? configScript?.resolveBindings(for: bindings)
         let enabledBindings = resolved?.bindings ?? bindings.filter { settings.isCommandFeatureEnabled($0.command) }
         hotkeys.updateBindings(

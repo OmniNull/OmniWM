@@ -190,6 +190,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
                  .uuid: "string"
             case .layout: "(\(union(IPCRuleLayout.allCases.map(\.rawValue))))"
             case .boolean: "boolean"
+            case .chordList: "{ string }"
             case .number,
                  .integer: "number"
             }

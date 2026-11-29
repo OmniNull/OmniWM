@@ -49,6 +49,11 @@ final class HotkeyCenter {
     private(set) var commandHotkeysSuspended = false
 
     private(set) var configuration = HotkeyRuntimeConfiguration()
+    private var registrationPlan = HotkeyRegistrationPlan(registrations: [], failures: [:])
+    var commandRegistrationPlan: HotkeyRegistrationPlan {
+        _read { yield registrationPlan }
+    }
+
     var sideSpecificDispatch: [CommandHotkeyTapMatcher.Entry] = [] {
         didSet { retireRemovedSidedHolds() }
     }
@@ -56,6 +61,7 @@ final class HotkeyCenter {
     var heldTapKeys = HeldTapKeys()
     var mouseButtonDispatch: [MouseButtonBinding: HotkeyCommand] = [:]
     var paletteShortcutChords: [KeyBinding] = []
+    var ruleShortcutChords: [KeyBinding] = []
     var hyperTriggerTap: CFMachPort?
     var hyperTriggerRunLoopSource: CFRunLoopSource?
     var externalWindowSwitcherTap: CFMachPort?
@@ -134,6 +140,7 @@ final class HotkeyCenter {
         if bindingsChanged {
             configuration = nextConfiguration
             keyboardModeTable = KeyboardModeTable(bindings: newBindings)
+            registrationPlan = Self.registrationPlan(for: newBindings)
             retireRemovedLegacyHolds()
         }
         var modePresenceChanged = false
@@ -146,7 +153,7 @@ final class HotkeyCenter {
         }
     }
 
-    private func reconcileEventTap() {
+    private func reconcileEventTap(needsSidedTap: Bool = false) {
         resetTapBoundInputState()
         EventTapTeardown.tearDown(
             tap: &hyperTriggerTap,
@@ -157,7 +164,7 @@ final class HotkeyCenter {
         hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
 
         let hyperEnabled = configuration.systemHyperTrigger.isEnabled
-        guard keyboardTapRequiredOutsideModes || !keyboardModeTable.isEmpty || !namedKeyModes.isEmpty
+        guard needsSidedTap || keyboardTapRequiredOutsideModes || !keyboardModeTable.isEmpty || !namedKeyModes.isEmpty
             || heldTapKeys.hasSuppressedKeys
         else {
             releaseKeyboardModeCapture()
@@ -195,7 +202,7 @@ final class HotkeyCenter {
 
     func refreshCommandHotkeyRegistrations() {
         carbonRegistrations.unregister()
-        let plan = Self.registrationPlan(for: configuration.bindings)
+        let plan = commandRegistrationPlan
         registrationFailures = plan.failures
 
         guard !commandHotkeysSuspended else {
@@ -206,19 +213,26 @@ final class HotkeyCenter {
             return
         }
 
-        carbonRegistrations.register(plan.registrations, failures: &registrationFailures)
+        carbonRegistrations.reserveCapacity(plan.registrations.count)
+        for registration in plan.registrations where !yieldsCommandShortcut(registration.binding) {
+            carbonRegistrations.register(registration, failures: &registrationFailures)
+        }
 
-        sideSpecificDispatch = plan.sideSpecificRegistrations.map(\.tapEntry)
+        sideSpecificDispatch = plan.sideSpecificRegistrations.compactMap { registration in
+            yieldsCommandShortcut(registration.binding) ? nil : registration.tapEntry
+        }
         mouseButtonDispatch = plan.mouseButtonRegistrations
-        reconcileEventTap()
-        if !sideSpecificDispatch.isEmpty, hyperTriggerTap == nil {
-            for entry in sideSpecificDispatch {
-                registrationFailures[entry.command] = .requiresInputMonitoring
+        reconcileEventTap(needsSidedTap: !plan.sideSpecificRegistrations.isEmpty)
+        if hyperTriggerTap == nil {
+            for registration in plan.sideSpecificRegistrations {
+                registrationFailures[registration.command] = .requiresInputMonitoring
             }
             sideSpecificDispatch = []
+        } else if !plan.sideSpecificRegistrations.isEmpty {
+            sideSpecificDispatch.reserveCapacity(plan.sideSpecificRegistrations.count)
         }
         applyRegistrationFilters()
-        applyPaletteShortcutYield()
+        updateEventTapEnablement()
         DiagnosticsEventRecorder.shared.recordLifecycle(
             name: "hotkeys.registered registered=\(carbonRegistrations.count) "
                 + "failures=\(registrationFailures.count) sided=\(sideSpecificDispatch.count) "

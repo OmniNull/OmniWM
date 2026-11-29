@@ -108,11 +108,13 @@ extension ConfigScriptStage {
                     requester, spec: spec, into: result, error: error, capacity: capacity
                 )
             },
-            rule: { context, fields, count, location, error, capacity in
+            rule: { context, fields, count, chords, chordCount, location, error, capacity in
                 guard let context, let fields else { return false }
                 do throws(ConfigScriptError) {
                     let stage = context.assumingMemoryBound(to: ConfigScriptStage.self)
-                    try stage.pointee.addRule(UnsafeBufferPointer(start: fields, count: count), location: location)
+                    let fields = UnsafeBufferPointer(start: fields, count: count)
+                    let passThrough = chords.map { UnsafeBufferPointer(start: $0, count: chordCount) }
+                    try stage.pointee.addRule(fields, passThrough: passThrough, location: location)
                     return true
                 } catch let failure {
                     return failure.write(to: error, capacity: capacity)
@@ -374,9 +376,9 @@ extension ConfigScriptStage {
 
     private mutating func addRule(
         _ fields: UnsafeBufferPointer<omni_config_field>,
-        location: omni_config_location
+        passThrough: UnsafeBufferPointer<omni_config_span>?, location: omni_config_location
     ) throws(ConfigScriptError) {
-        let rule = try ConfigScriptRuleField.decode(fields, ordinal: UInt32(rules.count))
+        let rule = try ConfigScriptRuleField.decode(fields, passThrough: passThrough, ordinal: UInt32(rules.count))
         if let prior = ruleIDs[rule.id] {
             let original = rules[prior]
             throw ConfigScriptError(

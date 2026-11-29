@@ -332,6 +332,8 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_COMMAND_LIMIT 64u
 #define OMNI_CONFIG_ARGC_LIMIT 64u
 #define OMNI_CONFIG_GATHER_LIMIT 64u
+#define OMNI_CONFIG_RULE_PASS_THROUGH_LIMIT 64u
+#define OMNI_CONFIG_RULE_CHORD_BYTE_LIMIT 256u
 #define OMNI_CONFIG_ARG_BYTE_LIMIT 4096u
 #define OMNI_CONFIG_ARGV_BYTE_LIMIT 32768u
 #define OMNI_CONFIG_BUNDLE_BYTE_LIMIT 255u
@@ -626,6 +628,7 @@ typedef struct omni_config_callbacks {
         omni_config_location location, char *error, size_t capacity);
     omni_read_module read_module;
     bool (*rule)(void *context, const omni_config_field *fields, size_t count,
+        const omni_config_span *pass_through, size_t pass_through_count,
         omni_config_location location, char *error, size_t capacity);
     bool (*bind_function)(void *context, omni_config_span chord, uint32_t callback_id, omni_config_binding_options options,
         omni_config_location location, char *error, size_t capacity);

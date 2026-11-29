@@ -400,10 +400,9 @@ package func runScriptARCAudit(directory: URL, observeDelivery: Bool) async thro
         return
     }
     print(
-        "Controls: key routes use settings/key and script/plain-key. Native title uses native/title. The title adapter uses title/no-observer. List captures use capture/fixed."
-    )
-    print(
-        "Counts: Swift retains/releases (weighted), objects, allocation events; weak Swift/unknown/ObjC; ObjC retain/release/retain-return/autorelease-return; CF retain/release; unknown and bridge retain/release; VM entries."
+        "Controls: key routes use settings/key and script/plain-key. Native title uses native/title. The title adapter uses title/no-observer. List captures use capture/fixed.",
+        "Counts: Swift retains/releases (weighted), objects, allocation events; weak Swift/unknown/ObjC; ObjC retain/release/retain-return/autorelease-return; CF retain/release; unknown and bridge retain/release; VM entries.",
+        separator: "\n"
     )
     print(
         "route                native-control    phase          R     L obj heap  wS  wU  wO  oR  oL oRV oAV  cR  cL  uR  uL  bR  bL VM"
@@ -448,6 +447,7 @@ private func measureRuntimeControls(in directory: URL) async throws {
     try await measureHeldKeys(in: directory)
     try await measureOneShotModes(in: directory)
     try await measureWidgetFlex(in: directory)
+    try measureShortcutYield(in: directory)
 }
 
 @MainActor

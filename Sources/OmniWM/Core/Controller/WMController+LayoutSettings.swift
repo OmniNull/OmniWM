@@ -66,6 +66,7 @@ extension WMController {
     func updateAppRules() {
         configScript?.refreshRuleConflicts()
         windowRuleEngine.rebuild(rules: settings.effectiveAppRules)
+        reloadRuleShortcutYields()
         layoutRefreshController.requestFullRescan(reason: .appRulesChanged)
     }
 

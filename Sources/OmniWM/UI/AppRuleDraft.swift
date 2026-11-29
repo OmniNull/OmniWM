@@ -64,6 +64,7 @@ struct AppRuleDraft: Identifiable, Equatable {
     var axRole: String
     var axSubroleEnabled: Bool
     var axSubrole: String
+    private var passThrough: AppRuleShortcutPassThrough = .unspecified
 
     init(id: UUID = UUID(), bundleId: String = "") {
         self.id = id
@@ -122,6 +123,7 @@ struct AppRuleDraft: Identifiable, Equatable {
         axRole = rule.axRole ?? ""
         axSubroleEnabled = rule.axSubrole?.isEmpty == false
         axSubrole = rule.axSubrole ?? ""
+        passThrough = rule.passThrough
     }
 
     static func == (lhs: AppRuleDraft, rhs: AppRuleDraft) -> Bool {
@@ -147,7 +149,8 @@ struct AppRuleDraft: Identifiable, Equatable {
             lhs.axRoleEnabled == rhs.axRoleEnabled &&
             lhs.axRole == rhs.axRole &&
             lhs.axSubroleEnabled == rhs.axSubroleEnabled &&
-            lhs.axSubrole == rhs.axSubrole
+            lhs.axSubrole == rhs.axSubrole &&
+            lhs.passThrough == rhs.passThrough
     }
 
     static func guided(from snapshot: WindowDecisionDebugSnapshot) -> AppRuleDraft? {
@@ -264,7 +267,8 @@ struct AppRuleDraft: Identifiable, Equatable {
             initialContainerPrimarySpan: initialContainerPrimarySpanEnabled ? initialContainerPrimarySpan : nil,
             minWidth: minWidthEnabled ? minWidth : nil,
             minHeight: minHeightEnabled ? minHeight : nil,
-            scratchpad: scratchpadEnabled ? scratchpad : nil
+            scratchpad: scratchpadEnabled ? scratchpad : nil,
+            passThrough: passThrough
         )
     }
 

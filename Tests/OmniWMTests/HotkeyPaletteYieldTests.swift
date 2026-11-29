@@ -84,6 +84,66 @@ final class HotkeyPaletteYieldTests: XCTestCase {
         XCTAssertEqual(registered(center), both)
     }
 
+    func testBothYieldSourcesOnlyChangeTheEffectiveRegistrations() {
+        let chords = [commandOne]
+        for ruleFirst in [true, false] {
+            let center = makeCenter()
+            let registry = center.carbonRegistrations
+            registry.syntheticRegistrationCounts = .init()
+            center.reserveRuleShortcutChords(chords.count)
+            center.start()
+            defer { center.stop() }
+            registry.syntheticRegistrationCounts = .init()
+
+            let first = ruleFirst ? center.setRuleShortcutChords : center.setPaletteShortcutChords
+            let second = ruleFirst ? center.setPaletteShortcutChords : center.setRuleShortcutChords
+            first(chords)
+            second(chords)
+            first([])
+            second(chords)
+            XCTAssertEqual(registered(center), [.focus(.right)])
+            XCTAssertEqual(registry.syntheticRegistrationCounts?.unregistered, both.count - registered(center).count)
+            XCTAssertEqual(registry.syntheticRegistrationCounts?.registered, 0)
+
+            second([])
+            XCTAssertEqual(registered(center), both)
+            XCTAssertEqual(
+                registry.syntheticRegistrationCounts?.registered,
+                registry.syntheticRegistrationCounts?.unregistered
+            )
+        }
+    }
+
+    func testRuleYieldSurvivesBindingRebuildAndPauseExit() throws {
+        let pauseBinding = HotkeyBinding(
+            id: "toggleShortcutPause",
+            command: .keyboardMode(.togglePause),
+            trigger: .mouseButton(try XCTUnwrap(MouseButtonBinding(button: pauseButton, modifiers: 0)))
+        )
+        let center = makeCenter(extra: [pauseBinding])
+        let registry = center.carbonRegistrations
+        registry.syntheticRegistrationCounts = .init()
+        center.setRuleShortcutChords([commandOne])
+        center.start()
+        defer { center.stop() }
+        let expected: Set<HotkeyCommand> = [.focus(.right)]
+        XCTAssertEqual(registered(center), expected)
+        registry.syntheticRegistrationCounts = .init()
+
+        center.updateBindings(center.configuration.bindings, systemHyperTrigger: .none, force: true)
+        XCTAssertEqual(registered(center), expected)
+        XCTAssertEqual(registry.syntheticRegistrationCounts?.registered, expected.count)
+        XCTAssertEqual(registry.syntheticRegistrationCounts?.unregistered, expected.count)
+
+        XCTAssertTrue(center.dispatchMouseButton(pauseButton, flags: []))
+        XCTAssertTrue(registered(center).isEmpty)
+        registry.syntheticRegistrationCounts = .init()
+        XCTAssertTrue(center.dispatchMouseButton(pauseButton, flags: []))
+        XCTAssertEqual(registered(center), expected)
+        XCTAssertEqual(registry.syntheticRegistrationCounts?.registered, expected.count)
+        XCTAssertEqual(registry.syntheticRegistrationCounts?.unregistered, 0)
+    }
+
     func testSuspendedHotkeysStayUnregisteredWhenPaletteCloses() {
         let center = makeCenter()
         center.start()

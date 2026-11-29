@@ -232,12 +232,12 @@ final class ConfigScriptController {
                 let rulesChanged = settings.setScriptAppRules(rules.map(\.rule))
                 let previous = shortcutResolution
                 let resolved = resolve(validated, inputs: inputs)
+                if rulesChanged { onRulesChanged?() }
                 if previous.scriptBindings != resolved.scriptBindings || previous.namedModes != resolved.namedModes
                     || previous.overrides != resolved.overrides
                 {
                     didChangeBindings(resolved)
                 }
-                if rulesChanged { onRulesChanged?() }
                 if commandsChanged { onCommandsChanged?() }
                 publishDiagnostics(overrides: resolved.overrides)
                 installEvents(evaluation?.events ?? [])

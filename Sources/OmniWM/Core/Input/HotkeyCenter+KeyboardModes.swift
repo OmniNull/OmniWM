@@ -262,17 +262,19 @@ extension HotkeyCenter {
 
     private func restoreRegistrationsAfterPause() {
         guard isRunning, !commandHotkeysSuspended else { return }
-        let plan = Self.registrationPlan(for: configuration.bindings)
-        carbonRegistrations.register(
-            plan.registrations.filter {
-                !Self.staysRegisteredWhilePaused($0.command) && isRegistrationAllowed($0.command)
-                    && !yieldsToPalette($0.binding)
-            },
-            failures: &registrationFailures
-        )
-        sideSpecificDispatch = hyperTriggerTap == nil ? [] : plan.sideSpecificRegistrations
-            .filter { isRegistrationAllowed($0.command) && !yieldsToPalette($0.binding) }
-            .map(\.tapEntry)
+        let plan = commandRegistrationPlan
+        for registration in plan.registrations where !Self.staysRegisteredWhilePaused(registration.command)
+            && isRegistrationAllowed(registration.command) && !yieldsCommandShortcut(registration.binding)
+        {
+            carbonRegistrations.register(registration, failures: &registrationFailures)
+        }
+        if hyperTriggerTap != nil {
+            sideSpecificDispatch = plan.sideSpecificRegistrations.compactMap { registration in
+                isRegistrationAllowed(registration.command) && !yieldsCommandShortcut(registration.binding)
+                    ? registration.tapEntry : nil
+            }
+            sideSpecificDispatch.reserveCapacity(plan.sideSpecificRegistrations.count)
+        }
         mouseButtonDispatch = plan.mouseButtonRegistrations.filter { isRegistrationAllowed($0.value) }
     }
 

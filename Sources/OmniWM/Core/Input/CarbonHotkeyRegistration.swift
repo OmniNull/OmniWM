@@ -22,7 +22,18 @@ final class CarbonHotkeyRegistration {
         }
     }
 
-    private var refsById: [UInt32: EventHotKeyRef] = [:]
+    struct SyntheticRegistrationCounts {
+        var registered = 0
+        var unregistered = 0
+    }
+
+    private struct ActiveRegistration {
+        let id: UInt32
+        let reference: EventHotKeyRef?
+    }
+
+    var syntheticRegistrationCounts: SyntheticRegistrationCounts?
+    private var activeByBinding: [KeyBinding: ActiveRegistration] = [:]
     private var handler: EventHandlerRef?
     private var idToRegistration: [UInt32: HotkeyPlannedRegistration] = [:]
     private var pressedHotKeys: Set<PressedHotKey> = []
@@ -30,7 +41,7 @@ final class CarbonHotkeyRegistration {
     private var nextId: UInt32 = 1
 
     var count: Int {
-        refsById.count
+        activeByBinding.count
     }
 
     var registeredCommands: Set<HotkeyCommand> {
@@ -38,6 +49,7 @@ final class CarbonHotkeyRegistration {
     }
 
     func installEventHandler(center: HotkeyCenter) {
+        guard syntheticRegistrationCounts == nil else { return }
         var eventSpecs = [
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
@@ -64,17 +76,22 @@ final class CarbonHotkeyRegistration {
         InstallEventHandler(GetApplicationEventTarget(), callback, 2, &eventSpecs, selfPtr, &handler)
     }
 
+    func reserveCapacity(_ count: Int) {
+        activeByBinding.reserveCapacity(count)
+        idToRegistration.reserveCapacity(count)
+    }
+
     func register(
-        _ registrations: [HotkeyPlannedRegistration],
+        _ registration: borrowing HotkeyPlannedRegistration,
         failures: inout [HotkeyCommand: HotkeyRegistrationFailureReason]
     ) {
-        for registration in registrations {
-            guard failures[registration.command] == nil else {
-                continue
-            }
-            let id = nextId
-            nextId &+= 1
-            var ref: EventHotKeyRef?
+        guard failures[registration.command] == nil else { return }
+        let id = nextId
+        nextId &+= 1
+        var reference: EventHotKeyRef?
+        if syntheticRegistrationCounts != nil {
+            syntheticRegistrationCounts?.registered += 1
+        } else {
             let hotKeyID = EventHotKeyID(signature: OSType(0x4F4D_4E49), id: id)
             let status = RegisterEventHotKey(
                 registration.binding.keyCode,
@@ -82,16 +99,16 @@ final class CarbonHotkeyRegistration {
                 hotKeyID,
                 GetApplicationEventTarget(),
                 0,
-                &ref
+                &reference
             )
-            if status == noErr, let ref {
-                refsById[id] = ref
-                recordRegistration(registration, id: id)
-            } else {
+            guard status == noErr, reference != nil else {
                 failures[registration.command] = .systemReserved
                 FallbackFiringRecorder.shared.note(.input, "hotkeyRegistrationFailed")
+                return
             }
         }
+        activeByBinding[registration.binding] = ActiveRegistration(id: id, reference: reference)
+        recordRegistration(registration, id: id)
     }
 
     func recordRegistration(_ registration: HotkeyPlannedRegistration, id: UInt32) {
@@ -132,13 +149,21 @@ final class CarbonHotkeyRegistration {
     }
 
     func unregister(keeping isKept: (HotkeyPlannedRegistration) -> Bool = { _ in false }) {
-        for (id, ref) in refsById where !(idToRegistration[id].map(isKept) ?? false) {
-            UnregisterEventHotKey(ref)
-            refsById[id] = nil
-            idToRegistration[id] = nil
-            pressedHotKeys.remove(PressedHotKey(id: id))
-            if !retiredHotKeyIds.isEmpty { retiredHotKeyIds.remove(id) }
+        for (binding, active) in activeByBinding where !(idToRegistration[active.id].map(isKept) ?? false) {
+            unregister(binding)
         }
+    }
+
+    func unregister(_ binding: KeyBinding) {
+        guard let active = activeByBinding.removeValue(forKey: binding) else { return }
+        if let reference = active.reference {
+            UnregisterEventHotKey(reference)
+        } else {
+            syntheticRegistrationCounts?.unregistered += 1
+        }
+        idToRegistration[active.id] = nil
+        pressedHotKeys.remove(PressedHotKey(id: active.id))
+        if !retiredHotKeyIds.isEmpty { retiredHotKeyIds.remove(active.id) }
     }
 
     func removeEventHandler() {

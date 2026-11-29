@@ -14,6 +14,7 @@ export type OmniWMSettings = {
         layout: ("auto" | "tile" | "float")?,
         minHeight: number?,
         minWidth: number?,
+        passThrough: { string }?,
         scratchpad: number?,
         titleRegex: string?,
         titleSubstring: string?,
@@ -553,6 +554,7 @@ export type ConfigRule = {
     minWidth: number?,
     minHeight: number?,
     scratchpad: number?,
+    passThrough: { string }?,
 }
 
 export type ConfigRead = "workspaceWindows" | "windows" | "workspaces" | "monitors" | "placement" | "focusTarget" | "dwindle" | "marks" | "apps" | "rules" | "workspaceBar" | "shell" | "frames" | "columns" | "details"

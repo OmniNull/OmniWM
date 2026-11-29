@@ -16,7 +16,11 @@ struct SavedAppRuleReport {
 }
 
 extension AppRule {
-    init(definition: IPCRuleDefinition, id: UUID = UUID()) {
+    init(
+        definition: IPCRuleDefinition,
+        id: UUID = UUID(),
+        passThrough: AppRuleShortcutPassThrough = .unspecified
+    ) {
         let normalized = definition.normalized
         self.init(
             id: id,
@@ -32,7 +36,8 @@ extension AppRule {
             initialContainerPrimarySpan: normalized.initialContainerPrimarySpan,
             minWidth: normalized.minWidth,
             minHeight: normalized.minHeight,
-            scratchpad: normalized.scratchpad
+            scratchpad: normalized.scratchpad,
+            passThrough: passThrough
         )
     }
 
@@ -76,7 +81,9 @@ extension AppRule {
 
     func savedReport(runtimeRegexError: String?) -> SavedAppRuleReport {
         let rule = normalizedForReporting
-        let validation = IPCRuleValidator.validate(rule.ipcDefinition)
+        let validation = IPCRuleValidator.validate(
+            rule.ipcDefinition, hasShortcutPassThrough: !rule.passThrough.isEmpty
+        )
         let invalidRegexMessage = runtimeRegexError ?? validation.invalidRegexMessage
         let validationMessages = [
             validation.bundleIdError,

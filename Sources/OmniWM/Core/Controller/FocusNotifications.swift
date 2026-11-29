@@ -71,6 +71,7 @@ final class FocusNotificationDispatcher {
             .flatMap { controller.workspaceManager.entry(for: $0)?.windowId }
 
         if currentToken != lastNotifiedFocusedToken || currentWindowId != lastNotifiedFocusedWindowId {
+            controller.refreshFocusedRuleShortcutYield(for: currentToken)
             var info: [AnyHashable: Any] = [:]
             if let oldToken = lastNotifiedFocusedToken {
                 info[OmniWMFocusNotificationKey.oldWindowToken] = oldToken

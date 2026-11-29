@@ -42,6 +42,7 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         case minWidth
         case minHeight
         case scratchpad
+        case passThrough
     }
 
     let id: UUID
@@ -58,6 +59,7 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
     var minWidth: Double?
     var minHeight: Double?
     var scratchpad: Int?
+    var passThrough: AppRuleShortcutPassThrough
 
     init(
         id: UUID = UUID(),
@@ -73,7 +75,8 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         initialContainerPrimarySpan: Double? = nil,
         minWidth: Double? = nil,
         minHeight: Double? = nil,
-        scratchpad: Int? = nil
+        scratchpad: Int? = nil,
+        passThrough: AppRuleShortcutPassThrough = .unspecified
     ) {
         self.id = id
         self.bundleId = bundleId
@@ -89,6 +92,7 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         self.minWidth = minWidth
         self.minHeight = minHeight
         self.scratchpad = scratchpad
+        self.passThrough = passThrough
         normalizeSingleTitle()
     }
 
@@ -128,6 +132,10 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
     }
 
     var hasEffect: Bool {
+        hasWindowManagementEffect || !passThrough.isEmpty
+    }
+
+    var hasWindowManagementEffect: Bool {
         effectiveLayoutAction != .auto ||
             assignedWorkspaceName != nil ||
             validInitialContainerPrimarySpan != nil ||
@@ -179,6 +187,7 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
             initialContainerPrimarySpan != nil ||
             minWidth != nil || minHeight != nil ||
             scratchpad != nil ||
+            !passThrough.isEmpty ||
             hasAdvancedMatchers
     }
 
@@ -201,6 +210,8 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         minWidth = try container.decodeIfPresent(Double.self, forKey: .minWidth)
         minHeight = try container.decodeIfPresent(Double.self, forKey: .minHeight)
         scratchpad = try container.decodeIfPresent(Int.self, forKey: .scratchpad)
+        passThrough = try container
+            .decodeIfPresent(AppRuleShortcutPassThrough.self, forKey: .passThrough) ?? .unspecified
         normalizeSingleTitle()
     }
 
@@ -220,6 +231,7 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         try container.encodeIfPresent(minWidth, forKey: .minWidth)
         try container.encodeIfPresent(minHeight, forKey: .minHeight)
         try container.encodeIfPresent(scratchpad, forKey: .scratchpad)
+        if passThrough.isSpecified { try container.encode(passThrough, forKey: .passThrough) }
     }
 
     private mutating func normalizeSingleTitle() {

@@ -145,6 +145,7 @@ final class SettingsControlCoverageTests: XCTestCase {
             if ["monitorDisplayId", "monitorDisplayUUID", "monitorName"]
                 .contains(member) { return "The monitor picker selects the hardware identity." }
         case .workspaces where member == "name": return "The workspace ID is displayed as read-only."
+        case .appRules where member == "passThrough": return "Shortcut pass-through is edited in settings.luau."
         case .monitorsRanking: return "Monitor Roles reorders complete display identities and marks the ranking."
         case .shellPermissionsPrograms: return "Allow, Deny, and Reset replace the complete program approval and mark the row."
         case .shellPermissionsWidgets where ["role", "name", "source"].contains(member): return "These fields identify the requesting widget."

@@ -150,7 +150,10 @@ public enum IPCRuleValidator {
         }
     }
 
-    public static func validate(_ rule: IPCRuleDefinition) -> IPCRuleValidationReport {
+    public static func validate(
+        _ rule: IPCRuleDefinition,
+        hasShortcutPassThrough: Bool = false
+    ) -> IPCRuleValidationReport {
         IPCRuleValidationReport(
             bundleIdError: bundleIdError(for: rule.bundleId),
             invalidRegexMessage: invalidRegexMessage(for: rule.titleRegex),
@@ -159,7 +162,7 @@ public enum IPCRuleValidator {
             initialContainerPrimarySpanError: initialContainerPrimarySpanError(for: rule.initialContainerPrimarySpan),
             workspaceAssignmentError: workspaceAssignmentError(for: rule),
             scratchpadError: scratchpadError(for: rule),
-            effectError: effectError(for: rule),
+            effectError: hasShortcutPassThrough ? nil : effectError(for: rule),
             minSizeError: minSizeError(for: rule)
         )
     }

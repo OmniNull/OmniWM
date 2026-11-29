@@ -39,7 +39,6 @@ final class WorkspaceManager {
     var persistedRestoreBundleIdProvider: ((pid_t) -> String?)?
 
     private(set) lazy var projections = WorkspaceProjectionCache(manager: self)
-
     var onGapsChanged: (() -> Void)?
     var onSessionStateChanged: ((SessionSurfaceInvalidationScope) -> Void)?
     var onRuntimeInvalidation:
@@ -84,6 +83,7 @@ final class WorkspaceManager {
 
     var onWindowPresenceObserved: ((WindowHandle) -> Void)?
     var onWindowRemoved: ((WindowState) -> Void)?
+    var onRuleShortcutFactsChanged: ((WindowToken) -> Void)?
     var onHostedFamilyWorkspaceChanged: ((WindowToken, WorkspaceDescriptor.ID) -> Void)?
     var onDeferredWorkspaceMonitorMove: ((WorkspaceMonitorMoveOutcome) -> Void)?
     var onAnimationMotionsWillBeRemoved: ((Set<WorkspaceDescriptor.ID>) -> Void)?
