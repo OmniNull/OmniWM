@@ -38,6 +38,7 @@ final class WMController {
     @ObservationIgnored
     weak var registeredEventInput: ConfigScriptEventInput?
 
+    @ObservationIgnored var initialPlacementPolicies = ConfigPlacementPolicies()
     var configScript: ConfigScriptController?
     let configScriptLoader = ConfigScriptLoader()
     func enqueueConfigFunction(_ function: Int) -> ExternalCommandResult {

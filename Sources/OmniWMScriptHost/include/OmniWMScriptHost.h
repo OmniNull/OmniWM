@@ -335,6 +335,9 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_GATHER_LIMIT 64u
 #define OMNI_CONFIG_RULE_PASS_THROUGH_LIMIT 64u
 #define OMNI_CONFIG_RULE_CHORD_BYTE_LIMIT 256u
+#define OMNI_CONFIG_PLACEMENT_LIMIT 32u
+#define OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT 255u
+#define OMNI_CONFIG_PLACEMENT_COLUMN_COUNT_LIMIT 2147483647
 #define OMNI_CONFIG_ARG_BYTE_LIMIT 4096u
 #define OMNI_CONFIG_ARGV_BYTE_LIMIT 32768u
 #define OMNI_CONFIG_BUNDLE_BYTE_LIMIT 255u
@@ -648,6 +651,30 @@ typedef bool (*omni_config_launch_capture_callback)(void *context, const omni_co
 typedef bool (*omni_config_batch_callback)(void *context, const omni_config_batch_row *rows, size_t count,
     omni_config_location location, char *error, size_t capacity);
 
+typedef enum omni_config_niri_placement_kind {
+    OMNI_CONFIG_NIRI_PLACEMENT_DEFAULT = 0,
+    OMNI_CONFIG_NIRI_PLACEMENT_OWN_COLUMN,
+    OMNI_CONFIG_NIRI_PLACEMENT_FOCUSED_TAB
+} omni_config_niri_placement_kind;
+
+typedef struct omni_config_niri_placement {
+    omni_config_niri_placement_kind kind;
+    bool tabbed;
+} omni_config_niri_placement;
+
+typedef struct omni_config_placement_policy {
+    omni_config_span match_bundle_id;
+    omni_config_span match_workspace;
+    omni_config_span match_display;
+    omni_config_span workspace;
+    bool has_niri;
+    omni_config_niri_placement otherwise;
+    int32_t at_column_count;
+    omni_config_niri_placement at_count_action;
+} omni_config_placement_policy;
+
+typedef bool (*omni_config_placement_callback)(void *context, const omni_config_placement_policy *policy);
+
 typedef struct omni_config_callbacks {
     bool (*resolve)(void *context, uint16_t group, const omni_config_word *words, size_t count,
         omni_config_location location, uint32_t *action_id, char *error, size_t capacity);
@@ -681,6 +708,7 @@ typedef struct omni_config_callbacks {
     omni_config_store_callbacks store;
     omni_config_launch_capture_callback launch_capture;
     omni_config_batch_callback batch;
+    omni_config_placement_callback placement;
 } omni_config_callbacks;
 
 typedef struct omni_config_stats {

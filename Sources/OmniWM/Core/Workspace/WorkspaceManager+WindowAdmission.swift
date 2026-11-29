@@ -11,14 +11,16 @@ extension WorkspaceManager {
         _ ax: AXWindowRef,
         pid: pid_t,
         windowId: Int,
-        to workspace: WorkspaceDescriptor.ID,
+        to defaultWorkspace: WorkspaceDescriptor.ID,
         mode: TrackedWindowMode = .tiling,
         ruleEffects: ManagedWindowRuleEffects = .none,
         admissionHints: ManagedWindowAdmissionHints = .none,
         lifetimeAuthority: ManagedWindowLifetimeAuthority = .axTopLevelInventory,
         allowsNativeFocusAdoption: Bool = true,
         isMinimized: Bool = false,
-        managedReplacementMetadata: ManagedReplacementMetadata? = nil
+        managedReplacementMetadata: consuming ManagedReplacementMetadata? = nil,
+        initialPlacement: InitialWindowPlacement? = nil,
+        resolvedMonitorId: Monitor.ID? = nil
     ) -> WindowToken {
         let token = WindowToken(pid: pid, windowId: windowId)
         if let existingEntry = windowQueries.entry(forWindowId: windowId), existingEntry.token != token {
@@ -29,6 +31,10 @@ extension WorkspaceManager {
         }
         let existingIsAX = windowQueries.withEntry(token) { $0.axRef != nil }
         guard existingIsAX != false else { return token }
+        let placement = existingIsAX == nil ? initialPlacement : nil
+        let workspace = placement?.workspaceId ?? defaultWorkspace
+        var managedReplacementMetadata = consume managedReplacementMetadata
+        if placement != nil { managedReplacementMetadata?.workspaceId = workspace }
         let adoptNativeFocus = allowsNativeFocusAdoption
             && !isMinimized
             && existingIsAX == nil
@@ -47,7 +53,7 @@ extension WorkspaceManager {
             .windowAdmitted(
                 token: token,
                 workspaceId: workspace,
-                monitorId: monitorId(for: workspace),
+                monitorId: (existingIsAX == nil ? resolvedMonitorId : nil) ?? monitorId(for: workspace),
                 mode: mode,
                 axRef: ax,
                 ruleEffects: ruleEffects,
@@ -58,16 +64,27 @@ extension WorkspaceManager {
                 source: .workspaceManager
             )
         )
+        finishWindowAdmission(
+            token, isNew: existingIsAX == nil, isMinimized: isMinimized,
+            initialPlacement: placement?.niri, changedFocus: txn.plan.focusSession != nil
+        )
+        return token
+    }
+
+    private func finishWindowAdmission(
+        _ token: WindowToken, isNew: Bool, isMinimized: Bool,
+        initialPlacement: NiriInitialPlacement?, changedFocus: Bool
+    ) {
+        if let initialPlacement { niriEngine?.noteInitialPlacement(initialPlacement, for: token) }
         let minimized = isMinimized && setWindowMinimized(
-            true, token: token, source: .workspaceManager, publishesEvent: existingIsAX != nil
+            true, token: token, source: .workspaceManager, publishesEvent: !isNew
         )
         publishNativeWindowPresence(token)
-        if txn.plan.focusSession != nil {
+        if changedFocus {
             notifySessionStateChanged()
             drainPendingRuntimeMonitorOverrideClears()
         }
-        if existingIsAX == nil { publishInitialWindowState(token, minimized: minimized) }
-        return token
+        if isNew { publishInitialWindowState(token, minimized: minimized) }
     }
 
     private func publishNativeWindowPresence(_ token: WindowToken) {

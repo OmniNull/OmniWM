@@ -402,7 +402,7 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
         XCTAssertEqual(prepared.workspaceId, upperWorkspace, "Discovered create")
         controller.axEventHandler.releasePreparedWindowSubscription(prepared.windowId)
 
-        let reevaluated = controller.resolvedWorkspaceId(
+        let reevaluated = controller.resolvedWorkspacePlacement(
             for: evaluation,
             axRef: axRef,
             existingEntry: nil,
@@ -412,7 +412,7 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
                 reevaluation: .explicitRuleApply
             )
         )
-        XCTAssertEqual(reevaluated, upperWorkspace, "Rule reevaluation")
+        XCTAssertEqual(reevaluated.workspaceId, upperWorkspace, "Rule reevaluation")
 
         for (offset, frame) in [quartzFrame, .zero].enumerated() {
             let capturedToken = WindowToken(pid: token.pid, windowId: token.windowId + 1 + offset)

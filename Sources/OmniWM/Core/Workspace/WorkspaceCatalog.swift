@@ -35,6 +35,32 @@ final class WorkspaceCatalog {
         return name
     }
 
+    @inline(__always)
+    func withPlacementName(
+        _ id: WorkspaceDescriptor.ID?, bundleId: borrowing String?,
+        _ match: (borrowing String?, borrowing String?) -> Int?
+    ) -> Int? {
+        guard let id else { return match(nil, bundleId) }
+        return Self.withPlacementName(id, bundleId: bundleId, in: &workspacesById, match)
+    }
+
+    @inline(__always)
+    private static func withPlacementName(
+        _ id: WorkspaceDescriptor.ID, bundleId: borrowing String?,
+        in workspaces: inout [WorkspaceDescriptor.ID: WorkspaceDescriptor],
+        _ match: (borrowing String?, borrowing String?) -> Int?
+    ) -> Int? {
+        guard let index = workspaces.index(forKey: id) else { return match(nil, bundleId) }
+        return matchStoredName(&workspaces.values[index].name, bundleId: bundleId, match)
+    }
+
+    @inline(__always)
+    private static func matchStoredName(
+        _ name: inout String, bundleId: borrowing String?, _ match: (borrowing String?, borrowing String?) -> Int?
+    ) -> Int? {
+        match(name, bundleId)
+    }
+
     func workspaceId(named name: String) -> WorkspaceDescriptor.ID? {
         workspaceIdByName[name]
     }

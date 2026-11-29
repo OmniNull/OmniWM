@@ -11,7 +11,7 @@ Saving `init.luau`, or any file it loads with `require("./name")`, reloads it. F
 
 ## When a load fails
 
-- **The last script keeps running.** OmniWM keeps the last version that loaded, with every shortcut, command, event handler, timer and rule. At startup, nothing from a broken file runs.
+- **The last script keeps running.** OmniWM keeps the last version that loaded, with every shortcut, command, event handler, timer, rule and placement policy. At startup, nothing from a broken file runs.
 - **A notice shows what went wrong.** It names the file, line and error, and offers **Edit init.luau**. The error is also listed under **Issues Detected** in the status menu. Both clear once a save loads.
 - **`settings.luau` problems show first.** If both files have one, the `settings.luau` notice appears first.
 - **A rule ID already in Settings rejects the whole script.** The notice names the conflicting ID.
@@ -33,7 +33,7 @@ Use `omniwm.notify(text)` to show a message on screen instead.
 
 ## Functions
 
-Shortcuts, commands, event listeners and rules are declared while the file loads. Timers can also be created from a callback. Callbacks queue actions and effects, which OmniWM applies in order once the callback succeeds. An action that needs the focused window can fail if focus has moved by then, which stops the remaining actions.
+Shortcuts, commands, event listeners, rules and placement policies are declared while the file loads. Timers can also be created from a callback. Callbacks queue actions and effects, which OmniWM applies in order once the callback succeeds. An action that needs the focused window can fail if focus has moved by then, which stops the remaining actions.
 
 | Call | What it does |
 | --- | --- |
@@ -52,6 +52,7 @@ Shortcuts, commands, event listeners and rules are declared while the file loads
 | `omniwm.openApp(bundleId)`, `omniwm.launch(argv)`, `omniwm.notify(text)` | Queues an effect from inside a callback. |
 | `omniwm.launch(argv, onResult, opts?)` | Starts a program from a callback and calls `onResult(result, ctx)` with its status and separate stdout and stderr. |
 | `omniwm.rule { … }` | Adds a [window rule](#window-rules). |
+| `omniwm.placement { … }` | Chooses an [initial placement](#initial-placement) for newly opened tiled windows. |
 | `omniwm.store.get(key)`, `omniwm.store.set(key, value)`, `omniwm.store.clear(key?)` | Reads, saves or removes a [saved value](#saved-values) from a callback. |
 | `omniwm.log(…)` | Writes to the system log. |
 
@@ -473,6 +474,31 @@ omniwm.command("Re-apply Rules to Focused App", function(ctx)
 end, { reads = { "workspaceWindows", "details" } })
 ```
 
+## Initial placement
+
+`omniwm.placement { … }` chooses where a new tiled window opens in OmniWM's first layout. Declare policies at load time. The first policy whose `match` fields all match wins. Omit `match` to match every eligible window.
+
+- Match the app by `bundleId` and the ordinary destination by `workspace` or `display`. Use exact names. A workspace can match its raw name or the display name you configured for it. Displays with the same name match the same policies.
+- Set the outer `workspace` field to send the window to an existing workspace. Use its raw name or a unique configured display name. If that workspace is missing or unavailable when the window opens, OmniWM uses its ordinary placement. A policy needs a `workspace` or a `niri` field.
+- Choose the usual Niri action with `niri.otherwise`. With `niri.atColumnCount = { count = n, action = … }`, its action takes over when the destination already has at least `n` populated columns. Offscreen columns count. Each new window sees the columns created by earlier arrivals in the same layout.
+- Use `{ kind = "default" }` for ordinary placement. `{ kind = "own-column" }` opens a new column with the usual sizing, optionally with `tabbed = true`. `{ kind = "focused-tab" }` adds and selects a tab in the column of the window that had focus at create time. The captured window is the anchor even if focus goes elsewhere. If it closes, moves out of the destination, or becomes ineligible, OmniWM uses ordinary placement.
+
+A workspace assignment in a window rule keeps its destination. A Niri policy can still choose a slot there. Tracked parents and restored windows keep their native placement. Policies apply to newly opened ordinary tiled windows, including windows a rule forces to tile. Dwindle uses its ordinary layout in the chosen workspace. Floating, scratchpad, fullscreen and already managed windows keep their normal handling. `window.open` observes the admission.
+
+**Open tabs at two columns on a chosen display.** Replace `"Built-in Display"` with the name of your display. Open two windows and focus either column. The next window opens as the active tab there. Close an entire column and the next window gets its own column again.
+
+```luau
+omniwm.placement {
+    match = { display = "Built-in Display" },
+    niri = {
+        otherwise = { kind = "own-column", tabbed = true },
+        atColumnCount = { count = 2, action = { kind = "focused-tab" } },
+    },
+}
+```
+
+Column widths follow the usual fitting and size constraints, including any space the tab rail needs.
+
 ## OmniShell controls
 
 `omniwm.dispatch("shell", action, …)` shares the runtime state and controls of [`omniwmctl shell`](/reference/cli/actions/#shell-widgets).
@@ -534,6 +560,7 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Declarations:** up to 4,096 each of shortcuts, rules and callback functions, and up to 4,096 stored actions sharing 1 MiB of text.
 - **Per run:** up to 64 actions, effects, timer creations or rearms combined, and separately up to 64 log lines. The log cap also applies while loading.
 - **Window batches:** up to 64 rows. Each row counts toward the shared per-callback action limit.
+- **Initial placement:** up to 32 policies. Names need 1 to 255 UTF-8 bytes, and column counts range from 1 to 2,147,483,647.
 - **Window marks:** each mark dispatch uses one action slot and takes a single name string. The `marks` read holds up to 256 rows and 128 KiB.
 - **Waiting presses:** up to 8 shortcut or command presses can wait. Further presses are dropped with an error.
 - **Reads:** list and detail limits are described under [Reads](#reads).

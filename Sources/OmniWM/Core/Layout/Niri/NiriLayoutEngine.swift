@@ -48,6 +48,7 @@ final class NiriLayoutEngine {
     var interactiveResize: InteractiveResize?
     var interactiveMove: InteractiveMove?
     var openingWindows: Set<WindowToken> = []
+    var initialPlacements: [WindowToken: NiriInitialPlacement] = [:]
     var liveColumnMove: LiveColumnMove?
     var liveStackDrop: LiveColumnMove.StackDrop?
 

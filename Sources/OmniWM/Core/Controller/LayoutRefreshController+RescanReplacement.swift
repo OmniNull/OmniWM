@@ -92,32 +92,25 @@ extension LayoutRefreshController {
         return false
     }
 
-    func fullRescanDefaultWorkspace(
+    func resolveFullRescanPlacement(
         _ window: FullRescanEvaluatedWindow,
         trackedMode: TrackedWindowMode,
         structuralMatch: AXEventHandler.StructuralReplacementMatch?,
         context: FullRescanMutationContext
-    ) -> WorkspaceDescriptor.ID {
-        let controller = context.controller
-        let focusedWorkspaceId = context.focusedWorkspaceId
-        let candidate = window.candidate
-        let existingEntry = window.identity.existingEntry
-        let evaluation = window.decision.evaluation
-        let createPlacementContext = window.decision.createPlacementContext
-        let placementOrigin = window.decision.placementOrigin
-        return controller.resolvedWorkspaceId(
-            for: evaluation,
+    ) -> WorkspacePlacementResolution {
+        context.controller.resolvedWorkspacePlacement(
+            for: window.decision.evaluation,
             axRef: nil,
-            existingEntry: existingEntry,
+            existingEntry: window.identity.existingEntry,
             structuralReplacementWorkspaceId: structuralMatch?.workspaceId,
             placementMode: trackedMode,
             placementContext: WorkspacePlacementContext(
-                origin: placementOrigin,
-                createPlacementContext: createPlacementContext,
-                fallbackWorkspaceId: focusedWorkspaceId,
+                origin: window.decision.placementOrigin,
+                createPlacementContext: window.decision.createPlacementContext,
+                fallbackWorkspaceId: context.focusedWorkspaceId,
                 reevaluation: .automatic
             ),
-            appKitFrame: candidate.capturedAppKitFrame
+            appKitFrame: window.candidate.capturedAppKitFrame
         )
     }
 }

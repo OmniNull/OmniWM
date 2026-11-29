@@ -90,6 +90,31 @@ final class WorkspaceSettings {
         return workspaceName
     }
 
+    @inline(__always)
+    func firstInitialPlacementIndex(
+        in policies: borrowing ConfigPlacementPolicies, bundleId: borrowing String?, workspaceName: borrowing String?,
+        monitorId: Monitor.ID?, monitors: Span<Monitor>
+    ) -> Int? {
+        policies.firstDestinationIndex(
+            bundleId: bundleId, workspaceName: workspaceName, monitorId: monitorId,
+            monitors: monitors, configurations: _configurations.span
+        )
+    }
+
+    func rawName(matchingPlacementDisplayName displayName: borrowing String) -> String? {
+        let configurations = _configurations.span
+        let requested = displayName.utf8
+        var matchingIndex: Int?
+        for index in configurations.indices
+            where configurations[index].effectiveDisplayName.utf8.elementsEqual(requested)
+        {
+            if matchingIndex != nil { return nil }
+            matchingIndex = index
+        }
+        guard let matchingIndex else { return nil }
+        return configurations[matchingIndex].name
+    }
+
     static func normalizedConfigurations(_ configs: [WorkspaceConfiguration]) -> [WorkspaceConfiguration] {
         var seen: Set<String> = []
         let normalized = configs

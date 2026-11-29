@@ -176,7 +176,7 @@ actor ConfigScriptGeneration {
         return ConfigScriptEvaluation(
             bindings: declarations.bindings, peakBytes: stats.peak_bytes, rules: declarations.rules,
             namedCommands: declarations.namedCommands, namedModes: declarations.namedModes,
-            events: declarations.events, timers: timers,
+            events: declarations.events, timers: timers, placements: declarations.placements,
             moduleReads: declarations.sources.moduleCount, moduleExecutions: Int(stats.module_executions),
             generation: resident == nil ? nil : self
         )

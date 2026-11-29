@@ -186,6 +186,10 @@ final class WorldStore {
         case .windowRekeyed:
             applyWindowRekey(event)
 
+        case let .nativeFullscreenTransition(token, _, _, _, _):
+            niriEngine?.discardInitialPlacement(for: token)
+            fallthrough
+
         case .topLevelInventoryObserved,
              .floatingGeometryUpdated,
              .hostedWindowGeometryObserved,
@@ -194,7 +198,6 @@ final class WorldStore {
              .niriPlacementsResolved,
              .dwindlePlacementsResolved,
              .hiddenStateChanged,
-             .nativeFullscreenTransition,
              .managedReplacementMetadataChanged:
             model.applyFieldMutation(event, monitors: monitors)
 
@@ -294,11 +297,7 @@ final class WorldStore {
             lifetimeAuthority: lifetimeAuthority,
             managedReplacementMetadata: metadata
         )
-        reconcileNiriMembership(
-            for: token,
-            keeping: mode == .tiling ? workspaceId : nil,
-            monitors: monitors
-        )
+        reconcileNiriMembership(for: token, keeping: mode == .tiling ? workspaceId : nil, monitors: monitors)
         refreshProjectionExclusions(in: [workspaceId])
     }
 

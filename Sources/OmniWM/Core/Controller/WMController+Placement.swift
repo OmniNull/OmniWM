@@ -9,7 +9,7 @@ extension WMController {
     func resolveWorkspaceForNewWindow(
         workspaceName: String? = nil,
         assignToWorkspaceForAllWindows: Bool = false,
-        axRef: AXWindowRef,
+        axRef: AXWindowRef?,
         pid: pid_t,
         parentWindowId: UInt32? = nil,
         inheritTrackedParentWorkspace: Bool = false,
@@ -46,7 +46,7 @@ extension WMController {
         )
     }
 
-    func resolvedWorkspaceId(
+    func resolvedWorkspacePlacement(
         for evaluation: WindowDecisionEvaluation,
         axRef: AXWindowRef?,
         existingEntry: WindowState?,
@@ -54,7 +54,7 @@ extension WMController {
         placementMode: TrackedWindowMode,
         placementContext: WorkspacePlacementContext,
         appKitFrame: CGRect? = nil
-    ) -> WorkspaceDescriptor.ID {
+    ) -> WorkspacePlacementResolution {
         let inheritTrackedParentWorkspace = shouldInheritTrackedParentWorkspace(for: evaluation)
         let placementFrame = appKitFrame ?? WindowAdmissionGeometryEvidence.usableAppKitFrame(
             fromWindowServer: evaluation.facts.windowServer?.frame
@@ -79,6 +79,6 @@ extension WMController {
                 )
             ),
             context: placementContext
-        ).workspaceId
+        )
     }
 }

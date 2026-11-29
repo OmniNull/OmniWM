@@ -194,7 +194,7 @@ struct WindowRuleReevaluation {
         _ window: RuleReevaluationWindow,
         structuralMatch: AXEventHandler.StructuralReplacementMatch?
     ) -> WorkspaceDescriptor.ID {
-        return controller.resolvedWorkspaceId(
+        controller.resolvedWorkspacePlacement(
             for: window.evaluation,
             axRef: window.axRef,
             existingEntry: window.existingEntry,
@@ -206,7 +206,7 @@ struct WindowRuleReevaluation {
                 fallbackWorkspaceId: controller.activeWorkspace()?.id,
                 reevaluation: context
             )
-        )
+        ).workspaceId
     }
 
     private func admitIfNeeded(_ window: RuleReevaluationWindow, workspaceId: WorkspaceDescriptor.ID) {

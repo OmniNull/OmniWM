@@ -431,6 +431,7 @@ private func measureRuntimeControls(in directory: URL) async throws {
     try measureShortcutYield(in: directory)
     try await measureCapturingLaunches(in: directory)
     try await measureWindowBatches(in: directory)
+    try await measurePlacementAdmissions(in: directory)
 }
 
 @MainActor

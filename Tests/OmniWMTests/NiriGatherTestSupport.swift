@@ -44,10 +44,14 @@ struct NiriGatherFixture {
     let focusRecorder: NiriGatherFocusOperationRecorder
     private let workspaceIdsByName: [String: WorkspaceDescriptor.ID]
 
-    init(prefix: String, monitors: [Monitor], workspaces: [WorkspaceSpec]) throws {
+    init(
+        prefix: String, monitors: [Monitor], workspaces: [WorkspaceSpec],
+        bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil
+    ) throws {
         let focusRecorder = NiriGatherFocusOperationRecorder()
         let controller = WindowAdmissionTestSupport.controller(
             prefix: prefix,
+            bootRestoreCatalog: bootRestoreCatalog,
             windowFocusOperations: focusRecorder.windowFocusOperations
         )
         controller.workspaceManager.applyMonitorConfigurationChange(monitors)

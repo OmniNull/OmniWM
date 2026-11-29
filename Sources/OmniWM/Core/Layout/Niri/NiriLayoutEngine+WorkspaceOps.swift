@@ -157,5 +157,8 @@ extension NiriLayoutEngine {
         }
         states.removeValue(forKey: workspaceId)
         excludedTokensByWorkspace.removeValue(forKey: workspaceId)
+        if !initialPlacements.isEmpty {
+            initialPlacements = initialPlacements.filter { $0.value.workspaceId != workspaceId }
+        }
     }
 }

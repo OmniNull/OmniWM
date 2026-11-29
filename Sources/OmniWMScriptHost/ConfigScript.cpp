@@ -193,6 +193,7 @@ struct ConfigVM : ModuleRuntime {
     unsigned actions = 0;
     unsigned bindings = 0;
     unsigned rules = 0;
+    unsigned placements = 0;
 
     ConfigVM(const omni_config_callbacks &callbacks, void *context)
         : ModuleRuntime(callbacks.read_module, context, trackConfigMetrics ? &vmEntries : nullptr), callbacks(callbacks) {}
@@ -883,6 +884,183 @@ int addRule(lua_State *L) {
         reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid rule");
     }
     vm.rules++;
+    return 0;
+}
+
+struct PlacementParser {
+    lua_State *L;
+    ConfigVM &vm;
+    omni_config_location site;
+
+    template<typename Visit>
+    void fields(int index, const char *requirement, Visit visit) {
+        if (!lua_istable(L, index)) {
+            reject(L, vm, site, requirement);
+        }
+        const int table = lua_absindex(L, index);
+        lua_pushnil(L);
+        while (lua_next(L, table)) {
+            const auto key = token(L, vm, -2, site);
+            visit(std::string_view(key.data, key.length));
+            lua_pop(L, 1);
+        }
+    }
+
+    omni_config_span name() {
+        const auto value = token(L, vm, -1, site);
+        if (!value.length || value.length > OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT) {
+            std::snprintf(vm.failure, sizeof vm.failure, "placement names need 1 to %u UTF-8 bytes",
+                OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT);
+            reject(L, vm, site, vm.failure);
+        }
+        for (size_t offset = 0; offset < value.length;) {
+            const size_t width = utf8Width(value.data + offset, value.length - offset);
+            if (!width) {
+                reject(L, vm, site, "placement names must be valid UTF-8");
+            }
+            offset += width;
+        }
+        return value;
+    }
+
+    void readMatch(omni_config_placement_policy &policy) {
+        fields(-1, "placement match expects a table", [&](std::string_view key) {
+            if (key == "bundleId") {
+                policy.match_bundle_id = name();
+            } else if (key == "workspace") {
+                policy.match_workspace = name();
+            } else if (key == "display") {
+                policy.match_display = name();
+            } else {
+                reject(L, vm, site, "unknown placement match field");
+            }
+        });
+    }
+
+    bool tabbed() {
+        if (lua_type(L, -1) != LUA_TBOOLEAN) {
+            reject(L, vm, site, "placement tabbed expects a boolean");
+        }
+        return lua_toboolean(L, -1) != 0;
+    }
+
+    omni_config_niri_placement_kind actionKind() {
+        const auto value = token(L, vm, -1, site);
+        const std::string_view kind(value.data, value.length);
+        if (kind == "default") {
+            return OMNI_CONFIG_NIRI_PLACEMENT_DEFAULT;
+        }
+        if (kind == "own-column") {
+            return OMNI_CONFIG_NIRI_PLACEMENT_OWN_COLUMN;
+        }
+        if (kind == "focused-tab") {
+            return OMNI_CONFIG_NIRI_PLACEMENT_FOCUSED_TAB;
+        }
+        reject(L, vm, site, "unknown placement action kind; expected default, own-column or focused-tab");
+    }
+
+    omni_config_niri_placement action() {
+        omni_config_niri_placement result{};
+        bool hasKind = false;
+        bool hasTabbed = false;
+        fields(-1, "placement action expects a table", [&](std::string_view key) {
+            if (key == "kind") {
+                result.kind = actionKind();
+                hasKind = true;
+            } else if (key == "tabbed") {
+                result.tabbed = tabbed();
+                hasTabbed = true;
+            } else {
+                reject(L, vm, site, "unknown placement action field");
+            }
+        });
+        if (!hasKind) {
+            reject(L, vm, site, "placement action requires kind");
+        }
+        if (hasTabbed && result.kind != OMNI_CONFIG_NIRI_PLACEMENT_OWN_COLUMN) {
+            reject(L, vm, site, "placement tabbed is only available for own-column");
+        }
+        return result;
+    }
+
+    int32_t count() {
+        const double value = lua_type(L, -1) == LUA_TNUMBER ? lua_tonumber(L, -1) : 0;
+        if (!(value >= 1 && value <= OMNI_CONFIG_PLACEMENT_COLUMN_COUNT_LIMIT) || std::trunc(value) != value) {
+            reject(L, vm, site, "placement count must be a positive signed 32-bit integer");
+        }
+        return static_cast<int32_t>(value);
+    }
+
+    void readAtColumnCount(omni_config_placement_policy &policy) {
+        bool hasAction = false;
+        fields(-1, "placement atColumnCount expects a table", [&](std::string_view key) {
+            if (key == "count") {
+                policy.at_column_count = count();
+            } else if (key == "action") {
+                policy.at_count_action = action();
+                hasAction = true;
+            } else {
+                reject(L, vm, site, "unknown placement atColumnCount field");
+            }
+        });
+        if (!policy.at_column_count || !hasAction) {
+            reject(L, vm, site, "placement atColumnCount requires count and action");
+        }
+    }
+
+    void readNiri(omni_config_placement_policy &policy) {
+        fields(-1, "placement niri expects a table", [&](std::string_view key) {
+            if (key == "otherwise") {
+                policy.otherwise = action();
+                policy.has_niri = true;
+            } else if (key == "atColumnCount") {
+                readAtColumnCount(policy);
+            } else {
+                reject(L, vm, site, "unknown placement niri field");
+            }
+        });
+        if (!policy.has_niri) {
+            reject(L, vm, site, "placement niri requires otherwise");
+        }
+    }
+
+    omni_config_placement_policy read() {
+        omni_config_placement_policy policy{};
+        fields(1, "omniwm.placement expects one policy table", [&](std::string_view key) {
+            if (key == "match") {
+                readMatch(policy);
+            } else if (key == "workspace") {
+                policy.workspace = name();
+            } else if (key == "niri") {
+                readNiri(policy);
+            } else {
+                reject(L, vm, site, "unknown placement policy field");
+            }
+        });
+        if (!policy.workspace.data && !policy.has_niri) {
+            reject(L, vm, site, "placement needs a workspace or niri action");
+        }
+        return policy;
+    }
+};
+
+int addPlacement(lua_State *L) {
+    ConfigVM &vm = declarations(L);
+    const auto site = declarationSite(L, vm);
+    if (vm.invoking) {
+        reject(L, vm, site, "omniwm.placement is only available while loading the config");
+    }
+    if (!vm.callbacks.placement || lua_gettop(L) != 1) {
+        reject(L, vm, site, "omniwm.placement expects one policy table");
+    }
+    if (vm.placements == OMNI_CONFIG_PLACEMENT_LIMIT) {
+        reject(L, vm, site, "config placement limit exceeded");
+    }
+    const auto policy = PlacementParser{L, vm, site}.read();
+    if (!vm.callbacks.placement(vm.context, &policy)) {
+        reject(L, vm, site, "invalid placement declaration");
+    }
+    ++vm.placements;
     return 0;
 }
 
@@ -1868,7 +2046,7 @@ void installConfig(lua_State *L) {
     }
     lua_pushcfunction(L, requireConfigModule, "require");
     lua_setglobal(L, "require");
-    lua_createtable(L, 0, 13);
+    lua_createtable(L, 0, 14);
     lua_pushcfunction(L, addTimer, "timer");
     lua_setfield(L, -2, "timer");
     installCommands(L);
@@ -1883,6 +2061,8 @@ void installConfig(lua_State *L) {
     lua_setfield(L, -2, "act");
     lua_pushcfunction(L, addRule, "rule");
     lua_setfield(L, -2, "rule");
+    lua_pushcfunction(L, addPlacement, "placement");
+    lua_setfield(L, -2, "placement");
     lua_pushcfunction(L, dispatchAction, "dispatch");
     lua_setfield(L, -2, "dispatch");
     lua_pushcfunction(L, writeConfigLog, "log");

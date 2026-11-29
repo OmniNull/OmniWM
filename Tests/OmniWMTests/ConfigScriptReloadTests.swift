@@ -12,8 +12,13 @@ final class ConfigScriptReloadTests: XCTestCase {
         let directory: URL
         let file: URL
         let settings: SettingsStore
+        var controller: WMController?
         var publications: [[HotkeyBinding]] = []
-        lazy var script = ConfigScriptController(fileURL: file, settings: settings) { [weak self] in
+        lazy var script = ConfigScriptController(
+            fileURL: file,
+            settings: settings,
+            wmController: controller
+        ) { [weak self] in
             self?.publications.append($0.scriptBindings)
         }
 
@@ -94,6 +99,39 @@ final class ConfigScriptReloadTests: XCTestCase {
             fixture.publications.map { $0.map(\.command) },
             [[action(fine)], [action(coarse)], [action(fine)], [], [action(coarse)]]
         )
+    }
+
+    func testPlacementKeepsTheLastGoodLoadAndClearsWhenRemoved() async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let controller = WMController(settings: fixture.settings)
+        fixture.controller = controller
+        let first = "Writing"
+        let next = "Review"
+        let initial = "omniwm.placement { workspace = '\(first)' }"
+        let replacement = "omniwm.placement { workspace = '\(next)' }"
+        let invalid = "omniwm.placement { niri = { otherwise = { kind = 'tab' } } }"
+        func destination() -> String? {
+            guard let index = controller.initialPlacementPolicies.firstBundleIndex(bundleId: nil) else { return nil }
+            return controller.initialPlacementPolicies.decision(at: index).workspace
+        }
+
+        try fixture.write(initial)
+        try await processed(fixture) { fixture.script.start() }
+        XCTAssertTrue(!controller.initialPlacementPolicies.isEmpty)
+        XCTAssertEqual(destination(), first)
+
+        try await processed(fixture) { try fixture.write(replacement + "\n" + invalid, atomic: true) }
+        XCTAssertTrue(try XCTUnwrap(fixture.script.diagnostic).contains("init.luau:2:"))
+        XCTAssertEqual(destination(), first)
+
+        try await processed(fixture) { try fixture.write(replacement, atomic: true) }
+        XCTAssertNil(fixture.script.diagnostic)
+        XCTAssertEqual(destination(), next)
+
+        try await processed(fixture) { try FileManager.default.removeItem(at: fixture.file) }
+        XCTAssertTrue(controller.initialPlacementPolicies.isEmpty)
+        XCTAssertNil(destination())
     }
 
     func testEquivalentSourceChangesNeverRepublish() async throws {

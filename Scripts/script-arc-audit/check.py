@@ -339,6 +339,51 @@ ROUTES.update(("capture/workspace-bar-control", "capture/no-workspace-bar", "fir
 SHELL_CAPTURES = ("capture/shell-under-cap", "capture/shell-over-cap")
 ROUTES.update(("capture/shell-control", "capture/no-shell", *SHELL_CAPTURES))
 ROUTES.update(("gather/join", "gather/unchanged", "gather/refused"))
+PLACEMENT_ADMISSION_ROUTES = ("absent", "unmatched", "below", "tab", "redirect", "native-tab")
+PLACEMENT_ADMISSION_PHASES = ("event", "admit", "plan", "submit")
+PLACEMENT_ADMISSION_COSTS = {
+    ('absent', 'event'): (57, 74, 12, 15, 6, 0, 0, 7, 9, 4, 0, 0, 0, 1, 1, 51, 48, 0),
+    ('absent', 'admit'): (373, 498, 66, 74, 14, 0, 0, 54, 59, 9, 0, 0, 0, 3, 4, 534, 550, 0),
+    ('absent', 'plan'): (585, 747, 55, 56, 41, 0, 0, 4, 8, 0, 0, 0, 0, 1, 0, 236, 272, 0),
+    ('absent', 'submit'): (503, 618, 72, 80, 6, 0, 4, 29, 36, 1, 0, 0, 0, 0, 0, 517, 542, 0),
+    ('below', 'event'): (57, 74, 12, 15, 6, 0, 0, 7, 9, 4, 0, 0, 0, 1, 1, 51, 48, 0),
+    ('below', 'admit'): (379, 505, 67, 75, 14, 0, 0, 54, 59, 9, 0, 0, 0, 3, 4, 537, 553, 0),
+    ('below', 'plan'): (600, 765, 58, 59, 42, 0, 0, 5, 9, 0, 0, 0, 0, 1, 0, 244, 282, 0),
+    ('below', 'submit'): (503, 618, 72, 80, 6, 0, 4, 29, 36, 1, 0, 0, 0, 0, 0, 517, 542, 0),
+    ('tab', 'event'): (57, 74, 12, 15, 6, 0, 0, 7, 9, 4, 0, 0, 0, 1, 1, 51, 48, 0),
+    ('tab', 'admit'): (379, 505, 67, 75, 14, 0, 0, 54, 59, 9, 0, 0, 0, 3, 4, 537, 553, 0),
+    ('tab', 'plan'): (476, 613, 44, 44, 36, 0, 0, 5, 10, 0, 0, 0, 0, 1, 0, 217, 248, 0),
+    ('tab', 'submit'): (818, 1059, 118, 124, 12, 0, 1, 52, 58, 1, 0, 0, 0, 0, 0, 865, 942, 0),
+    ('redirect', 'event'): (57, 74, 12, 15, 6, 0, 0, 7, 9, 4, 0, 0, 0, 1, 1, 51, 48, 0),
+    ('redirect', 'admit'): (381, 506, 67, 75, 14, 0, 0, 54, 59, 9, 0, 0, 0, 3, 4, 543, 561, 0),
+    ('redirect', 'plan'): (562, 724, 55, 56, 41, 0, 0, 4, 8, 0, 0, 0, 0, 1, 0, 236, 272, 0),
+    ('redirect', 'submit'): (502, 613, 69, 75, 6, 0, 4, 26, 35, 1, 0, 0, 0, 0, 0, 518, 542, 0),
+    ('native-tab', 'event'): (57, 74, 12, 15, 6, 0, 0, 7, 9, 4, 0, 0, 0, 1, 1, 51, 48, 0),
+    ('native-tab', 'admit'): (373, 498, 66, 74, 14, 0, 0, 54, 59, 9, 0, 0, 0, 3, 4, 534, 550, 0),
+    ('native-tab', 'plan'): (555, 837, 78, 80, 64, 0, 0, 4, 14, 0, 0, 0, 0, 5, 0, 240, 349, 0),
+    ('native-tab', 'submit'): (596, 796, 94, 100, 12, 0, 1, 49, 55, 1, 0, 0, 0, 0, 0, 608, 677, 0),
+}
+PLACEMENT_ADMISSION_WORK = {
+    ('platform', 'absent'): (1, 1, 1, 1, 1, 2, 0, 0),
+    ('platform', 'below'): (1, 1, 1, 1, 1, 2, 0, 0),
+    ('platform', 'tab'): (1, 1, 1, 1, 1, 1, 1, 1),
+    ('platform', 'redirect'): (1, 1, 1, 1, 1, 1, 0, 0),
+    ('platform', 'native-tab'): (1, 1, 1, 1, 1, 1, 1, 1),
+    ('work', 'absent'): (1, 1, 1, 3, 1),
+    ('work', 'below'): (1, 1, 1, 3, 1),
+    ('work', 'tab'): (1, 1, 1, 3, 1),
+    ('work', 'redirect'): (1, 1, 1, 3, 1),
+    ('work', 'native-tab'): (1, 1, 1, 3, 1),
+    ('topology', 'absent'): (1, 3, 3, 2, 2),
+    ('topology', 'below'): (1, 3, 3, 2, 2),
+    ('topology', 'tab'): (1, 3, 3, 2, 2),
+    ('topology', 'redirect'): (1, 3, 3, 0, 0),
+    ('topology', 'native-tab'): (1, 3, 3, 2, 2),
+}
+ROUTES.update(
+    f"placement-admission/{route}/{phase}"
+    for route in PLACEMENT_ADMISSION_ROUTES for phase in PLACEMENT_ADMISSION_PHASES
+)
 BATCH_ROUTES = ("batch/absent", "batch/single", "batch/multi", "batch/refused")
 BATCH_STAGE_NAMES = ("eligibility", "projection", "staleness", "application")
 BATCH_CALLBACK_COSTS = {
@@ -957,6 +1002,35 @@ def check_launch_processes(output):
     print("capturing launches: two pipes and one child per admitted job, zero ARC and heap events while draining")
 
 
+def check_placement_admissions(table, output):
+    empty = tuple(NO_OBSERVER_OWNERSHIP.values())
+    for route in PLACEMENT_ADMISSION_ROUTES:
+        reference = "absent" if route == "unmatched" else route
+        for phase in PLACEMENT_ADMISSION_PHASES:
+            name = f"placement-admission/{route}/{phase}"
+            expected = PLACEMENT_ADMISSION_COSTS[reference, phase]
+            for scope in PHASES:
+                actual = tuple(int(table[name, scope][field]) for field in NO_OBSERVER_OWNERSHIP)
+                wanted = expected if scope == "producer" else empty
+                if actual != wanted:
+                    sys.exit(f"{name}/{scope}: expected {wanted}, measured {actual}")
+
+    work = {
+        (kind, route): tuple(map(int, re.findall(r"-?\d+", values)))
+        for kind, route, values in re.findall(
+            r"^placement-(platform|work|topology)/placement-admission/(\S+) ([^\n]+)$", output, re.M
+        )
+    }
+    expected = {
+        (kind, route): PLACEMENT_ADMISSION_WORK[kind, "absent" if route == "unmatched" else route]
+        for kind in ("platform", "work", "topology") for route in PLACEMENT_ADMISSION_ROUTES
+    }
+    if work != expected:
+        differences = {key: (value, work.get(key)) for key, value in expected.items() if value != work.get(key)}
+        sys.exit(f"Unexpected placement admission work: {differences}, extra routes={work.keys() - expected.keys()}")
+    print("placement admissions: exact event, admission, first plan and native frame submission costs")
+
+
 def check_window_batches(table, output):
     def costs(route, phase):
         return tuple(int(table[route, phase][field]) for field in NO_OBSERVER_OWNERSHIP)
@@ -1023,6 +1097,7 @@ def check_costs(output):
     check_shortcut_yield(table, output)
     check_capturing_launches(table, output)
     check_window_batches(table, output)
+    check_placement_admissions(table, output)
     for route in ("settings/key", "script/plain-key"):
         producer = table[route, "producer"]
         if int(producer["R"]) > NATIVE_RETAIN_CEILING or int(producer["L"]) > NATIVE_RELEASE_CEILING:

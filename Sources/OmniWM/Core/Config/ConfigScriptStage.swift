@@ -11,6 +11,7 @@ struct ConfigScriptStage {
     let hyperMask: UInt32
     var bindings: [ConfigScriptBinding] = []
     var rules: [ConfigScriptRule] = []
+    var placements: [ConfigPlacementPolicy] = []
     var namedCommands: [ConfigScriptNamedCommand] = []
     var events: [ConfigScriptEventListener] = []
     var namedModes: [ConfigScriptNamedMode] = []
@@ -227,7 +228,7 @@ extension ConfigScriptStage {
             },
             store: storeCallbacks,
             launch_capture: launchCaptureCallback,
-            batch: batchCallback
+            batch: batchCallback, placement: placementCallback
         )
     }
 

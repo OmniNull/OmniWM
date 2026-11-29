@@ -46,6 +46,16 @@ static struct {
     uint32_t columns;
     uint32_t windows;
 } batch;
+static struct {
+    bool enabled;
+    bool is_external;
+    bool submitting;
+    unsigned calls[4];
+    unsigned frame_targets;
+    unsigned park_targets;
+    unsigned positions;
+    unsigned warmups;
+} placement;
 static _Atomic bool producing, skipping_seed, resumed;
 static _Atomic(const void *) worker;
 static _Atomic(const void *) main_producer_task;
@@ -76,7 +86,7 @@ static struct sample *current(void) {
         if (drain) return drain;
     }
     bool on_main = pthread_main_np();
-    if (on_main && notifying_main_observer) return NULL;
+    if (on_main && (notifying_main_observer || placement.is_external)) return NULL;
     if (on_main && is_producing()) return &samples[producer];
     const void *task = atomic_load_explicit(&worker, memory_order_acquire);
     if (!task || swift_task_getCurrent() != task || atomic_load(&skipping_seed)) return NULL;
@@ -368,6 +378,69 @@ void script_arc_batch_report(const char *route) {
         printf(" %" PRIu64 "\n", b->vm - a->vm);
         begin = end;
     }
+}
+
+void script_arc_placement_begin(void) {
+    require(pthread_main_np() && !placement.enabled, "overlapping placement workload");
+    memset(&placement, 0, sizeof(placement));
+    placement.enabled = true;
+}
+
+void script_arc_placement_end(void) {
+    require(pthread_main_np() && placement.enabled && !placement.is_external && !placement.submitting,
+            "incomplete placement workload");
+    placement.enabled = false;
+}
+
+void script_arc_placement_submit(bool enabled) {
+    require(pthread_main_np() && placement.enabled && placement.submitting != enabled,
+            "unbalanced placement submission");
+    placement.submitting = enabled;
+}
+
+void script_arc_placement_suspend(void) {
+    if (!pthread_main_np() || !placement.enabled) return;
+    require(!placement.is_external, "overlapping placement external scope");
+    placement.is_external = true;
+}
+
+void script_arc_placement_external_begin(unsigned call) {
+    if (!pthread_main_np() || !placement.enabled) return;
+    require(call < sizeof(placement.calls) / sizeof(placement.calls[0]), "invalid placement external call");
+    script_arc_placement_suspend();
+    placement.calls[call]++;
+}
+
+void script_arc_placement_external_end(void) {
+    if (!pthread_main_np() || !placement.enabled) return;
+    require(placement.is_external, "placement external scope not active");
+    placement.is_external = false;
+}
+
+void script_arc_placement_warmup(void) {
+    if (pthread_main_np() && placement.enabled) placement.warmups++;
+}
+
+bool script_arc_placement_frame_mailbox(unsigned count, bool is_parked) {
+    if (!pthread_main_np() || !placement.submitting) return false;
+    if (is_parked) placement.park_targets += count;
+    else placement.frame_targets += count;
+    return true;
+}
+
+bool script_arc_placement_skylight(unsigned count) {
+    if (!pthread_main_np() || !placement.submitting) return false;
+    placement.positions += count;
+    return true;
+}
+
+void script_arc_placement_report(const char *route) {
+    require(pthread_main_np() && placement.enabled && !placement.submitting, "missing placement workload");
+    require(placement.frame_targets > 0, "missing ordinary placement frame submission");
+    printf("placement-platform/%s prepare-pid=%u application=%u minimized=%u track-pid=%u"
+           " warmups=%u frames=%u park=%u positions=%u\n", route,
+           placement.calls[0], placement.calls[1], placement.calls[2], placement.calls[3],
+           placement.warmups, placement.frame_targets, placement.park_targets, placement.positions);
 }
 
 void script_arc_report(const char *route, const char *control, unsigned callbacks) {

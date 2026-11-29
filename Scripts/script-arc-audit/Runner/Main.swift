@@ -18,6 +18,12 @@ enum ScriptARCRunner {
                     try runScriptARCWorkspaceKeys(directory: directory, measured: false)
                 } else if CommandLine.arguments.contains("--workspace-keys") {
                     try runScriptARCWorkspaceKeys(directory: directory, calibratePlatform: true)
+                } else if CommandLine.arguments.contains("--placement")
+                    || CommandLine.arguments.contains("--placement-baseline")
+                {
+                    try await runScriptARCPlacementAdmissions(
+                        in: directory, baseline: CommandLine.arguments.contains("--placement-baseline")
+                    )
                 } else if CommandLine.arguments.contains("--details-platform") {
                     try await runScriptARCDetailsPlatform(directory: directory)
                 } else {

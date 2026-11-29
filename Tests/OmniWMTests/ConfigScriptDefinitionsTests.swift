@@ -166,6 +166,17 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         read notify: (text: string) -> ConfigAction,
     }
 
+    export type ConfigInitialNiriPlacement =
+        { kind: "default" } | { kind: "own-column", tabbed: boolean? } | { kind: "focused-tab" }
+    export type ConfigPlacementPolicy = {
+        match: { bundleId: string?, workspace: string?, display: string? }?,
+        workspace: string?,
+        niri: {
+            otherwise: ConfigInitialNiriPlacement,
+            atColumnCount: { count: number, action: ConfigInitialNiriPlacement }?,
+        }?,
+    }
+
     export type ConfigStoreValue = boolean | number | string | { ConfigStoreValue } | { [string]: ConfigStoreValue }
     export type ConfigStore = {
         read get: (key: string) -> ConfigStoreValue?,
@@ -182,6 +193,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         read keymap: ConfigKeymap,
         read log: (...any) -> (),
         read rule: (rule: ConfigRule) -> (),
+        read placement: (policy: ConfigPlacementPolicy) -> (),
         read store: ConfigStore,
     }
     """

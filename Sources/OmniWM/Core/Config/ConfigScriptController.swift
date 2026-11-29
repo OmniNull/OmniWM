@@ -144,6 +144,7 @@ final class ConfigScriptController {
         requested = nil
         retireCallbacks()
         acceptedNamedModes = []
+        wmController?.initialPlacementPolicies = ConfigPlacementPolicies()
         if let hotkeys = wmController?.hotkeys {
             hotkeys.retireHeldBindings()
             hotkeys.updateNamedKeyModes(NamedKeyModes())
@@ -231,6 +232,7 @@ final class ConfigScriptController {
                 callbackError = nil
                 (acceptedBindings, acceptedNamedModes) = (declarations, evaluation?.namedModes ?? [])
                 acceptedRules = rules
+                wmController?.initialPlacementPolicies = ConfigPlacementPolicies(evaluation?.placements ?? [])
                 acceptedRuleConflict = nil
                 let commandsChanged = commands != acceptedCommands
                 if commandsChanged { acceptedCommands = commands }

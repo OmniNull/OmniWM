@@ -21,4 +21,6 @@ struct FullRescanAdmission {
     let refreshedEntry: WindowState?
     let admittedMode: TrackedWindowMode
     let managedReplacementMetadata: ManagedReplacementMetadata
+    var initialPlacement: InitialWindowPlacement?
+    var resolvedMonitorId: Monitor.ID?
 }

@@ -1267,7 +1267,7 @@ final class FloatingCreatePlacementTests: XCTestCase {
             )
         )
 
-        let workspaceId = fixture.controller.resolvedWorkspaceId(
+        let workspaceId = fixture.controller.resolvedWorkspacePlacement(
             for: evaluation,
             axRef: nil,
             existingEntry: nil,
@@ -1279,7 +1279,7 @@ final class FloatingCreatePlacementTests: XCTestCase {
                 reevaluation: .automatic
             ),
             appKitFrame: capturedFrame
-        )
+        ).workspaceId
 
         XCTAssertEqual(workspaceId, fixture.secondaryWorkspace)
     }
