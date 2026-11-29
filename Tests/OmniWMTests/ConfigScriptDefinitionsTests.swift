@@ -137,6 +137,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         overloads.append(
             "{ read dispatch: (kind: \"shell\", action: \"trigger\", widget: string, name: string, value: string?) -> () }"
         )
+        overloads.append("ConfigBatchDispatch")
         return overloads.joined(separator: "\n    & ")
     }
 
@@ -151,6 +152,10 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         export type ConfigWorkspaceSelector = string | number | { read id: string }
         export type ConfigRuleApplyTarget = { read windowId: string } | { read pid: number }
         export type ConfigFloatingFrame = { read x: number?, read y: number?, read width: number?, read height: number? }
+        export type ConfigBatchRow =
+            { action: "move-to-workspace", id: string, workspaceId: string, fromWorkspaceId: string? }
+            | { action: "place-in-own-column", id: string, slot: number, fromWorkspaceId: string? }
+        export type ConfigBatchDispatch = { read dispatch: (kind: "batch", rows: {ConfigBatchRow}) -> () }
         """
     }
 

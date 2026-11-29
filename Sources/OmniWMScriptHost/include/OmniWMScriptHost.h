@@ -586,6 +586,19 @@ typedef struct omni_config_dwindle_tree {
     size_t member_count;
 } omni_config_dwindle_tree;
 
+typedef enum omni_config_batch_action {
+    OMNI_CONFIG_BATCH_MOVE_TO_WORKSPACE,
+    OMNI_CONFIG_BATCH_PLACE_IN_OWN_COLUMN
+} omni_config_batch_action;
+
+typedef struct omni_config_batch_row {
+    omni_config_batch_action action;
+    omni_config_span window_id;
+    omni_config_span from_workspace_id;
+    omni_config_span workspace_id;
+    uint64_t slot;
+} omni_config_batch_row;
+
 typedef struct omni_config_store_read {
     char *bytes;
     size_t capacity;
@@ -632,6 +645,9 @@ typedef struct omni_config_named_function_options {
 typedef bool (*omni_config_launch_capture_callback)(void *context, const omni_config_span *words, size_t count,
     uint32_t callback_id, uint32_t reads, omni_config_location location, char *error, size_t capacity);
 
+typedef bool (*omni_config_batch_callback)(void *context, const omni_config_batch_row *rows, size_t count,
+    omni_config_location location, char *error, size_t capacity);
+
 typedef struct omni_config_callbacks {
     bool (*resolve)(void *context, uint16_t group, const omni_config_word *words, size_t count,
         omni_config_location location, uint32_t *action_id, char *error, size_t capacity);
@@ -664,6 +680,7 @@ typedef struct omni_config_callbacks {
         uint32_t *action_id, char *error, size_t capacity);
     omni_config_store_callbacks store;
     omni_config_launch_capture_callback launch_capture;
+    omni_config_batch_callback batch;
 } omni_config_callbacks;
 
 typedef struct omni_config_stats {

@@ -378,11 +378,12 @@ extension WorldStore {
         model.setRestoreIntent(intent, for: token)
     }
 
-    func updateWorkspace(
-        for token: WindowToken,
-        workspace: WorkspaceDescriptor.ID,
-        monitors: [Monitor]
-    ) {
+    func assignNiriBatchWorkspace(_ workspace: WorkspaceDescriptor.ID, to token: WindowToken) {
+        assertInCommit("assignNiriBatchWorkspace")
+        model.updateWorkspace(for: token, workspace: workspace)
+    }
+
+    func updateWorkspace(for token: WindowToken, workspace: WorkspaceDescriptor.ID, monitors: [Monitor]) {
         assertInCommit("updateWorkspace")
         model.updateWorkspace(for: token, workspace: workspace)
         reconcileNiriMembership(

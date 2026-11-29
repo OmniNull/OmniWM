@@ -51,15 +51,9 @@ extension ConfigScriptCallbackQueue {
                         line: dispatch.line, message: error.localizedDescription, source: dispatch.source
                     )
                 }
-            } else if case let .dwindleReplace(replace) = dispatch.operation {
-                switch controller.performConfigScriptDwindleReplace(replace, target: target) {
-                case let .result(result):
-                    outcome = result
-                case let .refused(refusal):
-                    throw ConfigScriptError(
-                        line: dispatch.line, message: "dwindle replace: \(refusal.reason).", source: dispatch.source
-                    )
-                }
+            } else if dispatch.isCheckedLayoutEffect {
+                try applyCheckedLayout(dispatch, target: target, cause: cause, controller: controller)
+                continue
             } else if case let .mark(action) = dispatch.operation {
                 try applyMark(action, dispatch: dispatch, target: target, cause: cause, controller: controller)
                 continue
@@ -106,9 +100,8 @@ extension ConfigScriptCallbackQueue {
                     if cause == nil, dispatch.countsTowardLaunchBurst {
                         try checkChainedLaunch(dispatch, origin: origin, now: owner.launchBurstNow?() ?? .now)
                     }
-                    try await apply(
-                        commands, target: target, cause: cause, controller: controller,
-                        owner: owner, range: index ..< index + 1
+                    try await applyMixedLaunchEffect(
+                        (commands, index), target: target, cause: cause, controller: controller, owner: owner
                     )
                 }
             }
@@ -129,6 +122,17 @@ extension ConfigScriptCallbackQueue {
         }
         if unadmitted != 0 { await generation.releaseUnadmittedLaunches(in: commands, mask: unadmitted) }
         if let failure { throw failure }
+    }
+
+    @inline(never)
+    private func applyMixedLaunchEffect(
+        _ selection: (commands: [ConfigScriptDispatch], index: Int), target: ConfigScriptTarget,
+        cause: ConfigScriptEventCause?, controller: WMController, owner: ConfigScriptController
+    ) async throws(ConfigScriptError) {
+        try await apply(
+            selection.commands, target: target, cause: cause, controller: controller, owner: owner,
+            range: selection.index ..< selection.index + 1
+        )
     }
 
     private func checkChainedLaunch(
@@ -179,6 +183,46 @@ extension ConfigScriptCallbackQueue {
         }
     }
 
+    @inline(never)
+    private func applyCheckedLayout(
+        _ dispatch: borrowing ConfigScriptDispatch, target: ConfigScriptTarget,
+        cause: ConfigScriptEventCause?, controller: WMController
+    ) throws(ConfigScriptError) {
+        switch dispatch.operation {
+        case let .dwindleReplace(replace):
+            switch controller.performConfigScriptDwindleReplace(replace, target: target) {
+            case .result(.executed),
+                 .result(.noChange):
+                return
+            case let .result(result):
+                throw ConfigScriptError(
+                    line: dispatch.line, message: dispatch.refusalMessage(result), source: dispatch.source
+                )
+            case let .refused(refusal):
+                throw ConfigScriptError(
+                    line: dispatch.line, message: "dwindle replace: \(refusal.reason).", source: dispatch.source
+                )
+            }
+        case let .batch(request):
+            try applyBatch(request, dispatch: dispatch, target: target, cause: cause, controller: controller)
+        default:
+            preconditionFailure("Expected a checked layout effect")
+        }
+    }
+
+    private func applyBatch(
+        _ request: borrowing ConfigScriptBatchRequest, dispatch: borrowing ConfigScriptDispatch,
+        target: ConfigScriptTarget, cause: ConfigScriptEventCause?, controller: WMController
+    ) throws(ConfigScriptError) {
+        if let cause { feedback.begin(cause, controller: controller) }
+        defer { if cause != nil { feedback.end(controller: controller) } }
+        do {
+            _ = try controller.performConfigScriptBatch(request, target: target)
+        } catch {
+            throw ConfigScriptError(line: dispatch.line, message: "batch \(error.reason).", source: dispatch.source)
+        }
+    }
+
     private func performCommand(
         _ operation: borrowing ConfigScriptDispatch.Operation, target: ConfigScriptTarget,
         cause: ConfigScriptEventCause?, controller: WMController
@@ -207,5 +251,15 @@ extension ConfigScriptCallbackQueue {
         if let closing { feedback.recordClose(closing, outcome: outcome, controller: controller) }
         feedback.end(controller: controller)
         return outcome
+    }
+}
+
+extension ConfigScriptDispatch {
+    fileprivate var isCheckedLayoutEffect: Bool {
+        switch operation {
+        case .dwindleReplace,
+             .batch: true
+        default: false
+        }
     }
 }

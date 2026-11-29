@@ -42,7 +42,10 @@ final class ScriptARCFixture {
     var scriptSessionSerial: UInt128 = 0
     private(set) var titleReads = 0
 
-    init(directory: URL, snapshotRows: Int? = nil, ownedWindowRegistry: OwnedWindowRegistry = .shared) throws {
+    init(
+        directory: URL, snapshotRows: Int? = nil, ownedWindowRegistry: OwnedWindowRegistry = .shared,
+        diagnosticFileURL: URL? = nil, nativeRowsPerWorkspace: Int? = nil
+    ) throws {
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
             runtimeState: RuntimeStateStore(directory: directory, deferSaves: false),
@@ -61,7 +64,7 @@ final class ScriptARCFixture {
             ownedWindowRegistry: ownedWindowRegistry
         )
         script = ConfigScriptController(
-            fileURL: directory.appendingPathComponent("init.luau"),
+            fileURL: diagnosticFileURL ?? directory.appendingPathComponent("init.luau"),
             settings: settings,
             loader: Self.storeLoader(in: directory),
             wmController: controller
@@ -70,88 +73,15 @@ final class ScriptARCFixture {
         token = WindowToken(pid: pid, windowId: Int(pid))
         otherWindow = WindowToken(pid: pid, windowId: token.windowId + 1)
         controller.scriptSession = ConfigScriptSessionToken(identity: ConfigScriptSession(id: scriptSessionSerial))
-        try Self.prepareModel(controller, base: token, snapshotRows: snapshotRows)
+        try Self.prepareModel(
+            controller, base: token, snapshotRows: snapshotRows, nativeRowsPerWorkspace: nativeRowsPerWorkspace
+        )
         controller.surfaceReconciler.controller = nil
         controller.axEventHandler.windowTitleProvider = { [unowned self] _ in
             self.titleReads += 1
             return self.nextTitle
         }
         controller.workspaceManager.flushPersistedWindowRestoreCatalogNow()
-    }
-
-    private static func prepareModel(_ controller: WMController, base: WindowToken, snapshotRows: Int?) throws {
-        let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let monitor = Monitor(
-            id: .init(displayId: 1),
-            displayId: 1,
-            frame: frame,
-            visibleFrame: frame,
-            hasNotch: false,
-            name: "First",
-            displayUUID: UUID().uuidString,
-            isMain: true
-        )
-        let manager = controller.workspaceManager
-        let settings = controller.settings
-        manager.onSessionStateChanged = nil
-        manager.onRuntimeInvalidation = nil
-        manager.onWindowPresenceObserved = nil
-        manager.onWindowRemoved = nil
-        manager.onAnimationMotionsWillBeRemoved = nil
-        manager.applyMonitorConfigurationChange([monitor])
-        let firstName = snapshotRows == nil ? "1" : String(Int.max)
-        let names = [firstName, "2"]
-        settings.workspaces.configurations = names.map {
-            WorkspaceConfiguration(
-                name: $0,
-                monitorAssignment: .specificDisplay(OutputId(from: monitor)),
-                layoutType: .niri
-            )
-        }
-        manager.applySettings()
-        guard let first = manager.workspaceId(for: names[0], createIfMissing: true),
-              let second = manager.workspaceId(for: names[1], createIfMissing: true)
-        else {
-            throw ScriptARCError("Missing fixture workspace")
-        }
-        _ = manager.setActiveWorkspace(first, on: monitor.id)
-        _ = manager.setInteractionMonitor(monitor.id)
-        if let snapshotRows {
-            try admitSnapshotRows(snapshotRows, base: base, workspace: first, controller: controller)
-        } else {
-            try admitWindows(in: manager, base: base, first: first, second: second)
-        }
-        guard manager.confirmManagedFocus(base, in: first, onMonitor: monitor.id, activateWorkspaceOnMonitor: false)
-        else {
-            throw ScriptARCError("Missing fixture focus")
-        }
-    }
-
-    private static func admitWindows(
-        in manager: WorkspaceManager, base: WindowToken, first: WorkspaceDescriptor.ID, second: WorkspaceDescriptor.ID
-    ) throws {
-        let pid = base.pid
-        let ax = AXUIElementCreateApplication(pid)
-        for index in 0 ..< Self.totalRows {
-            let workspace = index < Self.workspaceRows ? first : second
-            let window = AXWindowRef(element: ax, windowId: base.windowId + index)
-            let mode: TrackedWindowMode = index.isMultiple(of: 2) ? .floating : .tiling
-            guard manager.addWindow(
-                window,
-                pid: pid,
-                windowId: base.windowId + index,
-                to: workspace,
-                mode: mode,
-                managedReplacementMetadata: .init(
-                    bundleId: "test.omniwm.snapshot.fixture",
-                    workspaceId: workspace,
-                    mode: mode,
-                    title: "Snapshot fixture window " + String(index)
-                )
-            ) == WindowToken(pid: pid, windowId: base.windowId + index) else {
-                throw ScriptARCError("Missing fixture window")
-            }
-        }
     }
 
     static func chord(_ text: String, mask: UInt32) throws -> KeyBinding {
@@ -340,6 +270,92 @@ final class ScriptARCFixture {
 }
 
 @MainActor
+extension ScriptARCFixture {
+    private static func prepareModel(
+        _ controller: WMController, base: WindowToken, snapshotRows: Int?, nativeRowsPerWorkspace: Int?
+    ) throws {
+        let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let monitor = Monitor(
+            id: .init(displayId: 1),
+            displayId: 1,
+            frame: frame,
+            visibleFrame: frame,
+            hasNotch: false,
+            name: "First",
+            displayUUID: UUID().uuidString,
+            isMain: true
+        )
+        let manager = controller.workspaceManager
+        let settings = controller.settings
+        manager.onSessionStateChanged = nil
+        manager.onRuntimeInvalidation = nil
+        manager.onWindowPresenceObserved = nil
+        manager.onWindowRemoved = nil
+        manager.onAnimationMotionsWillBeRemoved = nil
+        manager.applyMonitorConfigurationChange([monitor])
+        let firstName = snapshotRows == nil ? "1" : String(Int.max)
+        let names = [firstName, "2"]
+        settings.workspaces.configurations = names.map {
+            WorkspaceConfiguration(
+                name: $0,
+                monitorAssignment: .specificDisplay(OutputId(from: monitor)),
+                layoutType: .niri
+            )
+        }
+        manager.applySettings()
+        guard let first = manager.workspaceId(for: names[0], createIfMissing: true),
+              let second = manager.workspaceId(for: names[1], createIfMissing: true)
+        else {
+            throw ScriptARCError("Missing fixture workspace")
+        }
+        _ = manager.setActiveWorkspace(first, on: monitor.id)
+        _ = manager.setInteractionMonitor(monitor.id)
+        if let snapshotRows {
+            try admitSnapshotRows(snapshotRows, base: base, workspace: first, controller: controller)
+        } else {
+            try admitWindows(
+                in: manager, base: base, first: first, second: second,
+                rowsPerWorkspace: nativeRowsPerWorkspace
+            )
+        }
+        guard manager.confirmManagedFocus(base, in: first, onMonitor: monitor.id, activateWorkspaceOnMonitor: false)
+        else {
+            throw ScriptARCError("Missing fixture focus")
+        }
+    }
+
+    private static func admitWindows(
+        in manager: WorkspaceManager, base: WindowToken, first: WorkspaceDescriptor.ID,
+        second: WorkspaceDescriptor.ID, rowsPerWorkspace: Int?
+    ) throws {
+        let pid = base.pid
+        let ax = AXUIElementCreateApplication(pid)
+        let firstCount = rowsPerWorkspace ?? Self.workspaceRows
+        let totalCount = rowsPerWorkspace.map { $0 * 2 } ?? Self.totalRows
+        for index in 0 ..< totalCount {
+            let workspace = index < firstCount ? first : second
+            let window = AXWindowRef(element: ax, windowId: base.windowId + index)
+            let mode: TrackedWindowMode = index.isMultiple(of: 2) ? .floating : .tiling
+            guard manager.addWindow(
+                window,
+                pid: pid,
+                windowId: base.windowId + index,
+                to: workspace,
+                mode: mode,
+                managedReplacementMetadata: .init(
+                    bundleId: "test.omniwm.snapshot.fixture",
+                    workspaceId: workspace,
+                    mode: mode,
+                    title: "Snapshot fixture window " + String(index)
+                )
+            ) == WindowToken(pid: pid, windowId: base.windowId + index) else {
+                throw ScriptARCError("Missing fixture window")
+            }
+        }
+    }
+}
+
+@MainActor
 private func observeEventDelivery(_ fixture: ScriptARCFixture, directory: URL) async throws {
     try await fixture.loadMissingScript(in: directory)
     fixture.dormant(report: false)
@@ -414,6 +430,7 @@ private func measureRuntimeControls(in directory: URL) async throws {
     try await measureWidgetFlex(in: directory)
     try measureShortcutYield(in: directory)
     try await measureCapturingLaunches(in: directory)
+    try await measureWindowBatches(in: directory)
 }
 
 @MainActor

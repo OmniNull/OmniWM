@@ -307,10 +307,7 @@ extension WorkspaceManager {
         if let floatingFrame = hydration.floatingFrame {
             let referenceMonitor = hydration.monitorId.flatMap(monitor(byId:))
             let referenceVisibleFrame = referenceMonitor?.visibleFrame ?? floatingFrame
-            let normalizedOrigin = normalizedFloatingOrigin(
-                for: floatingFrame,
-                in: referenceVisibleFrame
-            )
+            let normalizedOrigin = normalizedFloatingOrigin(for: floatingFrame, in: referenceVisibleFrame)
             world.setFloatingState(
                 .init(
                     lastFrame: floatingFrame,
@@ -391,8 +388,7 @@ extension WorkspaceManager {
     }
 
     func applyWorkspaceMonitorRelocation(
-        _ move: WorkspaceMonitorRelocation,
-        sessions: [Monitor.ID: MonitorSession],
+        _ move: WorkspaceMonitorRelocation, sessions: [Monitor.ID: MonitorSession],
         transferInteraction: Bool
     ) {
         world.applyWorkspaceMonitorMove(
@@ -406,6 +402,10 @@ extension WorkspaceManager {
 
     func applyNiriGather(_ plan: NiriGatherPlan, assignments: StateReducer.GatherAssignmentPlan) {
         world.applyNiriGather(plan, assignments: assignments, monitors: monitors)
+    }
+
+    func applyNiriBatch(_ plan: borrowing NiriBatchPlan) {
+        world.applyNiriBatch(plan, monitors: monitors)
     }
 
     var niriEngine: NiriLayoutEngine? {

@@ -224,6 +224,17 @@ extension WorldStore {
         return captured
     }
 
+    func captureNiriBatchRestorePlacements(in workspaceIds: Set<WorkspaceDescriptor.ID>, monitors: [Monitor]) {
+        assertInCommit("captureNiriBatchRestorePlacements")
+        guard let niriEngine else { return }
+        for workspaceId in workspaceIds {
+            _ = storeNiriPlacements(
+                niriEngine.persistedPlacements(in: workspaceId), in: workspaceId,
+                detachedToken: nil, monitors: monitors
+            )
+        }
+    }
+
     func refreshProjectionExclusions(
         in workspaceIds: Set<WorkspaceDescriptor.ID>
     ) {

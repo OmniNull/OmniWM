@@ -33,3 +33,7 @@ void script_arc_capture_spawn(void);
 void script_arc_capture_begin_drain(void);
 void script_arc_capture_end_drain(void);
 void script_arc_capture_report(const char *route);
+void script_arc_batch_reset(void);
+void script_arc_batch_checkpoint(unsigned point);
+void script_arc_batch_projection(uint32_t roots, uint32_t columns, uint32_t windows);
+void script_arc_batch_report(const char *route);

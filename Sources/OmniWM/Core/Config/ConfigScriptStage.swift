@@ -226,7 +226,8 @@ extension ConfigScriptStage {
                 }
             },
             store: storeCallbacks,
-            launch_capture: launchCaptureCallback
+            launch_capture: launchCaptureCallback,
+            batch: batchCallback
         )
     }
 

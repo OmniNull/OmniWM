@@ -308,7 +308,7 @@ final class ConfigScriptHostTests: XCTestCase {
                     named_function: { _, event, _, _, _, _, _, _ in event },
                     effect: nil, window: nil, mark: nil, workspace: nil, rule_apply: nil, shell_control: nil,
                     dwindle: nil, mode: nil,
-                    store: omni_config_store_callbacks(), launch_capture: nil
+                    store: omni_config_store_callbacks(), launch_capture: nil, batch: nil
                 )
                 var stats = omni_config_stats()
                 var message = [CChar](repeating: 0, count: 256)

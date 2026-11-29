@@ -363,6 +363,23 @@ A numeric workspace selector addresses that workspace's numbered ID. A string ca
 
 When a check fails, nothing happens, so a callback that was still queued can't pull you back after you've moved on.
 
+### Checked window batches
+
+`omniwm.dispatch("batch", rows)` applies a dense list of window actions together. Each row needs a session-scoped window `id` from a read or event. Include each window at most once.
+
+| Action | Additional fields |
+| --- | --- |
+| `move-to-workspace` | `workspaceId`, the UUID of an existing Niri workspace |
+| `place-in-own-column` | `slot`, a positive safe integer starting at 1 |
+
+Both actions accept an optional `fromWorkspaceId` UUID. OmniWM checks that the window is still on that workspace when the batch applies. Use `id` from the `workspaces` read for both workspace fields.
+
+A move puts the window in its own column at the destination's end. Moving to the same workspace does nothing. An own-column row uses the order after the preceding rows, and a slot past the last column places it last. If a move takes a workspace's remembered selection, OmniWM picks a window that stays behind, if one remains. A batch refuses to move the focused window or a window about to get focus to another workspace. An own-column row can reposition either window within its workspace while preserving selection and focus.
+
+The batch applies only to eligible tiled Niri windows, including those on background OmniWM workspaces. Floating windows, scratchpads, hosted windows, minimized or app-hidden windows, and fullscreen windows are refused. A window on an inactive macOS Space can be refused, as can an active drag, resize or swipe affecting a touched workspace.
+
+A batch either updates all window memberships and columns together or leaves them as they were. A refusal identifies the row and stops the remaining actions in the callback. Earlier actions outside the batch keep their effects. After the model change, OmniWM asks macOS to apply the new frames. Frames can settle at different times on separate displays.
+
 ### Destination tables
 
 `move-to-workspace` also takes a table that picks a display instead of a workspace. The window goes to the workspace that display shows when the move runs.
@@ -516,6 +533,7 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Source:** up to 1 MiB, in up to 64 modules.
 - **Declarations:** up to 4,096 each of shortcuts, rules and callback functions, and up to 4,096 stored actions sharing 1 MiB of text.
 - **Per run:** up to 64 actions, effects, timer creations or rearms combined, and separately up to 64 log lines. The log cap also applies while loading.
+- **Window batches:** up to 64 rows. Each row counts toward the shared per-callback action limit.
 - **Window marks:** each mark dispatch uses one action slot and takes a single name string. The `marks` read holds up to 256 rows and 128 KiB.
 - **Waiting presses:** up to 8 shortcut or command presses can wait. Further presses are dropped with an error.
 - **Reads:** list and detail limits are described under [Reads](#reads).
@@ -1076,6 +1094,46 @@ for _, bundleId in chat do
     wm.rule { bundleId = bundleId, scratchpad = 2 }
 end
 wm.keymap.set("Control+Option+Shift+C", wm.cmd.scratchpad("toggle", 2))
+```
+
+**Route windows to different workspaces together.** Control + Option + Shift + B sends eligible Safari windows to workspace 2 and eligible Mail windows to workspace 3. Change the workspace names to two of your Niri workspaces. Press the shortcut while another app has focus.
+
+```lua
+local wm = omniwm
+local destinations: { [string]: string } = {
+    ["com.apple.Safari"] = "2",
+    ["com.apple.mail"] = "3",
+}
+wm.keymap.set("Control+Option+Shift+B", function(ctx: ConfigContext)
+    local windows, workspaces = ctx.windows, ctx.workspaces
+    if not windows or not workspaces then return end
+    if ctx.truncated and (ctx.truncated.windows or ctx.truncated.workspaces) then return end
+
+    local ids: { [string]: string } = {}
+    for _, workspace in workspaces do
+        ids[workspace.name] = workspace.id
+    end
+
+    local rows: { ConfigBatchRow } = {}
+    for _, window in windows do
+        local destination = window.bundleId and destinations[window.bundleId]
+        if destination and window.id ~= ctx.windowId and not window.floating
+            and not window.minimized and not window.fullscreen and window.workspace ~= destination then
+            local workspaceId, fromWorkspaceId = ids[destination], ids[window.workspace]
+            if not workspaceId or not fromWorkspaceId then return end
+            local row: ConfigBatchRow = {
+                action = "move-to-workspace", id = window.id,
+                workspaceId = workspaceId, fromWorkspaceId = fromWorkspaceId,
+            }
+            table.insert(rows, row)
+        end
+    end
+    if #rows > 64 then
+        wm.notify("Too many windows to route at once")
+    elseif #rows > 0 then
+        wm.dispatch("batch", rows)
+    end
+end, { reads = { "windows", "workspaces" } })
 ```
 
 **Gather an app group into one column.** Control + Option + Shift + G collects Safari and Ghostty windows from every workspace into one column on the Niri workspace you're on, in the order the windows list gives them. Floating, minimized and fullscreen windows stay where they are. If a matching window is on a Dwindle workspace, the gather refuses and nothing moves. A truncated windows list does nothing rather than gather part of the group.

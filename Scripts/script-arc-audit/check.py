@@ -74,7 +74,7 @@ CAPTURE_LAUNCH_COSTS = {
     ("run-capture/submit", "producer"): (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 0),
     ("run-capture/submit", "dequeue"): (1, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0),
     ("run-capture/submit", "config"): (6, 9, 6, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 10, 1),
-    ("run-capture/submit", "completion"): (17, 24, 4, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 7, 10, 0),
+    ("run-capture/submit", "completion"): (17, 24, 4, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 7, 10, 0),
     ("run-capture/complete", "producer"): (15, 16, 1, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0),
     ("run-capture/complete", "dequeue"): (5, 5, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 0),
     ("run-capture/complete", "config"): (2, 4, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 6, 1),
@@ -127,7 +127,7 @@ RULE_APPLY_COSTS = {
     "focused": ((4, 7, 2, 4, 4, 8), (471, 584, 41, 41, 686, 747), (445, 550, 41, 41, 672, 729)),
     "by-id": ((4, 7, 2, 4, 4, 9), (461, 574, 41, 41, 678, 739), (445, 550, 41, 41, 672, 729)),
     "pid": ((4, 7, 2, 4, 4, 9), (810, 1000, 74, 74, 1256, 1369), (791, 973, 74, 74, 1250, 1359)),
-    "refused": ((4, 7, 2, 5, 4, 9), (82, 123, 17, 24, 35, 85), (0, 0, 0, 0, 0, 0)),
+    "refused": ((4, 7, 2, 5, 4, 9), (82, 123, 17, 25, 35, 85), (0, 0, 0, 0, 0, 0)),
 }
 RULE_APPLY_CONTROL = "rule/apply-absent"
 ROUTES.add(RULE_APPLY_CONTROL)
@@ -339,6 +339,60 @@ ROUTES.update(("capture/workspace-bar-control", "capture/no-workspace-bar", "fir
 SHELL_CAPTURES = ("capture/shell-under-cap", "capture/shell-over-cap")
 ROUTES.update(("capture/shell-control", "capture/no-shell", *SHELL_CAPTURES))
 ROUTES.update(("gather/join", "gather/unchanged", "gather/refused"))
+BATCH_ROUTES = ("batch/absent", "batch/single", "batch/multi", "batch/refused")
+BATCH_STAGE_NAMES = ("eligibility", "projection", "staleness", "application")
+BATCH_CALLBACK_COSTS = {
+    'batch/single': (
+        (4, 11, 6, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 12, 1),
+        (355, 462, 42, 51, 8, 0, 0, 17, 19, 0, 0, 0, 0, 1, 1, 335, 372, 0),
+    ),
+    'batch/multi': (
+        (4, 17, 12, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 15, 1),
+        (672, 910, 74, 91, 37, 0, 0, 33, 39, 0, 0, 0, 0, 3, 1, 630, 731, 0),
+    ),
+    'batch/refused': (
+        (4, 17, 12, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 15, 1),
+        (152, 197, 21, 21, 4, 0, 0, 4, 4, 0, 0, 0, 0, 3, 5, 93, 135, 0),
+    ),
+}
+BATCH_TRANSACTION_COSTS = {
+    ('batch/single', 'eligibility'): (42, 46, 8, 9, 2, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 29, 22, 0),
+    ('batch/single', 'projection'): (22, 36, 7, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 24, 0),
+    ('batch/single', 'staleness'): (1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0),
+    ('batch/single', 'application'): (288, 369, 27, 27, 6, 0, 0, 15, 17, 0, 0, 0, 0, 0, 0, 289, 317, 0),
+    ('batch/multi', 'eligibility'): (91, 99, 9, 10, 4, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 74, 59, 0),
+    ('batch/multi', 'projection'): (82, 110, 15, 27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 62, 82, 0),
+    ('batch/multi', 'staleness'): (1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0),
+    ('batch/multi', 'application'): (496, 690, 50, 52, 33, 0, 0, 29, 35, 0, 0, 0, 0, 2, 0, 492, 581, 0),
+    ('batch/refused', 'eligibility'): (82, 93, 4, 4, 4, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 69, 58, 0),
+}
+BATCH_SHARED_KEY_COSTS = (
+    (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 0),
+    (1, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0),
+)
+BATCH_PARENT_USER_CODE_COSTS = {
+    "key/idle": (
+        (2, 4, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 7, 1),
+        (1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 0),
+    ),
+    "key/dispatch-window": (
+        (3, 5, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 6, 16, 1),
+        (8, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 9, 0),
+    ),
+    "key/cmd-in-callback": (
+        (3, 6, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 10, 1),
+        (6, 13, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 6, 11, 0),
+    ),
+    "key/cmd-prebuilt": (
+        (3, 5, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 8, 1),
+        (6, 13, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 6, 11, 0),
+    ),
+    "key/cmd-build-argument": (
+        (2, 6, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 11, 1),
+        (1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 0),
+    ),
+}
+ROUTES.update(BATCH_ROUTES)
 ROUTES.update(("replace/applied", "replace/stale", "replace/malformed"))
 NAMED_KEY_PAIRS = (("named/hit", "window/hit"), ("named/ref-hit", "window/ref-hit"),
                    ("named/tap-press", "window/tap-press"), ("named/tap-release", "window/tap-release"))
@@ -903,6 +957,49 @@ def check_launch_processes(output):
     print("capturing launches: two pipes and one child per admitted job, zero ARC and heap events while draining")
 
 
+def check_window_batches(table, output):
+    def costs(route, phase):
+        return tuple(int(table[route, phase][field]) for field in NO_OBSERVER_OWNERSHIP)
+
+    controls = {**BATCH_PARENT_USER_CODE_COSTS, "batch/absent": BATCH_PARENT_USER_CODE_COSTS["key/idle"]}
+    for route in (*BATCH_PARENT_USER_CODE_COSTS, *BATCH_ROUTES):
+        for phase, expected in zip(PHASES[:2], BATCH_SHARED_KEY_COSTS, strict=True):
+            actual = costs(route, phase)
+            if actual != expected:
+                sys.exit(f"{route}/{phase}: expected {expected}, measured {actual}")
+        expected = controls.get(route, BATCH_CALLBACK_COSTS.get(route))
+        actual = tuple(costs(route, phase) for phase in PHASES[2:])
+        if actual != expected:
+            sys.exit(f"{route} config/completion: expected {expected}, measured {actual}")
+
+    checkpoints = (1 << (len(BATCH_STAGE_NAMES) + 1)) - 1
+    refusal_checkpoints = 1 | (1 << len(BATCH_STAGE_NAMES))
+    expected_checkpoints = dict(zip(BATCH_ROUTES, (0, checkpoints, checkpoints, refusal_checkpoints), strict=True))
+    expected_counts = {
+        route: tuple(map(int, counts)) for route, *counts in re.findall(
+            r"^batch-expect/(batch/\S+) roots=(\d+) columns=(\d+) windows=(\d+)$", output, re.M
+        )
+    }
+    observed = {
+        route: (int(mask), tuple(map(int, counts))) for route, mask, *counts in re.findall(
+            r"^batch-work/(batch/\S+) checkpoints=(\d+) roots=(\d+) columns=(\d+) windows=(\d+)$", output, re.M
+        )
+    }
+    if set(expected_counts) != set(BATCH_ROUTES):
+        sys.exit(f"Batch fixture projection counts missing: {expected_counts}")
+    expected_work = {route: (mask, expected_counts[route]) for route, mask in expected_checkpoints.items()}
+    if observed != expected_work:
+        sys.exit(f"Batch transaction work: expected {expected_work}, measured {observed}")
+    measured_phases = {
+        (route, stage): tuple(map(int, counts.split())) for route, stage, counts in re.findall(
+            r"^batch-cost/(batch/\S+) (\w+) ([\d ]+)$", output, re.M
+        )
+    }
+    if measured_phases != BATCH_TRANSACTION_COSTS:
+        sys.exit(f"Batch transaction stages: expected {BATCH_TRANSACTION_COSTS}, measured {measured_phases}")
+    print("window batch: exact callback and transaction-stage costs, projection limited to touched workspaces")
+
+
 def check_costs(output):
     rows = [line.split() for line in output.splitlines()]
     header = next(row for row in rows if row and row[0] == "route")
@@ -925,6 +1022,7 @@ def check_costs(output):
     check_window_geometry(table, output)
     check_shortcut_yield(table, output)
     check_capturing_launches(table, output)
+    check_window_batches(table, output)
     for route in ("settings/key", "script/plain-key"):
         producer = table[route, "producer"]
         if int(producer["R"]) > NATIVE_RETAIN_CEILING or int(producer["L"]) > NATIVE_RELEASE_CEILING:

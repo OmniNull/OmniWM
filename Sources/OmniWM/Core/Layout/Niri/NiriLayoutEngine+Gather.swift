@@ -252,7 +252,7 @@ extension NiriLayoutEngine {
                 selection
             } else {
                 selection.flatMap {
-                    Self.gatherSurvivorSelection(replacing: $0, in: originalColumns, removing: targetIds)
+                    Self.gatherSurvivorSelection(replacing: $0, in: originalColumns, removing: targetIds.contains)
                 }
             }
             return NiriGatherPlan.WorkspacePatch(
@@ -341,10 +341,10 @@ extension NiriLayoutEngine {
         return !column.isEmpty && survivors.isEmpty ? nil : survivors
     }
 
-    private static func gatherSurvivorSelection(
+    static func gatherSurvivorSelection(
         replacing selected: NodeId,
-        in columns: [[NodeId]],
-        removing removed: Set<NodeId>
+        in columns: some RandomAccessCollection<[NodeId]>,
+        removing isRemoved: (NodeId) -> Bool
     ) -> NodeId? {
         guard let columnIndex = columns.firstIndex(where: { $0.contains(selected) }),
               let tileIndex = columns[columnIndex].firstIndex(of: selected)
@@ -352,16 +352,18 @@ extension NiriLayoutEngine {
             return nil
         }
         let column = columns[columnIndex]
-        if let next = column[(tileIndex + 1)...].first(where: { !removed.contains($0) }) {
+        if let next = column[(tileIndex + 1)...].first(where: { !isRemoved($0) }) {
             return next
         }
-        if let previous = column[..<tileIndex].last(where: { !removed.contains($0) }) {
+        if let previous = column[..<tileIndex].last(where: { !isRemoved($0) }) {
             return previous
         }
-        let firstSurvivor: ([NodeId]) -> NodeId? = { $0.first { !removed.contains($0) } }
-        if let previousColumn = columns[..<columnIndex].reversed().lazy.compactMap(firstSurvivor).first {
-            return previousColumn
+        for neighbor in columns[..<columnIndex].reversed() {
+            if let survivor = neighbor.first(where: { !isRemoved($0) }) { return survivor }
         }
-        return columns[(columnIndex + 1)...].lazy.compactMap(firstSurvivor).first
+        for neighbor in columns[columns.index(after: columnIndex)...] {
+            if let survivor = neighbor.first(where: { !isRemoved($0) }) { return survivor }
+        }
+        return nil
     }
 }

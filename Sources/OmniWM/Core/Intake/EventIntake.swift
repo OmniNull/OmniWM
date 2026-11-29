@@ -6,33 +6,6 @@ import Foundation
 import os
 import Synchronization
 
-enum IntakeEvent: Sendable {
-    case axWindow(AXWindowIntakeEvent)
-    case application(ApplicationIntakeEvent)
-    case observedApplication(ApplicationIntakeEvent, ScriptApplicationIntake)
-    case activationFactsResolved(ActivationFacts)
-    case focusedAdmissionRetryFactRequestSuperseded(AdmissionRetryExecution)
-    case activeSpaceChanged
-    case cgs(CGSWindowEvent)
-    case display(DisplayConfigurationObserver.DisplayEvent)
-    case hotkeyInvocation(HotkeyInvocation)
-    case windowSwitcherAction(WindowSwitcherAction, generation: UInt64)
-    case intentExpired(intentId: IntentID, deadlineGeneration: UInt64)
-    case ipcCommand(IPCCommandIntake)
-    case leftMouseDown(LeftMouseDownIntake)
-    case leftMouseUp(location: CGPoint, receivedDragWithoutWindow: Bool = false)
-    case mouseDragged(button: MouseEventHandler.MouseButton, location: CGPoint)
-    case mouseMoved(location: CGPoint, modifiersRawValue: UInt64, windowIdUnderPointer: Int?)
-    case mouseScroll(MouseScrollIntake)
-    case nativeFullscreenTransitionExpired(originalToken: WindowToken, generation: Int)
-    case pointerEdgeCrossed(target: Monitor.ID)
-    case pointerEdgeOwnershipChanged
-    case secureInputStateMayHaveChanged(session: UInt32)
-    case systemSleep
-    case systemWake
-    case windowConstraintsResolved(WindowConstraintsFact)
-}
-
 struct IPCCommandIntake: Sendable {
     let perform: @MainActor @Sendable (WMController) -> ExternalCommandResult
     let completion: @MainActor @Sendable (ExternalCommandResult) -> Void
@@ -90,26 +63,6 @@ struct MouseScrollIntake: Sendable {
     private static func signedAxis(_ delta: CGFloat) -> Int {
         guard abs(delta) > axisEpsilon else { return 0 }
         return delta > 0 ? 1 : -1
-    }
-}
-
-struct StampedIntakeEvent: Sendable {
-    let seq: UInt64
-    let event: IntakeEvent
-    let enqueuedUptimeNs: UInt64?
-
-    init(
-        seq: UInt64,
-        event: IntakeEvent,
-        enqueuedUptimeNs: UInt64? = EventIntakeTrace.shared.isActive ? DispatchTime.now().uptimeNanoseconds : nil
-    ) {
-        self.seq = seq
-        self.event = event
-        self.enqueuedUptimeNs = enqueuedUptimeNs
-    }
-
-    func replacingEvent(with event: IntakeEvent) -> StampedIntakeEvent {
-        StampedIntakeEvent(seq: seq, event: event, enqueuedUptimeNs: enqueuedUptimeNs)
     }
 }
 
@@ -498,3 +451,30 @@ extension EventIntake {
 }
 
 private let activeIntake = OSAllocatedUnfairLock<EventIntake?>(initialState: nil)
+
+extension EventIntake {
+    func firstQueuedClose(in tokens: [WindowToken]) -> Int? {
+        let candidates = tokens.map { token in
+            (token: token, generation: AppAXContextRegistry.contexts[token.pid]?.callbackGeneration)
+        }
+        return buffer.withLock { state in
+            var earliest: Int?
+            for stamped in state.orderedEvents {
+                let row: Int?
+                switch stamped.event {
+                case let .cgs(.closed(windowId)):
+                    row = tokens.firstIndex { $0.windowId == Int(windowId) }
+                case let .axWindow(.windowDestroyed(pid, ref, generation)):
+                    row = candidates.firstIndex {
+                        $0.token.pid == pid && $0.token.windowId == ref.windowId
+                            && (generation == nil || $0.generation == generation)
+                    }
+                default:
+                    continue
+                }
+                if let row, row < (earliest ?? tokens.count) { earliest = row }
+            }
+            return earliest
+        }
+    }
+}

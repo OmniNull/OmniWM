@@ -692,6 +692,10 @@ export type ConfigFocusCheck = { read targetOf: string?, read nativeFullscreen: 
 export type ConfigWorkspaceSelector = string | number | { read id: string }
 export type ConfigRuleApplyTarget = { read windowId: string } | { read pid: number }
 export type ConfigFloatingFrame = { read x: number?, read y: number?, read width: number?, read height: number? }
+export type ConfigBatchRow =
+    { action: "move-to-workspace", id: string, workspaceId: string, fromWorkspaceId: string? }
+    | { action: "place-in-own-column", id: string, slot: number, fromWorkspaceId: string? }
+export type ConfigBatchDispatch = { read dispatch: (kind: "batch", rows: {ConfigBatchRow}) -> () }
 
 export type ConfigFilterValues = string | { read [number]: string }
 export type ConfigEventOptions<Filter> = { read reads: { read [number]: ConfigRead }?, read filter: Filter? }
@@ -889,6 +893,7 @@ export type ConfigDispatch =
     & { read dispatch: (kind: "shell", action: "unset", key: string) -> () }
     & { read dispatch: (kind: "shell", action: "toggle", widgetOrDrawer: string) -> () }
     & { read dispatch: (kind: "shell", action: "trigger", widget: string, name: string, value: string?) -> () }
+    & ConfigBatchDispatch
 export type ConfigKeymap =
     { read set: (chord: string, action: ConfigAction, options: { read modeKey: string?, read mode: string?, read repeatWhileHeld: boolean?, read onRelease: boolean?, read reads: nil }?) -> () }
     & { read set: (chord: string, callback: ConfigFunction, options: { read modeKey: string?, read mode: string?, read repeatWhileHeld: boolean?, read onRelease: boolean?, read reads: { read [number]: ConfigRead }? }?) -> () }

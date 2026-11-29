@@ -22,6 +22,7 @@ struct ConfigScriptDispatch: Sendable {
     enum Operation: Equatable, Sendable {
         case native(HotkeyCommand)
         case window(ConfigScriptWindowRequest)
+        case batch(ConfigScriptBatchRequest)
         case gather(ConfigScriptGatherRequest)
         case mark(WindowMarkAction)
         case workspace(ConfigScriptWorkspaceRequest)
@@ -44,6 +45,7 @@ struct ConfigScriptDispatch: Sendable {
         case .shell(.trigger): "shell trigger"
         case let .native(command): command.displayName
         case let .window(window): "window " + window.name.rawValue
+        case .batch: "batch"
         case .gather: "window gather"
         case let .mark(action): "mark " + action.kind.rawValue
         case let .workspace(request): "workspace " + request.name.rawValue

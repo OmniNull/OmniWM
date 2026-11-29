@@ -10,6 +10,8 @@ struct ConfigScriptSession: Equatable, Sendable {
 }
 
 enum ConfigScriptWindowID {
+    typealias Decoded = (session: ConfigScriptSession, token: WindowToken)
+
     static let sessionDigits = UInt128.bitWidth / 4
     static let separator = UInt8(ascii: ".")
     static let maximumLength = sessionDigits + 1 + UInt32.max.description.utf8.count + 1
@@ -42,7 +44,7 @@ enum ConfigScriptWindowID {
         withBytes(token, session: session) { String(decoding: $0, as: UTF8.self) }
     }
 
-    static func decode(_ bytes: UnsafeRawBufferPointer) -> (session: ConfigScriptSession, token: WindowToken)? {
+    static func decode(_ bytes: UnsafeRawBufferPointer) -> Decoded? {
         guard bytes.count > sessionDigits + 1, bytes.count <= maximumLength else { return nil }
         var session: UInt128 = 0
         for index in 0 ..< sessionDigits {
@@ -63,7 +65,7 @@ enum ConfigScriptWindowID {
         )
     }
 
-    static func decode(_ text: String) -> (session: ConfigScriptSession, token: WindowToken)? {
+    static func decode(_ text: String) -> Decoded? {
         var text = text
         return text.withUTF8 { decode(UnsafeRawBufferPointer($0)) }
     }

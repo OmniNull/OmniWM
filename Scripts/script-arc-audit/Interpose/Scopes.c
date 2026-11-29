@@ -38,6 +38,14 @@ static pthread_key_t capture_key;
 static _Atomic bool capture_enabled;
 static _Thread_local struct sample capture_scope;
 static struct sample samples[phase_count], native_key;
+enum batch_point { batch_begin, batch_eligible, batch_projected, batch_current, batch_end, batch_point_count };
+static struct {
+    struct sample snapshots[batch_point_count];
+    unsigned reached;
+    uint32_t roots;
+    uint32_t columns;
+    uint32_t windows;
+} batch;
 static _Atomic bool producing, skipping_seed, resumed;
 static _Atomic(const void *) worker;
 static _Atomic(const void *) main_producer_task;
@@ -316,6 +324,50 @@ void script_arc_capture_report(const char *route) {
         printf("%s%" PRIu64, i ? "," : "", result.drain.foreign[i]);
     }
     printf("\n");
+}
+
+void script_arc_batch_reset(void) {
+    require(pthread_main_np() && !atomic_load(&worker), "reset while following a batch callback");
+    memset(&batch, 0, sizeof(batch));
+}
+
+void script_arc_batch_checkpoint(unsigned point) {
+    struct sample *s = current();
+    if (s != &samples[completion]) return;
+    require(point < batch_point_count, "invalid batch checkpoint");
+    unsigned expected = (1u << point) - 1;
+    bool closes = point == batch_end && batch.reached && batch.reached < (1u << batch_end);
+    require(batch.reached == expected || closes, "repeated or unordered batch checkpoint");
+    batch.snapshots[point] = *s;
+    batch.reached |= 1u << point;
+}
+
+void script_arc_batch_projection(uint32_t roots, uint32_t columns, uint32_t windows) {
+    if (current() != &samples[completion]) return;
+    require(batch.reached == (1u << batch_projected) - 1, "projection outside batch planning");
+    batch.roots += roots;
+    batch.columns += columns;
+    batch.windows += windows;
+}
+
+void script_arc_batch_report(const char *route) {
+    static const char *const names[] = {"eligibility", "projection", "staleness", "application"};
+    require(pthread_main_np() && !atomic_load(&worker), "report before batch worker parked");
+    require(!batch.reached || (batch.reached & (1u << batch_end)), "batch did not exit its transaction");
+    printf("batch-work/%s checkpoints=%u roots=%" PRIu32 " columns=%" PRIu32 " windows=%" PRIu32 "\n",
+           route, batch.reached, batch.roots, batch.columns, batch.windows);
+    unsigned begin = batch_begin;
+    for (unsigned end = batch_eligible; end < batch_point_count; ++end) {
+        if (!(batch.reached & (1u << end))) continue;
+        const struct sample *a = &batch.snapshots[begin];
+        const struct sample *b = &batch.snapshots[end];
+        printf("batch-cost/%s %s %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64,
+               route, names[begin], b->swift.retains - a->swift.retains, b->swift.releases - a->swift.releases,
+               b->swift.allocations - a->swift.allocations, b->swift.mallocs - a->swift.mallocs);
+        for (unsigned i = 0; i < foreign_count; ++i) printf(" %" PRIu64, b->foreign[i] - a->foreign[i]);
+        printf(" %" PRIu64 "\n", b->vm - a->vm);
+        begin = end;
+    }
 }
 
 void script_arc_report(const char *route, const char *control, unsigned callbacks) {

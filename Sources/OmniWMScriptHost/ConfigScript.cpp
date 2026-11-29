@@ -1180,20 +1180,138 @@ bool stageShellControl(lua_State *L, ConfigVM &vm, omni_config_location site, in
     return vm.callbacks.shell_control(vm.context, words.data(), top - 1, site, vm.failure, sizeof vm.failure);
 }
 
+[[noreturn]] void rejectBatchRow(lua_State *L, ConfigVM &vm, omni_config_location site, int index,
+    const char *reason) {
+    char message[OMNI_CONFIG_ERROR_CAPACITY];
+    std::snprintf(message, sizeof message, "batch row %d: %s", index, reason);
+    reject(L, vm, site, message);
+}
+
+void chargeBatchTokenBytes(lua_State *L, ConfigVM &vm, omni_config_location site, int index, size_t count) {
+    if (count > OMNI_CONFIG_BYTE_LIMIT - vm.tokenBytes) {
+        rejectBatchRow(L, vm, site, index, "the command byte limit is exceeded");
+    }
+    chargeTokenBytes(L, vm, count, site);
+}
+
+omni_config_span batchString(lua_State *L, ConfigVM &vm, omni_config_location site, int table, int index,
+    const char *field, bool optional = false) {
+    lua_rawgetfield(L, table, field);
+    omni_config_span value{};
+    if (lua_type(L, -1) == LUA_TSTRING) {
+        value.data = lua_tolstring(L, -1, &value.length);
+        chargeBatchTokenBytes(L, vm, site, index, value.length);
+    } else if (!optional || !lua_isnil(L, -1)) {
+        char reason[sizeof "fromWorkspaceId must be a string"];
+        std::snprintf(reason, sizeof reason, "%s must be a string", field);
+        rejectBatchRow(L, vm, site, index, reason);
+    }
+    lua_pop(L, 1);
+    return value;
+}
+
+omni_config_batch_row readBatchRow(lua_State *L, ConfigVM &vm, omni_config_location site, int index) {
+    const int table = lua_gettop(L);
+    if (!lua_istable(L, table)) {
+        rejectBatchRow(L, vm, site, index, "expected a row table");
+    }
+    const auto action = batchString(L, vm, site, table, index, "action");
+    const std::string_view actionName(action.data, action.length);
+    const bool moves = actionName == "move-to-workspace";
+    if (!moves && actionName != "place-in-own-column") {
+        rejectBatchRow(L, vm, site, index, "action must be move-to-workspace or place-in-own-column");
+    }
+    const std::string_view argument = moves ? "workspaceId" : "slot";
+    lua_pushnil(L);
+    while (lua_next(L, table)) {
+        size_t length = 0;
+        const char *key = lua_type(L, -2) == LUA_TSTRING ? lua_tolstring(L, -2, &length) : nullptr;
+        const std::string_view name = key ? std::string_view(key, length) : std::string_view{};
+        if (name != "action" && name != "id" && name != "fromWorkspaceId" && name != argument) {
+            rejectBatchRow(L, vm, site, index, "unexpected row field");
+        }
+        lua_pop(L, 1);
+    }
+    omni_config_batch_row row{};
+    row.window_id = batchString(L, vm, site, table, index, "id");
+    row.from_workspace_id = batchString(L, vm, site, table, index, "fromWorkspaceId", true);
+    if (moves) {
+        row.action = OMNI_CONFIG_BATCH_MOVE_TO_WORKSPACE;
+        row.workspace_id = batchString(L, vm, site, table, index, "workspaceId");
+    } else {
+        row.action = OMNI_CONFIG_BATCH_PLACE_IN_OWN_COLUMN;
+        lua_rawgetfield(L, table, "slot");
+        const double slot = lua_type(L, -1) == LUA_TNUMBER ? lua_tonumber(L, -1) : 0;
+        if (!(slot >= 1 && slot <= OMNI_CONFIG_MAX_SAFE_INTEGER) || std::trunc(slot) != slot) {
+            rejectBatchRow(L, vm, site, index, "slot must be a positive safe integer");
+        }
+        chargeBatchTokenBytes(L, vm, site, index, sizeof slot);
+        row.slot = static_cast<uint64_t>(slot);
+        lua_pop(L, 1);
+    }
+    return row;
+}
+
+[[clang::noinline]] int dispatchBatch(lua_State *L, ConfigVM &vm, omni_config_location site, int top) {
+    static_assert(OMNI_CONFIG_COMMAND_LIMIT == 64, "the batch message names the limit");
+    if (!vm.callbacks.batch || top != 2 || !lua_istable(L, 2)) {
+        reject(L, vm, site, "omniwm.dispatch expects 'batch' and a dense list of rows");
+    }
+    const int length = lua_objlen(L, 2);
+    if (static_cast<size_t>(length) > OMNI_CONFIG_COMMAND_LIMIT) {
+        reject(L, vm, site, "batch has at most 64 rows");
+    }
+    if (static_cast<size_t>(length) > OMNI_CONFIG_COMMAND_LIMIT - vm.commands) {
+        reject(L, vm, site, "batch exceeds the callback command limit");
+    }
+    lua_pushnil(L);
+    while (lua_next(L, 2)) {
+        const double key = lua_type(L, -2) == LUA_TNUMBER ? lua_tonumber(L, -2) : 0;
+        if (!(key >= 1 && key <= length && key == static_cast<int>(key))) {
+            if (key > length && key <= OMNI_CONFIG_COMMAND_LIMIT && std::trunc(key) == key) {
+                rejectBatchRow(L, vm, site, static_cast<int>(key), "batch rows must use consecutive indices");
+            }
+            reject(L, vm, site, "batch rows must use consecutive indices starting at one");
+        }
+        lua_pop(L, 1);
+    }
+    if (length == 0) {
+        return 0;
+    }
+    std::array<omni_config_batch_row, OMNI_CONFIG_COMMAND_LIMIT> rows;
+    for (int index = 1; index <= length; ++index) {
+        lua_rawgeti(L, 2, index);
+        rows[index - 1] = readBatchRow(L, vm, site, index);
+        lua_pop(L, 1);
+    }
+    if (!vm.callbacks.batch(vm.context, rows.data(), static_cast<size_t>(length), site, vm.failure, sizeof vm.failure)) {
+        reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid batch");
+    }
+    vm.commands += static_cast<unsigned>(length);
+    return 0;
+}
+
 int dispatchAction(lua_State *L) {
     ConfigVM &vm = declarations(L);
     auto site = declarationSite(L, vm);
     if (!vm.invoking || !vm.callbacks.dispatch) {
         reject(L, vm, site, "omniwm.dispatch is only available in a callback");
     }
-    if (vm.commands == OMNI_CONFIG_COMMAND_LIMIT) {
-        reject(L, vm, site, "callback command limit exceeded");
-    }
-    bool staged = false;
     const int top = lua_gettop(L);
     const bool named = lua_type(L, 1) == LUA_TSTRING;
+    if (vm.commands == OMNI_CONFIG_COMMAND_LIMIT) {
+        size_t length = 0;
+        const char *name = named ? lua_tolstring(L, 1, &length) : nullptr;
+        if (!name || std::string_view(name, length) != "batch") {
+            reject(L, vm, site, "callback command limit exceeded");
+        }
+    }
     const auto prefix = named ? token(L, vm, 1, site) : omni_config_span{};
     const std::string_view kind(prefix.data, prefix.length);
+    if (named && kind == "batch") {
+        return dispatchBatch(L, vm, site, top);
+    }
+    bool staged = false;
     if (named && kind == "mark") {
         if (!vm.callbacks.mark || top != 3) {
             reject(L, vm, site, "omniwm.dispatch expects 'mark', an action and a mark name");
