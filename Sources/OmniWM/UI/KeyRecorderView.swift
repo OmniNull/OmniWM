@@ -8,6 +8,7 @@ import SwiftUI
 struct KeyRecorderView: NSViewRepresentable {
     let accessibilityLabel: String
     var allowsBareKeys: Bool = false
+    var allowsMouseButtons: Bool = true
     var isHyperActive: () -> Bool = { false }
     let onCapture: (HotkeyTrigger) -> Void
     let onCancel: () -> Void
@@ -16,6 +17,7 @@ struct KeyRecorderView: NSViewRepresentable {
         let view = KeyRecorderNSView()
         view.recordingAccessibilityLabel = accessibilityLabel
         view.allowsBareKeys = allowsBareKeys
+        view.allowsMouseButtons = allowsMouseButtons
         view.isHyperActive = isHyperActive
         view.onCapture = onCapture
         view.onCancel = onCancel
@@ -26,6 +28,7 @@ struct KeyRecorderView: NSViewRepresentable {
     func updateNSView(_ nsView: KeyRecorderNSView, context _: Context) {
         nsView.recordingAccessibilityLabel = accessibilityLabel
         nsView.allowsBareKeys = allowsBareKeys
+        nsView.allowsMouseButtons = allowsMouseButtons
         nsView.isHyperActive = isHyperActive
         nsView.updateAccessibility()
     }
@@ -74,9 +77,10 @@ class KeyRecorderNSView: NSView {
     var onCancel: (() -> Void)?
     var recordingAccessibilityLabel = String(localized: "Recording hotkey")
     var allowsBareKeys = false
+    var allowsMouseButtons = true
     var isHyperActive: () -> Bool = { false }
 
-    private let label = NSTextField(labelWithString: String(localized: "Press keys or a mouse button..."))
+    private let label = NSTextField(labelWithString: "")
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -111,10 +115,17 @@ class KeyRecorderNSView: NSView {
     func updateAccessibility() {
         setAccessibilityRole(.group)
         setAccessibilityLabel(recordingAccessibilityLabel)
-        setAccessibilityValue(String(localized: "Recording. Press a key combination or a mouse button."))
-        setAccessibilityHelp(
-            String(localized: "Press a key combination or a mouse button. Press Escape to cancel recording.")
-        )
+        if allowsMouseButtons {
+            label.stringValue = String(localized: "Press keys or a mouse button...")
+            setAccessibilityValue(String(localized: "Recording. Press a key combination or a mouse button."))
+            setAccessibilityHelp(
+                String(localized: "Press a key combination or a mouse button. Press Escape to cancel recording.")
+            )
+        } else {
+            label.stringValue = String(localized: "Press a keyboard shortcut…")
+            setAccessibilityValue(String(localized: "Recording keyboard shortcut"))
+            setAccessibilityHelp(String(localized: "Press Escape to cancel recording."))
+        }
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -190,7 +201,7 @@ class KeyRecorderNSView: NSView {
     }
 
     override func otherMouseDown(with event: NSEvent) {
-        guard let binding = KeyRecorderBindingResolver.mouseBinding(
+        guard allowsMouseButtons, let binding = KeyRecorderBindingResolver.mouseBinding(
             button: Int64(event.buttonNumber),
             modifiers: carbonModifiersFromNSEvent(event),
             hyperActive: isHyperActive()

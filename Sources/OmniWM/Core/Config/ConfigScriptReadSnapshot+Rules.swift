@@ -46,18 +46,26 @@ extension ConfigScriptSnapshotWriter.CachedRows {
 extension ConfigScriptSnapshotWriter {
     fileprivate mutating func writeSavedRule(_ report: borrowing SavedAppRuleReport, position: UInt16) -> Bool {
         let rule = report.rule
+        let hasPassThrough = rule.passThrough.isSpecified
+        var flags = report.isValid ? UInt8(OMNI_CONFIG_RULE_VALID) : 0
+        if hasPassThrough { flags |= UInt8(OMNI_CONFIG_RULE_PASS_THROUGH) }
         guard string(rule.id), count(position), string(rule.bundleId), string(rule.appNameSubstring),
               string(rule.titleSubstring), string(rule.titleRegex), string(rule.axRole), string(rule.axSubrole),
               string(rule.effectiveLayoutAction.rawValue), string(rule.assignToWorkspace),
-              writeRuleFlagsAndNumbers(rule, valid: report.isValid), flag(UInt8(report.specificity)),
+              writeRuleFlagsAndNumbers(rule, flags: flags), flag(UInt8(report.specificity)),
               string(report.invalidRegexMessage), flag(UInt8(report.validationMessages.count))
         else { return false }
         for message in report.validationMessages where !string(message) { return false }
+        if hasPassThrough {
+            let chords = rule.passThrough.chords
+            guard flag(UInt8(chords.count)) else { return false }
+            for chord in chords where !string(chord) { return false }
+        }
         return true
     }
 
-    private mutating func writeRuleFlagsAndNumbers(_ rule: borrowing AppRule, valid: Bool) -> Bool {
-        var flags = valid ? UInt8(OMNI_CONFIG_RULE_VALID) : 0
+    private mutating func writeRuleFlagsAndNumbers(_ rule: borrowing AppRule, flags: UInt8) -> Bool {
+        var flags = flags
         if let allWindows = rule.assignToWorkspaceForAllWindows {
             flags |= UInt8(OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT)
             if allWindows { flags |= UInt8(OMNI_CONFIG_RULE_ASSIGN_ALL) }

@@ -215,6 +215,7 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
     public let minWidth: Double?
     public let minHeight: Double?
     public let scratchpad: Int?
+    public let passThrough: [String]?
     public let specificity: Int
     public let isValid: Bool
     public let invalidRegexMessage: String?
@@ -223,7 +224,7 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, position, bundleId, appNameSubstring, titleSubstring, titleRegex, axRole, axSubrole
         case layout, assignToWorkspace, assignToWorkspaceForAllWindows, initialContainerPrimarySpan
-        case minWidth, minHeight, scratchpad, specificity, isValid
+        case minWidth, minHeight, scratchpad, passThrough, specificity, isValid
         case invalidRegexMessage, validationMessages
     }
 
@@ -243,6 +244,7 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
         minWidth: Double? = nil,
         minHeight: Double? = nil,
         scratchpad: Int? = nil,
+        passThrough: [String]? = nil,
         specificity: Int,
         isValid: Bool,
         invalidRegexMessage: String? = nil,
@@ -263,6 +265,7 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
         self.minWidth = minWidth
         self.minHeight = minHeight
         self.scratchpad = scratchpad
+        self.passThrough = passThrough
         self.specificity = specificity
         self.isValid = isValid
         self.invalidRegexMessage = invalidRegexMessage
@@ -289,6 +292,7 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
         minWidth = try container.decodeIfPresent(Double.self, forKey: .minWidth)
         minHeight = try container.decodeIfPresent(Double.self, forKey: .minHeight)
         scratchpad = try container.decodeIfPresent(Int.self, forKey: .scratchpad)
+        passThrough = try container.decodeIfPresent([String].self, forKey: .passThrough)
         specificity = try container.decode(Int.self, forKey: .specificity)
         isValid = try container.decode(Bool.self, forKey: .isValid)
         invalidRegexMessage = try container.decodeIfPresent(String.self, forKey: .invalidRegexMessage)

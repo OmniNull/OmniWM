@@ -440,6 +440,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_RULE_MIN_HEIGHT 16u
 #define OMNI_CONFIG_RULE_SCRATCHPAD 32u
 #define OMNI_CONFIG_RULE_VALID 64u
+#define OMNI_CONFIG_RULE_PASS_THROUGH 128u
 #define OMNI_CONFIG_DWINDLE_SPLIT 0u
 #define OMNI_CONFIG_DWINDLE_LEAF 1u
 #define OMNI_CONFIG_DWINDLE_HORIZONTAL 0u

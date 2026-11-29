@@ -48,6 +48,7 @@ struct AppRuleDetailView: View {
                 draft: $draft, row: rule.id.uuidString, workspaceNames: workspaceNames, settings: controller.settings
             )
             RuleMinimumSizeSection(draft: $draft, row: rule.id.uuidString)
+            RulePassThroughSection(draft: $draft, row: rule.id.uuidString, controller: controller)
 
             Section {
                 DisclosureGroup("Advanced Matchers", isExpanded: $isAdvancedMatchersExpanded) {
@@ -156,6 +157,7 @@ struct AppRuleAddSheet: View {
                 RuleApplicationSection(draft: $draft, row: nil, controller: controller)
                 RuleWindowBehaviorSection(draft: $draft, workspaceNames: workspaceNames, settings: controller.settings)
                 RuleMinimumSizeSection(draft: $draft)
+                RulePassThroughSection(draft: $draft, controller: controller)
 
                 Section {
                     DisclosureGroup("Advanced Matchers", isExpanded: $isAdvancedMatchersExpanded) {

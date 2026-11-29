@@ -251,6 +251,26 @@ struct AppRuleDraft: Identifiable, Equatable {
         }
     }
 
+    var passThroughShortcuts: [String] {
+        passThrough.chords
+    }
+
+    var canAddPassThroughShortcut: Bool {
+        passThroughShortcuts.count < AppRuleShortcutPassThrough.maximumCount
+    }
+
+    mutating func addPassThroughShortcut(_ trigger: HotkeyTrigger) -> Bool {
+        guard canAddPassThroughShortcut, let chord = trigger.chordBinding,
+              let updated = try? AppRuleShortcutPassThrough(passThroughShortcuts + [chord.humanReadableString])
+        else { return false }
+        passThrough = updated
+        return true
+    }
+
+    mutating func removePassThroughShortcut(at index: Int) {
+        passThrough = passThrough.removingChord(at: index)
+    }
+
     func makeRule(id: UUID? = nil) -> AppRule {
         let workspace = assignToWorkspaceEnabled ? trimmedRuleValue(assignToWorkspace) : nil
         return AppRule(

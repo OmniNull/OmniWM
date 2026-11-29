@@ -16,6 +16,8 @@ preserve placement continuity. `rule apply` is the explicit path that may move e
 With `--assign-to-workspace-for-all-windows`, the workspace assignment applies to every new matching window
 (**Unreleased:** available when building from `main`). `omniwmctl query rules --format json` shows the option
 as `assignToWorkspaceForAllWindows`.
+The JSON output also includes `passThrough` for rules with a saved shortcut list (**Unreleased:** available when building
+from `main`).
 Initial container primary span is a one-shot Niri admission hint and never resizes an existing container.
 A scratchpad destination doesn't have the no-tracked-windows limit: it applies to every matching window when OmniWM
 starts managing it (**Unreleased:** available when building from `main`).

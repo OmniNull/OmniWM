@@ -79,10 +79,14 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
             bundleId: "fixture.editor", appNameSubstring: "Editor", titleSubstring: "Project",
             axRole: kAXWindowRole as String, axSubrole: kAXStandardWindowSubrole as String,
             layout: .tile, assignToWorkspace: workspaces[0], assignToWorkspaceForAllWindows: true,
-            initialContainerPrimarySpan: 0.5, minWidth: 720, minHeight: 540
+            initialContainerPrimarySpan: 0.5, minWidth: 720, minHeight: 540,
+            passThrough: try AppRuleShortcutPassThrough(["Option+H", "Option+L"])
         )
         let broken = AppRule(bundleId: "fixture.broken", titleRegex: "[", layout: .float)
-        let scratchpad = AppRule(bundleId: "fixture.terminal", scratchpad: ScratchpadIndex.range.upperBound)
+        let scratchpad = AppRule(
+            bundleId: "fixture.terminal", scratchpad: ScratchpadIndex.range.upperBound,
+            passThrough: try AppRuleShortcutPassThrough([])
+        )
         let inserted = [editor, broken, scratchpad]
         var export = settings.toExport()
         export.appRules = inserted
@@ -181,12 +185,14 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
         XCTAssertEqual(rows.map(\.position), rules.indices.map { $0 + 1 })
         XCTAssertEqual(rows.map(\.specificity), rules.map(\.specificity))
         XCTAssertEqual(rows.map(\.layout.rawValue), rules.map(\.effectiveLayoutAction.rawValue))
+        XCTAssertEqual(rows.map(\.passThrough), rules.map { $0.passThrough.isSpecified ? $0.passThrough.chords : nil })
         return RuleCapture(snapshot: snapshot, rows: rows)
     }
 
     private func assertRuleRead(_ read: RuleCapture) async throws {
         let rows = read.rows.map { row in
             let diagnostics = row.validationMessages.map { lua($0) }.joined(separator: ", ")
+            let passThrough = row.passThrough.map { "{ " + $0.map { lua($0) }.joined(separator: ", ") + " }" } ?? "nil"
             return """
             { id = \(lua(row.id)), position = \(row.position), specificity = \(row.specificity),
               bundleId = \(lua(row.bundleId)), appNameSubstring = \(lua(row.appNameSubstring)),
@@ -197,7 +203,7 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
               initialContainerPrimarySpan = \(lua(row.initialContainerPrimarySpan)),
               minWidth = \(lua(row.minWidth)), minHeight = \(lua(row.minHeight)), scratchpad = \(lua(row.scratchpad)),
               isValid = \(row.isValid), invalidRegexMessage = \(lua(row.invalidRegexMessage)),
-              validationMessages = { \(diagnostics) } }
+              validationMessages = { \(diagnostics) }, passThrough = \(passThrough) }
             """
         }.joined(separator: ",\n")
         try await invoke("""

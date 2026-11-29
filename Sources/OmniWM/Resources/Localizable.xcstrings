@@ -1,6 +1,30 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Add Shortcut" : {
+
+    },
+    "Pass Through Shortcuts" : {
+
+    },
+    "Press Escape to cancel recording." : {
+
+    },
+    "Press a keyboard shortcut…" : {
+
+    },
+    "Recording a pass-through shortcut" : {
+
+    },
+    "Recording keyboard shortcut" : {
+
+    },
+    "Send these shortcuts to the app when a matching window is focused." : {
+
+    },
+    "This key combination cannot be used as a shortcut." : {
+
+    },
     "Mode key overridden by init.luau" : {
 
     },

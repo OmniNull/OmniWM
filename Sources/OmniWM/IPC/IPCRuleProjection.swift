@@ -44,6 +44,7 @@ enum IPCRuleProjection {
             minWidth: values.minWidth,
             minHeight: values.minHeight,
             scratchpad: values.scratchpad,
+            passThrough: values.passThrough.isSpecified ? values.passThrough.chords : nil,
             specificity: report.specificity,
             isValid: report.isValid,
             invalidRegexMessage: report.invalidRegexMessage,

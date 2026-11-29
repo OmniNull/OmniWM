@@ -63,6 +63,13 @@ struct AppRuleShortcutPassThrough: Codable, Equatable, Sendable {
         storage = chords.isEmpty ? .empty(explicitlySet: true) : .chords(chords)
     }
 
+    func removingChord(at index: Int) -> Self {
+        var remaining = chords
+        guard remaining.indices.contains(index) else { return self }
+        remaining.remove(at: index)
+        return remaining.isEmpty ? .unspecified : Self(storage: .chords(remaining))
+    }
+
     func resolve(hyperMask: UInt32) -> [KeyBinding] {
         chords.compactMap { KeySymbolMapper.fromHumanReadable($0, hyperMask: hyperMask) }
     }

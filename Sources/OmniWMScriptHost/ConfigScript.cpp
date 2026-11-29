@@ -2123,6 +2123,17 @@ void pushAppRow(lua_State *L, std::string_view &row) {
     }
 }
 
+void readRuleStringList(lua_State *L, std::string_view &row, const char *field, uint8_t count) {
+    lua_createtable(L, count, 0);
+    for (int index = 1; index <= count; ++index) {
+        const auto item = takeBytes(row, readUnsigned<uint32_t>(row));
+        lua_pushlstring(L, item.data(), item.size());
+        lua_rawseti(L, -2, index);
+    }
+    lua_setreadonly(L, -1, true);
+    lua_rawsetfield(L, -2, field);
+}
+
 void pushRuleRow(lua_State *L, std::string_view &row) {
     constexpr std::array strings{
         "bundleId", "appNameSubstring", "titleSubstring", "titleRegex", "axRole", "axSubrole", "layout", "assignToWorkspace"
@@ -2133,17 +2144,14 @@ void pushRuleRow(lua_State *L, std::string_view &row) {
         std::pair{OMNI_CONFIG_RULE_MIN_HEIGHT, "minHeight"},
         std::pair{OMNI_CONFIG_RULE_SCRATCHPAD, "scratchpad"}
     };
-    constexpr auto validFlags = OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT | OMNI_CONFIG_RULE_ASSIGN_ALL |
-        OMNI_CONFIG_RULE_INITIAL_SPAN | OMNI_CONFIG_RULE_MIN_WIDTH | OMNI_CONFIG_RULE_MIN_HEIGHT |
-        OMNI_CONFIG_RULE_SCRATCHPAD | OMNI_CONFIG_RULE_VALID;
-    lua_createtable(L, 0, 19);
+    lua_createtable(L, 0, 20);
     readStringField(L, row, "id");
     pushNumberField(L, "position", readUnsigned<uint16_t>(row));
     for (const auto *field : strings) {
         readStringField(L, row, field);
     }
     const auto flags = readUnsigned<uint8_t>(row);
-    if ((flags & ~validFlags) || ((flags & OMNI_CONFIG_RULE_ASSIGN_ALL) && !(flags & OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT))) {
+    if ((flags & OMNI_CONFIG_RULE_ASSIGN_ALL) && !(flags & OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT)) {
         throw InvalidSnapshot{};
     }
     if (flags & OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT) {
@@ -2157,15 +2165,14 @@ void pushRuleRow(lua_State *L, std::string_view &row) {
     pushNumberField(L, "specificity", readUnsigned<uint8_t>(row));
     pushDetailFlag(L, "isValid", flags & OMNI_CONFIG_RULE_VALID);
     readStringField(L, row, "invalidRegexMessage");
-    const auto count = readUnsigned<uint8_t>(row);
-    lua_createtable(L, count, 0);
-    for (int index = 1; index <= count; ++index) {
-        const auto message = takeBytes(row, readUnsigned<uint32_t>(row));
-        lua_pushlstring(L, message.data(), message.size());
-        lua_rawseti(L, -2, index);
+    readRuleStringList(L, row, "validationMessages", readUnsigned<uint8_t>(row));
+    if (flags & OMNI_CONFIG_RULE_PASS_THROUGH) {
+        const auto count = readUnsigned<uint8_t>(row);
+        if (count > OMNI_CONFIG_RULE_PASS_THROUGH_LIMIT) {
+            throw InvalidSnapshot{};
+        }
+        readRuleStringList(L, row, "passThrough", count);
     }
-    lua_setreadonly(L, -1, true);
-    lua_rawsetfield(L, -2, "validationMessages");
 }
 
 void sealSlot(lua_State *L, int slot) {

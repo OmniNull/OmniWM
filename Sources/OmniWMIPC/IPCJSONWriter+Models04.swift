@@ -195,6 +195,10 @@ extension IPCJSONWriter {
             self.key("minWidth", &first)
             try self.value(fieldValue)
         }
+        if let fieldValue = value.passThrough {
+            self.key("passThrough", &first)
+            try self.value(fieldValue)
+        }
         self.key("position", &first)
         try self.value(value.position)
         if let fieldValue = value.scratchpad {
@@ -207,13 +211,13 @@ extension IPCJSONWriter {
             self.key("titleRegex", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields3(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.titleSubstring {
             self.key("titleSubstring", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields3(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
         self.key("validationMessages", &first)
         try self.value(value.validationMessages)
     }
