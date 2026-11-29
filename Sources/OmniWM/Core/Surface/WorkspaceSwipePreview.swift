@@ -58,6 +58,7 @@ final class WorkspaceSwipePreview {
     private var sourceSnapshot: CGImage?
     private var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
+    private var previewBackingScale: CGFloat?
     private var tokens: [WindowHandle: WindowToken] = [:]
     private var panel: WorkspaceSwipePreviewPanel?
     private var sourceLayer: CALayer?
@@ -173,6 +174,7 @@ final class WorkspaceSwipePreview {
         }
         tokens = Dictionary(items.map { ($0.handle, $0.handle.token) }, uniquingKeysWith: { _, latest in latest })
         let scale = Self.scale(for: monitor)
+        updatePreviewBackingScale(scale)
         isWarming = warming
         let requested = warming ? items.filter { capture.preview(for: $0.handle) == nil } : items
         capture.reconcile(
@@ -182,6 +184,15 @@ final class WorkspaceSwipePreview {
             firstFrameOnly: warming,
             firstFrameHandles: firstFrameHandles
         )
+    }
+
+    private func updatePreviewBackingScale(_ scale: CGFloat) {
+        if let previewBackingScale, previewBackingScale != scale {
+            isWarming = false
+            capture.clear()
+            capture.releaseCache()
+        }
+        previewBackingScale = scale
     }
 
     private func finishWarmupIfReady() {
@@ -196,6 +207,7 @@ final class WorkspaceSwipePreview {
             backdrop.clear()
             return false
         }
+        updatePreviewBackingScale(Self.scale(for: monitor))
         let frame = workingFrame ?? monitor.visibleFrame
         let source = source.filter { $0.frame.intersects(frame) }
         let destination = destination.filter { $0.frame.intersects(frame) }
@@ -349,7 +361,7 @@ extension WorkspaceSwipePreview {
     private func makeWorkspaceLayers(
         source: [Item], destination: [Item], monitor: Monitor, frame: CGRect, image: CGImage
     ) -> (CALayer, CALayer) {
-        let scale = Self.scale(for: monitor)
+        let scale = previewBackingScale ?? Self.scale(for: monitor)
         let ranks = source.count > 1 || destination.count > 1 ? SkyLight.shared.onScreenWindowRanksFrontToBack() : [:]
 
         func makeLayer(for items: [Item]) -> CALayer {
@@ -401,7 +413,7 @@ extension WorkspaceSwipePreview {
     }
 
     private static func scale(for monitor: Monitor) -> CGFloat {
-        NSScreen.screens.first(where: { $0.displayId == monitor.displayId })?.backingScaleFactor ?? 1
+        NSScreen.screens.first(where: { $0.displayId == monitor.displayId })?.backingScaleFactor ?? monitor.backingScale
     }
 }
 

@@ -18,6 +18,74 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertEqual(retina.pixelHeight, 600)
     }
 
+    func testWarmupReplacesCachedAndLivePreviewsAfterBackingScaleChanges() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture()
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
+            backdrop: try makeBackdrop(), hasCaptureAccess: { true }
+        )
+        defer {
+            preview.stop()
+            driver.finish()
+        }
+        let items = [item()]
+        preview.prepare(source: items, destination: [], monitor: monitor)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        let first = try makeOverviewPreviewFrame(width: 400, height: 300)
+        try await publish(first, through: driver.streams[0], into: capture)
+        XCTAssertTrue(capture.preview(for: items[0].handle) === first)
+
+        let retina = makeMonitor(backingScale: 2)
+        preview.warm(source: items, destination: [], monitor: retina)
+        XCTAssertNil(capture.preview(for: items[0].handle))
+        _ = try XCTUnwrap(preview.isWarming ? preview : nil, "Expected a new warmup after the scale change")
+        try await driver.waitForStops(1)
+        try await driver.waitForStarts(2)
+        XCTAssertEqual(driver.streams[1].request.pixelWidth, 800)
+        XCTAssertEqual(driver.streams[1].request.pixelHeight, 600)
+        driver.streams[0].output.offer(first)
+        XCTAssertNil(driver.streams[0].output.take())
+        XCTAssertFalse(preview.begin(source: items, destination: [], monitor: retina))
+
+        driver.completeAllStarts()
+        let retinaFrame = try makeOverviewPreviewFrame(width: 800, height: 600)
+        try await publish(retinaFrame, through: driver.streams[1], into: capture)
+        try await driver.waitForStops(2)
+        XCTAssertTrue(preview.begin(source: items, destination: [], monitor: retina))
+    }
+
+    func testPresentationRejectsCachedPreviewAfterBackingScaleChanges() async throws {
+        for replacing in [false, true] {
+            let driver = OverviewPreviewTestDriver()
+            let capture = driver.makeCapture()
+            let preview = WorkspaceSwipePreview(
+                ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
+                backdrop: try makeBackdrop(), hasCaptureAccess: { true }
+            )
+            defer {
+                preview.stop()
+                driver.finish()
+            }
+            let items = [item()]
+            preview.warm(source: items, destination: [], monitor: monitor)
+            try await driver.waitForStarts(1)
+            driver.completeAllStarts()
+            let first = try makeOverviewPreviewFrame(width: 400, height: 300)
+            try await publish(first, through: driver.streams[0], into: capture)
+            try await driver.waitForStops(1)
+
+            let retina = makeMonitor(backingScale: 2)
+            if replacing {
+                XCTAssertTrue(preview.begin(source: items, destination: [], monitor: monitor))
+                XCTAssertFalse(preview.replace(source: items, destination: [], monitor: retina))
+            } else {
+                XCTAssertFalse(preview.begin(source: items, destination: [], monitor: retina))
+            }
+        }
+    }
+
     func testPreviewDrawsWindowServerStackBackToFront() {
         let tiled = item(windowId: 101)
         let floating = item(windowId: 102)
@@ -291,11 +359,15 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
     }
 
     private var monitor: Monitor {
+        makeMonitor(backingScale: 1)
+    }
+
+    private func makeMonitor(backingScale: CGFloat) -> Monitor {
         Monitor(
             id: .init(displayId: 999), displayId: 999,
             frame: CGRect(x: 0, y: 0, width: 1200, height: 800),
             visibleFrame: CGRect(x: 0, y: 30, width: 1200, height: 750),
-            hasNotch: false, name: "Preview test"
+            hasNotch: false, backingScale: backingScale, name: "Preview test"
         )
     }
 
