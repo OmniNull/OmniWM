@@ -48,17 +48,7 @@ extension AXEventHandler {
             handleWindowOrderChanged(windowId: windowId)
 
         case let .visibilityChanged(windowId, orderedIn):
-            if orderedIn { noteHostedWindowRestack(windowId: windowId) }
-            let entry = controller.workspaceManager.entry(forWindowId: Int(windowId))
-            let previouslyOrderedOut = entry.map {
-                $0.observedState.isNativeWithdrawn || isBorderSuppressedByOrderOut(for: $0.token)
-            } ?? false
-            guard !orderedIn || previouslyOrderedOut || hasVisibilityQuery(windowId: windowId)
-            else { return }
-            let cause: VisibilityQueryCause = orderedIn
-                ? .orderedIn(entry.flatMap { controller.workspaceManager.handle(for: $0.token) })
-                : .orderedOut
-            enqueueLifecycleQuery(windowId: windowId, kind: .visibilityChanged(cause: cause))
+            handleWindowVisibilityChanged(windowId: windowId, orderedIn: orderedIn)
 
         case let .titleChanged(windowId):
             handleWindowTitleChanged(windowId: windowId)
@@ -117,6 +107,24 @@ extension AXEventHandler {
         enqueueLifecycleQuery(windowId: windowId, kind: .orderChanged)
     }
 
+    private func handleWindowVisibilityChanged(windowId: UInt32, orderedIn: Bool) {
+        guard let controller else { return }
+        if orderedIn { noteHostedWindowRestack(windowId: windowId) }
+        let entry = controller.workspaceManager.entry(forWindowId: Int(windowId))
+        if !orderedIn, let entry, entry.axRef != nil {
+            // A lifecycle query can be queued behind an unrelated query or a destruction probe.
+            hideBorderForNativeOrderOut(of: entry.token)
+        }
+        let previouslyOrderedOut = entry.map {
+            $0.observedState.isNativeWithdrawn || isBorderSuppressedByOrderOut(for: $0.token)
+        } ?? false
+        guard !orderedIn || previouslyOrderedOut || hasVisibilityQuery(windowId: windowId) else { return }
+        let cause: VisibilityQueryCause = orderedIn
+            ? .orderedIn(entry.flatMap { controller.workspaceManager.handle(for: $0.token) })
+            : .orderedOut
+        enqueueLifecycleQuery(windowId: windowId, kind: .visibilityChanged(cause: cause))
+    }
+
     private func noteHostedWindowRestack(windowId: UInt32) {
         guard let controller,
               controller.workspaceManager.entry(forWindowId: Int(windowId))?.target.hostedMetadata != nil
@@ -134,21 +142,24 @@ extension AXEventHandler {
     }
 
     func applyWindowVisibilityChanged(windowId: UInt32, windowInfo: WindowServerInfo?) {
-        guard let controller,
-              case let .exact(token, info) = WindowServerIdentityResolution(windowId: windowId, info: windowInfo)
+        guard case let .exact(token, info) = WindowServerIdentityResolution(windowId: windowId, info: windowInfo)
         else { return }
-        if info.isOrderedIn == false,
-           controller.workspaceManager.nativeManagedFocusToken == token,
-           let handle = controller.workspaceManager.handle(for: token),
-           canApplyNativeOrderOut(to: token)
-        {
-            let previous = lifecycleQueries.borderSuppressions.updateValue(.init(handle: handle), forKey: token)
-            if previous?.handle !== handle {
-                controller.surfaceReconciler.noteBorderChanged()
-            }
-            return
-        }
+        if info.isOrderedIn == false, hideBorderForNativeOrderOut(of: token) { return }
         applyObservedWindowOrdering(info, token: token)
+    }
+
+    @discardableResult
+    private func hideBorderForNativeOrderOut(of token: WindowToken) -> Bool {
+        guard let controller,
+              canApplyNativeOrderOut(to: token),
+              let handle = controller.workspaceManager.handle(for: token)
+        else { return false }
+        let retainsNativeFocus = controller.workspaceManager.nativeManagedFocusToken == token
+        if retainsNativeFocus {
+            lifecycleQueries.borderSuppressions[token] = .init(handle: handle)
+        }
+        controller.surfaceReconciler.hideNativeBorder(for: token)
+        return retainsNativeFocus
     }
 
     func applyObservedWindowOrdering(

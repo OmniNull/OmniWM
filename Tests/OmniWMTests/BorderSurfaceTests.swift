@@ -463,6 +463,31 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testNativeOrderOutImmediatelyHidesOnlyTheMatchingBorder() throws {
+        let (controller, entry) = try reconcileFixture()
+        let recorder = BorderOperationsRecorder()
+        let reconciler = SurfaceReconciler(controller: controller, borderApplier: makeApplier(recorder))
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+        let orderCount = recorder.orderCalls.count
+
+        reconciler.hideNativeBorder(for: WindowToken(pid: entry.pid, windowId: entry.windowId + 1))
+        XCTAssertEqual(recorder.orderCalls.count, orderCount)
+        XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+
+        reconciler.hideNativeBorder(for: entry.token)
+        XCTAssertEqual(recorder.orderCalls.count, orderCount + 1)
+        XCTAssertEqual(recorder.orderCalls.last?.order, .out)
+        XCTAssertNil(reconciler.appliedScene.border)
+        XCTAssertFalse(reconciler.reconcileScheduled)
+    }
+
+    @MainActor
     func testMouseUpRestoresFocusBorderOnlyWhenWindowServerReportsItBelowTheTarget() async throws {
         let (controller, entry) = try reconcileFixture()
         let recorder = BorderOperationsRecorder()

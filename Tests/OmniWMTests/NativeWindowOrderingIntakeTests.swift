@@ -338,6 +338,45 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
         try await assertFocusedFloatingWindowBorderRecovers { _ in shown }
     }
 
+    func testFocusedBorderHidesWhileWindowOrderingQueryIsPending() async throws {
+        let controller = try focusedFloatingWindowController()
+        defer { cleanup(controller) }
+        let manager = controller.workspaceManager
+        let handler = controller.axEventHandler
+        let windowId = UInt32(token.windowId)
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in nil })
+        let initialBorder = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world))
+        let gate = LifecycleQueryGate()
+        defer { gate.resume() }
+        let started = expectation(description: "older ordering query started")
+        let hidden = info(orderedIn: false)
+        var queries = 0
+        handler.lifecycleQueries.query = { _ in
+            queries += 1
+            if queries == 1 {
+                started.fulfill()
+                return await gate.wait()
+            }
+            return hidden
+        }
+
+        handler.handleCGSEvent(.orderChanged(windowId: windowId))
+        let task = try XCTUnwrap(handler.lifecycleQueries.task)
+        await fulfillment(of: [started], timeout: failureBound)
+
+        handler.handleCGSEvent(.visibilityChanged(windowId: windowId, orderedIn: false))
+
+        XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
+        XCTAssertNil(SurfaceDerivation.deriveAnimationBorder(world: world, previous: initialBorder))
+        XCTAssertEqual(manager.nativeManagedFocusToken, token)
+        XCTAssertEqual(manager.entry(for: token)?.observedState.isNativeWithdrawn, false)
+
+        gate.resume(info(orderedIn: true))
+        await task.value
+        XCTAssertEqual(queries, 2)
+        XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
+    }
+
     func testFocusedFloatingWindowBorderRecoversWhenReopenVisibilityQueryThrows() async throws {
         try await assertFocusedFloatingWindowBorderRecovers { _ in
             throw AXEventHandler.LifecycleQueryError.unavailable
