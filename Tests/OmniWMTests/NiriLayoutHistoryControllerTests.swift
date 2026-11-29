@@ -205,16 +205,16 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
         let drawn = fixture.settle()
         XCTAssertNotEqual(drawn, original, "\(name): the change moved nothing")
 
+        let start = CACurrentMediaTime()
         XCTAssertTrue(fixture.controller.niriLayoutHandler.stepLayoutHistory(.undo), name)
 
-        let start = CACurrentMediaTime()
         assertFrames(
             fixture.frames(at: start),
             match: drawn,
             "\(name): jumped at the first frame",
             widthAllowance: tabRailAppears ? fixture.engine.renderStyle.tabIndicatorWidth : 0
         )
-        let end = start + 10
+        let end = TimeInterval.infinity
         _ = fixture.engine.tickAllColumnAnimations(in: fixture.workspaceId, at: end)
         _ = fixture.engine.tickAllWindowAnimations(in: fixture.workspaceId, at: end)
         assertFrames(fixture.frames(at: end), match: original, "\(name): landed in the wrong place")
