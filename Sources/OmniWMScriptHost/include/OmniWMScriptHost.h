@@ -330,6 +330,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_MODULE_LIMIT 64u
 #define OMNI_CONFIG_ERROR_CAPACITY 1024u
 #define OMNI_CONFIG_COMMAND_LIMIT 64u
+#define OMNI_CONFIG_LAUNCH_JOB_LIMIT 4u
 #define OMNI_CONFIG_ARGC_LIMIT 64u
 #define OMNI_CONFIG_GATHER_LIMIT 64u
 #define OMNI_CONFIG_RULE_PASS_THROUGH_LIMIT 64u
@@ -504,6 +505,12 @@ typedef struct omni_config_trigger {
     omni_config_span snapshot;
 } omni_config_trigger;
 
+typedef struct omni_config_launch_result {
+    omni_config_span status, standard_output, standard_error, error;
+    int32_t code, signal;
+    bool has_code, has_signal, stdout_truncated, stderr_truncated;
+} omni_config_launch_result;
+
 typedef struct omni_config_location {
     uint32_t source_id;
     int line;
@@ -622,6 +629,9 @@ typedef struct omni_config_named_function_options {
     const omni_config_event_filter *filter;
 } omni_config_named_function_options;
 
+typedef bool (*omni_config_launch_capture_callback)(void *context, const omni_config_span *words, size_t count,
+    uint32_t callback_id, uint32_t reads, omni_config_location location, char *error, size_t capacity);
+
 typedef struct omni_config_callbacks {
     bool (*resolve)(void *context, uint16_t group, const omni_config_word *words, size_t count,
         omni_config_location location, uint32_t *action_id, char *error, size_t capacity);
@@ -653,6 +663,7 @@ typedef struct omni_config_callbacks {
     bool (*mode)(void *context, omni_config_span name, bool one_shot, omni_config_location location,
         uint32_t *action_id, char *error, size_t capacity);
     omni_config_store_callbacks store;
+    omni_config_launch_capture_callback launch_capture;
 } omni_config_callbacks;
 
 typedef struct omni_config_stats {
@@ -664,6 +675,7 @@ typedef struct omni_config_stats {
     uint32_t rearmed_timers;
     uint64_t allocations;
     bool store_used;
+    bool launches_staged;
 } omni_config_stats;
 
 omni_status omni_config_evaluate(const char *chunk_name, omni_config_span source,
@@ -674,6 +686,13 @@ omni_status omni_config_load(const char *chunk_name, omni_config_span source,
     void *context, omni_config_stats *stats, char *error, size_t error_capacity, omni_config_vm **resident) OMNI_NOEXCEPT;
 omni_status omni_config_invoke(omni_config_vm *resident, uint32_t callback_id, omni_config_trigger trigger,
     uint64_t cpu_budget_ns, void *context, omni_config_stats *stats, char *error, size_t error_capacity) OMNI_NOEXCEPT;
+omni_status omni_config_invoke_launch_result(omni_config_vm *resident, uint32_t callback_id, omni_config_trigger trigger,
+    const omni_config_launch_result *result, uint64_t cpu_budget_ns, void *context, omni_config_stats *stats,
+    char *error, size_t error_capacity) OMNI_NOEXCEPT;
+bool omni_config_has_launches(const omni_config_vm *resident) OMNI_NOEXCEPT;
+void omni_config_finish_launches(omni_config_vm *resident, bool commit) OMNI_NOEXCEPT;
+void omni_config_release_launch(omni_config_vm *resident, uint32_t callback_id) OMNI_NOEXCEPT;
+void omni_config_clear_launches(omni_config_vm *resident) OMNI_NOEXCEPT;
 void omni_config_destroy(omni_config_vm *resident) OMNI_NOEXCEPT;
 const omni_config_timer *omni_config_timer_at(const omni_config_vm *resident, uint32_t slot) OMNI_NOEXCEPT;
 double omni_config_timer_rearm(const omni_config_vm *resident, uint32_t slot) OMNI_NOEXCEPT;

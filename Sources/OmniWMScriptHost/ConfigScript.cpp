@@ -89,10 +89,96 @@ private:
 
 using TimerCallbacks = ReleasableCallbackSlots<omni_config_timer, OMNI_CONFIG_TIMER_LIMIT>;
 
+class LaunchCallbacks {
+    static constexpr uint32_t slotLimit =
+        OMNI_CONFIG_LAUNCH_JOB_LIMIT + (OMNI_CONFIG_TIMER_LIMIT + 1) * OMNI_CONFIG_COMMAND_LIMIT;
+
+    struct Slot {
+        uint32_t identity;
+        Callback function;
+    };
+
+    std::vector<Slot> slots;
+    uint32_t nextIdentity = slotLimit;
+    uint32_t firstPending = 0;
+    uint32_t count = 0;
+
+    void release(lua_State *L, Slot &slot) {
+        lua_unref(L, slot.function.ref);
+        slot.identity = 0;
+        --count;
+    }
+
+public:
+    bool empty() const { return count == 0; }
+    bool pending() const { return firstPending != 0; }
+
+    const Callback *find(uint32_t identity) const {
+        const uint32_t position = identity % slotLimit;
+        return identity && position < slots.size() && slots[position].identity == identity ?
+            &slots[position].function : nullptr;
+    }
+
+    uint32_t reserve(lua_State *L, omni_config_location site, uint32_t reads) {
+        if (count == slotLimit || nextIdentity > UINT32_MAX - slotLimit) {
+            return 0;
+        }
+        uint32_t position = 0;
+        while (position < slots.size() && slots[position].identity) {
+            ++position;
+        }
+        if (position == slots.size()) {
+            if (position == slots.capacity()) {
+                const size_t initialSlots = OMNI_CONFIG_LAUNCH_JOB_LIMIT;
+                slots.reserve(std::min<size_t>(slotLimit, std::max(initialSlots, slots.capacity() * 2)));
+            }
+            slots.push_back({});
+        }
+        const auto identity = nextIdentity + position;
+        slots[position] = {identity, {lua_ref(L, 2), site, false, false, reads}};
+        if (!firstPending) {
+            firstPending = nextIdentity;
+        }
+        nextIdentity += slotLimit;
+        ++count;
+        return identity;
+    }
+
+    void release(lua_State *L, uint32_t identity) {
+        const uint32_t position = identity % slotLimit;
+        if (identity && position < slots.size() && slots[position].identity == identity) {
+            release(L, slots[position]);
+        }
+    }
+
+    void finish(lua_State *L, bool commit) {
+        if (!commit && firstPending) {
+            for (auto &slot : slots) {
+                if (slot.identity >= firstPending) {
+                    release(L, slot);
+                }
+            }
+        }
+        firstPending = 0;
+    }
+
+    void clear(lua_State *L) {
+        if (!empty()) {
+            for (auto &slot : slots) {
+                if (slot.identity) {
+                    release(L, slot);
+                }
+            }
+        }
+        firstPending = 0;
+    }
+};
+
 struct ConfigVM : ModuleRuntime {
     omni_config_callbacks callbacks;
     std::vector<Callback> functions;
     TimerCallbacks timerCallbacks;
+    LaunchCallbacks launchCallbacks;
     uint32_t nextTimerIdentity = timerCallbackBase;
     uint32_t pendingTimers = 0;
     uint32_t cancelledTimers = 0;
@@ -1203,6 +1289,28 @@ size_t readArguments(lua_State *L, ConfigVM &vm, omni_config_location site, omni
     return static_cast<size_t>(count);
 }
 
+int stageLaunchCapture(lua_State *L, ConfigVM &vm, omni_config_location site) {
+    if (!vm.callbacks.launch_capture || lua_gettop(L) > 3 || !lua_isfunction(L, 2)) {
+        reject(L, vm, site, "omniwm.launch expects argv, a result callback, and optional reads");
+    }
+    if (vm.commands == OMNI_CONFIG_COMMAND_LIMIT) {
+        reject(L, vm, site, "callback command limit exceeded");
+    }
+    std::array<omni_config_span, OMNI_CONFIG_ARGC_LIMIT> words;
+    const size_t count = readArguments(L, vm, site, words.data());
+    const auto options = callbackOptions(L, vm, site, false, true);
+    const uint32_t identity = vm.launchCallbacks.reserve(L, site, options.reads);
+    if (!identity) {
+        reject(L, vm, site, "could not reserve a launch result callback");
+    }
+    if (!vm.callbacks.launch_capture(vm.context, words.data(), count, identity, options.reads,
+        site, vm.failure, sizeof vm.failure)) {
+        reject(L, vm, site, vm.failure[0] ? vm.failure : "invalid program launch");
+    }
+    ++vm.commands;
+    return 0;
+}
+
 template<omni_config_effect_kind kind, bool build>
 int nativeEffect(lua_State *L) {
     ConfigVM &vm = declarations(L);
@@ -1213,6 +1321,11 @@ int nativeEffect(lua_State *L) {
                 kind == OMNI_CONFIG_RUN_PROGRAM ? "during config load, use omniwm.act.launch to build an action" :
                 "during config load, use omniwm.act.notify to build an action";
             reject(L, vm, site, guide);
+        }
+        if constexpr (kind == OMNI_CONFIG_RUN_PROGRAM) {
+            if (lua_gettop(L) > 1) {
+                return stageLaunchCapture(L, vm, site);
+            }
         }
     }
     if (!vm.callbacks.effect || lua_gettop(L) != 1) {
@@ -2601,6 +2714,33 @@ void pushContext(lua_State *L, const omni_config_trigger &trigger, bool event, u
     lua_setreadonly(L, -1, true);
 }
 
+void pushLaunchResult(lua_State *L, const omni_config_launch_result &result) {
+    lua_createtable(L, 0, 5 + result.has_code + result.has_signal + (result.error.data != nullptr));
+    auto field = [L](const char *name, omni_config_span value) {
+        lua_pushlstring(L, value.data ? value.data : "", value.length);
+        lua_rawsetfield(L, -2, name);
+    };
+    field("status", result.status);
+    field("stdout", result.standard_output);
+    field("stderr", result.standard_error);
+    if (result.error.data) {
+        field("error", result.error);
+    }
+    if (result.has_code) {
+        lua_pushinteger(L, result.code);
+        lua_rawsetfield(L, -2, "code");
+    }
+    if (result.has_signal) {
+        lua_pushinteger(L, result.signal);
+        lua_rawsetfield(L, -2, "signal");
+    }
+    lua_pushboolean(L, result.stdout_truncated);
+    lua_rawsetfield(L, -2, "stdoutTruncated");
+    lua_pushboolean(L, result.stderr_truncated);
+    lua_rawsetfield(L, -2, "stderrTruncated");
+    lua_setreadonly(L, -1, true);
+}
+
 }
 
 struct omni_config_vm final : ConfigVM {
@@ -2701,6 +2841,28 @@ void omni_config_release_timer(omni_config_vm *vm, uint32_t callback_id) noexcep
     }
 }
 
+bool omni_config_has_launches(const omni_config_vm *vm) noexcept {
+    return vm && !vm->launchCallbacks.empty();
+}
+
+void omni_config_finish_launches(omni_config_vm *vm, bool commit) noexcept {
+    if (vm && !vm->invoking) {
+        vm->launchCallbacks.finish(vm->thread, commit);
+    }
+}
+
+void omni_config_release_launch(omni_config_vm *vm, uint32_t callback_id) noexcept {
+    if (vm && !vm->invoking) {
+        vm->launchCallbacks.release(vm->thread, callback_id);
+    }
+}
+
+void omni_config_clear_launches(omni_config_vm *vm) noexcept {
+    if (vm && !vm->invoking) {
+        vm->launchCallbacks.clear(vm->thread);
+    }
+}
+
 omni_status omni_config_evaluate(const char *chunk_name, omni_config_span source,
     size_t heap_limit, uint64_t cpu_budget_ns, const omni_config_callbacks *callbacks,
     void *context, omni_config_stats *stats, char *error, size_t error_capacity) noexcept {
@@ -2708,20 +2870,28 @@ omni_status omni_config_evaluate(const char *chunk_name, omni_config_span source
         error, error_capacity, nullptr);
 }
 
-omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_config_trigger trigger,
-    uint64_t cpu_budget_ns, void *context, omni_config_stats *stats, char *error, size_t error_capacity) noexcept {
+static omni_status invokeConfig(omni_config_vm *vm, uint32_t callback_id, omni_config_trigger trigger,
+    const omni_config_launch_result *launch_result, uint64_t cpu_budget_ns, void *context, omni_config_stats *stats,
+    char *error, size_t error_capacity) noexcept {
     if (stats) {
         *stats = {};
     }
     if (error && error_capacity) {
         error[0] = '\0';
     }
-    if (!vm || !cpu_budget_ns || vm->invoking || vm->pendingTimers) {
+    if (!vm || !cpu_budget_ns || vm->invoking || vm->pendingTimers || vm->launchCallbacks.pending()) {
         copyMessage("invalid config callback", error, error_capacity);
         return OMNI_ERR_INTERNAL;
     }
     Callback function;
-    if (callback_id & timerCallbackBase) {
+    if (launch_result) {
+        const auto *callback = vm->launchCallbacks.find(callback_id);
+        if (!callback) {
+            copyMessage("invalid launch result callback", error, error_capacity);
+            return OMNI_ERR_INTERNAL;
+        }
+        function = *callback;
+    } else if (callback_id & timerCallbackBase) {
         const auto *timer = vm->timerCallbacks.find(callback_id);
         if (!timer || (vm->cancelledTimers & (uint32_t{1} << TimerCallbacks::index(callback_id)))) {
             copyMessage("invalid config callback", error, error_capacity);
@@ -2753,11 +2923,14 @@ omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_co
     omni_status status;
     try {
         lua_getref(vm->thread, function.ref);
+        if (launch_result) {
+            pushLaunchResult(vm->thread, *launch_result);
+        }
         const bool hasContext = !function.timer || function.reads;
         if (hasContext) {
             pushContext(vm->thread, trigger, function.event, function.reads);
         }
-        status = resumeConfig(*vm, hasContext ? 1 : 0, cpu_budget_ns, error, error_capacity);
+        status = resumeConfig(*vm, hasContext + (launch_result != nullptr), cpu_budget_ns, error, error_capacity);
         if (lua_status(vm->thread) != LUA_OK) {
             lua_resetthread(vm->thread);
         } else {
@@ -2774,6 +2947,9 @@ omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_co
     }
     vm->context = nullptr;
     vm->invoking = false;
+    if (vm->launchCallbacks.pending() && (!stats || status != OMNI_OK)) {
+        vm->launchCallbacks.finish(vm->thread, false);
+    }
     if (stats) {
         stats->location = vm->location;
         if constexpr (trackConfigMetrics) {
@@ -2784,6 +2960,7 @@ omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_co
         stats->created_timers = vm->pendingTimers;
         stats->rearmed_timers = vm->rearmedTimers;
         stats->store_used = vm->storeUsed;
+        stats->launches_staged = vm->launchCallbacks.pending();
     } else {
         if (vm->pendingTimers) {
             vm->finishTimers(vm->pendingTimers, false);
@@ -2791,6 +2968,21 @@ omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_co
         vm->rearmedTimers = 0;
     }
     return status;
+}
+
+omni_status omni_config_invoke(omni_config_vm *vm, uint32_t callback_id, omni_config_trigger trigger,
+    uint64_t cpu_budget_ns, void *context, omni_config_stats *stats, char *error, size_t error_capacity) noexcept {
+    return invokeConfig(vm, callback_id, trigger, nullptr, cpu_budget_ns, context, stats, error, error_capacity);
+}
+
+omni_status omni_config_invoke_launch_result(omni_config_vm *vm, uint32_t callback_id, omni_config_trigger trigger,
+    const omni_config_launch_result *result, uint64_t cpu_budget_ns, void *context, omni_config_stats *stats,
+    char *error, size_t error_capacity) noexcept {
+    if (!result) {
+        copyMessage("missing launch result", error, error_capacity);
+        return OMNI_ERR_INTERNAL;
+    }
+    return invokeConfig(vm, callback_id, trigger, result, cpu_budget_ns, context, stats, error, error_capacity);
 }
 
 void omni_config_destroy(omni_config_vm *resident) noexcept {

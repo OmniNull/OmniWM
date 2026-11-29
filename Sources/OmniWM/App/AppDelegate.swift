@@ -467,6 +467,7 @@ extension AppDelegate {
                         application.reply(toApplicationShouldTerminate: false)
                         return
                     }
+                    await controller.stopConfigScriptForQuit()
                     controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true, completion: completion)
                 }
             },

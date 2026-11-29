@@ -28,6 +28,7 @@ struct ConfigScriptDispatch: Sendable {
         case ruleApply(ConfigScriptRuleApplyTarget)
         case shell(ShellRuntimeRequest)
         indirect case dwindleReplace(ConfigScriptDwindleReplace)
+        case launchCapture(ConfigScriptLaunchCapture)
     }
 
     let operation: Operation
@@ -48,6 +49,7 @@ struct ConfigScriptDispatch: Sendable {
         case let .workspace(request): "workspace " + request.name.rawValue
         case .ruleApply: "rule apply"
         case .dwindleReplace: "dwindle replace"
+        case .launchCapture: "launch"
         }
     }
 
@@ -69,6 +71,13 @@ struct ConfigScriptDispatch: Sendable {
 struct ConfigScriptInvocation: Sendable {
     let batch: [ConfigScriptDispatch]?
     let allocations: Int
+    let launchCaptureMask: UInt64
+
+    init(batch: [ConfigScriptDispatch]?, allocations: Int, launchCaptureMask: UInt64 = 0) {
+        self.batch = batch
+        self.allocations = allocations
+        self.launchCaptureMask = launchCaptureMask
+    }
 
     var commands: [ConfigScriptDispatch] {
         batch ?? []
@@ -180,10 +189,29 @@ actor ConfigScriptGeneration {
         releaseIdleVM()
     }
 
+    func releaseLaunch(reference: UInt32) {
+        if let resident { omni_config_release_launch(resident, reference) }
+        releaseIdleVM()
+    }
+
+    func releaseUnadmittedLaunches(in effects: borrowing [ConfigScriptDispatch], mask: UInt64) {
+        guard let resident else { return }
+        var remaining = mask
+        while remaining != 0 {
+            let index = remaining.trailingZeroBitCount
+            remaining &= remaining - 1
+            if case let .launchCapture(request) = effects[index].operation {
+                omni_config_release_launch(resident, request.reference)
+            }
+        }
+        releaseIdleVM()
+    }
+
     private func releaseIdleVM() {
         guard timerWorkers.jobs.isEmpty,
               functions.isEmpty || timersRetired.load(ordering: .acquiring), let current = resident
         else { return }
+        if omni_config_has_launches(current), !timersRetired.load(ordering: .acquiring) { return }
         omni_config_destroy(current)
         resident = nil
         timerWorkers.runtime = nil
@@ -245,9 +273,10 @@ actor ConfigScriptGeneration {
     }
 
     func invoke(
-        reference: UInt32, input: borrowing ConfigScriptInvocationInput, snapshot: ConfigScriptSnapshot? = nil
+        reference: UInt32, input: borrowing ConfigScriptInvocationInput, snapshot: ConfigScriptSnapshot? = nil,
+        launchResult: UnsafePointer<omni_config_launch_result>? = nil
     ) throws(ConfigScriptError) -> ConfigScriptInvocation {
-        guard !Task.isCancelled, let resident else { throw Self.retired }
+        guard !Task.isCancelled, let resident, launchResult == nil || timerGenerationActive else { throw Self.retired }
         var stats = omni_config_stats()
         var diagnostic: ConfigScriptError?
         withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(OMNI_CONFIG_ERROR_CAPACITY)) { buffer in
@@ -256,6 +285,12 @@ actor ConfigScriptGeneration {
                     #if OMNIWM_CONFIG_CALLBACK_TRACE
                         ConfigScriptLatencyTrace.mark(.callback)
                     #endif
+                    if let launchResult {
+                        return omni_config_invoke_launch_result(
+                            resident, reference, trigger, launchResult, Self.callbackBudget, state, &stats,
+                            buffer.baseAddress, buffer.count
+                        )
+                    }
                     return omni_config_invoke(
                         resident, reference, trigger, Self.callbackBudget, state, &stats,
                         buffer.baseAddress, buffer.count
@@ -270,8 +305,14 @@ actor ConfigScriptGeneration {
                 )
             }
         }
+        if stats.launches_staged {
+            return try finishCapturedInvocation(stats, in: resident, diagnostic: diagnostic)
+        }
         if stats.cancelled_timers != 0 { timerWorkers.cancel(mask: stats.cancelled_timers) }
-        defer { stage.dispatched = [] }
+        defer {
+            stage.dispatched = []
+            stage.launchCaptureMask = 0
+        }
         if stats.created_timers | stats.rearmed_timers != 0 {
             try finishTimerEdits(
                 in: resident, created: stats.created_timers, rearmed: stats.rearmed_timers,
@@ -303,6 +344,7 @@ actor ConfigScriptGeneration {
     func stopTimers() {
         timersRetired.store(true, ordering: .releasing)
         timerWorkers.stop()
+        if let resident { omni_config_clear_launches(resident) }
         releaseIdleVM()
     }
 
@@ -357,5 +399,36 @@ actor ConfigScriptGeneration {
                 line: Int(location.line), message: error.message, source: sourceName(location.source_id)
             )
         }
+    }
+}
+
+extension ConfigScriptGeneration {
+    private func finishCapturedInvocation(
+        _ stats: omni_config_stats, in resident: OpaquePointer, diagnostic: ConfigScriptError?
+    ) throws(ConfigScriptError) -> ConfigScriptInvocation {
+        if stats.cancelled_timers != 0 { timerWorkers.cancel(mask: stats.cancelled_timers) }
+        var commitLaunches = false
+        defer {
+            omni_config_finish_launches(resident, commitLaunches)
+            stage.dispatched = []
+            stage.launchCaptureMask = 0
+        }
+        let successful = diagnostic == nil && canRunTimers
+        if stats.created_timers | stats.rearmed_timers != 0 {
+            try finishTimerEdits(
+                in: resident, created: stats.created_timers, rearmed: stats.rearmed_timers,
+                successful: successful, storeUsed: stats.store_used
+            )
+        } else if stats.store_used {
+            try finishStore(committing: successful)
+        }
+        if let diagnostic { throw diagnostic }
+        guard canRunTimers else { throw Self.retired }
+        commitLaunches = true
+        return ConfigScriptInvocation(
+            batch: stage.dispatched.isEmpty ? nil : stage.dispatched,
+            allocations: Int(stats.allocations),
+            launchCaptureMask: stage.launchCaptureMask
+        )
     }
 }

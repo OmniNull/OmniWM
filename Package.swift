@@ -172,7 +172,8 @@ let package = Package(
                 "ScriptARCRuleApplyWorkload.swift", "ScriptARCShellControlWorkload.swift",
                 "ScriptARCLayoutChangedWorkload.swift", "ScriptARCHeldKeyWorkload.swift",
                 "ScriptARCOneShotModeWorkload.swift", "ScriptARCWidgetFlexWorkload.swift",
-                "ScriptARCAppEvents.swift", "ScriptARCWindowGeometry.swift", "ScriptARCShortcutYield.swift"
+                "ScriptARCAppEvents.swift", "ScriptARCWindowGeometry.swift", "ScriptARCShortcutYield.swift",
+                "ScriptARCCalibration.swift", "ScriptARCLaunchCapture.swift"
             ] : [],
             resources: [
                 .process("Resources"),
@@ -218,13 +219,21 @@ let package = Package(
                 .treatAllWarnings(as: .error)
             ]
         ),
+        .executableTarget(
+            name: "LauncherCaptureFixture",
+            path: "Tests/LauncherCaptureFixture",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
+        ),
         .testTarget(
             name: "OmniWMTests",
             dependencies: [
                 "OmniWM", "OmniWMAudioTap", "OmniWMAutomation", "OmniWMCtl", "OmniWMLayerCorners",
                 "OmniWMMaterialColor",
                 "OmniWMScriptHost",
-                "OmniWMShellCore"
+                "OmniWMShellCore", "LauncherCaptureFixture"
             ],
             path: "Tests/OmniWMTests",
             resources: [

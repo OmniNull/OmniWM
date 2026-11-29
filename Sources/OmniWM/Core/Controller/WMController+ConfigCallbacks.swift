@@ -112,7 +112,8 @@ extension WMController {
             return (try? performConfigScriptMark(action, target: target)) ?? .invalidArguments
         case let .workspace(request):
             return (try? performConfigScriptWorkspace(request, target: target)) ?? .invalidArguments
-        case .ruleApply:
+        case .ruleApply,
+             .launchCapture:
             return .invalidArguments
         case let .shell(request):
             return performConfigScriptShell(request, target: target)

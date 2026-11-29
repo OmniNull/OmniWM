@@ -52,6 +52,7 @@ struct ConfigScriptStage {
     private var phase = Phase.declarations
     private(set) var functions: [Int: UInt32] = [:]
     var dispatched: [ConfigScriptDispatch] = []
+    var launchCaptureMask: UInt64 = 0
 
     func forCallbacks() -> Self {
         var stage = Self(hyperMask: 0, fileURL: nil)
@@ -224,7 +225,8 @@ extension ConfigScriptStage {
                     return failure.write(to: error, capacity: capacity)
                 }
             },
-            store: storeCallbacks
+            store: storeCallbacks,
+            launch_capture: launchCaptureCallback
         )
     }
 
@@ -245,7 +247,7 @@ extension ConfigScriptStage {
         }
     }
 
-    private mutating func dispatch(_ operation: ConfigScriptDispatch.Operation, at location: omni_config_location) {
+    mutating func dispatch(_ operation: ConfigScriptDispatch.Operation, at location: omni_config_location) {
         dispatched.append(ConfigScriptDispatch(
             operation: operation,
             source: name(of: location.source_id),
@@ -463,10 +465,6 @@ extension ConfigScriptStage {
 }
 
 extension ConfigScriptStage {
-    static func launchText(_ argv: [String]) -> String {
-        "launch [" + argv.map(\.debugDescription).joined(separator: ", ") + "]"
-    }
-
     private mutating func declareMode(
         _ span: omni_config_span, oneShot: Bool, location: omni_config_location
     ) throws(ConfigScriptError) -> UInt32 {

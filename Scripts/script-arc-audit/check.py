@@ -70,6 +70,22 @@ TIMER_REARM_COSTS = {
     "timer/rearm": (7, 8, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
     "timer/replace-wait": (13, 15, 2, 4, 0, 0, 0, 1, 1, 0, 0, 0, 0, 3, 3, 0, 0, 0),
 }
+CAPTURE_LAUNCH_COSTS = {
+    ("run-capture/submit", "producer"): (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 0),
+    ("run-capture/submit", "dequeue"): (1, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0),
+    ("run-capture/submit", "config"): (6, 9, 6, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 10, 1),
+    ("run-capture/submit", "completion"): (17, 24, 4, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 7, 10, 0),
+    ("run-capture/complete", "producer"): (15, 16, 1, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0),
+    ("run-capture/complete", "dequeue"): (5, 5, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 0),
+    ("run-capture/complete", "config"): (2, 4, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 6, 1),
+    ("run-capture/complete", "completion"): (7, 19, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 3, 0),
+    ("run-capture/cap", "producer"): (15, 16, 1, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0),
+    ("run-capture/cap", "dequeue"): (5, 5, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 0),
+    ("run-capture/cap", "config"): (2, 4, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 6, 1),
+    ("run-capture/cap", "completion"): (7, 19, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 3, 0),
+    ("run-capture/refused", "producer"): (1, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0),
+}
+ROUTES.update(route for route, _ in CAPTURE_LAUNCH_COSTS)
 CALLBACK_DISPATCH_ROUTES = ("key/dispatch-window", "key/cmd-in-callback", "key/cmd-prebuilt", "key/cmd-build-argument")
 MARK_COST_FIELDS = ("R", "L", "obj", "heap", "bR", "bL")
 MARK_COSTS = {
@@ -855,6 +871,38 @@ def check_shortcut_yield(table, output):
     print("shortcut yield: exact focus costs, one registry call per changed chord, rebuild and resume respect yield")
 
 
+def check_capturing_launches(table, output):
+    empty = tuple(NO_OBSERVER_OWNERSHIP.values())
+    for route in {route for route, _ in CAPTURE_LAUNCH_COSTS}:
+        for phase in PHASES:
+            measured = tuple(int(table[route, phase][field]) for field in NO_OBSERVER_OWNERSHIP)
+            expected = CAPTURE_LAUNCH_COSTS.get((route, phase), empty)
+            if measured != expected:
+                sys.exit(f"{route}/{phase}: expected {tuple(NO_OBSERVER_OWNERSHIP)} {expected}, measured {measured}")
+    check_launch_processes(output)
+
+
+def check_launch_processes(output):
+    limit = re.search(r"^capture-expect jobs=(\d+)$", output, re.M)
+    if not limit:
+        sys.exit("Missing launch job fixture limit")
+    expected = {"run-capture/complete": 1, "run-capture/cap": 1, "run-capture/refused": int(limit[1])}
+    observed = {}
+    for route, pipes, spawned, drains, retains, releases, objects, mallocs, foreign in re.findall(
+        r"^process/(run-capture/\S+) pipes=(\d+) spawned=(\d+) drains=(\d+) "
+        r"retains=(\d+) releases=(\d+) objects=(\d+) mallocs=(\d+) foreign=([\d,]+)$",
+        output, re.M,
+    ):
+        observed[route] = (int(pipes), int(spawned))
+        overhead = tuple(map(int, (retains, releases, objects, mallocs, *foreign.split(","))))
+        if not int(drains) or any(overhead):
+            sys.exit(f"{route}: expected active drains with zero ARC and heap events, measured {drains} drains and {overhead}")
+    counts = {route: (2 * jobs, jobs) for route, jobs in expected.items()}
+    if observed != counts:
+        sys.exit(f"Capturing launch pipe and child counts: expected {counts}, measured {observed}")
+    print("capturing launches: two pipes and one child per admitted job, zero ARC and heap events while draining")
+
+
 def check_costs(output):
     rows = [line.split() for line in output.splitlines()]
     header = next(row for row in rows if row and row[0] == "route")
@@ -876,6 +924,7 @@ def check_costs(output):
     check_native_events(table, output)
     check_window_geometry(table, output)
     check_shortcut_yield(table, output)
+    check_capturing_launches(table, output)
     for route in ("settings/key", "script/plain-key"):
         producer = table[route, "producer"]
         if int(producer["R"]) > NATIVE_RETAIN_CEILING or int(producer["L"]) > NATIVE_RELEASE_CEILING:

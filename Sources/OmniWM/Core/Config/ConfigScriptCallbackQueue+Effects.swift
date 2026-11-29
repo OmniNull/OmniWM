@@ -11,11 +11,8 @@ extension ConfigScriptCallbackQueue {
             let invocation = try result.get()
             guard let commands = invocation.batch else { return }
             try await apply(
-                commands,
-                target: target ?? controller.configScriptTarget(),
-                cause: nil,
-                controller: controller,
-                owner: owner
+                commands, target: target ?? controller.configScriptTarget(), cause: nil,
+                controller: controller, owner: owner, captureMask: invocation.launchCaptureMask
             )
         } catch {
             report(error, to: owner)
@@ -30,9 +27,19 @@ extension ConfigScriptCallbackQueue {
     @inline(__always)
     func apply(
         _ commands: [ConfigScriptDispatch], target: ConfigScriptTarget, cause: ConfigScriptEventCause?,
-        controller: WMController, owner: ConfigScriptController
+        controller: WMController, owner: ConfigScriptController, captureMask: UInt64 = 0,
+        range: Range<Int>? = nil
     ) async throws(ConfigScriptError) {
-        for dispatch in commands {
+        switch captureMask {
+        case 0: break
+        default:
+            try await applyCapturingLaunches(
+                commands, target: target, cause: cause, controller: controller, owner: owner, mask: captureMask
+            )
+            return
+        }
+        for index in range ?? commands.indices {
+            let dispatch = commands[index]
             guard !Task.isCancelled, owner.callbackQueue === self else { return }
             if let cause { try feedback.checkLaunch(dispatch, from: cause.function) }
             let outcome: ExternalCommandResult
@@ -70,6 +77,75 @@ extension ConfigScriptCallbackQueue {
                     line: dispatch.line, message: dispatch.refusalMessage(outcome), source: dispatch.source
                 )
             }
+        }
+    }
+
+    func applyCapturingLaunches(
+        _ commands: [ConfigScriptDispatch], target: ConfigScriptTarget, cause: ConfigScriptEventCause?,
+        controller: WMController, owner: ConfigScriptController, mask: UInt64 = 0,
+        origin: ConfigScriptLaunchOrigin? = nil
+    ) async throws(ConfigScriptError) {
+        let origin = origin ?? cause.map { .event($0.function) } ?? .chain(ConfigScriptLaunchChain())
+        var failure: ConfigScriptError?
+        do throws(ConfigScriptError) {
+            for index in commands.indices {
+                let dispatch = commands[index]
+                guard !Task.isCancelled, owner.callbackQueue === self else { break }
+                if case let .launchCapture(request) = dispatch.operation {
+                    try checkChainedLaunch(dispatch, origin: origin, now: owner.launchBurstNow?() ?? .now)
+                    do {
+                        try owner.startCapturingLaunch(
+                            request, origin: origin, from: self, target: target, controller: controller
+                        )
+                    } catch {
+                        throw ConfigScriptError(
+                            line: dispatch.line, message: "launch: \(error.reason).", source: dispatch.source
+                        )
+                    }
+                } else {
+                    if cause == nil, dispatch.countsTowardLaunchBurst {
+                        try checkChainedLaunch(dispatch, origin: origin, now: owner.launchBurstNow?() ?? .now)
+                    }
+                    try await apply(
+                        commands, target: target, cause: cause, controller: controller,
+                        owner: owner, range: index ..< index + 1
+                    )
+                }
+            }
+        } catch {
+            failure = error
+        }
+        var staged = mask
+        var unadmitted: UInt64 = 0
+        while staged != 0 {
+            let index = staged.trailingZeroBitCount
+            let bit = UInt64(1) << index
+            staged &= staged - 1
+            if case let .launchCapture(request) = commands[index].operation,
+               !owner.launchJobs.owns(reference: request.reference, generation: ruleApplyGeneration)
+            {
+                unadmitted |= bit
+            }
+        }
+        if unadmitted != 0 { await generation.releaseUnadmittedLaunches(in: commands, mask: unadmitted) }
+        if let failure { throw failure }
+    }
+
+    private func checkChainedLaunch(
+        _ dispatch: ConfigScriptDispatch, origin: ConfigScriptLaunchOrigin, now: ContinuousClock.Instant
+    ) throws(ConfigScriptError) {
+        switch origin {
+        case let .event(function):
+            try feedback.checkLaunch(dispatch, from: function, at: now)
+        case let .chain(chain):
+            guard let charged = ConfigScriptEventFeedback.charge(chain.burst, at: now) else {
+                throw ConfigScriptError(
+                    line: dispatch.line,
+                    message: "Repeated launches reached the limit of \(ConfigScriptEventFeedback.launchLimit).",
+                    source: dispatch.source
+                )
+            }
+            chain.burst = charged
         }
     }
 

@@ -25,6 +25,18 @@ struct sample {
     uint64_t filter_masks_stored;
     uint64_t filter_masks_taken;
 };
+static struct capture_counts {
+    uint64_t pipes;
+    uint64_t spawned;
+    uint64_t drains;
+    unsigned active_drains;
+    struct sample drain;
+} capture;
+static pthread_mutex_t capture_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_once_t capture_key_once = PTHREAD_ONCE_INIT;
+static pthread_key_t capture_key;
+static _Atomic bool capture_enabled;
+static _Thread_local struct sample capture_scope;
 static struct sample samples[phase_count], native_key;
 static _Atomic bool producing, skipping_seed, resumed;
 static _Atomic(const void *) worker;
@@ -51,6 +63,10 @@ static bool is_producing(void) {
 }
 
 static struct sample *current(void) {
+    if (atomic_load_explicit(&capture_enabled, memory_order_acquire)) {
+        struct sample *drain = pthread_getspecific(capture_key);
+        if (drain) return drain;
+    }
     bool on_main = pthread_main_np();
     if (on_main && notifying_main_observer) return NULL;
     if (on_main && is_producing()) return &samples[producer];
@@ -232,6 +248,74 @@ void script_arc_event_filter_mask_stored(void) {
 void script_arc_event_filter_mask_taken(void) {
     struct sample *s = current();
     if (s) s->filter_masks_taken++;
+}
+
+static void create_capture_key(void) {
+    require(pthread_key_create(&capture_key, NULL) == 0, "could not create capture drain scope");
+}
+
+void script_arc_capture_reset(void) {
+    pthread_once(&capture_key_once, create_capture_key);
+    pthread_mutex_lock(&capture_lock);
+    require(!capture.active_drains, "reset while capture drains are active");
+    memset(&capture, 0, sizeof(capture));
+    atomic_store_explicit(&capture_enabled, true, memory_order_release);
+    pthread_mutex_unlock(&capture_lock);
+}
+
+void script_arc_capture_pipe(void) {
+    pthread_mutex_lock(&capture_lock);
+    if (atomic_load_explicit(&capture_enabled, memory_order_relaxed)) capture.pipes++;
+    pthread_mutex_unlock(&capture_lock);
+}
+
+void script_arc_capture_spawn(void) {
+    pthread_mutex_lock(&capture_lock);
+    if (atomic_load_explicit(&capture_enabled, memory_order_relaxed)) capture.spawned++;
+    pthread_mutex_unlock(&capture_lock);
+}
+
+void script_arc_capture_begin_drain(void) {
+    pthread_mutex_lock(&capture_lock);
+    bool enabled = atomic_load_explicit(&capture_enabled, memory_order_relaxed);
+    if (enabled) capture.active_drains++;
+    pthread_mutex_unlock(&capture_lock);
+    if (!enabled) return;
+    require(!pthread_getspecific(capture_key), "nested capture drain scope");
+    memset(&capture_scope, 0, sizeof(capture_scope));
+    require(pthread_setspecific(capture_key, &capture_scope) == 0, "could not enter capture drain scope");
+}
+
+void script_arc_capture_end_drain(void) {
+    if (!atomic_load_explicit(&capture_enabled, memory_order_acquire)) return;
+    struct sample *drain = pthread_getspecific(capture_key);
+    if (!drain) return;
+    require(pthread_setspecific(capture_key, NULL) == 0, "could not exit capture drain scope");
+    pthread_mutex_lock(&capture_lock);
+    capture.active_drains--;
+    capture.drains++;
+    capture.drain.swift.retains += drain->swift.retains;
+    capture.drain.swift.releases += drain->swift.releases;
+    capture.drain.swift.allocations += drain->swift.allocations;
+    capture.drain.swift.mallocs += drain->swift.mallocs;
+    for (unsigned i = 0; i < foreign_count; i++) capture.drain.foreign[i] += drain->foreign[i];
+    pthread_mutex_unlock(&capture_lock);
+}
+
+void script_arc_capture_report(const char *route) {
+    pthread_mutex_lock(&capture_lock);
+    require(!capture.active_drains, "report while capture drains are active");
+    atomic_store_explicit(&capture_enabled, false, memory_order_release);
+    struct capture_counts result = capture;
+    pthread_mutex_unlock(&capture_lock);
+    printf("process/%s pipes=%" PRIu64 " spawned=%" PRIu64 " drains=%" PRIu64
+           " retains=%" PRIu64 " releases=%" PRIu64 " objects=%" PRIu64 " mallocs=%" PRIu64 " foreign=",
+           route, result.pipes, result.spawned, result.drains, result.drain.swift.retains,
+           result.drain.swift.releases, result.drain.swift.allocations, result.drain.swift.mallocs);
+    for (unsigned i = 0; i < foreign_count; i++) {
+        printf("%s%" PRIu64, i ? "," : "", result.drain.foreign[i]);
+    }
+    printf("\n");
 }
 
 void script_arc_report(const char *route, const char *control, unsigned callbacks) {

@@ -26,33 +26,31 @@ struct ConfigScriptEventFeedback {
 
     static let launchLimit = Int(OMNI_CONFIG_COMMAND_LIMIT)
     static let launchQuietPeriod: Duration = .seconds(1)
+    typealias LaunchBurst = (last: ContinuousClock.Instant, count: Int)
 
     private var applying: ConfigScriptEventCause?
     private var priorFocusRequest: UInt64?
     private var deferredFocus: IssuedFocus?
     private var deferredCloses: [WindowHandle: ConfigScriptListenerMask] = [:]
-    private var launches: [Int: (last: ContinuousClock.Instant, count: Int)] = [:]
+    private var launches: [Int: LaunchBurst] = [:]
 
     mutating func checkLaunch(
         _ dispatch: ConfigScriptDispatch, from function: Int, at now: ContinuousClock.Instant? = nil
     ) throws(ConfigScriptError) {
-        switch dispatch.operation {
-        case .native(.openApp),
-             .native(.runProgram): break
-        default: return
+        guard dispatch.countsTowardLaunchBurst else { return }
+        guard let charged = Self.charge(launches[function], at: now ?? .now) else {
+            throw ConfigScriptError(
+                line: dispatch.line, message: "Repeated event launches reached the limit of \(Self.launchLimit).",
+                source: dispatch.source
+            )
         }
-        let now = now ?? .now
-        if let burst = launches[function], now - burst.last < Self.launchQuietPeriod {
-            guard burst.count < Self.launchLimit else {
-                throw ConfigScriptError(
-                    line: dispatch.line, message: "Repeated event launches reached the limit of \(Self.launchLimit).",
-                    source: dispatch.source
-                )
-            }
-            launches[function] = (now, burst.count + 1)
-        } else {
-            launches[function] = (now, 1)
-        }
+        launches[function] = charged
+    }
+
+    static func charge(_ burst: LaunchBurst?, at now: ContinuousClock.Instant) -> LaunchBurst? {
+        guard let burst, now - burst.last < launchQuietPeriod else { return (now, 1) }
+        guard burst.count < launchLimit else { return nil }
+        return (now, burst.count + 1)
     }
 
     mutating func begin(_ cause: ConfigScriptEventCause, controller: WMController) {

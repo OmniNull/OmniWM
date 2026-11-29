@@ -55,6 +55,12 @@ final class ConfigScriptController {
     @ObservationIgnored var onReloadProcessed: (@MainActor () -> Void)?
     @ObservationIgnored private var requested: Input?
     @ObservationIgnored private var job: Task<Void, Never>?
+    @ObservationIgnored var launchJobs = ConfigScriptLaunchJobs()
+    @ObservationIgnored var launchExpiry: (@MainActor () -> LauncherExpiry)?
+    @ObservationIgnored var launchBurstNow: ConfigScriptTimerNow?
+    #if OMNIWM_SCRIPT_ARC_AUDIT
+        @ObservationIgnored var auditNextLaunchDelivery = false
+    #endif
     private(set) var acceptedBindings: [ConfigScriptBinding] = []
     @ObservationIgnored private(set) var acceptedNamedModes: [ConfigScriptNamedMode] = []
     private(set) var acceptedRules: [ConfigScriptRule] = []
@@ -114,6 +120,7 @@ final class ConfigScriptController {
     }
 
     isolated deinit {
+        launchJobs.retire()
         eventObservers?.stop()
         callbackQueue?.retire()
         timerWorker?.cancel()
@@ -386,6 +393,7 @@ extension ConfigScriptController {
     }
 
     private func retireCallbacks() {
+        launchJobs.retire()
         timerWorker?.cancel()
         timerWorker = nil
         eventObservers?.stop()

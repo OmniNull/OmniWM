@@ -674,6 +674,13 @@ export type ConfigContext = ConfigLookups & {
 }
 
 export type ConfigFunction = (context: ConfigContext) -> ()
+export type ConfigLaunchResult = {
+    read status: "exited" | "signaled" | "launch-failed" | "io-failed" | "timed-out",
+    read code: number?, read signal: number?,
+    read stdout: string, read stderr: string, read stdoutTruncated: boolean, read stderrTruncated: boolean,
+    read error: string?,
+}
+export type ConfigLaunchCallback = (result: ConfigLaunchResult, context: ConfigContext) -> ()
 export type ConfigTimerOptions = { read afterSeconds: number, read everySeconds: nil } | { read afterSeconds: nil, read everySeconds: number }
 export type ConfigTimer = { read cancel: () -> (), read rearm: (seconds: number) -> boolean }
 
@@ -906,7 +913,7 @@ declare omniwm: ConfigDispatch & ConfigEvents & ConfigTimers & {
     read command: (name: string, callback: ConfigFunction, options: ConfigCommandOptions?) -> (),
     read act: ConfigActionBuilders,
     read openApp: (bundleId: string) -> (),
-    read launch: (argv: { string }) -> (),
+    read launch: ((argv: { string }) -> ()) & ((argv: { string }, onResult: ConfigLaunchCallback, options: ConfigReadOptions?) -> ()),
     read notify: (text: string) -> (),
     read keymap: ConfigKeymap,
     read log: (...any) -> (),

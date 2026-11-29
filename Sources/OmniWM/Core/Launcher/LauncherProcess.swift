@@ -22,18 +22,56 @@ final class LauncherExpiry: Sendable {
         expire?()
     }
 
-    fileprivate func register(_ expire: @escaping @Sendable () -> Void) {
-        let fired = state.withLock { state in
-            if !state.fired { state.expire = expire }
-            return state.fired
+    func registerIfPending(_ expire: @escaping @Sendable () -> Void) -> Bool {
+        state.withLock { state in
+            guard !state.fired else { return false }
+            state.expire = expire
+            return true
         }
-        if fired { expire() }
+    }
+
+    fileprivate func register(_ expire: @escaping @Sendable () -> Void) {
+        if !registerIfPending(expire) { expire() }
     }
 }
 
 enum LauncherProcess {
+    static let outputReadChunkSize = 8_192
+    static let outputReadsPerEvent = 32
+
+    static func configure(_ process: Process, for request: borrowing LauncherLaunchRequest) {
+        process.executableURL = URL(fileURLWithPath: request.executable)
+        process.arguments = request.arguments
+        process.environment = request.environment
+        process.currentDirectoryURL = URL(fileURLWithPath: request.directory)
+    }
+
+    static func makeNonblocking(_ descriptor: Int32) -> Bool {
+        fcntl(descriptor, F_SETFL, O_NONBLOCK) != -1
+    }
+
+    static func killDirectChild(_ pid: pid_t) -> Bool {
+        pid > 0 && (kill(pid, SIGKILL) == 0 || errno == ESRCH)
+    }
+
     @concurrent
     static func start(_ argv: [String], environment: [String: String]? = nil) async throws {
+        let request = try resolve(argv, environment: environment)
+        try Task.checkCancellation()
+        try await withCheckedThrowingContinuation { (started: CheckedContinuation<Void, Error>) in
+            do {
+                let operation = try Operation(request: request, outputLimit: 0, continuation: nil)
+                operation.start(deadline: nil, captureStandardError: true, started: started)
+            } catch {
+                started.resume(throwing: error)
+            }
+        }
+    }
+
+    static func resolve(
+        _ argv: [String],
+        environment: [String: String]? = nil
+    ) throws(LauncherFailure) -> LauncherLaunchRequest {
         let environment = environment ?? ProcessInfo.processInfo.environment
         let directory = FileManager.default.currentDirectoryPath
         guard let program = argv.first, !program.isEmpty else { throw LauncherFailure("Missing executable.") }
@@ -59,18 +97,9 @@ enum LauncherProcess {
             }) else { throw LauncherFailure("No executable for '\(program)' on OmniWM's PATH.") }
             executable = match
         }
-        let request = LauncherLaunchRequest(
+        return LauncherLaunchRequest(
             executable: executable, arguments: Array(argv.dropFirst()), directory: directory, environment: environment
         )
-        try Task.checkCancellation()
-        try await withCheckedThrowingContinuation { (started: CheckedContinuation<Void, Error>) in
-            do {
-                let operation = try Operation(request: request, outputLimit: 0, continuation: nil)
-                operation.start(deadline: nil, captureStandardError: true, started: started)
-            } catch {
-                started.resume(throwing: error)
-            }
-        }
     }
 
     static func run(
@@ -123,7 +152,7 @@ enum LauncherProcess {
             let pipe = Pipe()
             let queue = DispatchQueue(label: "com.omniwm.launcher.process", qos: .userInitiated)
             descriptor = pipe.fileHandleForReading.fileDescriptor
-            guard fcntl(descriptor, F_SETFL, O_NONBLOCK) != -1 else {
+            guard LauncherProcess.makeNonblocking(descriptor) else {
                 throw LauncherFailure(String(localized: "The command output pipe could not be configured."))
             }
             self.pipe = pipe
@@ -132,10 +161,7 @@ enum LauncherProcess {
             self.continuation = continuation
             reader = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
             timer = DispatchSource.makeTimerSource(queue: queue)
-            process.executableURL = URL(fileURLWithPath: request.executable)
-            process.arguments = request.arguments
-            process.environment = request.environment
-            process.currentDirectoryURL = URL(fileURLWithPath: request.directory)
+            LauncherProcess.configure(process, for: request)
         }
 
         func start(
@@ -178,8 +204,8 @@ enum LauncherProcess {
 
         private func drain() {
             guard !state.withLock({ $0.reachedEOF || $0.finished }) else { return }
-            var buffer = [UInt8](repeating: 0, count: 8192)
-            for _ in 0 ..< 32 {
+            var buffer = [UInt8](repeating: 0, count: LauncherProcess.outputReadChunkSize)
+            for _ in 0 ..< LauncherProcess.outputReadsPerEvent {
                 let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
                 if count > 0 {
                     guard continuation != nil else { continue }
@@ -214,7 +240,7 @@ enum LauncherProcess {
                         .failure =
                         LauncherFailure(String(localized: "The shell did not finish loading its environment in time."))
                 }
-            if kill(process.processIdentifier, SIGKILL) == -1, errno != ESRCH {
+            if !LauncherProcess.killDirectChild(process.processIdentifier) {
                 state
                     .withLock {
                         $0.failure = LauncherFailure(String(localized: "The timed-out shell could not be stopped."))

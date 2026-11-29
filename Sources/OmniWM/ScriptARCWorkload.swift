@@ -13,8 +13,6 @@ struct ScriptARCError: Error, CustomStringConvertible {
     }
 }
 
-private final class ScriptARCObject {}
-
 extension ConfigScriptCallbackQueue {
     func waitForAuditPark() async {
         guard let worker, !isParked else { return }
@@ -341,39 +339,6 @@ final class ScriptARCFixture {
     }
 }
 
-@inline(never)
-private func exerciseScriptARCHooks() {
-    let marker = NSString(string: "script arc calibration")
-    let object = Unmanaged.passRetained(ScriptARCObject())
-    let multipleReferences: UInt32 = 3
-    script_arc_calibration_calls(object.toOpaque(), Unmanaged.passUnretained(marker).toOpaque(), multipleReferences)
-    object.release()
-}
-
-extension ConfigScriptGeneration {
-    fileprivate func calibrateScriptARCExecutor() {
-        exerciseScriptARCHooks()
-        script_arc_config_return()
-    }
-}
-
-@MainActor
-private func calibrateScriptARC() async {
-    script_arc_begin()
-    exerciseScriptARCHooks()
-    script_arc_end()
-    let generation = ConfigScriptLoader().makeGeneration()
-    let task = Task { @MainActor in
-        exerciseScriptARCHooks()
-        await generation.calibrateScriptARCExecutor()
-        exerciseScriptARCHooks()
-    }
-    script_arc_follow(unsafeBitCast(task, to: UnsafeRawPointer.self), false)
-    await task.value
-    script_arc_finish()
-    script_arc_check_calibration()
-}
-
 @MainActor
 private func observeEventDelivery(_ fixture: ScriptARCFixture, directory: URL) async throws {
     try await fixture.loadMissingScript(in: directory)
@@ -448,6 +413,7 @@ private func measureRuntimeControls(in directory: URL) async throws {
     try await measureOneShotModes(in: directory)
     try await measureWidgetFlex(in: directory)
     try measureShortcutYield(in: directory)
+    try await measureCapturingLaunches(in: directory)
 }
 
 @MainActor

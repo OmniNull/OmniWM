@@ -12,7 +12,7 @@ final class ConfigScriptCallbackQueue {
     let generation: ConfigScriptGeneration
     let ruleApplyGeneration = ConfigScriptCallbackQueue.nextRuleApplyGeneration()
     let declarations: [Int: Declaration]
-    private let listeners: [ConfigScriptEventKind: [Listener]]
+    let listeners: [ConfigScriptEventKind: [Listener]]
     private let eventReads: [ConfigScriptEventKind: EventReads]?
     private var filtering: ConfigScriptEventFiltering
     private var snapshotPool = ConfigScriptSnapshotPool()
@@ -32,6 +32,7 @@ final class ConfigScriptCallbackQueue {
     private var state = WorkerState.starting
     private var parkWaiters: [CheckedContinuation<Void, Never>] = []
     private(set) var worker: Task<Void, Never>?
+    var launchDeliveries: [ConfigScriptLaunchDelivery] = []
 
     init(
         generation: ConfigScriptGeneration, bindings: [ConfigScriptBinding], commands: [ConfigScriptNamedCommand],
@@ -57,8 +58,9 @@ final class ConfigScriptCallbackQueue {
         let configuration = EventConfiguration(events)
         listeners = configuration.listeners
         eventReads = configuration.reads
-        work = [Work?](repeating: nil, count: configuration.capacity)
-        filtering = ConfigScriptEventFiltering(events: events, capacity: configuration.capacity)
+        let workCapacity = configuration.capacity + ConfigScriptLaunchJobs.limit
+        work = [Work?](repeating: nil, count: workCapacity)
+        filtering = ConfigScriptEventFiltering(events: events, capacity: workCapacity)
         pendingEvents.reserveCapacity(configuration.stateCount)
         pendingWindowStates.reserveCapacity(configuration.windowSlots)
     }
@@ -301,7 +303,7 @@ final class ConfigScriptCallbackQueue {
         return ConfigScriptCapture(target: target, snapshot: snapshot)
     }
 
-    private func eventCapture(
+    func eventCapture(
         _ kind: ConfigScriptEventKind, excluding functions: borrowing ConfigScriptListenerMask?,
         filtering sample: borrowing ConfigScriptListenerMask?, controller: WMController,
         focus: ConfigScriptFocusBaseline? = nil
@@ -311,7 +313,7 @@ final class ConfigScriptCallbackQueue {
         return capture(reads: reads, controller: controller, focus: focus)
     }
 
-    private func append(_ next: consuming Work) -> Int {
+    func append(_ next: consuming Work) -> Int {
         let slot = (head + pendingCount) % work.count
         work[slot] = next
         pendingCount += 1
@@ -320,7 +322,7 @@ final class ConfigScriptCallbackQueue {
 }
 
 extension ConfigScriptCallbackQueue {
-    private func wake(_ controller: WMController?) {
+    func wake(_ controller: WMController?) {
         #if OMNIWM_CONFIG_CALLBACK_TRACE
             ConfigScriptLatencyTrace.mark(.enqueued)
         #endif
@@ -341,53 +343,55 @@ extension ConfigScriptCallbackQueue {
         precondition(worker == nil)
         executionController = controller
         worker = Self.startWorker(after: timerSetup) { [weak owner] in
-            defer {
-                self.worker = nil
-                self.notifyParkWaiters()
-            }
+            defer { self.workerFinished() }
             var slot = InFlight()
             while !self.isRetired {
                 if self.pendingCount == 0 {
                     await withUnsafeContinuation { self.park($0) }
                     continue
                 }
-                guard let owner, let controller = self.executionController else {
-                    self.retire()
-                    return
-                }
+                guard let owner, let controller = self.executionController else { return self.retire() }
                 repeat {
-                    guard var function = self.dequeue(into: &slot, controller: controller) else { continue }
-                    let isEvent = slot.event != nil
-                    repeat {
-                        do throws(ConfigScriptError) {
-                            let result: ConfigScriptInvocation
-                            if let event = slot.nextEventArgument() {
-                                result = try await self.generation.invoke(
-                                    function: function, queuedEvent: consume event, missed: slot.missed,
-                                    snapshot: slot.capture?.snapshot
-                                )
-                            } else {
-                                result = try await self.generation.invoke(
-                                    function: function, target: slot.capture!.target, snapshot: slot.capture?.snapshot
-                                )
-                            }
-                            if let commands = (consume result).batch {
-                                let cause = isEvent ? slot.cause : nil
-                                try await self.apply(
-                                    commands, target: slot.capture!.target, cause: cause, controller: controller,
-                                    owner: owner
-                                )
-                            }
-                        } catch {
-                            self.report(error, to: owner)
-                        }
-                        guard let next = slot.nextListener(), !Task.isCancelled else { break }
-                        function = next
-                    } while true
-                    self.finish(&slot, isEvent: isEvent)
+                    switch self.dequeue(into: &slot, controller: controller) {
+                    case .ignored: break
+                    case .launchResult: await self.deliverDequeuedLaunch(controller: controller, owner: owner)
+                    case var .function(function):
+                        let isEvent = slot.event != nil
+                        repeat {
+                            do throws(ConfigScriptError) {
+                                let result = if let event = slot.nextEventArgument() {
+                                    try await self.generation.invoke(
+                                        function: function, queuedEvent: consume event, missed: slot.missed,
+                                        snapshot: slot.capture?.snapshot
+                                    )
+                                } else {
+                                    try await self.generation.invoke(
+                                        function: function,
+                                        target: slot.capture!.target,
+                                        snapshot: slot.capture?.snapshot
+                                    )
+                                }
+                                let mask = result.launchCaptureMask
+                                if let commands = (consume result).batch {
+                                    try await self.apply(
+                                        commands, target: slot.capture!.target, cause: isEvent ? slot.cause : nil,
+                                        controller: controller, owner: owner, captureMask: mask
+                                    )
+                                }
+                            } catch { self.report(error, to: owner) }
+                            guard let next = slot.nextListener(), !Task.isCancelled else { break }
+                            function = next
+                        } while true
+                        self.finish(&slot, isEvent: isEvent)
+                    }
                 } while self.pendingCount != 0 && !self.isRetired
             }
         }
+    }
+
+    private func workerFinished() {
+        worker = nil
+        notifyParkWaiters()
     }
 
     private func park(_ continuation: UnsafeContinuation<Void, Never>) {
@@ -420,6 +424,7 @@ extension ConfigScriptCallbackQueue {
         worker?.cancel()
         if case let .parked(continuation) = previous { continuation.resume() }
         work.removeAll()
+        launchDeliveries.removeAll()
         snapshotPool = ConfigScriptSnapshotPool()
         pendingEvents.removeAll()
         pendingWindowStates.removeAll()
@@ -428,7 +433,7 @@ extension ConfigScriptCallbackQueue {
         pendingCount = 0
     }
 
-    private func dequeue(into slot: inout InFlight, controller: WMController) -> Int? {
+    private func dequeue(into slot: inout InFlight, controller: WMController) -> Dequeued {
         #if OMNIWM_SCRIPT_ARC_AUDIT
             script_arc_check_dequeue()
         #endif
@@ -440,9 +445,11 @@ extension ConfigScriptCallbackQueue {
         slot.missed = next.missed
         let focus = next.focus
         switch (consume next).trigger {
+        case .launchResult:
+            return .launchResult
         case let .function(id, capture):
             slot.capture = consume capture
-            return id
+            return .function(id)
         case let .title(title):
             pendingWindowStates.removeValue(forKey: .window(.windowTitle, title.token, title.epoch))
             slot.event = .title(consume title)
@@ -468,33 +475,5 @@ extension ConfigScriptCallbackQueue {
             slot.excluded = excluded
             return prepareEvent(kind, capture: queuedCapture, focus: focus, into: &slot, controller: controller)
         }
-    }
-
-    private func prepareEvent(
-        _ kind: ConfigScriptEventKind, capture: ConfigScriptCapture?, focus: ConfigScriptFocusBaseline?,
-        into slot: inout InFlight, controller: WMController
-    ) -> Int? {
-        guard let handlers = listeners[kind] else {
-            slot = InFlight()
-            return nil
-        }
-        var index = handlers.startIndex
-        while index < handlers.endIndex {
-            let listener = handlers[index].index
-            if slot.excluded?.contains(listener) != true, !slot.filtered.contains(listener) { break }
-            handlers.formIndex(after: &index)
-        }
-        guard index < handlers.endIndex else {
-            slot = InFlight()
-            return nil
-        }
-        let function = handlers[index].function
-        slot.listenerIndex = handlers[index].index
-        handlers.formIndex(after: &index)
-        if index < handlers.endIndex { slot.listeners = handlers[index...] }
-        slot.capture = capture ?? eventCapture(
-            kind, excluding: slot.excluded, filtering: slot.filtered.readsMask, controller: controller, focus: focus
-        )
-        return function
     }
 }

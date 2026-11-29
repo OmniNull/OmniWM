@@ -77,6 +77,55 @@ private func withSpan<R>(_ string: String?, _ body: (omni_config_span) -> R) -> 
     return string.withCString { body(omni_config_span(data: $0, length: count)) }
 }
 
+extension LauncherCaptureResult {
+    fileprivate func withConfigResult<R>(_ body: (UnsafePointer<omni_config_launch_result>) -> R) -> R {
+        withSpan(status.rawValue) { status in
+            withSpan(error) { error in
+                stdout.withUnsafeBytes { output in
+                    stderr.withUnsafeBytes { errors in
+                        withUnsafePointer(to: omni_config_launch_result(
+                            status: status,
+                            standard_output: Self.span(output),
+                            standard_error: Self.span(errors),
+                            error: error,
+                            code: code ?? 0,
+                            signal: signal ?? 0,
+                            has_code: code != nil,
+                            has_signal: signal != nil,
+                            stdout_truncated: stdoutTruncated,
+                            stderr_truncated: stderrTruncated
+                        ), body)
+                    }
+                }
+            }
+        }
+    }
+
+    private static func span(_ bytes: UnsafeRawBufferPointer) -> omni_config_span {
+        omni_config_span(data: bytes.bindMemory(to: CChar.self).baseAddress, length: bytes.count)
+    }
+}
+
+extension ConfigScriptGeneration {
+    func invokeLaunchResult(
+        reference: UInt32, result: borrowing LauncherCaptureResult, target: borrowing ConfigScriptTarget,
+        snapshot: ConfigScriptSnapshot?
+    ) throws(ConfigScriptError) -> ConfigScriptInvocation {
+        defer { releaseLaunch(reference: reference) }
+        let input = ConfigScriptInvocationInput.context(target.context)
+        let invoked: Result<ConfigScriptInvocation, ConfigScriptError> = result.withConfigResult { pointer in
+            do throws(ConfigScriptError) {
+                return .success(try invoke(
+                    reference: reference, input: input, snapshot: snapshot, launchResult: pointer
+                ))
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try invoked.get()
+    }
+}
+
 extension ConfigScriptEventPayload.Edge {
     fileprivate func withFields<R>(missed: UInt64, _ body: (omni_config_edge) -> R) -> R {
         var value = omni_config_edge()

@@ -50,6 +50,7 @@ Shortcuts, commands, event listeners and rules are declared while the file loads
 | `omniwm.dispatch("mark", action, name)` | Queues an action on a [window mark](#window-marks) by name. |
 | `omniwm.dispatch("workspace", action, target, …)` | Queues an action on a workspace by name, number or ID; see [workspace actions](#workspace-actions). |
 | `omniwm.openApp(bundleId)`, `omniwm.launch(argv)`, `omniwm.notify(text)` | Queues an effect from inside a callback. |
+| `omniwm.launch(argv, onResult, opts?)` | Starts a program from a callback and calls `onResult(result, ctx)` with its status and separate stdout and stderr. |
 | `omniwm.rule { … }` | Adds a [window rule](#window-rules). |
 | `omniwm.store.get(key)`, `omniwm.store.set(key, value)`, `omniwm.store.clear(key?)` | Reads, saves or removes a [saved value](#saved-values) from a callback. |
 | `omniwm.log(…)` | Writes to the system log. |
@@ -145,6 +146,18 @@ A shortcut or palette callback receives `ctx`, with these fields:
 - `ctx.workspace`: the workspace's name;
 - `ctx.layout`: the workspace's layout;
 - any lists you declared in `reads`.
+
+### Program output
+
+Pass a result callback to `omniwm.launch` to read a program's output. Supply the executable and each argument as its own string. An absolute path or a name on OmniWM's `PATH` works. Arguments go directly to that program. `launch(argv)` and `act.launch(argv)` keep their launch-only behavior.
+
+The result callback runs separately, with the current focus, workspace and optional `{ reads = { ... } }` snapshot taken when it starts. Later effects in the original callback can proceed once the launch is accepted.
+
+- `status` is `"exited"`, `"signaled"`, `"launch-failed"`, `"io-failed"` or `"timed-out"`.
+- `code` is the exit code for `"exited"`, including nonzero codes. `signal` is the signal number for `"signaled"`. `error` describes a launch, output or deadline failure.
+- `stdout` and `stderr` contain raw bytes. `stdoutTruncated` and `stderrTruncated` indicate that the corresponding stream is partial.
+
+A successful reload or shutdown stops the old configuration's direct children and discards their results. A failed reload keeps those jobs and callbacks.
 
 ## Reads
 
@@ -508,12 +521,30 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Reads:** list and detail limits are described under [Reads](#reads).
 - **Timers:** up to 16 per script, with a minimum delay of 1 second. See [Timers](#timers).
 - **`launch`:** up to 64 arguments of 4 KiB each, 32 KiB in all.
+- **Program output:** up to four capturing launches at a time, including results waiting for a callback. Each stream keeps up to 64 KiB, and each direct child has a 30-second deadline. A refused launch stops the remaining effects. Launches chained from a result share the same burst limit of 64 launches, resetting after one second without a launch.
 - **Other text:** bundle IDs up to 255 bytes, and notice text up to 512 bytes.
 - **Saved values:** up to 128 keys, 8 levels of tables, 64 entries in each list or table, strings up to 4 KiB, and 64 KiB once saved. A callback can change the store up to 64 times.
 
 ## Recipes
 
 Put these in `init.luau`, and save the file to apply them.
+
+**Show the current Git branch.** Change `project` to your repository and run **Show Git Branch** from the command palette.
+
+```lua
+local project = "/Users/me/src/my-project"
+omniwm.command("Show Git Branch", function()
+    omniwm.launch({ "/usr/bin/git", "-C", project, "branch", "--show-current" }, function(result: ConfigLaunchResult)
+        local branch = string.gsub(result.stdout, "%s+$", "")
+        if result.status == "exited" and result.code == 0
+            and not result.stdoutTruncated and #branch > 0 and #branch <= 512 and utf8.len(branch) then
+            omniwm.notify(branch)
+        else
+            omniwm.notify("Couldn't read a Git branch.")
+        end
+    end)
+end)
+```
 
 **Show where a floating window lands.** Drag a floating window by its title bar and release it to see its final position.
 

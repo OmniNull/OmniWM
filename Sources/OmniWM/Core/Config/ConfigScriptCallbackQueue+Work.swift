@@ -141,6 +141,7 @@ extension ConfigScriptCallbackQueue {
     }
 
     enum Trigger {
+        case launchResult
         case function(Int, ConfigScriptCapture)
         case title(ConfigScriptWindowTitle)
         case causedTitle(ConfigScriptWindowTitle, excluding: ConfigScriptListenerMask)
@@ -156,6 +157,12 @@ extension ConfigScriptCallbackQueue {
         var trigger: Trigger
         var missed: UInt64 = 0
         var focus: ConfigScriptFocusBaseline?
+    }
+
+    enum Dequeued {
+        case ignored
+        case launchResult
+        case function(Int)
     }
 
     struct InFlight {
@@ -185,6 +192,34 @@ extension ConfigScriptCallbackQueue {
             if listeners?.isEmpty == false { return event }
             return event.take()
         }
+    }
+
+    func prepareEvent(
+        _ kind: ConfigScriptEventKind, capture: ConfigScriptCapture?, focus: ConfigScriptFocusBaseline?,
+        into slot: inout InFlight, controller: WMController
+    ) -> Dequeued {
+        guard let handlers = listeners[kind] else {
+            slot = InFlight()
+            return .ignored
+        }
+        var index = handlers.startIndex
+        while index < handlers.endIndex {
+            let listener = handlers[index].index
+            if slot.excluded?.contains(listener) != true, !slot.filtered.contains(listener) { break }
+            handlers.formIndex(after: &index)
+        }
+        guard index < handlers.endIndex else {
+            slot = InFlight()
+            return .ignored
+        }
+        let function = handlers[index].function
+        slot.listenerIndex = handlers[index].index
+        handlers.formIndex(after: &index)
+        if index < handlers.endIndex { slot.listeners = handlers[index...] }
+        slot.capture = capture ?? eventCapture(
+            kind, excluding: slot.excluded, filtering: slot.filtered.readsMask, controller: controller, focus: focus
+        )
+        return .function(function)
     }
 }
 

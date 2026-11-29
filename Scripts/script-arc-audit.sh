@@ -50,6 +50,8 @@ if (($#)); then
     "$binary_dir/script-arc-audit" "$fixture" --lifetime
     exit
 fi
+"$swiftly_bin/swiftc" -O -parse-as-library -swift-version 6 -target arm64-apple-macos26.0 \
+    Tests/LauncherCaptureFixture/LauncherCaptureFixture.swift -o "$binary_dir/LauncherCaptureFixture"
 DYLD_INSERT_LIBRARIES="$library" "$binary_dir/script-arc-audit" "$fixture" | tee "$fixture/counts.txt"
 python3 "$tool/check.py" "$swiftly_bin/lldb" "$binary_dir/script-arc-audit" "$fixture" "$fixture/counts.txt"
 "$binary_dir/script-arc-audit" "$fixture" --lifetime

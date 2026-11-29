@@ -225,6 +225,12 @@ extension WMController {
         configScript = nil
     }
 
+    func stopConfigScriptForQuit() async {
+        guard let script = configScript else { return }
+        stopConfigScript()
+        await script.waitForLaunchCancellation()
+    }
+
     func updateHotkeyBindings(
         _ bindings: [HotkeyBinding],
         force: Bool = false,
