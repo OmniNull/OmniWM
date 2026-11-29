@@ -7,6 +7,17 @@ import XCTest
 
 @MainActor
 final class WorkspaceSwipePreviewTests: XCTestCase {
+    func testCaptureRequestsUseNativeResolutionOnStandardAndRetinaDisplays() {
+        let item = item()
+        let standard = item.captureRequest(backingScale: 1)
+        let retina = item.captureRequest(backingScale: 2)
+
+        XCTAssertEqual(standard.pixelWidth, 400)
+        XCTAssertEqual(standard.pixelHeight, 300)
+        XCTAssertEqual(retina.pixelWidth, 800)
+        XCTAssertEqual(retina.pixelHeight, 600)
+    }
+
     func testPreviewDrawsWindowServerStackBackToFront() {
         let tiled = item(windowId: 101)
         let floating = item(windowId: 102)

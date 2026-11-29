@@ -19,7 +19,7 @@ final class WorkspaceSwipePreview {
         }
 
         func captureRequest(backingScale: CGFloat) -> OverviewPreviewRequest {
-            let scale = min(1, backingScale)
+            let scale = min(2, backingScale)
             return OverviewPreviewRequest(
                 handle: handle,
                 pixelWidth: Int(ceil(frame.width * scale)),
