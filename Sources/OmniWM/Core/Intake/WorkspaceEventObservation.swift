@@ -81,6 +81,22 @@ struct WorkspaceEventObservation {
         }
     }
 
+    static func observeApplicationVisibility(
+        pid: pid_t, hidden: Bool, changed: @escaping @MainActor @Sendable () -> Void
+    ) -> () -> Void {
+        let center = NSWorkspace.shared.notificationCenter
+        let observer = center.addObserver(
+            forName: hidden ? NSWorkspace.didHideApplicationNotification : NSWorkspace.didUnhideApplicationNotification,
+            object: nil, queue: .main
+        ) { notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.processIdentifier == pid
+            else { return }
+            Task { @MainActor in changed() }
+        }
+        return { center.removeObserver(observer) }
+    }
+
     private nonisolated static func postVisibilityNotification(_ notification: Notification, hidden: Bool) {
         guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
             return

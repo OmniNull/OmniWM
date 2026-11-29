@@ -132,6 +132,10 @@ struct IPCWindowQueryProjection {
     }
 
     private func windowFrame(_ entry: WindowState) -> CGRect? {
+        if entry.target == .steamUpdater {
+            return SkyLight.shared.getWindowBounds(UInt32(entry.windowId))
+                .map(ScreenCoordinateSpace.toAppKit(rect:)) ?? entry.observedState.frame
+        }
         guard let axRef = entry.axRef else { return controller.shellAppWindowManager.frame(for: entry.token) }
         return AXWindowService.framePreferFast(axRef)
     }

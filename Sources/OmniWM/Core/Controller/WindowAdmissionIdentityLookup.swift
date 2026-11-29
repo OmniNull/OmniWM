@@ -103,6 +103,13 @@ extension AXEventHandler {
             return
         }
         guard let axRef, axRef.windowId == Int(windowId) else {
+            let refresh = controller.layoutRefreshController
+            if refresh.steamUpdaterWindow == nil, refresh.steamBootstrapForPID(token.pid) != nil {
+                refresh.requestFullRescan(
+                    reason: .staleFullRescan,
+                    scope: .targeted(appPIDs: [token.pid], nativeSpaceIds: [], createdWindowIds: [token.windowId])
+                )
+            }
             retryCreatedWindowIdentity(token: token, reason: .axWindowMissing)
             return
         }

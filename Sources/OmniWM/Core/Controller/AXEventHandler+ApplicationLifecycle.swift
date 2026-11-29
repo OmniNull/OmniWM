@@ -32,6 +32,9 @@ extension AXEventHandler {
         let removedEntries = allEntries.filter { $0.pid == pid }
         let scratchpadTokens = scratchpadTokens(in: removedEntries, manager: controller.workspaceManager)
         let affectedWorkspaces = controller.workspaceManager.removeWindowsForApp(pid: pid)
+        if controller.layoutRefreshController.steamUpdaterWindow?.token.pid == pid {
+            controller.layoutRefreshController.retireSteamUpdaterWindow()
+        }
         if !removedEntries.isEmpty {
             controller.axEventHandler.noteManagedWindowSubscriptionIdentityChanged()
         }

@@ -108,6 +108,7 @@ extension LayoutRefreshController {
 
     func hideInactiveWorkspaces(activeWorkspaceIds: Set<WorkspaceDescriptor.ID>) {
         guard let controller else { return }
+        reconcileSteamUpdaterVisibility(activeWorkspaceIds: activeWorkspaceIds)
         controller.niriEdgePictures.retainWorkspaces(activeWorkspaceIds)
         let workspaceEntries = workspaceEntriesSnapshot(on: controller)
 
@@ -155,7 +156,9 @@ extension LayoutRefreshController {
     private func hideTargets(_ entries: [WindowState], monitor: Monitor, side: HideSide) -> [HideTarget] {
         guard let controller else { return [] }
         return entries.compactMap { entry in
-            guard controller.workspaceManager.layoutReason(for: entry.token) != .nativeFullscreen else {
+            guard entry.target != .steamUpdater,
+                  controller.workspaceManager.layoutReason(for: entry.token) != .nativeFullscreen
+            else {
                 return nil
             }
             if entry.axRef != nil { controller.axManager.markWindowInactive(entry.windowId) }

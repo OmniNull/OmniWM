@@ -104,6 +104,34 @@ extension WorkspaceManager {
         ) }
     }
 
+    func addSteamUpdaterWindow(
+        _ token: WindowToken,
+        to workspace: WorkspaceDescriptor.ID,
+        frame: CGRect
+    ) -> Bool {
+        guard windowQueries.entry(forWindowId: token.windowId) == nil else { return false }
+        recordReconcileEvent(
+            .windowAdmitted(
+                token: token,
+                workspaceId: workspace,
+                monitorId: monitorId(for: workspace),
+                mode: .floating,
+                target: .steamUpdater,
+                ruleEffects: .none,
+                admissionHints: .none,
+                lifetimeAuthority: .directLifecycle,
+                adoptNativeFocus: false,
+                managedReplacementMetadata: nil,
+                source: .workspaceManager,
+                initialFrame: frame
+            )
+        )
+        finishWindowAdmission(
+            token, isNew: true, isMinimized: false, initialPlacement: nil, changedFocus: false
+        )
+        return true
+    }
+
     @discardableResult
     func addHostedWindow(
         token: WindowToken,

@@ -30,18 +30,7 @@ final class StopApplicationReveal {
                 return app.isHidden
             },
             requestUnhide: { app?.unhide() == true },
-            observe: { changed in
-                let center = NSWorkspace.shared.notificationCenter
-                let observer = center.addObserver(
-                    forName: NSWorkspace.didUnhideApplicationNotification, object: nil, queue: .main
-                ) { notification in
-                    guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                          app.processIdentifier == pid
-                    else { return }
-                    Task { @MainActor in changed() }
-                }
-                return { center.removeObserver(observer) }
-            }
+            observe: { WorkspaceEventObservation.observeApplicationVisibility(pid: pid, hidden: false, changed: $0) }
         )
     }
 

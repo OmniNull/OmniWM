@@ -9,7 +9,7 @@ extension LayoutRefreshController {
     func resolveNativeSpaceRescanEvidence(
         scope: RescanScope
     ) throws -> NativeSpaceRescanEvidence {
-        guard case let .targeted(_, nativeSpaceIds, _) = scope,
+        guard case let .targeted(_, nativeSpaceIds, _, _) = scope,
               !nativeSpaceIds.isEmpty
         else {
             return .init()
@@ -64,20 +64,14 @@ extension LayoutRefreshController {
         let postLayoutActionWorkspacesCurrentAtMutation = postLayoutActions.map {
             $0.currentWorkspaces(using: controller.workspaceManager)
         }
-        progress.observedTopLevelInventoryTokens.reserveCapacity(enumerationSnapshot.windows.count)
-        let focusedWorkspaceId = controller.activeWorkspace()?.id
-        let screenFrames = NSScreen.screens.map(\.frame)
-
         let mutationContext = FullRescanMutationContext(
             controller: controller,
             enumerationSnapshot: enumerationSnapshot,
             scope: scope,
-            focusedWorkspaceId: focusedWorkspaceId,
-            screenFrames: screenFrames
+            focusedWorkspaceId: controller.activeWorkspace()?.id,
+            screenFrames: NSScreen.screens.map(\.frame)
         )
-        for candidate in enumerationSnapshot.windows {
-            reconcileFullRescanCandidate(candidate, context: mutationContext, progress: &progress)
-        }
+        reconcileFullRescanCandidates(context: mutationContext, progress: &progress)
 
         retireFullRescanWindows(
             context: mutationContext,
@@ -100,6 +94,18 @@ extension LayoutRefreshController {
             context: mutationContext,
             affectedWorkspaceIds: progress.affectedWorkspaceIds
         )
+    }
+
+    private func reconcileFullRescanCandidates(
+        context: FullRescanMutationContext,
+        progress: inout FullRescanProgress
+    ) {
+        let snapshot = context.enumerationSnapshot
+        progress.affectedWorkspaceIds.formUnion(reconcileSteamUpdaterWindow(snapshot: snapshot))
+        progress.observedTopLevelInventoryTokens.reserveCapacity(snapshot.windows.count)
+        for candidate in snapshot.windows {
+            reconcileFullRescanCandidate(candidate, context: context, progress: &progress)
+        }
     }
 
     private func enumerateFullRescan(
@@ -137,7 +143,7 @@ extension LayoutRefreshController {
         entriesAtStart: [WindowState]
     ) -> FullRescanProgress {
         var progress = FullRescanProgress(affectedWorkspaceIds: Set(removalPayloads.map(\.workspaceId)))
-        if case let .targeted(appPIDs, _, nativeSpaceWindowIdsByPID) = scope {
+        if case let .targeted(appPIDs, _, nativeSpaceWindowIdsByPID, _) = scope {
             for entry in entriesAtStart
                 where appPIDs.contains(entry.pid)
                 || nativeSpaceWindowIdsByPID[entry.pid]?.contains(entry.windowId) == true

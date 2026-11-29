@@ -80,6 +80,7 @@ struct ConfigScriptWindowIdentity {
         switch row.target {
         case let .hosted(metadata): bundle = metadata.appId
         case .external: bundle = row.managedReplacementMetadata?.bundleId
+        case .steamUpdater: bundle = SteamUpdaterWindow.bundleId
         }
     }
 }
