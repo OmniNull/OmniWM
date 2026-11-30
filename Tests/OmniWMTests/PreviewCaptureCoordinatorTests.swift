@@ -180,6 +180,146 @@ final class PreviewCaptureCoordinatorTests: XCTestCase {
         XCTAssertTrue(adopter.retainedPreview(matching: window.token)?.frame === frame)
     }
 
+    func testSwipeSnapshotAndOverlappingLayerHoldsShareOneBudget() throws {
+        let displayed = try makeOverviewPreviewFrame()
+        let replacement = try makeOverviewPreviewFrame()
+        let frameBytes = displayed.surface.allocationSize
+        let driver = OverviewPreviewTestDriver()
+        let swipe = driver.makeCapture(consumer: .workspaceSwipe, maximumRetainedBytes: frameBytes * 2)
+        let pin = try XCTUnwrap(swipe.pinPresentation([displayed, displayed]))
+        let snapshot = try XCTUnwrap(swipe.reserveSnapshot(bytes: frameBytes))
+        defer { withExtendedLifetime(snapshot) {} }
+
+        XCTAssertEqual(swipe.budgetUsage.retainedBytes, frameBytes)
+        XCTAssertEqual(swipe.budgetUsage.pinnedBytes, frameBytes)
+        XCTAssertEqual(swipe.budgetUsage.reservedBytes, frameBytes)
+        XCTAssertFalse(snapshot.resize(to: frameBytes + replacement.surface.allocationSize))
+        XCTAssertFalse(pin.retain(replacement))
+
+        pin.release(displayed)
+        XCTAssertFalse(pin.retain(replacement))
+        pin.release(displayed)
+        XCTAssertTrue(pin.retain(replacement))
+        XCTAssertEqual(swipe.budgetUsage.pinnedBytes, replacement.surface.allocationSize)
+    }
+
+    func testDiscardingAnInsufficientSwipeFrameBeforeReservationKeepsAnIdleConsumer() async throws {
+        let stale = try makeOverviewPreviewFrame()
+        let idleFrame = try makeOverviewPreviewFrame()
+        let budget = stale.surface.allocationSize + idleFrame.surface.allocationSize
+        let driver = OverviewPreviewTestDriver()
+        let idle = driver.makeCapture(maximumRetainedBytes: budget)
+        let swipe = driver.makeCapture(consumer: .workspaceSwipe, maximumRetainedBytes: budget)
+        defer {
+            idle.clear()
+            swipe.clear()
+            driver.finish()
+        }
+        let idleWindow = handle(1)
+        let swipeWindow = handle(2)
+        let low = request(swipeWindow, width: stale.surface.width, height: stale.surface.height)
+        let high = request(swipeWindow, width: low.pixelWidth * 2, height: low.pixelHeight * 2)
+        idle.reconcile(represented: [idleWindow], visible: [request(idleWindow)])
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(idleFrame, for: idleWindow, into: idle, driver: driver)
+        idle.clear()
+        try await driver.waitForStops(1)
+
+        swipe.reconcile(represented: [swipeWindow], visible: [low], firstFrameOnly: true)
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        try await publish(stale, for: swipeWindow, into: swipe, driver: driver)
+        try await driver.waitForStops(2)
+        swipe.discardInsufficientPreviews(for: [high])
+        let snapshot = try XCTUnwrap(swipe.reserveSnapshot(bytes: stale.surface.allocationSize))
+
+        XCTAssertNil(swipe.preview(satisfying: high))
+        XCTAssertTrue(idle.retainedPreview(matching: idleWindow.token)?.frame === idleFrame)
+        XCTAssertEqual(snapshot.bytes + swipe.budgetUsage.retainedBytes, budget)
+    }
+
+    func testPriorityDemandReclaimsSpeculationBeforeEvictingIdlePreview() async throws {
+        for isSnapshot in [true, false] {
+            let driver = OverviewPreviewTestDriver()
+            let frame = try makeOverviewPreviewFrame()
+            let idleWindow = handle(1)
+            let swipeWindow = handle(2)
+            let speculative = request(swipeWindow, width: frame.surface.width, height: frame.surface.height)
+            let speculativeBytes = speculative.pixelWidth * speculative.pixelHeight * MemoryLayout<UInt32>.stride
+            let priorityBytes = isSnapshot ? speculativeBytes : frame.surface.allocationSize
+            let budget = frame.surface.allocationSize + priorityBytes
+            let idle = driver.makeCapture(maximumRetainedBytes: budget)
+            let swipe = driver.makeCapture(consumer: .workspaceSwipe, maximumRetainedBytes: budget)
+            defer {
+                idle.clear()
+                swipe.clear()
+                driver.finish()
+            }
+
+            idle.reconcile(represented: [idleWindow], visible: [request(idleWindow)])
+            try await driver.waitForStarts(1)
+            driver.completeAllStarts()
+            try await publish(frame, for: idleWindow, into: idle, driver: driver)
+            idle.clear()
+            try await driver.waitForStops(1)
+
+            swipe.reconcile(represented: [swipeWindow], visible: [speculative], firstFrameOnly: true)
+            try await driver.waitForStarts(2)
+            try await settleStarts(1, in: swipe, driver: driver)
+            XCTAssertEqual(swipe.budgetUsage.reservedBytes, speculativeBytes)
+
+            let snapshot: PreviewCaptureCoordinator.Reservation?
+            if isSnapshot {
+                snapshot = try XCTUnwrap(swipe.reserveSnapshot(bytes: priorityBytes))
+            } else {
+                snapshot = nil
+                let replacement = try makeOverviewPreviewFrame(width: frame.surface.width, height: frame.surface.height)
+                XCTAssertTrue(driver.coordinator.admitPreview(
+                    replacement, replacing: handle(3), in: swipe, prioritizingPresentation: true
+                ))
+            }
+            XCTAssertTrue(idle.retainedPreview(matching: idleWindow.token)?.frame === frame)
+            XCTAssertEqual(swipe.budgetUsage.reservedBytes, snapshot?.bytes ?? 0)
+            try await driver.waitForStops(2)
+        }
+    }
+
+    func testRemovingAStartedSwipeSourceRefillsTheFreedFirstFrameSlot() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let swipe = driver.makeCapture(consumer: .workspaceSwipe)
+        defer {
+            swipe.clear()
+            driver.finish()
+        }
+        let capacity = OverviewThumbnailCapture.concurrentStartsLimit
+        let handles = (1 ... capacity + 1).map(handle)
+        swipe.reconcile(represented: Set(handles), visible: handles.map { request($0) }, firstFrameOnly: true)
+        try await driver.waitForStarts(capacity)
+        try await settleStarts(capacity, in: swipe, driver: driver)
+        XCTAssertEqual(driver.streams.count, capacity)
+
+        driver.coordinator.windowRemoved(handles[0].token)
+
+        try await driver.waitForStops(1)
+        try await driver.waitForStarts(handles.count)
+        XCTAssertTrue(driver.streams.last?.request.handle === handles.last)
+    }
+
+    private func settleStarts(
+        _ count: Int, in capture: OverviewThumbnailCapture, driver: OverviewPreviewTestDriver
+    ) async throws {
+        let settled = XCTestExpectation(description: "Preview starts acknowledged")
+        settled.expectedFulfillmentCount = count
+        let previous = capture.onReadinessChange
+        defer { capture.onReadinessChange = previous }
+        capture.onReadinessChange = { settled.fulfill() }
+        driver.completeAllStarts()
+        guard await XCTWaiter.fulfillment(of: [settled], timeout: failureBound) == .completed else {
+            throw OverviewPreviewTestWaitError.starts(count)
+        }
+    }
+
     func testWindowRemovalReleasesTheFrameFromEveryConsumer() async throws {
         let frame = try makeOverviewPreviewFrame()
         let driver = OverviewPreviewTestDriver()
