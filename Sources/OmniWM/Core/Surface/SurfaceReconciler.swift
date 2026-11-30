@@ -355,6 +355,12 @@ extension SurfaceReconciler {
 }
 
 extension SurfaceReconciler {
+    func hideNativeBorder(for token: WindowToken) {
+        guard let border = appliedScene.border, border.token == token, border.presentation == nil else { return }
+        borderApplier.apply(nil, forceOrdering: false)
+        appliedScene.border = nil
+    }
+
     func cleanupBorder() {
         borderOrderCheckTask?.cancel()
         borderOrderCheckTask = nil
