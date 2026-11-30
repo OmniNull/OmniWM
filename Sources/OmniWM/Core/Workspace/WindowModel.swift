@@ -34,18 +34,14 @@ final class WindowModel {
     private var workspaceModeIndex = WindowTokenIndex<WorkspaceModeKey>()
     private var pidIndex = WindowTokenIndex<pid_t>()
 
-    private func appendIndexes(for entry: WindowState) {
-        let token = entry.token
-        windowIdToToken[entry.windowId] = token
-        workspaceIndex.append(
-            token,
-            to: entry.workspaceId
-        )
+    private func appendIndexes(for token: WindowToken, workspaceId: WorkspaceDescriptor.ID, mode: TrackedWindowMode) {
+        windowIdToToken[token.windowId] = token
+        workspaceIndex.append(token, to: workspaceId)
         workspaceModeIndex.append(
             token,
-            to: WorkspaceModeKey(workspaceId: entry.workspaceId, mode: entry.mode)
+            to: WorkspaceModeKey(workspaceId: workspaceId, mode: mode)
         )
-        pidIndex.append(token, to: entry.pid)
+        pidIndex.append(token, to: token.pid)
     }
 
     private func removeIndexes(for entry: WindowState, token: WindowToken? = nil, windowId: Int? = nil) {
@@ -139,9 +135,9 @@ final class WindowModel {
             lifetimeAuthority: lifetimeAuthority,
             admission: admissions
         )
-        entries[token] = entry
-        handleByToken[token] = WindowHandle(id: token)
-        appendIndexes(for: entry)
+        entries[token] = consume entry
+        handleByToken.updateValue(WindowHandle(id: token), forKey: token)
+        appendIndexes(for: token, workspaceId: workspace, mode: mode)
         return token
     }
 

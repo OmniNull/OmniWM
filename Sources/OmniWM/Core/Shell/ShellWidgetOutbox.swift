@@ -105,12 +105,12 @@ final class ShellWidgetOutbox: Sendable {
                     delivery.strings.removeAll()
                     delivery.stringCount = 0
                 }
-                if let previous = delivery.trees[key]?.trace {
-                    ShellFrameTrace.shared.record(.coalesced, context: previous)
-                }
-                delivery.trees[key] = ShellWidgetDelivery.Tree(
+                let tree = ShellWidgetDelivery.Tree(
                     nodes: Array(output[0 ..< nodeBytes]), sequence: sequence, trace: trace
                 )
+                if let previous = delivery.trees.updateValue(tree, forKey: key)?.trace {
+                    ShellFrameTrace.shared.record(.coalesced, context: previous)
+                }
                 delivery.strings.append(contentsOf: output[nodeBytes...])
                 delivery.stringCount += Int(header.string_count)
             }

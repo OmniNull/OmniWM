@@ -103,8 +103,9 @@ private struct ConfigScriptStoreWireReader {
             for _ in 0 ..< count {
                 let key = try ConfigScriptStore.key(textBytes(limit: ConfigScriptStore.keyLength))
                 let child = try value(at: depth + 1)
-                guard children.updateValue(child, forKey: key) == nil else { throw Self.invalid }
+                children[key] = child
             }
+            guard children.count == count else { throw Self.invalid }
             return .table(children)
         default: throw Self.invalid
         }

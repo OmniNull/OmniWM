@@ -24,7 +24,8 @@ extension StateReducer {
     ) -> GatherAssignmentPlan {
         var plan = GatherAssignmentPlan()
         var runningFocus = focusSession
-        for entry in entries where entry.workspaceId != workspaceId {
+        for index in entries.indices where entries[index].workspaceId != workspaceId {
+            let entry = entries[index]
             plan.patches.append(
                 GatherAssignmentPatch(
                     token: entry.token,
