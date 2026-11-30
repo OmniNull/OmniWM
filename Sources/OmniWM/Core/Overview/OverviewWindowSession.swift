@@ -178,22 +178,20 @@ final class OverviewWindowSession {
         return windows.first(where: { $0.monitorId == primaryMonitorId })
     }
 
-    func magnify(with event: NSEvent, at screenPoint: CGPoint) -> Bool {
-        switch event.phase {
-        case .began:
+    func magnify(_ pinch: OverviewPinch) -> Bool {
+        if case let .began(screenPoint, _) = pinch {
             magnificationWindow = windows.first { $0.isVisible && $0.frame.contains(screenPoint) }
-        case .changed,
-             .ended,
-             .cancelled:
-            break
-        default:
-            return false
         }
         guard let magnificationWindow else { return false }
-        if event.phase == .ended || event.phase == .cancelled {
+        switch pinch {
+        case .ended,
+             .cancelled:
             self.magnificationWindow = nil
+        case .began,
+             .changed:
+            break
         }
-        magnificationWindow.magnify(with: event, at: screenPoint)
+        magnificationWindow.magnify(pinch)
         return true
     }
 

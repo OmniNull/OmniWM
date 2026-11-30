@@ -4,6 +4,39 @@
 import AppKit
 import QuartzCore
 
+enum OverviewPinch: Equatable {
+    case began(CGPoint, magnification: CGFloat)
+    case changed(magnification: CGFloat)
+    case ended(CGPoint, magnification: CGFloat)
+    case cancelled
+
+    init?(_ event: NSEvent, pointer: () -> CGPoint?) {
+        switch event.phase {
+        case .began:
+            guard let point = pointer() else { return nil }
+            self = .began(point, magnification: event.magnification)
+        case .changed:
+            self = .changed(magnification: event.magnification)
+        case .ended:
+            guard let point = pointer() else { return nil }
+            self = .ended(point, magnification: event.magnification)
+        case .cancelled:
+            self = .cancelled
+        default:
+            return nil
+        }
+    }
+
+    func mapPoint(_ transform: (CGPoint) -> CGPoint) -> OverviewPinch {
+        switch self {
+        case let .began(point, magnification): .began(transform(point), magnification: magnification)
+        case let .ended(point, magnification): .ended(transform(point), magnification: magnification)
+        case .changed,
+             .cancelled: self
+        }
+    }
+}
+
 @MainActor
 final class OverviewPinchCamera {
     let layer = CALayer()
@@ -11,12 +44,14 @@ final class OverviewPinchCamera {
         minScale: 1, maxScale: 2, overviewScale: 1, rubberBandResistance: 0, snapToFocusThreshold: 1.5
     )
     private static let returnKey = "overview.cameraReturn"
-    private var gesture: (viewport: SpatialCameraViewport, target: WindowHandle)?
+    private var viewport = SpatialCameraViewport(config: config)
+    private var target: WindowHandle?
+    private var returnStart: SpatialCameraTransform?
     private var overviewIsSettledOpen = false
     private var animationsEnabled = true
 
     var isTracking: Bool {
-        gesture != nil
+        target != nil
     }
 
     init() {
@@ -26,45 +61,78 @@ final class OverviewPinchCamera {
     func updateLayout(_ layout: OverviewLayout, state: OverviewState, animationsEnabled: Bool) {
         overviewIsSettledOpen = state.isOpen && !state.isAnimating
         self.animationsEnabled = animationsEnabled
-        guard let gesture else { return }
-        let target = layout.window(for: gesture.target)
-        if !overviewIsSettledOpen || target?.isDisplayed != true || target?.matchesSearch != true { reset() }
+        guard let target else { return }
+        let window = layout.window(for: target)
+        if !overviewIsSettledOpen || window?.isDisplayed != true || window?.matchesSearch != true { reset() }
     }
 
-    func magnify(with event: NSEvent, at point: CGPoint, hitTest: (CGPoint) -> WindowHandle?) -> WindowHandle? {
-        guard overviewIsSettledOpen else { return nil }
-        switch event.phase {
-        case .began:
-            guard let target = hitTest(point) else {
-                reset()
-                return nil
-            }
-            let transform = displayedTransform
-            let viewport = SpatialCameraViewport(config: Self.config, initial: transform)
-            viewport.beginGesture(anchor: transform.unproject(point: point))
-            gesture = (viewport, target)
-            layer.removeAnimation(forKey: Self.returnKey)
-        case .changed,
-             .ended:
-            break
-        case .cancelled:
-            if isTracking { reset(animated: animationsEnabled) }
-            return nil
-        default:
-            return nil
+    func begin(at point: CGPoint, magnification: CGFloat, in bounds: CGRect, hitTest: (CGPoint) -> WindowHandle?) {
+        guard overviewIsSettledOpen else { return }
+        guard let target = hitTest(point) else {
+            reset()
+            return
         }
-        guard let gesture else { return nil }
-        gesture.viewport.updateMagnify(delta: event.magnification)
-        keepGridInView(gesture.viewport)
-        OverviewRenderer.withoutAnimation { layer.transform = gesture.viewport.current.caTransform3D }
-        guard event.phase == .ended else { return nil }
-        let focus = gesture.viewport.endGesture() == .focusedWindow && hitTest(point) === gesture.target
-        reset(animated: animationsEnabled)
-        return focus ? gesture.target : nil
+        let transform = displayedTransform()
+        viewport = SpatialCameraViewport(config: Self.config, initial: transform)
+        viewport.beginGesture(anchor: transform.unproject(point: point))
+        self.target = target
+        returnStart = nil
+        layer.removeAnimation(forKey: Self.returnKey)
+        update(magnification: magnification, in: bounds)
     }
 
-    private func keepGridInView(_ viewport: SpatialCameraViewport) {
-        guard viewport.current.translation != .zero, let bounds = layer.superlayer?.bounds else { return }
+    func update(magnification: CGFloat, in bounds: CGRect) {
+        guard isTracking else { return }
+        viewport.updateMagnify(delta: magnification)
+        keepGridInView(bounds)
+        let transform = viewport.current.caTransform3D
+        OverviewRenderer.withoutAnimation { layer.transform = transform }
+    }
+
+    func end(
+        at point: CGPoint,
+        magnification: CGFloat,
+        in bounds: CGRect,
+        hitTest: (CGPoint) -> WindowHandle?
+    ) -> WindowHandle? {
+        guard let target else { return nil }
+        update(magnification: magnification, in: bounds)
+        let focus = viewport.endGesture() == .focusedWindow && hitTest(point) === target
+        reset(animated: animationsEnabled)
+        return focus ? target : nil
+    }
+
+    func cancel() {
+        if isTracking { reset(animated: animationsEnabled) }
+    }
+
+    func scenePoint(at point: CGPoint) -> CGPoint {
+        guard isTracking || returnStart != nil else { return point }
+        return displayedTransform().unproject(point: point)
+    }
+
+    func reset(animated: Bool = false) {
+        guard isTracking || returnStart != nil else { return }
+        let from = isTracking ? viewport.current : .identity
+        target = nil
+        returnStart = nil
+        OverviewRenderer.withoutAnimation {
+            layer.removeAnimation(forKey: Self.returnKey)
+            layer.transform = CATransform3DIdentity
+        }
+        guard animated, !from.affineTransform.isIdentity else { return }
+        let now = CACurrentMediaTime()
+        let transition = OverviewNativeTransition(generation: 0, startTime: now, from: 0, to: 1)
+        let spring = transition.makeAnimation(keyPath: "transform")
+        spring.beginTime = layer.convertTime(now, from: nil)
+        spring.fromValue = NSValue(caTransform3D: from.caTransform3D)
+        spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        layer.add(spring, forKey: Self.returnKey)
+        returnStart = from
+    }
+
+    private func keepGridInView(_ bounds: CGRect) {
+        guard viewport.current.translation != .zero else { return }
         let grid = viewport.current.project(rect: bounds)
         viewport.updatePan(delta: CGPoint(
             x: min(0, bounds.minX - grid.minX) + max(0, bounds.maxX - grid.maxX),
@@ -72,33 +140,14 @@ final class OverviewPinchCamera {
         ))
     }
 
-    func scenePoint(at point: CGPoint) -> CGPoint {
-        displayedTransform.unproject(point: point)
-    }
-
-    private var displayedTransform: SpatialCameraTransform {
-        if let gesture { return gesture.viewport.current }
-        guard let spring = layer.animation(forKey: Self.returnKey) as? CABasicAnimation else { return .identity }
-        let from = (spring.fromValue as? NSValue)?.caTransform3DValue ?? CATransform3DIdentity
-        let transform = layer.presentation()?.affineTransform() ?? CATransform3DGetAffineTransform(from)
-        return SpatialCameraTransform(scale: transform.a, translation: CGPoint(x: transform.tx, y: transform.ty))
-    }
-
-    func reset(animated: Bool = false) {
-        guard isTracking || layer.animation(forKey: Self.returnKey) != nil else { return }
-        gesture = nil
-        let from = layer.transform
-        OverviewRenderer.withoutAnimation {
-            layer.removeAnimation(forKey: Self.returnKey)
-            layer.transform = CATransform3DIdentity
+    private func displayedTransform() -> SpatialCameraTransform {
+        if isTracking { return viewport.current }
+        guard let returnStart else { return .identity }
+        guard layer.animation(forKey: Self.returnKey) != nil else {
+            self.returnStart = nil
+            return .identity
         }
-        guard animated, !CATransform3DIsIdentity(from) else { return }
-        let now = CACurrentMediaTime()
-        let transition = OverviewNativeTransition(generation: 0, startTime: now, from: 0, to: 1)
-        let spring = transition.makeAnimation(keyPath: "transform")
-        spring.beginTime = layer.convertTime(now, from: nil)
-        spring.fromValue = NSValue(caTransform3D: from)
-        spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        layer.add(spring, forKey: Self.returnKey)
+        guard let transform = layer.presentation()?.affineTransform() else { return returnStart }
+        return SpatialCameraTransform(scale: transform.a, translation: CGPoint(x: transform.tx, y: transform.ty))
     }
 }

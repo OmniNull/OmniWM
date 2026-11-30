@@ -33,10 +33,6 @@ final class OverviewView: NSView {
     var onDragUpdate: ((CGPoint) -> Void)?
     var onDragEnd: ((CGPoint) -> Void)?
 
-    private var camera: OverviewPinchCamera {
-        layerRenderer.camera
-    }
-
     private var trackingArea: NSTrackingArea?
     private var rightDragPoint: CGPoint?
     private var dragCandidateHandle: WindowHandle?
@@ -50,6 +46,7 @@ final class OverviewView: NSView {
     }
 
     let layerRenderer: OverviewLayerRenderer
+    private let camera: OverviewPinchCamera
     private let dragThreshold: CGFloat = 6.0
 
     init(
@@ -60,6 +57,7 @@ final class OverviewView: NSView {
         self.displayId = displayId
         self.palette = palette
         layerRenderer = OverviewLayerRenderer(displayId: displayId)
+        camera = layerRenderer.camera
         super.init(frame: frame)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
@@ -200,13 +198,6 @@ final class OverviewView: NSView {
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         updateHoverState(at: camera.scenePoint(at: point))
-    }
-
-    func magnify(with event: NSEvent, at point: CGPoint) {
-        guard dragCandidateHandle == nil, rightDragPoint == nil, !isTabPickerOpen else { return }
-        if let handle = camera.magnify(with: event, at: point, hitTest: pinchTarget) {
-            onWindowSelected?(handle)
-        }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -366,6 +357,22 @@ extension OverviewView {
         hoveredWindowHandle = nextHoveredHandle
         closeButtonHovered = nextCloseButtonHovered
         layerRenderer.updateHover(from: previous, layout: layout, state: renderState)
+    }
+
+    func magnify(_ pinch: OverviewPinch) {
+        guard dragCandidateHandle == nil, rightDragPoint == nil, !isTabPickerOpen else { return }
+        switch pinch {
+        case let .began(point, magnification):
+            camera.begin(at: point, magnification: magnification, in: bounds, hitTest: pinchTarget)
+        case let .changed(magnification):
+            camera.update(magnification: magnification, in: bounds)
+        case let .ended(point, magnification):
+            if let handle = camera.end(at: point, magnification: magnification, in: bounds, hitTest: pinchTarget) {
+                onWindowSelected?(handle)
+            }
+        case .cancelled:
+            camera.cancel()
+        }
     }
 
     private func pinchTarget(at point: CGPoint) -> WindowHandle? {

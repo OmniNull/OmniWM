@@ -172,18 +172,20 @@ final class OverviewViewInteractionTests: XCTestCase {
         let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
         let point = CGPoint(x: 140, y: 125)
         let original = card.convert(card.bounds, to: renderer.root)
+        let magnification: CGFloat = 0.75
+        let scale = 1 + magnification
 
-        surface.view.magnify(with: MagnifyEvent(.began), at: point)
-        surface.view.magnify(with: MagnifyEvent(.changed, delta: 0.6), at: point)
+        surface.view.magnify(.began(point, magnification: 0))
+        surface.view.magnify(.changed(magnification: magnification))
         let displayed = card.convert(card.bounds, to: renderer.root)
-        XCTAssertEqual(displayed.width, original.width * 1.6, accuracy: 0.001)
-        XCTAssertEqual(displayed.minX, point.x + (original.minX - point.x) * 1.6, accuracy: 0.001)
-        XCTAssertEqual(displayed.minY, point.y + (original.minY - point.y) * 1.6, accuracy: 0.001)
+        XCTAssertEqual(displayed.width, original.width * scale)
+        XCTAssertEqual(displayed.minX, point.x + (original.minX - point.x) * scale)
+        XCTAssertEqual(displayed.minY, point.y + (original.minY - point.y) * scale)
         XCTAssertTrue(surface.recorder.selected.isEmpty)
 
         let outsideOriginalCard = CGPoint(x: original.maxX + 8, y: point.y)
-        surface.view.magnify(with: MagnifyEvent(.ended), at: outsideOriginalCard)
-        surface.view.magnify(with: MagnifyEvent(.ended), at: outsideOriginalCard)
+        surface.view.magnify(.ended(outsideOriginalCard, magnification: 0))
+        surface.view.magnify(.ended(outsideOriginalCard, magnification: 0))
         XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
         XCTAssertTrue(surface.recorder.closed.isEmpty)
         XCTAssertEqual(surface.recorder.dismissals, 0)
@@ -200,9 +202,9 @@ final class OverviewViewInteractionTests: XCTestCase {
             surface.view.layout, state: .open, searchQuery: "", selectedWindowHandle: nil, animationsEnabled: false
         )
 
-        surface.view.magnify(with: MagnifyEvent(.began, delta: 1), at: anchor)
+        surface.view.magnify(.began(anchor, magnification: 1))
         XCTAssertTrue(card.convert(card.bounds, to: renderer.root).contains(outside))
-        surface.view.magnify(with: MagnifyEvent(.ended), at: outside)
+        surface.view.magnify(.ended(outside, magnification: 0))
 
         XCTAssertTrue(surface.recorder.selected.isEmpty)
         XCTAssertFalse(renderer.camera.isTracking)
@@ -226,7 +228,11 @@ final class OverviewViewInteractionTests: XCTestCase {
             )
         })
         var pointer = CGPoint.zero
-        controller.currentMouseLocation = { pointer }
+        var pointerReads = 0
+        controller.currentMouseLocation = {
+            pointerReads += 1
+            return pointer
+        }
         var monitorHandler: ((NSEvent) -> NSEvent?)?
         var environment = OverviewEnvironment()
         environment.frontmostApplicationPID = { nil }
@@ -264,19 +270,22 @@ final class OverviewViewInteractionTests: XCTestCase {
         XCTAssertTrue(secondary.frame.contains(secondaryPoint))
         XCTAssertFalse(primary.frame.contains(secondaryPoint))
 
+        let magnification: CGFloat = 0.75
+        pointerReads = 0
         pointer = secondaryPoint
         XCTAssertNil(receive(MagnifyEvent(.began, at: primary.convertPoint(fromScreen: pointer), in: primary)))
         XCTAssertTrue(camera.isTracking)
         pointer = primaryPoint
-        XCTAssertNil(receive(MagnifyEvent(.changed, at: cardInterior, delta: 0.8, in: primary)))
-        XCTAssertEqual(camera.layer.transform.m11, 1.8, accuracy: 0.001)
+        XCTAssertNil(receive(MagnifyEvent(.changed, at: cardInterior, delta: magnification, in: primary)))
+        XCTAssertEqual(camera.layer.transform.m11, 1 + magnification)
+        XCTAssertEqual(pointerReads, 1)
         XCTAssertNil(receive(MagnifyEvent(.ended, at: cardInterior, in: primary)))
         XCTAssertTrue(selections.isEmpty)
         XCTAssertFalse(camera.isTracking)
 
         pointer = secondaryPoint
         let sourcePoint = primary.convertPoint(fromScreen: pointer)
-        XCTAssertNil(receive(MagnifyEvent(.began, at: sourcePoint, delta: 0.8, in: primary)))
+        XCTAssertNil(receive(MagnifyEvent(.began, at: sourcePoint, delta: magnification, in: primary)))
         XCTAssertNil(receive(MagnifyEvent(.ended, at: sourcePoint, in: primary)))
         XCTAssertEqual(selections, [secondary.monitorId])
     }
@@ -295,12 +304,13 @@ final class OverviewViewInteractionTests: XCTestCase {
         let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
         let original = card.convert(card.bounds, to: renderer.root)
         let backdrop = CGPoint(x: 750, y: 40)
-        for (start, delta, phase): (CGPoint, CGFloat, NSEvent.Phase) in [
-            (cardInterior, 0.2, .ended), (cardInterior, 0.8, .cancelled), (backdrop, 0.8, .ended)
+        let release = OverviewPinch.ended(cardInterior, magnification: 0)
+        for (start, magnification, finish): (CGPoint, CGFloat, OverviewPinch) in [
+            (cardInterior, 0.2, release), (cardInterior, 0.8, .cancelled), (backdrop, 0.8, release)
         ] {
-            surface.view.magnify(with: MagnifyEvent(.began), at: start)
-            surface.view.magnify(with: MagnifyEvent(.changed, delta: delta), at: start)
-            surface.view.magnify(with: MagnifyEvent(phase), at: cardInterior)
+            surface.view.magnify(.began(start, magnification: 0))
+            surface.view.magnify(.changed(magnification: magnification))
+            surface.view.magnify(finish)
             XCTAssertEqual(card.convert(card.bounds, to: renderer.root), original)
             XCTAssertTrue(surface.recorder.selected.isEmpty)
         }
@@ -316,17 +326,17 @@ final class OverviewViewInteractionTests: XCTestCase {
         let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
         let nextAnchor = CGPoint(x: cardInterior.x + 36, y: cardInterior.y)
         renderer.camera.layer.speed = 0
-        surface.view.magnify(with: MagnifyEvent(.began, delta: 0.4), at: cardInterior)
+        surface.view.magnify(.began(cardInterior, magnification: 0.4))
         let localPoint = card.convert(nextAnchor, from: renderer.root)
-        surface.view.magnify(with: MagnifyEvent(.ended), at: cardInterior)
-        surface.view.magnify(with: MagnifyEvent(.began, delta: 0.1), at: nextAnchor)
+        surface.view.magnify(.ended(cardInterior, magnification: 0))
+        surface.view.magnify(.began(nextAnchor, magnification: 0.1))
         let projected = card.convert(localPoint, to: renderer.root)
-        XCTAssertEqual(projected.x, nextAnchor.x, accuracy: 0.001)
-        XCTAssertEqual(projected.y, nextAnchor.y, accuracy: 0.001)
-
-        surface.view.magnify(with: MagnifyEvent(.changed, delta: -0.9), at: nextAnchor)
-        let restored = card.convert(card.bounds, to: renderer.root)
         let rounding = CGFloat.rounding(operations: 8, at: cardFrame.maxX)
+        XCTAssertEqual(projected.x, nextAnchor.x, accuracy: rounding)
+        XCTAssertEqual(projected.y, nextAnchor.y, accuracy: rounding)
+
+        surface.view.magnify(.changed(magnification: -0.9))
+        let restored = card.convert(card.bounds, to: renderer.root)
         XCTAssertEqual(restored.minX, cardFrame.minX, accuracy: rounding)
         XCTAssertEqual(restored.minY, cardFrame.minY, accuracy: rounding)
         XCTAssertEqual(restored.width, cardFrame.width, accuracy: rounding)
@@ -337,22 +347,22 @@ final class OverviewViewInteractionTests: XCTestCase {
         let surface = try makeSurface()
         defer { surface.panel.close() }
         let layout = surface.view.layout
-        surface.view.magnify(with: MagnifyEvent(.began, delta: 0.7), at: cardInterior)
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
         surface.view.updateLayout(.init(), state: .open, searchQuery: "", selectedWindowHandle: nil)
         surface.view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
-        surface.view.magnify(with: MagnifyEvent(.ended), at: cardInterior)
+        surface.view.magnify(.ended(cardInterior, magnification: 0))
         XCTAssertTrue(surface.recorder.selected.isEmpty)
 
-        surface.view.magnify(with: MagnifyEvent(.began, delta: 0.7), at: cardInterior)
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
         surface.view.updateLayout(
             layout,
             state: .closing(targetWindow: nil),
             searchQuery: "",
             selectedWindowHandle: nil
         )
-        surface.view.magnify(with: MagnifyEvent(.began, delta: 0.7), at: cardInterior)
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
         surface.view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
-        surface.view.magnify(with: MagnifyEvent(.ended), at: cardInterior)
+        surface.view.magnify(.ended(cardInterior, magnification: 0))
         XCTAssertTrue(surface.recorder.selected.isEmpty)
     }
 
@@ -360,16 +370,16 @@ final class OverviewViewInteractionTests: XCTestCase {
         let surface = try makeSurface()
         defer { surface.panel.close() }
         surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: cardInterior, in: surface.panel))
-        surface.view.magnify(with: MagnifyEvent(.began, delta: 0.7), at: cardInterior)
-        surface.view.magnify(with: MagnifyEvent(.ended), at: cardInterior)
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
+        surface.view.magnify(.ended(cardInterior, magnification: 0))
         XCTAssertTrue(surface.recorder.selected.isEmpty)
         surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: cardInterior, in: surface.panel))
         XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
 
         let backdrop = CGPoint(x: 750, y: 40)
-        surface.view.magnify(with: MagnifyEvent(.began, delta: 0.7), at: cardInterior)
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
         surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: backdrop, in: surface.panel))
-        surface.view.magnify(with: MagnifyEvent(.ended), at: backdrop)
+        surface.view.magnify(.ended(backdrop, magnification: 0))
         XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
         XCTAssertEqual(surface.recorder.dismissals, 0)
     }
@@ -444,7 +454,7 @@ final class OverviewViewInteractionTests: XCTestCase {
     }
 }
 
-private final class MagnifyEvent: NSEvent, @unchecked Sendable {
+private final class MagnifyEvent: NSEvent {
     private let gesturePhase: Phase
     private let point: CGPoint
     private let delta: CGFloat
