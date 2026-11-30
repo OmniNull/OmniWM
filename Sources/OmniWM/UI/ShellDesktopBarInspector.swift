@@ -64,6 +64,14 @@ struct ShellDesktopBarInspector: View {
             }
             Toggle("Full Width", isOn: binding("fullWidth", value: style?.settings.fullWidth ?? bar.fullWidth))
                 .help("Span the whole edge of the screen, with each widget group pinned to its start, center, or end")
+            if style?.settings.fullWidth ?? bar.fullWidth,
+               [.belowMenuBar, .bottom].contains(style?.settings.position ?? bar.position)
+            {
+                Toggle("Ignore Side Dock", isOn: binding(
+                    "fullWidthIgnoresDock", value: style?.settings.fullWidthIgnoresDock ?? bar.fullWidthIgnoresDock
+                ))
+                .help("Span the whole display width instead of stopping at a visible side Dock")
+            }
             Picker(
                 "Window Level",
                 selection: binding("windowLevel", value: style?.settings.windowLevel ?? bar.windowLevel)

@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Ignore Side Dock" : {
+
+    },
+    "Span the whole display width instead of stopping at a visible side Dock" : {
+
+    },
     "Add Shortcut" : {
 
     },

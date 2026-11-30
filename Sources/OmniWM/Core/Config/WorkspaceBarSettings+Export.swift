@@ -18,6 +18,7 @@ extension WorkspaceBarSettings {
             notchActiveZoneWidth: notchActiveZoneWidth,
             fullWidth: fullWidth,
             fullWidthNotchMode: fullWidthNotchMode,
+            fullWidthIgnoresDock: fullWidthIgnoresDock,
             systemStatsButton: systemStatsButton,
             deduplicateAppIcons: deduplicateAppIcons,
             hideEmptyWorkspaces: hideEmptyWorkspaces,

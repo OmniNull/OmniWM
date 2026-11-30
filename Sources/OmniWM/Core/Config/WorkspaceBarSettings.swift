@@ -70,6 +70,10 @@ final class WorkspaceBarSettings {
         didSet { onChange?() }
     }
 
+    var fullWidthIgnoresDock = WorkspaceBarSettings.defaults.fullWidthIgnoresDock {
+        didSet { onChange?() }
+    }
+
     var systemStatsButton = WorkspaceBarSettings.defaults.systemStatsButton {
         didSet { onChange?() }
     }
@@ -214,6 +218,7 @@ extension WorkspaceBarSettings {
         notchActiveZoneWidth = min(max(bar.notchActiveZoneWidth, 100), 400)
         fullWidth = bar.fullWidth
         fullWidthNotchMode = bar.fullWidthNotchMode
+        fullWidthIgnoresDock = bar.fullWidthIgnoresDock
         systemStatsButton = bar.systemStatsButton
         deduplicateAppIcons = bar.deduplicateAppIcons
         hideEmptyWorkspaces = bar.hideEmptyWorkspaces
@@ -355,6 +360,7 @@ extension WorkspaceBarSettings {
             notchActiveZoneWidth: override?.notchActiveZoneWidth ?? notchActiveZoneWidth,
             fullWidth: fullWidth,
             fullWidthNotchMode: fullWidthNotchMode,
+            fullWidthIgnoresDock: override?.fullWidthIgnoresDock ?? fullWidthIgnoresDock,
             systemStatsButton: _profileOverride?.systemStatsButton ?? systemStatsButton,
             position: position,
             windowLevel: override?.windowLevel ?? windowLevel,

@@ -21,6 +21,7 @@ struct MonitorBarSettings: MonitorSettingsType {
     var notchActiveZoneWidth: Double?
     var fullWidth: Bool?
     var fullWidthNotchMode: WorkspaceBarFullWidthNotchMode?
+    var fullWidthIgnoresDock: Bool?
     var position: WorkspaceBarPosition?
     var windowLevel: WorkspaceBarWindowLevel?
     var height: Double?
@@ -49,6 +50,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         notchActiveZoneWidth: Double? = nil,
         fullWidth: Bool? = nil,
         fullWidthNotchMode: WorkspaceBarFullWidthNotchMode? = nil,
+        fullWidthIgnoresDock: Bool? = nil,
         position: WorkspaceBarPosition? = nil,
         windowLevel: WorkspaceBarWindowLevel? = nil,
         height: Double? = nil,
@@ -76,6 +78,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         self.notchActiveZoneWidth = notchActiveZoneWidth
         self.fullWidth = fullWidth
         self.fullWidthNotchMode = fullWidthNotchMode
+        self.fullWidthIgnoresDock = fullWidthIgnoresDock
         self.position = position
         self.windowLevel = windowLevel
         self.height = height
@@ -94,7 +97,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         case enabled, showLabels, showFloatingWindows, deduplicateAppIcons
         case autoHide
         case hideEmptyWorkspaces, reserveLayoutSpace, notchMode, notchActiveZoneWidth, position, windowLevel
-        case fullWidth, fullWidthNotchMode
+        case fullWidth, fullWidthNotchMode, fullWidthIgnoresDock
         case height, backgroundOpacity, inactiveIconOpacity, transparentBackground, solidBlackBackground,
              showItemBackgrounds, showAccentHighlights, xOffset, yOffset
     }
@@ -119,6 +122,7 @@ struct MonitorBarSettings: MonitorSettingsType {
             WorkspaceBarFullWidthNotchMode.self,
             forKey: .fullWidthNotchMode
         )
+        fullWidthIgnoresDock = try container.decodeIfPresent(Bool.self, forKey: .fullWidthIgnoresDock)
         position = try container.decodeIfPresent(WorkspaceBarPosition.self, forKey: .position)
         windowLevel = try container.decodeIfPresent(WorkspaceBarWindowLevel.self, forKey: .windowLevel)
         height = try container.decodeIfPresent(Double.self, forKey: .height)
@@ -154,6 +158,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         try container.encodeIfPresent(notchActiveZoneWidth, forKey: .notchActiveZoneWidth)
         try container.encodeIfPresent(fullWidth, forKey: .fullWidth)
         try container.encodeIfPresent(fullWidthNotchMode, forKey: .fullWidthNotchMode)
+        try container.encodeIfPresent(fullWidthIgnoresDock, forKey: .fullWidthIgnoresDock)
         try container.encodeIfPresent(position, forKey: .position)
         try container.encodeIfPresent(windowLevel, forKey: .windowLevel)
         try container.encodeIfPresent(height, forKey: .height)
@@ -181,6 +186,7 @@ struct ResolvedBarSettings: Equatable {
     let notchActiveZoneWidth: Double
     var fullWidth = false
     var fullWidthNotchMode = WorkspaceBarFullWidthNotchMode.rightOfNotch
+    var fullWidthIgnoresDock = false
     let systemStatsButton: Bool
     let position: WorkspaceBarPosition
     let windowLevel: WorkspaceBarWindowLevel
@@ -314,6 +320,7 @@ extension MonitorBarSettings {
         ("reserveLayoutSpace", \.reserveLayoutSpace),
         ("autoHide", \.autoHide),
         ("fullWidth", \.fullWidth),
+        ("fullWidthIgnoresDock", \.fullWidthIgnoresDock),
         ("transparentBackground", \.transparentBackground),
         ("solidBlackBackground", \.solidBlackBackground),
         ("showItemBackgrounds", \.showItemBackgrounds),

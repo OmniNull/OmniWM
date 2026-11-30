@@ -34,6 +34,16 @@ struct ShellDesktopBarDisplayInspector: View {
             )
             toggle(String(localized: "Full Width"), setting: ("fullWidth", \.fullWidth), fallback: inherited.fullWidth)
                 .help("Span the whole edge of the screen, with each widget group pinned to its start, center, or end")
+            if settings.fullWidth ?? inherited.fullWidth,
+               [.belowMenuBar, .bottom].contains(settings.position ?? inherited.position)
+            {
+                toggle(
+                    String(localized: "Ignore Side Dock"),
+                    setting: ("fullWidthIgnoresDock", \.fullWidthIgnoresDock),
+                    fallback: inherited.fullWidthIgnoresDock
+                )
+                .help("Span the whole display width instead of stopping at a visible side Dock")
+            }
             picker(
                 String(localized: "Window Level"),
                 setting: ("windowLevel", \.windowLevel),

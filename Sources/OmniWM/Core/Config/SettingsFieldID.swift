@@ -258,6 +258,7 @@ enum SettingsFieldID: String, CaseIterable {
     case workspaceBarEnabled = "workspaceBar.enabled"
     case workspaceBarExcludedBundleIDs = "workspaceBar.excludedBundleIDs"
     case workspaceBarFullWidth = "workspaceBar.fullWidth"
+    case workspaceBarFullWidthIgnoresDock = "workspaceBar.fullWidthIgnoresDock"
     case workspaceBarFullWidthNotchMode = "workspaceBar.fullWidthNotchMode"
     case workspaceBarHeight = "workspaceBar.height"
     case workspaceBarHideEmptyWorkspaces = "workspaceBar.hideEmptyWorkspaces"

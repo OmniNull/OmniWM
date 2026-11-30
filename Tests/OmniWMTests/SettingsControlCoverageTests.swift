@@ -30,6 +30,7 @@ final class SettingsControlCoverageTests: XCTestCase {
             .workspaceBarBackgroundOpacity,
             .workspaceBarDeduplicateAppIcons,
             .workspaceBarFullWidth,
+            .workspaceBarFullWidthIgnoresDock,
             .workspaceBarFullWidthNotchMode,
             .workspaceBarHeight,
             .workspaceBarHideEmptyWorkspaces,
