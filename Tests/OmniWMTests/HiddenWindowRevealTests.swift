@@ -104,7 +104,7 @@ final class HiddenWindowRevealTests: XCTestCase {
 
         XCTAssertTrue(frame.intersection(below.frame).isEmpty, "\(frame)")
         XCTAssertGreaterThanOrEqual(frame.minY, laptop.frame.minY)
-        XCTAssertLessThanOrEqual(frame.maxY, laptop.frame.maxY)
+        XCTAssertEqual(frame.maxY, laptop.frame.maxY)
     }
 
     func testWindowCarryingAnotherDisplaysPositionStillTouchesItsOwnDisplay() {
@@ -123,6 +123,20 @@ final class HiddenWindowRevealTests: XCTestCase {
         XCTAssertFalse(frame.intersection(below.frame).isEmpty, "\(frame)")
         XCTAssertTrue(frame.intersection(laptop.frame).isEmpty, "\(frame)")
         XCTAssertEqual(frame.maxX, below.visibleFrame.minX + 1)
+    }
+
+    func testFittingWindowTriesItsOwnDisplaysTopWhenTheClampedPositionOverlaps() {
+        let own = makeMonitor(displayId: 900_109, frame: CGRect(x: 0, y: 0, width: 1000, height: 1000))
+        let lowerNeighbours = CGRect(x: -1000, y: own.frame.midY, width: 1000, height: 1000)
+        let left = makeMonitor(displayId: 900_110, frame: lowerNeighbours)
+        let right = makeMonitor(displayId: 900_111, frame: lowerNeighbours.offsetBy(dx: 2 * own.frame.width, dy: 0))
+        let size = CGSize(width: 200, height: own.frame.height - left.frame.minY - 100)
+
+        let frame = parkedFrame(size: size, from: right.frame.minY + 600, on: own, among: [own, left, right])
+
+        XCTAssertTrue(frame.intersection(left.frame).isEmpty, "\(frame)")
+        XCTAssertTrue(frame.intersection(right.frame).isEmpty, "\(frame)")
+        XCTAssertFalse(frame.intersection(own.frame).isEmpty, "\(frame)")
     }
 
     private func makeMonitor(displayId: UInt32, frame: CGRect) -> HiddenPlacementMonitorContext {

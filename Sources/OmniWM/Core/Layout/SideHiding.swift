@@ -101,20 +101,22 @@ struct HiddenWindowPlacementResolver {
         let span = orientation == .horizontal
             ? (lower: monitor.frame.minY, upper: monitor.frame.maxY, length: size.height)
             : (lower: monitor.frame.minX, upper: monitor.frame.maxX, length: size.width)
-        let fits = span.length <= span.upper - span.lower
-        let first = fits ? min(max(orthogonalOrigin, span.lower), span.upper - span.length) : span.lower
-        let firstPlacement = edgePlacement(
-            for: size, requestedEdge: requestedEdge, orthogonalOrigin: first,
-            reveal: reveal, orientation: orientation
-        )
-        if firstPlacement.cost < best.cost { best = firstPlacement }
-        guard !fits, best.cost > 0 else { return best.placement }
+        func isClear(at origin: CGFloat) -> Bool {
+            let candidate = edgePlacement(
+                for: size, requestedEdge: requestedEdge, orthogonalOrigin: origin,
+                reveal: reveal, orientation: orientation
+            )
+            if candidate.cost < best.cost { best = candidate }
+            return best.cost == 0
+        }
 
-        let second = edgePlacement(
-            for: size, requestedEdge: requestedEdge, orthogonalOrigin: span.upper - span.length,
-            reveal: reveal, orientation: orientation
-        )
-        return second.cost < best.cost ? second.placement : best.placement
+        let fits = span.length <= span.upper - span.lower
+        if fits, isClear(at: min(max(orthogonalOrigin, span.lower), span.upper - span.length)) {
+            return best.placement
+        }
+        if isClear(at: span.lower) { return best.placement }
+        _ = isClear(at: span.upper - span.length)
+        return best.placement
     }
 
     private func edgePlacement(
