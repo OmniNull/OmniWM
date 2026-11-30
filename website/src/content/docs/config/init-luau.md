@@ -1081,6 +1081,62 @@ place("Control+Option+A", 0, 0.5, 0.5, 0.5)
 place("Control+Option+S", 0.5, 0.5, 0.5, 0.5)
 ```
 
+**Cycle through the floating windows.** Control + Option + G steps through the focused workspace's floating windows, one per press. From the last one it goes back to the tiled window you started from, if that window is still a tiled window on this workspace; otherwise it starts over. It skips minimized windows and does nothing when the window list was cut short.
+
+```lua
+local wm = omniwm
+local returnTile: string? = nil
+wm.keymap.set("Control+Option+G", function(ctx: ConfigContext)
+    local windows, current = ctx.workspaceWindows, ctx.windowId
+    if not windows or (ctx.truncated and ctx.truncated.workspaceWindows) then return end
+    local floating: { string } = {}
+    local tiled: { [string]: boolean } = {}
+    local position: number? = nil
+    for _, window in windows do
+        if window.minimized then continue end
+        if window.floating then
+            table.insert(floating, window.id)
+            if window.id == current then position = #floating end
+        else
+            tiled[window.id] = true
+        end
+    end
+    if #floating == 0 then return end
+    if position == nil then
+        returnTile = if current and tiled[current] then current else nil
+        wm.dispatch("window", "focus", floating[1])
+    elseif position < #floating then
+        wm.dispatch("window", "focus", floating[position + 1])
+    elseif returnTile and tiled[returnTile] then
+        wm.dispatch("window", "focus", returnTile)
+    else
+        wm.dispatch("window", "focus", floating[1])
+    end
+end, { reads = { "workspaceWindows" } })
+```
+
+**Cycle through every window on the workspace.** Control + Option + J focuses the next window on the focused workspace: its floating windows first, then its tiled ones, then around again. It skips minimized windows and does nothing when the window list was cut short.
+
+```lua
+local wm = omniwm
+wm.keymap.set("Control+Option+J", function(ctx: ConfigContext)
+    local windows, current = ctx.workspaceWindows, ctx.windowId
+    if not windows or (ctx.truncated and ctx.truncated.workspaceWindows) then return end
+    local ring: { string } = {}
+    for _, floating in { true, false } do
+        for _, window in windows do
+            if window.floating == floating and not window.minimized then table.insert(ring, window.id) end
+        end
+    end
+    if #ring == 0 then return end
+    local nextId = ring[1]
+    for index, id in ring do
+        if id == current then nextId = ring[index % #ring + 1] end
+    end
+    wm.dispatch("window", "focus", nextId)
+end, { reads = { "workspaceWindows" } })
+```
+
 **Give every Niri column the same width.** Control + Option + Shift + 2 asks for half of the space along the strip for every column on the workspace, and Control + Option + Shift + 3 for a third, without moving focus. In a vertical strip that's the columns' height. It sizes the columns that are there now, including ones scrolled out of view, and leaves your sizing defaults alone. **Balance Sizes** (Option + Shift + B) instead restores every column's default span and resets the sizes within each column. With more than 64 columns the keys only show a notice, because one callback can queue at most 64 actions.
 
 ```lua

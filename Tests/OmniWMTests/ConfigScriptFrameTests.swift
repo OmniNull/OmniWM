@@ -459,6 +459,69 @@ final class ConfigScriptFrameTests: XCTestCase {
         XCTAssertNil(manager.floatingState(for: base.token(2)))
     }
 
+    func testTheCycleRecipesStepThroughTheWorkspaceWindows() async throws {
+        let fixture = try ConfigScriptWindowFixture(monitors: displays)
+        let base = fixture.base
+        base.controller.settings.hotkeyBindings = DefaultHotkeyBindings.all()
+        base.add([1, 2, 3, 4], to: base.workspace("2"))
+        float(3, at: start, in: fixture)
+        float(4, at: start.offsetBy(dx: start.width, dy: 0), in: fixture)
+        try await fixture.focus(2, on: "2")
+        try await fixture.load([
+            ConfigScriptWindowFixture.recipe("Cycle through the floating windows"),
+            ConfigScriptWindowFixture.recipe("Cycle through every window on the workspace")
+        ].joined(separator: "\n"))
+        XCTAssertNil(fixture.script.diagnostic)
+        func step(_ chord: String, to window: Int) async throws {
+            try await fixture.press(chord)
+            XCTAssertEqual(base.manager.focusSessionSnapshot.pendingManagedFocus.token, base.token(window), chord)
+            try await fixture.focus(window, on: "2")
+        }
+        for window in [3, 4, 2] {
+            try await step("Control+Option+G", to: window)
+        }
+        for window in [3, 4, 1, 2] {
+            try await step("Control+Option+J", to: window)
+        }
+    }
+
+    func testTheFloatingCycleSkipsMinimizedAndDepartedWindows() async throws {
+        let fixture = try ConfigScriptWindowFixture(monitors: displays)
+        let base = fixture.base
+        let manager = base.manager
+        base.add([1, 2, 3, 4, 5], to: base.workspace("2"))
+        for (offset, window) in [3, 4, 5].enumerated() {
+            float(window, at: start.offsetBy(dx: start.width * CGFloat(offset), dy: 0), in: fixture)
+        }
+        try await fixture.focus(2, on: "2")
+        try await fixture.load(ConfigScriptWindowFixture.recipe("Cycle through the floating windows"))
+        XCTAssertNil(fixture.script.diagnostic)
+        func step(to window: Int) async throws {
+            try await fixture.press("Control+Option+G")
+            XCTAssertEqual(manager.focusSessionSnapshot.pendingManagedFocus.token, base.token(window))
+            try await fixture.focus(window, on: "2")
+        }
+        func close(_ window: Int) {
+            _ = manager.removeWindow(pid: base.token(window).pid, windowId: base.token(window).windowId)
+        }
+        manager.setWindowMinimized(true, token: base.token(4))
+        for window in [3, 5, 2] {
+            try await step(to: window)
+        }
+        manager.setWindowMinimized(false, token: base.token(4))
+        for window in [3, 4] {
+            try await step(to: window)
+        }
+        close(3)
+        for window in [5, 2, 4, 5] {
+            try await step(to: window)
+        }
+        close(2)
+        try await step(to: 4)
+        manager.setWindowMinimized(true, token: base.token(4))
+        try await step(to: 5)
+    }
+
     func testTheFrameRecipeShortcutsAreFreeInTheDefaultSettings() async throws {
         let fixture = try ConfigScriptWindowFixture(monitors: [displays[0]])
         fixture.base.controller.settings.hotkeyBindings = DefaultHotkeyBindings.all()
