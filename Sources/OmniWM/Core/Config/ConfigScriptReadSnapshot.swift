@@ -9,7 +9,7 @@ struct ConfigScriptSnapshot: Sendable {
     static let byteLimit = 128 * 1024
     static let detailByteLimit = 16 * 1024
     static let windowFrameBytes = MemoryLayout<UInt8>.size + MemoryLayout<CGRect>.size
-    static let monitorFrameBytes = 2 * MemoryLayout<CGRect>.size
+    static let monitorFrameBytes = 3 * MemoryLayout<CGRect>.size
     static let columnBytes = MemoryLayout<UInt16>.size
     fileprivate let reservation: ConfigScriptSnapshotPool.Reservation
     fileprivate let bytes: [UInt8]
@@ -41,6 +41,19 @@ struct ConfigScriptSnapshotPool {
     private var capacityHints: [UInt32: Int] = [:]
     private var scratch = ConfigScriptReadScratch()
 
+    mutating func prepareMonitorFrames(for controller: WMController) {
+        let projections = controller.workspaceManager.projections
+        let monitors = projections.sortedMonitors()
+        scratch.monitorFrames.prepare(
+            for: controller,
+            monitorRevision: projections.monitorRevision,
+            count: monitors.count
+        )
+        for index in 0 ..< min(monitors.count, ConfigScriptSnapshot.rowLimit) {
+            _ = scratch.monitorFrames.frame(at: index, for: monitors[index], controller: controller)
+        }
+    }
+
     fileprivate mutating func capture(
         reads: ConfigScriptReads, write: (inout ConfigScriptSnapshotWriter, inout ConfigScriptReadScratch) -> Void
     ) -> ConfigScriptSnapshot {
@@ -68,6 +81,42 @@ private struct ScriptReadOrigin {
     let workspaceId: WorkspaceDescriptor.ID?
     let token: WindowToken?
     let session: ConfigScriptSession
+}
+
+struct ConfigScriptMonitorFrames {
+    private struct Key: Equatable {
+        let session: ConfigScriptSession
+        let monitors: UInt64
+        let layout: UInt64
+        let barVisibility: UInt64
+        let islandEnabled: Bool
+    }
+
+    private var key: Key?
+    private var frames: [CGRect] = []
+
+    @MainActor
+    mutating func prepare(for controller: WMController, monitorRevision: UInt64, count: Int) {
+        let key = Key(
+            session: controller.scriptSession.identity,
+            monitors: monitorRevision,
+            layout: controller.settings.layoutConfigurationRevision,
+            barVisibility: controller.workspaceBarVisibilityRevision,
+            islandEnabled: controller.settings.island.enabled
+        )
+        guard self.key != key else { return }
+        self.key = key
+        frames.removeAll(keepingCapacity: true)
+        frames.reserveCapacity(min(count, ConfigScriptSnapshot.rowLimit))
+    }
+
+    @MainActor
+    mutating func frame(at index: Int, for monitor: borrowing Monitor, controller: WMController) -> CGRect {
+        if index < frames.count { return frames[index] }
+        let frame = controller.computeMonitorWorkingFrame(for: monitor)
+        frames.append(frame)
+        return frame
+    }
 }
 
 private struct ScriptStrip {
@@ -150,7 +199,8 @@ extension WMController {
         if reads.contains(.monitors) {
             appendScriptMonitors(
                 framed: reads.contains(.monitorFrames),
-                details: reads.contains(.monitorDetails) ? scriptMonitorDetailContext() : nil, to: &output
+                details: reads.contains(.monitorDetails) ? scriptMonitorDetailContext() : nil, to: &output,
+                frames: &scratch.monitorFrames
             )
         }
     }
@@ -182,13 +232,20 @@ extension WMController {
     }
 
     private func appendScriptMonitors(
-        framed: Bool, details: ScriptMonitorDetailContext?, to output: inout ConfigScriptSnapshotWriter
+        framed: Bool, details: ScriptMonitorDetailContext?, to output: inout ConfigScriptSnapshotWriter,
+        frames: inout ConfigScriptMonitorFrames
     ) {
         output.start(.monitors, framed: framed, detailed: details != nil)
-        for monitor in workspaceManager.sortedMonitors() {
+        let projections = workspaceManager.projections
+        let monitors = projections.sortedMonitors()
+        if framed { frames.prepare(for: self, monitorRevision: projections.monitorRevision, count: monitors.count) }
+        for (index, monitor) in monitors.enumerated() {
             let stored = output.row { row in
                 guard row.string(monitor.id.scriptIdentifier), row.string(monitor.name) else { return false }
-                if row.framed { row.frames(monitor.frame, visible: monitor.visibleFrame) }
+                if row.framed {
+                    let workingFrame = frames.frame(at: index, for: monitor, controller: self)
+                    row.frames(monitor.frame, visible: monitor.visibleFrame, working: workingFrame)
+                }
                 if let details { row.details { writeScriptMonitorDetails(monitor, context: details, to: &$0) } }
                 return true
             }

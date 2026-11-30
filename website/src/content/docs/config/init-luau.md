@@ -185,7 +185,7 @@ A callback sees a snapshot of the lists it declares. Shortcuts and palette comma
 The row fields are:
 - **window:** `id`, `bundleId`, `title`, `workspace`, `monitor`, `floating`, `fullscreen` (`"native"` for macOS fullscreen, `"omniwm"` for OmniWM's, absent otherwise) and `minimized`, with `frames`, `frame`, and with `columns`, `column`;
 - **workspace:** `id`, `name` and `monitor`;
-- **monitor:** `id` and `name`, and with `frames`, `frame` and `visibleFrame`, the part the menu bar and Dock leave free.
+- **monitor:** `id` and `name`. With `frames`, `frame` is the full display, `visibleFrame` leaves out the menu bar and Dock, and `workingFrame` is the tiling area after the workspace bar reservation and outer gaps.
 
 Each `ctx.marks` row has the mark's `name` and the marked window's `id` for [window actions](#window-actions). Its `workspaceId` matches the workspace row's `id`, and `workspace` matches that row's raw `name`. The optional `appName`, `bundleId` and `title` come from cached or OmniShell-hosted metadata.
 
@@ -1028,7 +1028,7 @@ omniwm.on("workspace.active", function(e: ConfigWorkspaceEvent)
 end, { reads = { "focusTarget" } })
 ```
 
-**Center a floating window.** Control + Option + C centers the focused floating window on its display's visible frame.
+**Center a floating window.** Control + Option + C centers the focused floating window in its display's tiling area.
 
 ```lua
 local wm = omniwm
@@ -1039,7 +1039,7 @@ wm.keymap.set("Control+Option+C", function(ctx: ConfigContext)
         local frame = window.frame
         if window.id == ctx.windowId and window.floating and frame then
             for _, monitor in monitors do
-                local area = monitor.visibleFrame
+                local area = monitor.workingFrame
                 if monitor.id == window.monitor and area then
                     wm.dispatch("window", "set-floating-frame", window.id, {
                         x = area.x + (area.width - frame.width) / 2,
@@ -1052,7 +1052,7 @@ wm.keymap.set("Control+Option+C", function(ctx: ConfigContext)
 end, { reads = { "workspaceWindows", "monitors", "frames" } })
 ```
 
-**Snap a floating window to halves and quarters.** Control + Option + Left and Right Arrow fill the left and right half of the display's visible frame. Control + Option + Q, W, A and S fill its quarters: top left, top right, bottom left and bottom right. The fractions measure from the top-left corner, and the recipe turns them into frames. Tiled windows stay where the layout puts them.
+**Snap a floating window to halves and quarters.** Control + Option + Left and Right Arrow fill the left and right half of the display's tiling area. Control + Option + Q, W, A and S fill its quarters: top left, top right, bottom left and bottom right. The fractions measure from the top-left corner, and the recipe turns them into frames. Tiled windows stay where the layout puts them.
 
 ```lua
 local wm = omniwm
@@ -1061,7 +1061,7 @@ local function place(chord: string, left: number, top: number, width: number, he
         local placement, monitors, id = ctx.placement, ctx.monitors, ctx.windowId
         if not placement or not monitors or not id then return end
         for _, monitor in monitors do
-            local area = monitor.visibleFrame
+            local area = monitor.workingFrame
             if monitor.id == placement.display and area then
                 wm.dispatch("window", "set-floating-frame", id, {
                     x = area.x + left * area.width,

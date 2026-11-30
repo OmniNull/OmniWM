@@ -191,6 +191,8 @@ func measureSnapshotRows(
     routes: [(name: String, reads: ConfigScriptReads)] = ScriptARCFixture.snapshotRoutes,
     after: (ScriptARCFixture, Int) async throws -> Void = { _, _ in }
 ) async throws {
+    let readOptions = routes.contains { $0.reads.contains(.monitorFrames) }
+        ? "{reads={'windows', 'workspaceWindows', 'monitors', 'frames'}}" : "{reads={'windows', 'workspaceWindows'}}"
     for count in counts {
         let fixture = try ScriptARCFixture(directory: directory, snapshotRows: count)
         defer {
@@ -200,8 +202,7 @@ func measureSnapshotRows(
             }
         }
         fixture.seedSnapshotFrames(count)
-        _ = try await fixture
-            .acceptTitleScript("omniwm.command('Inspect', function() end, {reads={'windows', 'workspaceWindows'}})")
+        _ = try await fixture.acceptTitleScript("omniwm.command('Inspect', function() end, \(readOptions))")
         for layout in [LayoutType.niri, .dwindle] {
             fixture.populateSnapshotLayout(layout)
             for (name, reads) in routes {

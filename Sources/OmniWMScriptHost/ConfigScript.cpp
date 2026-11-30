@@ -2373,7 +2373,7 @@ void pushLookupRow(lua_State *L, std::string_view &rows, uint8_t kind, RowLayout
     const bool window = kind == OMNI_CONFIG_READ_WORKSPACE_WINDOWS || kind == OMNI_CONFIG_READ_WINDOWS;
     const bool workspace = kind == OMNI_CONFIG_READ_WORKSPACES;
     const int fields = window ? 8 + (layout.pushesFrames && layout.pushesColumns)
-        : workspace ? 3 : 2 + 2 * layout.pushesFrames;
+        : workspace ? 3 : 2 + 3 * layout.pushesFrames;
     const int details = window ? windowDetailFields : workspace ? workspaceDetailFields : monitorDetailFields;
     lua_createtable(L, 0, fields + (layout.pushesDetails ? details : 0));
     readStringField(L, rows, "id");
@@ -2411,6 +2411,7 @@ void pushLookupRow(lua_State *L, std::string_view &rows, uint8_t kind, RowLayout
             if (layout.framed) {
                 readRectField(L, rows, "frame", layout.pushesFrames);
                 readRectField(L, rows, "visibleFrame", layout.pushesFrames);
+                readRectField(L, rows, "workingFrame", layout.pushesFrames);
             }
             pushRowDetails(rows, layout, [&](std::string_view &detail) { pushMonitorDetails(L, detail); });
         }

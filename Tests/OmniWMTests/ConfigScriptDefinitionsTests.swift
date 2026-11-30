@@ -476,7 +476,7 @@ export type ConfigWorkspaceRow = {
     read focusedWindow: string?, read scrollOffset: number?, read columns: { read [number]: ConfigWorkspaceColumn }?,
 }
 export type ConfigMonitorRow = {
-    read id: string, read name: string, read frame: ConfigRect?, read visibleFrame: ConfigRect?,
+    read id: string, read name: string, read frame: ConfigRect?, read visibleFrame: ConfigRect?, read workingFrame: ConfigRect?,
     read main: boolean?, read current: boolean?, read uuid: string?,
     read hasNotch: boolean?, read notch: { read left: number, read right: number }?,
     read orientation: ("horizontal" | "vertical")?, read innerGap: number?, read outerGaps: ConfigEdges?,

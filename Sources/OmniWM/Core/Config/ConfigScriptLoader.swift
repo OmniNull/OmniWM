@@ -153,6 +153,13 @@ struct ConfigScriptEvaluation: Sendable {
     let moduleReads: Int
     let moduleExecutions: Int
     let generation: ConfigScriptGeneration?
+
+    var readsMonitorFrames: Bool {
+        bindings.contains { $0.reads.contains(.monitorFrames) }
+            || namedCommands.contains { $0.reads.contains(.monitorFrames) }
+            || events.contains { $0.reads.contains(.monitorFrames) }
+            || timers.contains { $0.reads.contains(.monitorFrames) }
+    }
 }
 
 struct ConfigScriptError: LocalizedError, Equatable {

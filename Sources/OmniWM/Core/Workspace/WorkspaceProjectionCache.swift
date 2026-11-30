@@ -9,6 +9,7 @@ import OmniWMIPC
 final class WorkspaceProjectionCache {
     private unowned let manager: WorkspaceManager
     private var _cachedSortedMonitors: [Monitor]?
+    private(set) var monitorRevision: UInt64 = 0
     private var _cachedTopologyProfile: TopologyProfile?
     private var _cachedConfiguredWorkspaceNames: [String]?
     private var _cachedConfiguredWorkspaceNameSet: Set<String>?
@@ -23,6 +24,7 @@ final class WorkspaceProjectionCache {
     }
 
     func invalidateMonitorProjections() {
+        monitorRevision &+= 1
         _cachedSortedMonitors = nil
         _cachedTopologyProfile = nil
     }

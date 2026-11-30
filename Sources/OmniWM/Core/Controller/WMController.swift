@@ -139,7 +139,11 @@ final class WMController {
     @ObservationIgnored
     let floatDemotionTracker = FloatDemotionTracker()
     @ObservationIgnored
-    var hiddenWorkspaceBarMonitorIds: Set<Monitor.ID> = []
+    var hiddenWorkspaceBarMonitorIds: Set<Monitor.ID> = [] {
+        didSet { workspaceBarVisibilityRevision &+= 1 }
+    }
+
+    @ObservationIgnored private(set) var workspaceBarVisibilityRevision: UInt64 = 0
     @ObservationIgnored
     var isWorkspaceBarRevealHeld = false
     @ObservationIgnored

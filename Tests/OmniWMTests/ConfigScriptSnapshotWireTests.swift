@@ -313,6 +313,7 @@ final class ConfigScriptSnapshotWireTests: XCTestCase {
         display.text(monitor.name)
         display.rect(monitor.frame)
         display.rect(monitor.visibleFrame)
+        display.rect(controller.layoutFrames(for: monitor, scale: monitor.backingScale).workingFrame)
         var pool = ConfigScriptSnapshotPool()
         let reads: ConfigScriptReads = [.windows, .monitors, .windowFrames, .monitorFrames]
         for title in [fitting, fitting + "x"] {

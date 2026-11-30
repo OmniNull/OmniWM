@@ -293,6 +293,10 @@ final class ConfigScriptCallbackQueue {
         return slot
     }
 
+    func prepareMonitorFrames(for controller: WMController) {
+        snapshotPool.prepareMonitorFrames(for: controller)
+    }
+
     func capture(
         reads: ConfigScriptReads, controller: WMController, focus: ConfigScriptFocusBaseline? = nil
     ) -> ConfigScriptCapture {

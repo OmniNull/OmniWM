@@ -241,6 +241,9 @@ final class ConfigScriptController {
                 let rulesChanged = settings.setScriptAppRules(rules.map(\.rule))
                 let previous = shortcutResolution
                 let resolved = resolve(validated, inputs: inputs)
+                if let evaluation, evaluation.readsMonitorFrames, let controller = wmController {
+                    callbackQueue?.prepareMonitorFrames(for: controller)
+                }
                 if rulesChanged { onRulesChanged?() }
                 if previous.scriptBindings != resolved.scriptBindings || previous.namedModes != resolved.namedModes
                     || previous.overrides != resolved.overrides

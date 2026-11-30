@@ -193,10 +193,11 @@ struct ConfigScriptSnapshotWriter {
         if let frame { appendRect(frame) }
     }
 
-    mutating func frames(_ frame: CGRect, visible: CGRect) {
+    mutating func frames(_ frame: CGRect, visible: CGRect, working: CGRect) {
         reserve(ConfigScriptSnapshot.monitorFrameBytes)
         appendRect(frame)
         appendRect(visible)
+        appendRect(working)
     }
 
     private mutating func appendRect(_ rect: CGRect) {

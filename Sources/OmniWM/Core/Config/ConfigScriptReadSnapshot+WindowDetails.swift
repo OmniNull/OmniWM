@@ -14,6 +14,7 @@ struct ConfigScriptReadScratch {
     var viewport = NiriViewportScratch()
     var tabbedColumns: [Bool] = []
     var geometries: [ScriptNiriGeometry] = []
+    var monitorFrames = ConfigScriptMonitorFrames()
 
     mutating func beginListDetails() {
         geometries.removeAll(keepingCapacity: true)
