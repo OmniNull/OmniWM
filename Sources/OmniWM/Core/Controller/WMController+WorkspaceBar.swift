@@ -91,7 +91,8 @@ extension WMController {
     }
 
     var statusBarRefreshIsEnabled: Bool {
-        statusBarController != nil && (settings.statusBar.showWorkspaceName || settings.statusBar.showLayout)
+        statusBarController != nil && settings.statusBar.enabled
+            && (settings.statusBar.showWorkspaceName || settings.statusBar.showLayout)
     }
 
     var hasWindowOrLayoutEventSubscribers: Bool {

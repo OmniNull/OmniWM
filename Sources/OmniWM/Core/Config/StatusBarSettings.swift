@@ -28,13 +28,18 @@ final class StatusBarSettings {
         didSet { onChange?() }
     }
 
+    var enabled = StatusBarSettings.defaults.enabled ?? true {
+        didSet { onChange?() }
+    }
+
     func export() -> SettingsExport.StatusBar {
         SettingsExport.StatusBar(
             showWorkspaceName: showWorkspaceName,
             showAppNames: showAppNames,
             useWorkspaceId: useWorkspaceId,
             showIcon: showIcon,
-            showLayout: showLayout
+            showLayout: showLayout,
+            enabled: enabled
         )
     }
 
@@ -44,5 +49,6 @@ final class StatusBarSettings {
         useWorkspaceId = values.useWorkspaceId
         showIcon = values.showIcon ?? true
         showLayout = values.showLayout ?? false
+        enabled = values.enabled ?? true
     }
 }

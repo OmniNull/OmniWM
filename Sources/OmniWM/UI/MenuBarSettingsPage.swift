@@ -29,6 +29,15 @@ struct MenuBarSettingsPage: View {
             } else {
                 Form {
                     Section("Status Bar") {
+                        Toggle("Show OmniWM in Menu Bar", isOn: Bindable(settings.statusBar).enabled)
+                            .id("Show OmniWM in Menu Bar")
+                            .settingsField(.statusBarEnabled)
+                            .help(
+                                "When off, open Settings from the command palette, with its shortcut or omniwmctl, or by opening OmniWM again"
+                            )
+                            .onChange(of: settings.statusBar.enabled) { _, _ in
+                                controller.statusBarController?.applyStatusItemVisibility()
+                            }
                         Toggle("Show Layout", isOn: Bindable(settings.statusBar).showLayout)
                             .id("Show Layout")
                             .settingsField(.statusBarShowLayout)

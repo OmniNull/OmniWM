@@ -229,6 +229,7 @@ enum SettingsFieldID: String, CaseIterable {
     case shellPermissionsServicesLyrics = "shellPermissions.services.lyrics"
     case shellPermissionsServicesWeather = "shellPermissions.services.weather"
     case shellPermissionsWidgets = "shellPermissions.widgets"
+    case statusBarEnabled = "statusBar.enabled"
     case statusBarShowAppNames = "statusBar.showAppNames"
     case statusBarShowIcon = "statusBar.showIcon"
     case statusBarShowLayout = "statusBar.showLayout"

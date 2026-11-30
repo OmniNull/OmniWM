@@ -216,6 +216,7 @@ struct SettingsExport: Equatable {
         var useWorkspaceId: Bool
         var showIcon: Bool? = true
         var showLayout: Bool? = false
+        var enabled: Bool? = true
     }
 
     struct StatusMenu: Codable, Equatable {

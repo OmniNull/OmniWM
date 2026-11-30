@@ -63,6 +63,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var didFinishBootstrap = false
     private var terminationPending = false
 
+    public func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        Self.sharedBootstrap?.showSettings()
+        return false
+    }
+
     public func applicationDidFinishLaunching(_: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
         _ = OmniWMBuildInfo.executableSHA256

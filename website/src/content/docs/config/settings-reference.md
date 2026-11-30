@@ -375,6 +375,7 @@ Extra readouts beside the menu bar icon.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
+| `enabled` | boolean | `true` | **Unreleased — available when building from `main`.** Shows OmniWM's item in the macOS menu bar. When off, the item and its state icons are gone; the OmniWM button on OmniShell bars keeps the same menu, and Settings opens from the command palette, with its shortcut or `omniwmctl command open-settings`, or by opening OmniWM again. |
 | `showWorkspaceName` | boolean | `false` | Shows the active workspace beside the menu bar icon. |
 | `showLayout` | boolean | `false` | **Unreleased — available when building from `main`.** Shows the active workspace’s resolved Niri or Dwindle layout, independently of `showWorkspaceName`. The OmniWM button on OmniShell bars shows the same layout glyph beside its logo, using the layout of the workspace active on that bar’s display. |
 | `showAppNames` | boolean | `false` | Also shows the focused app's name. |

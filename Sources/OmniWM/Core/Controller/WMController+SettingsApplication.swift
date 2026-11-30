@@ -61,6 +61,7 @@ extension WMController {
         if startServices {
             setEnabled(true)
         }
+        statusBarController?.applyStatusItemVisibility()
         refreshStatusBar()
     }
 
@@ -135,6 +136,7 @@ extension WMController {
     func refreshEffectiveAppearance(dark: Bool) {
         refreshBorderAppearance(dark: dark)
         workspaceBarManager.refreshShellAppearance()
+        statusBarController?.updateMenuBarAppearance()
         noteConfigScriptAppearance(dark: dark)
     }
 

@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Show OmniWM in Menu Bar" : {
+
+    },
+    "When off, open Settings from the command palette, with its shortcut or omniwmctl, or by opening OmniWM again" : {
+
+    },
     "Ignore Side Dock" : {
 
     },
