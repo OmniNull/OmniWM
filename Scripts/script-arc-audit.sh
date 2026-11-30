@@ -32,7 +32,7 @@ scratch="$OMNIWM_SCRIPT_ARC_DIRECTORY"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 library="$scratch/libScriptARC.dylib"
 tool=Scripts/script-arc-audit
-fixture="$(mktemp -d "$scratch/fixture.XXXXXX")"
+fixture="$(mktemp -d /tmp/omniwm-script-arc.XXXXXX)"
 trap 'rm -rf "$fixture"' EXIT
 "$swiftly_bin/clang" -O2 -Wall -Werror -isysroot "$sdk" -target arm64-apple-macos26 \
     -dynamiclib Scripts/arc-audit/Counters.c "$tool"/Interpose/*.c \

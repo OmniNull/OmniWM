@@ -91,7 +91,7 @@ MARK_COST_FIELDS = ("R", "L", "obj", "heap", "bR", "bL")
 MARK_COSTS = {
     "mark/set-changed": ((4, 6, 3, 5, 5, 10), (37, 43, 2, 2, 21, 24)),
     "mark/set-unchanged": ((4, 6, 3, 5, 5, 10), (35, 42, 1, 1, 19, 24)),
-    "mark/summon-refused": ((4, 6, 3, 6, 5, 10), (121, 162, 21, 25, 56, 108)),
+    "mark/summon-refused": ((4, 6, 3, 6, 5, 10), (121, 157, 21, 25, 56, 108)),
 }
 ROUTES.update(MARK_COSTS)
 WORKSPACE_ACTION_COST_FIELDS = MARK_COST_FIELDS
@@ -99,10 +99,10 @@ WORKSPACE_ACTION_COSTS = {
     "workspace/focus-noop": ((3, 5, 2, 4, 5, 12), (11, 18, 0, 0, 7, 13)),
     "workspace/rename-unchanged": ((3, 5, 2, 4, 7, 18), (9, 16, 0, 0, 9, 16)),
     "workspace/rename-changed": ((3, 5, 2, 4, 7, 18), (43, 102, 13, 15, 57, 94)),
-    "workspace/move-refused": ((3, 5, 2, 5, 5, 13), (126, 178, 21, 26, 83, 129)),
+    "workspace/move-refused": ((3, 5, 2, 5, 5, 13), (126, 176, 22, 27, 83, 129)),
     "workspace/scroll-accepted": ((3, 5, 2, 4, 5, 13), (105, 115, 6, 8, 76, 67)),
     "workspace/scroll-clamped": ((3, 5, 2, 4, 5, 13), (105, 115, 6, 8, 76, 67)),
-    "workspace/scroll-refused": ((3, 5, 2, 5, 5, 13), (146, 192, 19, 23, 75, 120)),
+    "workspace/scroll-refused": ((3, 5, 2, 5, 5, 13), (146, 190, 19, 23, 75, 120)),
 }
 WORKSPACE_MOVE_ROUTE = "workspace/move-accepted"
 WORKSPACE_NATIVE_ROUTES = {
@@ -127,7 +127,7 @@ RULE_APPLY_COSTS = {
     "focused": ((4, 7, 2, 4, 4, 8), (471, 584, 41, 41, 686, 747), (445, 550, 41, 41, 672, 729)),
     "by-id": ((4, 7, 2, 4, 4, 9), (461, 574, 41, 41, 678, 739), (445, 550, 41, 41, 672, 729)),
     "pid": ((4, 7, 2, 4, 4, 9), (810, 1000, 74, 74, 1256, 1369), (791, 973, 74, 74, 1250, 1359)),
-    "refused": ((4, 7, 2, 5, 4, 9), (82, 123, 17, 25, 35, 85), (0, 0, 0, 0, 0, 0)),
+    "refused": ((4, 7, 2, 5, 4, 9), (82, 118, 17, 25, 35, 85), (0, 0, 0, 0, 0, 0)),
 }
 RULE_APPLY_CONTROL = "rule/apply-absent"
 ROUTES.add(RULE_APPLY_CONTROL)
@@ -143,7 +143,7 @@ SHELL_CONTROL_COSTS = {
     "unset-missing": ((5, 9, 2, 4, 5, 10), (5, 12, 0, 0, 2, 7), (0, 0, 0, 0, 0, 0)),
     "toggle-popup": ((5, 9, 2, 4, 5, 10), None, None),
     "trigger-accepted": ((6, 10, 2, 4, 7, 41), (11, 19, 1, 1, 6, 11), (5, 5, 1, 1, 4, 2)),
-    "trigger-refused": ((6, 10, 2, 5, 7, 41), (85, 126, 17, 21, 35, 88), (1, 1, 0, 0, 0, 0)),
+    "trigger-refused": ((6, 10, 2, 5, 7, 41), (85, 125, 17, 21, 35, 88), (1, 1, 0, 0, 0, 0)),
 }
 ROUTES.add(SHELL_CONTROL)
 ROUTES.update(f"shell/{action}" for action in SHELL_CONTROL_COSTS)
