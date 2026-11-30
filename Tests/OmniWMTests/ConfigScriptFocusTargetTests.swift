@@ -33,8 +33,7 @@ final class ConfigScriptFocusTargetTests: XCTestCase {
     }
 
     private func activation(of window: Int, in base: NiriGatherFixture) -> [String] {
-        let token = base.token(window)
-        return ["activateApp \(token.pid)", "focusSpecificWindow \(token.windowId)", "raiseWindow"]
+        ["focusSpecificWindow \(base.token(window).windowId)", "raiseWindow"]
     }
 
     private func show(_ name: String, in fixture: ConfigScriptWindowFixture) {

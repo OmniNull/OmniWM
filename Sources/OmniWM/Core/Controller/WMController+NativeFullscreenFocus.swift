@@ -43,7 +43,7 @@ extension WMController {
         )
         selectNativeFullscreenPlaceholder(entry)
         if let axRef = entry.axRef {
-            frontNativeFullscreenWindow(pid: entry.pid, windowId: entry.windowId, axRef: axRef)
+            performWindowFronting(pid: entry.pid, windowId: entry.windowId, axRef: axRef)
         }
     }
 

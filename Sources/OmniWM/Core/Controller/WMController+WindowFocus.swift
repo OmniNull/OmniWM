@@ -81,21 +81,11 @@ extension WMController {
         axRef: AXWindowRef
     ) -> Bool {
         guard canFocusWindow(pid: pid, windowId: windowId) else { return false }
-        frontWindow(pid: pid, windowId: windowId, axRef: axRef)
-        return true
-    }
-
-    func frontNativeFullscreenWindow(pid: pid_t, windowId: Int, axRef: AXWindowRef) {
-        guard canFocusWindow(pid: pid, windowId: windowId) else { return }
-        windowFocusOperations.activateApp(pid)
-        frontWindow(pid: pid, windowId: windowId, axRef: axRef)
-    }
-
-    private func frontWindow(pid: pid_t, windowId: Int, axRef: AXWindowRef) {
         MainThreadAXSpanTrace.measure(.fronting, pid: pid, windowId: windowId) {
             windowFocusOperations.focusSpecificWindow(pid, UInt32(windowId), axRef.element)
             windowFocusOperations.raiseWindow(axRef.element)
         }
+        return true
     }
 
     @discardableResult
