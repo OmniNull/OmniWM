@@ -113,6 +113,20 @@ struct SpaceTopology: Equatable, Sendable {
         return fullscreenSpaceIds.contains(spaceId)
     }
 
+    func isDesktopWindowCoveredByFullscreen(_ windowId: Int) -> Bool {
+        guard !fullscreenSpaceIds.isEmpty,
+              let spaceId = windowSpace[windowId],
+              !fullscreenSpaceIds.contains(spaceId)
+        else { return false }
+        for index in displays.indices
+            where fullscreenSpaceIds.contains(displays[index].currentSpaceId) && displays[index].spaceIds
+            .contains(spaceId)
+        {
+            return true
+        }
+        return false
+    }
+
     func isWindowOnKnownInactiveSpace(_ windowId: Int) -> Bool {
         guard let spaceId = windowSpace[windowId] else { return false }
         return isKnownSpace(spaceId) && !isCurrentSpace(spaceId)

@@ -50,7 +50,7 @@ struct WorldView {
     }
 
     var spaceTopology: SpaceTopology {
-        controller.workspaceManager.spaceTopology
+        _read { yield controller.workspaceManager.spaceTopology }
     }
 
     var borderConfig: BorderConfig {

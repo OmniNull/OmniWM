@@ -7,7 +7,18 @@ extension WorkspaceManager {
     func commitSpaceTopology(_ topology: SpaceTopology) {
         let topology = topology.normalizingDisplayIdentifiers(using: monitors)
         guard topology != spaceTopology else { return }
+        let changesBorder = if spaceTopology.fullscreenSpaceIds.isEmpty && topology.fullscreenSpaceIds.isEmpty {
+            false
+        } else if let token = borderFocusToken {
+            spaceTopology.isDesktopWindowCoveredByFullscreen(token.windowId)
+                != topology.isDesktopWindowCoveredByFullscreen(token.windowId)
+        } else {
+            false
+        }
         recordReconcileEvent(.spaceTopologyChanged(topology: topology, source: .service))
+        if changesBorder {
+            onRuntimeInvalidation?(nil, [], .border)
+        }
     }
 
     func reconcileNativeFullscreenWithTopology() {

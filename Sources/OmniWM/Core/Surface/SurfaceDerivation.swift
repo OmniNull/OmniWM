@@ -98,7 +98,8 @@ enum SurfaceDerivation {
               !world.hasPendingNativeFullscreenTransition(in: entry.workspaceId),
               !world.isWindowFullscreenInLayout(entry),
               picture != nil ||
-              (world.isManagedWindowDisplayable(entry) && !lifecycle.isSuppressedByOrderOut(for: entry)),
+              (world.isManagedWindowDisplayable(entry) && !lifecycle.isSuppressedByOrderOut(for: entry)
+                  && !world.spaceTopology.isDesktopWindowCoveredByFullscreen(entry.windowId)),
               world.isWorkspaceVisible(entry.workspaceId)
         else {
             return nil

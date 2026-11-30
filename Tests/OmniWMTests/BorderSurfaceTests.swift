@@ -488,6 +488,47 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testDesktopBorderHidesOnlyForFullscreenOnItsOwnDisplay() throws {
+        let (controller, entry) = try reconcileFixture()
+        let manager = controller.workspaceManager
+        let monitor = try XCTUnwrap(manager.monitor(for: entry.workspaceId))
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
+        let desktop: UInt64 = 1
+        let otherDesktop: UInt64 = 2
+        let fullscreen: UInt64 = 3
+        var topology = SpaceTopology(
+            displays: [
+                .init(displayIdentifier: String(monitor.displayId), spaceIds: [desktop], currentSpaceId: desktop),
+                .init(displayIdentifier: "other", spaceIds: [otherDesktop, fullscreen], currentSpaceId: fullscreen)
+            ],
+            activeSpaceId: fullscreen, fullscreenSpaceIds: [fullscreen], windowSpace: [entry.windowId: desktop]
+        )
+        manager.commitSpaceTopology(topology)
+        let previous = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world))
+        XCTAssertEqual(previous.token, entry.token)
+        var invalidated: SessionSurfaceInvalidationScope?
+        manager.onRuntimeInvalidation = { _, _, scope in invalidated = scope }
+
+        topology.displays[0].spaceIds.append(fullscreen)
+        topology.displays[0].currentSpaceId = fullscreen
+        topology.displays[1].spaceIds = [otherDesktop]
+        topology.displays[1].currentSpaceId = otherDesktop
+        manager.commitSpaceTopology(topology)
+
+        XCTAssertEqual(invalidated, .border)
+        XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
+        XCTAssertNil(SurfaceDerivation.deriveAnimationBorder(world: world, previous: previous))
+
+        invalidated = nil
+        topology.displays[0].currentSpaceId = desktop
+        topology.activeSpaceId = desktop
+        manager.commitSpaceTopology(topology)
+
+        XCTAssertEqual(invalidated, .border)
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, entry.token)
+    }
+
+    @MainActor
     func testMouseUpRestoresFocusBorderOnlyWhenWindowServerReportsItBelowTheTarget() async throws {
         let (controller, entry) = try reconcileFixture()
         let recorder = BorderOperationsRecorder()
