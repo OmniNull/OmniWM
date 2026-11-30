@@ -134,6 +134,7 @@ final class CommandHandler {
         case .openSettings: controller.openSettings()
         case let .windowMark(action):
             return handler.performWindowMarkAction(action, for: controller.workspaceManager.nativeManagedFocusToken)
+        case .renameWorkspace: return controller.renameActiveWorkspace()
         case let .presentation(action): return handler.perform(action, controller: controller)
         case let .media(action): handler.perform(action, controller: controller)
         case let .keyboardMode(command): return controller.performKeyboardModeCommand(command)

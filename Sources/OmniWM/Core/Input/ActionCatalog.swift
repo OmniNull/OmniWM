@@ -255,6 +255,7 @@ enum ActionCatalog {
              .openMenuAnywhere,
              .openSettings,
              .windowMark,
+             .renameWorkspace,
              .presentation,
              .media,
              .keyboardMode,
@@ -314,6 +315,10 @@ enum ActionCatalog {
             )
         case .openSettings: openSettingsTitle
         case let .windowMark(action): action.actionDisplayName()
+        case .renameWorkspace: LocalizedStringResource(
+                "command.workspace.rename", defaultValue: "Rename Workspace", table: "Commands",
+                bundle: .omniWM
+            )
         case let .presentation(command): command.actionDisplayName()
         case let .media(command): command.actionDisplayName()
         case let .keyboardMode(command): command.actionDisplayName()
