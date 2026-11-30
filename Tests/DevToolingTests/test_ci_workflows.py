@@ -44,7 +44,7 @@ class CIWorkflowTests(unittest.TestCase):
 
     def test_every_checkout_uses_the_resolved_immutable_sha(self):
         refs = {"cache-dependencies": "github.sha", "changes": "steps.source.outputs.sha",
-                **dict.fromkeys(("tooling", "verify", "test-group"), "needs.changes.outputs.source-sha")}
+                **dict.fromkeys(("tooling", "verify", "script-arc-audit", "test-group"), "needs.changes.outputs.source-sha")}
         self.assertEqual(set(self.jobs), {*refs, "tests"})
         for name, job in self.jobs.items():
             with self.subTest(job=name):
@@ -55,7 +55,7 @@ class CIWorkflowTests(unittest.TestCase):
                     self.assertEqual(re.findall(r"^          ref: (.+)$", checkout, re.MULTILINE),
                                      [f"${{{{ {refs[name]} }}}}"])
                     self.assertIn("persist-credentials: false", checkout)
-                if name in ("tooling", "verify", "test-group"):
+                if name in ("tooling", "verify", "script-arc-audit", "test-group"):
                     self.assertRegex(job, r"(?m)^    needs: (changes|\[changes, verify\])$")
                 if name != "changes":
                     self.assertNotIn("inputs.pr_number", job)
@@ -208,8 +208,12 @@ class CIWorkflowTests(unittest.TestCase):
                 self.assertTrue(audit.exists())
 
     def test_tests_gate_and_runtime_pipeline_remain(self):
-        self.assertIn("    name: Tests\n    needs: [changes, verify, test-group]\n    if: ${{ !cancelled() }}", self.jobs["tests"])
-        self.assertIn('[[ "$CHANGES" == success && "$VERIFY" == success && "$TEST_GROUPS" == success ]]', self.jobs["tests"])
+        self.assertIn("    name: Tests\n    needs: [changes, verify, script-arc-audit, test-group]\n    if: ${{ !cancelled() }}",
+                      self.jobs["tests"])
+        self.assertIn('[[ "$CHANGES" == success && "$VERIFY" == success && "$SCRIPT_ARC" == success '
+                      '&& "$TEST_GROUPS" == success ]]', self.jobs["tests"])
+        self.assertIn("make script-arc-audit", self.jobs["script-arc-audit"])
+        self.assertNotIn("script-arc-audit", self.jobs["verify"])
         self.assertIn('[[ "$CHANGES" == success && "$TEST_GROUPS" == skipped ]]', self.jobs["tests"])
         self.assertIn("matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}", self.jobs["test-group"])
         for value in ("./.github/actions/setup-swift", "./.github/actions/setup-lix", "Archive the test runtime",
