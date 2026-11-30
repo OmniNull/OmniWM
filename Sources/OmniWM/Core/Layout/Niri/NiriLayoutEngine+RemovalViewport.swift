@@ -30,7 +30,7 @@ extension NiriLayoutEngine {
         let bounds = state.preservesGestureOffset ? NiriViewportGeometry(
             gap: context.gaps, viewportSpan: context.primarySpan, orientation: context.orientation,
             edgeOverscroll: settings.edgeOverscroll
-        ).overscrollBounds(columns: cols) : nil
+        ).overscrollBounds(columns: cols, using: sizeKeyPath) : nil
         let viewStart = activePosition + state.viewOffset
         let settle = NiriViewportSettle(
             activePosition: activePosition, viewStart: viewStart, viewportSpan: context.primarySpan, gap: context.gaps,

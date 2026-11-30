@@ -415,6 +415,7 @@ extension WorldStore {
             to: focusSession,
             event: currentCommitEvent
         )
+        discardFullSpanViewportRestore(whenChangingFocusTo: focusSession)
         focus = focusSession
     }
 
@@ -478,7 +479,8 @@ extension WorldStore {
         assertInCommit("applyViewportPlan")
         switch viewportPlan {
         case let .set(workspaceId, state):
-            viewports[workspaceId] = state
+            let previous = viewports.updateValue(state, forKey: workspaceId)
+            if previous?.selectedNodeId != state.selectedNodeId { discardFullSpanViewportRestore(in: workspaceId) }
         case let .remove(workspaceIds):
             for workspaceId in workspaceIds {
                 viewports.removeValue(forKey: workspaceId)

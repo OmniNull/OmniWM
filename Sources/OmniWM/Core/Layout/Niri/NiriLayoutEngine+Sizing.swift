@@ -167,7 +167,8 @@ extension NiriLayoutEngine {
     private func toggleFullHeight(
         _ column: NiriContainer,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        restore: NiriFullSpanViewportRestore?
     ) {
         resolvePrimaryContainerSpans(
             in: context.workspaceId,
@@ -177,12 +178,12 @@ extension NiriLayoutEngine {
         )
         let containers = columns(in: context.workspaceId)
         let activeIndex = state.activeColumnIndex.clamped(to: 0 ... max(0, containers.count - 1))
-        let previousActivePosition = state.containerPosition(
-            at: activeIndex,
-            containers: containers,
-            gap: context.gaps,
-            sizeKeyPath: \.settledHeight
-        )
+        func activePosition(in viewport: borrowing ViewportState) -> CGFloat {
+            viewport.containerPosition(
+                at: activeIndex, containers: containers, gap: context.gaps, sizeKeyPath: \.settledHeight
+            )
+        }
+        let previousActivePosition = activePosition(in: state)
         let previousHeight = column.currentHeightForSizing(
             workingAreaHeight: context.workingFrame.height,
             gaps: context.gaps
@@ -204,23 +205,20 @@ extension NiriLayoutEngine {
             animated: context.motion.animationsEnabled
         )
 
-        let settings = effectiveSettings(in: context.workspaceId)
-        let verticalContext = context.oriented(.vertical)
         guard isViewportAnchor(column, in: context.workspaceId, state: state) else { return }
+        if let restore, restoreFullSpanViewport(restore, for: column, context: context, state: &state) {
+            return
+        }
+        let settings = effectiveSettings(in: context.workspaceId)
         if settings.centerFocusedColumn == .always
             || (settings.alwaysCenterSingleColumn && containers.count == 1)
         {
-            ensureContainerSelectionVisible(column, context: verticalContext, state: &state)
+            ensureContainerSelectionVisible(column, context: context, state: &state)
         } else {
-            let currentActivePosition = state.containerPosition(
-                at: activeIndex,
-                containers: containers,
-                gap: context.gaps,
-                sizeKeyPath: \.settledHeight
-            )
+            let currentActivePosition = activePosition(in: state)
             state.rebaseOffset(by: previousActivePosition - currentActivePosition)
         }
-        recoverSettledCoverage(context: verticalContext, state: &state)
+        recoverSettledCoverage(context: context, state: &state)
     }
 
     func toggleContainerPrimarySpan(
@@ -392,15 +390,20 @@ extension NiriLayoutEngine {
     func toggleContainerFullPrimarySpan(
         _ column: NiriContainer,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        restoresViewport: Bool = true
     ) {
         assertSanctionedMutation()
         beginManualPrimarySpanResize(column, in: context.workspaceId, orientation: context.orientation)
+        if !restoresViewport { discardFullSpanViewportRestore(in: context.workspaceId) }
+        let restore = restoresViewport ? prepareFullSpanViewportRestore(for: column, context: context, state: state) :
+            nil
         if context.orientation == .vertical {
             toggleFullHeight(
                 column,
                 context: context,
-                state: &state
+                state: &state,
+                restore: restore
             )
             return
         }
@@ -423,9 +426,12 @@ extension NiriLayoutEngine {
         )
 
         guard isViewportAnchor(column, in: context.workspaceId, state: state) else { return }
-        if context.orientation == .horizontal {
-            ensureContainerSelectionVisible(column, context: context, state: &state)
+        if let restore,
+           restoreFullSpanViewport(restore, for: column, context: context, state: &state)
+        {
+            return
         }
+        ensureContainerSelectionVisible(column, context: context, state: &state)
         recoverSettledCoverage(
             context: context,
             state: &state

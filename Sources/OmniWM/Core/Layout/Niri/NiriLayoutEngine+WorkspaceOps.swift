@@ -155,7 +155,9 @@ extension NiriLayoutEngine {
         for niriMonitor in monitors.values {
             niriMonitor.workspaceRoots.removeValue(forKey: workspaceId)
         }
-        states.removeValue(forKey: workspaceId)
+        if states.removeValue(forKey: workspaceId)?.fullSpanViewportRestore != nil {
+            fullSpanViewportRestoreCount -= 1
+        }
         excludedTokensByWorkspace.removeValue(forKey: workspaceId)
         if !initialPlacements.isEmpty {
             initialPlacements = initialPlacements.filter { $0.value.workspaceId != workspaceId }

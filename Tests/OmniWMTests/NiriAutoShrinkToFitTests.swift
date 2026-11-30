@@ -12,6 +12,144 @@ final class NiriAutoShrinkToFitTests: XCTestCase {
     private let sidePadding: CGFloat = 200
     private let innerGap: CGFloat = 10
 
+    func testFullSpanRestoresTheRightAlignedColumnWithoutShrinking() throws {
+        try assertFullSpanRestoresTheRightAlignedColumn(shrinkToFit: false)
+    }
+
+    func testFullSpanKeepsTheRightAlignedColumnWithShrinking() throws {
+        try assertFullSpanRestoresTheRightAlignedColumn(shrinkToFit: true)
+    }
+
+    func testFullSpanRestoresTheRightAlignedColumnBesideAWideMinimum() throws {
+        try assertFullSpanRestoresTheRightAlignedColumn(shrinkToFit: true, neighborMinimum: 980)
+    }
+
+    func testFullSpanDoesNotRestoreAfterFocusingAwayAndBack() throws {
+        try assertFullSpanRestoresTheRightAlignedColumn(shrinkToFit: false, interrupt: .focus)
+    }
+
+    func testFullSpanDoesNotRestoreAfterNativeFocusLeavesTheStrip() throws {
+        try assertFullSpanRestoresTheRightAlignedColumn(shrinkToFit: false, interrupt: .externalFocus)
+    }
+
+    func testFullSpanDoesNotRestoreAfterScrollingWithoutChangingSelection() throws {
+        try assertFullSpanRestoresTheRightAlignedColumn(shrinkToFit: false, interrupt: .scroll)
+    }
+
+    private enum FullSpanInterruption {
+        case none, focus, externalFocus, scroll
+    }
+
+    private func assertFullSpanRestoresTheRightAlignedColumn(
+        shrinkToFit: Bool, neighborMinimum: CGFloat? = nil, interrupt: FullSpanInterruption = .none
+    ) throws {
+        let display = CGRect(x: 0, y: 0, width: 3840, height: 2160)
+        let sideGap: CGFloat = 640
+        let gap: CGFloat = 8
+        let selected = 2
+        let neighbor = selected + 1
+        let fixture = try makeFixture(
+            windowCount: neighbor + (neighborMinimum == nil ? 1 : 2),
+            visibleContainerCount: selected + 1,
+            monitorFrame: display,
+            sidePadding: sideGap,
+            innerGap: gap
+        )
+        let controller = fixture.controller
+        controller.motionPolicy.animationsEnabled = false
+        controller.settings.niri.fitToVisibleContainerCount = true
+        controller.settings.niri.defaultContainerPrimarySpan = 0.5
+        controller.settings.niri.centerFocusedColumn = .never
+        controller.settings.niri.edgePeekPercent = 0
+        controller.settings.niri.shrinkToFit = shrinkToFit
+        controller.updateNiriConfig(
+            centerFocusedColumn: .never, defaultContainerPrimarySpan: 0.5,
+            shrinkToFit: shrinkToFit, edgePeekShare: .some(nil)
+        )
+        controller.applyNiriStripPolicies()
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let columns = engine.columns(in: fixture.workspaceId)
+        let selectedNode = try XCTUnwrap(columns[selected].windowNodes.first)
+        let neighborNode = try XCTUnwrap(columns[neighbor].windowNodes.first)
+        let selectedIndex = try XCTUnwrap(fixture.tokens.firstIndex(of: selectedNode.token))
+        let minimumIndex = try XCTUnwrap(fixture.tokens.firstIndex(of: neighborNode.token))
+        if let neighborMinimum {
+            setMinimumWidth(neighborMinimum, for: neighborNode.token, fixture: fixture)
+        }
+        controller.niriLayoutHandler.balanceSizes()
+        _ = try settledFrames(fixture)
+        try revealColumn(selected, atLeadingEdge: false, fixture)
+        _ = try settledFrames(fixture)
+        let rightEdge = display.maxX - sideGap
+        let leftEdge = display.minX + sideGap
+        let before = try layoutFrames(fixture)[selectedIndex]
+        XCTAssertEqual(before.maxX, rightEdge)
+        let target = NiriLayoutHandler.WindowTarget.window(fixture.handles[selectedIndex])
+        XCTAssertTrue(controller.niriLayoutHandler.toggleContainerFullPrimarySpan(target: target))
+        _ = try settledFrames(fixture)
+        let full = try layoutFrames(fixture)[selectedIndex]
+        XCTAssertEqual(full.minX, leftEdge)
+        XCTAssertEqual(full.maxX, rightEdge)
+        try interruptFullSpan(interrupt, in: fixture, engine: engine, selected: selectedNode, neighbor: neighborNode)
+        XCTAssertTrue(controller.niriLayoutHandler.toggleContainerFullPrimarySpan(target: target))
+        _ = try settledFrames(fixture)
+        let restored = try layoutFrames(fixture)
+        let expected = interrupt == .none ? before : before.offsetBy(dx: leftEdge - before.minX, dy: 0)
+        XCTAssertEqual(restored[selectedIndex], expected)
+        if let neighborMinimum {
+            XCTAssertGreaterThanOrEqual(restored[minimumIndex].width, neighborMinimum)
+        }
+    }
+
+    private func interruptFullSpan(
+        _ interruption: FullSpanInterruption, in fixture: Fixture, engine: NiriLayoutEngine,
+        selected: NiriWindow, neighbor: NiriWindow
+    ) throws {
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let workspaceId = fixture.workspaceId
+        switch interruption {
+        case .none:
+            break
+        case .focus:
+            for node in [neighbor, selected] {
+                XCTAssertTrue(manager.commitWorkspaceSelection(
+                    nodeId: node.id,
+                    focusedToken: node.token,
+                    in: workspaceId
+                ))
+            }
+        case .externalFocus:
+            XCTAssertTrue(manager.confirmManagedFocus(
+                selected.token,
+                in: workspaceId,
+                activateWorkspaceOnMonitor: false
+            ))
+            XCTAssertTrue(manager.recordExternalFocus(pid: neighbor.token.pid))
+            XCTAssertTrue(manager.confirmManagedFocus(
+                selected.token,
+                in: workspaceId,
+                activateWorkspaceOnMonitor: false
+            ))
+            XCTAssertEqual(manager.niriViewportState(for: workspaceId).selectedNodeId, selected.id)
+        case .scroll:
+            let monitor = try XCTUnwrap(manager.monitor(for: workspaceId))
+            let mouse = controller.mouseEventHandler
+            controller.layoutRefreshController.displayLinkActivationForTests = { $0 == monitor.displayId }
+            let before = manager.niriViewportState(for: workspaceId).viewOffset
+            mouse.applyTrackpadViewportScrollDelta(
+                controller.innerGap(for: monitor), engine: engine, wsId: workspaceId, monitor: monitor,
+                orientation: .horizontal
+            )
+            XCTAssertTrue(manager.animationDriver.hasGesture(in: workspaceId))
+            mouse.cancelCommittedGestureViewportState(for: workspaceId, requestRelayout: false)
+            manager.animationDriver.removeMotions(for: [workspaceId])
+            controller.layoutRefreshController.stopScrollAnimation(for: monitor.displayId)
+            XCTAssertNotEqual(manager.niriViewportState(for: workspaceId).viewOffset, before)
+            XCTAssertEqual(manager.niriViewportState(for: workspaceId).selectedNodeId, selected.id)
+        }
+    }
+
     func testAWideMinimumMakesTheOthersGiveWay() throws {
         let fixture = try makeEvenFixture(windowCount: 4, visibleContainerCount: 4)
         let minimum: CGFloat = 900
@@ -544,17 +682,20 @@ final class NiriAutoShrinkToFitTests: XCTestCase {
         let engine = try XCTUnwrap(fixture.controller.niriEngine)
         let column = engine.columns(in: fixture.workspaceId)[index]
         let node = try XCTUnwrap(column.windowNodes.first)
-        let workingWidth = monitorFrame.width - 2 * sidePadding
+        let controller = fixture.controller
+        let monitor = try XCTUnwrap(controller.workspaceManager.monitor(for: fixture.workspaceId))
+        let gap = controller.innerGap(for: monitor)
+        let workingWidth = controller.niriWorkingFrame(for: monitor).width - 2 * gap
         fixture.controller.workspaceManager.withNiriViewportState(for: fixture.workspaceId) { state in
             state.activeColumnIndex = index
-            state.viewOffset = atLeadingEdge ? -innerGap : -innerGap - (workingWidth - column.cachedWidth)
+            state.viewOffset = atLeadingEdge ? -gap : -gap - (workingWidth - column.cachedWidth)
             state.clearOffsetTransition()
         }
         _ = fixture.controller.workspaceManager.commitWorkspaceSelection(
             nodeId: node.id,
             focusedToken: node.token,
             in: fixture.workspaceId,
-            onMonitor: try XCTUnwrap(fixture.controller.workspaceManager.monitor(for: fixture.workspaceId)).id
+            onMonitor: monitor.id
         )
     }
 
@@ -620,7 +761,13 @@ final class NiriAutoShrinkToFitTests: XCTestCase {
         let handles: [WindowHandle]
     }
 
-    private func makeFixture(windowCount: Int, visibleContainerCount: Int) throws -> Fixture {
+    private func makeFixture(
+        windowCount: Int, visibleContainerCount: Int,
+        monitorFrame: CGRect? = nil, sidePadding: CGFloat? = nil, innerGap: CGFloat? = nil
+    ) throws -> Fixture {
+        let monitorFrame = monitorFrame ?? self.monitorFrame
+        let sidePadding = sidePadding ?? self.sidePadding
+        let innerGap = innerGap ?? self.innerGap
         let settings = makeSettingsStore()
         settings.borders.enabled = false
         settings.workspaceBar.enabled = false

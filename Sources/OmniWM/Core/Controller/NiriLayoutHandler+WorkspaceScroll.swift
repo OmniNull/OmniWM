@@ -29,6 +29,7 @@ extension NiriLayoutHandler {
 
         let motion = animate ? controller.motionPolicy.snapshot() : .disabled
         manager.withNiriViewportState(for: workspaceId) { viewport in
+            engine.discardFullSpanViewportRestore(in: workspaceId)
             viewport.preservesGestureOffset = true
             viewport.animateToOffset(target, motion: motion, scale: engine.displayScale(in: workspaceId))
         }

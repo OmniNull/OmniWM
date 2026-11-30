@@ -110,7 +110,8 @@ extension NiriLayoutHandler {
     func toggleContainerFullPrimarySpan(target: WindowTarget = .focused) -> Bool {
         performWindowSizing(on: target) { engine, windowNode, context, state in
             guard let column = engine.findColumn(containing: windowNode, in: context.workspaceId) else { return nil }
-            engine.toggleContainerFullPrimarySpan(column, context: context, state: &state)
+            let scrolling = controller?.workspaceManager.animationDriver.hasGesture(in: context.workspaceId) == true
+            engine.toggleContainerFullPrimarySpan(column, context: context, state: &state, restoresViewport: !scrolling)
             return .containerPrimarySpanChanged
         }
     }
