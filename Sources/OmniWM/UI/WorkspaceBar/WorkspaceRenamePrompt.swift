@@ -3,7 +3,6 @@
 
 import AppKit
 
-/// Modal fallback for renaming a workspace when no workspace bar is available to anchor the inline rename panel.
 @MainActor
 enum WorkspaceRenamePrompt {
     static let title = String(localized: "Rename Workspace")

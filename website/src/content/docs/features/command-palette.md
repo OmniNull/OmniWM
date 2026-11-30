@@ -57,6 +57,8 @@ In Windows mode, **Mark selected window** (`Control + Option + Shift + M`) names
 
 Commands mode lists OmniWM actions by category, including actions without a shortcut. Each row shows the layout it supports and its current shortcut, or **Unassigned** / **No shortcut** when none is available. Type to search across command names, related terms, and shortcuts; results then appear in relevance order without category headings.
 
+**Unreleased — available when building from `main`.** **Rename Workspace** renames the active workspace when it's one of your configured workspaces: it opens the workspace bar's rename field, or a small dialog when no bar is shown. Workspaces Overview creates on the fly can't be renamed.
+
 Select a compatible command and press `Enter` to run it. Commands that require a different layout remain visible with a dimmed row and cannot be run until that layout is active.
 
 ## Launcher

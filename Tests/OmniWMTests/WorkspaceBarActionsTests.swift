@@ -174,6 +174,10 @@ final class WorkspaceBarActionsTests: XCTestCase {
         ))
         XCTAssertEqual(controller.workspaceBarWorkspaceMenuTarget(for: dynamic.id)?.isConfigured, false)
         XCTAssertEqual(controller.workspaceBarWorkspaceMenuTarget(for: fixture.ws2)?.isConfigured, true)
+
+        _ = controller.workspaceManager.focusWorkspace(id: dynamic.id)
+        XCTAssertEqual(controller.activeWorkspace()?.id, dynamic.id)
+        XCTAssertEqual(controller.renameActiveWorkspace(), .notFound)
     }
 
     func testToggleFloatingAndScratchpadAssignmentTargetTheClickedWindow() throws {

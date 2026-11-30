@@ -37,6 +37,7 @@ final class CommandPaletteActionExecutor {
     private enum CommandFailure {
         case targetUnavailable
         case scriptCommandUnavailable
+        case renameNeedsConfiguredWorkspace
         case focusNotRestored
         case focusTimedOut
         case focusInterrupted
@@ -48,6 +49,8 @@ final class CommandPaletteActionExecutor {
                 String(localized: "The original app is no longer available.")
             case .scriptCommandUnavailable:
                 String(localized: "This script command is no longer available.")
+            case .renameNeedsConfiguredWorkspace:
+                String(localized: "Only configured workspaces can be renamed.")
             case .focusNotRestored:
                 String(localized: "The original app could not be focused.")
             case .focusTimedOut:
@@ -464,6 +467,8 @@ extension CommandPaletteActionExecutor {
             return
         case (.notFound, .configFunction):
             reportCommandFailure(.scriptCommandUnavailable)
+        case (.notFound, .renameWorkspace):
+            reportCommandFailure(.renameNeedsConfiguredWorkspace)
         default:
             reportCommandFailure(.execution(result))
         }

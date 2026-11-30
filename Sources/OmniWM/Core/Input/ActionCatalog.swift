@@ -310,15 +310,10 @@ enum ActionCatalog {
                 table: "Commands", bundle: .omniWM
             )
         case let .windowState(command): command.actionDisplayName()
-        case .openMenuAnywhere: LocalizedStringResource(
-                "command.menu.openAnywhere", defaultValue: "Open Menu Anywhere", table: "Commands", bundle: .omniWM
-            )
+        case .openMenuAnywhere: openMenuAnywhereTitle
         case .openSettings: openSettingsTitle
         case let .windowMark(action): action.actionDisplayName()
-        case .renameWorkspace: LocalizedStringResource(
-                "command.workspace.rename", defaultValue: "Rename Workspace", table: "Commands",
-                bundle: .omniWM
-            )
+        case .renameWorkspace: renameWorkspaceTitle
         case let .presentation(command): command.actionDisplayName()
         case let .media(command): command.actionDisplayName()
         case let .keyboardMode(command): command.actionDisplayName()

@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Only configured workspaces can be renamed." : {
+
+    },
     "Show OmniWM in Menu Bar" : {
 
     },

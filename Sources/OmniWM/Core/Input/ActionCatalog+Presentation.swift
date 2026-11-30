@@ -39,14 +39,7 @@ extension ActionCatalog {
             openSettingsActionSpec,
             setWindowMarkActionSpec,
             removeWindowMarkActionSpec,
-            action(
-                id: "renameWorkspace",
-                command: .renameWorkspace,
-                category: .workspace,
-                binding: .unassigned,
-                visibility: .unassignable,
-                keywords: ["rename", "name", "label", "display name", "workspace"]
-            ),
+            renameWorkspaceActionSpec,
             IPCPresentationCommand.workspaceBar.actionSpec(),
             IPCPresentationCommand.hiddenBar.actionSpec(),
             IPCPresentationCommand.quakeTerminal.actionSpec(),
@@ -79,6 +72,29 @@ extension ActionCatalog {
             category: .focus,
             binding: KeyBinding(keyCode: UInt32(kVK_ANSI_M), modifiers: UInt32(controlKey | optionKey)),
             keywords: ["menu", "anywhere"]
+        )
+    }
+
+    static var openMenuAnywhereTitle: LocalizedStringResource {
+        LocalizedStringResource(
+            "command.menu.openAnywhere", defaultValue: "Open Menu Anywhere", table: "Commands", bundle: .omniWM
+        )
+    }
+
+    static var renameWorkspaceTitle: LocalizedStringResource {
+        LocalizedStringResource(
+            "command.workspace.rename", defaultValue: "Rename Workspace", table: "Commands", bundle: .omniWM
+        )
+    }
+
+    private static var renameWorkspaceActionSpec: ActionSpec {
+        action(
+            id: "renameWorkspace",
+            command: .renameWorkspace,
+            category: .workspace,
+            binding: .unassigned,
+            visibility: .unassignable,
+            keywords: ["rename", "name", "label", "display name", "workspace"]
         )
     }
 
