@@ -458,9 +458,8 @@ private final class MagnifyEvent: NSEvent, @unchecked Sendable {
         super.init()
     }
 
-    @available(*, unavailable)
     required init?(coder _: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        nil
     }
 
     override var type: EventType {
