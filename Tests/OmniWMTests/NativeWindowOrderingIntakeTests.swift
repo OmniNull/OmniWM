@@ -10,6 +10,11 @@ import XCTest
 final class NativeWindowOrderingIntakeTests: XCTestCase {
     private let token = WindowToken(pid: 491_501, windowId: 491_502)
 
+    private func isBorderSuppressedByOrderOut(in controller: WMController) throws -> Bool {
+        let admission = try XCTUnwrap(controller.workspaceManager.withEntry(token) { $0.admission })
+        return controller.axEventHandler.isBorderSuppressedByOrderOut(for: token, admission: admission)
+    }
+
     private func controller() throws -> WMController {
         let controller = WindowAdmissionTestSupport.controller()
         let workspace = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
@@ -221,7 +226,7 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
             let handler = controller.axEventHandler
             handler.applyWindowVisibilityChanged(windowId: UInt32(token.windowId), windowInfo: info(orderedIn: false))
 
-            XCTAssertFalse(handler.isBorderSuppressedByOrderOut(for: token), "fullscreen=\(fullscreen)")
+            XCTAssertFalse(try isBorderSuppressedByOrderOut(in: controller), "fullscreen=\(fullscreen)")
             XCTAssertEqual(manager.entry(for: token)?.observedState.isNativeWithdrawn, false)
         }
     }
@@ -407,7 +412,7 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
         let task = try XCTUnwrap(handler.lifecycleQueries.task)
         await task.value
 
-        XCTAssertFalse(handler.isBorderSuppressedByOrderOut(for: token))
+        XCTAssertFalse(try isBorderSuppressedByOrderOut(in: controller))
         XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, token)
     }
 
@@ -426,7 +431,7 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
         let query = try XCTUnwrap(handler.lifecycleQueries.task)
         await query.value
 
-        XCTAssertTrue(handler.isBorderSuppressedByOrderOut(for: token))
+        XCTAssertTrue(try isBorderSuppressedByOrderOut(in: controller))
         XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
     }
 
@@ -483,8 +488,32 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
         hideSample.resume()
         await task.value
         XCTAssertEqual(queries, 2)
-        XCTAssertTrue(handler.isBorderSuppressedByOrderOut(for: token))
+        XCTAssertTrue(try isBorderSuppressedByOrderOut(in: controller))
         XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
+    }
+
+    func testOrderedOutParentBorderStaysHiddenWhileExternalChildHasFocus() throws {
+        let controller = try focusedFloatingWindowController()
+        defer { cleanup(controller) }
+        let manager = controller.workspaceManager
+        let child = WindowToken(pid: token.pid, windowId: token.windowId + 1)
+        XCTAssertTrue(manager.recordExternalFocus(
+            pid: child.pid,
+            windowId: child.windowId,
+            verifiedManagedParentToken: token
+        ))
+        XCTAssertEqual(manager.borderFocusToken, token)
+        XCTAssertNil(manager.nativeManagedFocusToken)
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in nil })
+        let previous = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world))
+        let handler = controller.axEventHandler
+        handler.lifecycleQueries.query = { _ in nil }
+
+        handler.handleCGSEvent(.visibilityChanged(windowId: UInt32(token.windowId), orderedIn: false))
+
+        XCTAssertNotNil(handler.lifecycleQueries.task)
+        XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
+        XCTAssertNil(SurfaceDerivation.deriveAnimationBorder(world: world, previous: previous))
     }
 
     private func focusedFloatingWindowController() throws -> WMController {
@@ -534,7 +563,7 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
 
         XCTAssertEqual(manager.nativeManagedFocusToken, token)
         XCTAssertEqual(manager.entry(for: token)?.observedState.isNativeWithdrawn, false)
-        XCTAssertFalse(handler.isBorderSuppressedByOrderOut(for: token))
+        XCTAssertFalse(try isBorderSuppressedByOrderOut(in: controller))
         XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, token)
     }
 
@@ -584,7 +613,7 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
         let windowId = UInt32(token.windowId)
         let hidden = info(orderedIn: false)
         handler.applyWindowVisibilityChanged(windowId: windowId, windowInfo: hidden)
-        XCTAssertTrue(handler.isBorderSuppressedByOrderOut(for: token))
+        XCTAssertTrue(try isBorderSuppressedByOrderOut(in: controller))
 
         let gate = LifecycleQueryGate()
         defer { gate.resume() }
@@ -610,7 +639,7 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
         await task.value
         XCTAssertEqual(queries, 2)
         XCTAssertEqual(manager.entry(for: token)?.observedState.isNativeWithdrawn, true)
-        XCTAssertFalse(handler.isBorderSuppressedByOrderOut(for: token))
+        XCTAssertFalse(try isBorderSuppressedByOrderOut(in: controller))
     }
 
     func testFailedFocusLossRecheckIsNotRepeatedOnSessionChanges() async throws {
@@ -627,7 +656,7 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
         XCTAssertTrue(controller.workspaceManager.recordExternalFocus(pid: token.pid + 1))
         let recheck = try XCTUnwrap(handler.lifecycleQueries.task)
         await recheck.value
-        XCTAssertTrue(handler.isBorderSuppressedByOrderOut(for: token))
+        XCTAssertTrue(try isBorderSuppressedByOrderOut(in: controller))
 
         controller.handleSessionStateChanged(surfaceScope: .border)
         XCTAssertNil(handler.lifecycleQueries.task)
@@ -649,7 +678,7 @@ final class NativeWindowOrderingIntakeTests: XCTestCase {
             }
             handler.handleCGSEvent(.visibilityChanged(windowId: UInt32(token.windowId), orderedIn: false))
             await handler.lifecycleQueries.task?.value
-            XCTAssertTrue(handler.isBorderSuppressedByOrderOut(for: token))
+            XCTAssertTrue(try isBorderSuppressedByOrderOut(in: controller))
 
             if retires {
                 _ = controller.workspaceManager.removeWindow(pid: token.pid, windowId: token.windowId)

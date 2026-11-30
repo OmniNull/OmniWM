@@ -78,8 +78,21 @@ struct WorldView {
         controller.isManagedWindowDisplayable(entry)
     }
 
-    func hasPendingWindowClose(for entry: WindowState) -> Bool {
-        controller.axEventHandler.hasPendingWindowClose(entry.token, workspaceId: entry.workspaceId)
+    @MainActor
+    struct BorderLifecycle {
+        fileprivate let handler: AXEventHandler
+
+        func hasPendingClose(for entry: borrowing WindowState) -> Bool {
+            handler.hasPendingWindowClose(entry.token, workspaceId: entry.workspaceId)
+        }
+
+        func isSuppressedByOrderOut(for entry: borrowing WindowState) -> Bool {
+            handler.isBorderSuppressedByOrderOut(for: entry.token, admission: entry.admission)
+        }
+    }
+
+    var borderLifecycle: BorderLifecycle {
+        BorderLifecycle(handler: controller.axEventHandler)
     }
 
     func isWorkspaceVisible(_ workspaceId: WorkspaceDescriptor.ID) -> Bool {
@@ -306,10 +319,6 @@ struct WorldView {
 }
 
 extension WorldView {
-    func isBorderSuppressedByOrderOut(for token: WindowToken) -> Bool {
-        controller.axEventHandler.isBorderSuppressedByOrderOut(for: token)
-    }
-
     func edgePicturePresentation(for entry: borrowing WindowState) -> NiriEdgePicturePresentation? {
         guard entry.layoutReason == .standard,
               !controller.workspaceManager.isWindowSuppressedByMacOS(entry)

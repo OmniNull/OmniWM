@@ -111,17 +111,22 @@ extension AXEventHandler {
         guard let controller else { return }
         if orderedIn { noteHostedWindowRestack(windowId: windowId) }
         let entry = controller.workspaceManager.entry(forWindowId: Int(windowId))
-        if !orderedIn, let entry, entry.axRef != nil {
-            // A lifecycle query can be queued behind an unrelated query or a destruction probe.
-            hideBorderForNativeOrderOut(of: entry.token)
+        let cause: VisibilityQueryCause
+        if orderedIn {
+            let previouslyOrderedOut = entry.map {
+                $0.observedState.isNativeWithdrawn || isBorderSuppressedByOrderOut(
+                    for: $0.token,
+                    admission: $0.admission
+                )
+            } ?? false
+            guard previouslyOrderedOut || hasVisibilityQuery(windowId: windowId) else { return }
+            cause = .orderedIn(entry?.admission)
+        } else {
+            if let entry, entry.axRef != nil {
+                hideBorderForNativeOrderOut(of: entry.token, admission: entry.admission, controller: controller)
+            }
+            cause = .orderedOut
         }
-        let previouslyOrderedOut = entry.map {
-            $0.observedState.isNativeWithdrawn || isBorderSuppressedByOrderOut(for: $0.token)
-        } ?? false
-        guard !orderedIn || previouslyOrderedOut || hasVisibilityQuery(windowId: windowId) else { return }
-        let cause: VisibilityQueryCause = orderedIn
-            ? .orderedIn(entry.flatMap { controller.workspaceManager.handle(for: $0.token) })
-            : .orderedOut
         enqueueLifecycleQuery(windowId: windowId, kind: .visibilityChanged(cause: cause))
     }
 
@@ -144,19 +149,23 @@ extension AXEventHandler {
     func applyWindowVisibilityChanged(windowId: UInt32, windowInfo: WindowServerInfo?) {
         guard case let .exact(token, info) = WindowServerIdentityResolution(windowId: windowId, info: windowInfo)
         else { return }
-        if info.isOrderedIn == false, hideBorderForNativeOrderOut(of: token) { return }
+        if info.isOrderedIn == false, let controller,
+           let admission = controller.workspaceManager.withEntry(token, { $0.admission }),
+           hideBorderForNativeOrderOut(of: token, admission: admission, controller: controller)
+        { return }
         applyObservedWindowOrdering(info, token: token)
     }
 
     @discardableResult
-    private func hideBorderForNativeOrderOut(of token: WindowToken) -> Bool {
-        guard let controller,
-              canApplyNativeOrderOut(to: token),
-              let handle = controller.workspaceManager.handle(for: token)
-        else { return false }
+    private func hideBorderForNativeOrderOut(
+        of token: WindowToken,
+        admission: UInt64,
+        controller: WMController
+    ) -> Bool {
+        guard canApplyNativeOrderOut(to: token, controller: controller) else { return false }
         let retainsNativeFocus = controller.workspaceManager.nativeManagedFocusToken == token
-        if retainsNativeFocus {
-            lifecycleQueries.borderSuppressions[token] = .init(handle: handle)
+        if controller.workspaceManager.borderFocusToken == token {
+            lifecycleQueries.borderSuppressions[token] = .init(admission: admission)
         }
         controller.surfaceReconciler.hideNativeBorder(for: token)
         return retainsNativeFocus
@@ -173,18 +182,26 @@ extension AXEventHandler {
               windowInfo.id == UInt32(exactly: token.windowId),
               managedWindowTokenUsingCachedIdentity(token, matchesObservedPid: windowInfo.pid),
               let isOrderedIn = windowInfo.isOrderedIn,
-              controller.workspaceManager.workspace(for: token) != nil
+              let admission = controller.workspaceManager.withEntry(token, { $0.admission })
         else { return }
-        if isOrderedIn, isBorderSuppressedByOrderOut(for: token), hasVisibilityQuery(windowId: windowInfo.id) {
+        if isOrderedIn, isBorderSuppressedByOrderOut(for: token, admission: admission),
+           hasVisibilityQuery(windowId: windowInfo.id)
+        {
             return
         }
-        clearBorderSuppression(for: token)
-        guard isOrderedIn || canApplyNativeOrderOut(to: token, appFullscreen: appFullscreen) else { return }
+        clearBorderSuppression(for: token, admission: admission)
+        guard isOrderedIn || canApplyNativeOrderOut(to: token, appFullscreen: appFullscreen, controller: controller)
+        else { return }
         updateWindowNativeWithdrawalState(!isOrderedIn, token: token, requestRefresh: requestRefresh)
     }
 
-    private func canApplyNativeOrderOut(to token: WindowToken, appFullscreen: Bool = false) -> Bool {
-        guard !appFullscreen, let topology = controller?.workspaceManager.spaceTopology else { return false }
+    private func canApplyNativeOrderOut(
+        to token: WindowToken,
+        appFullscreen: Bool = false,
+        controller: WMController
+    ) -> Bool {
+        guard !appFullscreen else { return false }
+        let topology = controller.workspaceManager.spaceTopology
         return !topology.isWindowOnFullscreenSpace(token.windowId)
             && !topology.isWindowOnKnownInactiveSpace(token.windowId)
     }

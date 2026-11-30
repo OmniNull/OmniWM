@@ -19,13 +19,13 @@ extension AXEventHandler {
     }
 
     enum VisibilityQueryCause {
-        case orderedIn(WindowHandle?)
+        case orderedIn(UInt64?)
         case orderedOut
         case recheck
     }
 
     struct BorderSuppression {
-        let handle: WindowHandle
+        let admission: UInt64
         var needsFocusLossRecheck = true
     }
 
@@ -190,16 +190,14 @@ extension AXEventHandler {
         lifecycleQueries.borderSuppressions.removeAll()
     }
 
-    func isBorderSuppressedByOrderOut(for token: WindowToken) -> Bool {
-        guard let suppression = lifecycleQueries.borderSuppressions[token] else { return false }
-        return controller?.workspaceManager.handle(for: token) === suppression.handle
+    func isBorderSuppressedByOrderOut(for token: WindowToken, admission: UInt64) -> Bool {
+        lifecycleQueries.borderSuppressions[token]?.admission == admission
     }
 
-    func clearBorderSuppression(for token: WindowToken) {
-        guard let suppression = lifecycleQueries.borderSuppressions.removeValue(forKey: token),
+    func clearBorderSuppression(for token: WindowToken, admission: UInt64) {
+        guard lifecycleQueries.borderSuppressions.removeValue(forKey: token)?.admission == admission,
               let controller,
-              controller.workspaceManager.borderFocusToken == token,
-              controller.workspaceManager.handle(for: token) === suppression.handle
+              controller.workspaceManager.borderFocusToken == token
         else { return }
         controller.surfaceReconciler.noteBorderChanged()
     }
@@ -208,7 +206,7 @@ extension AXEventHandler {
         guard let controller, !lifecycleQueries.borderSuppressions.isEmpty else { return }
         let focusedToken = controller.workspaceManager.nativeManagedFocusToken
         for (token, suppression) in lifecycleQueries.borderSuppressions where token != focusedToken {
-            guard controller.workspaceManager.handle(for: token) === suppression.handle,
+            guard controller.workspaceManager.withEntry(token, { $0.admission }) == suppression.admission,
                   let windowId = UInt32(exactly: token.windowId)
             else {
                 lifecycleQueries.borderSuppressions.removeValue(forKey: token)
@@ -323,9 +321,9 @@ extension AXEventHandler {
                 return
             }
             if !hasNewerVisibilityQuery, canRestoreBorderFromOrderIn(
-                cause, windowId: request.windowId, token: current.token, windowInfo: windowInfo
+                cause, windowId: request.windowId, current: current, windowInfo: windowInfo
             ) {
-                clearBorderSuppression(for: current.token)
+                clearBorderSuppression(for: current.token, admission: current.admission)
                 return
             }
             applyWindowVisibilityChanged(windowId: request.windowId, windowInfo: windowInfo)
@@ -337,13 +335,12 @@ extension AXEventHandler {
     }
 
     private func canRestoreBorderFromOrderIn(
-        _ cause: VisibilityQueryCause, windowId: UInt32, token: WindowToken, windowInfo: WindowServerInfo?
+        _ cause: VisibilityQueryCause, windowId: UInt32, current: borrowing WindowState, windowInfo: WindowServerInfo?
     ) -> Bool {
-        guard case let .orderedIn(handle?) = cause,
-              controller?.workspaceManager.handle(for: token) === handle,
-              windowInfo?.isOrderedIn == nil
+        guard case let .orderedIn(admission?) = cause, admission == current.admission, windowInfo?.isOrderedIn == nil
         else { return false }
-        return windowInfo == nil || WindowServerIdentityResolution(windowId: windowId, info: windowInfo).token == token
+        guard let windowInfo else { return true }
+        return WindowServerIdentityResolution(windowId: windowId, info: windowInfo).token == current.token
     }
 
     private func applyLifecycleActivation(
