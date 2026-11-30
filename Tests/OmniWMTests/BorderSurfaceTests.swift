@@ -506,8 +506,8 @@ final class BorderSurfaceTests: XCTestCase {
         manager.commitSpaceTopology(topology)
         let previous = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world))
         XCTAssertEqual(previous.token, entry.token)
-        var invalidated: SessionSurfaceInvalidationScope?
-        manager.onRuntimeInvalidation = { _, _, scope in invalidated = scope }
+        var invalidated: [SessionSurfaceInvalidationScope] = []
+        manager.onRuntimeInvalidation = { _, _, scope in invalidated.append(scope) }
 
         topology.displays[0].spaceIds.append(fullscreen)
         topology.displays[0].currentSpaceId = fullscreen
@@ -515,16 +515,17 @@ final class BorderSurfaceTests: XCTestCase {
         topology.displays[1].currentSpaceId = otherDesktop
         manager.commitSpaceTopology(topology)
 
-        XCTAssertEqual(invalidated, .border)
+        XCTAssertTrue(invalidated.contains(.border))
         XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
         XCTAssertNil(SurfaceDerivation.deriveAnimationBorder(world: world, previous: previous))
 
-        invalidated = nil
+        invalidated = []
         topology.displays[0].currentSpaceId = desktop
         topology.activeSpaceId = desktop
         manager.commitSpaceTopology(topology)
 
-        XCTAssertEqual(invalidated, .border)
+        XCTAssertTrue(invalidated.contains(.border))
+        XCTAssertTrue(invalidated.contains(.full))
         XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, entry.token)
     }
 
