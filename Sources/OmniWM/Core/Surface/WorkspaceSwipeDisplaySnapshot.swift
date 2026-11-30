@@ -20,8 +20,7 @@ enum WorkspaceSwipeDisplaySnapshot {
         }
 
         var estimatedBytes: Int {
-            let size = WorkspaceSwipeDisplaySnapshot.pixelSize(of: frame, scale: scale)
-            return size.width * size.height * MemoryLayout<UInt32>.size
+            WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: frame, scale: scale)
         }
 
         func covers(_ image: CGImage) -> Bool {
@@ -30,12 +29,19 @@ enum WorkspaceSwipeDisplaySnapshot {
         }
     }
 
+    static let sharpSetBudget = PreviewCaptureCoordinator.workspaceSwipeBudget / 2
+
     nonisolated static func captureScale(_ backingScale: CGFloat) -> CGFloat {
         min(2, backingScale)
     }
 
     nonisolated static func pixelSize(of frame: CGRect, scale: CGFloat) -> (width: Int, height: Int) {
         (Int(ceil(frame.width * scale)), Int(ceil(frame.height * scale)))
+    }
+
+    nonisolated static func estimatedBytes(of frame: CGRect, scale: CGFloat) -> Int {
+        let size = pixelSize(of: frame, scale: scale)
+        return size.width * size.height * MemoryLayout<UInt32>.size
     }
 
     static func capture(monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry) async -> CGImage? {

@@ -41,7 +41,7 @@ extension OverviewThumbnailCapture {
                   cached.token != request.token || !cached.frame.covers(request)
             else { continue }
             let reason: OverviewFrameTrace.PreviewReason = cached.token == request.token
-                ? .explicitRelease : .tokenChanged
+                ? .insufficientPixels : .tokenChanged
             removeCachedPreview(for: request.handle, reason: reason)
         }
     }

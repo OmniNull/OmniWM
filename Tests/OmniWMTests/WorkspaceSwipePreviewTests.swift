@@ -122,6 +122,80 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertTrue(capture.preview(for: items[0].handle) === frame)
     }
 
+    func testWarmSetBeyondTheBudgetFallsBackToStandardResolutionAndBegins() async throws {
+        let (driver, capture, preview) = try makeBudgetedPreview()
+        defer {
+            preview.stop()
+            driver.finish()
+        }
+        let retina = makeMonitor(backingScale: 2)
+        let count = PreviewCaptureCoordinator.workspaceSwipeBudget / displaySizedBytes(on: retina) + 1
+        let items = displaySizedWindows(0 ..< count, on: retina)
+        let source = Array(items.prefix(count / 2))
+        let destination = Array(items.dropFirst(count / 2))
+
+        preview.warm(source: source, destination: destination, monitor: retina)
+        try await publishStandardFirstFrames(count, of: items[0], through: driver, into: capture)
+
+        XCTAssertFalse(preview.isWarming)
+        XCTAssertTrue(preview.begin(source: source, destination: destination, monitor: retina))
+    }
+
+    func testKeyboardSwitchKeepsTheWarmedStandardResolution() async throws {
+        let (driver, capture, preview) = try makeBudgetedPreview()
+        defer {
+            preview.stop()
+            driver.finish()
+        }
+        let retina = makeMonitor(backingScale: 2)
+        let windowBytes = displaySizedBytes(on: retina)
+        let perWorkspace = (WorkspaceSwipeDisplaySnapshot.sharpSetBudget / windowBytes - 1) / 2
+        XCTAssertGreaterThan((3 * perWorkspace + 1) * windowBytes, WorkspaceSwipeDisplaySnapshot.sharpSetBudget)
+        let source = displaySizedWindows(0 ..< perWorkspace, on: retina)
+        let previous = displaySizedWindows(perWorkspace ..< 2 * perWorkspace, on: retina)
+        let next = displaySizedWindows(2 * perWorkspace ..< 3 * perWorkspace, on: retina)
+
+        preview.warm(source: source, destination: previous + next, monitor: retina)
+        try await publishStandardFirstFrames(3 * perWorkspace, of: source[0], through: driver, into: capture)
+        preview.prepare(source: source, destination: next, monitor: retina)
+
+        XCTAssertTrue(preview.begin(source: source, destination: next, monitor: retina))
+    }
+
+    func testPrefetchLowersOnlyUpcomingWindowsAndKeepsOnScreenStreams() async throws {
+        let (driver, capture, preview) = try makeBudgetedPreview()
+        defer {
+            preview.stop()
+            driver.finish()
+        }
+        let retina = makeMonitor(backingScale: 2)
+        let shown = displaySizedWindows(0 ..< 1, on: retina)
+        let upcomingCount = WorkspaceSwipeDisplaySnapshot.sharpSetBudget / displaySizedBytes(on: retina) - 1
+        let upcoming = displaySizedWindows(shown.count ..< shown.count + upcomingCount, on: retina)
+        let sharp = shown[0].captureRequest(backingScale: retina.backingScale)
+        let standard = upcoming[0].captureRequest(backingScale: monitor.backingScale)
+
+        preview.warm(source: shown, destination: [], monitor: retina)
+        try await driver.waitForStarts(shown.count)
+        driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture)
+        try await driver.waitForStops(shown.count)
+        XCTAssertTrue(preview.begin(source: shown, destination: [], monitor: retina))
+        preview.startPresentationCaptures()
+        try await driver.waitForStarts(shown.count + 1)
+        let live = driver.streams[shown.count]
+        XCTAssertEqual(live.request, sharp)
+        live.completeStart()
+        try await publishWorkspaceSwipeTestFrame(through: live, into: capture)
+
+        preview.prefetch(shown: shown, upcoming: upcoming, monitor: retina)
+        try await driver.waitForStarts(shown.count + 2)
+        XCTAssertEqual(live.stopCount, 0)
+        let next = driver.streams[shown.count + 1]
+        XCTAssertEqual(next.request.pixelWidth, standard.pixelWidth)
+        XCTAssertEqual(next.request.pixelHeight, standard.pixelHeight)
+    }
+
     func testActivePrefetchUpgradesCachedTargetBeforeAChainedSlide() async throws {
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
@@ -133,25 +207,32 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
             preview.stop()
             driver.finish()
         }
+        let shown = [item(windowId: 457)]
         let upcoming = [item()]
-        preview.warm(source: [], destination: upcoming, monitor: monitor)
-        try await driver.waitForStarts(upcoming.count)
+        preview.warm(source: shown, destination: upcoming, monitor: monitor)
+        let warmed = shown.count + upcoming.count
+        try await driver.waitForStarts(warmed)
         driver.completeAllStarts()
-        try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture)
-        try await driver.waitForStops(upcoming.count)
-        XCTAssertTrue(preview.begin(source: [], destination: [], monitor: monitor))
+        for stream in driver.streams {
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+        }
+        try await driver.waitForStops(warmed)
+        XCTAssertTrue(preview.begin(source: shown, destination: [], monitor: monitor))
+        preview.startPresentationCaptures()
+        try await driver.waitForStarts(warmed + shown.count)
+        driver.streams[warmed].completeStart()
 
         let retina = makeMonitor(backingScale: 2)
-        preview.prefetch(shown: [], upcoming: upcoming, monitor: retina)
-        try await driver.waitForStarts(upcoming.count * 2)
-        let upgraded = driver.streams[upcoming.count]
-        let request = upcoming[0].captureRequest(backingScale: retina.backingScale)
-        XCTAssertEqual(upgraded.request.pixelWidth, request.pixelWidth)
-        XCTAssertEqual(upgraded.request.pixelHeight, request.pixelHeight)
-        upgraded.completeStart()
-        try await publishWorkspaceSwipeTestFrame(through: upgraded, into: capture)
-        try await driver.waitForStops(upcoming.count * 2)
-        XCTAssertTrue(preview.replace(source: [], destination: upcoming, monitor: retina))
+        preview.prefetch(shown: shown, upcoming: upcoming, monitor: retina)
+        let started = warmed + shown.count
+        try await driver.waitForStarts(started + warmed)
+        for stream in driver.streams[started...] {
+            let item = try XCTUnwrap((shown + upcoming).first { $0.handle === stream.request.handle })
+            XCTAssertEqual(stream.request, item.captureRequest(backingScale: retina.backingScale))
+            stream.completeStart()
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+        }
+        XCTAssertTrue(preview.replace(source: shown, destination: upcoming, monitor: retina))
     }
 
     func testPreviewDrawsWindowServerStackBackToFront() {
@@ -408,6 +489,47 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertFalse(preview.begin(source: [], destination: [], monitor: monitor))
         XCTAssertFalse(preview.isVisible)
         XCTAssertEqual(access.checks, 2)
+    }
+
+    private func makeBudgetedPreview() throws
+        -> (driver: OverviewPreviewTestDriver, capture: OverviewThumbnailCapture, preview: WorkspaceSwipePreview)
+    {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(
+            consumer: .workspaceSwipe, adoptsProvisionalPreviews: false,
+            maximumRetainedBytes: PreviewCaptureCoordinator.workspaceSwipeBudget
+        )
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
+            backdrop: try makeBackdrop(), hasCaptureAccess: { true }
+        )
+        return (driver, capture, preview)
+    }
+
+    private func displaySizedBytes(on display: Monitor) -> Int {
+        WorkspaceSwipeDisplaySnapshot.estimatedBytes(
+            of: display.visibleFrame, scale: WorkspaceSwipeDisplaySnapshot.captureScale(display.backingScale)
+        )
+    }
+
+    private func displaySizedWindows(_ ids: Range<Int>, on display: Monitor) -> [WorkspaceSwipePreview.Item] {
+        ids.map { .init(handle: WindowHandle(id: WindowToken(pid: 123, windowId: $0)), frame: display.visibleFrame) }
+    }
+
+    private func publishStandardFirstFrames(
+        _ count: Int, of item: WorkspaceSwipePreview.Item,
+        through driver: OverviewPreviewTestDriver, into capture: OverviewThumbnailCapture
+    ) async throws {
+        let standard = item.captureRequest(backingScale: monitor.backingScale)
+        for index in 0 ..< count {
+            try await driver.waitForStarts(index + 1)
+            let stream = driver.streams[index]
+            XCTAssertEqual(stream.request.pixelWidth, standard.pixelWidth)
+            XCTAssertEqual(stream.request.pixelHeight, standard.pixelHeight)
+            stream.completeStart()
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+            try await driver.waitForStops(index + 1)
+        }
     }
 
     private func makeBackdrop() throws -> WorkspaceSwipeBackdrop {

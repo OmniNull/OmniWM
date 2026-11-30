@@ -34,6 +34,7 @@ final class WorkspaceSwipePreview {
         let monitorFrame: CGRect
         let source: [Item]
         let destination: [Item]
+        var windowScale: CGFloat
 
         init(
             source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect?,
@@ -48,12 +49,24 @@ final class WorkspaceSwipePreview {
             monitorFrame = monitor.frame
             self.source = source.filter { $0.frame.intersects(key.frame) }
             self.destination = destination.filter { $0.frame.intersects(key.frame) }
+            windowScale = key.scale
         }
 
-        func requests(for items: [Item]) -> [OverviewPreviewRequest] {
+        var sharpBytes: Int {
+            var bytes = key.estimatedBytes
+            for item in source {
+                bytes += WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: item.frame, scale: key.scale)
+            }
+            for item in destination {
+                bytes += WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: item.frame, scale: key.scale)
+            }
+            return bytes
+        }
+
+        func requests(for items: [Item], scale: CGFloat? = nil) -> [OverviewPreviewRequest] {
             items.compactMap {
                 guard $0.handle.token == $0.token else { return nil }
-                return $0.captureRequest(backingScale: key.scale)
+                return $0.captureRequest(backingScale: scale ?? windowScale)
             }
         }
     }
@@ -75,6 +88,7 @@ final class WorkspaceSwipePreview {
     private var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
     private var scene: Scene?
+    private var sessionScale: (display: CGFloat, windows: CGFloat)?
     private var presentation: PreviewCaptureCoordinator.Presentation?
     private var panel: WorkspaceSwipePreviewPanel?
     private var sourceLayer: CALayer?
@@ -132,14 +146,14 @@ final class WorkspaceSwipePreview {
             backdrop.clear()
             return false
         }
-        let scene = Scene(
+        let scene = scaled(Scene(
             source: source, destination: destination, monitor: monitor, workingFrame: workingFrame,
             sourceWorkspace: sourceWorkspace
-        )
+        ), raising: false)
         if snapshotKey != scene.key { dropSourceSnapshot() }
         let snapshot = sourceSnapshot
         let visible = (snapshot == nil ? scene.source : []) + scene.destination
-        guard let frames = readyFrames(for: visible, scale: scene.key.scale),
+        guard let frames = readyFrames(for: visible, scale: scene.windowScale),
               let presentation = pinFrames(visible, frames)
         else { return false }
 
@@ -180,12 +194,12 @@ final class WorkspaceSwipePreview {
         guard let root = panel?.contentView?.layer, hasCaptureAccess(),
               let wallpaper = backdrop.image(for: monitor)
         else { return false }
-        let scene = Scene(
+        let scene = scaled(Scene(
             source: source, destination: destination, monitor: monitor, workingFrame: workingFrame,
             sourceWorkspace: nil
-        )
+        ), raising: false)
         let visible = scene.source + scene.destination
-        guard let frames = readyFrames(for: visible, scale: scene.key.scale),
+        guard let frames = readyFrames(for: visible, scale: scene.windowScale),
               let presentation = pinFrames(visible, frames)
         else { return false }
 
@@ -223,7 +237,7 @@ final class WorkspaceSwipePreview {
             ? SkyLight.shared.onScreenWindowRanksFrontToBack() : [:]
         let layout = LayerLayout(
             frame: scene.key.frame, monitorFrame: scene.monitorFrame, wallpaper: wallpaper,
-            scale: scene.key.scale, ranks: ranks
+            scale: scene.windowScale, ranks: ranks
         )
         let sourceLayer: CALayer
         if let snapshot {
@@ -316,10 +330,10 @@ extension WorkspaceSwipePreview {
     func prepare(
         source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil
     ) {
-        let scene = Scene(
+        let scene = scaled(Scene(
             source: source, destination: destination, monitor: monitor, workingFrame: workingFrame,
             sourceWorkspace: nil
-        )
+        ), raising: false)
         prepareBackdrop(for: monitor)
         reconcile(scene, includeSource: sourceSnapshotLayer == nil, warming: false)
     }
@@ -334,10 +348,10 @@ extension WorkspaceSwipePreview {
         sourceWorkspace: WorkspaceDescriptor.ID? = nil
     ) {
         guard panel == nil else { return }
-        let scene = Scene(
+        let scene = scaled(Scene(
             source: source, destination: destination, monitor: monitor, workingFrame: workingFrame,
             sourceWorkspace: sourceWorkspace
-        )
+        ), raising: true)
         prepareBackdrop(for: monitor)
         let pending = sourceSnapshotTask != nil && snapshotKey == scene.key
         sourceFallback = pending ? scene : nil
@@ -401,11 +415,12 @@ extension WorkspaceSwipePreview {
 
     func prefetch(shown: [Item], upcoming: [Item], monitor: Monitor, workingFrame: CGRect? = nil) {
         guard panel != nil else { return }
-        let scene = Scene(
+        let scene = scaled(Scene(
             source: shown.filter { contents[$0.handle] != nil }, destination: upcoming,
             monitor: monitor, workingFrame: workingFrame, sourceWorkspace: nil
-        )
-        let live = scene.requests(for: scene.source)
+        ), raising: false)
+        let shownScale = self.scene?.windowScale ?? scene.windowScale
+        let live = scene.requests(for: scene.source, scale: max(shownScale, scene.windowScale))
         let next = scene.requests(for: scene.destination)
         capture.discardInsufficientPreviews(for: next + live)
         let liveHandles = Set(live.map(\.handle))
@@ -416,6 +431,17 @@ extension WorkspaceSwipePreview {
             retainingUnrepresentedPreviews: true,
             firstFrameHandles: Set(missing.map(\.handle)).subtracting(liveHandles)
         )
+    }
+
+    private func scaled(_ scene: consuming Scene, raising: Bool) -> Scene {
+        let fitting = scene.sharpBytes <= WorkspaceSwipeDisplaySnapshot.sharpSetBudget ? scene.key.scale : 1
+        if !raising, let sessionScale, sessionScale.display == scene.key.scale {
+            scene.windowScale = min(sessionScale.windows, fitting)
+        } else {
+            scene.windowScale = fitting
+        }
+        sessionScale = (scene.key.scale, scene.windowScale)
+        return scene
     }
 
     private func prepareBackdrop(for monitor: Monitor) {

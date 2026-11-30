@@ -1458,8 +1458,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     private func requireContactWarmup(_ fixture: PreviewFixture) async throws {
         await fixture.preview.sourceSnapshotTask?.value
-        _ = try XCTUnwrap(
-            fixture.preview.isWarming ? fixture.preview : nil,
+        XCTAssertTrue(
+            fixture.preview.isWarming,
             "Contact must capture only missing previews, not start continuous capture"
         )
     }
