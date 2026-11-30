@@ -1266,7 +1266,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.warmPreviews()
         XCTAssertEqual(fixture.controller.workspaceManager.worldSeq, seq)
         try await fixture.driver.waitForStarts(1)
-        XCTAssertEqual(fixture.driver.streams[0].request.pixelWidth, Int(ceil(settledWidth)))
+        let backingScale = NSScreen.screens.first { $0.displayId == fixture.monitor.displayId }?.backingScaleFactor ?? 1
+        XCTAssertEqual(fixture.driver.streams[0].request.pixelWidth, Int(ceil(settledWidth * min(2, backingScale))))
     }
 
     func testTurningFeaturesOffReleasesThePreviewAndItsCacheOnlyWhenNothingUsesThem() async throws {

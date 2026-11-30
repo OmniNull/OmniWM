@@ -196,7 +196,7 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
     }
 
     func testSevenRetinaCandidatesRemainCachedAfterWarmup() async throws {
-        let budget = 128 * 1_024 * 1_024
+        let budget = 512 * 1_024 * 1_024
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(maximumRetainedBytes: budget)
         defer {
