@@ -368,6 +368,7 @@ final class ForeignTransientFocusRecoveryTests: XCTestCase {
         XCTAssertEqual(
             fixture.recorder.operations,
             [
+                "activate:\(replacementToken.pid)",
                 "focus:\(replacementToken.pid):\(replacementToken.windowId)",
                 "raise"
             ]
