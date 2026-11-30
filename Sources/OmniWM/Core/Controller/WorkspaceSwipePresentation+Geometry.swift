@@ -62,6 +62,18 @@ extension WorkspaceSwipePresentation {
         )
     }
 
+    func currentPreparation() -> Preparation? {
+        guard let preparation,
+              let monitor = controller?.workspaceManager.monitor(byId: preparation.monitor.id),
+              monitor.frame == preparation.monitor.frame,
+              monitor.visibleFrame == preparation.monitor.visibleFrame
+        else { return nil }
+        return Preparation(
+            monitor: monitor, frame: preparation.frame, source: preparation.source,
+            previous: preparation.previous, next: preparation.next
+        )
+    }
+
     func makeWorkspace(
         _ id: WorkspaceDescriptor.ID, monitor: Monitor, active: Bool, liveFrames: Bool = true
     ) -> Workspace? {

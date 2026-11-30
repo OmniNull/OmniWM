@@ -941,7 +941,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let preview = WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(),
             backdrop: WorkspaceSwipeBackdrop(wallpaperCache: wallpaper),
-            hasCaptureAccess: { true }
+            hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
         )
         let overlayCloses = OverlayCloseCounter()
         let observer = NotificationCenter.default.addObserver(
@@ -974,12 +974,13 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     }
 
     private func makeWallpaperImage() throws -> CGImage {
+        let size = Self.monitorSize
         let context = try XCTUnwrap(CGContext(
-            data: nil, width: 1600, height: 900, bitsPerComponent: 8, bytesPerRow: 1600 * 4,
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         context.setFillColor(CGColor(red: 0.2, green: 0.3, blue: 0.4, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 1600, height: 900))
+        context.fill(CGRect(origin: .zero, size: size))
         return try XCTUnwrap(context.makeImage())
     }
 
@@ -987,10 +988,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let fixture = try previewFixture()
         let preview = fixture.preview
         let monitor = fixture.monitor
-        let item = WorkspaceSwipePreview.Item(
-            handle: fixture.handle,
-            frame: CGRect(x: 50, y: 50, width: 600, height: 500)
-        )
+        let item = fixture.sourceItem
         XCTAssertTrue(preview.begin(source: [], destination: [], monitor: monitor))
 
         XCTAssertFalse(preview.replace(source: [], destination: [item], monitor: monitor))
@@ -1014,16 +1012,15 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let upcomingToken = WindowToken(pid: 987_001, windowId: 987_002)
         _ = WindowAdmissionTestSupport.track(upcomingToken, in: neighbor, controller: fixture.controller)
         let upcomingHandle = try XCTUnwrap(manager.handle(for: upcomingToken))
-        let frame = CGRect(x: 50, y: 50, width: 600, height: 500)
-        let shown = WorkspaceSwipePreview.Item(handle: fixture.handle, frame: frame)
-        let upcoming = WorkspaceSwipePreview.Item(handle: upcomingHandle, frame: frame)
+        let shown = fixture.sourceItem
+        let upcoming = WorkspaceSwipePreview.Item(handle: upcomingHandle, frame: shown.frame)
         try await cachePreviewThroughContact(fixture)
         XCTAssertTrue(preview.begin(source: [shown], destination: [], monitor: monitor))
         preview.prepare(source: [shown], destination: [], monitor: monitor)
         try await fixture.driver.waitForStarts(2)
         fixture.driver.completeAllStarts()
         let live = fixture.driver.streams[1]
-        try await publish(try makeOverviewPreviewFrame(), through: live, into: fixture.capture)
+        try await publishWorkspaceSwipeTestFrame(through: live, into: fixture.capture)
         XCTAssertFalse(preview.replace(source: [shown], destination: [upcoming], monitor: monitor))
 
         preview.prefetch(shown: [shown], upcoming: [upcoming], monitor: monitor)
@@ -1033,7 +1030,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.driver.completeAllStarts()
         let oneShot = fixture.driver.streams[2]
         XCTAssertEqual(oneShot.request.handle, upcomingHandle)
-        try await publish(try makeOverviewPreviewFrame(), through: oneShot, into: fixture.capture)
+        try await publishWorkspaceSwipeTestFrame(through: oneShot, into: fixture.capture)
         try await fixture.driver.waitForStops(2)
         XCTAssertEqual(live.stopCount, 0)
         XCTAssertTrue(fixture.capture.isPresenting)
@@ -1081,10 +1078,10 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertFalse(fixture.swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1))
 
         XCTAssertNotNil(fixture.swipe.preparation)
-        try requireContactWarmup(fixture)
+        try await requireContactWarmup(fixture)
         try await fixture.driver.waitForStarts(1)
         fixture.driver.completeAllStarts()
-        try await publish(try makeOverviewPreviewFrame(), through: fixture.driver.streams[0], into: fixture.capture)
+        try await publishWorkspaceSwipeTestFrame(through: fixture.driver.streams[0], into: fixture.capture)
         try await fixture.driver.waitForStops(1)
         XCTAssertFalse(fixture.preview.isWarming)
         XCTAssertNotNil(fixture.capture.preview(for: fixture.handle))
@@ -1092,11 +1089,12 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.stopPreparing()
     }
 
-    func testContactWithCachedPreviewsStartsNoCapture() async throws {
+    func testContactWithCachedPreviewsStartsNoWindowCapture() async throws {
         let fixture = try previewFixture()
         try await cachePreviewThroughContact(fixture)
 
         XCTAssertFalse(fixture.swipe.prepare(monitorId: fixture.monitor.id, timestamp: 2))
+        await fixture.preview.sourceSnapshotTask?.value
 
         XCTAssertFalse(fixture.preview.isWarming)
         XCTAssertNotNil(fixture.swipe.preparation)
@@ -1123,8 +1121,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertTrue(stream.request.handle === fixture.handle)
         fixture.driver.completeAllStarts()
         for _ in 0 ..< 2 {
-            let frame = try makeOverviewPreviewFrame()
-            try await publish(frame, through: stream, into: fixture.capture)
+            let frame = try await publishWorkspaceSwipeTestFrame(through: stream, into: fixture.capture)
             XCTAssertTrue(fixture.capture.preview(for: fixture.handle) === frame)
             XCTAssertEqual(stream.stopCount, 0)
         }
@@ -1266,8 +1263,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.warmPreviews()
         XCTAssertEqual(fixture.controller.workspaceManager.worldSeq, seq)
         try await fixture.driver.waitForStarts(1)
-        let backingScale = NSScreen.screens.first { $0.displayId == fixture.monitor.displayId }?.backingScaleFactor ?? 1
-        XCTAssertEqual(fixture.driver.streams[0].request.pixelWidth, Int(ceil(settledWidth * min(2, backingScale))))
+        let width = Int(ceil(settledWidth * fixture.monitor.backingScale))
+        XCTAssertEqual(fixture.driver.streams[0].request.pixelWidth, width)
     }
 
     func testTurningFeaturesOffReleasesThePreviewAndItsCacheOnlyWhenNothingUsesThem() async throws {
@@ -1289,10 +1286,10 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         ]
         for (enable, disable, releases) in cases {
             let driver = OverviewPreviewTestDriver()
-            let capture = driver.makeCapture(consumer: .workspaceSwipe)
+            let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
             let preview = try WorkspaceSwipePreview(
                 ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
-                backdrop: makeBackdrop(), hasCaptureAccess: { true }
+                backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
             )
             let (controller, swipe, monitor, _) = try fixture(previewSurface: preview)
             defer {
@@ -1303,20 +1300,14 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             }
             enable(controller)
             let handle = WindowHandle(id: WindowToken(pid: 764_951, windowId: 1))
+            let item = WorkspaceSwipePreview.Item(handle: handle, frame: Self.sourceFrame)
             capture.reconcile(
                 represented: [handle],
-                visible: [OverviewPreviewRequest(handle: handle, pixelWidth: 80, pixelHeight: 60)]
+                visible: [item.captureRequest(backingScale: monitor.backingScale)]
             )
             try await driver.waitForStarts(1)
             driver.completeAllStarts()
-            let frame = try makeOverviewPreviewFrame()
-            let published = expectation(description: "swipe frame published")
-            capture.onPreview = { _, image in if image === frame { published.fulfill() } }
-            driver.streams[0].output.offer(frame)
-            guard await XCTWaiter.fulfillment(of: [published], timeout: failureBound) == .completed else {
-                XCTFail("Expected preview publication")
-                throw OverviewPreviewTestWaitError.publication
-            }
+            try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture)
             capture.clear()
             try await driver.waitForStops(1)
             XCTAssertGreaterThan(capture.cachedByteCount, 0)
@@ -1369,7 +1360,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(source, on: monitor.id))
         let preview = try previewSurface ?? WorkspaceSwipePreview(
             ownedWindowRegistry: controller.ownedWindowRegistry,
-            backdrop: makeBackdrop(), hasCaptureAccess: { true }
+            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
         )
         let backdrop = try makeBackdrop()
         let swipe = WorkspaceSwipePresentation(
@@ -1377,7 +1368,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             previewSurface: preview,
             previewFactory: { controller in
                 WorkspaceSwipePreview(
-                    ownedWindowRegistry: controller.ownedWindowRegistry, backdrop: backdrop, hasCaptureAccess: { true }
+                    ownedWindowRegistry: controller.ownedWindowRegistry,
+                    backdrop: backdrop, hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
                 )
             },
             mediaTimeProvider: mediaTimeProvider
@@ -1387,7 +1379,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     }
 
     private func makeMonitor(_ id: UInt32, x: CGFloat, y: CGFloat) -> Monitor {
-        let frame = CGRect(x: x, y: y, width: 1600, height: 900)
+        let frame = CGRect(origin: CGPoint(x: x, y: y), size: Self.monitorSize)
         return Monitor(
             id: .init(displayId: id),
             displayId: id,
@@ -1398,6 +1390,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         )
     }
 
+    private static let monitorSize = CGSize(width: 1600, height: 900)
     private static let sourceFrame = CGRect(x: 50, y: 50, width: 600, height: 500)
     private static let parkedFrame = CGRect(x: 100_000, y: 100_000, width: 600, height: 500)
 
@@ -1421,15 +1414,19 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let preview: WorkspaceSwipePreview
         let swipe: WorkspaceSwipePresentation
         let monitor: Monitor
-        let handle: WindowHandle
+        let sourceItem: WorkspaceSwipePreview.Item
+
+        var handle: WindowHandle {
+            sourceItem.handle
+        }
     }
 
     private func previewFixture() throws -> PreviewFixture {
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         let preview = try WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
-            backdrop: makeBackdrop(), hasCaptureAccess: { true }
+            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
         )
         let (controller, swipe, monitor, source) = try fixture(previewSurface: preview)
         addTeardownBlock { @MainActor in
@@ -1449,19 +1446,18 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let engine = try XCTUnwrap(controller.niriEngine)
         let node = engine.addWindow(token: token, to: source, afterSelection: nil)
         controller.workspaceManager.withNiriViewportState(for: source) { $0.selectedNodeId = node.id }
-        controller.axManager.confirmFrameWrite(
-            for: windowId, frame: CGRect(x: 50, y: 50, width: 600, height: 500)
-        )
+        controller.axManager.confirmFrameWrite(for: windowId, frame: Self.sourceFrame)
         let preparation = try XCTUnwrap(swipe.makePreparation(monitorId: monitor.id))
         XCTAssertEqual(preparation.source.items.map(\.handle.token), [token])
-        let handle = try XCTUnwrap(preparation.source.items.first?.handle)
+        let item = try XCTUnwrap(preparation.source.items.first)
         return PreviewFixture(
             controller: controller, driver: driver, capture: capture, preview: preview, swipe: swipe,
-            monitor: monitor, handle: handle
+            monitor: monitor, sourceItem: item
         )
     }
 
-    private func requireContactWarmup(_ fixture: PreviewFixture) throws {
+    private func requireContactWarmup(_ fixture: PreviewFixture) async throws {
+        await fixture.preview.sourceSnapshotTask?.value
         _ = try XCTUnwrap(
             fixture.preview.isWarming ? fixture.preview : nil,
             "Contact must capture only missing previews, not start continuous capture"
@@ -1470,27 +1466,13 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     private func cachePreviewThroughContact(_ fixture: PreviewFixture) async throws {
         XCTAssertFalse(fixture.swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1))
-        try requireContactWarmup(fixture)
+        try await requireContactWarmup(fixture)
         try await fixture.driver.waitForStarts(1)
         fixture.driver.completeAllStarts()
-        try await publish(try makeOverviewPreviewFrame(), through: fixture.driver.streams[0], into: fixture.capture)
+        try await publishWorkspaceSwipeTestFrame(through: fixture.driver.streams[0], into: fixture.capture)
         try await fixture.driver.waitForStops(1)
         fixture.swipe.stopPreparing()
         XCTAssertNotNil(fixture.capture.preview(for: fixture.handle))
-    }
-
-    private func publish(
-        _ frame: OverviewPreviewFrame,
-        through stream: OverviewPreviewTestStream,
-        into capture: OverviewThumbnailCapture
-    ) async throws {
-        let published = expectation(description: "swipe preview frame published")
-        capture.onPreview = { _, preview in if preview === frame { published.fulfill() } }
-        stream.output.offer(frame)
-        guard await XCTWaiter.fulfillment(of: [published], timeout: failureBound) == .completed else {
-            XCTFail("Expected preview publication")
-            throw OverviewPreviewTestWaitError.publication
-        }
     }
 
     private func makeBackdrop() throws -> WorkspaceSwipeBackdrop {
