@@ -125,8 +125,13 @@ final class AppAXContext {
         pendingRetryRaise = PendingRetryRaise(
             window: window, job: job, allowsLayoutHiddenWindow: allowsLayoutHiddenWindow, completion: completion
         )
-        let queue = retryRaiseQueue ?? DispatchQueue(label: "OmniWM-AXRetryRaise-\(pid)", qos: .userInitiated)
-        retryRaiseQueue = queue
+        let queue: DispatchQueue
+        if let retryRaiseQueue {
+            queue = retryRaiseQueue
+        } else {
+            queue = DispatchQueue(label: "OmniWM-AXRetryRaise-\(pid)", qos: .userInitiated)
+            retryRaiseQueue = queue
+        }
         let suppression = frameDelivery.retryRaiseSuppression
         AppAXRetryRaiseOperation(
             window: window, pid: pid, job: job, binding: retryRaiseBinding,
@@ -182,13 +187,6 @@ final class AppAXContext {
             }
             frameDelivery.cancelFrameJob(for: windowId)
             frameDelivery.suppressFrameWrite(for: windowId)
-        }
-    }
-
-    func unsuppressFrameWrites(for windowIds: [Int]) {
-        guard !windowIds.isEmpty else { return }
-        for windowId in windowIds {
-            frameDelivery.unsuppressFrameWrite(for: windowId)
         }
     }
 

@@ -96,9 +96,10 @@ final class WindowFocusDispatcherTests: XCTestCase {
         let focusFinishedNs = DispatchTime.now().uptimeNanoseconds - 5_000_000
         let startedNs = focusFinishedNs - 40_000
         let postedNs = startedNs - 10_000
-        WindowFocusDispatchTrace.traceRetryRaise(
-            pid: 7, windowId: 71, timing: .init(postedNs: postedNs, startedNs: startedNs, waitedNs: focusFinishedNs)
-        ) {
+        let timing = WindowFocusDispatchTrace.RetryRaiseTiming(
+            postedNs: postedNs, startedNs: startedNs, waitedNs: focusFinishedNs
+        )
+        WindowFocusDispatchTrace.traceRetryRaise(pid: 7, windowId: 71, timing: timing) {
             steps.append("raise")
             return false
         }
@@ -119,12 +120,17 @@ final class WindowFocusDispatcherTests: XCTestCase {
         let waited = try XCTUnwrap(fields["waited_ns"].flatMap { UInt64($0) })
         let raiseStarted = try XCTUnwrap(fields["raise_start_ns"].flatMap { UInt64($0) })
         let ended = try XCTUnwrap(fields["end_ns"].flatMap { UInt64($0) })
-        let raiseTime = try XCTUnwrap(fields["raise_us"].flatMap { Double($0) })
         XCTAssertEqual(started, startedNs)
         XCTAssertEqual(waited, focusFinishedNs)
-        XCTAssertEqual(fields["wait_us"], "40.0")
+        XCTAssertEqual(fields["wait_us"], String(format: "%.1f", Double(focusFinishedNs - startedNs) / 1_000))
         XCTAssertTrue(waited <= raiseStarted && raiseStarted <= ended)
-        XCTAssertEqual(raiseTime, Double(ended &- raiseStarted) / 1_000, accuracy: 0.1)
+
+        let fixtureEndNs = focusFinishedNs + 12_345
+        recorder.record(.init(
+            pid: 7, windowId: 71, timing: timing, raiseStartedNs: focusFinishedNs, endedNs: fixtureEndNs, raised: true
+        ))
+        let expectedRaise = String(format: "%.1f", Double(fixtureEndNs - focusFinishedNs) / 1_000)
+        XCTAssertTrue(recorder.dump().hasSuffix(" raise_us=\(expectedRaise) raised=true"))
     }
 
     func testDrainWaitsForQueuedFocusBeforeSynchronousWork() {
