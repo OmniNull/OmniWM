@@ -94,6 +94,11 @@ extension AXEventHandler {
     }
 
     private func handleCGSWindowClosed(windowId: UInt32) {
+        if let refresh = controller?.layoutRefreshController,
+           refresh.steamUpdaterWindow?.token.windowId == Int(windowId)
+        {
+            refresh.retireSteamUpdaterWindow()
+        }
         beginWindowSubscriptionIdentityTransition()
         WindowAdmissionTrace.record(.init(action: .cgsDestroyed, windowId: Int(windowId), reason: "closed"))
         cancelQueuedWindowCreation(windowId: windowId)
@@ -394,7 +399,7 @@ extension AXEventHandler {
         handleWindowDestroyed(windowId: windowId, pidHint: nil, evidence: evidence, windowInfo: windowInfo)
     }
 
-    private func cancelCGSWindowAdmission(windowId: UInt32) {
+    func cancelCGSWindowAdmission(windowId: UInt32) {
         AXWindowService.invalidateCachedTitle(windowId: windowId)
         let retryRetainCount = cancelCreatedWindowRetry(windowId: windowId)
         if retryRetainCount == 0 {

@@ -21,6 +21,7 @@ struct FullRescanTargetResolution: Equatable {
     let targetPIDs: Set<pid_t>
     let nativeSpaceIds: Set<UInt64>
     let nativeSpaceWindowIdsByPID: [pid_t: Set<Int>]
+    let createdWindowIds: Set<Int>
     var relevantWindowIds: Set<Int>
     var targetPIDsByWindowId: [Int: Set<pid_t>]
     var dependencyPIDs: Set<pid_t>
@@ -30,7 +31,8 @@ struct FullRescanTargetResolution: Equatable {
         .targeted(
             appPIDs: targetPIDs.union(dependencyPIDs),
             nativeSpaceIds: nativeSpaceIds,
-            nativeSpaceWindowIdsByPID: nativeSpaceWindowIdsByPID
+            nativeSpaceWindowIdsByPID: nativeSpaceWindowIdsByPID,
+            createdWindowIds: createdWindowIds
         )
     }
 }
@@ -43,12 +45,13 @@ extension FullRescanTargetResolution {
         guard case let .targeted(
             requestedPIDs,
             nativeSpaceIds,
-            nativeSpaceWindowIdsByPID
+            nativeSpaceWindowIdsByPID,
+            createdWindowIds
         ) = inputs.scope else {
             return nil
         }
         let targetPIDs = requestedPIDs.union(inputs.resolvedTargetPIDs)
-        var relevantWindowIds: Set<Int> = []
+        var relevantWindowIds = createdWindowIds
         var targetPIDsByWindowId: [Int: Set<pid_t>] = [:]
         for (windowId, pid) in inputs.preservingPIDsByWindowId where requestedPIDs.contains(pid) {
             relevantWindowIds.insert(windowId)
@@ -74,6 +77,7 @@ extension FullRescanTargetResolution {
             targetPIDs: targetPIDs,
             nativeSpaceIds: nativeSpaceIds,
             nativeSpaceWindowIdsByPID: nativeSpaceWindowIdsByPID,
+            createdWindowIds: createdWindowIds,
             relevantWindowIds: relevantWindowIds,
             targetPIDsByWindowId: targetPIDsByWindowId,
             dependencyPIDs: [],

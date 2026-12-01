@@ -180,6 +180,7 @@ extension HostedWindowMetadata {
 enum WindowTarget: Equatable, Sendable {
     case external(AXWindowRef)
     case hosted(HostedWindowMetadata)
+    case steamUpdater
 
     var axRef: AXWindowRef? {
         guard case let .external(reference) = self else { return nil }

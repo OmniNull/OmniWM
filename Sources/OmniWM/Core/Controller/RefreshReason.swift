@@ -39,21 +39,22 @@ enum RescanScope: Equatable, Sendable {
     case targeted(
         appPIDs: Set<pid_t>,
         nativeSpaceIds: Set<UInt64>,
-        nativeSpaceWindowIdsByPID: [pid_t: Set<Int>] = [:]
+        nativeSpaceWindowIdsByPID: [pid_t: Set<Int>] = [:],
+        createdWindowIds: Set<Int> = []
     )
 
     var appPIDs: Set<pid_t> {
-        guard case let .targeted(appPIDs, _, _) = self else { return [] }
+        guard case let .targeted(appPIDs, _, _, _) = self else { return [] }
         return appPIDs
     }
 
     var nativeSpaceIds: Set<UInt64> {
-        guard case let .targeted(_, nativeSpaceIds, _) = self else { return [] }
+        guard case let .targeted(_, nativeSpaceIds, _, _) = self else { return [] }
         return nativeSpaceIds
     }
 
     var nativeSpaceWindowIdsByPID: [pid_t: Set<Int>] {
-        guard case let .targeted(_, _, windowIdsByPID) = self else { return [:] }
+        guard case let .targeted(_, _, windowIdsByPID, _) = self else { return [:] }
         return windowIdsByPID
     }
 
@@ -66,7 +67,7 @@ enum RescanScope: Equatable, Sendable {
     }
 
     var isEmpty: Bool {
-        guard case let .targeted(appPIDs, nativeSpaceIds, windowIdsByPID) = self else { return false }
+        guard case let .targeted(appPIDs, nativeSpaceIds, windowIdsByPID, _) = self else { return false }
         return appPIDs.isEmpty && nativeSpaceIds.isEmpty && windowIdsByPID.isEmpty
     }
 
@@ -76,15 +77,16 @@ enum RescanScope: Equatable, Sendable {
              (_, .all):
             .all
         case let (
-            .targeted(existingPIDs, existingSpaceIds, existingWindowIdsByPID),
-            .targeted(incomingPIDs, incomingSpaceIds, incomingWindowIdsByPID)
+            .targeted(existingPIDs, existingSpaceIds, existingWindowIdsByPID, existingCreatedIds),
+            .targeted(incomingPIDs, incomingSpaceIds, incomingWindowIdsByPID, incomingCreatedIds)
         ):
             .targeted(
                 appPIDs: existingPIDs.union(incomingPIDs),
                 nativeSpaceIds: incomingSpaceIds.isEmpty ? existingSpaceIds : incomingSpaceIds,
                 nativeSpaceWindowIdsByPID: incomingSpaceIds.isEmpty
                     ? existingWindowIdsByPID
-                    : incomingWindowIdsByPID
+                    : incomingWindowIdsByPID,
+                createdWindowIds: existingCreatedIds.union(incomingCreatedIds)
             )
         }
     }

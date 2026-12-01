@@ -19,12 +19,14 @@ final class RescanScopeTests: XCTestCase {
         let merged = RescanScope.targeted(
             appPIDs: [101],
             nativeSpaceIds: [201],
-            nativeSpaceWindowIdsByPID: [101: [1_001]]
+            nativeSpaceWindowIdsByPID: [101: [1_001]],
+            createdWindowIds: [1_003]
         ).merged(
             with: .targeted(
                 appPIDs: [102],
                 nativeSpaceIds: [202],
-                nativeSpaceWindowIdsByPID: [102: [1_002]]
+                nativeSpaceWindowIdsByPID: [102: [1_002]],
+                createdWindowIds: [1_004]
             )
         )
 
@@ -33,7 +35,8 @@ final class RescanScopeTests: XCTestCase {
             .targeted(
                 appPIDs: [101, 102],
                 nativeSpaceIds: [202],
-                nativeSpaceWindowIdsByPID: [102: [1_002]]
+                nativeSpaceWindowIdsByPID: [102: [1_002]],
+                createdWindowIds: [1_003, 1_004]
             )
         )
     }
