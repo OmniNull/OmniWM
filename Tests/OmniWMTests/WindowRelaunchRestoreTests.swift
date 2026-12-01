@@ -110,6 +110,24 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertNil(fixture.manager.restoreIntent(for: relaunched)?.detachedNiriContainerSizingState)
     }
 
+    func testHydratedWindowIsNotMovedAgainWhenItsTitleLaterMatchesAnotherSavedWindow() throws {
+        let session = try RelaunchFixture()
+        _ = session.admit(pid: 921, windowId: 521, title: "Alpha", to: session.second)
+        _ = session.admit(pid: 921, windowId: 522, title: "Beta", to: session.third)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+
+        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
+            .loadPersistedWindowRestoreCatalog())
+        let relaunched = fixture.admit(pid: 922, windowId: 523, title: "Beta", to: fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
+
+        XCTAssertTrue(fixture.manager.updateManagedReplacementTitle("Alpha", for: relaunched))
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
+        let alpha = fixture.admit(pid: 922, windowId: 524, title: "Alpha", to: fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: alpha), fixture.second)
+    }
+
     func testWindowReopenedByTheSameRunningProcessUsesDefaultPlacement() throws {
         let fixture = try RelaunchFixture()
         let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)

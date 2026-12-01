@@ -44,6 +44,7 @@ extension WorkspaceManager {
         for token: WindowToken, metadata: ManagedReplacementMetadata, isFirstSighting: Bool
     ) -> PersistedRestorePlanner.Plan? {
         let store = persistedRestoreCatalogStore
+        guard !store.hasHydrated(token) else { return nil }
         return PersistedRestorePlanner.plan(
             .init(
                 token: token,
