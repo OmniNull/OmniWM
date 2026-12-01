@@ -978,7 +978,7 @@ cycle("Control+Option+Shift+N", 1)
 cycle("Control+Option+Shift+P", -1)
 ```
 
-**Send a window to the next display as its own column.** Control + Option + Shift + H and L move the focused window to the display on that side. Unlike Move to Monitor, the window doesn't join a column there.
+**Send a window to the next display as its own column.** Control + Option + Shift + H and L move the focused window to the display on that side. These bindings give it its own column even when `moveWindowStacksIntoColumn` is enabled.
 
 ```lua
 local wm = omniwm
