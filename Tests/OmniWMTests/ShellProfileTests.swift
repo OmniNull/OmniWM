@@ -623,6 +623,7 @@ final class ShellProfileTests: XCTestCase {
                         hideInNativeFullscreen = false,
                         notificationBadges = "dot",
                         notificationBadgeRefreshIntervalSeconds = 0,
+                        edgeReveal = false,
                         autoHideRevealDelayMilliseconds = 250,
                         autoHideHideDelayMilliseconds = 5000,
                         revealModifier = "option",
@@ -636,9 +637,9 @@ final class ShellProfileTests: XCTestCase {
         var problems: [String] = []
         let override = try XCTUnwrap(ShellConfig.load(shellDirectory: root, problems: &problems)?.barOverride)
         XCTAssertEqual(override.overriddenKeys, [
-            "accentColor", "autoHideHideDelayMilliseconds", "autoHideRevealDelayMilliseconds", "hideInNativeFullscreen",
-            "hoverPreviewsEnabled", "notificationBadgeRefreshIntervalSeconds", "notificationBadges",
-            "revealHoldMilliseconds", "revealModifier", "systemStatsButton", "textColor"
+            "accentColor", "autoHideHideDelayMilliseconds", "autoHideRevealDelayMilliseconds", "edgeReveal",
+            "hideInNativeFullscreen", "hoverPreviewsEnabled", "notificationBadgeRefreshIntervalSeconds",
+            "notificationBadges", "revealHoldMilliseconds", "revealModifier", "systemStatsButton", "textColor"
         ])
         XCTAssertEqual(override.notificationBadgeRefreshIntervalSeconds, 1)
         XCTAssertEqual(override.autoHideHideDelayMilliseconds, 1000)
@@ -657,6 +658,7 @@ final class ShellProfileTests: XCTestCase {
         )
         let settings = WorkspaceBarSettings()
         settings.profileOverride = override
+        XCTAssertFalse(settings.resolvedEdgeReveal)
         XCTAssertFalse(settings.resolvedHoverPreviewsEnabled)
         XCTAssertFalse(settings.resolvedHideInNativeFullscreen)
         XCTAssertEqual(settings.resolvedNotificationBadges, .dot)

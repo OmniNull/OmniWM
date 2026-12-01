@@ -28,6 +28,7 @@ extension WorkspaceBarSettings {
             iconOverrides: iconOverrides,
             reserveLayoutSpace: reserveLayoutSpace,
             autoHide: autoHide,
+            edgeReveal: edgeReveal,
             autoHideRevealDelayMilliseconds: autoHideRevealDelayMilliseconds,
             autoHideHideDelayMilliseconds: autoHideHideDelayMilliseconds,
             revealModifier: revealModifier,

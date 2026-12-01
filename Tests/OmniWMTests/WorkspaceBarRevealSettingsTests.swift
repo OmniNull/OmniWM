@@ -33,6 +33,7 @@ final class WorkspaceBarRevealSettingsTests: XCTestCase {
         var export = SettingsExport.defaults()
         XCTAssertFalse(export.workspaceBar.autoHide)
         export.workspaceBar.autoHide = true
+        export.workspaceBar.edgeReveal = false
         export.workspaceBar.autoHideRevealDelayMilliseconds = 300
         export.workspaceBar.autoHideHideDelayMilliseconds = 450
         export.workspaceBar.revealModifier = .option
@@ -40,12 +41,13 @@ final class WorkspaceBarRevealSettingsTests: XCTestCase {
         let data = try SettingsLuauDocument.initialSource(export)
         XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
         var tree = try SettingsLuauValue.fields(of: export)
-        for key in ["autoHide", "autoHideRevealDelayMilliseconds", "autoHideHideDelayMilliseconds"] {
+        for key in ["autoHide", "edgeReveal", "autoHideRevealDelayMilliseconds", "autoHideHideDelayMilliseconds"] {
             tree.set(nil, at: ["workspaceBar", key])
         }
         tree.set(nil, at: ["monitorBarOverrides", "0", "autoHide"])
         let decoded = try SettingsLuauFixture.decode(Data(("return " + tree.literal()).utf8))
         XCTAssertFalse(decoded.workspaceBar.autoHide)
+        XCTAssertTrue(decoded.workspaceBar.edgeReveal)
         XCTAssertEqual(decoded.workspaceBar.autoHideRevealDelayMilliseconds, 0)
         XCTAssertEqual(decoded.workspaceBar.autoHideHideDelayMilliseconds, 0)
         XCTAssertEqual(decoded.workspaceBar.revealModifier, .option)

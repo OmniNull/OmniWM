@@ -1009,6 +1009,25 @@ final class WorkspaceBarManagerTests: XCTestCase {
         XCTAssertFalse(handler.mouseMovesNeeded)
     }
 
+    func testModifierOnlyRevealIgnoresTheEdgeAndHidesOnKeyRelease() throws {
+        let manager = try autoHidingManager { Self.edgePoint }
+        defer { manager.cleanup() }
+        manager.handleAutoHideMouseMoved(at: Self.edgePoint)
+        XCTAssertTrue(manager.isPointerRevealed(on: monitor.id))
+
+        let source = "return { workspaceBar = { autoHide = true, edgeReveal = false, revealModifier = 'control' } }"
+        let config = try SettingsLuauFixture.decode(Data(source.utf8))
+        controller.settings.workspaceBar.applyAppearance(config.workspaceBar, monitorOverrides: [])
+        manager.rebuildAutoHideTargets()
+        manager.handleAutoHideMouseMoved(at: Self.edgePoint)
+        XCTAssertFalse(manager.needsAutoHideMouseMoves)
+        XCTAssertFalse(controller.isWorkspaceBarVisible(on: monitor))
+        controller.setWorkspaceBarRevealHeld(true)
+        XCTAssertTrue(controller.isWorkspaceBarVisible(on: monitor))
+        controller.setWorkspaceBarRevealHeld(false)
+        XCTAssertFalse(controller.isWorkspaceBarVisible(on: monitor))
+    }
+
     func testAutoHideRevealDelayWaitsWhileThePointerRestsAtTheEdge() async throws {
         var pointer = monitor.frame.center
         let manager = try autoHidingManager { pointer }
