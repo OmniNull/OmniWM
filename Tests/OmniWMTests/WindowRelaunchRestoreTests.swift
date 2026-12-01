@@ -276,6 +276,27 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.manager.workspace(for: untitled), fixture.first)
     }
 
+    func testTitledWindowClaimsItsSavedPlacementBesideAnUntitledSibling() throws {
+        let fixture = try RelaunchFixture()
+        _ = fixture.admit(pid: 921, windowId: 521, title: "Alpha", to: fixture.second)
+        _ = fixture.admit(pid: 921, windowId: 522, title: "", to: fixture.third)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: 921)
+
+        let alpha = fixture.admit(pid: 922, windowId: 523, title: "Alpha", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: alpha), fixture.second)
+    }
+
+    func testLoneUntitledSavedWindowIsClaimedByALoneRelaunchedWindow() throws {
+        let fixture = try RelaunchFixture()
+        _ = fixture.admit(pid: 921, windowId: 521, title: "", to: fixture.second)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: 921)
+
+        let relaunched = fixture.admit(pid: 922, windowId: 523, title: "Launch", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+    }
+
     func testRunningProcessWindowDoesNotTakeASiblingsPlacementAfterOmniWMRestarts() throws {
         let session = try RelaunchFixture()
         _ = session.admit(pid: 931, windowId: 531, title: "Alpha", to: session.second)

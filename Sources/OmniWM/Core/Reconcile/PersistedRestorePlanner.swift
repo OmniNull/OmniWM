@@ -128,7 +128,7 @@ enum PersistedRestorePlanner {
             $0.key.baseKey == baseKey && $0.identity?.pid != input.token.pid
         }
         let title = PersistedWindowRestoreKey.normalizeTitle(input.metadata.title)
-        let titleMatches = candidates.filter { $0.key.title == nil || $0.key.title == title }
+        let titleMatches = candidates.filter { $0.key.title != nil && $0.key.title == title }
         if titleMatches.count == 1 {
             return titleMatches.first
         }
