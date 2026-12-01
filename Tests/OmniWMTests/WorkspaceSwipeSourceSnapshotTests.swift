@@ -79,6 +79,70 @@ final class WorkspaceSwipeSourceSnapshotTests: XCTestCase {
         XCTAssertEqual(destinationStream.stopCount, 0)
     }
 
+    func testPreviousGesturesSourceFrameIsNotShownWhileWaitingForTheNewSnapshot() async throws {
+        let gate = SnapshotGate()
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        let preview = try makeSnapshotPreview(gate, capture: capture)
+        defer {
+            preview.stop()
+            gate.finish()
+            driver.finish()
+        }
+        let source = [item(1)]
+        let destination = [item(2)]
+        preview.warm(source: source, destination: destination, monitor: monitor)
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        for stream in driver.streams {
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+        }
+        try await driver.waitForStops(2)
+
+        preview.captureSource(monitor: monitor)
+        let snapshot = try XCTUnwrap(preview.sourceSnapshotTask)
+        preview.warm(source: source, destination: destination, monitor: monitor)
+        XCTAssertTrue(preview.begin(source: source, destination: destination, monitor: monitor))
+        XCTAssertFalse(preview.isVisible)
+        let image = try makeSnapshotImage()
+        try await gate.deliver(image, finishing: snapshot)
+        XCTAssertTrue(preview.isVisible)
+        XCTAssertTrue(preview.presentedSourceSnapshot as AnyObject? === image)
+    }
+
+    func testFailedDisplayCaptureKeepsTheDesktopVisibleUntilEverySourceWindowRefreshes() async throws {
+        let gate = SnapshotGate()
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        let preview = try makeSnapshotPreview(gate, capture: capture)
+        defer {
+            preview.stop()
+            gate.finish()
+            driver.finish()
+        }
+        let source = [item(1), item(2)]
+        preview.warm(source: source, destination: [], monitor: monitor)
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        for stream in driver.streams {
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+        }
+        try await driver.waitForStops(2)
+        preview.captureSource(monitor: monitor)
+        let snapshot = try XCTUnwrap(preview.sourceSnapshotTask)
+        try await gate.deliver(nil, finishing: snapshot)
+
+        XCTAssertTrue(preview.begin(source: source, destination: [], monitor: monitor))
+        XCTAssertFalse(preview.isVisible)
+        preview.startPresentationCaptures()
+        try await driver.waitForStarts(4)
+        driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[2], into: capture)
+        XCTAssertFalse(preview.isVisible)
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[3], into: capture)
+        XCTAssertTrue(preview.isVisible)
+    }
+
     func testStandardResolutionSnapshotCannotCoverARetinaSource() async throws {
         let gate = SnapshotGate()
         let driver = OverviewPreviewTestDriver()
