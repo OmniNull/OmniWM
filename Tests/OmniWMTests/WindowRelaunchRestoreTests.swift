@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import ApplicationServices
+@testable import OmniWM
+import XCTest
+
+@MainActor
+final class WindowRelaunchRestoreTests: XCTestCase {
+    private static let fullWidth = NiriContainerSizingState(
+        width: .fixed(730),
+        presetWidthIndex: 2,
+        isFullWidth: true,
+        savedWidth: .proportion(0.6),
+        hasManualSingleWindowWidthOverride: false
+    )
+
+    func testRelaunchAfterWindowDestroyThenTerminateRestoresWorkspaceAndColumnWidth() throws {
+        let fixture = try RelaunchFixture()
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+        let neighbour = fixture.admit(
+            pid: 902, windowId: 502, title: "Neighbour", bundleId: "com.example.neighbour", to: fixture.second
+        )
+        fixture.layout(fixture.second)
+        try fixture.setColumnSizing(Self.fullWidth, of: old, in: fixture.second)
+
+        _ = fixture.manager.removeWindow(pid: old.pid, windowId: old.windowId)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+        fixture.layout(fixture.second)
+        let relaunched = fixture.admit(pid: 903, windowId: 503, title: "T3 Code (Nightly)", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+        fixture.layout(fixture.second)
+        XCTAssertEqual(fixture.engine?.containerSizingState(for: relaunched, in: fixture.second), Self.fullWidth)
+        XCTAssertEqual(fixture.columnTokens(containing: relaunched, in: fixture.second), [relaunched])
+        XCTAssertEqual(fixture.columnTokens(containing: neighbour, in: fixture.second), [neighbour])
+    }
+
+    func testRelaunchAfterTerminateRemovesTheWindowRestoresWorkspaceAndColumnWidth() throws {
+        let fixture = try RelaunchFixture()
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+        let neighbour = fixture.admit(
+            pid: 902, windowId: 502, title: "Neighbour", bundleId: "com.example.neighbour", to: fixture.second
+        )
+        fixture.layout(fixture.second)
+        try fixture.setColumnSizing(Self.fullWidth, of: old, in: fixture.second)
+
+        fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+        XCTAssertNil(fixture.manager.entry(for: old))
+        fixture.layout(fixture.second)
+        let relaunched = fixture.admit(pid: 903, windowId: 503, title: "T3 Code (Nightly)", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+        fixture.layout(fixture.second)
+        XCTAssertEqual(fixture.engine?.containerSizingState(for: relaunched, in: fixture.second), Self.fullWidth)
+        XCTAssertEqual(fixture.columnTokens(containing: relaunched, in: fixture.second), [relaunched])
+        XCTAssertEqual(fixture.columnTokens(containing: neighbour, in: fixture.second), [neighbour])
+    }
+
+    func testWindowReopenedByTheSameRunningProcessUsesDefaultPlacement() throws {
+        let fixture = try RelaunchFixture()
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+        fixture.layout(fixture.second)
+        try fixture.setColumnSizing(Self.fullWidth, of: old, in: fixture.second)
+
+        _ = fixture.manager.removeWindow(pid: old.pid, windowId: old.windowId)
+        let reopened = fixture.admit(pid: old.pid, windowId: 504, title: "Thread A", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: reopened), fixture.first)
+        fixture.layout(fixture.first)
+        XCTAssertEqual(fixture.engine?.containerSizingState(for: reopened, in: fixture.first)?.isFullWidth, false)
+    }
+
+    func testWindowClosedLongBeforeTheQuitIsNotRestored() throws {
+        let fixture = try RelaunchFixture()
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+
+        _ = fixture.manager.removeWindow(pid: old.pid, windowId: old.windowId)
+        fixture.clock.now += .seconds(60)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+        let relaunched = fixture.admit(pid: 903, windowId: 503, title: "Launch", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.first)
+    }
+
+    func testOnlyTheWindowOpenAtQuitRestoresWhenAnotherClosedLongBefore() throws {
+        let fixture = try RelaunchFixture()
+        let closedEarlier = fixture.admit(pid: 901, windowId: 501, title: "Alpha", to: fixture.second)
+        _ = fixture.admit(pid: 901, windowId: 502, title: "Beta", to: fixture.third)
+
+        _ = fixture.manager.removeWindow(pid: closedEarlier.pid, windowId: closedEarlier.windowId)
+        fixture.clock.now += .seconds(60)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: closedEarlier.pid)
+        let relaunched = fixture.admit(pid: 903, windowId: 503, title: "Launch", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
+    }
+
+    func testTerminatedAppRestoresAfterOmniWMRestartsWithADifferentTitle() throws {
+        let session = try RelaunchFixture()
+        let old = session.admit(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+        session.layout(session.second)
+        try session.setColumnSizing(Self.fullWidth, of: old, in: session.second)
+        session.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+
+        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
+            .loadPersistedWindowRestoreCatalog())
+        let relaunched = fixture.admit(pid: 911, windowId: 511, title: "T3 Code (Nightly)", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+        fixture.layout(fixture.second)
+        XCTAssertEqual(fixture.engine?.containerSizingState(for: relaunched, in: fixture.second), Self.fullWidth)
+    }
+
+    func testTwoSavedWindowsOfTheSameKindWithoutATitleMatchAreNotRestored() throws {
+        let fixture = try RelaunchFixture()
+        let relaunched = fixture.relaunchAfterQuittingTwoWindows()
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.first)
+    }
+
+    func testSightedWindowIsNotMovedWhenItsTitleLaterMatchesASavedWindow() throws {
+        let fixture = try RelaunchFixture()
+        let relaunched = fixture.relaunchAfterQuittingTwoWindows()
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.first)
+
+        XCTAssertTrue(fixture.manager.updateManagedReplacementTitle("Alpha", for: relaunched))
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.first)
+    }
+
+    func testTerminatedAppWindowStaysInTheSavedCatalogUntilItsRelaunchClaimsIt() throws {
+        let fixture = try RelaunchFixture()
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+
+        _ = fixture.manager.removeWindow(pid: old.pid, windowId: old.windowId)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+
+        XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: old.pid), ["2"])
+        let relaunched = fixture.admit(pid: 903, windowId: 503, title: "Launch", to: fixture.first)
+        XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: old.pid), [])
+        XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: relaunched.pid), ["2"])
+    }
+
+    func testRelaunchRestoreBeatsTheInitialPlacementPolicy() async throws {
+        let bundleId = "org.omniwm.fixture.relaunched"
+        let fixture = try NiriInitialPlacementFixture()
+        defer { fixture.stop() }
+        let old = fixture.window(bundleId: bundleId)
+        await fixture.admit(old)
+        _ = try fixture.plan()
+        fixture.handler.handleAppTerminated(pid: old.token.pid)
+        try await fixture.script.load("""
+        omniwm.placement({niri = {otherwise = {kind = "own-column", tabbed = true}}})
+        """)
+
+        let relaunched = fixture.window(bundleId: bundleId)
+        try fixture.handler.trackPreparedCreate(fixture.prepareLiveAdmission(relaunched))
+        _ = try fixture.plan()
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched.token), fixture.source)
+        try fixture.assertOwnColumn(relaunched, displayMode: .normal)
+    }
+}
+
+@MainActor
+private final class ManualClock {
+    var now = ContinuousClock.now
+}
+
+@MainActor
+private struct RelaunchFixture {
+    let controller: WMController
+    let first: WorkspaceDescriptor.ID
+    let second: WorkspaceDescriptor.ID
+    let third: WorkspaceDescriptor.ID
+    let clock = ManualClock()
+
+    var manager: WorkspaceManager {
+        controller.workspaceManager
+    }
+
+    var engine: NiriLayoutEngine? {
+        controller.niriEngine
+    }
+
+    init(bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil) throws {
+        controller = WindowAdmissionTestSupport.controller(
+            prefix: "OmniWMWindowRelaunchRestore",
+            bootRestoreCatalog: bootRestoreCatalog
+        )
+        let manager = controller.workspaceManager
+        first = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        second = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        third = try XCTUnwrap(manager.workspaceId(for: "3", createIfMissing: true))
+        controller.niriLayoutHandler.enableNiriLayout()
+        let clock = clock
+        manager.persistedRestoreCatalogStore.now = { clock.now }
+    }
+
+    func admit(
+        pid: pid_t,
+        windowId: Int,
+        title: String,
+        bundleId: String = "com.example.relaunch",
+        to workspaceId: WorkspaceDescriptor.ID
+    ) -> WindowToken {
+        manager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
+            pid: pid,
+            windowId: windowId,
+            to: workspaceId,
+            managedReplacementMetadata: ManagedReplacementMetadata(
+                bundleId: bundleId,
+                workspaceId: workspaceId,
+                mode: .tiling,
+                role: kAXWindowRole as String,
+                subrole: kAXStandardWindowSubrole as String,
+                title: title,
+                windowLevel: 0,
+                parentWindowId: nil,
+                frame: nil
+            )
+        )
+    }
+
+    func layout(_ workspaceId: WorkspaceDescriptor.ID) {
+        let placements = manager.withBatchedLayoutBuild {
+            controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId])
+        }.first?.niriRestorePlacements ?? [:]
+        manager.setNiriRestorePlacements(placements)
+    }
+
+    func setColumnSizing(
+        _ state: NiriContainerSizingState,
+        of token: WindowToken,
+        in workspaceId: WorkspaceDescriptor.ID
+    ) throws {
+        let engine = try XCTUnwrap(engine)
+        let node = try XCTUnwrap(engine.findNode(for: token, in: workspaceId))
+        let column = try XCTUnwrap(engine.column(of: node))
+        manager.withEngineMutationScope {
+            column.width = state.width
+            column.presetWidthIdx = state.presetWidthIndex
+            column.isFullWidth = state.isFullWidth
+            column.savedWidth = state.savedWidth
+            column.hasManualSingleWindowWidthOverride = state.hasManualSingleWindowWidthOverride
+            column.height = state.height
+            column.isFullHeight = state.isFullHeight
+            column.savedHeight = state.savedHeight
+            column.hasManualSingleWindowHeightOverride = state.hasManualSingleWindowHeightOverride
+        }
+    }
+
+    func columnTokens(containing token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> [WindowToken] {
+        guard let engine,
+              let node = engine.findNode(for: token, in: workspaceId)
+        else { return [] }
+        return engine.column(of: node)?.windowNodes.map(\.token) ?? []
+    }
+
+    func savedWorkspaceNames(ofPid pid: pid_t) -> [String] {
+        manager.flushPersistedWindowRestoreCatalogNow()
+        return controller.settings.loadPersistedWindowRestoreCatalog().entries
+            .filter { $0.identity?.pid == pid }
+            .map(\.restoreIntent.workspaceName)
+    }
+
+    func relaunchAfterQuittingTwoWindows() -> WindowToken {
+        _ = admit(pid: 921, windowId: 521, title: "Alpha", to: second)
+        _ = admit(pid: 921, windowId: 522, title: "Beta", to: third)
+        controller.axEventHandler.handleAppTerminated(pid: 921)
+        return admit(pid: 922, windowId: 523, title: "Launch", to: first)
+    }
+}

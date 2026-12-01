@@ -102,6 +102,7 @@ enum PersistedWindowRestoreCatalogBuilder {
 final class PersistedRestoreCatalogStore {
     let bootCatalog: PersistedWindowRestoreCatalog
     private(set) var consumedBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
+    var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
 
     private var dirty = false
     private var saveScheduled = false
