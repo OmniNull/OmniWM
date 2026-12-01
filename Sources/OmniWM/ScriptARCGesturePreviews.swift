@@ -32,8 +32,12 @@ private func gestureController(in directory: URL, monitor: Monitor) throws -> WM
     return controller
 }
 
-private func gestureMonitor(_ displayId: CGDirectDisplayID, frame: CGRect, name: String) -> Monitor {
-    Monitor(
+@MainActor
+private func gestureMonitor(_ displayId: CGDirectDisplayID, frame: CGRect, name: String) throws -> Monitor {
+    guard displayId != CGMainDisplayID(), !NSScreen.screens.contains(where: { $0.displayId == displayId }) else {
+        throw ScriptARCError("The gesture audit needs a display id that no live display uses, not \(displayId)")
+    }
+    return Monitor(
         id: .init(displayId: displayId), displayId: displayId, frame: frame, visibleFrame: frame,
         hasNotch: false, name: name
     )
@@ -206,7 +210,7 @@ private struct ScriptARCSwipeFixture {
     let capture: OverviewThumbnailCapture
 
     init(directory: URL, frame: CGRect, sourceWindows: Int) throws {
-        let monitor = gestureMonitor(1, frame: frame, name: "Swipe audit")
+        let monitor = try gestureMonitor(93_032, frame: frame, name: "Swipe audit")
         let controller = try gestureController(in: directory, monitor: monitor)
         controller.motionPolicy.animationsEnabled = true
         controller.layoutRefreshController.displayLinkActivationForTests = { _ in true }
