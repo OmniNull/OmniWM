@@ -8,6 +8,7 @@ extension SettingsExport {
     struct CommandPalette: Codable, Equatable {
         static let defaultSearchedModes: [CommandPaletteMode] = [.windows, .applications, .commands, .files]
 
+        var disabledModes: [CommandPaletteMode] = []
         var unifiedSearch = false
         var searchedModes = CommandPalette.defaultSearchedModes
         var openExpanded = false
@@ -18,11 +19,12 @@ extension SettingsExport.CommandPalette {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         unifiedSearch = try container.decodeIfPresent(Bool.self, forKey: .unifiedSearch) ?? false
-        if let names = try container.decodeIfPresent([String].self, forKey: .searchedModes) {
-            searchedModes = Self.firstOccurrenceOfEachMode(names.compactMap(CommandPaletteMode.init(rawValue:)))
-        } else {
-            searchedModes = Self.defaultSearchedModes
+        func modes(_ key: CodingKeys, default fallback: [CommandPaletteMode]) throws -> [CommandPaletteMode] {
+            guard let names = try container.decodeIfPresent([String].self, forKey: key) else { return fallback }
+            return Self.firstOccurrenceOfEachMode(names.compactMap(CommandPaletteMode.init(rawValue:)))
         }
+        disabledModes = try modes(.disabledModes, default: [])
+        searchedModes = try modes(.searchedModes, default: Self.defaultSearchedModes)
         openExpanded = try container.decodeIfPresent(Bool.self, forKey: .openExpanded) ?? false
     }
 
@@ -36,6 +38,15 @@ extension SettingsExport.CommandPalette {
 final class CommandPaletteSettings {
     private nonisolated static let defaults = SettingsExport.CommandPalette()
     @ObservationIgnored var onChange: (() -> Void)?
+
+    var disabledModes = CommandPaletteSettings.defaults.disabledModes {
+        didSet { onChange?() }
+    }
+
+    var enabledModes: [CommandPaletteMode] {
+        disabledModes.isEmpty ? CommandPaletteMode.allCases : CommandPaletteMode.allCases
+            .filter { !disabledModes.contains($0) }
+    }
 
     var unifiedSearch = CommandPaletteSettings.defaults.unifiedSearch {
         didSet { onChange?() }
@@ -51,6 +62,7 @@ final class CommandPaletteSettings {
 
     func export() -> SettingsExport.CommandPalette {
         SettingsExport.CommandPalette(
+            disabledModes: disabledModes,
             unifiedSearch: unifiedSearch,
             searchedModes: searchedModes,
             openExpanded: openExpanded
@@ -58,6 +70,7 @@ final class CommandPaletteSettings {
     }
 
     func apply(_ values: SettingsExport.CommandPalette) {
+        disabledModes = SettingsExport.CommandPalette.firstOccurrenceOfEachMode(values.disabledModes)
         unifiedSearch = values.unifiedSearch
         searchedModes = SettingsExport.CommandPalette.firstOccurrenceOfEachMode(values.searchedModes)
         openExpanded = values.openExpanded
@@ -97,6 +110,7 @@ final class CommandPaletteSettings {
 
 extension SettingsExport.CommandPalette: SettingsWireNames {
     static var settingsWireNames: [String: [String]] {
-        [CodingKeys.searchedModes.stringValue: CommandPaletteMode.allCases.map(\.rawValue)]
+        let names = CommandPaletteMode.allCases.map(\.rawValue)
+        return [CodingKeys.disabledModes.stringValue: names, CodingKeys.searchedModes.stringValue: names]
     }
 }

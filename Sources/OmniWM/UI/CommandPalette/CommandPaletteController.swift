@@ -178,6 +178,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
             show(wmController: wmController, mode: mode)
             return
         }
+        if let mode, wmController.settings.commandPalette.disabledModes.contains(mode) { return }
         if let mode, isUnifiedSearch {
             leaveUnifiedSearch(to: mode)
         } else if let mode, mode != selectedMode {
@@ -188,14 +189,13 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     }
 
     func show(wmController: WMController, mode: CommandPaletteMode? = nil) {
+        if let mode, wmController.settings.commandPalette.disabledModes.contains(mode) { return }
         actionExecutor.cancelPendingCommand()
         if isVisible {
             dismiss(reason: .superseded)
         }
 
-        self.wmController = wmController
-
-        focusSession.begin(wmController: wmController)
+        guard let initialMode = beginFocusSession(wmController: wmController, requestedMode: mode) else { return }
         windows = CommandPaletteSearch.buildWindowItems(
             from: wmController, focusedWindow: focusSession.restoreFocusTarget
         )
@@ -219,7 +219,8 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         isExpanded = false
 
         if !isUnifiedSearch {
-            selectInitialMode(mode, settings: wmController.settings)
+            selectedMode = initialMode
+            if mode != nil { wmController.settings.commandPaletteLastMode = initialMode }
         }
 
         installEventMonitor()
@@ -259,8 +260,11 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     }
 
     func activateSelectedMode() {
-        guard isModeAvailable(selectedMode) else {
-            selectedMode = .windows
+        guard let mode = resolvedInitialMode(selectedMode) else {
+            dismiss(reason: .superseded)
+            return
+        }
+        guard mode == selectedMode else { selectedMode = mode
             return
         }
         closeLauncherQuickLook()
@@ -336,11 +340,6 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
 extension CommandPaletteController {
     func dismissForLauncherSelection() {
         dismiss(reason: .selection)
-    }
-
-    func selectMode(_ mode: CommandPaletteMode) {
-        selectedMode = mode
-        expandResults()
     }
 
     func expandResults() {

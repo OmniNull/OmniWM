@@ -14,11 +14,12 @@ extension CommandPaletteController {
     }
 
     func shellMenuItems(for target: String) -> [CommandPaletteNativeMenu.Item] {
-        guard isVisible else { return [] }
+        guard isVisible, sessionModesEnabled else { return [] }
         if target == "modes" {
             guard isExpanded, !isUnifiedSearch else { return [] }
             return CommandPaletteNativeMenu.modes(
                 selected: selectedMode,
+                enabledModes: enabledModes,
                 menuAvailable: isMenuModeAvailable,
                 clearHistory: selectedMode == .clipboard && isClipboardHistoryEnabled
                     && clipboardItems.contains(where: { !$0.isPinned })

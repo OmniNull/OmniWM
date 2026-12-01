@@ -6,8 +6,10 @@ import AppKit
 @MainActor
 extension CommandPaletteController {
     func beginUnifiedSearchSession(requestedMode: CommandPaletteMode?, settings: SettingsStore) {
+        let searchedModes = settings.commandPalette.searchedModes
+        unifiedSearchedModes = searchedModes.filter { !settings.commandPalette.disabledModes.contains($0) }
         isUnifiedSearch = requestedMode == nil && settings.commandPalette.unifiedSearch
-        unifiedSearchedModes = settings.commandPalette.searchedModes
+            && (searchedModes.isEmpty || !unifiedSearchedModes.isEmpty)
         unifiedResults = UnifiedSearchResults()
         unifiedLearnedPicks = []
         unifiedSelectionFollowsFirstRow = true
@@ -102,14 +104,13 @@ extension CommandPaletteController {
     }
 
     func leaveUnifiedSearch(to mode: CommandPaletteMode, keepingQuery: Bool = true) {
-        guard isUnifiedSearch else { return }
+        guard isUnifiedSearch, let target = resolvedInitialMode(mode) else { return }
         if !keepingQuery {
             searchText = ""
         }
         clearLauncherResults()
         unifiedResults = UnifiedSearchResults()
         isUnifiedSearch = false
-        let target = isModeAvailable(mode) ? mode : .windows
         if selectedMode == target {
             activateSelectedMode()
         } else {

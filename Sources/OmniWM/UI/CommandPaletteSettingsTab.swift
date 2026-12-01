@@ -17,6 +17,22 @@ struct CommandPaletteSettingsTab: View {
                 )
             }
 
+            Section("Available Modes") {
+                ForEach(CommandPaletteMode.allCases, id: \.self) { mode in
+                    Toggle(mode.localizedDisplayName, isOn: Binding(
+                        get: { !settings.commandPalette.disabledModes.contains(mode) },
+                        set: { enabled in
+                            if enabled {
+                                settings.commandPalette.disabledModes.removeAll { $0 == mode }
+                            } else if !settings.commandPalette.disabledModes.contains(mode) {
+                                settings.commandPalette.disabledModes.append(mode)
+                            }
+                        }
+                    ))
+                    .settingsField(.commandPaletteDisabledModes, row: mode.rawValue)
+                }
+            }
+
             Section("Unified Search") {
                 Toggle("Enable Unified Search", isOn: Bindable(settings.commandPalette).unifiedSearch)
                     .settingsField(.commandPaletteUnifiedSearch)
@@ -28,6 +44,7 @@ struct CommandPaletteSettingsTab: View {
             Section("Searched Modes") {
                 ForEach(orderedModes, id: \.self) { mode in
                     modeRow(mode)
+                        .disabled(settings.commandPalette.disabledModes.contains(mode))
                         .settingsField(.commandPaletteSearchedModes, row: mode.rawValue)
                 }
                 SettingsCaption(
