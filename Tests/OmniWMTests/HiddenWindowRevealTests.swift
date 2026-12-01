@@ -12,6 +12,10 @@ final class HiddenWindowRevealTests: XCTestCase {
         frame: CGRect(x: 0, y: 0, width: 1800, height: 1169),
         visibleFrame: CGRect(x: 0, y: 0, width: 1800, height: 1130)
     )
+    private let baseReveal: CGFloat = 1
+    private var reveal: CGFloat {
+        HiddenWindowPlacementResolver.effectiveReveal(baseReveal: baseReveal)
+    }
 
     func testEffectiveRevealIsOnePointOrZero() {
         XCTAssertEqual(HiddenWindowPlacementResolver.effectiveReveal(baseReveal: 1.0), 1.0)
@@ -78,7 +82,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         let frame = parkedFrame(size: size, from: below.frame.minY + 58, on: laptop, among: [laptop, below])
 
         XCTAssertTrue(frame.intersection(below.frame).isEmpty, "\(frame)")
-        XCTAssertEqual(frame.minX, laptop.visibleFrame.maxX - 1)
+        XCTAssertEqual(frame.minX, laptop.visibleFrame.maxX - reveal)
     }
 
     func testWindowTallerThanItsDisplayIsNotParkedOnTheDisplayAbove() {
@@ -92,7 +96,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         let frame = parkedFrame(size: size, from: above.frame.minY + 58, on: laptop, among: [above, laptop])
 
         XCTAssertTrue(frame.intersection(above.frame).isEmpty, "\(frame)")
-        XCTAssertEqual(frame.minX, laptop.visibleFrame.maxX - 1)
+        XCTAssertEqual(frame.minX, laptop.visibleFrame.maxX - reveal)
     }
 
     func testWindowFromAnotherDisplayIsParkedWithinItsOwnDisplaysBand() {
@@ -105,6 +109,31 @@ final class HiddenWindowRevealTests: XCTestCase {
         XCTAssertTrue(frame.intersection(below.frame).isEmpty, "\(frame)")
         XCTAssertGreaterThanOrEqual(frame.minY, laptop.frame.minY)
         XCTAssertEqual(frame.maxY, laptop.frame.maxY)
+    }
+
+    func testVerticalParkingKeepsAWindowFromAnotherDisplayWithinItsOwnDisplaysBand() {
+        let laptop = makeMonitor(
+            displayId: 900_112,
+            frame: transposed(CGRect(x: 0, y: 0, width: 1710, height: 1112))
+        )
+        let beside = makeMonitor(
+            displayId: 900_113,
+            frame: transposed(CGRect(x: -1069, y: 1112, width: 3840, height: 2160))
+        )
+        let size = CGSize(width: 1000, height: 843)
+
+        let frame = parkedFrame(
+            size: size,
+            from: beside.frame.minX + 58,
+            on: laptop,
+            among: [laptop, beside],
+            orientation: .vertical
+        )
+
+        XCTAssertTrue(frame.intersection(beside.frame).isEmpty, "\(frame)")
+        XCTAssertGreaterThanOrEqual(frame.minX, laptop.frame.minX)
+        XCTAssertEqual(frame.maxX, laptop.frame.maxX)
+        XCTAssertEqual(frame.minY, laptop.visibleFrame.maxY - reveal)
     }
 
     func testWindowCarryingAnotherDisplaysPositionStillTouchesItsOwnDisplay() {
@@ -122,7 +151,7 @@ final class HiddenWindowRevealTests: XCTestCase {
 
         XCTAssertFalse(frame.intersection(below.frame).isEmpty, "\(frame)")
         XCTAssertTrue(frame.intersection(laptop.frame).isEmpty, "\(frame)")
-        XCTAssertEqual(frame.maxX, below.visibleFrame.minX + 1)
+        XCTAssertEqual(frame.maxX, below.visibleFrame.minX + reveal)
     }
 
     func testFittingWindowTriesItsOwnDisplaysTopWhenTheClampedPositionOverlaps() {
@@ -143,19 +172,24 @@ final class HiddenWindowRevealTests: XCTestCase {
         HiddenPlacementMonitorContext(id: Monitor.ID(displayId: displayId), frame: frame, visibleFrame: frame)
     }
 
+    private func transposed(_ rect: CGRect) -> CGRect {
+        CGRect(x: rect.minY, y: rect.minX, width: rect.height, height: rect.width)
+    }
+
     private func parkedFrame(
         size: CGSize,
         from orthogonalOrigin: CGFloat,
         on monitor: HiddenPlacementMonitorContext,
         among monitors: [HiddenPlacementMonitorContext],
-        edge: AxisHideEdge = .maximum
+        edge: AxisHideEdge = .maximum,
+        orientation: Monitor.Orientation = .horizontal
     ) -> CGRect {
         HiddenWindowPlacementResolver(monitor: monitor, monitors: monitors).placement(
             for: size,
             requestedEdge: edge,
             orthogonalOrigin: orthogonalOrigin,
-            baseReveal: 1.0,
-            orientation: .horizontal
+            baseReveal: baseReveal,
+            orientation: orientation
         ).frame(for: size)
     }
 }
