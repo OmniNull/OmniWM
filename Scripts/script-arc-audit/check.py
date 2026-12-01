@@ -126,8 +126,8 @@ GESTURE_PREVIEW_COSTS = {
     "native/overview-pinch-began": (39, 52, 7, 8, 34, 36),
     "native/overview-pinch-changed": (1, 2, 0, 1, 0, 0),
     "native/overview-pinch-ended": (3, 7, 0, 2, 0, 0),
-    "native/swipe-update": (65, 70, 2, 3, 63, 52),
-    "native/swipe-tick": (67, 69, 1, 2, 64, 51),
+    "native/swipe-update": (28, 33, 1, 2, 20, 15),
+    "native/swipe-tick": (30, 32, 0, 1, 21, 14),
 }
 ROUTES.update(GESTURE_PREVIEW_COSTS)
 ROUTES.update((WORKSPACE_MOVE_ROUTE, "native/workspace-move-accepted", *WORKSPACE_NATIVE_ROUTES.values()))
