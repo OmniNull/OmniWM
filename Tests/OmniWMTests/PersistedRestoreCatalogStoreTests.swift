@@ -54,6 +54,36 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
         XCTAssertEqual(harness.store.consumedBootEntries, [])
     }
 
+    func testDepartedEntryIsClaimableForTwoMinutesAfterItsOwnerTerminates() throws {
+        let harness = Harness()
+        let departed = try Self.entry(pid: 41, windowId: 1)
+        harness.store.noteWindowDeparted(Self.token(of: departed), entry: departed)
+        harness.store.noteProcessTerminated(pid: 41)
+
+        harness.clock.now += .seconds(120)
+        XCTAssertEqual(harness.store.claimableDepartedEntries, [departed])
+        XCTAssertTrue(harness.store.hasRestoreCandidates)
+
+        harness.clock.now += .nanoseconds(1)
+        XCTAssertEqual(harness.store.claimableDepartedEntries, [])
+        XCTAssertFalse(harness.store.hasRestoreCandidates)
+    }
+
+    func testSavedCatalogDropsAnAppThatQuitMoreThanTwoMinutesBeforeTheSave() throws {
+        let harness = Harness()
+        let quitEarlier = try Self.entry(pid: 41, windowId: 1, bundleId: "com.example.earlier")
+        let quitRecently = try Self.entry(pid: 42, windowId: 2)
+
+        harness.store.noteWindowDeparted(Self.token(of: quitEarlier), entry: quitEarlier)
+        harness.store.noteProcessTerminated(pid: 41)
+        harness.clock.now += .seconds(100)
+        harness.store.noteWindowDeparted(Self.token(of: quitRecently), entry: quitRecently)
+        harness.store.noteProcessTerminated(pid: 42)
+        harness.clock.now += .seconds(30)
+
+        XCTAssertEqual(harness.savedEntries(), [quitRecently])
+    }
+
     func testOnlyClaimsOfBootEntriesAreRecordedAsConsumedBootEntries() throws {
         let bootEntry = try Self.entry(pid: 40, windowId: 1, bundleId: "com.example.other")
         let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(entries: [bootEntry]))

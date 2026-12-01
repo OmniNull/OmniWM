@@ -153,6 +153,13 @@ struct RelaunchFixture {
             .map(\.restoreIntent.workspaceName)
     }
 
+    func relaunch(after delay: Duration) -> WindowToken {
+        _ = admit(pid: 941, windowId: 541, title: "Thread A", to: second)
+        controller.axEventHandler.handleAppTerminated(pid: 941)
+        clock.now += delay
+        return admit(pid: 942, windowId: 542, title: "Thread A", to: first)
+    }
+
     func relaunchAfterQuittingTwoWindows() -> WindowToken {
         _ = admit(pid: 921, windowId: 521, title: "Alpha", to: second)
         _ = admit(pid: 921, windowId: 522, title: "Beta", to: third)

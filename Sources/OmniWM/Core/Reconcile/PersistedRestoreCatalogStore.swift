@@ -12,7 +12,12 @@ struct RestoreCatalogBuildSnapshot: Sendable {
 struct DepartedWindowRestoreEntry {
     let entry: PersistedWindowRestoreEntry
     let closedAt: ContinuousClock.Instant
-    var ownerTerminated: Bool
+    var ownerTerminatedAt: ContinuousClock.Instant?
+
+    func isClaimable(at now: ContinuousClock.Instant) -> Bool {
+        guard let ownerTerminatedAt else { return false }
+        return now - ownerTerminatedAt <= PersistedRestoreCatalogStore.relaunchClaimPeriod
+    }
 }
 
 struct PersistedWindowRestoreCatalogBuildEntry: Sendable {
@@ -109,6 +114,7 @@ enum PersistedWindowRestoreCatalogBuilder {
 @MainActor
 final class PersistedRestoreCatalogStore {
     static let departedWindowGracePeriod: Duration = .seconds(5)
+    nonisolated static let relaunchClaimPeriod: Duration = .seconds(120)
 
     let bootCatalog: PersistedWindowRestoreCatalog
     private(set) var consumedBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
@@ -135,16 +141,18 @@ final class PersistedRestoreCatalogStore {
     }
 
     var claimableDepartedEntries: [PersistedWindowRestoreEntry] {
-        departedEntries.values.filter(\.ownerTerminated).map(\.entry)
+        let now = now()
+        return departedEntries.values.filter { $0.isClaimable(at: now) }.map(\.entry)
     }
 
     var hasRestoreCandidates: Bool {
-        !bootCatalog.entries.isEmpty || departedEntries.values.contains(where: \.ownerTerminated)
+        let now = now()
+        return !bootCatalog.entries.isEmpty || departedEntries.values.contains { $0.isClaimable(at: now) }
     }
 
     func noteConsumed(_ key: PersistedWindowRestoreConsumptionKey, by token: WindowToken) {
         hydratedTokens.insert(token)
-        guard let identity = key.identity, departedEntries[identity]?.ownerTerminated == true else {
+        guard let identity = key.identity, departedEntries[identity]?.isClaimable(at: now()) == true else {
             consumedBootEntries.insert(key)
             return
         }
@@ -179,17 +187,18 @@ final class PersistedRestoreCatalogStore {
         let now = now()
         dropExpiredDepartures(now: now)
         guard let entry, let identity = entry.identity else { return }
-        departedEntries[identity] = DepartedWindowRestoreEntry(entry: entry, closedAt: now, ownerTerminated: false)
+        departedEntries[identity] = DepartedWindowRestoreEntry(entry: entry, closedAt: now, ownerTerminatedAt: nil)
     }
 
     func noteProcessTerminated(pid: pid_t) {
-        dropExpiredDepartures(now: now())
+        let now = now()
+        dropExpiredDepartures(now: now)
         let quitIdentities = departedEntries.keys.filter { $0.pid == pid }
         guard !quitIdentities.isEmpty else { return }
         let bundleIds = Set(quitIdentities.map(\.bundleId))
         departedEntries = departedEntries.filter { $0.key.pid == pid || !bundleIds.contains($0.key.bundleId) }
         for identity in quitIdentities {
-            departedEntries[identity]?.ownerTerminated = true
+            departedEntries[identity]?.ownerTerminatedAt = now
         }
         for entry in bootCatalog.entries where bundleIds.contains(entry.key.baseKey.bundleId) {
             consumedBootEntries.insert(PersistedWindowRestoreConsumptionKey(entry: entry))
@@ -199,7 +208,9 @@ final class PersistedRestoreCatalogStore {
 
     private func dropExpiredDepartures(now: ContinuousClock.Instant) {
         departedEntries = departedEntries.filter {
-            $0.value.ownerTerminated || now - $0.value.closedAt <= Self.departedWindowGracePeriod
+            $0.value.ownerTerminatedAt == nil
+                ? now - $0.value.closedAt <= Self.departedWindowGracePeriod
+                : $0.value.isClaimable(at: now)
         }
     }
 

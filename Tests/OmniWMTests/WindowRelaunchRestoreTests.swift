@@ -216,6 +216,20 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
     }
 
+    func testAppStartedAgainSoonAfterItQuitRestoresItsWindowsWorkspace() throws {
+        let fixture = try RelaunchFixture()
+        let relaunched = fixture.relaunch(after: .seconds(60))
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+    }
+
+    func testAppStartedAgainHoursAfterItQuitOpensWhereANewWindowWould() throws {
+        let fixture = try RelaunchFixture()
+        let relaunched = fixture.relaunch(after: .seconds(3 * 60 * 60))
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.first)
+    }
+
     func testTerminatedAppRestoresAfterOmniWMRestartsWithADifferentTitle() throws {
         let session = try RelaunchFixture()
         let old = session.admit(pid: 901, windowId: 501, title: "Thread A", to: session.second)
