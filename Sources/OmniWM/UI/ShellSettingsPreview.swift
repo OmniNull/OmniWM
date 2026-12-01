@@ -52,7 +52,10 @@ enum ShellSettingsPreview {
             projection: .init(items: [], scratchpads: []), backgroundOpacity: resolved.backgroundOpacity,
             barHeight: height
         )
-        return ShellBarStyle(resolved, settings: isolated, snapshot: snapshot)
+        return ShellBarStyle(
+            resolved, settings: isolated, snapshot: snapshot,
+            menuBarHidden: WorkspaceBarManager.hidesMenuBar(resolved)
+        )
     }
 
     @MainActor

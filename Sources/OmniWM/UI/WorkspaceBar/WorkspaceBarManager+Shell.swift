@@ -303,7 +303,9 @@ extension WorkspaceBarManager {
         let showsLayout = controller.settings.statusBar.showLayout
         for bar in lastBars where keepsShellInstance(bar) {
             let resolved = settings.resolved(for: bar.monitor)
-            var style = ShellBarStyle(resolved, settings: settings, snapshot: bar.snapshot)
+            var style = ShellBarStyle(
+                resolved, settings: settings, snapshot: bar.snapshot, menuBarHidden: menuBarHiddenByShellBars
+            )
             style.dark = usesDarkPalette(resolved, on: bar.monitor)
             var data = ShellBarData(
                 monitor: bar.monitor,

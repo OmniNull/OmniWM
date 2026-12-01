@@ -29,6 +29,7 @@ final class WorkspaceBarManager {
     }
 
     var menuBarIsDark = false
+    private(set) var menuBarHiddenByShellBars = false
 
     private(set) var barsByMonitor: [Monitor.ID: WorkspaceBarInstance] = [:]
     var shownBarFrames: [Monitor.ID: WorkspaceBarShownFrames] = [:]
@@ -133,7 +134,13 @@ final class WorkspaceBarManager {
     }
 
     func apply(_ bars: [DesiredBarSurface]) {
-        guard controller != nil, let settings else { return }
+        guard let controller, let settings else { return }
+
+        menuBarHiddenByShellBars = bars.contains { bar in
+            let resolved = settings.workspaceBar.resolved(for: bar.monitor)
+            return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
+                && Self.hidesMenuBar(resolved)
+        }
 
         prepareShell(for: bars, settings: settings)
         var staleMonitorIds = Set(barsByMonitor.keys)
@@ -167,13 +174,7 @@ final class WorkspaceBarManager {
         menuBarOverflow?.setActive(bars.contains {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
-        if let menuBarHold, let controller {
-            menuBarHold.update(hiding: bars.contains { bar in
-                let resolved = settings.workspaceBar.resolved(for: bar.monitor)
-                return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
-                    && Self.hidesMenuBar(resolved)
-            })
-        }
+        menuBarHold?.update(hiding: menuBarHiddenByShellBars)
     }
 
     func updateAppearance() {
