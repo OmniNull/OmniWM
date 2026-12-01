@@ -32,7 +32,10 @@ extension ShellBarDrag {
 
 extension ShellBarStyle {
     @MainActor
-    init(_ resolved: ResolvedBarSettings, settings: WorkspaceBarSettings, snapshot: WorkspaceBarSnapshot) {
+    init(
+        _ resolved: ResolvedBarSettings, settings: WorkspaceBarSettings, snapshot: WorkspaceBarSnapshot,
+        menuBarHidden: Bool
+    ) {
         let hex = { (color: SettingsColor?) -> String? in
             color.map { color in
                 String(
@@ -70,7 +73,7 @@ extension ShellBarStyle {
             keyboardMode: snapshot.keyboardMode.rawValue,
             previews: settings.resolvedHoverPreviewsEnabled,
             hideInFullscreen: settings.resolvedHideInNativeFullscreen,
-            hidesMenuBar: WorkspaceBarManager.coversAppMenus(resolved)
+            hidesMenuBar: WorkspaceBarManager.coversAppMenus(resolved, menuBarHidden: menuBarHidden)
         )
     }
 }
