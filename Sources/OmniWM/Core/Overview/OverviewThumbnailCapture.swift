@@ -97,6 +97,10 @@ final class OverviewThumbnailCapture {
         previewCache.values.reduce(0) { $0 + $1.frame.surface.allocationSize }
     }
 
+    var availableRetainedBytes: Int {
+        coordinator.availableRetainedBytes(for: self)
+    }
+
     func reconcile(
         represented: Set<WindowHandle>,
         visible: [OverviewPreviewRequest],
@@ -361,10 +365,8 @@ extension OverviewThumbnailCapture {
         droppingSatisfied: (WindowHandle) -> Bool
     ) {
         for (key, request) in requests where previewCache[request.handle]?.token != request.token {
-            guard let frame = adoptSharedPreview(
-                for: request.handle,
-                satisfying: adoptsProvisionalPreviews ? nil : request
-            ) else { continue }
+            let requiredResolution = adoptsProvisionalPreviews ? nil : request
+            guard let frame = adoptSharedPreview(for: request.handle, satisfying: requiredResolution) else { continue }
             onPreview(request.handle, frame)
             if droppingSatisfied(request.handle), frame.covers(request) { requests.removeValue(forKey: key) }
         }

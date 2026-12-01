@@ -59,6 +59,7 @@ final class WorkspaceSwipePreview {
     private var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
     private var previewBackingScale: CGFloat?
+    private var previewCaptureScale: CGFloat?
     private var tokens: [WindowHandle: WindowToken] = [:]
     private var panel: WorkspaceSwipePreviewPanel?
     private var sourceLayer: CALayer?
@@ -173,8 +174,16 @@ final class WorkspaceSwipePreview {
             capture.remove(handle: item.handle)
         }
         tokens = Dictionary(items.map { ($0.handle, $0.handle.token) }, uniquingKeysWith: { _, latest in latest })
-        let scale = Self.scale(for: monitor)
-        updatePreviewBackingScale(scale)
+        let backingScale = Self.scale(for: monitor)
+        updatePreviewBackingScale(backingScale)
+        // Keep the warm set's scale when a swipe narrows it to the two workspaces being shown.
+        let scale = if let previewCaptureScale, !warming || items.isEmpty {
+            previewCaptureScale
+        } else {
+            captureScaleFittingBudget(for: items, represented: represented, backingScale: backingScale)
+        }
+        if let previewCaptureScale, previewCaptureScale != scale { invalidatePreviewCacheForScaleChange() }
+        previewCaptureScale = scale
         isWarming = warming
         let requested = warming ? items.filter { capture.preview(for: $0.handle) == nil } : items
         capture.reconcile(
@@ -184,15 +193,6 @@ final class WorkspaceSwipePreview {
             firstFrameOnly: warming,
             firstFrameHandles: firstFrameHandles
         )
-    }
-
-    private func updatePreviewBackingScale(_ scale: CGFloat) {
-        if let previewBackingScale, previewBackingScale != scale {
-            isWarming = false
-            capture.clear()
-            capture.releaseCache()
-        }
-        previewBackingScale = scale
     }
 
     private func finishWarmupIfReady() {
@@ -410,6 +410,42 @@ extension WorkspaceSwipePreview {
             content.update(frame)
             CATransaction.commit()
         }
+    }
+
+    private func captureScaleFittingBudget(
+        for items: [Item], represented: Set<WindowHandle>, backingScale: CGFloat
+    ) -> CGFloat {
+        guard backingScale > 1 else { return backingScale }
+        var order: [ObjectIdentifier] = []
+        let requests = OverviewThumbnailSizing.collectRequests(
+            represented: represented,
+            visible: items.map { $0.captureRequest(backingScale: backingScale) },
+            selectedHandle: nil, sourceOrder: &order
+        )
+        var remaining = capture.availableRetainedBytes
+        for request in requests.values {
+            let rowBytes = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, request.pixelWidth * 4)
+            // Allow extra rows for Core Video padding and IOSurface allocation overhead.
+            let paddedHeight = request.pixelHeight + 8
+            let bytes = IOSurfaceAlignProperty(kIOSurfaceAllocSize, rowBytes * paddedHeight)
+            guard bytes <= remaining else { return 1 }
+            remaining -= bytes
+        }
+        return backingScale
+    }
+
+    private func updatePreviewBackingScale(_ scale: CGFloat) {
+        if let previewBackingScale, previewBackingScale != scale {
+            invalidatePreviewCacheForScaleChange()
+            previewCaptureScale = nil
+        }
+        previewBackingScale = scale
+    }
+
+    private func invalidatePreviewCacheForScaleChange() {
+        isWarming = false
+        capture.clear()
+        capture.releaseCache(reason: .scaleChanged)
     }
 
     private static func scale(for monitor: Monitor) -> CGFloat {

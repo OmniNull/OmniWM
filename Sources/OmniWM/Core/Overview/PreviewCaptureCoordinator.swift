@@ -187,6 +187,20 @@ final class PreviewCaptureCoordinator {
         return newest
     }
 
+    func availableRetainedBytes(for requester: OverviewThumbnailCapture) -> Int {
+        let captures = liveCaptures()
+        var remaining = captures.map(\.maximumRetainedBytes).max() ?? requester.maximumRetainedBytes
+        var countedFrames: Set<ObjectIdentifier> = []
+        for capture in captures where capture !== requester {
+            capture.forEachRetainedPreview { _, frame, _ in
+                if countedFrames.insert(ObjectIdentifier(frame)).inserted {
+                    remaining -= frame.surface.allocationSize
+                }
+            }
+        }
+        return max(0, remaining)
+    }
+
     func trimRetainedPreviews() {
         let captures = liveCaptures()
         guard let budget = captures.map(\.maximumRetainedBytes).max() else { return }
@@ -236,13 +250,14 @@ final class PreviewCaptureCoordinator {
 
 extension OverviewThumbnailCapture {
     enum CacheReleaseReason {
-        case memoryPressure, shutdown, explicitRelease
+        case memoryPressure, shutdown, explicitRelease, scaleChanged
 
         var traceReason: OverviewFrameTrace.PreviewReason {
             switch self {
             case .memoryPressure: .memoryPressure
             case .shutdown: .shutdown
             case .explicitRelease: .explicitRelease
+            case .scaleChanged: .scaleChanged
             }
         }
     }

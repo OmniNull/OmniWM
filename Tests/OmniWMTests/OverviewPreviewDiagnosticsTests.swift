@@ -133,7 +133,10 @@ final class OverviewPreviewDiagnosticsTests: XCTestCase {
         let trace = OverviewFrameTrace.Recorder()
         trace.beginCapture()
         defer { trace.endCapture() }
-        for reason: OverviewThumbnailCapture.CacheReleaseReason in [.memoryPressure, .shutdown, .explicitRelease] {
+        let reasons: [OverviewThumbnailCapture.CacheReleaseReason] = [
+            .memoryPressure, .shutdown, .explicitRelease, .scaleChanged
+        ]
+        for reason in reasons {
             let driver = OverviewPreviewTestDriver()
             let capture = driver.makeCapture(traceRecorder: trace)
             defer {
