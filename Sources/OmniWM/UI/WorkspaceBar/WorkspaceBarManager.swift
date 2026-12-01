@@ -137,11 +137,14 @@ final class WorkspaceBarManager {
         guard let controller, let settings else { return }
 
         menuBarHiddenByShellBars = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
+        let shellHostWasRunning = shellHost != nil
         prepareShell(for: bars, settings: settings)
-        let settledMenuBarHidden = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
-        if settledMenuBarHidden != menuBarHiddenByShellBars {
-            menuBarHiddenByShellBars = settledMenuBarHidden
-            shellHost?.updateBars()
+        if (shellHost != nil) != shellHostWasRunning {
+            let settledMenuBarHidden = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
+            if settledMenuBarHidden != menuBarHiddenByShellBars {
+                menuBarHiddenByShellBars = settledMenuBarHidden
+                shellHost?.updateBars()
+            }
         }
         var staleMonitorIds = Set(barsByMonitor.keys)
         for bar in bars where bar.isRetained {
@@ -175,16 +178,6 @@ final class WorkspaceBarManager {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
         menuBarHold?.update(hiding: menuBarHiddenByShellBars)
-    }
-
-    private func anyBarRequestsMenuBarAutohide(
-        _ bars: [DesiredBarSurface], controller: WMController, settings: SettingsStore
-    ) -> Bool {
-        bars.contains { bar in
-            let resolved = settings.workspaceBar.resolved(for: bar.monitor)
-            return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
-                && Self.hidesMenuBar(resolved)
-        }
     }
 
     func updateAppearance() {
