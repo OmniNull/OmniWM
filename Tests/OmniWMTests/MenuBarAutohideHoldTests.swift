@@ -622,7 +622,12 @@ final class MenuBarAutohideHoldTests: XCTestCase {
         settings.notchMode = .rightOfNotch
         XCTAssertFalse(WorkspaceBarManager.coversAppMenus(settings.resolved(for: notched), menuBarHidden: false))
         settings.fullWidth = true
-        XCTAssertTrue(WorkspaceBarManager.coversAppMenus(settings.resolved(for: notched), menuBarHidden: false))
+        let fullWidthResolved = settings.resolved(for: notched)
+        XCTAssertTrue(
+            WorkspaceBarManager.coversAppMenus(
+                fullWidthResolved, menuBarHidden: WorkspaceBarManager.hidesMenuBar(fullWidthResolved)
+            )
+        )
     }
 
     func testAFullWidthBarOverTheMenuBarStaysAboveNativeMenus() {
