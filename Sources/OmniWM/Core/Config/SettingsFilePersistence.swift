@@ -50,12 +50,14 @@ final class SettingsFilePersistence {
         directory: URL = SettingsFilePersistence.defaultDirectoryURL,
         startWatching: Bool = true,
         deferSaves: Bool = true,
-        monitorProvider: @escaping () -> [Monitor] = Monitor.current
+        monitorProvider: @escaping () -> [Monitor] = Monitor.current,
+        tomlImportFailure: String? = nil
     ) {
         directoryURL = directory
         fileURL = directory.appendingPathComponent(Self.fileName, isDirectory: false)
         self.deferSaves = deferSaves
         self.monitorProvider = monitorProvider
+        writeBlockNotice = tomlImportFailure.map { .tomlImportFailed(reason: $0) }
         observation = SettingsFileObservation(directoryURL: directoryURL, fileURL: fileURL)
         observation.onPossibleChange = { [weak self] url in self?.observeChange(affectedBy: url) }
 
@@ -104,13 +106,11 @@ final class SettingsFilePersistence {
             return try readDocument(at: targetURL, initial: true)
         } catch {
             let reason = error.localizedDescription
-            let notice = SettingsConfigNotice.persistenceWriteBlocked(reason: reason)
+            let notice = writeBlockNotice?.tomlImportFailure.map { SettingsConfigNotice.tomlImportFailed(reason: $0) }
+                ?? .persistenceWriteBlocked(reason: reason)
             writeBlockNotice = notice
             Log.config.error("Failed to load \(fileURL.path): \(reason)")
-            return SettingsFileLoadOutcome(
-                export: SettingsExport.defaults(),
-                notice: notice
-            )
+            return SettingsFileLoadOutcome(export: SettingsExport.defaults(), notice: notice)
         }
     }
 
@@ -122,6 +122,7 @@ final class SettingsFilePersistence {
     }
 
     private func createDefaults(at target: URL) throws -> SettingsFileLoadOutcome {
+        if let reason = writeBlockNotice?.tomlImportFailure { throw SettingsFilePersistenceError.writesBlocked(reason) }
         let defaults = SettingsExport.defaults()
         let candidate = try SettingsLuauDocument(SettingsLuauDocument.initialSource(defaults))
         try persist(candidate, at: target, export: defaults, creating: true)
@@ -202,7 +203,9 @@ extension SettingsFilePersistence {
 
     private func rejectEdit(_ error: Error, restore: Bool = true) {
         let notice: SettingsConfigNotice
-        if error is POSIXError || error is CocoaError {
+        if let reason = writeBlockNotice?.tomlImportFailure {
+            notice = .tomlImportFailed(reason: reason)
+        } else if error is POSIXError || error is CocoaError {
             notice = .persistenceWriteBlocked(reason: error.localizedDescription)
             writeBlockNotice = notice
         } else {
@@ -410,7 +413,8 @@ extension SettingsFilePersistence {
             return SettingsFileLoadOutcome(export: changed ? candidate.export : nil, notice: nil)
         case let .failure(error):
             let reason = error.localizedDescription
-            writeBlockNotice = .persistenceWriteBlocked(reason: reason)
+            if writeBlockNotice?
+                .tomlImportFailure == nil { writeBlockNotice = .persistenceWriteBlocked(reason: reason) }
             Log.config.error("Rejected settings at \(fileURL.path): \(reason)")
             return SettingsFileLoadOutcome(export: nil, notice: .invalidRejected(reason: reason))
         }
@@ -449,7 +453,7 @@ extension SettingsFilePersistence {
             observeTask?.cancel()
             readingFiles = nil
             files = current
-            if document != nil || writeBlockNotice != nil {
+            if writeBlockNotice?.tomlImportFailure == nil, document != nil || writeBlockNotice != nil {
                 let reason = "settings.luau is missing. Restore the file or create a new settings file."
                 writeBlockNotice = .persistenceWriteBlocked(reason: reason)
                 onSaveNotice?(.invalidRejected(reason: reason))

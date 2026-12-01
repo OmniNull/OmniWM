@@ -43,6 +43,7 @@ final class SettingsStore {
     var liveWorkspaceNamesForHotkeys: (@MainActor () -> [String])?
     var liveShellNamesForHotkeys: (@MainActor () -> [String])?
     private(set) var configNotice: SettingsConfigNotice?
+    var tomlImportNotice: TOMLImportNotice?
     @ObservationIgnored var configScriptCallbackError: String?
     var configScriptLoadError: String?
     var configScriptShortcutConflicts: ConfigScriptShortcutConflicts?

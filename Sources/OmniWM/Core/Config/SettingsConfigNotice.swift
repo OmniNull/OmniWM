@@ -20,13 +20,19 @@ enum SettingsFilePersistenceError: Error, Equatable, LocalizedError {
 enum SettingsConfigNotice: Equatable {
     case persistenceWriteBlocked(reason: String)
     case invalidRejected(reason: String)
+    case tomlImportFailed(reason: String)
 
     var blockingReason: String? {
         switch self {
-        case let .persistenceWriteBlocked(reason): reason
+        case let .persistenceWriteBlocked(reason),
+             let .tomlImportFailed(reason): reason
         case .invalidRejected:
             nil
         }
+    }
+
+    var tomlImportFailure: String? {
+        if case let .tomlImportFailed(reason) = self { reason } else { nil }
     }
 }
 

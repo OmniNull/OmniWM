@@ -132,11 +132,11 @@ extension ShellConfig {
     }
 
     static func load(
-        _ shellDirectory: URL, profile: String? = nil, skippingBrokenLayers: Bool = false,
-        problems: inout [String], inputs: inout SourceFiles
+        _ shellDirectory: URL, profile: String? = nil, personal: [String: SettingsLuauValue]? = nil,
+        skippingBrokenLayers: Bool = false, problems: inout [String], inputs: inout SourceFiles
     ) -> ShellConfig? {
         var config = ShellConfig()
-        guard var top = layer(in: shellDirectory, packageRoot: nil, files: &inputs, &problems) ??
+        guard var top = personal ?? layer(in: shellDirectory, packageRoot: nil, files: &inputs, &problems) ??
             (skippingBrokenLayers ? [:] : nil)
         else { return nil }
         if let profile { top["profile"] = .string(profile) }

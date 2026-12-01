@@ -32,6 +32,7 @@ OmniWMApp                          (@main entry point)
     ├── OmniWMMaterialColor        (C++ Material Color Utilities bridge for wallpaper palettes)
     ├── OmniWMShellCore            (noncopyable shell layout and diff core)
     ├── OmniWMMetadata             (literal Luau metadata reader)
+    ├── TOML                       (swift-toml, read only by the one-time TOML import)
     └── GhosttyKit                 (binary xcframework)
 
 OmniWMNowPlaying                   (dynamic library loaded by the Now Playing adapter)
@@ -136,7 +137,9 @@ Sources/
 
 ### External Dependencies
 
-OmniWM uses vendored Luau and Material Color Utilities sources, the local GhosttyKit framework, and system frameworks:
+OmniWM uses vendored Luau and Material Color Utilities sources, the local GhosttyKit framework, one Swift package, and system frameworks:
+
+- **swift-toml**: pinned to the revision the TOML builds used (it bundles the C++ toml++ library). Only the one-time conversion of `settings.toml` and `shell/shell.toml` to Luau in `Core/Config/TOMLImport/` imports it.
 
 - **Key system frameworks**: AppKit/SwiftUI, Accessibility/ApplicationServices, Carbon/CoreHID, Core Graphics/Core Text/QuartzCore/ScreenCaptureKit, IOKit (including `hidsystem` and `pwr_mgt`), ServiceManagement, and os. The Luau shell's `ui.shader` compiles and draws Metal fragment shaders (`Core/Shell/ShellShader.swift`, `ShellShaderDrawer.swift`); MetalKit is link-time only, and the Ghostty surface reaches Metal through a `CAMetalLayer`.
 - **SkyLight**: a private Apple framework for low-latency window-server access, linked via `-framework SkyLight` and additionally `dlopen`/`dlsym`-loaded for SLS* symbols.
@@ -239,15 +242,16 @@ snapshot are outside scope.
    `XDG_STATE_HOME` overrides, falling back to `~/.config/omniwm` and `~/.local/state/omniwm`. The fixed Dev bundle
    identity `com.barut.OmniWM.dev` selects `omniwm-dev` beneath the same base directories.
 2. **`RuntimeStateStore`** — JSON store for non-settings runtime state (`runtime-state.json`).
-3. **`SettingsStore`** owns main-actor settings. `SettingsLuauDocument` evaluates `settings.luau` and its local helper files before bootstrap, including the language choice. `SettingsFilePersistence` observes those files. Valid external edits update the running settings. A failed reload keeps the last working values and reports the error. A Settings window edit patches the source in place, with confirmation before replacing a formula.
-4. **`HiddenBarController`** — per-app native menu-bar visibility and the hidden-icons panel.
-5. **`WMController`** — central coordinator (see [4.1](#41-wmcontroller--the-coordinator)); passed the clipboard-history directory.
-6. **`AppCLIManager`** and **`UpdateCoordinator`** — CLI exposure plus GitHub release polling/popup.
-7. **`FatalCapture.install` / `consumePending`** — configure the diagnostic context used by the explicit `fatal()` /
+3. **`TOMLImportLaunch`** converts a TOML-era `settings.toml` and `shell/shell.toml` to Luau once, when no Luau file exists yet, then creates the settings store. A failed settings conversion leaves the TOML file for the next launch and blocks settings writes until then.
+4. **`SettingsStore`** owns main-actor settings. `SettingsLuauDocument` evaluates `settings.luau` and its local helper files before bootstrap, including the language choice. `SettingsFilePersistence` observes those files. Valid external edits update the running settings. A failed reload keeps the last working values and reports the error. A Settings window edit patches the source in place, with confirmation before replacing a formula.
+5. **`HiddenBarController`** — per-app native menu-bar visibility and the hidden-icons panel.
+6. **`WMController`** — central coordinator (see [4.1](#41-wmcontroller--the-coordinator)); passed the clipboard-history directory.
+7. **`AppCLIManager`** and **`UpdateCoordinator`** — CLI exposure plus GitHub release polling/popup.
+8. **`FatalCapture.install` / `consumePending`** — configure the diagnostic context used by the explicit `fatal()` /
    `fatalOffMain()` shims and hand the newest pending `omniwm-crash-*.log` from the previous run to `WMController`.
-8. **`StatusBarController`** — menu-bar UI and manual update checks.
-9. **`IPCServer`** — started only if `ipcEnabled` is set.
-10. **Automatic update checks** — started after the rest of the core bootstrap succeeds.
+9. **`StatusBarController`** — menu-bar UI and manual update checks.
+10. **`IPCServer`** — started only if `ipcEnabled` is set.
+11. **Automatic update checks** — started after the rest of the core bootstrap succeeds.
 11. **Launch, Welcome and monitor-setup presentation** — starts monitor-readiness observation and plays
     `LaunchOverlayController` on the primary display the first time each version launches with animations enabled.
     When the overlay finishes or is skipped, `presentWelcomeIfNeeded` shows the first-run Welcome window and sets

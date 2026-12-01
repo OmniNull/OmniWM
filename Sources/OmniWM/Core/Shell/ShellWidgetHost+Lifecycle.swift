@@ -326,11 +326,8 @@ extension ShellWidgetHost {
                 }
             }
         }
-        for name in config.leading + config.center + config.trailing
-            + [config.hiddenBarWidget, config.systemStatsWidget, config.island?.root].compactMap(\.self)
-            + config.drawers.flatMap(\.widgets) where packages[name] == nil
-        {
-            packages[name] = config.widget(name) ?? ShellConfig.bundledWidget(name)
+        for name in config.widgetReferences where packages[name] == nil {
+            packages[name] = config.resolvedWidget(name)
             if packages[name] == nil, reportedMissing.insert(name).inserted {
                 Log.shell.error("shell.luau names a widget \(name) that is not in any widgets folder")
             }

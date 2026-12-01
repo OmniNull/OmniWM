@@ -55,6 +55,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         )
         case settingsPersistenceBlocked(reason: String)
         case settingsInvalidRejected(reason: String)
+        case settingsTOMLImportFailed(reason: String)
+        case tomlImported(TOMLImportNotice)
         case configScriptFailed(message: String)
         case configScriptShortcutConflict(message: String)
     }
@@ -75,6 +77,16 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         }
     }
 
+    var opensConfigFileDirectly: Bool {
+        switch kind {
+        case .configScriptFailed,
+             .configScriptShortcutConflict,
+             .settingsTOMLImportFailed,
+             .tomlImported: true
+        default: false
+        }
+    }
+
     var id: String {
         switch kind {
         case .accessibilityNotGranted: "accessibility"
@@ -85,6 +97,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case let .horizontalDisplayArrangement(_, _, first, second): "displayArrangement:\(first):\(second)"
         case .settingsPersistenceBlocked: "settings-persistence-blocked"
         case .settingsInvalidRejected: "settings-invalid-rejected"
+        case .settingsTOMLImportFailed: "settings-toml-import-failed"
+        case .tomlImported: "toml-imported"
         case .configScriptFailed: "config-script-failed"
         case .configScriptShortcutConflict: "config-script-shortcut-conflict"
         }
@@ -93,7 +107,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var severity: DiagnosticsIssueSeverity {
         switch kind {
         case .accessibilityNotGranted,
-             .settingsPersistenceBlocked:
+             .settingsPersistenceBlocked,
+             .settingsTOMLImportFailed:
             .critical
         case .hotkeyRegistration,
              .hotkeyCoFireAdvisory,
@@ -101,6 +116,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
              .fixedDock,
              .horizontalDisplayArrangement,
              .settingsInvalidRejected,
+             .tomlImported,
              .configScriptFailed,
              .configScriptShortcutConflict:
             .warning
@@ -117,6 +133,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .horizontalDisplayArrangement: "Unsupported vertical display overlap detected"
         case .settingsPersistenceBlocked: "Settings writes blocked"
         case .settingsInvalidRejected: "Invalid settings left untouched"
+        case .settingsTOMLImportFailed: "settings.toml couldn't be converted"
+        case let .tomlImported(notice):
+            notice.shellFailed ? "shell.toml couldn't be converted" : "TOML settings converted to Luau"
         case .configScriptFailed: "init.luau error"
         case .configScriptShortcutConflict: "Shortcuts overridden by init.luau"
         }
@@ -148,6 +167,10 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "OmniWM left \(configPath) untouched and blocked configuration writes: \(reason)"
         case let .settingsInvalidRejected(reason):
             "OmniWM could not decode \(configPath) and left the file untouched: \(reason) The active settings were not changed."
+        case let .settingsTOMLImportFailed(reason):
+            "OmniWM couldn't convert \(configPath) to settings.luau: \(reason) It is using default settings and saves no changes until the conversion succeeds."
+        case let .tomlImported(notice):
+            notice.message
         case let .configScriptFailed(message),
              let .configScriptShortcutConflict(message):
             message
@@ -177,6 +200,11 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "Resolve the reported file problem at \(configPath), then reload or restart OmniWM."
         case .settingsInvalidRejected:
             "Correct the reported value in \(configPath) and save the file to apply your settings."
+        case let .tomlImported(notice) where !notice.shellFailed:
+            "Check the converted files. The TOML files stay where they were."
+        case .settingsTOMLImportFailed,
+             .tomlImported:
+            "Fix \(configPath), or remove it to start from defaults, then relaunch OmniWM."
         case .configScriptFailed:
             "Fix the reported problem and save the file."
         case .configScriptShortcutConflict:
@@ -198,6 +226,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .hotkeySidedHyper,
              .settingsPersistenceBlocked,
              .settingsInvalidRejected,
+             .settingsTOMLImportFailed,
+             .tomlImported,
              .configScriptFailed,
              .configScriptShortcutConflict:
             nil
@@ -208,6 +238,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         switch kind {
         case .settingsPersistenceBlocked,
              .settingsInvalidRejected,
+             .settingsTOMLImportFailed,
+             .tomlImported,
              .configScriptFailed,
              .configScriptShortcutConflict:
             true
@@ -235,6 +267,13 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             String(localized: "Unsupported vertical display overlap detected")
         case .settingsPersistenceBlocked: String(localized: "Settings writes blocked")
         case .settingsInvalidRejected: String(localized: "Invalid settings left untouched")
+        case .settingsTOMLImportFailed: String(localized: "settings.toml couldn't be converted")
+        case let .tomlImported(notice):
+            if notice.shellFailed {
+                String(localized: "shell.toml couldn't be converted")
+            } else {
+                String(localized: "TOML settings converted to Luau")
+            }
         case .configScriptFailed: String(localized: "init.luau error")
         case .configScriptShortcutConflict: String(localized: "Shortcuts overridden by init.luau")
         }
@@ -288,12 +327,27 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             return String(
                 localized: "OmniWM could not decode \(configPath) and left the file untouched: \(reason) The active settings were not changed."
             )
+        case let .settingsTOMLImportFailed(reason):
+            return String(
+                localized: "OmniWM couldn't convert \(configPath) to settings.luau: \(reason) It is using default settings and saves no changes until the conversion succeeds."
+            )
+        case let .tomlImported(notice):
+            return notice.message
         case let .configScriptFailed(message),
              let .configScriptShortcutConflict(message):
             return message
         }
     }
 
+    private func localizedCommand(_ title: String, actionID: String? = nil) -> String {
+        if let actionID, let localizedTitle = ActionCatalog.spec(for: actionID)?.localizedTitle {
+            return localizedTitle
+        }
+        return ActionCatalog.allSpecs().first { $0.title == title }?.localizedTitle ?? title
+    }
+}
+
+extension DiagnosticsIssue {
     var localizedRemediation: String {
         switch kind {
         case .accessibilityNotGranted:
@@ -331,17 +385,15 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             String(
                 localized: "Correct the reported value in \(configPath) and save the file to apply your settings."
             )
+        case let .tomlImported(notice) where !notice.shellFailed:
+            String(localized: "Check the converted files. The TOML files stay where they were.")
+        case .settingsTOMLImportFailed,
+             .tomlImported:
+            String(localized: "Fix \(configPath), or remove it to start from defaults, then relaunch OmniWM.")
         case .configScriptFailed:
             String(localized: "Fix the reported problem and save the file.")
         case .configScriptShortcutConflict:
             String(localized: "To restore a Settings shortcut, remove the overlapping binding from init.luau.")
         }
-    }
-
-    private func localizedCommand(_ title: String, actionID: String? = nil) -> String {
-        if let actionID, let localizedTitle = ActionCatalog.spec(for: actionID)?.localizedTitle {
-            return localizedTitle
-        }
-        return ActionCatalog.allSpecs().first { $0.title == title }?.localizedTitle ?? title
     }
 }

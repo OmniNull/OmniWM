@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Foundation
+
 extension ShellConfig {
+    var widgetReferences: [String] {
+        leading + center + trailing + [hiddenBarWidget, systemStatsWidget, island?.root].compactMap(\.self)
+            + drawers.flatMap(\.widgets)
+    }
+
+    func resolvedWidget(_ name: String) -> URL? {
+        widget(name) ?? Self.bundledWidget(name)
+    }
+
     func barLane(of widget: String) -> ShellLane? {
         ShellLane.allCases.first { lane in
             switch lane {

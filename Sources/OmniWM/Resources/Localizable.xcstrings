@@ -90584,6 +90584,34 @@
         }
       }
     },
+    "settings.toml couldn't be converted" : {
+
+    },
+    "shell.toml couldn't be converted" : {
+
+    },
+    "OmniWM couldn't convert %@ to settings.luau: %@ It is using default settings and saves no changes until the conversion succeeds." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OmniWM couldn't convert %1$@ to settings.luau: %2$@ It is using default settings and saves no changes until the conversion succeeds."
+          }
+        }
+      }
+    },
+    "Fix %@, or remove it to start from defaults, then relaunch OmniWM." : {
+
+    },
+    "TOML settings converted to Luau" : {
+
+    },
+    "Check the converted files. The TOML files stay where they were." : {
+
+    },
+    "Open %@" : {
+
+    },
     "OmniWM could not decode %@: %@ The exact rejected bytes were preserved at %@." : {
       "extractionState" : "stale",
       "localizations" : {

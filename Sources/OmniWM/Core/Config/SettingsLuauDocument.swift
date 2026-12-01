@@ -60,12 +60,8 @@ struct SettingsLuauDocument {
     }
 
     static func decode(_ tree: SettingsLuauValue, fields: [[String]: Field]) throws -> SettingsExport {
-        let active = HyperKeyModifiers(carbonMask: KeySymbolMapper.hyperModifiers) ?? .default
-        defer { KeySymbolMapper.setHyperKeyModifiers(active) }
         do {
-            let defaults = try SettingsLuauValue.fields(of: .defaults())
-            let canonical = try SettingsFileModel(from: SettingsLuauDecoder(value: tree, defaults: defaults))
-            return canonical.toSettingsExport()
+            return try decodeExport(tree)
         } catch {
             let path: [any CodingKey]
             switch error {
@@ -80,6 +76,17 @@ struct SettingsLuauDocument {
                 message: "settings.luau:\(line): \(SettingsLuauError.diagnosticDescription(for: error))"
             )
         }
+    }
+
+    static func decodeExport(
+        _ tree: SettingsLuauValue, reportUnknown: (([any CodingKey]) -> Void)? = nil
+    ) throws -> SettingsExport {
+        let active = HyperKeyModifiers(carbonMask: KeySymbolMapper.hyperModifiers) ?? .default
+        defer { KeySymbolMapper.setHyperKeyModifiers(active) }
+        let defaults = try SettingsLuauValue.fields(of: .defaults())
+        return try SettingsFileModel(from: SettingsLuauDecoder(
+            value: tree, defaults: defaults, reportUnknown: reportUnknown
+        )).toSettingsExport()
     }
 
     func hasLiteral(at path: [String]) -> Bool {
@@ -105,17 +112,25 @@ struct SettingsLuauDocument {
 }
 
 extension SettingsLuauError {
-    static func diagnosticDescription(for error: Error, root: String = "settings.luau") -> String {
+    static func diagnosticDescription(
+        for error: Error, root: String = "settings.luau", displayPath: (([any CodingKey]) -> String)? = nil
+    ) -> String {
+        let path: [any CodingKey]
+        let message: String
         switch error {
         case let DecodingError.keyNotFound(key, context):
-            "\(diagnosticPath(context.codingPath + [key], root: root)): \(context.debugDescription)"
+            path = context.codingPath + [key]
+            message = context.debugDescription
         case let DecodingError.typeMismatch(_, context),
              let DecodingError.valueNotFound(_, context),
              let DecodingError.dataCorrupted(context):
-            "\(diagnosticPath(context.codingPath, root: root)): \(context.debugDescription)"
+            path = context.codingPath
+            message = context.debugDescription
         default:
-            error.localizedDescription
+            return error.localizedDescription
         }
+        let location = path.isEmpty ? root : (displayPath?(path) ?? diagnosticPath(path, root: root))
+        return "\(location): \(message)"
     }
 
     private static func diagnosticPath(_ codingPath: [CodingKey], root: String) -> String {

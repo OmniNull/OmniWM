@@ -33,6 +33,7 @@ final class SettingsConfigNoticeController {
         let nextIssue = SettingsConfigDiagnostics.issues(
             directoryURL: settings.settingsFileURL.deletingLastPathComponent(),
             notice: settings.configNotice,
+            tomlImport: settings.tomlImportNotice,
             scriptLoadError: settings.configScriptLoadError,
             scriptCallbackError: settings.configScriptCallbackError,
             scriptShortcutConflict: settings.configScriptShortcutConflicts?.message
@@ -57,7 +58,12 @@ final class SettingsConfigNoticeController {
     }
 
     func dismiss() {
-        surface?.panel.orderOut(nil)
+        if case .tomlImported? = issue?.kind {
+            settings.tomlImportNotice = nil
+            refresh()
+        } else {
+            surface?.panel.orderOut(nil)
+        }
     }
 
     func close() {
@@ -69,7 +75,7 @@ final class SettingsConfigNoticeController {
 
     func openIssueFile() {
         guard let issue else { return }
-        if issue.isScriptConfigIssue, let url = issue.configFileURL {
+        if issue.opensConfigFileDirectly, let url = issue.configFileURL {
             fileStatus = openFile(url) ? nil : .error(CocoaError(.fileNoSuchFile).localizedDescription)
         } else {
             do {
@@ -166,6 +172,8 @@ private struct SettingsConfigNoticeView: View {
             HStack {
                 if issue.isScriptConfigIssue {
                     Button("Edit init.luau", action: openFile)
+                } else if issue.opensConfigFileDirectly, let name = issue.configFileURL?.lastPathComponent {
+                    Button("Open \(name)", action: openFile)
                 } else {
                     Button("Edit Settings File", action: openFile)
                 }

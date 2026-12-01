@@ -8,6 +8,7 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
     var defaults: SettingsLuauValue?
     var validatesSettings = true
     var codingPath: [any CodingKey] = []
+    var reportUnknown: (([any CodingKey]) -> Void)?
     var userInfo: [CodingUserInfoKey: Any] {
         [:]
     }
@@ -21,7 +22,11 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
             [String: SettingsLuauValue].self,
             expected: "a table"
         ) }
-        if validatesSettings, let unknown = fields.keys.first(where: { Key(stringValue: $0) == nil }) {
+        if let reportUnknown {
+            for key in fields.keys.sorted() where Key(stringValue: key) == nil {
+                reportUnknown(codingPath + [DynamicCodingKey(key)])
+            }
+        } else if validatesSettings, let unknown = fields.keys.first(where: { Key(stringValue: $0) == nil }) {
             throw DecodingError.dataCorrupted(.init(
                 codingPath: codingPath + [DynamicCodingKey(unknown)],
                 debugDescription: "Unknown setting."
@@ -161,7 +166,8 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
                 value: value,
                 defaults: fallback,
                 validatesSettings: decoder.validatesSettings,
-                codingPath: codingPath + [key]
+                codingPath: codingPath + [key],
+                reportUnknown: decoder.reportUnknown
             )
         }
 
@@ -222,7 +228,8 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
             defer { currentIndex += 1 }
             return SettingsLuauDecoder(
                 value: elements[currentIndex], validatesSettings: decoder.validatesSettings,
-                codingPath: codingPath + [DynamicCodingKey(intValue: currentIndex)!]
+                codingPath: codingPath + [DynamicCodingKey(intValue: currentIndex)!],
+                reportUnknown: decoder.reportUnknown
             )
         }
 
