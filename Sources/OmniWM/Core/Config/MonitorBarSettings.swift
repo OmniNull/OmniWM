@@ -182,6 +182,7 @@ struct ResolvedBarSettings: Equatable {
     let excludedBundleIDs: Set<String>
     let reserveLayoutSpace: Bool
     var autoHide = false
+    var edgeReveal = true
     let notchMode: WorkspaceBarNotchMode
     let notchActiveZoneWidth: Double
     var fullWidth = false

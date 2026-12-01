@@ -304,11 +304,6 @@ extension WorkspaceBarSettings {
         return _profileOverride?.notificationBadgeRefreshIntervalSeconds ?? notificationBadgeRefreshIntervalSeconds
     }
 
-    var resolvedEdgeReveal: Bool {
-        access(keyPath: \.profileOverride)
-        return _profileOverride?.edgeReveal ?? edgeReveal
-    }
-
     var resolvedAutoHideRevealDelayMilliseconds: Double {
         access(keyPath: \.profileOverride)
         return _profileOverride?.autoHideRevealDelayMilliseconds ?? autoHideRevealDelayMilliseconds
@@ -366,6 +361,7 @@ extension WorkspaceBarSettings {
             excludedBundleIDs: excludedBundleIDs,
             reserveLayoutSpace: override?.reserveLayoutSpace ?? reserveLayoutSpace,
             autoHide: override?.autoHide ?? autoHide,
+            edgeReveal: _profileOverride?.edgeReveal ?? edgeReveal,
             notchMode: notchMode,
             notchActiveZoneWidth: override?.notchActiveZoneWidth ?? notchActiveZoneWidth,
             fullWidth: fullWidth,

@@ -658,7 +658,7 @@ final class ShellProfileTests: XCTestCase {
         )
         let settings = WorkspaceBarSettings()
         settings.profileOverride = override
-        XCTAssertFalse(settings.resolvedEdgeReveal)
+        XCTAssertFalse(settings.resolved(for: monitor).edgeReveal)
         XCTAssertFalse(settings.resolvedHoverPreviewsEnabled)
         XCTAssertFalse(settings.resolvedHideInNativeFullscreen)
         XCTAssertEqual(settings.resolvedNotificationBadges, .dot)
