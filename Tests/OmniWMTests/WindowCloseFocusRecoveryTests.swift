@@ -128,6 +128,55 @@ final class WindowCloseFocusRecoveryTests: XCTestCase {
         }
     }
 
+    func testClosingANiriTileReturnsFocusToThePreviousFloatingWindow() async throws {
+        let fullscreen = WindowToken(pid: 952_011, windowId: 952_111)
+        let floating = WindowToken(pid: 952_012, windowId: 952_112)
+        let closing = WindowToken(pid: 952_013, windowId: 952_113)
+        let cases = [
+            (history: [fullscreen, floating, closing], minimizeFloating: false, expected: floating),
+            ([floating, fullscreen, closing], false, fullscreen),
+            ([fullscreen, floating, closing], true, fullscreen)
+        ]
+        for (history, minimizeFloating, expected) in cases {
+            var focusedWindows: [WindowToken] = []
+            let controller = WindowAdmissionTestSupport.controller(windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { pid, id, _ in
+                    focusedWindows.append(WindowToken(pid: pid, windowId: Int(id)))
+                },
+                raiseWindow: { _ in }
+            ))
+            let manager = controller.workspaceManager
+            let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+            _ = manager.focusWorkspace(named: "1")
+            controller.niriLayoutHandler.enableNiriLayout()
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            let engine = try XCTUnwrap(controller.niriEngine)
+            for token in history {
+                manager.addWindow(
+                    WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId,
+                    to: workspace, mode: token == floating ? .floating : .tiling
+                )
+                manager.setManagedFocus(token, in: workspace)
+            }
+            let fullscreenNode = engine.addWindow(token: fullscreen, to: workspace, afterSelection: nil)
+            fullscreenNode.sizingMode = .fullscreen
+            let closingNode = engine.addWindow(token: closing, to: workspace, afterSelection: fullscreenNode.id)
+            manager.commitWorkspaceSelection(nodeId: closingNode.id, focusedToken: nil, in: workspace)
+            if minimizeFloating { manager.setWindowMinimized(true, token: floating) }
+
+            controller.axEventHandler.handleWindowDestroyed(
+                windowId: UInt32(closing.windowId), pidHint: closing.pid, evidence: .windowClosed, windowInfo: nil
+            )
+            await controller.axEventHandler.awaitPendingManagedReplacementBursts(for: [closing.pid])
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertNil(manager.entry(for: closing))
+            XCTAssertEqual(manager.niriViewportState(for: workspace).selectedNodeId, fullscreenNode.id)
+            XCTAssertEqual(focusedWindows, [expected])
+        }
+    }
+
     func testLastFloatingWindowCloseClearsNativeFocusOwnerAndHidesBorder() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMLastFloatingWindowCloseTests")
         let workspaceId = try XCTUnwrap(

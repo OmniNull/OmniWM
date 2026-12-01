@@ -914,7 +914,7 @@ moveAndFollow("Control+Option+Shift+1", 1)
 moveAndFollow("Control+Option+Shift+2", 2)
 ```
 
-**Return to a floating window after closing a tile.** This tracks focus changes to remember the floating window you left for a tiled one. When you close that tiled window, it refocuses the floating window. Quick focus changes can be merged before it sees them, and you may see a second focus change.
+**Return to a floating window after closing a tile.** On Niri workspaces, closing the focused tile returns focus to the floating window you used just before it, if it is still visible on the same workspace. This recipe gives Dwindle workspaces the same behavior by tracking focus changes. Quick focus changes can be merged before the script sees them, and you may see a second focus change.
 
 ```lua
 local wm = omniwm
