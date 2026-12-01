@@ -51,12 +51,7 @@ extension WorkspaceManager {
                 metadata: metadata,
                 catalog: store.bootCatalog,
                 consumedEntries: store.consumedBootEntries,
-                firstSighting: isFirstSighting
-                    ? .init(
-                        departedEntries: store.claimableDepartedEntries,
-                        trackedSiblingBaseKeys: trackedRestoreBaseKeys(ofPid: token.pid, excluding: token)
-                    )
-                    : nil,
+                firstSighting: isFirstSighting ? firstSighting(of: token) : nil,
                 monitors: monitors,
                 workspaceIdForName: { [weak self] workspaceName in
                     self?.workspaceId(for: workspaceName, createIfMissing: false)
@@ -65,14 +60,24 @@ extension WorkspaceManager {
         )
     }
 
-    private func trackedRestoreBaseKeys(
-        ofPid pid: pid_t,
-        excluding token: WindowToken
-    ) -> Set<PersistedWindowRestoreBaseKey> {
-        Set(entries(forPid: pid).compactMap { entry in
-            guard entry.token != token, let metadata = persistedRestoreMetadata(for: entry) else { return nil }
-            return PersistedWindowRestoreBaseKey(metadata: metadata)
-        })
+    private func firstSighting(of token: WindowToken) -> PersistedRestorePlanner.FirstSighting {
+        var siblingBaseKeys: Set<PersistedWindowRestoreBaseKey> = []
+        var otherProcessBaseKeys: Set<PersistedWindowRestoreBaseKey> = []
+        for entry in windowQueries.allEntries() where entry.token != token {
+            guard let metadata = persistedRestoreMetadata(for: entry),
+                  let baseKey = PersistedWindowRestoreBaseKey(metadata: metadata)
+            else { continue }
+            if entry.pid == token.pid {
+                siblingBaseKeys.insert(baseKey)
+            } else {
+                otherProcessBaseKeys.insert(baseKey)
+            }
+        }
+        return .init(
+            departedEntries: persistedRestoreCatalogStore.claimableDepartedEntries,
+            trackedSiblingBaseKeys: siblingBaseKeys,
+            otherProcessBaseKeys: otherProcessBaseKeys
+        )
     }
 
     func departingWindowRestoreEntry(for token: WindowToken) -> PersistedWindowRestoreEntry? {

@@ -18,6 +18,7 @@ enum PersistedRestorePlanner {
     struct FirstSighting {
         let departedEntries: [PersistedWindowRestoreEntry]
         let trackedSiblingBaseKeys: Set<PersistedWindowRestoreBaseKey>
+        let otherProcessBaseKeys: Set<PersistedWindowRestoreBaseKey>
     }
 
     struct Plan: Equatable {
@@ -120,7 +121,9 @@ enum PersistedRestorePlanner {
         _ input: Input,
         _ firstSighting: FirstSighting
     ) -> PersistedWindowRestoreEntry? {
-        guard let baseKey = PersistedWindowRestoreBaseKey(metadata: input.metadata) else { return nil }
+        guard let baseKey = PersistedWindowRestoreBaseKey(metadata: input.metadata),
+              !firstSighting.otherProcessBaseKeys.contains(baseKey)
+        else { return nil }
         let bootCandidates = input.catalog.entries.filter {
             !input.consumedEntries.contains(PersistedWindowRestoreConsumptionKey(entry: $0))
         }
