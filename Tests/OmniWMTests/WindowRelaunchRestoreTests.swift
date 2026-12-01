@@ -87,6 +87,29 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.columnTokens(containing: other, in: fixture.second), [other])
     }
 
+    func testWindowSavedWhileOpenKeepsItsColumnWidthBesideAWindowWithoutASavedPlacement() throws {
+        let session = try RelaunchFixture()
+        let old = session.admit(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+        session.layout(session.second)
+        try session.setColumnSizing(Self.fullWidth, of: old, in: session.second)
+        session.layout(session.second)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+        let catalog = session.controller.settings.loadPersistedWindowRestoreCatalog()
+        XCTAssertNil(catalog.entries.first?.restoreIntent.detachedNiriContainerSizingState)
+
+        let fixture = try RelaunchFixture(bootRestoreCatalog: catalog)
+        _ = fixture.admit(
+            pid: 950, windowId: 550, title: "Unrelated", bundleId: "com.example.unrelated", to: fixture.second
+        )
+        fixture.layout(fixture.second, capturingPlacements: false)
+        let relaunched = fixture.admit(pid: 911, windowId: 511, title: "T3 Code (Nightly)", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+        fixture.layout(fixture.second)
+        XCTAssertEqual(fixture.engine?.containerSizingState(for: relaunched, in: fixture.second), Self.fullWidth)
+        XCTAssertNil(fixture.manager.restoreIntent(for: relaunched)?.detachedNiriContainerSizingState)
+    }
+
     func testWindowReopenedByTheSameRunningProcessUsesDefaultPlacement() throws {
         let fixture = try RelaunchFixture()
         let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
@@ -307,11 +330,13 @@ private struct RelaunchFixture {
         )
     }
 
-    func layout(_ workspaceId: WorkspaceDescriptor.ID) {
+    func layout(_ workspaceId: WorkspaceDescriptor.ID, capturingPlacements: Bool = true) {
         let placements = manager.withBatchedLayoutBuild {
             controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId])
         }.first?.niriRestorePlacements ?? [:]
-        manager.setNiriRestorePlacements(placements)
+        if capturingPlacements {
+            manager.setNiriRestorePlacements(placements)
+        }
     }
 
     func stack(_ token: WindowToken, into anchor: WindowToken, in workspaceId: WorkspaceDescriptor.ID) throws {

@@ -13,7 +13,8 @@ extension WorkspaceManager {
             targetMode: hydrationPlan.targetMode,
             floatingFrame: hydrationPlan.floatingFrame,
             niriPlacement: hydrationPlan.niriPlacement,
-            detachedNiriContainerSizingState: hydrationPlan.detachedNiriContainerSizingState,
+            detachedNiriContainerSizingState: hydrationPlan.detachedNiriContainerSizingState
+                ?? hydrationPlan.niriPlacement?.column.containerSizingState,
             dwindlePlacement: hydrationPlan.dwindlePlacement,
             consumedKey: hydrationPlan.consumedKey,
             consumedEntry: hydrationPlan.consumedEntry
