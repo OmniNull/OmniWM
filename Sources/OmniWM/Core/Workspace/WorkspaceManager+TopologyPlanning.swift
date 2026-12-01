@@ -44,7 +44,7 @@ extension WorkspaceManager {
             }
         )
         if txn.plan.mutatesRuntimeState || eventRequiresRuntimeInvalidation(event) {
-            noteInvalidation(for: event)
+            noteInvalidation(for: event, plan: txn.plan)
         }
         withCatalogObserver(.topology) {
             $0.topologyCommitted(previous: topologyPlan.previousMonitors, current: topologyPlan.newMonitors, in: self)

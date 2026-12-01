@@ -1067,24 +1067,181 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     func testTitleChangeKeepsPresentation() throws {
         let (controller, swipe, monitor, source) = try fixture()
-        defer { withExtendedLifetime(controller) {} }
-        let pid: pid_t = 764_951
-        let windowId = 764_952
-        let token = controller.workspaceManager.addWindow(
-            AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
-            pid: pid, windowId: windowId, to: source,
-            managedReplacementMetadata: .init(workspaceId: source, mode: .tiling, title: "Original title")
+        defer { swipe.cancel(reason: "test-complete") }
+        let manager = controller.workspaceManager
+        let token = Self.previewToken
+        let oldMetadata = titleMetadata(in: source, title: Self.oldTitle)
+        addTitleWindow(token, metadata: oldMetadata, to: manager)
+        let flight = try beginTitleSwipe(swipe, on: monitor, controller: controller)
+        XCTAssertTrue(swipe.hasPresentation)
+
+        changeTitle(of: token, to: Self.newTitle, controller: controller)
+
+        var expected = oldMetadata
+        expected.title = Self.newTitle
+        XCTAssertEqual(manager.managedReplacementMetadata(for: token), expected)
+        XCTAssertTrue(swipe.flight === flight)
+        XCTAssertEqual(flight.phase, .tracking)
+        XCTAssertTrue(swipe.hasPresentation)
+    }
+
+    func testTitleOnlyRuleReevaluationKeepsPresentation() async throws {
+        let (controller, swipe, monitor, source) = try fixture()
+        defer { swipe.cancel(reason: "test-complete") }
+        let manager = controller.workspaceManager
+        let token = Self.previewToken
+        let oldMetadata = titleMetadata(in: source, title: Self.oldTitle)
+        addTitleWindow(token, metadata: oldMetadata, to: manager)
+        let evaluation = titleReevaluation(for: token, oldMetadata: oldMetadata)
+        controller.windowDispositionEvaluationForTests = { $0 == token ? evaluation : nil }
+        controller.axEventHandler.windowInfoBatchProvider = { ids in
+            XCTAssertEqual(ids, [UInt32(token.windowId)])
+            return [:]
+        }
+        let flight = try beginTitleSwipe(swipe, on: monitor, controller: controller)
+
+        let outcome = await controller.reevaluateWindowRules(for: [.window(token)])
+
+        var expected = oldMetadata
+        expected.title = Self.newTitle
+        XCTAssertTrue(outcome.evaluatedAnyWindow)
+        XCTAssertFalse(outcome.stale)
+        XCTAssertFalse(outcome.relayoutNeeded)
+        XCTAssertEqual(manager.managedReplacementMetadata(for: token), expected)
+        XCTAssertEqual(manager.workspace(for: token), source)
+        XCTAssertEqual(manager.windowMode(for: token), oldMetadata.mode)
+        XCTAssertTrue(swipe.flight === flight)
+        XCTAssertEqual(flight.phase, .tracking)
+        XCTAssertTrue(swipe.hasPresentation)
+    }
+
+    func testTitleChangeThatRestoresFloatingPlacementRetiresPresentation() async throws {
+        let restore = try titleRestoreCatalog()
+        let fixture = try previewFixture(
+            bootRestoreCatalog: restore.catalog,
+            managedReplacementMetadata: titleMetadata(in: WorkspaceDescriptor.ID(), title: Self.oldTitle)
         )
-        controller.axEventHandler.windowTitleProvider = { _ in "New title" }
-        _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
-        swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01)
-        XCTAssertTrue(swipe.hasPresentation)
+        let manager = fixture.controller.workspaceManager
+        let token = fixture.handle.token
+        XCTAssertEqual(manager.windowMode(for: token), .tiling)
+        XCTAssertNil(manager.floatingState(for: token))
+        try await cachePreviewThroughContact(fixture)
+        let flight = try beginTitleSwipe(fixture.swipe, on: fixture.monitor, controller: fixture.controller)
+        XCTAssertEqual(flight.preparation.source.items.map(\.token), [token])
 
-        controller.axEventHandler.handleWindowTitleChanged(windowId: UInt32(windowId), pid: pid)
+        changeTitle(of: token, to: Self.newTitle, controller: fixture.controller)
 
-        XCTAssertEqual(controller.workspaceManager.managedReplacementMetadata(for: token)?.title, "New title")
-        XCTAssertTrue(swipe.hasPresentation)
-        swipe.cancel(reason: "test-complete")
+        XCTAssertEqual(manager.managedReplacementMetadata(for: token)?.title, Self.newTitle)
+        XCTAssertEqual(manager.workspace(for: token), flight.preparation.source.id)
+        XCTAssertEqual(manager.windowMode(for: token), .floating)
+        XCTAssertEqual(manager.floatingState(for: token)?.lastFrame, restore.frame)
+        XCTAssertNil(fixture.swipe.flight)
+        XCTAssertFalse(fixture.swipe.hasPresentation)
+    }
+
+    func testTitleChangeThatRestoresIntoSwipeWorkspaceRetiresPresentation() throws {
+        let restore = try titleRestoreCatalog()
+        let (controller, swipe, monitor, source) = try fixture(bootRestoreCatalog: restore.catalog)
+        defer { swipe.cancel(reason: "test-complete") }
+        controller.settings.workspaceBar.hideEmptyWorkspaces = false
+        let manager = controller.workspaceManager
+        let other = try XCTUnwrap(manager.createDynamicWorkspace(named: "3", on: monitor.id))
+        let token = Self.previewToken
+        addTitleWindow(token, metadata: titleMetadata(in: other.id, title: Self.oldTitle), to: manager)
+        XCTAssertEqual(manager.workspace(for: token), other.id)
+        XCTAssertEqual(manager.windowMode(for: token), .tiling)
+        XCTAssertNil(manager.floatingState(for: token))
+        let flight = try beginTitleSwipe(swipe, on: monitor, controller: controller)
+        XCTAssertEqual(flight.preparation.source.id, source)
+        XCTAssertNotEqual(flight.preparation.source.id, other.id)
+        XCTAssertNotEqual(flight.destination.id, other.id)
+
+        changeTitle(of: token, to: Self.newTitle, controller: controller)
+
+        XCTAssertEqual(manager.managedReplacementMetadata(for: token)?.title, Self.newTitle)
+        XCTAssertEqual(manager.workspace(for: token), source)
+        XCTAssertEqual(manager.windowMode(for: token), .floating)
+        XCTAssertEqual(manager.floatingState(for: token)?.lastFrame, restore.frame)
+        XCTAssertNil(swipe.flight)
+        XCTAssertFalse(swipe.hasPresentation)
+    }
+
+    private func beginTitleSwipe(
+        _ swipe: WorkspaceSwipePresentation, on monitor: Monitor, controller: WMController
+    ) throws -> WorkspaceSwipePresentation.Flight {
+        let timestamp = swipe.mediaTimeProvider()
+        let displacement = Double(monitor.visibleFrame.height)
+        let forward = controller.settings.gestures.invertDirection ? displacement : -displacement
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: timestamp)
+        XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: forward, timestamp: timestamp))
+        let flight = try XCTUnwrap(swipe.flight)
+        XCTAssertEqual(flight.phase, .tracking)
+        XCTAssertFalse(flight.chained)
+        return flight
+    }
+
+    private func titleMetadata(in workspaceId: WorkspaceDescriptor.ID, title: String) -> ManagedReplacementMetadata {
+        ManagedReplacementMetadata(
+            bundleId: "org.omniwm.fixture.swipe-title", workspaceId: workspaceId, mode: .tiling,
+            role: kAXWindowRole as String, subrole: kAXStandardWindowSubrole as String, title: title
+        )
+    }
+
+    private func addTitleWindow(
+        _ token: WindowToken, metadata: ManagedReplacementMetadata, to manager: WorkspaceManager
+    ) {
+        manager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId,
+            to: metadata.workspaceId, mode: metadata.mode, managedReplacementMetadata: metadata
+        )
+    }
+
+    private func changeTitle(of token: WindowToken, to title: String, controller: WMController) {
+        let windowId = UInt32(token.windowId)
+        controller.axEventHandler.windowTitleProvider = { $0 == windowId ? title : nil }
+        controller.axEventHandler.handleWindowTitleChanged(windowId: windowId, pid: token.pid)
+    }
+
+    private func titleReevaluation(
+        for token: WindowToken, oldMetadata: ManagedReplacementMetadata
+    ) -> WMController.WindowDecisionEvaluation {
+        let facts = WindowRuleFacts(
+            appName: nil,
+            ax: AXWindowFacts(
+                role: oldMetadata.role, subrole: oldMetadata.subrole, title: Self.newTitle,
+                hasCloseButton: true, hasFullscreenButton: true, fullscreenButtonEnabled: true,
+                hasZoomButton: true, hasMinimizeButton: true, appPolicy: .regular,
+                bundleId: oldMetadata.bundleId, attributeFetchSucceeded: true
+            ),
+            sizeConstraints: .unconstrained,
+            windowServer: nil
+        )
+        return WMController.WindowDecisionEvaluation(
+            token: token, facts: facts,
+            decision: WindowDecision(
+                disposition: .managed, source: .heuristic, layoutDecisionKind: .fallbackLayout,
+                workspaceName: nil, ruleEffects: .none, admissionHints: .none, ruleProvenance: .none,
+                heuristicReasons: [], deferredReason: nil
+            ),
+            appFullscreen: false, manualOverride: nil, admissionGeometry: nil
+        )
+    }
+
+    private func titleRestoreCatalog() throws -> (catalog: PersistedWindowRestoreCatalog, frame: CGRect) {
+        let metadata = titleMetadata(in: WorkspaceDescriptor.ID(), title: Self.newTitle)
+        let original = WindowToken(pid: Self.previewToken.pid, windowId: Self.previewToken.windowId - 1)
+        let key = try XCTUnwrap(PersistedWindowRestoreKey(metadata: metadata))
+        let identity = try XCTUnwrap(PersistedWindowRestoreIdentity(token: original, metadata: metadata))
+        let frame = Self.sourceFrame.offsetBy(dx: Self.sourceFrame.width / 2, dy: 0)
+        let entry = PersistedWindowRestoreEntry(
+            key: key, identity: identity,
+            restoreIntent: PersistedRestoreIntent(
+                workspaceName: Self.swipeSourceName, topologyProfile: TopologyProfile(sortedMonitors: []),
+                preferredMonitor: nil, floatingFrame: frame, normalizedFloatingOrigin: nil,
+                restoreToFloating: true, rescueEligible: true
+            )
+        )
+        return (PersistedWindowRestoreCatalog(entries: [entry]), frame)
     }
 
     func testReduceMotionDoesNotPrepare() throws {
@@ -1368,16 +1525,22 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     private func fixture(
         previewSurface: WorkspaceSwipePreview? = nil,
+        bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil,
         mediaTimeProvider: @escaping () -> TimeInterval = { 1.4 }
     ) throws -> (WMController, WorkspaceSwipePresentation, Monitor, WorkspaceDescriptor.ID) {
-        let controller = WMController(settings: makeSettings(), windowFocusOperations: WindowFocusOperations(
+        let settings = makeSettings()
+        if let bootRestoreCatalog { settings.savePersistedWindowRestoreCatalog(bootRestoreCatalog) }
+        let controller = WMController(settings: settings, windowFocusOperations: WindowFocusOperations(
             activateApp: { _ in }, focusSpecificWindow: { _, _, _ in }, raiseWindow: { _ in }
         ))
         controller.motionPolicy.animationsEnabled = true
         controller.layoutRefreshController.displayLinkActivationForTests = { _ in true }
         let monitor = makeMonitor(1, x: 0, y: 0)
         controller.workspaceManager.applyMonitorConfigurationChange([monitor])
-        let source = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let source = try XCTUnwrap(controller.workspaceManager.workspaceId(
+            for: Self.swipeSourceName,
+            createIfMissing: true
+        ))
         _ = controller.workspaceManager.workspaceId(for: "2", createIfMissing: true)
         XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(source, on: monitor.id))
         let preview = try previewSurface ?? WorkspaceSwipePreview(
@@ -1412,6 +1575,10 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         )
     }
 
+    private static let swipeSourceName = "1"
+    private static let oldTitle = "Original title"
+    private static let newTitle = "New title"
+    private static let previewToken = WindowToken(pid: 764_941, windowId: 764_942)
     private static let monitorSize = CGSize(width: 1600, height: 900)
     private static let sourceFrame = CGRect(x: 50, y: 50, width: 600, height: 500)
     private static let parkedFrame = CGRect(x: 100_000, y: 100_000, width: 600, height: 500)
@@ -1443,14 +1610,19 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         }
     }
 
-    private func previewFixture() throws -> PreviewFixture {
+    private func previewFixture(
+        bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil,
+        managedReplacementMetadata: ManagedReplacementMetadata? = nil
+    ) throws -> PreviewFixture {
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         let preview = try WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
             backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
         )
-        let (controller, swipe, monitor, source) = try fixture(previewSurface: preview)
+        let (controller, swipe, monitor, source) = try fixture(
+            previewSurface: preview, bootRestoreCatalog: bootRestoreCatalog
+        )
         addTeardownBlock { @MainActor in
             swipe.cancel(reason: "test")
             preview.stop()
@@ -1458,11 +1630,12 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             driver.finish()
         }
         controller.niriLayoutHandler.enableNiriLayout()
-        let pid: pid_t = 764_941
-        let windowId = 764_942
+        let (pid, windowId) = (Self.previewToken.pid, Self.previewToken.windowId)
+        var metadata = managedReplacementMetadata
+        metadata?.workspaceId = source
         let token = controller.workspaceManager.addWindow(
             AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
-            pid: pid, windowId: windowId, to: source
+            pid: pid, windowId: windowId, to: source, managedReplacementMetadata: metadata
         )
         controller.workspaceManager.setCachedConstraints(.unconstrained, for: token)
         let engine = try XCTUnwrap(controller.niriEngine)

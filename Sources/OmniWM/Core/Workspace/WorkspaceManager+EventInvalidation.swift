@@ -4,9 +4,9 @@
 import Foundation
 
 extension WorkspaceManager {
-    func noteInvalidation(for event: WMEvent) {
+    func noteInvalidation(for event: WMEvent, plan: borrowing ActionPlan) {
         switch event.reconcileDomain {
-        case .window: noteWindowInvalidation(for: event)
+        case .window: noteWindowInvalidation(for: event, plan: plan)
         case .focus: noteFocusEventInvalidation(for: event)
         case .session: noteSessionEventInvalidation(for: event)
         case .viewport: break
@@ -34,7 +34,18 @@ extension WorkspaceManager {
         )
     }
 
-    private func noteWindowInvalidation(for event: WMEvent) {
+    private func noteReplacementInvalidation(
+        in workspaceId: WorkspaceDescriptor.ID,
+        restoredTo restoredWorkspaceId: WorkspaceDescriptor.ID?
+    ) {
+        let domains: InvalidationDomain = restoredWorkspaceId == nil ? .focus : [.layout, .focus]
+        noteInvalidation(workspaceId: workspaceId, domains: domains)
+        if let restoredWorkspaceId, restoredWorkspaceId != workspaceId {
+            noteInvalidation(workspaceId: restoredWorkspaceId, domains: domains)
+        }
+    }
+
+    private func noteWindowInvalidation(for event: WMEvent, plan: borrowing ActionPlan) {
         switch event {
         case let .windowAdmitted(_, workspaceId, _, _, _, _, _, _, _, _, _, _),
              let .windowModeChanged(_, workspaceId, _, _, _):
@@ -47,7 +58,7 @@ extension WorkspaceManager {
             noteInvalidation(workspaceId: workspaceId, domains: [.workspace, .layout, .focus])
 
         case let .managedReplacementMetadataChanged(_, workspaceId, _, _, _):
-            noteInvalidation(workspaceId: workspaceId, domains: [.layout, .focus])
+            noteReplacementInvalidation(in: workspaceId, restoredTo: plan.persistedHydration?.workspaceId)
 
         case let .hiddenStateChanged(token, workspaceId, _, hiddenState, _):
             noteHiddenStateInvalidation(hiddenState, of: token, in: workspaceId)
