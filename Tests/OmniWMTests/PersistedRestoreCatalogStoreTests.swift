@@ -54,6 +54,25 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
         XCTAssertEqual(harness.store.consumedBootEntries, [])
     }
 
+    func testOnlyClaimsOfBootEntriesAreRecordedAsConsumedBootEntries() throws {
+        let bootEntry = try Self.entry(pid: 40, windowId: 1, bundleId: "com.example.other")
+        let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(entries: [bootEntry]))
+        let departed = try Self.entry(pid: 41, windowId: 2)
+        harness.store.noteWindowDeparted(Self.token(of: departed), entry: departed)
+        harness.store.noteProcessTerminated(pid: 41)
+
+        harness.store.noteConsumed(
+            PersistedWindowRestoreConsumptionKey(entry: departed),
+            by: WindowToken(pid: 42, windowId: 3)
+        )
+        harness.store.noteConsumed(
+            PersistedWindowRestoreConsumptionKey(entry: bootEntry),
+            by: WindowToken(pid: 43, windowId: 4)
+        )
+
+        XCTAssertEqual(harness.store.consumedBootEntries, [PersistedWindowRestoreConsumptionKey(entry: bootEntry)])
+    }
+
     private static func token(of entry: PersistedWindowRestoreEntry) -> WindowToken {
         WindowToken(pid: entry.identity?.pid ?? 0, windowId: entry.identity?.windowId ?? 0)
     }

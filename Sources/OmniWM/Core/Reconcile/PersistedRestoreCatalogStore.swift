@@ -144,10 +144,12 @@ final class PersistedRestoreCatalogStore {
 
     func noteConsumed(_ key: PersistedWindowRestoreConsumptionKey, by token: WindowToken) {
         hydratedTokens.insert(token)
-        consumedBootEntries.insert(key)
-        if let identity = key.identity, departedEntries.removeValue(forKey: identity) != nil {
-            scheduleSave()
+        guard let identity = key.identity, departedEntries[identity]?.ownerTerminated == true else {
+            consumedBootEntries.insert(key)
+            return
         }
+        departedEntries[identity] = nil
+        scheduleSave()
     }
 
     func noteSighted(_ token: WindowToken) -> Bool {
