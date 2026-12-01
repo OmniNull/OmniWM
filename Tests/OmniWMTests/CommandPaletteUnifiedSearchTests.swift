@@ -4,6 +4,7 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import Observation
 @testable import OmniWM
 import XCTest
 
@@ -31,14 +32,16 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
     }
 
     func testDisabledModesStayOutOfUnifiedSearchAndPreserveItsConfiguredOrder() throws {
-        let (fixture, _) = makeFixture(searchedModes: [.files, .windows, .applications])
+        let searched: [CommandPaletteMode] = [.files, .windows, .applications]
+        let disabled = try XCTUnwrap(searched.first)
+        let (fixture, _) = makeFixture(searchedModes: searched)
         defer { fixture.cleanup() }
-        fixture.controller.settings.commandPalette.disabledModes = [.files]
+        fixture.controller.settings.commandPalette.disabledModes = [disabled]
         _ = try fixture.show()
-        XCTAssertEqual(fixture.palette.unifiedSearchedModes, [.windows, .applications])
-        fixture.palette.toggle(wmController: fixture.controller, mode: .files)
+        XCTAssertEqual(fixture.palette.unifiedSearchedModes, searched.filter { $0 != disabled })
+        fixture.palette.toggle(wmController: fixture.controller, mode: disabled)
         XCTAssertTrue(fixture.palette.isUnifiedSearch)
-        XCTAssertEqual(fixture.controller.settings.commandPalette.searchedModes, [.files, .windows, .applications])
+        XCTAssertEqual(fixture.controller.settings.commandPalette.searchedModes, searched)
     }
 
     func testPlainOpenFallsBackWhenItsOnlyUnifiedSourceIsDisabled() throws {
@@ -90,7 +93,7 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         XCTAssertFalse(fixture.palette.isExpanded)
     }
 
-    func testEnterCannotOpenAFileAfterItsModeIsDisabledDuringUnifiedSearch() throws {
+    func testEnterCannotOpenAFileAfterItsModeIsDisabledDuringUnifiedSearch() async throws {
         let (fixture, recorder) = makeFixture(searchedModes: [.files])
         defer { fixture.cleanup() }
         _ = try fixture.show()
@@ -99,9 +102,16 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         fixture.palette.highlightUnifiedRow(.file(.results, "/tmp/Report.pdf"))
         XCTAssertNotNil(fixture.palette.resolvedSelectionAction(for: .primary))
 
+        let closed = expectation(description: "Unified search closes after a searched mode is disabled")
+        withObservationTracking {
+            _ = fixture.palette.isVisible
+        } onChange: { closed.fulfill() }
+
         fixture.controller.settings.commandPalette.disabledModes = [.files]
         XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
         XCTAssertTrue(recorder.openedFiles.isEmpty)
+        await fulfillment(of: [closed], timeout: failureBound)
+        XCTAssertFalse(fixture.palette.isVisible)
     }
 
     func testEnterRunsTheSelectedRowsOwnActionAndTeachesTopHits() throws {

@@ -93,7 +93,7 @@ extension CommandPaletteController {
         }
         if case let .command(_, .openCommandPaletteMode(mode), _) = action {
             let mode = CommandPaletteMode(ipc: mode)
-            guard enabledModes.contains(mode) else { return }
+            guard isModeEnabled(mode) else { return }
             if isUnifiedSearch {
                 leaveUnifiedSearch(to: mode, keepingQuery: false)
                 return

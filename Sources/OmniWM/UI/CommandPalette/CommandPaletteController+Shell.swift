@@ -70,22 +70,19 @@ extension CommandPaletteController {
         data.width = Double(size.width)
         data.height = Double(size.height)
         data.mode = selectedMode.rawValue
-        let header = shellHeader()
-        data.modes = header.modes
-        data.placeholder = header.placeholder
         data.query = searchText
         data.feedback = actionFeedbackText
         data.unified = isUnifiedSearch
-        data.browseModes = isExpanded && !isUnifiedSearch
-        if isUnifiedSearch {
-            data.modes = []
+        data.browseModes = isExpanded && !data.unified
+        if data.unified {
             data.placeholder = Self.shellSearchPlaceholder
-        }
-        guard isVisible else { return data }
-        if isUnifiedSearch {
-            unifiedRows(into: &data, limit: Float(size.height))
+            if data.open { unifiedRows(into: &data, limit: Float(size.height)) }
             return data
         }
+        let header = shellHeader()
+        data.modes = header.modes
+        data.placeholder = header.placeholder
+        guard data.open else { return data }
         data.actions = header.actions
         fillShellRows(into: &data, size: size)
         if data.rows.isEmpty, data.state == "results" {
@@ -143,11 +140,12 @@ extension CommandPaletteController {
             menuAvailable: menuAvailable,
             enabledModes: enabled,
             modes: enabled.map { mode in
-                ShellCommandPaletteData.Mode(
+                let hint = CommandPalettePresentation.modeHint(for: mode)
+                return ShellCommandPaletteData.Mode(
                     id: mode.rawValue,
-                    title: mode.localizedDisplayName,
+                    title: hint.title,
                     symbol: mode.symbolName,
-                    shortcut: CommandPalettePresentation.modeHint(for: mode).shortcut,
+                    shortcut: hint.shortcut,
                     selected: mode == selectedMode,
                     enabled: mode != .menu || menuAvailable
                 )
@@ -347,18 +345,17 @@ extension CommandPaletteController {
         shellObservationGeneration &+= 1
         let generation = shellObservationGeneration
         guard let shell = presentation.shell, isVisible else { return }
-        guard sessionModesEnabled else {
-            dismiss(reason: .cancel)
-            return
-        }
-        let size = presentation.shellLayoutSize(expanded: isExpanded)
         let data = withObservationTracking {
-            shellData(size: size)
+            sessionModesEnabled ? shellData(size: presentation.shellLayoutSize(expanded: isExpanded)) : nil
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, shellObservationGeneration == generation else { return }
                 publishShellData()
             }
+        }
+        guard let data else {
+            dismiss(reason: .cancel)
+            return
         }
         shell.publish(data, reveal: selectionScrollRequest)
     }

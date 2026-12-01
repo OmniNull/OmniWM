@@ -38,24 +38,31 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
     }
 
     func testDisabledModesStayOutOfThePickerAndIgnoreDirectOpenCommands() throws {
-        let fixture = CommandPaletteFocusFixture(initialMode: .files)
+        let disabled: [CommandPaletteMode] = [.clipboard, .applications, .files]
+        let explicitMode = try XCTUnwrap(disabled.first)
+        let restoredMode = try XCTUnwrap(disabled.last)
+        let fixture = CommandPaletteFocusFixture(initialMode: restoredMode)
         defer { fixture.cleanup() }
-        let source = "return { commandPalette = { disabledModes = { 'clipboard', 'applications', 'files' } } }"
+        let names = disabled.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        let source = "return { commandPalette = { disabledModes = { \(names) } } }"
         let config = try SettingsLuauFixture.decode(Data(source.utf8))
-        fixture.controller.settings.commandPalette.apply(config.commandPalette)
-        fixture.palette.toggle(wmController: fixture.controller, mode: .clipboard)
+        let settings = fixture.controller.settings.commandPalette
+        settings.apply(config.commandPalette)
+        fixture.palette.toggle(wmController: fixture.controller, mode: explicitMode)
         XCTAssertFalse(fixture.palette.isVisible)
 
+        let enabled = CommandPaletteMode.allCases.filter { !disabled.contains($0) }
+        let navigable = enabled.filter { $0 != .menu }
+        let initial = try XCTUnwrap(navigable.first)
+        let next = try XCTUnwrap(navigable.dropFirst().first)
         _ = try fixture.show()
-        XCTAssertEqual(fixture.palette.selectedMode, .windows)
+        XCTAssertEqual(fixture.palette.selectedMode, initial)
         fixture.palette.expandResults()
-        let data = fixture.palette.shellData(size: fixture.palette.presentation.shellLayoutSize(expanded: true))
-        XCTAssertEqual(data.modes.map(\.id), ["windows", "menu", "commands"])
-        XCTAssertEqual(actions(in: fixture.palette.shellMenuItems(for: "modes")), [
-            .mode(.windows), .mode(.menu), .mode(.commands)
-        ])
+        let expandedSize = fixture.palette.presentation.shellLayoutSize(expanded: true)
+        XCTAssertEqual(fixture.palette.shellData(size: expandedSize).modes.map(\.id), enabled.map(\.rawValue))
+        XCTAssertEqual(actions(in: fixture.palette.shellMenuItems(for: "modes")), enabled.map { .mode($0) })
 
-        for (modifiers, expected) in [(NSEvent.ModifierFlags(), CommandPaletteMode.commands), (.shift, .windows)] {
+        for (modifiers, expected) in [(NSEvent.ModifierFlags(), next), (.shift, initial)] {
             let tab = try XCTUnwrap(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
                 context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
@@ -65,18 +72,29 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
             XCTAssertEqual(fixture.palette.selectedMode, expected)
         }
 
-        fixture.palette.toggle(wmController: fixture.controller, mode: .applications)
+        fixture.palette.toggle(wmController: fixture.controller, mode: restoredMode)
         XCTAssertTrue(fixture.palette.isVisible)
-        XCTAssertEqual(fixture.palette.selectedMode, .windows)
+        XCTAssertEqual(fixture.palette.selectedMode, initial)
+        settings.disabledModes.removeAll { $0 == restoredMode }
+        let updated = CommandPaletteMode.allCases.filter { $0 == restoredMode || !disabled.contains($0) }
+        XCTAssertEqual(fixture.palette.shellData(size: expandedSize).modes.map(\.id), updated.map(\.rawValue))
+        XCTAssertEqual(actions(in: fixture.palette.shellMenuItems(for: "modes")), updated.map { .mode($0) })
     }
 
-    func testDisablingEveryModeLeavesThePaletteClosed() {
-        let fixture = CommandPaletteFocusFixture()
+    func testDisablingEveryModeLeavesThePaletteClosedWithoutCapturingFocus() {
+        var capturedFocus = false
+        let fixture = CommandPaletteFocusFixture {
+            $0.frontmostApplication = {
+                capturedFocus = true
+                return nil
+            }
+        }
         defer { fixture.cleanup() }
         fixture.controller.settings.commandPalette.disabledModes = CommandPaletteMode.allCases
         fixture.palette.toggle(wmController: fixture.controller)
         XCTAssertFalse(fixture.palette.isVisible)
         XCTAssertNil(fixture.palette.presentation.panel)
+        XCTAssertFalse(capturedFocus)
     }
 
     func testDisablingAnOpenClipboardClosesItAndRejectsItsSelectionImmediately() async throws {

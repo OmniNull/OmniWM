@@ -88,10 +88,9 @@ final class CommandPaletteNativeMenu: NSObject {
         menuAvailable: Bool, clearHistory: Bool
     ) -> [Item] {
         var items = enabledModes.map { mode in
-            Item.action(
-                String(
-                    localized: "\(mode.localizedDisplayName)  \(CommandPalettePresentation.modeHint(for: mode).shortcut)"
-                ),
+            let hint = CommandPalettePresentation.modeHint(for: mode)
+            return Item.action(
+                String(localized: "\(hint.title)  \(hint.shortcut)"),
                 .mode(mode),
                 enabled: mode != .menu || menuAvailable,
                 checked: mode == selected

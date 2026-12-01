@@ -69,14 +69,18 @@ extension CommandPaletteController {
     }
 
     var sessionModesEnabled: Bool {
-        guard let disabled = wmController?.settings.commandPalette.disabledModes, !disabled.isEmpty else { return true }
+        guard let settings = wmController?.settings.commandPalette else { return true }
+        let disabled = settings.disabledModes
+        guard !disabled.isEmpty else { return true }
         if isUnifiedSearch {
-            return !enabledModes.isEmpty && !unifiedSearchedModes.contains(where: disabled.contains)
+            let searched = unifiedSearchedModes
+            return searched.isEmpty ? !settings.enabledModes.isEmpty : !searched.contains(where: disabled.contains)
         }
         return !disabled.contains(selectedMode)
     }
 
     func beginFocusSession(wmController: WMController, requestedMode: CommandPaletteMode?) -> CommandPaletteMode? {
+        guard !wmController.settings.commandPalette.enabledModes.isEmpty else { return nil }
         self.wmController = wmController
         focusSession.begin(wmController: wmController)
         if let mode = resolvedInitialMode(requestedMode ?? wmController.settings.commandPaletteLastMode) { return mode }
@@ -86,11 +90,17 @@ extension CommandPaletteController {
     }
 
     func resolvedInitialMode(_ preferredMode: CommandPaletteMode) -> CommandPaletteMode? {
-        isModeAvailable(preferredMode) ? preferredMode : enabledModes.first(where: isModeAvailable)
+        if isModeAvailable(preferredMode) { return preferredMode }
+        let menuAvailable = isMenuModeAvailable
+        return enabledModes.first { $0 != .menu || menuAvailable }
+    }
+
+    func isModeEnabled(_ mode: CommandPaletteMode) -> Bool {
+        wmController?.settings.commandPalette.isModeEnabled(mode) ?? true
     }
 
     func isModeAvailable(_ mode: CommandPaletteMode) -> Bool {
-        enabledModes.contains(mode) && (mode != .menu || isMenuModeAvailable)
+        (mode != .menu || isMenuModeAvailable) && isModeEnabled(mode)
     }
 
     func selectMode(_ mode: CommandPaletteMode) {
