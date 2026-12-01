@@ -71,49 +71,72 @@ final class RuntimeInvalidationClassificationTests: XCTestCase {
         }
     }
 
-    func testSpaceTopologyCommitInvalidatesTheFullSurfaceScene() throws {
+    func testTopologyCommitsInvalidateTheFullSceneOnlyWhenADisplayEntersOrLeavesFullscreen() {
         let controller = WindowAdmissionTestSupport.controller(prefix: "RuntimeInvalidationTopologyCommit")
-        defer { controller.layoutRefreshController.resetState()
+        defer {
+            controller.layoutRefreshController.resetState()
             controller.axManager.cleanup()
         }
         let manager = controller.workspaceManager
         let desktop: UInt64 = 1
         let fullscreen: UInt64 = 2
-        let displayId = manager.monitors.first.map { String($0.displayId) } ?? "1"
-        let fullscreenTopology = { (display: String) -> SpaceTopology in
-            SpaceTopology(
-                displays: [
-                    .init(
-                        displayIdentifier: display,
-                        spaceIds: [desktop, fullscreen], currentSpaceId: fullscreen
-                    )
-                ],
-                activeSpaceId: fullscreen,
-                fullscreenSpaceIds: [fullscreen],
-                windowSpace: [:]
-            )
-        }
-        let desktopTopology = { (display: String) -> SpaceTopology in
-            SpaceTopology(
-                displays: [
-                    .init(displayIdentifier: display, spaceIds: [desktop], currentSpaceId: desktop)
-                ],
-                activeSpaceId: desktop,
-                fullscreenSpaceIds: [],
-                windowSpace: [:]
+        let movedWindowId = 3
+        func topology(showing current: UInt64, windowSpace: [Int: UInt64] = [:]) -> SpaceTopology {
+            let fullscreenSpaceIds: Set<UInt64> = current == fullscreen ? [fullscreen] : []
+            return SpaceTopology(
+                displays: [.init(
+                    displayIdentifier: "display",
+                    spaceIds: [desktop] + fullscreenSpaceIds.sorted(),
+                    currentSpaceId: current
+                )],
+                activeSpaceId: current,
+                fullscreenSpaceIds: fullscreenSpaceIds,
+                windowSpace: windowSpace
             )
         }
 
-        manager.commitSpaceTopology(desktopTopology(displayId))
-        var invalidated: SessionSurfaceInvalidationScope?
-        manager.onRuntimeInvalidation = { _, _, scope in invalidated = scope }
+        manager.commitSpaceTopology(topology(showing: desktop))
+        var invalidated: [SessionSurfaceInvalidationScope] = []
+        manager.onRuntimeInvalidation = { _, _, scope in invalidated.append(scope) }
         defer { manager.onRuntimeInvalidation = nil }
 
-        manager.commitSpaceTopology(fullscreenTopology(displayId))
-        XCTAssertEqual(invalidated, .full, "entering the fullscreen space must invalidate the full scene")
+        manager.commitSpaceTopology(topology(showing: fullscreen))
+        XCTAssertEqual(invalidated, [.full])
 
-        invalidated = nil
-        manager.commitSpaceTopology(desktopTopology(displayId))
-        XCTAssertEqual(invalidated, .full, "destroying the fullscreen space must invalidate the full scene")
+        invalidated = []
+        manager.commitSpaceTopology(topology(showing: fullscreen, windowSpace: [movedWindowId: desktop]))
+        XCTAssertFalse(invalidated.contains(.full))
+
+        invalidated = []
+        manager.commitSpaceTopology(topology(showing: desktop))
+        XCTAssertEqual(invalidated, [.full])
+    }
+
+    func testReorderedDisplaysWithTheSameFullscreenStateInvalidateNothing() {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "RuntimeInvalidationDisplayOrder")
+        defer {
+            controller.layoutRefreshController.resetState()
+            controller.axManager.cleanup()
+        }
+        let manager = controller.workspaceManager
+        let desktop: UInt64 = 1
+        let fullscreen: UInt64 = 2
+        let displays: [SpaceTopology.DisplaySpaces] = [
+            .init(displayIdentifier: "fullscreen display", spaceIds: [fullscreen], currentSpaceId: fullscreen),
+            .init(displayIdentifier: "desktop display", spaceIds: [desktop], currentSpaceId: desktop)
+        ]
+        manager.commitSpaceTopology(SpaceTopology(
+            displays: displays, activeSpaceId: fullscreen, fullscreenSpaceIds: [fullscreen]
+        ))
+        var invalidated: [SessionSurfaceInvalidationScope] = []
+        manager.onRuntimeInvalidation = { _, _, scope in invalidated.append(scope) }
+        defer { manager.onRuntimeInvalidation = nil }
+
+        manager.commitSpaceTopology(SpaceTopology(
+            displays: displays.reversed(), activeSpaceId: fullscreen, fullscreenSpaceIds: [fullscreen]
+        ))
+
+        XCTAssertEqual(manager.spaceTopology.displays, displays.reversed())
+        XCTAssertEqual(invalidated, [])
     }
 }

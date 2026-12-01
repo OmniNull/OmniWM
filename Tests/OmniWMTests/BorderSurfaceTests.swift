@@ -515,17 +515,30 @@ final class BorderSurfaceTests: XCTestCase {
         topology.displays[1].currentSpaceId = otherDesktop
         manager.commitSpaceTopology(topology)
 
-        XCTAssertTrue(invalidated.contains(.border))
+        XCTAssertEqual(invalidated, [.full])
         XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
         XCTAssertNil(SurfaceDerivation.deriveAnimationBorder(world: world, previous: previous))
+
+        invalidated = []
+        topology.windowSpace[entry.windowId] = otherDesktop
+        manager.commitSpaceTopology(topology)
+
+        XCTAssertEqual(invalidated, [.border])
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, entry.token)
+
+        invalidated = []
+        topology.windowSpace[entry.windowId] = desktop
+        manager.commitSpaceTopology(topology)
+
+        XCTAssertEqual(invalidated, [.border])
+        XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
 
         invalidated = []
         topology.displays[0].currentSpaceId = desktop
         topology.activeSpaceId = desktop
         manager.commitSpaceTopology(topology)
 
-        XCTAssertTrue(invalidated.contains(.border))
-        XCTAssertTrue(invalidated.contains(.full))
+        XCTAssertEqual(invalidated, [.full])
         XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, entry.token)
     }
 

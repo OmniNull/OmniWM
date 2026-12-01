@@ -59,6 +59,25 @@ struct SpaceTopology: Equatable, Sendable {
         fullscreenSpaceIds.contains(spaceId)
     }
 
+    func hasSameDisplayFullscreenState(as other: SpaceTopology) -> Bool {
+        guard displays.count == other.displays.count else { return false }
+        for index in displays.indices {
+            guard let otherIndex = other.displayIndex(of: displays[index].displayIdentifier, from: index),
+                  isFullscreenSpace(displays[index].currentSpaceId)
+                  == other.isFullscreenSpace(other.displays[otherIndex].currentSpaceId)
+            else { return false }
+        }
+        return true
+    }
+
+    private func displayIndex(of displayIdentifier: String, from hint: Int) -> Int? {
+        if displays[hint].displayIdentifier == displayIdentifier { return hint }
+        for index in displays.indices where displays[index].displayIdentifier == displayIdentifier {
+            return index
+        }
+        return nil
+    }
+
     func isCurrentSpace(_ spaceId: UInt64) -> Bool {
         displays.contains { $0.currentSpaceId == spaceId }
     }

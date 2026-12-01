@@ -7,36 +7,23 @@ extension WorkspaceManager {
     func commitSpaceTopology(_ topology: SpaceTopology) {
         let topology = topology.normalizingDisplayIdentifiers(using: monitors)
         guard topology != spaceTopology else { return }
-        let changesBorder = if spaceTopology.fullscreenSpaceIds.isEmpty && topology.fullscreenSpaceIds.isEmpty {
-            false
-        } else if let token = borderFocusToken {
-            spaceTopology.isDesktopWindowCoveredByFullscreen(token.windowId)
-                != topology.isDesktopWindowCoveredByFullscreen(token.windowId)
+        let hasFullscreenSpaces = !spaceTopology.fullscreenSpaceIds.isEmpty || !topology.fullscreenSpaceIds.isEmpty
+        let surfaceScope: SessionSurfaceInvalidationScope? = if !hasFullscreenSpaces {
+            nil
+        } else if !spaceTopology.hasSameDisplayFullscreenState(as: topology) {
+            .full
+        } else if let token = borderFocusToken,
+                  spaceTopology.isDesktopWindowCoveredByFullscreen(token.windowId)
+                  != topology.isDesktopWindowCoveredByFullscreen(token.windowId)
+        {
+            .border
         } else {
-            false
+            nil
         }
-        let changesFullscreenSurfaces = displayShowsFullscreenFlags(spaceTopology)
-            != displayShowsFullscreenFlags(topology)
         recordReconcileEvent(.spaceTopologyChanged(topology: topology, source: .service))
-        if changesBorder {
-            onRuntimeInvalidation?(nil, [], .border)
+        if let surfaceScope {
+            onRuntimeInvalidation?(nil, [], surfaceScope)
         }
-        if changesFullscreenSurfaces {
-            // Exiting native fullscreen destroys the fullscreen space without an
-            // activeSpaceChanged, and the scene derivations read `spaceTopology`,
-            // so without this pass a content-sized bar stays hidden until the
-            // next space switch.
-            onRuntimeInvalidation?(nil, [], .full)
-        }
-    }
-
-    private func displayShowsFullscreenFlags(_ topology: SpaceTopology) -> [String: Bool] {
-        var flags: [String: Bool] = [:]
-        for display in topology.displays {
-            flags[display.displayIdentifier] = display.currentSpaceId != 0
-                && topology.fullscreenSpaceIds.contains(display.currentSpaceId)
-        }
-        return flags
     }
 
     func reconcileNativeFullscreenWithTopology() {
