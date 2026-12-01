@@ -76,6 +76,20 @@ struct PersistedNiriColumnState: Codable, Equatable, Sendable {
         self.savedHeight = savedHeight
         self.hasManualSingleWindowHeightOverride = hasManualSingleWindowHeightOverride
     }
+
+    var containerSizingState: NiriContainerSizingState {
+        NiriContainerSizingState(
+            width: width,
+            presetWidthIndex: presetWidthIndex,
+            isFullWidth: isFullWidth,
+            savedWidth: savedWidth,
+            hasManualSingleWindowWidthOverride: hasManualSingleWindowWidthOverride,
+            height: height,
+            isFullHeight: isFullHeight,
+            savedHeight: savedHeight,
+            hasManualSingleWindowHeightOverride: hasManualSingleWindowHeightOverride
+        )
+    }
 }
 
 struct PersistedNiriWindowState: Codable, Equatable, Sendable {

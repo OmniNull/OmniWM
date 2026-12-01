@@ -75,12 +75,12 @@ extension WorkspaceManager {
     }
 
     func departingWindowRestoreEntry(for token: WindowToken) -> PersistedWindowRestoreEntry? {
-        if let workspaceId = workspace(for: token) {
-            captureDetachedNiriPlacement(for: token, in: workspaceId)
-        }
         guard let entry = windowQueries.entry(for: token) else { return nil }
-        return persistedWindowRestoreCatalogBuildEntry(for: entry, context: monitorResolutionContext())?
-            .persistedEntry()
+        return persistedWindowRestoreCatalogBuildEntry(
+            for: entry,
+            context: monitorResolutionContext(),
+            detachedNiriPlacement: niriEngine?.persistedPlacement(for: token, in: entry.workspaceId)
+        )?.persistedEntry()
     }
 
     func flushPersistedWindowRestoreCatalogNow() {
@@ -132,7 +132,8 @@ extension WorkspaceManager {
 
     private func persistedWindowRestoreCatalogBuildEntry(
         for entry: WindowState,
-        context: MonitorResolutionContext
+        context: MonitorResolutionContext,
+        detachedNiriPlacement: PersistedNiriPlacement? = nil
     ) -> PersistedWindowRestoreCatalogBuildEntry? {
         guard let metadata = persistedRestoreMetadata(for: entry),
               let restoreIntent = entry.restoreIntent,
@@ -159,8 +160,9 @@ extension WorkspaceManager {
             normalizedFloatingOrigin: restoreIntent.normalizedFloatingOrigin,
             restoreToFloating: restoreIntent.restoreToFloating,
             rescueEligible: restoreIntent.rescueEligible,
-            niriPlacement: restoreIntent.niriPlacement,
-            detachedNiriContainerSizingState: restoreIntent.detachedNiriContainerSizingState,
+            niriPlacement: detachedNiriPlacement?.withoutColumnPosition ?? restoreIntent.niriPlacement,
+            detachedNiriContainerSizingState: detachedNiriPlacement?.column.containerSizingState
+                ?? restoreIntent.detachedNiriContainerSizingState,
             dwindlePlacement: restoreIntent.dwindlePlacement
         )
     }

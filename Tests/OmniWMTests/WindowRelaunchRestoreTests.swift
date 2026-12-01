@@ -57,6 +57,36 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.columnTokens(containing: neighbour, in: fixture.second), [neighbour])
     }
 
+    func testWindowThatSharedAColumnReturnsAsItsOwnColumnAfterTheColumnsMove() throws {
+        let fixture = try RelaunchFixture()
+        let anchor = fixture.admit(
+            pid: 902, windowId: 502, title: "Anchor", bundleId: "com.example.anchor", to: fixture.second
+        )
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+        let other = fixture.admit(
+            pid: 904, windowId: 504, title: "Other", bundleId: "com.example.other", to: fixture.second
+        )
+        fixture.layout(fixture.second)
+        try fixture.stack(old, into: anchor, in: fixture.second)
+        fixture.layout(fixture.second)
+        try fixture.setColumnSizing(Self.fullWidth, of: old, in: fixture.second)
+        let sharedColumn = try XCTUnwrap(fixture.engine?.persistedPlacement(for: old, in: fixture.second)).columnIndex
+
+        _ = fixture.manager.removeWindow(pid: old.pid, windowId: old.windowId)
+        fixture.layout(fixture.second)
+        try fixture.moveColumn(containing: other, to: sharedColumn, in: fixture.second)
+        fixture.layout(fixture.second)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+        let relaunched = fixture.admit(pid: 903, windowId: 503, title: "T3 Code (Nightly)", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+        fixture.layout(fixture.second)
+        XCTAssertEqual(fixture.columnTokens(containing: relaunched, in: fixture.second), [relaunched])
+        XCTAssertEqual(fixture.engine?.containerSizingState(for: relaunched, in: fixture.second), Self.fullWidth)
+        XCTAssertEqual(fixture.columnTokens(containing: anchor, in: fixture.second), [anchor])
+        XCTAssertEqual(fixture.columnTokens(containing: other, in: fixture.second), [other])
+    }
+
     func testWindowReopenedByTheSameRunningProcessUsesDefaultPlacement() throws {
         let fixture = try RelaunchFixture()
         let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
@@ -282,6 +312,41 @@ private struct RelaunchFixture {
             controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId])
         }.first?.niriRestorePlacements ?? [:]
         manager.setNiriRestorePlacements(placements)
+    }
+
+    func stack(_ token: WindowToken, into anchor: WindowToken, in workspaceId: WorkspaceDescriptor.ID) throws {
+        let engine = try XCTUnwrap(engine)
+        let window = try XCTUnwrap(engine.findNode(for: token, in: workspaceId))
+        let anchorNode = try XCTUnwrap(engine.findNode(for: anchor, in: workspaceId))
+        let column = try XCTUnwrap(engine.column(of: anchorNode))
+        var state = ViewportState()
+        XCTAssertTrue(manager.withEngineMutationScope {
+            engine.consumeWindow(
+                window, into: column, enteringFrom: .down, context: interactionContext(workspaceId), state: &state
+            )
+        })
+    }
+
+    func moveColumn(containing token: WindowToken, to index: Int, in workspaceId: WorkspaceDescriptor.ID) throws {
+        let engine = try XCTUnwrap(engine)
+        let node = try XCTUnwrap(engine.findNode(for: token, in: workspaceId))
+        let column = try XCTUnwrap(engine.column(of: node))
+        var state = ViewportState()
+        XCTAssertTrue(manager.withEngineMutationScope {
+            engine.moveColumn(
+                column, target: .index(index + 1), context: interactionContext(workspaceId), state: &state
+            )
+        })
+    }
+
+    private func interactionContext(_ workspaceId: WorkspaceDescriptor.ID) -> NiriInteractionContext {
+        NiriInteractionContext(
+            workspaceId: workspaceId,
+            motion: .disabled,
+            workingFrame: CGRect(x: 0, y: 0, width: 1600, height: 900),
+            gaps: 0,
+            orientation: .horizontal
+        )
     }
 
     func setColumnSizing(
