@@ -28,21 +28,22 @@ final class SteamUpdaterWindowTests: XCTestCase {
         let windowId = UInt32(token.windowId)
         let info = WindowServerInfo(id: windowId, pid: token.pid, level: 0, frame: frame)
         handler.windowInfoProvider = { $0 == windowId ? info : nil }
-        handler.createdWindowAXRefProvider = { _ in nil }
+        handler.createdWindowIdentityProvider = { observedToken in
+            XCTAssertEqual(observedToken, token)
+            return .init(axRef: nil, isSteamBootstrap: true)
+        }
         let updater = TestApplication().updater(for: token)
-        let lookup = expectation(description: "lookup for the new Steam window")
-        var sawLookup = false
         refresh.steamBootstrapForPID = { pid in
             guard pid == token.pid else { return nil }
-            if !sawLookup {
-                sawLookup = true
-                lookup.fulfill()
-            }
             return .init { (updater, frame) }
         }
         refresh.beginInventoryStabilityBarrier()
         handler.handleCGSEvent(.created(windowId: windowId, spaceId: 0))
-        await fulfillment(of: [lookup], timeout: failureBound)
+        await handler.lifecycleQueries.task?.value
+        if refresh.layoutState.inventoryStabilityHeldFullRescan == nil {
+            let identityLookup = try XCTUnwrap(handler.admissionRetryStateByWindowId[windowId]?.task)
+            await identityLookup.value
+        }
         let request = try XCTUnwrap(refresh.layoutState.inventoryStabilityHeldFullRescan)
         _ = try await refresh.buildFullEffectPlan(
             removalPayloads: [], scope: request.rescanScope, permitsMissingRetirement: true,
@@ -106,21 +107,37 @@ final class SteamUpdaterWindowTests: XCTestCase {
         XCTAssertEqual(application.isHidden, true)
 
         await updater.setWorkspaceVisible(true)?.value
-        XCTAssertEqual(application.unhideRequests, 2)
+        XCTAssertEqual(application.unhideRequests, application.refusedUnhides + 1)
         XCTAssertEqual(application.isHidden, false)
         XCTAssertNotNil(fixture.controller.workspaceManager.entry(for: updater.token))
     }
 
-    func testLeavingAgainBeforeTheRevealedWindowIsOnScreenRechecksItsIdentity() async throws {
-        let fixture = try restorationFixture(confirmationTimeout: .milliseconds(5))
-        let application = fixture.application
-        await fixture.updater.setWorkspaceVisible(false)?.value
-        await fixture.updater.setWorkspaceVisible(true)?.value
+    func testLeavingAgainWaitsForTheUpdaterWindowToOrderIn() async throws {
+        let fixture = try restorationFixture()
+        let (updater, application) = (fixture.updater, fixture.application)
+        await updater.setWorkspaceVisible(false)?.value
+        await updater.setWorkspaceVisible(true)?.value
         XCTAssertFalse(application.isHidden)
 
-        application.unavailableHideChecks = 1
-        await fixture.updater.setWorkspaceVisible(false)?.value
+        application.isWindowOnScreen = false
+        let previousRequests = application.hideRequests
+        await updater.setWorkspaceVisible(false)?.value
+        XCTAssertFalse(application.isHidden)
+        XCTAssertEqual(application.hideRequests, previousRequests)
+
+        application.isWindowOnScreen = true
+        let otherWindow = WindowToken(pid: updater.token.pid, windowId: updater.token.windowId + 1)
+        XCTAssertNil(updater.noteWindowOrderedIn(otherWindow))
+        XCTAssertEqual(application.hideRequests, previousRequests)
+
+        let requested = expectation(description: "native hide requested after the updater ordered in")
+        application.onHideRequest = { _ in requested.fulfill() }
+        fixture.controller.axEventHandler.handleCGSEvent(
+            .visibilityChanged(windowId: UInt32(updater.token.windowId), orderedIn: true)
+        )
+        await fulfillment(of: [requested], timeout: failureBound)
         XCTAssertTrue(application.isHidden)
+        XCTAssertEqual(application.hideRequests, previousRequests + 1)
         await fixture.controller.layoutRefreshController.retireSteamUpdaterWindow()?.value
         XCTAssertFalse(application.isHidden)
     }
@@ -140,12 +157,12 @@ final class SteamUpdaterWindowTests: XCTestCase {
 
         await restoration.value
         await repeated.value
-        XCTAssertEqual(application.unhideRequests, 2)
+        XCTAssertEqual(application.unhideRequests, application.refusedUnhides + 1)
         XCTAssertEqual(application.isHidden, false)
         XCTAssertNil(refresh.pendingSteamUpdaterRestoration)
     }
 
-    func testTimedOutRestorationRetainsTheUpdaterForServiceStop() async throws {
+    func testFailedRestorationRetainsTheUpdaterForServiceStop() async throws {
         let fixture = try restorationFixture()
         let (controller, updater) = (fixture.controller, fixture.updater)
         let application = fixture.application
@@ -155,7 +172,7 @@ final class SteamUpdaterWindowTests: XCTestCase {
 
         let restoration = try XCTUnwrap(refresh.retireSteamUpdaterWindow())
         await restoration.value
-        XCTAssertEqual(application.unhideRequests, 2)
+        XCTAssertEqual(application.unhideRequests, application.refusedUnhides)
         XCTAssertEqual(application.isHidden, true)
         XCTAssertTrue(refresh.pendingSteamUpdaterRestoration?.updater === updater)
         XCTAssertNil(refresh.pendingSteamUpdaterRestoration?.task)
@@ -166,7 +183,7 @@ final class SteamUpdaterWindowTests: XCTestCase {
                 continuation.resume()
             }
         }
-        XCTAssertEqual(application.unhideRequests, 3)
+        XCTAssertEqual(application.unhideRequests, application.refusedUnhides + 1)
         XCTAssertEqual(application.isHidden, false)
         XCTAssertNil(refresh.pendingSteamUpdaterRestoration)
     }
@@ -185,14 +202,34 @@ final class SteamUpdaterWindowTests: XCTestCase {
 
     func testRefusedHideDoesNotTakeOwnershipOfALaterManualHide() async throws {
         let fixture = try restorationFixture()
-        fixture.application.refusesHide = true
-        await fixture.updater.setWorkspaceVisible(false)?.value
-        XCTAssertFalse(fixture.application.isHidden)
+        let (updater, application) = (fixture.updater, fixture.application)
+        application.refusesHide = true
+        application.onHideRequest = { $0.confirm(hidden: true) }
+        await updater.setWorkspaceVisible(false)?.value
+        XCTAssertTrue(application.isHidden)
 
-        fixture.application.isHidden = true
-        await fixture.updater.setWorkspaceVisible(true)?.value
-        XCTAssertTrue(fixture.application.isHidden)
-        XCTAssertEqual(fixture.application.unhideRequests, 0)
+        await updater.setWorkspaceVisible(true)?.value
+        XCTAssertTrue(application.isHidden)
+        XCTAssertEqual(application.unhideRequests, 0)
+    }
+
+    func testExpiredHideDoesNotTakeOwnershipOfALateConfirmation() async throws {
+        let fixture = try restorationFixture()
+        let (updater, application) = (fixture.updater, fixture.application)
+        application.defersHide = true
+        let scheduled = expectation(description: "hide confirmation deadline scheduled")
+        application.onExpiryScheduled = { scheduled.fulfill() }
+        let hide = try XCTUnwrap(updater.setWorkspaceVisible(false))
+        await fulfillment(of: [scheduled], timeout: failureBound)
+        XCTAssertFalse(application.isHidden)
+
+        try application.expire()
+        application.confirm(hidden: true)
+        await hide.value
+
+        await updater.setWorkspaceVisible(true)?.value
+        XCTAssertTrue(application.isHidden)
+        XCTAssertEqual(application.unhideRequests, 0)
     }
 
     func testRetirementDiscardsAHideThatHasNotStarted() async throws {
@@ -208,11 +245,11 @@ final class SteamUpdaterWindowTests: XCTestCase {
     }
 
     func testRetirementRestoresAHideConfirmedAfterTheStopStarts() async throws {
-        let fixture = try restorationFixture(confirmationTimeout: .seconds(5))
+        let fixture = try restorationFixture()
         let application = fixture.application
-        application.refusesHide = true
+        application.defersHide = true
         let requested = expectation(description: "native hide requested")
-        application.onHideRequest = { requested.fulfill() }
+        application.onHideRequest = { _ in requested.fulfill() }
         let hide = try XCTUnwrap(fixture.updater.setWorkspaceVisible(false))
         await fulfillment(of: [requested], timeout: failureBound)
         XCTAssertFalse(application.isHidden)
@@ -236,7 +273,7 @@ final class SteamUpdaterWindowTests: XCTestCase {
         let application: TestApplication
     }
 
-    private func restorationFixture(confirmationTimeout: Duration = .zero) throws -> RestorationFixture {
+    private func restorationFixture() throws -> RestorationFixture {
         let controller = WindowAdmissionTestSupport.controller(prefix: "SteamUpdaterRestore")
         let manager = controller.workspaceManager
         let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
@@ -244,7 +281,7 @@ final class SteamUpdaterWindowTests: XCTestCase {
         let frame = CGRect(x: 150, y: 200, width: 400, height: 133)
         XCTAssertTrue(manager.addSteamUpdaterWindow(token, to: workspace, frame: frame))
         let application = TestApplication()
-        let updater = application.updater(for: token, confirmationTimeout: confirmationTimeout)
+        let updater = application.updater(for: token)
         controller.layoutRefreshController.steamUpdaterWindow = updater
         return RestorationFixture(controller: controller, updater: updater, application: application)
     }
@@ -252,42 +289,57 @@ final class SteamUpdaterWindowTests: XCTestCase {
     @MainActor
     private final class TestApplication {
         var isHidden = false
+        var isWindowOnScreen = true
         var refusesHide = false
+        var defersHide = false
         var refusedUnhides = 0
-        var unavailableHideChecks = 0
+        var hideRequests = 0
         var unhideRequests = 0
-        var onHideRequest: (() -> Void)?
+        var onHideRequest: ((TestApplication) -> Void)?
+        var onExpiryScheduled: (() -> Void)?
         var visibilityChanged: ((Bool) -> Void)?
+        private var now = ContinuousClock.now
+        private var expiry: (deadline: ContinuousClock.Instant, action: @MainActor () -> Void)?
 
-        func updater(for token: WindowToken, confirmationTimeout: Duration = .zero) -> SteamUpdaterWindow {
+        func updater(for token: WindowToken) -> SteamUpdaterWindow {
             SteamUpdaterWindow(
                 token: token,
                 visibility: .init(
                     isHidden: { self.isHidden },
-                    canHide: {
-                        guard self.unavailableHideChecks > 0 else { return true }
-                        self.unavailableHideChecks -= 1
-                        return false
-                    },
+                    canHide: { self.isWindowOnScreen },
                     setHidden: setHidden,
                     observe: { hidden, changed in
                         self.visibilityChanged = { if $0 == hidden { changed() } }
                         return { self.visibilityChanged = nil }
-                    }
-                ),
-                confirmationTimeout: confirmationTimeout
+                    },
+                    scheduleExpiry: { deadline, expire in
+                        self.expiry = (deadline, expire)
+                        self.onExpiryScheduled?()
+                        return { self.expiry = nil }
+                    },
+                    now: { self.now }
+                )
             )
         }
 
-        func setHidden(_ hidden: Bool) {
+        func setHidden(_ hidden: Bool) -> Bool {
             if hidden {
-                onHideRequest?()
-                if refusesHide { return }
+                hideRequests += 1
+                onHideRequest?(self)
+                if refusesHide { return false }
+                if defersHide { return true }
             } else {
                 unhideRequests += 1
-                if unhideRequests <= refusedUnhides { return }
+                if unhideRequests <= refusedUnhides { return false }
             }
             confirm(hidden: hidden)
+            return true
+        }
+
+        func expire() throws {
+            let expiry = try XCTUnwrap(expiry)
+            now = expiry.deadline
+            expiry.action()
         }
 
         func confirm(hidden: Bool) {

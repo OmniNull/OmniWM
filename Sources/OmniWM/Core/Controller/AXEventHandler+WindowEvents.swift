@@ -118,12 +118,15 @@ extension AXEventHandler {
         let entry = controller.workspaceManager.entry(forWindowId: Int(windowId))
         let cause: VisibilityQueryCause
         if orderedIn {
+            var steamToken: WindowToken?
             let previouslyOrderedOut = entry.map {
-                $0.observedState.isNativeWithdrawn || isBorderSuppressedByOrderOut(
-                    for: $0.token,
-                    admission: $0.admission
-                )
+                if case .steamUpdater = $0.target { steamToken = $0.token }
+                return $0.observedState.isNativeWithdrawn
+                    || isBorderSuppressedByOrderOut(for: $0.token, admission: $0.admission)
             } ?? false
+            if let steamToken {
+                controller.layoutRefreshController.steamUpdaterWindow?.noteWindowOrderedIn(steamToken)
+            }
             guard previouslyOrderedOut || hasVisibilityQuery(windowId: windowId) else { return }
             cause = .orderedIn(entry?.admission)
         } else {

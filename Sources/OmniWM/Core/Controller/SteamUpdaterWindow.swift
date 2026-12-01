@@ -15,32 +15,47 @@ final class SteamUpdaterWindow {
     struct VisibilityOperations {
         let isHidden: () -> Bool?
         let canHide: () -> Bool
-        let setHidden: (Bool) -> Void
+        let setHidden: (Bool) -> Bool
         let observe: (Bool, @escaping @MainActor @Sendable () -> Void) -> () -> Void
+        var scheduleExpiry: (ContinuousClock.Instant, @escaping @MainActor @Sendable () -> Void) -> ()
+            -> Void = { deadline, expire in
+                let timer = Task { @MainActor in
+                    do { try await ContinuousClock().sleep(until: deadline) } catch { return }
+                    expire()
+                }
+                return { timer.cancel() }
+            }
+
+        var now: () -> ContinuousClock.Instant = { ContinuousClock.now }
     }
 
+    private enum VisibilityOutcome {
+        case confirmed
+        case refused
+        case expired
+        case cancelled
+    }
+
+    private static let confirmationTimeout: Duration = .seconds(1)
     let token: WindowToken
     private let visibility: VisibilityOperations
-    private let confirmationTimeout: Duration
     private var wantsHidden = false
     private var ownsHide = false
     private var hideInFlight = false
+    private var awaitsWindowOrderIn = false
     private var retirementDeadline: ContinuousClock.Instant?
     private var visibilityTask: Task<Void, Never>?
 
-    init(token: WindowToken, visibility: VisibilityOperations, confirmationTimeout: Duration = .seconds(1)) {
+    init(token: WindowToken, visibility: VisibilityOperations) {
         self.token = token
         self.visibility = visibility
-        self.confirmationTimeout = confirmationTimeout
     }
 
     convenience init(application: NSRunningApplication, token: WindowToken) {
         self.init(token: token, visibility: VisibilityOperations(
             isHidden: { application.isTerminated ? nil : application.isHidden },
             canHide: { !Self.hasRunningClient && Self.visibleWindow(for: token.pid)?.token == token },
-            setHidden: { hidden in
-                if hidden { _ = application.hide() } else { _ = application.unhide() }
-            },
+            setHidden: { hidden in hidden ? application.hide() : application.unhide() },
             observe: { hidden, changed in
                 WorkspaceEventObservation.observeApplicationVisibility(pid: token.pid, hidden: hidden, changed: changed)
             }
@@ -56,11 +71,14 @@ final class SteamUpdaterWindow {
             .contains { !$0.isTerminated }
     }
 
+    static func isBootstrapApplication(_ application: NSRunningApplication) -> Bool {
+        application.bundleIdentifier == bundleId
+            && application.executableURL?.lastPathComponent == "steam_osx"
+            && application.activationPolicy == .regular && !application.isTerminated && !hasRunningClient
+    }
+
     static func bootstrap(for pid: pid_t) -> Bootstrap? {
-        guard let application = NSRunningApplication(processIdentifier: pid),
-              application.bundleIdentifier == bundleId,
-              application.executableURL?.lastPathComponent == "steam_osx",
-              application.activationPolicy == .regular, !application.isTerminated, !hasRunningClient
+        guard let application = NSRunningApplication(processIdentifier: pid), isBootstrapApplication(application)
         else { return nil }
         return Bootstrap {
             guard !application.isHidden, let window = visibleWindow(for: pid) else { return nil }
@@ -101,7 +119,8 @@ final class SteamUpdaterWindow {
     @discardableResult
     func setWorkspaceVisible(_ visible: Bool) -> Task<Void, Never>? {
         wantsHidden = !visible
-        if visibilityTask == nil, needsVisibilityChange {
+        if visible { awaitsWindowOrderIn = false }
+        if visibilityTask == nil, !awaitsWindowOrderIn, needsVisibilityChange {
             visibilityTask = Task {
                 defer { visibilityTask = nil }
                 await applyVisibility()
@@ -110,8 +129,16 @@ final class SteamUpdaterWindow {
         return visibilityTask
     }
 
+    @discardableResult
+    func noteWindowOrderedIn(_ observedToken: WindowToken) -> Task<Void, Never>? {
+        guard observedToken == token, awaitsWindowOrderIn, wantsHidden else { return nil }
+        awaitsWindowOrderIn = false
+        return setWorkspaceVisible(false)
+    }
+
     func beginRetirement() -> Bool {
         wantsHidden = false
+        awaitsWindowOrderIn = false
         return (ownsHide || hideInFlight) && !isTerminated
     }
 
@@ -131,50 +158,64 @@ final class SteamUpdaterWindow {
     private func applyVisibility() async {
         var retriedUnhide = false
         while needsVisibilityChange, !Task.isCancelled {
-            if let retirementDeadline, ContinuousClock.now >= retirementDeadline { return }
+            if let retirementDeadline, visibility.now() >= retirementDeadline { return }
             let hidden = wantsHidden
             if hidden {
-                guard await canHideWhenOnScreen() else { return }
+                guard visibility.canHide() else {
+                    awaitsWindowOrderIn = true
+                    return
+                }
                 hideInFlight = true
                 retriedUnhide = false
+            } else if visibility.isHidden() == false {
+                ownsHide = false
+                return
             }
-            let confirmationDeadline = ContinuousClock.now + confirmationTimeout
+            let confirmationDeadline = visibility.now() + Self.confirmationTimeout
             let limit = min(confirmationDeadline, retirementDeadline ?? confirmationDeadline)
-            let confirmed = await requestVisibility(hidden: hidden, until: limit)
+            let outcome = await requestVisibility(hidden: hidden, until: limit)
             hideInFlight = false
-            if confirmed { ownsHide = hidden }
-            if !confirmed, wantsHidden == hidden {
-                guard !hidden, !retriedUnhide else { return }
-                retriedUnhide = true
+            switch outcome {
+            case .confirmed:
+                ownsHide = hidden
+            case .refused:
+                if wantsHidden == hidden {
+                    guard !hidden, !retriedUnhide else { return }
+                    retriedUnhide = true
+                }
+            case .expired,
+                 .cancelled:
+                return
             }
         }
     }
 
-    private func canHideWhenOnScreen() async -> Bool {
-        if visibility.canHide() { return true }
-        do { try await Task.sleep(for: confirmationTimeout) } catch { return false }
-        return wantsHidden && visibility.isHidden() == false && visibility.canHide()
-    }
+    private func requestVisibility(hidden: Bool, until deadline: ContinuousClock.Instant) async -> VisibilityOutcome {
+        guard !Task.isCancelled else { return .cancelled }
+        let now = visibility.now
+        guard now() < deadline else { return .expired }
 
-    private func requestVisibility(hidden: Bool, until deadline: ContinuousClock.Instant) async -> Bool {
-        let (changes, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
-        let stopObserving = visibility.observe(hidden) { continuation.yield(()) }
+        let (changes, continuation) = AsyncStream.makeStream(
+            of: VisibilityOutcome.self, bufferingPolicy: .bufferingOldest(1)
+        )
+        let isHidden = visibility.isHidden
+        let stopObserving = visibility.observe(hidden) {
+            if now() < deadline, isHidden() == hidden {
+                continuation.yield(.confirmed)
+            }
+        }
         defer {
             stopObserving()
             continuation.finish()
         }
-        visibility.setHidden(hidden)
-        if let current = visibility.isHidden(), current != hidden, ContinuousClock.now < deadline {
-            let timeout = Task {
-                try? await Task.sleep(until: deadline, clock: .continuous)
-                continuation.finish()
-            }
-            defer { timeout.cancel() }
-            for await _ in changes {
-                guard let current = visibility.isHidden(), current != hidden else { break }
-            }
-        }
-        return visibility.isHidden() == hidden
+        guard visibility.setHidden(hidden) else { return .refused }
+        guard now() < deadline else { return .expired }
+        if visibility.isHidden() == hidden { return .confirmed }
+
+        let cancelExpiry = visibility.scheduleExpiry(deadline) { continuation.yield(.expired) }
+        defer { cancelExpiry() }
+        var iterator = changes.makeAsyncIterator()
+        return await iterator.next() ?? .cancelled
     }
 }
 
@@ -244,7 +285,7 @@ extension LayoutRefreshController {
                 self?.pendingSteamUpdaterRestoration?.task = nil
                 Log.ax
                     .error(
-                        "Steam updater restoration timed out: pid=\(updater.token.pid) window=\(updater.token.windowId)"
+                        "Could not restore Steam updater: pid=\(updater.token.pid) window=\(updater.token.windowId)"
                     )
             }
         }
