@@ -106,13 +106,33 @@ struct MonitorArrangementTile: View {
 
 struct RoutingArrangementCanvas: View {
     struct Tile: Identifiable {
-        let id: Monitor.ID
+        let monitor: Monitor
         let column: Int
         let row: Int
         let displayLabel: MonitorDisplayLabel?
-        let fallbackName: String
-        let isMain: Bool
-        var identifierNumber: Int?
+        let identifierNumber: Int?
+        let sizeInMillimeters: CGSize
+
+        var id: Monitor.ID {
+            monitor.id
+        }
+
+        init(
+            monitor: Monitor,
+            column: Int,
+            row: Int,
+            displayLabel: MonitorDisplayLabel?,
+            identifierNumber: Int? = nil
+        ) {
+            self.monitor = monitor
+            self.column = column
+            self.row = row
+            self.displayLabel = displayLabel
+            self.identifierNumber = identifierNumber
+            sizeInMillimeters = MonitorArrangementGeometry.displaySizeInMillimeters(
+                reported: CGDisplayScreenSize(monitor.displayId), logical: monitor.frame.size
+            )
+        }
     }
 
     let tiles: [Tile]
@@ -152,8 +172,11 @@ struct RoutingArrangementCanvas: View {
                 padding: padding,
                 spacing: spacing
             )
+            let sizes = MonitorArrangementGeometry.routingTileSizes(
+                for: tiles.map(\.sizeInMillimeters), cellSide: fit.cellSize.width
+            )
             ZStack(alignment: .topLeading) {
-                ForEach(tiles) { tile in
+                ForEach(Array(zip(tiles, sizes)), id: \.0.id) { tile, size in
                     let frame = MonitorArrangementGeometry.cellFrame(
                         column: tile.column - minColumn,
                         row: tile.row - minRow,
@@ -162,12 +185,14 @@ struct RoutingArrangementCanvas: View {
                     )
                     MonitorArrangementTile(
                         displayLabel: tile.displayLabel,
-                        fallbackName: tile.fallbackName,
-                        isMain: tile.isMain,
+                        fallbackName: tile.monitor.name,
+                        isMain: tile.monitor.isMain,
                         isSelected: tile.id == selected,
                         identifierNumber: tile.identifierNumber
                     )
+                    .frame(width: size.width, height: size.height)
                     .frame(width: frame.width, height: frame.height)
+                    .contentShape(Rectangle())
                     .offset(
                         x: frame.minX + (draggingID == tile.id ? dragTranslation.width : 0),
                         y: frame.minY + (draggingID == tile.id ? dragTranslation.height : 0)

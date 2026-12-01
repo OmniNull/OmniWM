@@ -31,6 +31,35 @@ final class MonitorArrangementGridTests: XCTestCase {
         XCTAssertLessThanOrEqual(last.maxY, canvas.height - 10)
     }
 
+    func testRoutingTilesShareAPhysicalScaleAcrossRotationAndPixelDensities() {
+        let panel = CGSize(width: 600, height: 337.5)
+        let landscape = CGSize(width: 1920, height: 1080)
+        let portrait = CGSize(width: 1080, height: 1920)
+        let sizes = [
+            MonitorArrangementGeometry.displaySizeInMillimeters(reported: panel, logical: landscape),
+            MonitorArrangementGeometry.displaySizeInMillimeters(reported: panel, logical: portrait),
+            MonitorArrangementGeometry.displaySizeInMillimeters(
+                reported: CGSize(width: 300, height: 168.75), logical: landscape
+            )
+        ]
+        XCTAssertEqual(MonitorArrangementGeometry.routingTileSizes(for: sizes, cellSide: 120), [
+            CGSize(width: 120, height: 67.5), CGSize(width: 67.5, height: 120), CGSize(width: 60, height: 33.75)
+        ])
+        let upright = CGSize(width: panel.height, height: panel.width)
+        XCTAssertEqual(
+            MonitorArrangementGeometry.displaySizeInMillimeters(reported: upright, logical: portrait),
+            upright
+        )
+    }
+
+    func testMissingPhysicalSizeFallsBackToLogicalDimensionsAt72DPI() {
+        let size = MonitorArrangementGeometry.displaySizeInMillimeters(
+            reported: .zero, logical: CGSize(width: 720, height: 360)
+        )
+        XCTAssertEqual(size.width, 254, accuracy: 0.001)
+        XCTAssertEqual(size.height, 127, accuracy: 0.001)
+    }
+
     func testNearestCellHandlesDegenerateFit() {
         let fit = MonitorArrangementGeometry.gridFit(columns: 1, rows: 1, in: .zero, padding: 0, spacing: 0)
         let nearest = MonitorArrangementGeometry.nearestCell(toPoint: .zero, fit: fit, spacing: 0)
