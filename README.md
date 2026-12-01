@@ -123,6 +123,40 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <sub>@joshbtay</sub>
     </td>
     <td align="center" valign="top">
+      <a href="https://github.com/aws">
+        <img src="https://avatars.githubusercontent.com/u/2232217?v=4" width="72" alt="AWS">
+      </a>
+      <br>
+      <a href="https://github.com/aws"><strong>AWS</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/megafloras" title="Imogen Reveck">
+        <img src="https://github.com/megafloras.png?size=96" width="72" alt="Imogen Reveck">
+      </a>
+      <br>
+      <a href="https://github.com/megafloras"><strong>Imogen Reveck</strong></a>
+      <br>
+      <sub>@megafloras</sub>
+    </td>
+    <td align="center" valign="top">
+      <a href="https://github.com/bilibili">
+        <img src="https://avatars.githubusercontent.com/u/12002442?v=4" width="72" alt="Bilibili">
+      </a>
+      <br>
+      <a href="https://github.com/bilibili"><strong>Bilibili</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/hezhizhen" title="Zhizhen He">
+        <img src="https://github.com/hezhizhen.png?size=96" width="72" alt="Zhizhen He">
+      </a>
+      <br>
+      <a href="https://github.com/hezhizhen"><strong>Zhizhen He</strong></a>
+      <br>
+      <sub>@hezhizhen</sub>
+    </td>
+    <td align="center" valign="top">
       <a href="https://github.com/bitkey-oss">
         <img src="https://avatars.githubusercontent.com/u/143800766?v=4" width="72" alt="Bitkey">
       </a>
@@ -155,6 +189,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/crbelaus"><strong>Cristian Álvarez Belaustegui</strong></a>
       <br>
       <sub>@crbelaus</sub>
+    </td>
+    <td align="center" valign="top">
+      <a href="https://cybix.ai">
+        <img src="https://cybix.ai/favicon-180.png" width="72" alt="Cybix AI">
+      </a>
+      <br>
+      <a href="https://cybix.ai"><strong>Cybix AI</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/aaqib-ahmed-nazir" title="Aaqib Ahmed Nazir">
+        <img src="https://github.com/aaqib-ahmed-nazir.png?size=96" width="72" alt="Aaqib Ahmed Nazir">
+      </a>
+      <br>
+      <a href="https://github.com/aaqib-ahmed-nazir"><strong>Aaqib Ahmed Nazir</strong></a>
+      <br>
+      <sub>@aaqib-ahmed-nazir</sub>
     </td>
     <td align="center" valign="top">
       <a href="https://github.com/edgelesssys">
@@ -361,6 +412,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <sub>@janhesters</sub>
     </td>
     <td align="center" valign="top">
+      <a href="https://socialsight.ai">
+        <img src="https://socialsight.ai/apple-icon.png" width="72" alt="SocialSight">
+      </a>
+      <br>
+      <a href="https://socialsight.ai"><strong>SocialSight</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/jcardama" title="Jose Cardama">
+        <img src="https://github.com/jcardama.png?size=96" width="72" alt="Jose Cardama">
+      </a>
+      <br>
+      <a href="https://github.com/jcardama"><strong>Jose Cardama</strong></a>
+      <br>
+      <sub>@jcardama</sub>
+    </td>
+    <td align="center" valign="top">
       <a href="https://github.com/spotify">
         <img src="https://avatars.githubusercontent.com/u/251374?v=4" width="72" alt="Spotify">
       </a>
@@ -378,6 +446,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <sub>@Cy6erBr4in</sub>
     </td>
     <td align="center" valign="top">
+      <a href="https://ssrv.su">
+        <img src="https://iostream.ssrv.su/assets/favicon.webp" width="72" alt="SSRV.su">
+      </a>
+      <br>
+      <a href="https://ssrv.su"><strong>SSRV.su</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/Wladimir17" title="Wladimir Krämer">
+        <img src="https://github.com/Wladimir17.png?size=96" width="72" alt="Wladimir Krämer">
+      </a>
+      <br>
+      <a href="https://github.com/Wladimir17"><strong>Wladimir Krämer</strong></a>
+      <br>
+      <sub>@Wladimir17</sub>
+    </td>
+    <td align="center" valign="top">
       <a href="https://github.com/SSWConsulting">
         <img src="https://avatars.githubusercontent.com/u/7947936?v=4" width="72" alt="SSW Consulting">
       </a>
@@ -393,6 +478,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/wicksipedia"><strong>Matt Wicks</strong></a>
       <br>
       <sub>@wicksipedia</sub>
+    </td>
+    <td align="center" valign="top">
+      <a href="https://www.syncademia.com">
+        <img src="https://www.syncademia.com/apple-touch-icon.png" width="72" alt="Syncademia">
+      </a>
+      <br>
+      <a href="https://www.syncademia.com"><strong>Syncademia</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/OhNoIBrokeIt" title="OhNoIBrokeIt">
+        <img src="https://github.com/OhNoIBrokeIt.png?size=96" width="72" alt="OhNoIBrokeIt">
+      </a>
+      <br>
+      <a href="https://github.com/OhNoIBrokeIt"><strong>OhNoIBrokeIt</strong></a>
+      <br>
+      <sub>@OhNoIBrokeIt</sub>
     </td>
     <td align="center" valign="top">
       <a href="https://www.vhf.com">
@@ -547,6 +649,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 <table align="center">
   <tr>
     <td nowrap>
+      <a href="https://github.com/aaqib-ahmed-nazir" title="Aaqib Ahmed Nazir">
+        <img src="https://github.com/aaqib-ahmed-nazir.png?size=96" width="72" alt="Aaqib Ahmed Nazir">
+      </a>
       <a href="https://github.com/adelin-b" title="Adelin Berard">
         <img src="https://github.com/adelin-b.png?size=96" width="72" alt="Adelin Berard">
       </a>
@@ -558,6 +663,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/Guria" title="Aleksei Gurianov">
         <img src="https://github.com/Guria.png?size=96" width="72" alt="Aleksei Gurianov">
+      </a>
+      <a href="https://github.com/zhaochunqi" title="Alex Zhao">
+        <img src="https://github.com/zhaochunqi.png?size=96" width="72" alt="Alex Zhao">
       </a>
       <a href="https://github.com/Cy6erBr4in" title="Alexander Dergachev">
         <img src="https://github.com/Cy6erBr4in.png?size=96" width="72" alt="Alexander Dergachev">
@@ -601,6 +709,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/cypressf" title="Cypress Frankenfeld">
         <img src="https://github.com/cypressf.png?size=96" width="72" alt="Cypress Frankenfeld">
       </a>
+      <a href="https://github.com/danieltsam" title="Daniel">
+        <img src="https://github.com/danieltsam.png?size=96" width="72" alt="Daniel">
+      </a>
       <a href="https://github.com/DereckAn" title="Dereck Angeles">
         <img src="https://github.com/DereckAn.png?size=96" width="72" alt="Dereck Angeles">
       </a>
@@ -616,11 +727,20 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/georgiansarghi" title="georgian">
         <img src="https://github.com/georgiansarghi.png?size=96" width="72" alt="georgian">
       </a>
+      <a href="https://github.com/hanswug" title="Hans Wug">
+        <img src="https://github.com/hanswug.png?size=96" width="72" alt="Hans Wug">
+      </a>
       <a href="https://github.com/henrikhestnes" title="Henrik Larsson Hestnes">
         <img src="https://github.com/henrikhestnes.png?size=96" width="72" alt="Henrik Larsson Hestnes">
       </a>
       <a href="https://github.com/henry-p" title="Henry Perschk">
         <img src="https://github.com/henry-p.png?size=96" width="72" alt="Henry Perschk">
+      </a>
+      <a href="https://github.com/megafloras" title="Imogen Reveck">
+        <img src="https://github.com/megafloras.png?size=96" width="72" alt="Imogen Reveck">
+      </a>
+      <a href="https://github.com/Jamie-505" title="Jamie-505">
+        <img src="https://github.com/Jamie-505.png?size=96" width="72" alt="Jamie-505">
       </a>
       <a href="https://github.com/janhesters" title="Jan Hesters">
         <img src="https://github.com/janhesters.png?size=96" width="72" alt="Jan Hesters">
@@ -646,6 +766,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/komarov-dc" title="KomarovD">
         <img src="https://github.com/komarov-dc.png?size=96" width="72" alt="KomarovD">
       </a>
+      <a href="https://github.com/kralle333" title="Kristian Pilegaard Jensen">
+        <img src="https://github.com/kralle333.png?size=96" width="72" alt="Kristian Pilegaard Jensen">
+      </a>
       <a href="https://github.com/lgerlinski" title="Lukas Gerlinski">
         <img src="https://github.com/lgerlinski.png?size=96" width="72" alt="Lukas Gerlinski">
       </a>
@@ -663,6 +786,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/mattpetters" title="matt petters">
         <img src="https://github.com/mattpetters.png?size=96" width="72" alt="matt petters">
+      </a>
+      <a href="https://github.com/mvanhorn" title="Matt Van Horn">
+        <img src="https://github.com/mvanhorn.png?size=96" width="72" alt="Matt Van Horn">
       </a>
       <a href="https://github.com/wicksipedia" title="Matt Wicks">
         <img src="https://github.com/wicksipedia.png?size=96" width="72" alt="Matt Wicks">
@@ -682,6 +808,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/msanft" title="Moritz Sanft">
         <img src="https://github.com/msanft.png?size=96" width="72" alt="Moritz Sanft">
       </a>
+      <a href="https://github.com/mssxmt" title="mssxmt">
+        <img src="https://github.com/mssxmt.png?size=96" width="72" alt="mssxmt">
+      </a>
       <a href="https://github.com/MuhammadKh" title="muhammadkh">
         <img src="https://github.com/MuhammadKh.png?size=96" width="72" alt="muhammadkh">
       </a>
@@ -694,8 +823,14 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/NgoQuocViet2001" title="Ngo Quoc Viet">
         <img src="https://github.com/NgoQuocViet2001.png?size=96" width="72" alt="Ngo Quoc Viet">
       </a>
+      <a href="https://github.com/nick-s5" title="nick-s5">
+        <img src="https://github.com/nick-s5.png?size=96" width="72" alt="nick-s5">
+      </a>
       <a href="https://github.com/nblopes" title="Nuno Lopes">
         <img src="https://github.com/nblopes.png?size=96" width="72" alt="Nuno Lopes">
+      </a>
+      <a href="https://github.com/OhNoIBrokeIt" title="OhNoIBrokeIt">
+        <img src="https://github.com/OhNoIBrokeIt.png?size=96" width="72" alt="OhNoIBrokeIt">
       </a>
       <a href="https://github.com/t1dotdev" title="Panuphong Burakitphachai">
         <img src="https://github.com/t1dotdev.png?size=96" width="72" alt="Panuphong Burakitphachai">
@@ -712,6 +847,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/RyanHecht" title="Ryan Hecht">
         <img src="https://github.com/RyanHecht.png?size=96" width="72" alt="Ryan Hecht">
       </a>
+      <a href="https://github.com/5achin" title="Sachin Kharady">
+        <img src="https://github.com/5achin.png?size=96" width="72" alt="Sachin Kharady">
+      </a>
       <a href="https://github.com/llwt" title="Steven Nance">
         <img src="https://github.com/llwt.png?size=96" width="72" alt="Steven Nance">
       </a>
@@ -721,11 +859,17 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/chenhaozhenss" title="Williamufo">
         <img src="https://github.com/chenhaozhenss.png?size=96" width="72" alt="Williamufo">
       </a>
+      <a href="https://github.com/Wladimir17" title="Wladimir Krämer">
+        <img src="https://github.com/Wladimir17.png?size=96" width="72" alt="Wladimir Krämer">
+      </a>
       <a href="https://github.com/Yang-Yiming" title="Yang-Yiming">
         <img src="https://github.com/Yang-Yiming.png?size=96" width="72" alt="Yang-Yiming">
       </a>
       <a href="https://github.com/YeungKC" title="YeungKC">
         <img src="https://github.com/YeungKC.png?size=96" width="72" alt="YeungKC">
+      </a>
+      <a href="https://github.com/ylorn" title="ylorn">
+        <img src="https://github.com/ylorn.png?size=96" width="72" alt="ylorn">
       </a>
       <a href="https://github.com/YuriNachos" title="Yuri Chukhlib">
         <img src="https://github.com/YuriNachos.png?size=96" width="72" alt="Yuri Chukhlib">

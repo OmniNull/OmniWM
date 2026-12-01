@@ -8,8 +8,11 @@ export interface Employer {
 
 export const employers: Employer[] = [
   { name: 'Atlassian', url: 'https://github.com/atlassian', logo: '/credits/employers/atlassian.png', contributor: 'Josh Taylor', handle: 'joshbtay' },
+  { name: 'AWS', url: 'https://github.com/aws', logo: '/credits/employers/aws.png', contributor: 'Imogen Reveck', handle: 'megafloras' },
+  { name: 'Bilibili', url: 'https://github.com/bilibili', logo: '/credits/employers/bilibili.png', contributor: 'Zhizhen He', handle: 'hezhizhen' },
   { name: 'Bitkey', url: 'https://github.com/bitkey-oss', logo: '/credits/employers/bitkey.png', contributor: 'Naoki Ikeguchi', handle: 'siketyan' },
   { name: 'BlueLabs', url: 'https://github.com/bluelabs-eu', logo: '/credits/employers/bluelabs.png', contributor: 'Cristian Álvarez Belaustegui', handle: 'crbelaus' },
+  { name: 'Cybix AI', url: 'https://cybix.ai', logo: '/credits/employers/cybix-ai.png', contributor: 'Aaqib Ahmed Nazir', handle: 'aaqib-ahmed-nazir' },
   { name: 'Edgeless Systems', url: 'https://github.com/edgelesssys', logo: '/credits/employers/edgeless-systems.png', contributor: 'Moritz Sanft', handle: 'msanft' },
   { name: 'EPAM', url: 'https://github.com/epam', logo: '/credits/employers/epam.png', contributor: 'Aleksei Gurianov', handle: 'Guria' },
   { name: 'Finanzguru', url: 'https://github.com/finanzguru', logo: '/credits/employers/finanzguru.png', contributor: 'Janek Thomaschewski', handle: 'jthomaschewski' },
@@ -22,8 +25,11 @@ export const employers: Employer[] = [
   { name: 'mooola', url: 'https://mooola.co.za/', logo: '/credits/employers/mooola.webp', contributor: 'Luke Stephens', handle: 'imprisonedmind' },
   { name: 'Nx', url: 'https://github.com/nrwl', logo: '/credits/employers/nx.png', contributor: 'Steven Nance', handle: 'llwt' },
   { name: 'ReactSquad', url: 'https://www.reactsquad.io', logo: '/credits/employers/reactsquad.png', contributor: 'Jan Hesters', handle: 'janhesters' },
+  { name: 'SocialSight', url: 'https://socialsight.ai', logo: '/credits/employers/socialsight.png', contributor: 'Jose Cardama', handle: 'jcardama' },
   { name: 'Spotify', url: 'https://github.com/spotify', logo: '/credits/employers/spotify.png', contributor: 'Alexander Dergachev', handle: 'Cy6erBr4in' },
+  { name: 'SSRV.su', url: 'https://ssrv.su', logo: '/credits/employers/ssrv-su.webp', contributor: 'Wladimir Krämer', handle: 'Wladimir17' },
   { name: 'SSW Consulting', url: 'https://github.com/SSWConsulting', logo: '/credits/employers/ssw-consulting.png', contributor: 'Matt Wicks', handle: 'wicksipedia' },
+  { name: 'Syncademia', url: 'https://www.syncademia.com', logo: '/credits/employers/syncademia.png', contributor: 'OhNoIBrokeIt', handle: 'OhNoIBrokeIt' },
   { name: 'vhf', url: 'https://www.vhf.com', logo: '/credits/employers/vhf.png', contributor: 'Lukas Gerlinski', handle: 'lgerlinski' },
   { name: 'Viber', url: 'https://github.com/viber', logo: '/credits/employers/viber.png', contributor: 'Yuri Chukhlib', handle: 'YuriNachos' },
   { name: 'Walt', url: 'https://walt.io', logo: '/credits/employers/walt.png', contributor: 'Anton Plotnikov', handle: 'pltanton' },
