@@ -9,9 +9,17 @@ extension WorkspaceManager {
     func plannedPersistedHydrationMutation(for token: WindowToken) -> PersistedHydrationMutation? {
         guard let entry = windowQueries.entry(for: token),
               entry.hiddenState == nil,
-              let metadata = persistedRestoreMetadata(for: entry),
-              let hydrationPlan = planPersistedHydration(for: token, metadata: metadata)
+              let metadata = persistedRestoreMetadata(for: entry)
         else {
+            return nil
+        }
+        let isFirstSighting = entry.managedReplacementMetadata != nil
+            && persistedRestoreCatalogStore.noteSighted(token)
+        guard let hydrationPlan = planPersistedHydration(
+            for: token,
+            metadata: metadata,
+            isFirstSighting: isFirstSighting
+        ) else {
             return nil
         }
 
@@ -21,31 +29,58 @@ extension WorkspaceManager {
     func hasPreparedAdmissionRestore(
         for token: WindowToken, metadata: borrowing ManagedReplacementMetadata
     ) -> Bool {
-        guard !persistedRestoreCatalogStore.bootCatalog.entries.isEmpty else { return false }
+        guard persistedRestoreCatalogStore.hasRestoreCandidates else { return false }
+        let isFirstSighting = !persistedRestoreCatalogStore.hasSighted(token)
         if metadata.bundleId != nil {
-            return planPersistedHydration(for: token, metadata: metadata) != nil
+            return planPersistedHydration(for: token, metadata: metadata, isFirstSighting: isFirstSighting) != nil
         }
         var metadata = copy metadata
         metadata.bundleId = persistedRestoreBundleIdProvider?(token.pid)
-        return planPersistedHydration(for: token, metadata: metadata) != nil
+        return planPersistedHydration(for: token, metadata: metadata, isFirstSighting: isFirstSighting) != nil
     }
 
     @inline(__always)
     private func planPersistedHydration(
-        for token: WindowToken, metadata: ManagedReplacementMetadata
+        for token: WindowToken, metadata: ManagedReplacementMetadata, isFirstSighting: Bool
     ) -> PersistedRestorePlanner.Plan? {
-        PersistedRestorePlanner.plan(
+        let store = persistedRestoreCatalogStore
+        return PersistedRestorePlanner.plan(
             .init(
                 token: token,
                 metadata: metadata,
-                catalog: persistedRestoreCatalogStore.bootCatalog,
-                consumedEntries: persistedRestoreCatalogStore.consumedBootEntries,
+                catalog: store.bootCatalog,
+                consumedEntries: store.consumedBootEntries,
+                firstSighting: isFirstSighting
+                    ? .init(
+                        departedEntries: store.claimableDepartedEntries,
+                        trackedSiblingBaseKeys: trackedRestoreBaseKeys(ofPid: token.pid, excluding: token)
+                    )
+                    : nil,
                 monitors: monitors,
                 workspaceIdForName: { [weak self] workspaceName in
                     self?.workspaceId(for: workspaceName, createIfMissing: false)
                 }
             )
         )
+    }
+
+    private func trackedRestoreBaseKeys(
+        ofPid pid: pid_t,
+        excluding token: WindowToken
+    ) -> Set<PersistedWindowRestoreBaseKey> {
+        Set(entries(forPid: pid).compactMap { entry in
+            guard entry.token != token, let metadata = persistedRestoreMetadata(for: entry) else { return nil }
+            return PersistedWindowRestoreBaseKey(metadata: metadata)
+        })
+    }
+
+    func departingWindowRestoreEntry(for token: WindowToken) -> PersistedWindowRestoreEntry? {
+        if let workspaceId = workspace(for: token) {
+            captureDetachedNiriPlacement(for: token, in: workspaceId)
+        }
+        guard let entry = windowQueries.entry(for: token) else { return nil }
+        return persistedWindowRestoreCatalogBuildEntry(for: entry, context: monitorResolutionContext())?
+            .persistedEntry()
     }
 
     func flushPersistedWindowRestoreCatalogNow() {
@@ -90,43 +125,43 @@ extension WorkspaceManager {
 
     func persistedWindowRestoreCatalogBuildSnapshot() -> RestoreCatalogBuildSnapshot {
         let context = monitorResolutionContext()
-        let topologyProfile = context.topologyProfile
-        var snapshotEntries: [PersistedWindowRestoreCatalogBuildEntry] = []
+        return RestoreCatalogBuildSnapshot(entries: windowQueries.allEntries().compactMap {
+            persistedWindowRestoreCatalogBuildEntry(for: $0, context: context)
+        })
+    }
 
-        for entry in windowQueries.allEntries() {
-            guard let metadata = persistedRestoreMetadata(for: entry),
-                  let restoreIntent = entry.restoreIntent,
-                  let workspaceName = descriptor(for: entry.workspaceId)?.name
-            else {
-                continue
-            }
-
-            let preferredMonitor: DisplayFingerprint?
-            if configuredMonitorDescription(for: workspaceName, context: context) != nil {
-                preferredMonitor = homeMonitor(for: entry.workspaceId, context: context).map(DisplayFingerprint.init)
-            } else {
-                preferredMonitor = monitor(for: entry.workspaceId, context: context).map(DisplayFingerprint.init)
-                    ?? restoreIntent.preferredMonitor
-            }
-
-            snapshotEntries.append(
-                PersistedWindowRestoreCatalogBuildEntry(
-                    token: entry.token,
-                    metadata: metadata,
-                    workspaceName: workspaceName,
-                    topologyProfile: topologyProfile,
-                    preferredMonitor: preferredMonitor,
-                    floatingFrame: restoreIntent.floatingFrame,
-                    normalizedFloatingOrigin: restoreIntent.normalizedFloatingOrigin,
-                    restoreToFloating: restoreIntent.restoreToFloating,
-                    rescueEligible: restoreIntent.rescueEligible,
-                    niriPlacement: restoreIntent.niriPlacement,
-                    detachedNiriContainerSizingState: restoreIntent.detachedNiriContainerSizingState,
-                    dwindlePlacement: restoreIntent.dwindlePlacement
-                )
-            )
+    private func persistedWindowRestoreCatalogBuildEntry(
+        for entry: WindowState,
+        context: MonitorResolutionContext
+    ) -> PersistedWindowRestoreCatalogBuildEntry? {
+        guard let metadata = persistedRestoreMetadata(for: entry),
+              let restoreIntent = entry.restoreIntent,
+              let workspaceName = descriptor(for: entry.workspaceId)?.name
+        else {
+            return nil
         }
 
-        return RestoreCatalogBuildSnapshot(entries: snapshotEntries)
+        let preferredMonitor: DisplayFingerprint?
+        if configuredMonitorDescription(for: workspaceName, context: context) != nil {
+            preferredMonitor = homeMonitor(for: entry.workspaceId, context: context).map(DisplayFingerprint.init)
+        } else {
+            preferredMonitor = monitor(for: entry.workspaceId, context: context).map(DisplayFingerprint.init)
+                ?? restoreIntent.preferredMonitor
+        }
+
+        return PersistedWindowRestoreCatalogBuildEntry(
+            token: entry.token,
+            metadata: metadata,
+            workspaceName: workspaceName,
+            topologyProfile: context.topologyProfile,
+            preferredMonitor: preferredMonitor,
+            floatingFrame: restoreIntent.floatingFrame,
+            normalizedFloatingOrigin: restoreIntent.normalizedFloatingOrigin,
+            restoreToFloating: restoreIntent.restoreToFloating,
+            rescueEligible: restoreIntent.rescueEligible,
+            niriPlacement: restoreIntent.niriPlacement,
+            detachedNiriContainerSizingState: restoreIntent.detachedNiriContainerSizingState,
+            dwindlePlacement: restoreIntent.dwindlePlacement
+        )
     }
 }

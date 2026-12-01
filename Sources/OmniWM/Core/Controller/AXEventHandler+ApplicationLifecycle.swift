@@ -97,6 +97,7 @@ extension AXEventHandler {
         wasHidden: Bool,
         controller: WMController
     ) {
+        controller.workspaceManager.persistedRestoreCatalogStore.noteProcessTerminated(pid: pid)
         if wasHidden {
             controller.axManager.setMacOSAppHidden(
                 false,

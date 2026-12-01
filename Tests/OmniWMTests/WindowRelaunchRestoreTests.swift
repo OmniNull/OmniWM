@@ -143,6 +143,50 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: relaunched.pid), ["2"])
     }
 
+    func testSecondWindowOfARelaunchedAppDoesNotTakeTheOtherSavedPlacementWithoutATitleMatch() throws {
+        let fixture = try RelaunchFixture()
+        _ = fixture.admit(pid: 921, windowId: 521, title: "Alpha", to: fixture.second)
+        _ = fixture.admit(pid: 921, windowId: 522, title: "Beta", to: fixture.third)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: 921)
+
+        let beta = fixture.admit(pid: 922, windowId: 523, title: "Beta", to: fixture.first)
+        let untitled = fixture.admit(pid: 922, windowId: 524, title: "Launch", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: beta), fixture.third)
+        XCTAssertEqual(fixture.manager.workspace(for: untitled), fixture.first)
+    }
+
+    func testRunningProcessWindowDoesNotTakeASiblingsPlacementAfterOmniWMRestarts() throws {
+        let session = try RelaunchFixture()
+        _ = session.admit(pid: 931, windowId: 531, title: "Alpha", to: session.second)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+
+        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
+            .loadPersistedWindowRestoreCatalog())
+        let unsaved = fixture.admit(pid: 931, windowId: 532, title: "Launch", to: fixture.first)
+        let saved = fixture.admit(pid: 931, windowId: 531, title: "Alpha", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: unsaved), fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: saved), fixture.second)
+    }
+
+    func testRekeyedWindowIsNotMovedWhenAnotherProcessOfItsAppQuits() throws {
+        let fixture = try RelaunchFixture()
+        _ = fixture.admit(pid: 921, windowId: 521, title: "Alpha", to: fixture.second)
+        let live = fixture.admit(pid: 922, windowId: 523, title: "Launch", to: fixture.first)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: 921)
+
+        let rekeyed = WindowToken(pid: 922, windowId: 524)
+        XCTAssertNotNil(fixture.manager.rekeyWindow(
+            from: live,
+            to: rekeyed,
+            newAXRef: AXWindowRef(element: AXUIElementCreateApplication(rekeyed.pid), windowId: rekeyed.windowId),
+            managedReplacementMetadata: fixture.metadata(title: "Launch", workspaceId: fixture.first)
+        ))
+
+        XCTAssertEqual(fixture.manager.workspace(for: rekeyed), fixture.first)
+    }
+
     func testRelaunchRestoreBeatsTheInitialPlacementPolicy() async throws {
         let bundleId = "org.omniwm.fixture.relaunched"
         let fixture = try NiriInitialPlacementFixture()
@@ -211,17 +255,25 @@ private struct RelaunchFixture {
             pid: pid,
             windowId: windowId,
             to: workspaceId,
-            managedReplacementMetadata: ManagedReplacementMetadata(
-                bundleId: bundleId,
-                workspaceId: workspaceId,
-                mode: .tiling,
-                role: kAXWindowRole as String,
-                subrole: kAXStandardWindowSubrole as String,
-                title: title,
-                windowLevel: 0,
-                parentWindowId: nil,
-                frame: nil
-            )
+            managedReplacementMetadata: metadata(title: title, bundleId: bundleId, workspaceId: workspaceId)
+        )
+    }
+
+    func metadata(
+        title: String,
+        bundleId: String = "com.example.relaunch",
+        workspaceId: WorkspaceDescriptor.ID
+    ) -> ManagedReplacementMetadata {
+        ManagedReplacementMetadata(
+            bundleId: bundleId,
+            workspaceId: workspaceId,
+            mode: .tiling,
+            role: kAXWindowRole as String,
+            subrole: kAXStandardWindowSubrole as String,
+            title: title,
+            windowLevel: 0,
+            parentWindowId: nil,
+            frame: nil
         )
     }
 

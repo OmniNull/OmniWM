@@ -44,13 +44,16 @@ extension WorkspaceManager {
         let workspaceName = scriptWindowCloseObserver == nil ? nil : workspaceCatalog.name(for: entry.workspaceId)
         let previousFocus = focusSessionSnapshot
         let removesNativeFullscreenFocusOwner = activeNativeFullscreenFocusOwnerToken == entry.token
+        var departedEntry: PersistedWindowRestoreEntry?
         recordReconcileEvent(
             .windowRemoved(
                 token: entry.token,
                 workspaceId: entry.workspaceId,
                 source: .workspaceManager
-            )
+            ),
+            preMutate: { departedEntry = departingWindowRestoreEntry(for: entry.token) }
         )
+        persistedRestoreCatalogStore.noteWindowDeparted(entry.token, entry: departedEntry)
         onRuleShortcutFactsChanged?(entry.token)
         _ = removeNativeFullscreenRecord(containing: entry.token)
         quietArrivalTokens.remove(entry.token)

@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+@testable import OmniWM
+import XCTest
+
+@MainActor
+final class PersistedRestoreCatalogStoreTests: XCTestCase {
+    func testTerminationKeepsOnlyWindowsClosedWithinTheGracePeriod() throws {
+        let harness = Harness()
+        let closedEarlier = try Self.entry(pid: 41, windowId: 1)
+        let openAtQuit = try Self.entry(pid: 41, windowId: 2)
+
+        harness.store.noteWindowDeparted(Self.token(of: closedEarlier), entry: closedEarlier)
+        harness.clock.now += .seconds(10)
+        harness.store.noteWindowDeparted(Self.token(of: openAtQuit), entry: openAtQuit)
+        harness.clock.now += .seconds(1)
+        XCTAssertEqual(harness.savedEntries(), [])
+        harness.store.noteProcessTerminated(pid: 41)
+
+        XCTAssertEqual(harness.savedEntries(), [openAtQuit])
+    }
+
+    func testTerminationSupersedesTheBundlesOlderRestoreState() throws {
+        let bootEntry = try Self.entry(pid: 40, windowId: 1)
+        let otherBundleBootEntry = try Self.entry(pid: 40, windowId: 2, bundleId: "com.example.other")
+        let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(entries: [bootEntry, otherBundleBootEntry]))
+        let previousLaunch = try Self.entry(pid: 41, windowId: 3)
+        let latestLaunch = try Self.entry(pid: 42, windowId: 4)
+
+        harness.store.noteWindowDeparted(Self.token(of: previousLaunch), entry: previousLaunch)
+        harness.store.noteProcessTerminated(pid: 41)
+        harness.clock.now += .seconds(60)
+        harness.store.noteWindowDeparted(Self.token(of: latestLaunch), entry: latestLaunch)
+        harness.store.noteProcessTerminated(pid: 42)
+
+        XCTAssertEqual(harness.savedEntries(), [latestLaunch])
+        XCTAssertEqual(
+            harness.store.consumedBootEntries,
+            [PersistedWindowRestoreConsumptionKey(entry: bootEntry)]
+        )
+    }
+
+    func testTerminationWithoutRecentWindowsKeepsTheBundlesBootEntries() throws {
+        let bootEntry = try Self.entry(pid: 40, windowId: 1)
+        let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(entries: [bootEntry]))
+        let closedEarlier = try Self.entry(pid: 41, windowId: 2)
+
+        harness.store.noteWindowDeparted(Self.token(of: closedEarlier), entry: closedEarlier)
+        harness.clock.now += .seconds(60)
+        harness.store.noteProcessTerminated(pid: 41)
+
+        XCTAssertEqual(harness.savedEntries(), [])
+        XCTAssertEqual(harness.store.consumedBootEntries, [])
+    }
+
+    private static func token(of entry: PersistedWindowRestoreEntry) -> WindowToken {
+        WindowToken(pid: entry.identity?.pid ?? 0, windowId: entry.identity?.windowId ?? 0)
+    }
+
+    private static func entry(
+        pid: pid_t,
+        windowId: Int,
+        bundleId: String = "com.example.app"
+    ) throws -> PersistedWindowRestoreEntry {
+        let metadata = ManagedReplacementMetadata(
+            bundleId: bundleId,
+            workspaceId: WorkspaceDescriptor.ID(),
+            mode: .tiling,
+            role: "AXWindow",
+            subrole: "AXStandardWindow",
+            title: "Window \(windowId)",
+            windowLevel: 0,
+            parentWindowId: nil,
+            frame: nil
+        )
+        return try PersistedWindowRestoreEntry(
+            key: XCTUnwrap(PersistedWindowRestoreKey(metadata: metadata)),
+            identity: XCTUnwrap(
+                PersistedWindowRestoreIdentity(token: WindowToken(pid: pid, windowId: windowId), metadata: metadata)
+            ),
+            restoreIntent: PersistedRestoreIntent(
+                workspaceName: "2",
+                topologyProfile: TopologyProfile(monitors: []),
+                preferredMonitor: nil,
+                floatingFrame: nil,
+                normalizedFloatingOrigin: nil,
+                restoreToFloating: false,
+                rescueEligible: false
+            )
+        )
+    }
+}
+
+@MainActor
+private final class Harness {
+    final class Clock {
+        var now = ContinuousClock.now
+    }
+
+    final class SavedCatalog {
+        var latest: PersistedWindowRestoreCatalog?
+    }
+
+    let clock = Clock()
+    let store: PersistedRestoreCatalogStore
+    private let saved = SavedCatalog()
+
+    init(bootCatalog: PersistedWindowRestoreCatalog = .empty) {
+        let saved = saved
+        store = PersistedRestoreCatalogStore(
+            bootCatalog: bootCatalog,
+            buildSnapshot: { RestoreCatalogBuildSnapshot(entries: []) },
+            save: { saved.latest = $0 }
+        )
+        let clock = clock
+        store.now = { clock.now }
+    }
+
+    func savedEntries() -> [PersistedWindowRestoreEntry] {
+        store.flushNow()
+        return saved.latest?.entries ?? []
+    }
+}

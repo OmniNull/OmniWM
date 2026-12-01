@@ -10,8 +10,14 @@ enum PersistedRestorePlanner {
         let metadata: ManagedReplacementMetadata
         let catalog: PersistedWindowRestoreCatalog
         let consumedEntries: Set<PersistedWindowRestoreConsumptionKey>
+        let firstSighting: FirstSighting?
         let monitors: [Monitor]
         let workspaceIdForName: (String) -> WorkspaceDescriptor.ID?
+    }
+
+    struct FirstSighting {
+        let departedEntries: [PersistedWindowRestoreEntry]
+        let trackedSiblingBaseKeys: Set<PersistedWindowRestoreBaseKey>
     }
 
     struct Plan: Equatable {
@@ -28,12 +34,13 @@ enum PersistedRestorePlanner {
     }
 
     static func plan(_ input: Input) -> Plan? {
-        guard let persistedEntry = soleHydrationMatch(
-                  token: input.token,
-                  metadata: input.metadata,
-                  catalog: input.catalog,
-                  consumedEntries: input.consumedEntries
-              ),
+        let match = soleHydrationMatch(
+            token: input.token,
+            metadata: input.metadata,
+            catalog: input.catalog,
+            consumedEntries: input.consumedEntries
+        ) ?? input.firstSighting.flatMap { firstSightingMatch(input, $0) }
+        guard let persistedEntry = match,
               let workspaceId = input.workspaceIdForName(persistedEntry.restoreIntent.workspaceName)
         else {
             return nil
@@ -105,6 +112,26 @@ enum PersistedRestorePlanner {
         }
         guard matchCount == 1, let match else { return nil }
         return entries[match]
+    }
+
+    private static func firstSightingMatch(
+        _ input: Input,
+        _ firstSighting: FirstSighting
+    ) -> PersistedWindowRestoreEntry? {
+        guard let baseKey = PersistedWindowRestoreBaseKey(metadata: input.metadata) else { return nil }
+        let bootCandidates = input.catalog.entries.filter {
+            !input.consumedEntries.contains(PersistedWindowRestoreConsumptionKey(entry: $0))
+        }
+        let candidates = (bootCandidates + firstSighting.departedEntries).filter {
+            $0.key.baseKey == baseKey && $0.identity?.pid != input.token.pid
+        }
+        let title = PersistedWindowRestoreKey.normalizeTitle(input.metadata.title)
+        let titleMatches = candidates.filter { $0.key.title == nil || $0.key.title == title }
+        if titleMatches.count == 1 {
+            return titleMatches.first
+        }
+        guard candidates.count == 1, !firstSighting.trackedSiblingBaseKeys.contains(baseKey) else { return nil }
+        return candidates.first
     }
 
     private static func resolvePersistedPreferredMonitor(
