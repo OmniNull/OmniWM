@@ -30,6 +30,27 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         var onClipboardCopied: (() -> Void)?
     }
 
+    func testDisabledModesStayOutOfUnifiedSearchAndPreserveItsConfiguredOrder() throws {
+        let (fixture, _) = makeFixture(searchedModes: [.files, .windows, .applications])
+        defer { fixture.cleanup() }
+        fixture.controller.settings.commandPalette.disabledModes = [.files]
+        _ = try fixture.show()
+        XCTAssertEqual(fixture.palette.unifiedSearchedModes, [.windows, .applications])
+        fixture.palette.toggle(wmController: fixture.controller, mode: .files)
+        XCTAssertTrue(fixture.palette.isUnifiedSearch)
+        XCTAssertEqual(fixture.controller.settings.commandPalette.searchedModes, [.files, .windows, .applications])
+    }
+
+    func testPlainOpenFallsBackWhenItsOnlyUnifiedSourceIsDisabled() throws {
+        let (fixture, _) = makeFixture(searchedModes: [.files])
+        defer { fixture.cleanup() }
+        fixture.controller.settings.commandPaletteLastMode = .files
+        fixture.controller.settings.commandPalette.disabledModes = [.files]
+        _ = try fixture.show()
+        XCTAssertFalse(fixture.palette.isUnifiedSearch)
+        XCTAssertEqual(fixture.palette.selectedMode, .windows)
+    }
+
     func testPlainOpenShowsUnifiedSearchWhilePerModeOpenStaysSingle() throws {
         let (fixture, _) = makeFixture()
         defer { fixture.cleanup() }
@@ -67,6 +88,20 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         _ = try fixture.show()
         XCTAssertEqual(fixture.palette.currentSelectionList(), [])
         XCTAssertFalse(fixture.palette.isExpanded)
+    }
+
+    func testEnterCannotOpenAFileAfterItsModeIsDisabledDuringUnifiedSearch() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+        fixture.palette.searchText = "rep"
+        publishFiles(recorder, ["Report.pdf"])
+        fixture.palette.highlightUnifiedRow(.file(.results, "/tmp/Report.pdf"))
+        XCTAssertNotNil(fixture.palette.resolvedSelectionAction(for: .primary))
+
+        fixture.controller.settings.commandPalette.disabledModes = [.files]
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertTrue(recorder.openedFiles.isEmpty)
     }
 
     func testEnterRunsTheSelectedRowsOwnActionAndTeachesTopHits() throws {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 @testable import OmniWM
 import XCTest
 
@@ -34,6 +35,69 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
         )
         XCTAssertEqual(actions(in: withoutClear), CommandPaletteMode.allCases.map { .mode($0) })
         XCTAssertFalse(withoutClear.contains(.separator))
+    }
+
+    func testDisabledModesStayOutOfThePickerAndIgnoreDirectOpenCommands() throws {
+        let fixture = CommandPaletteFocusFixture(initialMode: .files)
+        defer { fixture.cleanup() }
+        let source = "return { commandPalette = { disabledModes = { 'clipboard', 'applications', 'files' } } }"
+        let config = try SettingsLuauFixture.decode(Data(source.utf8))
+        fixture.controller.settings.commandPalette.apply(config.commandPalette)
+        fixture.palette.toggle(wmController: fixture.controller, mode: .clipboard)
+        XCTAssertFalse(fixture.palette.isVisible)
+
+        _ = try fixture.show()
+        XCTAssertEqual(fixture.palette.selectedMode, .windows)
+        fixture.palette.expandResults()
+        let data = fixture.palette.shellData(size: fixture.palette.presentation.shellLayoutSize(expanded: true))
+        XCTAssertEqual(data.modes.map(\.id), ["windows", "menu", "commands"])
+        XCTAssertEqual(actions(in: fixture.palette.shellMenuItems(for: "modes")), [
+            .mode(.windows), .mode(.menu), .mode(.commands)
+        ])
+
+        for (modifiers, expected) in [(NSEvent.ModifierFlags(), CommandPaletteMode.commands), (.shift, .windows)] {
+            let tab = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
+                context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
+                keyCode: UInt16(kVK_Tab)
+            ))
+            XCTAssertTrue(fixture.palette.handleKeyDown(tab))
+            XCTAssertEqual(fixture.palette.selectedMode, expected)
+        }
+
+        fixture.palette.toggle(wmController: fixture.controller, mode: .applications)
+        XCTAssertTrue(fixture.palette.isVisible)
+        XCTAssertEqual(fixture.palette.selectedMode, .windows)
+    }
+
+    func testDisablingEveryModeLeavesThePaletteClosed() {
+        let fixture = CommandPaletteFocusFixture()
+        defer { fixture.cleanup() }
+        fixture.controller.settings.commandPalette.disabledModes = CommandPaletteMode.allCases
+        fixture.palette.toggle(wmController: fixture.controller)
+        XCTAssertFalse(fixture.palette.isVisible)
+        XCTAssertNil(fixture.palette.presentation.panel)
+    }
+
+    func testDisablingAnOpenClipboardClosesItAndRejectsItsSelectionImmediately() async throws {
+        let fixture = CommandPaletteFocusFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.show(mode: .clipboard)
+        fixture.palette.expandResults()
+        let row = try XCTUnwrap(fixture.palette.clipboardItems.first)
+        fixture.palette.selectedItemID = .clipboard(row.id)
+        XCTAssertNotNil(fixture.palette.resolvedSelectionAction(for: .primary))
+        let closed = expectation(description: "The open clipboard closes after its mode is disabled")
+        withObservationTracking {
+            _ = fixture.palette.isVisible
+        } onChange: { closed.fulfill() }
+
+        fixture.controller.settings.commandPalette.disabledModes = [.clipboard]
+
+        XCTAssertNil(fixture.palette.resolvedSelectionAction(for: .primary))
+        XCTAssertTrue(fixture.palette.shellMenuItems(for: "modes").isEmpty)
+        await fulfillment(of: [closed], timeout: failureBound)
+        XCTAssertFalse(fixture.palette.isVisible)
     }
 
     func testClipboardMenuKeepsOrderAndCurrentPinAndPlainTextAvailability() {

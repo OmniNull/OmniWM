@@ -132,13 +132,17 @@ extension CommandPaletteController {
 
     private func shellHeader() -> CommandPaletteShellHeader {
         let menuAvailable = isMenuModeAvailable
-        if let cached = shellHeaderCache, cached.mode == selectedMode, cached.menuAvailable == menuAvailable {
+        let enabled = enabledModes
+        if let cached = shellHeaderCache, cached.mode == selectedMode,
+           cached.menuAvailable == menuAvailable, cached.enabledModes == enabled
+        {
             return cached
         }
         let header = CommandPaletteShellHeader(
             mode: selectedMode,
             menuAvailable: menuAvailable,
-            modes: CommandPaletteMode.allCases.map { mode in
+            enabledModes: enabled,
+            modes: enabled.map { mode in
                 ShellCommandPaletteData.Mode(
                     id: mode.rawValue,
                     title: mode.localizedDisplayName,
@@ -343,6 +347,10 @@ extension CommandPaletteController {
         shellObservationGeneration &+= 1
         let generation = shellObservationGeneration
         guard let shell = presentation.shell, isVisible else { return }
+        guard sessionModesEnabled else {
+            dismiss(reason: .cancel)
+            return
+        }
         let size = presentation.shellLayoutSize(expanded: isExpanded)
         let data = withObservationTracking {
             shellData(size: size)
@@ -356,7 +364,7 @@ extension CommandPaletteController {
     }
 
     func performShellCommand(_ command: String) {
-        guard isVisible else { return }
+        guard isVisible, sessionModesEnabled else { return }
         let words = command.split(separator: " ", maxSplits: 1).map(String.init)
         guard let verb = words.first else { return }
         let argument = words.count > 1 ? words[1] : ""
@@ -433,6 +441,7 @@ extension CommandPaletteMode {
 struct CommandPaletteShellHeader {
     let mode: CommandPaletteMode
     let menuAvailable: Bool
+    let enabledModes: [CommandPaletteMode]
     let modes: [ShellCommandPaletteData.Mode]
     let placeholder: String
     let actions: [ShellCommandPaletteData.Action]

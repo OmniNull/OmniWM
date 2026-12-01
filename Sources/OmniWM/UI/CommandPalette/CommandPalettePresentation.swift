@@ -103,27 +103,17 @@ enum CommandPalettePresentation {
     static func modeNavigationTarget(
         currentMode: CommandPaletteMode,
         isMenuModeAvailable: Bool,
+        enabledModes: [CommandPaletteMode] = CommandPaletteMode.allCases,
         keyCode: UInt16,
         relevantModifiers: NSEvent.ModifierFlags,
         charactersIgnoringModifiers: String?
     ) -> CommandPaletteMode? {
         if relevantModifiers == .command {
-            switch modeDigitByKeyCode[keyCode] ?? charactersIgnoringModifiers {
-            case "1":
-                return .windows
-            case "2":
-                return isMenuModeAvailable ? .menu : nil
-            case "3":
-                return .clipboard
-            case "4":
-                return .commands
-            case "5":
-                return .applications
-            case "6":
-                return .files
-            default:
-                return nil
-            }
+            guard let digit = modeDigitByKeyCode[keyCode] ?? charactersIgnoringModifiers,
+                  digit.count == 1, let number = Int(digit), CommandPaletteMode.allCases.indices.contains(number - 1)
+            else { return nil }
+            let mode = CommandPaletteMode.allCases[number - 1]
+            return enabledModes.contains(mode) && (mode != .menu || isMenuModeAvailable) ? mode : nil
         }
 
         guard keyCode == UInt16(kVK_Tab),
@@ -132,7 +122,7 @@ enum CommandPalettePresentation {
             return nil
         }
 
-        let availableModes = CommandPaletteMode.allCases.filter {
+        let availableModes = enabledModes.filter {
             $0 != .menu || isMenuModeAvailable
         }
         guard let currentIndex = availableModes.firstIndex(of: currentMode) else {

@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Available Modes" : {
+
+    },
     "Only configured workspaces can be renamed." : {
 
     },

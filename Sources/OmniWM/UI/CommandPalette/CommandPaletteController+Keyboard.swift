@@ -7,6 +7,7 @@ import Carbon
 @MainActor
 extension CommandPaletteController {
     func handleKeyDown(_ event: NSEvent) -> Bool {
+        guard sessionModesEnabled else { return true }
         if [UInt16(36), 48, 49, 51, 53, 76, 123, 124, 125, 126].contains(event.keyCode),
            let inputClient = presentation.panel?.firstResponder as? NSTextInputClient,
            inputClient.hasMarkedText()
@@ -28,6 +29,7 @@ extension CommandPaletteController {
         if let targetMode = CommandPalettePresentation.modeNavigationTarget(
             currentMode: selectedMode,
             isMenuModeAvailable: isMenuModeAvailable,
+            enabledModes: enabledModes,
             keyCode: event.keyCode,
             relevantModifiers: relevantModifiers,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers
@@ -80,6 +82,7 @@ extension CommandPaletteController {
         if CommandPalettePresentation.modeNavigationTarget(
             currentMode: selectedMode,
             isMenuModeAvailable: isMenuModeAvailable,
+            enabledModes: enabledModes,
             keyCode: event.keyCode,
             relevantModifiers: relevantModifiers,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers
