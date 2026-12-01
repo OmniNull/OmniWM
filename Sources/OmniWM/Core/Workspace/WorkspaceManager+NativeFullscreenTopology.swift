@@ -15,10 +15,28 @@ extension WorkspaceManager {
         } else {
             false
         }
+        let changesFullscreenSurfaces = displayShowsFullscreenFlags(spaceTopology)
+            != displayShowsFullscreenFlags(topology)
         recordReconcileEvent(.spaceTopologyChanged(topology: topology, source: .service))
         if changesBorder {
             onRuntimeInvalidation?(nil, [], .border)
         }
+        if changesFullscreenSurfaces {
+            // Exiting native fullscreen destroys the fullscreen space without an
+            // activeSpaceChanged, and the scene derivations read `spaceTopology`,
+            // so without this pass a content-sized bar stays hidden until the
+            // next space switch.
+            onRuntimeInvalidation?(nil, [], .full)
+        }
+    }
+
+    private func displayShowsFullscreenFlags(_ topology: SpaceTopology) -> [String: Bool] {
+        var flags: [String: Bool] = [:]
+        for display in topology.displays {
+            flags[display.displayIdentifier] = display.currentSpaceId != 0
+                && topology.fullscreenSpaceIds.contains(display.currentSpaceId)
+        }
+        return flags
     }
 
     func reconcileNativeFullscreenWithTopology() {
