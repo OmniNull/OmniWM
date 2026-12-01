@@ -481,6 +481,7 @@ export type OmniWMSettings = {
         autoHideRevealDelayMilliseconds: number?,
         backgroundOpacity: number?,
         deduplicateAppIcons: boolean?,
+        edgeReveal: boolean?,
         enabled: boolean?,
         excludedBundleIDs: { string }?,
         fullWidth: boolean?,

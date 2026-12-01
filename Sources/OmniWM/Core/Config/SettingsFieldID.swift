@@ -256,6 +256,7 @@ enum SettingsFieldID: String, CaseIterable {
     case workspaceBarAutoHideRevealDelayMilliseconds = "workspaceBar.autoHideRevealDelayMilliseconds"
     case workspaceBarBackgroundOpacity = "workspaceBar.backgroundOpacity"
     case workspaceBarDeduplicateAppIcons = "workspaceBar.deduplicateAppIcons"
+    case workspaceBarEdgeReveal = "workspaceBar.edgeReveal"
     case workspaceBarEnabled = "workspaceBar.enabled"
     case workspaceBarExcludedBundleIDs = "workspaceBar.excludedBundleIDs"
     case workspaceBarFullWidth = "workspaceBar.fullWidth"

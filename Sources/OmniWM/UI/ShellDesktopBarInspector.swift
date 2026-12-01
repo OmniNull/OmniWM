@@ -176,6 +176,7 @@ struct ShellDesktopBarInspector: View {
                 || style?.monitorOverrides.contains(where: { $0.autoHide == true }) == true
                 || bar.monitorOverrides.contains(where: { $0.autoHide == true })
             {
+                Toggle("Reveal at Screen Edge", isOn: binding("edgeReveal", value: style?.edgeReveal ?? bar.edgeReveal))
                 slider(
                     String(localized: "Auto-Hide Reveal Delay"),
                     key: "autoHideRevealDelayMilliseconds",

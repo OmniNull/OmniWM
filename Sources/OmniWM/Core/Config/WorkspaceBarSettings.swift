@@ -106,6 +106,10 @@ final class WorkspaceBarSettings {
         didSet { onChange?() }
     }
 
+    var edgeReveal = WorkspaceBarSettings.defaults.edgeReveal {
+        didSet { onChange?() }
+    }
+
     var autoHideRevealDelayMilliseconds = WorkspaceBarSettings.defaults.autoHideRevealDelayMilliseconds {
         didSet { onChange?() }
     }
@@ -233,6 +237,7 @@ extension WorkspaceBarSettings {
     func applyAppearance(_ bar: SettingsExport.WorkspaceBar, monitorOverrides: [MonitorBarSettings]) {
         reserveLayoutSpace = bar.reserveLayoutSpace
         autoHide = bar.autoHide
+        edgeReveal = bar.edgeReveal
         autoHideRevealDelayMilliseconds = WorkspaceBarSettings.validatedAutoHideDelayMilliseconds(
             bar.autoHideRevealDelayMilliseconds
         )
@@ -297,6 +302,11 @@ extension WorkspaceBarSettings {
     var resolvedNotificationBadgeRefreshIntervalSeconds: Double {
         access(keyPath: \.profileOverride)
         return _profileOverride?.notificationBadgeRefreshIntervalSeconds ?? notificationBadgeRefreshIntervalSeconds
+    }
+
+    var resolvedEdgeReveal: Bool {
+        access(keyPath: \.profileOverride)
+        return _profileOverride?.edgeReveal ?? edgeReveal
     }
 
     var resolvedAutoHideRevealDelayMilliseconds: Double {

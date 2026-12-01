@@ -259,6 +259,7 @@ struct WorkspaceBarProfileOverride: Equatable {
     var hideInNativeFullscreen: Bool?
     var notificationBadges: WorkspaceBarNotificationBadgeMode?
     var notificationBadgeRefreshIntervalSeconds: Double?
+    var edgeReveal: Bool?
     var autoHideRevealDelayMilliseconds: Double?
     var autoHideHideDelayMilliseconds: Double?
     var revealModifier: WorkspaceBarRevealModifier?
@@ -277,6 +278,7 @@ struct WorkspaceBarProfileOverride: Equatable {
     ]
 
     static let flagKeys: [(key: String, path: WritableKeyPath<WorkspaceBarProfileOverride, Bool?> & Sendable)] = [
+        ("edgeReveal", \.edgeReveal),
         ("hoverPreviewsEnabled", \.hoverPreviewsEnabled),
         ("systemStatsButton", \.systemStatsButton),
         ("hideInNativeFullscreen", \.hideInNativeFullscreen)

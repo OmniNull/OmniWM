@@ -25,6 +25,7 @@ extension SettingsExport {
         var iconOverrides: [String: String]
         var reserveLayoutSpace: Bool
         var autoHide: Bool = false
+        var edgeReveal = true
         var autoHideRevealDelayMilliseconds: Double = 0
         var autoHideHideDelayMilliseconds: Double = 0
         var revealModifier: WorkspaceBarRevealModifier
@@ -71,6 +72,7 @@ extension SettingsExport.WorkspaceBar {
         iconOverrides = try container.decode([String: String].self, forKey: .iconOverrides)
         reserveLayoutSpace = try container.decode(Bool.self, forKey: .reserveLayoutSpace)
         autoHide = try container.decode(.autoHide, or: defaults.autoHide)
+        edgeReveal = try container.decode(.edgeReveal, or: defaults.edgeReveal)
         autoHideRevealDelayMilliseconds = try container.decode(
             .autoHideRevealDelayMilliseconds,
             or: defaults.autoHideRevealDelayMilliseconds
