@@ -120,7 +120,9 @@ extension NiriLayoutHandler {
         guard engine.keepsEnteringWindowWidth(
                   opening: opening,
                   hasRuleWidth: controller.workspaceManager.admissionHints(for: token)?
-                      .initialNiriContainerPrimarySpan != nil,
+                      .initialNiriContainerPrimarySpan != nil
+                      || controller.workspaceManager.restoreIntent(for: token)?
+                      .detachedNiriContainerSizingState != nil,
                   keepsExistingWidth: controller.settings.niri.keepExistingWindowWidth,
                   in: workspaceId
               ),

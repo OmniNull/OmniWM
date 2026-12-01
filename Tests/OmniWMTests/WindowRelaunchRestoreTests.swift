@@ -57,6 +57,26 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.columnTokens(containing: neighbour, in: fixture.second), [neighbour])
     }
 
+    func testRelaunchedWindowKeepsItsSavedColumnWidthWhenNewWindowsOpenAtAppWidth() throws {
+        let fixture = try RelaunchFixture()
+        fixture.controller.settings.niri.opensNewWindowsAtAppWidth = true
+        fixture.controller.applyNiriStripPolicies()
+        fixture.controller.axEventHandler.frameObservations.observedFrame = { _ in
+            CGRect(x: 0, y: 0, width: 360, height: 240)
+        }
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+        fixture.layout(fixture.second)
+        try fixture.setColumnSizing(Self.fullWidth, of: old, in: fixture.second)
+
+        fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+        let relaunched = fixture.admit(pid: 903, windowId: 503, title: "Thread A", to: fixture.first)
+        fixture.engine?.noteOpeningWindow(relaunched)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+        fixture.layout(fixture.second)
+        XCTAssertEqual(fixture.engine?.containerSizingState(for: relaunched, in: fixture.second), Self.fullWidth)
+    }
+
     func testWindowThatSharedAColumnReturnsAsItsOwnColumnAfterTheColumnsMove() throws {
         let fixture = try RelaunchFixture()
         let anchor = fixture.admit(
