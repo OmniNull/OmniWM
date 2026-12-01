@@ -110,6 +110,35 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertNil(fixture.manager.restoreIntent(for: relaunched)?.detachedNiriContainerSizingState)
     }
 
+    func testRebootedWindowReturnsAsItsOwnColumnWhenItsSavedColumnIsTaken() throws {
+        let session = try RelaunchFixture()
+        let old = session.admit(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+        session.layout(session.second)
+        try session.setColumnSizing(Self.fullWidth, of: old, in: session.second)
+        session.layout(session.second)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+        let catalog = session.controller.settings.loadPersistedWindowRestoreCatalog()
+        XCTAssertEqual(catalog.entries.first?.restoreIntent.niriPlacement?.columnIndex, 0)
+
+        for title in ["Thread A", "T3 Code (Nightly)"] {
+            let fixture = try RelaunchFixture(bootRestoreCatalog: catalog)
+            let other = fixture.admit(
+                pid: 950, windowId: 550, title: "Other", bundleId: "com.example.other", to: fixture.second
+            )
+            fixture.layout(fixture.second)
+            XCTAssertEqual(fixture.manager.restoreIntent(for: other)?.niriPlacement?.columnIndex, 0)
+            let relaunched = fixture.admit(pid: 911, windowId: 511, title: title, to: fixture.first)
+
+            XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second, title)
+            fixture.layout(fixture.second)
+            XCTAssertEqual(fixture.columnTokens(containing: relaunched, in: fixture.second), [relaunched], title)
+            XCTAssertEqual(fixture.columnTokens(containing: other, in: fixture.second), [other], title)
+            XCTAssertEqual(
+                fixture.engine?.containerSizingState(for: relaunched, in: fixture.second), Self.fullWidth, title
+            )
+        }
+    }
+
     func testHydratedWindowIsNotMovedAgainWhenItsTitleLaterMatchesAnotherSavedWindow() throws {
         let session = try RelaunchFixture()
         _ = session.admit(pid: 921, windowId: 521, title: "Alpha", to: session.second)

@@ -60,6 +60,8 @@ enum PersistedRestorePlanner {
                 preferredMonitor: preferredMonitor
             )
             : nil
+        let isIdentityMatch = persistedEntry.identity?.matches(token: input.token, metadata: input.metadata) == true
+        let niriPlacement = persistedEntry.restoreIntent.niriPlacement
 
         return Plan(
             persistedEntry: persistedEntry,
@@ -67,7 +69,7 @@ enum PersistedRestorePlanner {
             preferredMonitorId: preferredMonitor?.id,
             targetMode: targetMode,
             floatingFrame: floatingFrame,
-            niriPlacement: persistedEntry.restoreIntent.niriPlacement,
+            niriPlacement: isIdentityMatch ? niriPlacement : niriPlacement?.withoutColumnPosition,
             detachedNiriContainerSizingState: persistedEntry.restoreIntent.detachedNiriContainerSizingState,
             dwindlePlacement: persistedEntry.restoreIntent.dwindlePlacement,
             consumedKey: persistedEntry.key,
