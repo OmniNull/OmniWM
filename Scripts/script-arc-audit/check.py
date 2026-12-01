@@ -122,6 +122,14 @@ NIRI_SCROLL_NATIVE_COSTS = {
 }
 ROUTES.update(WORKSPACE_ACTION_COSTS)
 ROUTES.update(NIRI_SCROLL_NATIVE_COSTS)
+GESTURE_PREVIEW_COSTS = {
+    "native/overview-pinch-began": (39, 52, 7, 8, 34, 36),
+    "native/overview-pinch-changed": (1, 2, 0, 1, 0, 0),
+    "native/overview-pinch-ended": (3, 7, 0, 2, 0, 0),
+    "native/swipe-update": (65, 70, 2, 3, 63, 52),
+    "native/swipe-tick": (67, 69, 1, 2, 64, 51),
+}
+ROUTES.update(GESTURE_PREVIEW_COSTS)
 ROUTES.update((WORKSPACE_MOVE_ROUTE, "native/workspace-move-accepted", *WORKSPACE_NATIVE_ROUTES.values()))
 RULE_APPLY_COSTS = {
     "focused": ((4, 7, 2, 4, 4, 8), (469, 582, 41, 41, 686, 746), (443, 548, 41, 41, 672, 728)),
@@ -741,6 +749,15 @@ def check_marks(table):
                 sys.exit(f"{route}/{phase}: expected {MARK_COST_FIELDS} {expected}, measured {actual}")
 
 
+def check_gesture_previews(table):
+    for route, expected in GESTURE_PREVIEW_COSTS.items():
+        actual = tuple(int(table[route, "producer"][field]) for field in MARK_COST_FIELDS)
+        if actual != expected:
+            sys.exit(f"{route}/producer: expected {MARK_COST_FIELDS} {expected}, measured {actual}")
+    print("gesture previews: exact Overview pinch began, changed and ended events, and workspace swipe finger "
+          "and settling frame costs")
+
+
 def check_workspace_actions(table):
     for route in (*WORKSPACE_ACTION_COSTS, WORKSPACE_MOVE_ROUTE):
         for phase in ("producer", "dequeue"):
@@ -1098,6 +1115,7 @@ def check_costs(output):
     check_capturing_launches(table, output)
     check_window_batches(table, output)
     check_placement_admissions(table, output)
+    check_gesture_previews(table)
     for route in ("settings/key", "script/plain-key"):
         producer = table[route, "producer"]
         if int(producer["R"]) > NATIVE_RETAIN_CEILING or int(producer["L"]) > NATIVE_RELEASE_CEILING:

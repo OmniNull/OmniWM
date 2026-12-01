@@ -432,6 +432,7 @@ private func measureRuntimeControls(in directory: URL) async throws {
     try await measureCapturingLaunches(in: directory)
     try await measureWindowBatches(in: directory)
     try await measurePlacementAdmissions(in: directory)
+    try await measureGesturePreviews(in: directory)
 }
 
 @MainActor
