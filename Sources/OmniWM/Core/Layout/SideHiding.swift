@@ -72,6 +72,13 @@ struct HiddenWindowPlacement {
 }
 
 struct HiddenWindowPlacementResolver {
+    private struct ParkingRequest {
+        let size: CGSize
+        let requestedEdge: AxisHideEdge
+        let reveal: CGFloat
+        let orientation: Monitor.Orientation
+    }
+
     private let monitor: HiddenPlacementMonitorContext
     private let monitors: [HiddenPlacementMonitorContext]
 
@@ -91,21 +98,20 @@ struct HiddenWindowPlacementResolver {
         baseReveal: CGFloat,
         orientation: Monitor.Orientation
     ) -> HiddenWindowPlacement {
-        let reveal = Self.effectiveReveal(baseReveal: baseReveal)
-        var best = edgePlacement(
-            for: size, requestedEdge: requestedEdge, orthogonalOrigin: orthogonalOrigin,
-            reveal: reveal, orientation: orientation
+        let request = ParkingRequest(
+            size: size,
+            requestedEdge: requestedEdge,
+            reveal: Self.effectiveReveal(baseReveal: baseReveal),
+            orientation: orientation
         )
+        var best = edgePlacement(for: request, orthogonalOrigin: orthogonalOrigin)
         guard best.cost > 0 else { return best.placement }
 
         let span = orientation == .horizontal
             ? (lower: monitor.frame.minY, upper: monitor.frame.maxY, length: size.height)
             : (lower: monitor.frame.minX, upper: monitor.frame.maxX, length: size.width)
         func isClear(at origin: CGFloat) -> Bool {
-            let candidate = edgePlacement(
-                for: size, requestedEdge: requestedEdge, orthogonalOrigin: origin,
-                reveal: reveal, orientation: orientation
-            )
+            let candidate = edgePlacement(for: request, orthogonalOrigin: origin)
             if candidate.cost < best.cost { best = candidate }
             return best.cost == 0
         }
@@ -115,44 +121,40 @@ struct HiddenWindowPlacementResolver {
             return best.placement
         }
         if isClear(at: span.lower) { return best.placement }
-        _ = isClear(at: span.upper - span.length)
-        return best.placement
+        if isClear(at: span.upper - span.length) { return best.placement }
+
+        return outerDisplayPlacement(for: request, fallbackOrigin: best.placement.origin) ?? best.placement
     }
 
     private func edgePlacement(
-        for size: CGSize,
-        requestedEdge: AxisHideEdge,
-        orthogonalOrigin: CGFloat,
-        reveal: CGFloat,
-        orientation: Monitor.Orientation
+        for request: ParkingRequest,
+        orthogonalOrigin: CGFloat
     ) -> (placement: HiddenWindowPlacement, cost: CGFloat) {
         let primaryOrigin = origin(
-            for: requestedEdge,
-            size: size,
+            for: request.requestedEdge,
+            on: monitor,
             orthogonalOrigin: orthogonalOrigin,
-            reveal: reveal,
-            orientation: orientation
+            request: request
         )
         let primary = HiddenWindowPlacement(
-            requestedEdge: requestedEdge,
-            resolvedEdge: requestedEdge,
+            requestedEdge: request.requestedEdge,
+            resolvedEdge: request.requestedEdge,
             origin: primaryOrigin
         )
-        let primaryCost = placementCost(for: CGRect(origin: primaryOrigin, size: size))
+        let primaryCost = placementCost(for: CGRect(origin: primaryOrigin, size: request.size), on: monitor)
         if primaryCost == 0 { return (primary, 0) }
 
-        let alternateEdge = requestedEdge.opposite
+        let alternateEdge = request.requestedEdge.opposite
         let alternateOrigin = origin(
             for: alternateEdge,
-            size: size,
+            on: monitor,
             orthogonalOrigin: orthogonalOrigin,
-            reveal: reveal,
-            orientation: orientation
+            request: request
         )
-        let alternateCost = placementCost(for: CGRect(origin: alternateOrigin, size: size))
+        let alternateCost = placementCost(for: CGRect(origin: alternateOrigin, size: request.size), on: monitor)
         if alternateCost < primaryCost {
             let alternate = HiddenWindowPlacement(
-                requestedEdge: requestedEdge,
+                requestedEdge: request.requestedEdge,
                 resolvedEdge: alternateEdge,
                 origin: alternateOrigin
             )
@@ -161,50 +163,90 @@ struct HiddenWindowPlacementResolver {
         return (primary, primaryCost)
     }
 
+    private func outerDisplayPlacement(
+        for request: ParkingRequest,
+        fallbackOrigin: CGPoint
+    ) -> HiddenWindowPlacement? {
+        let orthogonalOrigin = request.orientation == .horizontal ? fallbackOrigin.y : fallbackOrigin.x
+        var best: (placement: HiddenWindowPlacement, rank: (CGFloat, Int))?
+
+        for host in monitors where host.id != monitor.id {
+            for edge in [request.requestedEdge, request.requestedEdge.opposite] {
+                let candidateOrigin = origin(
+                    for: edge,
+                    on: host,
+                    orthogonalOrigin: orthogonalOrigin,
+                    request: request
+                )
+                let rect = CGRect(origin: candidateOrigin, size: request.size)
+                guard placementCost(for: rect, on: host) == 0 else { continue }
+
+                let distance: CGFloat = switch (request.orientation, edge) {
+                case (.horizontal, .minimum): abs(host.frame.minX - monitor.frame.midX)
+                case (.horizontal, .maximum): abs(host.frame.maxX - monitor.frame.midX)
+                case (.vertical, .minimum): abs(host.frame.minY - monitor.frame.midY)
+                case (.vertical, .maximum): abs(host.frame.maxY - monitor.frame.midY)
+                }
+                let rank = (distance, edge == request.requestedEdge ? 0 : 1)
+                if best.map({ rank < $0.rank }) ?? true {
+                    best = (
+                        HiddenWindowPlacement(
+                            requestedEdge: request.requestedEdge,
+                            resolvedEdge: edge,
+                            origin: candidateOrigin
+                        ),
+                        rank
+                    )
+                }
+            }
+        }
+
+        return best?.placement
+    }
+
     private func origin(
         for edge: AxisHideEdge,
-        size: CGSize,
+        on host: HiddenPlacementMonitorContext,
         orthogonalOrigin: CGFloat,
-        reveal: CGFloat,
-        orientation: Monitor.Orientation
+        request: ParkingRequest
     ) -> CGPoint {
-        switch orientation {
+        switch request.orientation {
         case .horizontal:
             switch edge {
             case .minimum:
-                return CGPoint(
-                    x: monitor.visibleFrame.minX - size.width + reveal,
+                CGPoint(
+                    x: host.visibleFrame.minX - request.size.width + request.reveal,
                     y: orthogonalOrigin
                 )
             case .maximum:
-                return CGPoint(
-                    x: monitor.visibleFrame.maxX - reveal,
+                CGPoint(
+                    x: host.visibleFrame.maxX - request.reveal,
                     y: orthogonalOrigin
                 )
             }
         case .vertical:
             switch edge {
             case .minimum:
-                return CGPoint(
+                CGPoint(
                     x: orthogonalOrigin,
-                    y: monitor.visibleFrame.minY - size.height + reveal
+                    y: host.visibleFrame.minY - request.size.height + request.reveal
                 )
             case .maximum:
-                return CGPoint(
+                CGPoint(
                     x: orthogonalOrigin,
-                    y: monitor.visibleFrame.maxY - reveal
+                    y: host.visibleFrame.maxY - request.reveal
                 )
             }
         }
     }
 
-    private func placementCost(for rect: CGRect) -> CGFloat {
-        rect.intersects(monitor.frame) ? overlapArea(for: rect) : .infinity
+    private func placementCost(for rect: CGRect, on host: HiddenPlacementMonitorContext) -> CGFloat {
+        rect.intersects(host.frame) ? overlapArea(for: rect, excluding: host.id) : .infinity
     }
 
-    private func overlapArea(for rect: CGRect) -> CGFloat {
+    private func overlapArea(for rect: CGRect, excluding excludedId: Monitor.ID) -> CGFloat {
         var area: CGFloat = 0
-        for other in monitors where other.id != monitor.id {
+        for other in monitors where other.id != excludedId {
             let intersection = rect.intersection(other.frame)
             if intersection.isNull { continue }
             area += intersection.width * intersection.height

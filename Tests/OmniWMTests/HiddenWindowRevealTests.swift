@@ -168,6 +168,134 @@ final class HiddenWindowRevealTests: XCTestCase {
         XCTAssertFalse(frame.intersection(own.frame).isEmpty, "\(frame)")
     }
 
+    func testMiddleMonitorParksAgainstRequestedOuterEdgeWhenBothEdgesBorderDisplays() {
+        let row = makeHorizontalRow()
+        let size = CGSize(width: 743, height: 940)
+
+        let placement = HiddenWindowPlacementResolver(monitor: row.middle, monitors: row.all).placement(
+            for: size,
+            requestedEdge: .maximum,
+            orthogonalOrigin: 5,
+            baseReveal: baseReveal,
+            orientation: .horizontal
+        )
+        let frame = placement.frame(for: size)
+
+        XCTAssertEqual(placement.resolvedEdge, .maximum)
+        XCTAssertEqual(placement.origin.x, row.right.visibleFrame.maxX - reveal)
+        XCTAssertEqual(placement.origin.y, 5)
+        XCTAssertTrue(frame.intersection(row.left.frame).isEmpty, "\(frame)")
+        XCTAssertTrue(frame.intersection(row.middle.frame).isEmpty, "\(frame)")
+        XCTAssertGreaterThanOrEqual(row.right.frame.maxX - frame.minX, 1)
+    }
+
+    func testMiddleMonitorRequestedLeftParksAgainstLeftOuterEdge() {
+        let row = makeHorizontalRow()
+        let size = CGSize(width: 743, height: 940)
+
+        let placement = HiddenWindowPlacementResolver(monitor: row.middle, monitors: row.all).placement(
+            for: size,
+            requestedEdge: .minimum,
+            orthogonalOrigin: 5,
+            baseReveal: baseReveal,
+            orientation: .horizontal
+        )
+        let frame = placement.frame(for: size)
+
+        XCTAssertEqual(placement.resolvedEdge, .minimum)
+        XCTAssertEqual(placement.origin.x, row.left.visibleFrame.minX - size.width + reveal)
+        XCTAssertTrue(frame.intersection(row.middle.frame).isEmpty, "\(frame)")
+        XCTAssertTrue(frame.intersection(row.right.frame).isEmpty, "\(frame)")
+    }
+
+    func testMiddleMonitorPrefersNearestOuterEdge() {
+        let row = makeHorizontalRow()
+        let farRight = makeMonitor(displayId: 900_204, frame: CGRect(x: 3432, y: -98, width: 1920, height: 1080))
+        let size = CGSize(width: 743, height: 940)
+
+        let placement = HiddenWindowPlacementResolver(
+            monitor: row.middle,
+            monitors: row.all + [farRight]
+        ).placement(
+            for: size,
+            requestedEdge: .maximum,
+            orthogonalOrigin: 5,
+            baseReveal: baseReveal,
+            orientation: .horizontal
+        )
+
+        XCTAssertEqual(placement.resolvedEdge, .minimum)
+        XCTAssertEqual(placement.origin.x, row.left.visibleFrame.minX - size.width + reveal)
+    }
+
+    func testEdgeMonitorKeepsParkingAgainstItsOwnFreeEdge() {
+        let row = makeHorizontalRow()
+        let size = CGSize(width: 1920, height: 1048)
+
+        let placement = HiddenWindowPlacementResolver(monitor: row.left, monitors: row.all).placement(
+            for: size,
+            requestedEdge: .maximum,
+            orthogonalOrigin: -98,
+            baseReveal: baseReveal,
+            orientation: .horizontal
+        )
+
+        XCTAssertEqual(placement.resolvedEdge, .minimum)
+        XCTAssertEqual(placement.origin.x, row.left.visibleFrame.minX - size.width + reveal)
+    }
+
+    func testVerticalMiddleMonitorParksAgainstNearestOuterEdge() {
+        let row = makeHorizontalRow()
+        let bottom = makeMonitor(displayId: 900_205, frame: transposed(row.left.frame))
+        let middle = makeMonitor(displayId: 900_206, frame: transposed(row.middle.frame))
+        let top = makeMonitor(displayId: 900_207, frame: transposed(row.right.frame))
+        let size = CGSize(width: 940, height: 743)
+
+        let placement = HiddenWindowPlacementResolver(monitor: middle, monitors: [bottom, middle, top]).placement(
+            for: size,
+            requestedEdge: .maximum,
+            orthogonalOrigin: 5,
+            baseReveal: baseReveal,
+            orientation: .vertical
+        )
+        let frame = placement.frame(for: size)
+
+        XCTAssertEqual(placement.resolvedEdge, .maximum)
+        XCTAssertEqual(placement.origin.y, top.visibleFrame.maxY - reveal)
+        XCTAssertTrue(frame.intersection(bottom.frame).isEmpty, "\(frame)")
+        XCTAssertTrue(frame.intersection(middle.frame).isEmpty, "\(frame)")
+    }
+
+    func testMiddleMonitorWithOutOfBandWindowParksAgainstOuterEdgeWithinBand() {
+        let row = makeHorizontalRow()
+        let above = makeMonitor(displayId: 900_208, frame: CGRect(x: 276, y: 982, width: 960, height: 768))
+        let size = CGSize(width: 743, height: 700)
+
+        let frame = parkedFrame(size: size, from: above.frame.minY + 40, on: row.middle, among: row.all + [above])
+
+        XCTAssertEqual(frame.minX, row.right.visibleFrame.maxX - reveal)
+        XCTAssertGreaterThanOrEqual(frame.minY, row.middle.frame.minY)
+        XCTAssertLessThanOrEqual(frame.maxY, row.middle.frame.maxY)
+        XCTAssertTrue(frame.intersection(row.left.frame).isEmpty, "\(frame)")
+        XCTAssertTrue(frame.intersection(row.middle.frame).isEmpty, "\(frame)")
+        XCTAssertTrue(frame.intersection(above.frame).isEmpty, "\(frame)")
+    }
+
+    private struct MonitorRow {
+        let left: HiddenPlacementMonitorContext
+        let middle: HiddenPlacementMonitorContext
+        let right: HiddenPlacementMonitorContext
+        var all: [HiddenPlacementMonitorContext] { [left, middle, right] }
+    }
+
+    private func makeHorizontalRow() -> MonitorRow {
+        MonitorRow(
+            left: makeMonitor(displayId: 900_201, frame: CGRect(x: -1920, y: -98, width: 1920, height: 1080)),
+            middle: makeMonitor(displayId: 900_202, frame: CGRect(x: 0, y: 0, width: 1512, height: 982)),
+            right: makeMonitor(displayId: 900_203, frame: CGRect(x: 1512, y: -98, width: 1920, height: 1080))
+        )
+    }
+
     private func makeMonitor(displayId: UInt32, frame: CGRect) -> HiddenPlacementMonitorContext {
         HiddenPlacementMonitorContext(id: Monitor.ID(displayId: displayId), frame: frame, visibleFrame: frame)
     }
