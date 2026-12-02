@@ -31,7 +31,7 @@ These guides follow current `main`. Features newer than the latest [GitHub relea
 
 If you are coming from Rectangle or Magnet, start with mouse-first tiling. Dwindle tiles windows automatically and uses click-to-focus and the macOS menu bar.
 
-The tour introduces bar menus, the Command Palette, the Quake Terminal and widget permissions. Reopen Welcome from **Help & Links > Welcome to OmniWM** in the OmniWM menu, or search for **Welcome** in the Command Palette.
+The tour shows your shortcuts and links to feature guides. With multiple displays, choose **Set Up Multiple Displays…** to open Monitor Setup. Reopen Welcome from **Help & Links > Welcome to OmniWM** in the OmniWM menu, or search for **Welcome** in the Command Palette.
 
 :::note[One Space per display]
 Keep one macOS Space per display and navigate with OmniWM workspaces instead. Extra native Spaces are tolerated — their windows are left to macOS, not tiled.

@@ -328,17 +328,15 @@ final class WelcomePresentationTests: XCTestCase {
     func testContentFitsTheMinimumWindowSize() {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        let bindings = HotkeyBindingRegistry.defaults()
-
-        for (hotkeys, quakeEnabled) in [(bindings, true), (bindings, false), ([], true), ([], false)] {
-            fixture.settings.hotkeyBindings = hotkeys
-            fixture.settings.quakeTerminal.enabled = quakeEnabled
-            for reason in [WelcomeReason.firstRun, .reopened] {
-                let view = WelcomeView(settings: fixture.settings, reason: reason, onOpenSettings: { _ in }, onDone: {})
-                let fitted = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true))
-                    .sizeThatFits(in: CGSize(width: WelcomeView.minimumSize.width, height: 10_000))
-                XCTAssertEqual(fitted, WelcomeView.minimumSize, "\(hotkeys.count) bindings, Quake \(quakeEnabled)")
-            }
+        for reason in [WelcomeReason.firstRun, .reopened] {
+            let view = WelcomeView(
+                settings: fixture.settings, reason: reason,
+                tourBindings: { fixture.settings.hotkeyBindings }, onOpenMonitorSetup: {},
+                onOpenSettings: { _ in }, onDone: {}
+            )
+            let fitted = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true))
+                .sizeThatFits(in: CGSize(width: WelcomeView.minimumSize.width, height: 10_000))
+            XCTAssertEqual(fitted, WelcomeView.minimumSize)
         }
     }
 
