@@ -180,14 +180,18 @@ enum StructuralMutationOutcome: Equatable {
               let root = controller.niriEngine?.root(for: workspaceId),
               let monitor = controller.workspaceManager.monitor(for: workspaceId),
               let selectedFrame = selectedWindow.renderedFrame,
-              controller.isManagedWindowDisplayable(selectedWindow.token)
+              let selectedEntry = controller.workspaceManager.entry(for: selectedWindow.token),
+              selectedEntry.layoutReason == .standard,
+              selectedEntry.hiddenState == nil || selectedEntry.hiddenState?.offscreenSide != nil
         else { return false }
-        let visibleSelectedFrame = selectedFrame.intersection(monitor.frame)
-        guard !visibleSelectedFrame.isEmpty else { return false }
+        let viewport = controller.niriWorkingFrame(for: monitor)
+        let visibleSelectedFrame = selectedFrame.intersection(viewport)
+        let enteringViewport = selectedEntry.hiddenState != nil || visibleSelectedFrame.isEmpty
+        let overlapArea = enteringViewport ? viewport : visibleSelectedFrame
 
         return root.allWindows.contains { window in
             guard window !== selectedWindow,
-                  selectedWindow.isFullscreen || window.isFullscreen,
+                  window.isFullscreen || (selectedWindow.isFullscreen && !enteringViewport),
                   let entry = controller.workspaceManager.entry(for: window.token),
                   entry.workspaceId == workspaceId,
                   entry.mode == .tiling,
@@ -196,7 +200,8 @@ enum StructuralMutationOutcome: Equatable {
                   !controller.workspaceManager.isWindowSuppressedByMacOS(entry),
                   let frame = window.renderedFrame
             else { return false }
-            return frame.intersects(visibleSelectedFrame)
+            let overlap = frame.intersection(overlapArea)
+            return !overlap.isEmpty
         }
     }
 

@@ -45,6 +45,54 @@ final class FullscreenToggleRaiseTests: XCTestCase {
         }
     }
 
+    func testFocusingTheNeighborAfterNiriFullscreenRaisesItInEitherDirection() throws {
+        for direction in [Direction.left, .right] {
+            let fixture = try makeNiriFixture(fullscreenOnLeft: direction == .right)
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let monitor = try XCTUnwrap(manager.monitor(for: fixture.workspaceId))
+            let refresh = controller.layoutRefreshController
+            controller.motionPolicy.animationsEnabled = false
+            controller.settings.gaps.fullscreenUsesOuterGaps = true
+            refresh.resetState()
+            let blocker = try LayoutRefreshTestSupport.block(
+                controller,
+                in: fixture.workspaceId,
+                reason: .layoutCommand
+            )
+            defer { LayoutRefreshTestSupport.unblock(controller, blocker: blocker) }
+            func layout() throws {
+                let plans = refresh.buildWorkspacePlansInBatch {
+                    controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [fixture.workspaceId])
+                }
+                XCTAssertTrue(refresh.executeLayoutPlan(try XCTUnwrap(plans.first)))
+            }
+            try layout()
+            XCTAssertEqual(engine.columns(in: fixture.workspaceId).map(\.width), [.proportion(0.5), .proportion(0.5)])
+            let source = fixture.toggled
+            let target = fixture.other
+            fixture.recorder.operations.removeAll()
+            let postLayout = try toggleFullscreen(fixture)
+            try layout()
+            postLayout.runIfCurrent(using: manager)
+            let sourceNode = try XCTUnwrap(engine.findNode(for: source, in: fixture.workspaceId))
+            let targetNode = try XCTUnwrap(engine.findNode(for: target, in: fixture.workspaceId))
+            XCTAssertTrue(sourceNode.isFullscreen)
+            let viewport = controller.niriWorkingFrame(for: monitor)
+            XCTAssertTrue(try XCTUnwrap(sourceNode.renderedFrame).intersects(viewport))
+            let targetFrame = try XCTUnwrap(targetNode.renderedFrame)
+            XCTAssertEqual(targetFrame.intersects(viewport), direction == .right)
+            fixture.recorder.operations.removeAll()
+
+            XCTAssertEqual(controller.commandHandler.performCommand(.focus(direction)), .executed)
+
+            XCTAssertEqual(fixture.recorder.operations, [.focus(target), .workerRaise(target)])
+            try layout()
+            XCTAssertTrue(try XCTUnwrap(targetNode.renderedFrame).intersects(viewport))
+        }
+    }
+
     func testDwindleFullscreenToggleFrontsAndRaisesTheWindowAfterLayout() throws {
         let fixture = try makeDwindleFixture()
         let blocker = try LayoutRefreshTestSupport.block(
@@ -94,7 +142,7 @@ final class FullscreenToggleRaiseTests: XCTestCase {
         )
     }
 
-    private func makeNiriFixture() throws -> Fixture {
+    private func makeNiriFixture(fullscreenOnLeft: Bool = false) throws -> Fixture {
         let recorder = FocusRecorder()
         let controller = makeController(recorder: recorder)
         let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
@@ -102,19 +150,21 @@ final class FullscreenToggleRaiseTests: XCTestCase {
         controller.niriLayoutHandler.enableNiriLayout()
         controller.layoutRefreshController.resetState()
         let engine = try XCTUnwrap(controller.niriEngine)
-        let first = addWindow(pid: 830_001, windowId: 830_101, to: workspaceId, controller: controller)
+        let first = addWindow(pid: 830_003, windowId: 830_101, to: workspaceId, controller: controller)
         let second = addWindow(pid: 830_001, windowId: 830_102, to: workspaceId, controller: controller)
-        _ = engine.addWindow(token: first, to: workspaceId, afterSelection: nil)
-        let secondNode = engine.addWindow(token: second, to: workspaceId, afterSelection: nil)
+        let firstNode = engine.addWindow(token: first, to: workspaceId, afterSelection: nil)
+        let secondNode = engine.addWindow(token: second, to: workspaceId, afterSelection: firstNode.id)
+        let selected = fullscreenOnLeft ? firstNode : secondNode
         _ = controller.workspaceManager.commitWorkspaceSelection(
-            nodeId: secondNode.id,
-            focusedToken: second,
+            nodeId: selected.id,
+            focusedToken: selected.token,
             in: workspaceId,
             onMonitor: controller.workspaceManager.monitorId(for: workspaceId)
         )
-        _ = controller.workspaceManager.setManagedFocus(second, in: workspaceId)
+        _ = controller.workspaceManager.setManagedFocus(selected.token, in: workspaceId)
         return Fixture(
-            controller: controller, recorder: recorder, workspaceId: workspaceId, toggled: second, other: first
+            controller: controller, recorder: recorder, workspaceId: workspaceId,
+            toggled: selected.token, other: fullscreenOnLeft ? second : first
         )
     }
 

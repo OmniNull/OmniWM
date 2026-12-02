@@ -351,6 +351,31 @@ final class NiriKeyboardFocusTests: XCTestCase {
         }
     }
 
+    func testFocusingAnOffscreenNeighborOfVisibleFullscreenQueuesItsRaise() throws {
+        for isParked in [false, true] {
+            try withFixture { fixture in
+                try prepareFullscreenOverlap(fixture, fullscreenIndex: 3)
+                let target = fixture.windows[2]
+                target.renderedFrame = CGRect(x: -938, y: 16, width: 938, height: 1_408)
+                if isParked {
+                    fixture.controller.workspaceManager.setHiddenState(
+                        HiddenState(
+                            proportionalPosition: .zero,
+                            referenceMonitorId: nil,
+                            reason: .layoutTransient(.left)
+                        ),
+                        for: target.token
+                    )
+                }
+
+                XCTAssertTrue(fixture.controller.niriLayoutHandler.focusNeighbor(direction: .left))
+
+                XCTAssertEqual(fixture.recorder.operations, [.submittedFocus(target.token)])
+                XCTAssertEqual(fixture.recorder.allowsLayoutHiddenRaises, [isParked])
+            }
+        }
+    }
+
     func testPrimaryNavigationIgnoresOffscreenFullscreen() throws {
         try withFixture { fixture in
             try prepareFullscreenOverlap(fixture, fullscreenIndex: 0)

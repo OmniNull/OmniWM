@@ -12,7 +12,7 @@ extension WMController {
         return true
     }
 
-    func dispatchRetryRaise(for request: ManagedFocusRequest, refronting: Bool) {
+    func dispatchRetryRaise(for request: ManagedFocusRequest, refronting: Bool, acrossFullscreen: Bool = false) {
         guard let entry = workspaceManager.entry(for: request.token),
               entry.workspaceId == request.workspaceId,
               let expectedWindow = entry.axRef,
@@ -46,7 +46,7 @@ extension WMController {
                 origin: .retry
             )
         }
-        let allowsLayoutHiddenWindow = permitsParkedVerticalRetryRaise(for: entry)
+        let allowsLayoutHiddenWindow = permitsParkedRetryRaise(for: entry, acrossFullscreen: acrossFullscreen)
         if !applied || job.isCancelled
             || !windowFocusOperations.enqueueRetryRaise(
                 entry.pid,
@@ -60,12 +60,12 @@ extension WMController {
         }
     }
 
-    private func permitsParkedVerticalRetryRaise(for entry: WindowState) -> Bool {
+    private func permitsParkedRetryRaise(for entry: WindowState, acrossFullscreen: Bool) -> Bool {
         guard entry.hiddenState?.offscreenSide != nil,
               workspaceManager.activeLayoutKind(for: entry.workspaceId) == .niri,
               let monitor = workspaceManager.monitor(for: entry.workspaceId)
         else { return false }
-        return settings.monitors.effectiveOrientation(for: monitor) == .vertical
+        return acrossFullscreen || settings.monitors.effectiveOrientation(for: monitor) == .vertical
     }
 
     func retryManagedFocusFronting(_ request: ManagedFocusRequest) {
