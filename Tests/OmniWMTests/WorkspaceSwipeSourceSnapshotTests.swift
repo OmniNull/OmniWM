@@ -92,12 +92,12 @@ final class WorkspaceSwipeSourceSnapshotTests: XCTestCase {
         let source = [item(1)]
         let destination = [item(2)]
         preview.warm(source: source, destination: destination, monitor: monitor)
-        try await driver.waitForStarts(2)
+        try await driver.waitForStarts(source.count + destination.count)
         driver.completeAllStarts()
         for stream in driver.streams {
             try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
         }
-        try await driver.waitForStops(2)
+        try await driver.waitForStops(source.count + destination.count)
 
         preview.captureSource(monitor: monitor)
         let snapshot = try XCTUnwrap(preview.sourceSnapshotTask)
@@ -122,25 +122,26 @@ final class WorkspaceSwipeSourceSnapshotTests: XCTestCase {
         }
         let source = [item(1), item(2)]
         preview.warm(source: source, destination: [], monitor: monitor)
-        try await driver.waitForStarts(2)
+        try await driver.waitForStarts(source.count)
         driver.completeAllStarts()
         for stream in driver.streams {
             try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
         }
-        try await driver.waitForStops(2)
+        try await driver.waitForStops(source.count)
         preview.captureSource(monitor: monitor)
         let snapshot = try XCTUnwrap(preview.sourceSnapshotTask)
         try await gate.deliver(nil, finishing: snapshot)
 
         XCTAssertTrue(preview.begin(source: source, destination: [], monitor: monitor))
         XCTAssertFalse(preview.isVisible)
+        let warmStreams = driver.streams.count
         preview.startPresentationCaptures()
-        try await driver.waitForStarts(4)
+        try await driver.waitForStarts(warmStreams + source.count)
         driver.completeAllStarts()
-        try await publishWorkspaceSwipeTestFrame(through: driver.streams[2], into: capture)
-        XCTAssertFalse(preview.isVisible)
-        try await publishWorkspaceSwipeTestFrame(through: driver.streams[3], into: capture)
-        XCTAssertTrue(preview.isVisible)
+        for (refreshed, stream) in driver.streams[warmStreams...].enumerated() {
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+            XCTAssertEqual(preview.isVisible, refreshed == source.count - 1)
+        }
     }
 
     func testStandardResolutionSnapshotCannotCoverARetinaSource() async throws {

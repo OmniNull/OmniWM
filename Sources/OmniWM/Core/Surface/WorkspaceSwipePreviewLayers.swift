@@ -145,14 +145,16 @@ extension WorkspaceSwipePreview {
 
 @MainActor
 final class WorkspaceSwipePreviewPanel: NSPanel {
-    private var waitingForSourceFrames: Set<WindowHandle>
+    private var waitingForSourceFrames: Set<ObjectIdentifier>
 
     func showIfReady() {
         if waitingForSourceFrames.isEmpty { orderFrontRegardless() }
     }
 
     func showAfterRefreshing(_ handle: WindowHandle) -> Bool {
-        guard waitingForSourceFrames.remove(handle) != nil, waitingForSourceFrames.isEmpty else { return false }
+        guard !waitingForSourceFrames.isEmpty, waitingForSourceFrames.remove(ObjectIdentifier(handle)) != nil,
+              waitingForSourceFrames.isEmpty
+        else { return false }
         orderFrontRegardless()
         return true
     }
@@ -168,7 +170,7 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
     }
 
     init(frame: CGRect, waitingFor source: [WorkspaceSwipePreview.Item]) {
-        waitingForSourceFrames = Set(source.map(\.handle))
+        waitingForSourceFrames = Set(source.map { ObjectIdentifier($0.handle) })
         super.init(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
