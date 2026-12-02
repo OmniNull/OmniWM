@@ -18,7 +18,7 @@ final class ShellDesktopEditor {
     private(set) var snapshot: ShellEditorSnapshot?
     private(set) var barSettings = WorkspaceBarSettings()
     private(set) var monitors: [Monitor] = Monitor.current()
-    private(set) var selectedMonitor: Monitor.ID?
+    var selectedMonitor: MonitorOverrideTarget.ID?
     private(set) var selectedWidget: String?
     private(set) var surface = Surface.bar
     private(set) var selectedComponent: String?
@@ -56,8 +56,19 @@ final class ShellDesktopEditor {
         snapshot?.style.strings ?? .empty
     }
 
+    var displayChoices: [MonitorOverrideTarget] {
+        MonitorOverrideTarget.choices(
+            monitors: monitors,
+            layers: [barOverride?.monitorOverrides ?? [], settings.workspaceBar.monitorOverrides]
+        )
+    }
+
+    var selectedDisplay: MonitorOverrideTarget? {
+        displayChoices.first { $0.id == selectedMonitor }
+    }
+
     var monitor: Monitor? {
-        monitors.first { $0.id == selectedMonitor }
+        selectedDisplay?.monitor
     }
 
     var hasUnsavedChanges: Bool {
@@ -89,13 +100,8 @@ final class ShellDesktopEditor {
         }
     }
 
-    func refreshMonitors() {
-        monitors = Monitor.current()
-        if !monitors.contains(where: { $0.id == selectedMonitor }) { selectedMonitor = nil }
-    }
-
-    func selectMonitor(_ id: Monitor.ID?) {
-        selectedMonitor = monitors.contains { $0.id == id } ? id : nil
+    func refreshMonitors(_ current: [Monitor] = Monitor.current()) {
+        monitors = current
     }
 
     @discardableResult

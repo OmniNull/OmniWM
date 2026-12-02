@@ -39,7 +39,8 @@ import XCTest
                         labels.append(String(localized: "Bar Settings"))
                     case "display":
                         let monitor = try XCTUnwrap(editor.monitors.first, "A native display is required")
-                        editor.selectMonitor(monitor.id)
+                        editor.selectedMonitor = MonitorOverrideTarget.connected(monitor).id
+                        XCTAssertEqual(editor.selectedDisplay?.monitor?.id, monitor.id)
                         labels = [monitor.name, String(localized: "Use Style")]
                     default:
                         _ = await editor.selectWidget("control-center")

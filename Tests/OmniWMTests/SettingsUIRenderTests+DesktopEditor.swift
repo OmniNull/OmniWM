@@ -128,7 +128,12 @@ import XCTest
                  .previewing,
                  .widget: break
             case .display:
-                editor.selectMonitor(try XCTUnwrap(editor.monitors.first, "A native display is required").id)
+                let display = try XCTUnwrap(
+                    editor.displayChoices.first { $0.monitor != nil },
+                    "A native display is required"
+                )
+                editor.selectedMonitor = display.id
+                XCTAssertNotNil(editor.selectedDisplay?.monitor)
             case .dirtyDraft:
                 let selected = await editor.selectWidget("control-center")
                 XCTAssertTrue(selected)

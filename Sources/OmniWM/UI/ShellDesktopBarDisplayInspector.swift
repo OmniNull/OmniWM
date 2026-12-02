@@ -11,11 +11,8 @@ struct ShellDesktopBarDisplayInspector: View {
         editor.monitorSettings(for: monitor)
     }
 
-    private var inherited: ResolvedBarSettings {
-        editor.inherited(for: monitor)
-    }
-
     var body: some View {
+        let inherited = editor.inherited(for: monitor)
         Section("Display Overrides") {
             LabeledContent("Overrides") {
                 Text(settings.overriddenKeys.isEmpty ? String(localized: "Style default") : String(localized: "Custom"))

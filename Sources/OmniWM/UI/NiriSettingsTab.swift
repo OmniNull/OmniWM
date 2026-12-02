@@ -8,25 +8,28 @@ struct NiriSettingsTab: View {
     @Bindable var settings: SettingsStore
     @Bindable var controller: WMController
 
-    @State private var selectedMonitor: Monitor.ID?
+    @State private var selectedMonitor: MonitorOverrideTarget.ID?
     @State private var connectedMonitors: [Monitor] = Monitor.current()
 
     var body: some View {
+        let choices = MonitorOverrideTarget.choices(
+            monitors: connectedMonitors,
+            layers: [settings.niri.monitorOverrides]
+        )
+        let selected = choices.first { $0.id == selectedMonitor }
         Form {
             MonitorScopeSection(
-                selectedMonitor: $selectedMonitor,
-                monitors: connectedMonitors,
+                selection: $selectedMonitor,
+                choices: choices,
+                rows: settings.niri.monitorOverrides,
                 field: .monitorNiriOverrides,
-                overrideID: { settings.niri.settings(for: $0)?.id.uuidString },
                 reset: { monitor in
-                    settings.niri.remove(for: monitor)
+                    monitor.store(nil, in: &settings.niri.monitorOverrides)
                     controller.updateMonitorNiriSettings()
                 }
             )
 
-            if let monitorId = selectedMonitor,
-               let monitor = connectedMonitors.first(where: { $0.id == monitorId })
-            {
+            if let monitor = selected {
                 MonitorNiriSettingsSection(
                     settings: settings,
                     controller: controller,
@@ -40,7 +43,10 @@ struct NiriSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear {
+        .onAppear { connectedMonitors = Monitor.current() }
+        .onReceive(NotificationCenter.default
+            .publisher(for: NSApplication.didChangeScreenParametersNotification))
+        { _ in
             connectedMonitors = Monitor.current()
         }
     }
