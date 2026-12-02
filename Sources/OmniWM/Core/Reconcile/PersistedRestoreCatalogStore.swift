@@ -227,7 +227,10 @@ final class PersistedRestoreCatalogStore {
 
     private func catalogSnapshot() -> RestoreCatalogBuildSnapshot {
         var snapshot = buildSnapshot()
-        snapshot.departedEntries = claimableDepartedEntries
+        let departed = claimableDepartedEntries
+        guard !departed.isEmpty else { return snapshot }
+        let trackedBaseKeys = Set(snapshot.entries.compactMap { PersistedWindowRestoreBaseKey(metadata: $0.metadata) })
+        snapshot.departedEntries = departed.filter { !trackedBaseKeys.contains($0.key.baseKey) }
         return snapshot
     }
 
