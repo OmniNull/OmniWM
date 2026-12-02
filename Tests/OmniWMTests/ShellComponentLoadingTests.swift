@@ -13,6 +13,15 @@ final class ShellComponentLoadingTests: XCTestCase {
         var bars: [ShellBarKey: ShellBarData] = [:]
     }
 
+    private enum BarBox {
+        static let width = 31
+        static let height = 12
+        static let waitingWidth = 8
+        static let readyWidth = 21
+        static let repliedWidth = 35
+        static let size = CGSize(width: width, height: height)
+    }
+
     func testLaneDiscoversAndPreviewsAComponentBarViewAlongsideACustomIslandRoot() async throws {
         let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: shell) }
@@ -20,9 +29,9 @@ final class ShellComponentLoadingTests: XCTestCase {
         try write("return {views={'compact'}}", at: shell, path: "widgets/compact-only/component.manifest.luau")
         try write("return {views={compact=function() end}}", at: shell, path: "widgets/compact-only/component.luau")
         try write("""
-        return {views={'bar'},options={width={type='number',default=31}}}
+        return {views={'bar'},options={width={type='number',default=\(BarBox.width)}}}
         """, at: shell, path: "widgets/vpn/component.manifest.luau")
-        try write("return 12", at: shell, path: "widgets/vpn/height.luau")
+        try write("return \(BarBox.height)", at: shell, path: "widgets/vpn/height.luau")
         try write("""
         local height = require("@self/height")
         return {views={bar=function(ctx)
@@ -45,7 +54,7 @@ final class ShellComponentLoadingTests: XCTestCase {
         XCTAssertEqual(tree.packages["vpn"], shell.appendingPathComponent("widgets/vpn", isDirectory: true))
         let layout = ShellWidgetLayout()
         XCTAssertTrue(layout.apply(tree.wire, text: ShellTextStore()))
-        XCTAssertEqual(layout.size, CGSize(width: 31, height: 12))
+        XCTAssertEqual(layout.size, BarBox.size)
         try write("function render() return ui.box{} end", at: shell, path: "widgets/vpn/init.luau")
         XCTAssertEqual(ShellSettingsPreview.input("vpn", config: config)?.sourceURL.lastPathComponent, "init.luau")
     }
@@ -57,7 +66,7 @@ final class ShellComponentLoadingTests: XCTestCase {
         try write("return {profiles={default={trailing={'button'}}}}", at: shell, path: "shell.luau")
         try write("return {views={'bar'}}", at: shell, path: "widgets/button/component.manifest.luau")
         try write(
-            "return {views={bar=function() return ui.box{w=31,h=12} end}}",
+            "return {views={bar=function() return ui.box{w=\(BarBox.width),h=\(BarBox.height)} end}}",
             at: shell, path: "widgets/button/component.luau"
         )
         let source = BarSource()
@@ -71,7 +80,7 @@ final class ShellComponentLoadingTests: XCTestCase {
         source.bars[key] = ShellBarData()
         host.updateBars()
         await changes.wait("the first bar loads the configured component") {
-            host.slots(for: key.monitor).first?.size == CGSize(width: 31, height: 12)
+            host.slots(for: key.monitor).first?.size == BarBox.size
         }
 
         source.bars.removeAll()
@@ -129,26 +138,30 @@ final class ShellComponentLoadingTests: XCTestCase {
         host.permissions.update(decisions: decisions)
         host.permissionsChanged()
         await changes.wait("only the approved button's program starts") {
-            host.slots(for: displays[0].monitor).first?.size.width == 21
+            host.slots(for: displays[0].monitor).first?.size.width == CGFloat(BarBox.readyWidth)
         }
         XCTAssertTrue(starts("tmux").isEmpty)
         decisions.setProgram(.allowed, for: tmuxApproval)
         host.permissions.update(decisions: decisions)
         host.permissionsChanged()
-        func showing(_ width: CGFloat) -> Bool {
+        func showing(_ width: Int) -> Bool {
             displays.allSatisfy { key in
                 let slots = host.slots(for: key.monitor)
-                return slots.map(\.id) == names && slots.allSatisfy { $0.size.width == width && $0.failure == nil }
+                return slots.map(\.id) == names
+                    && slots.allSatisfy { $0.size.width == CGFloat(width) && $0.failure == nil }
             }
         }
-        await changes.wait("both programs published state to both bars") { showing(21) }
+        await changes.wait("both programs published state to both bars") { showing(BarBox.readyWidth) }
         for (name, key) in zip(names, displays) {
             _ = try XCTUnwrap(host.surfaceView(widget: name, key: key, scale: 1))
             let surface = try XCTUnwrap(host.widgets[name]?.instances[key]?.surface)
-            surface.press(at: CGPoint(x: 4, y: 4))
-            surface.release(at: CGPoint(x: 4, y: 4))
+            let inside = CGPoint(x: CGFloat(BarBox.readyWidth) / 2, y: BarBox.size.height / 2)
+            surface.press(at: inside)
+            surface.release(at: inside)
         }
-        await changes.wait("both displays received each button's own action result") { showing(35) }
+        await changes.wait("both displays received each button's own action result") {
+            showing(BarBox.repliedWidth)
+        }
         let pids = try names.map { name in
             let launches = starts(name)
             XCTAssertEqual(launches.count, 1)
@@ -173,7 +186,7 @@ final class ShellComponentLoadingTests: XCTestCase {
         source.bars[displays[1]] = ShellBarData()
         host.updateBars()
         await changes.wait("re-enabling the bar uses the saved approval") {
-            host.slots(for: displays[1].monitor).first?.size.width == 21
+            host.slots(for: displays[1].monitor).first?.size.width == CGFloat(BarBox.readyWidth)
         }
         XCTAssertEqual(starts("tmux").count, 2)
         XCTAssertTrue(host.providerApprovals.isEmpty)
@@ -199,8 +212,10 @@ final class ShellComponentLoadingTests: XCTestCase {
         return { init = function(instance) instance.state.initialized = true end, views = { bar = function(ctx)
             local instance = ctx.instance
             assert(instance.state.initialized)
-            return ui.box{ h = 12,
-                w = if instance.state.reply then 35 elseif instance.provider.state.ready == instance.id then 21 else 8,
+            return ui.box{ h = \(BarBox.height),
+                w = if instance.state.reply then \(BarBox.repliedWidth)
+                    elseif instance.provider.state.ready == instance.id then \(BarBox.readyWidth)
+                    else \(BarBox.waitingWidth),
                 onClick = function()
                     assert(omniwm.provider.send("identify", {widget=instance.id}, nil, function(result)
                         assert(result.ok and result.value == instance.id .. "/" .. instance.id)

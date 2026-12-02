@@ -273,14 +273,12 @@ final class ShellWidgetHost {
         var assetPackages: [String: URL] = [:]
         var declaredHosts: Set<String> = []
         var componentDescriptors: [ShellComponentDescriptor] = []
-
-        var isBarComponent: Bool {
-            sourceURL.lastPathComponent == ShellComponentCatalog.sourceName
-        }
+        let isBarComponent: Bool
 
         init(name: String, sourceURL: URL) {
             self.name = name
             self.sourceURL = sourceURL
+            isBarComponent = sourceURL.lastPathComponent == ShellComponentCatalog.sourceName
         }
     }
 
