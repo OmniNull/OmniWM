@@ -13,14 +13,45 @@ struct ShellRootSettings: Equatable, Sendable {
     let folder: URL
     let source: String
 
+    // The first schema in `directories`, plus the options of every settings-only folder among them. A settings-only
+    // folder has `settings.luau` but no widget of its own, so a style can add options to a widget it borrows.
     static func load(_ widget: String, directories: [URL]) throws -> ShellRootSettings? {
         guard ShellComponentCatalog.validName(widget) else {
             throw ShellComponentCatalog.Failure("Invalid root widget name \(widget)")
         }
-        guard let folder = directories.lazy.map({ $0.appendingPathComponent("widgets/\(widget)") }).first(where: {
+        let folders = directories.map { $0.appendingPathComponent("widgets/\(widget)") }.filter {
             FileManager.default.fileExists(atPath: $0.appendingPathComponent(fileName).path)
-        }) else { return nil }
-        return try load(widget, folder: folder)
+        }
+        let base = try folders.first { !isOptionsOnly($0) }.map { try load(widget, folder: $0) }
+        return try folders.filter(isOptionsOnly).reduce(base) { settings, folder in
+            try adding(load(widget, folder: folder), to: settings)
+        }
+    }
+
+    static func isOptionsOnly(_ folder: URL) -> Bool {
+        ["init.luau", "component.luau"].allSatisfy {
+            !FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+        }
+    }
+
+    // Options already declared keep their meaning, and only the widget's own folder may declare capabilities.
+    private static func adding(_ addition: ShellRootSettings, to settings: ShellRootSettings?) throws
+        -> ShellRootSettings
+    {
+        guard addition.network.isEmpty, addition.purpose == nil else {
+            throw ShellComponentCatalog.Failure(
+                "\(addition.widget)/\(fileName) without init.luau can declare only options"
+            )
+        }
+        guard let settings else { return addition }
+        return ShellRootSettings(
+            widget: settings.widget,
+            options: settings.options.merging(addition.options) { own, _ in own },
+            network: settings.network,
+            purpose: settings.purpose,
+            folder: settings.folder,
+            source: settings.source
+        )
     }
 
     static func load(_ widget: String, folder: URL) throws -> ShellRootSettings {

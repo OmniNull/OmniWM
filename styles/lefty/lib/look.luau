@@ -94,15 +94,47 @@ local function clockBar(ctx, m)
 end
 
 -- The cover's colour and width, which displays may set for themselves by name.
+-- A display's own cover from entries like "SAMSUNG=#2745B7 700", or from the older table keyed by display name.
+local function displayCover(displays, name: string): (string?, number?)
+    if type(displays) ~= "table" then
+        return nil, nil
+    end
+    local own = displays[name]
+    if type(own) == "table" then
+        return own.cover, own.coverWidth
+    end
+    for _, entry in displays do
+        local key, rest = nil, nil
+        if type(entry) == "string" then
+            key, rest = string.match(entry, "^%s*(.-)%s*=%s*(.-)%s*$")
+        end
+        if key == name and rest then
+            local color, width
+            for word in string.gmatch(rest, "%S+") do
+                local number = tonumber(word)
+                if number then
+                    width = number
+                else
+                    color = word
+                end
+            end
+            return color, width
+        end
+    end
+    return nil, nil
+end
+
+local function isCoverColor(color): boolean
+    return type(color) == "string" and (COVERS[color] == true or string.match(color, "^#%x%x%x%x%x%x$") ~= nil)
+end
+
+-- A display's own colour or width wins when it is valid; otherwise the general setting applies.
 local function cover(ctx, style): (string?, number?)
     local settings = ctx.data.settings or {}
-    local own = if type(settings.displays) == "table" then settings.displays[ctx.data.bar.monitor] else nil
-    own = if type(own) == "table" then own else {}
-    local color, width = own.cover or settings.cover, own.coverWidth or settings.coverWidth
-    if style.vertical or type(color) ~= "string" or type(width) ~= "number" or width <= 0 then
-        return nil
-    end
-    if not COVERS[color] and not string.match(color, "^#%x%x%x%x%x%x$") then
+    local ownColor, ownWidth = displayCover(settings.displays, ctx.data.bar.monitor)
+    local color = if isCoverColor(ownColor) then ownColor else settings.cover
+    local width = if type(ownWidth) == "number" and ownWidth > 0 then ownWidth else settings.coverWidth
+    if style.vertical or not isCoverColor(color) or type(width) ~= "number" or width <= 0 then
         return nil
     end
     return color, width

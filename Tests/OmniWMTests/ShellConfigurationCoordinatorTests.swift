@@ -247,6 +247,58 @@ final class ShellConfigurationCoordinatorTests: XCTestCase {
         XCTAssertEqual(resolved["clock"]?.options["date"]?.defaultValue, .bool(true))
     }
 
+    func testSettingsOnlyFoldersAddOptionsToTheEffectiveWidget() async throws {
+        let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: shell) }
+        let style = shell.appendingPathComponent("style")
+        let bundled = shell.appendingPathComponent("default")
+        let addition = style.appendingPathComponent("widgets/workspaces/settings.luau")
+        for folder in [addition.deletingLastPathComponent(), bundled.appendingPathComponent("widgets/workspaces")] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data("function render(ctx) return ui.box{} end".utf8)
+            .write(to: bundled.appendingPathComponent("widgets/workspaces/init.luau"))
+        try Data(#"return { options = { indicator = { type = "choice", choices = { "pills" } } } }"#.utf8)
+            .write(to: bundled.appendingPathComponent("widgets/workspaces/settings.luau"))
+        try Data(#"""
+        return { options = {
+            indicator = { type = "boolean" },
+            cover = { type = "string", default = "surface" },
+        } }
+        """#.utf8).write(to: addition)
+        let loader = ShellConfigurationCatalogLoader()
+        let directories = [shell, style, bundled]
+        let loaded = try await loader.settings(widgets: ["workspaces"], directories: directories)
+        let merged = try XCTUnwrap(loaded["workspaces"])
+        XCTAssertEqual(merged.options["indicator"]?.kind, .choice)
+        XCTAssertEqual(merged.options["cover"]?.defaultValue, .string("surface"))
+        XCTAssertEqual(
+            merged.folder.standardizedFileURL,
+            bundled.appendingPathComponent("widgets/workspaces")
+                .standardizedFileURL
+        )
+        XCTAssertEqual(try ShellRootSettings.load("workspaces", directories: [style])?.options.keys.sorted(), [
+            "cover",
+            "indicator"
+        ])
+
+        try Data(#"return { options = {}, capabilities = { network = { "example.com" } } }"#.utf8).write(to: addition)
+        do {
+            _ = try await loader.settings(widgets: ["workspaces"], directories: directories)
+            XCTFail("A settings-only folder declared a capability")
+        } catch {
+            XCTAssertTrue("\(error)".contains("can declare only options"), "\(error)")
+        }
+
+        try Data(#"return { options = { cover = { type = "string" } } }"#.utf8).write(to: addition)
+        let replacement = shell.appendingPathComponent("widgets/workspaces")
+        try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: true)
+        try Data("function render(ctx) return ui.box{} end".utf8)
+            .write(to: replacement.appendingPathComponent("init.luau"))
+        let replaced = try await loader.settings(widgets: ["workspaces"], directories: directories)
+        XCTAssertNil(replaced["workspaces"], "A replacement widget does not inherit options added below it")
+    }
+
     func testDeferredExternalReloadSurvivesNoChangeAndFailedPersistence() async throws {
         for fail in [false, true] {
             let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

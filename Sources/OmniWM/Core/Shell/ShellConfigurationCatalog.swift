@@ -37,10 +37,13 @@ actor ShellConfigurationCatalogLoader {
     func settings(widgets: [String], directories: [URL]) throws -> [String: ShellRootSettings] {
         var result: [String: ShellRootSettings] = [:]
         for widget in Set(widgets) {
-            let source = directories.first {
+            let source = directories.firstIndex {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent("widgets/\(widget)/init.luau").path)
             }
-            if let source { result[widget] = try ShellRootSettings.load(widget, directories: [source]) }
+            // Layers above the effective source can add options; a replacement does not inherit those below it.
+            if let source {
+                result[widget] = try ShellRootSettings.load(widget, directories: Array(directories[...source]))
+            }
         }
         return result
     }

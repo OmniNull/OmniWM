@@ -57,6 +57,8 @@ The Control Center’s **Displays** tab adjusts brightness for each display wher
 
 For your own widgets, place `settings.luau` beside the effective `init.luau` to declare **Options** controls. Values arrive in `ctx.data.settings`. See the [widget tutorial](/omnishell/guides/first-widget/) and [settings schema reference](/omnishell/reference/components-configuration/).
 
+A style that borrows a widget it does not ship can add options to it with a `widgets/<name>/` folder holding only `settings.luau`. Those options join the effective widget’s own, which keep their meaning when a name is declared twice. Such a folder can declare only options, not capabilities, and a replacement widget above it does not inherit them.
+
 ## Popouts
 
 An element with `onClick = ui.popout` opens its widget’s `popout(ctx)`. You can also use `popout = true`, or run `omniwmctl shell toggle <widget>`. On the focused display, the panel opens beneath the bar slot; a widget with no visible slot uses the top-right edge. Only one popout or drawer is open at a time.

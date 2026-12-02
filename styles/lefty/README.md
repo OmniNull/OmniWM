@@ -14,7 +14,7 @@ A half-width bar in the menu bar's left corner. Workspaces are numbered circles,
 
 ## Controls and commands
 
-Change these in `shell.luau`, under your profile:
+Change these under **Settings > Styles & Widgets > Bar** by selecting the workspaces widget, or in `shell.luau` under your profile:
 
 ```lua
 return {
@@ -25,9 +25,7 @@ return {
                 workspaces = {
                     cover = "#0C1733", -- surface, background, elevatedSurface or a #RRGGBB colour
                     coverWidth = 616, -- the bar's width in points, minus 8
-                    displays = {
-                        SAMSUNG = { cover = "#364996", coverWidth = 700 }, -- for the display with this name
-                    },
+                    displays = { "SAMSUNG=#364996 700" }, -- per display: name=colour, width or both
                 },
             },
         },
