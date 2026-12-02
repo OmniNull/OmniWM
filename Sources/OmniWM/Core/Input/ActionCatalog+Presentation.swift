@@ -37,6 +37,10 @@ extension ActionCatalog {
             IPCWindowStateCommand.close.actionSpec(),
             openMenuAnywhereActionSpec,
             openSettingsActionSpec,
+            action(
+                id: "openWelcome", command: .openWelcome, category: .focus, binding: .unassigned,
+                visibility: .unassignable, keywords: ["welcome", "setup", "preset", "guide", "tour"]
+            ),
             setWindowMarkActionSpec,
             removeWindowMarkActionSpec,
             renameWorkspaceActionSpec,
@@ -101,6 +105,12 @@ extension ActionCatalog {
     static var openSettingsTitle: LocalizedStringResource {
         LocalizedStringResource(
             "command.settings.open", defaultValue: "Open Settings", table: "Commands", bundle: .omniWM
+        )
+    }
+
+    static var openWelcomeTitle: LocalizedStringResource {
+        LocalizedStringResource(
+            "command.welcome.open", defaultValue: "Welcome to OmniWM", table: "Commands", bundle: .omniWM
         )
     }
 

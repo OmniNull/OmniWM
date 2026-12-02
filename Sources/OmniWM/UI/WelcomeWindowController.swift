@@ -197,6 +197,10 @@ final class WelcomeWindowController {
 }
 
 struct WelcomeView: View {
+    private enum Step { case system, tour }
+
+    @State private var step = Step.system
+
     static let minimumSize = NSSize(width: 620, height: 721)
     private static let brandColor = Color(red: 182 / 255, green: 101 / 255, blue: 69 / 255)
     private static let quickStartURL = URL(string: "https://omniwm.app/guides/quick-start/")
@@ -213,13 +217,15 @@ struct WelcomeView: View {
                     .renderingMode(.template)
                     .foregroundStyle(Self.brandColor)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Welcome to OmniWM")
+                    Text(step == .system ? String(localized: "Check Your Mac") : String(localized: "Welcome to OmniWM"))
                         .font(.title2.bold())
-                    Text(
-                        "OmniWM arranges your windows. OmniShell draws the bar, its menus and widgets, and you can restyle all of it."
-                    )
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    if step == .tour {
+                        Text(
+                            "OmniWM arranges your windows. OmniShell draws the bar, its menus and widgets, and you can restyle all of it."
+                        )
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -229,23 +235,28 @@ struct WelcomeView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(WelcomeFeature.allCases) { feature in
-                        WelcomeFeatureRow(
-                            feature: feature,
-                            content: feature.content(
-                                bindings: settings.hotkeyBindings,
-                                quakeEnabled: settings.quakeTerminal.enabled
-                            ),
-                            onOpenSettings: onOpenSettings
-                        )
+                    if step == .system {
+                        WelcomeSystemChecks()
+                    } else {
+                        ForEach(WelcomeFeature.allCases) { feature in
+                            WelcomeFeatureRow(
+                                feature: feature,
+                                content: feature.content(
+                                    bindings: settings.hotkeyBindings,
+                                    quakeEnabled: settings.quakeTerminal.enabled
+                                ),
+                                onOpenSettings: onOpenSettings
+                            )
+                        }
+                        Text("Reopen Welcome from Help & Links in the OmniWM menu or from the Command Palette.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("Open this window again from the OmniWM menu: Help & Links > Welcome to OmniWM.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(24)
             }
+            .id(step)
 
             Divider()
 
@@ -254,11 +265,17 @@ struct WelcomeView: View {
                     HelpLink(destination: quickStartURL)
                 }
                 Spacer()
-                Button("Choose a Style…") { onOpenSettings(.styles) }
-                    .buttonStyle(.bordered)
-                Button(reason.primaryActionTitle, action: onDone)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+                if step == .system {
+                    Button("Continue") { step = .tour }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Choose a Style…") { onOpenSettings(.styles) }
+                        .buttonStyle(.bordered)
+                    Button(reason.primaryActionTitle, action: onDone)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
             .padding(20)
         }

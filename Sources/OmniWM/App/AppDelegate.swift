@@ -173,8 +173,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             controller: controller,
             hiddenBarController: hiddenBarController,
             cliManager: cliManager,
-            updateCoordinator: updateCoordinator,
-            openWelcome: { [weak self] in self?.presentWelcome(settings: $0, controller: $1, reason: .reopened) }
+            updateCoordinator: updateCoordinator
         )
         controller.statusBarController = statusBarController
         settingsConfigNoticeController = SettingsConfigNoticeController(
@@ -202,6 +201,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func observeSettings(_ settings: SettingsStore, controller: WMController) {
+        controller.commandHandler.openWelcome = { [weak self, weak controller] in
+            if let controller { self?.presentWelcome(settings: settings, controller: controller, reason: .reopened) }
+        }
         controller
             .startConfigScript(at: settings.settingsFileURL.deletingLastPathComponent()
                 .appendingPathComponent(ConfigScriptController.fileName))
@@ -428,9 +430,7 @@ extension AppDelegate {
         monitorSetupEvaluationTask?.cancel()
         monitorSetupEvaluationTask = nil
         welcomeWindowController.show(settings: settings, controller: controller, reason: reason) { [weak self] in
-            if reason == .firstRun {
-                self?.scheduleMonitorSetupEvaluation()
-            }
+            self?.scheduleMonitorSetupEvaluation()
         }
     }
 

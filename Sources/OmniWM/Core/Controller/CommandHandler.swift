@@ -7,6 +7,7 @@ import Foundation
 @MainActor
 final class CommandHandler {
     weak var controller: WMController?
+    var openWelcome: (() -> Void)?
     private(set) lazy var scriptNotice = ShellTooltip(wrapping: true)
     var nativeFullscreenStateProvider: ((AXWindowRef) -> Bool)?
     var nativeFullscreenSetter: ((AXWindowRef, Bool) -> Bool)?
@@ -117,8 +118,7 @@ final class CommandHandler {
         case let .sizing(action): return handler.perform(action, controller: controller)
         case let .dwindle(action): return handler.perform(action, controller: controller)
         case .openCommandPalette: controller.openCommandPalette()
-        case let .openCommandPaletteMode(mode):
-            controller.openCommandPalette(mode: CommandPaletteMode(ipc: mode))
+        case let .openCommandPaletteMode(mode): controller.openCommandPalette(mode: .init(ipc: mode))
         case let .windowSwitcher(direction, scope):
             return controller.windowSwitcherController.advanceFromAutomation(
                 reverse: direction == .previous,
@@ -132,6 +132,7 @@ final class CommandHandler {
         case let .scratchpad(action): return handler.perform(action, controller: controller)
         case .openMenuAnywhere: controller.openMenuAnywhere()
         case .openSettings: controller.openSettings()
+        case .openWelcome: handler.openWelcome?()
         case let .windowMark(action):
             return handler.performWindowMarkAction(action, for: controller.workspaceManager.nativeManagedFocusToken)
         case .renameWorkspace: return controller.renameActiveWorkspace()

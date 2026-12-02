@@ -13,7 +13,6 @@ final class StatusMenuModel {
     var cliManager: AppCLIManager?
     var updateCoordinator: (any AppUpdateCoordinating)?
     var checkForUpdatesAction: (() -> Void)?
-    var openWelcomeAction: ((SettingsStore, WMController) -> Void)?
     var ipcMenuEnabled = false
     var infoAlertPresenter: (String, String) -> Void
     var confirmationAlertPresenter: (String, String, String, String) -> Bool
@@ -250,8 +249,7 @@ final class StatusMenuModel {
     }
 
     func openWelcome() {
-        guard let controller else { return }
-        openWelcomeAction?(settings, controller)
+        controller?.commandHandler.openWelcome?()
     }
 
     func openSponsors() {
