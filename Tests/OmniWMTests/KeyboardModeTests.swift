@@ -57,11 +57,24 @@ final class KeyboardModeTests: XCTestCase {
         center.handleHyperTriggerEvent(type: type, event: event) != nil
     }
 
+    private final class ModeTap {
+        private(set) var isEnabled = false
+
+        var operations: HotkeyTapOperations {
+            HotkeyTapOperations(
+                create: { _, _, _, _, _, _ in CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil) },
+                isEnabled: { _ in self.isEnabled },
+                setEnabled: { _, enabled in self.isEnabled = enabled }
+            )
+        }
+    }
+
     private func modeKeyCenter(
         extraBindings: [HotkeyBinding] = [],
+        tap: ModeTap = ModeTap(),
         onCommand: @escaping (HotkeyInvocation) -> Void = { _ in }
     ) throws -> HotkeyCenter {
-        let center = HotkeyCenter()
+        let center = HotkeyCenter(tapOperations: tap.operations)
         center.onCommand = onCommand
         center.updateBindings(
             extraBindings + [
@@ -75,10 +88,7 @@ final class KeyboardModeTests: XCTestCase {
             systemHyperTrigger: .none
         )
         center.start()
-        if center.hyperTriggerTap == nil {
-            center.stop()
-            throw MissingTestPrerequisite("Needs a keyboard event tap (Input Monitoring)")
-        }
+        _ = try XCTUnwrap(center.hyperTriggerTap)
         return center
     }
 
@@ -527,18 +537,18 @@ final class KeyboardModeTests: XCTestCase {
     }
 
     func testResetReleasesConsumedPressesAndDisablesAModesOnlyTap() throws {
-        let center = try modeKeyCenter()
+        let tap = ModeTap()
+        let center = try modeKeyCenter(tap: tap)
         defer { center.stop() }
-        let tap = try XCTUnwrap(center.hyperTriggerTap)
 
         XCTAssertTrue(center.performKeyboardModeCommand(.beginPrefix))
         XCTAssertFalse(passesThrough(center, .keyDown, try keyEvent(keyH, down: true)))
-        XCTAssertTrue(CGEvent.tapIsEnabled(tap: tap))
+        XCTAssertTrue(tap.isEnabled)
 
         center.resetTransientInputState()
 
         XCTAssertTrue(center.suppressedHotkeyKeyCodes.isEmpty)
-        XCTAssertFalse(CGEvent.tapIsEnabled(tap: tap))
+        XCTAssertFalse(tap.isEnabled)
     }
 
     func testSidedPauseStillWorksWhileAModeIsArmed() throws {
