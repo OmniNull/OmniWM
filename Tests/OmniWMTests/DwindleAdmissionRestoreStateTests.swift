@@ -297,6 +297,37 @@ final class DwindleAdmissionRestoreStateTests: XCTestCase {
         }
     }
 
+    func testTabbedWindowRejoinsItsTileAfterTheSplitBesideItWasResized() throws {
+        let root = makeRoot()
+        let first = try makeSession(root: root)
+        let saved = (1 ... 3).map { admit(index: $0, pidBase: 481_000, session: first) }
+        runLayoutPass(first)
+        first.manager.withEngineMutationScope {
+            XCTAssertTrue(first.engine.groupWindow(saved[2], into: saved[0], in: first.workspaceId))
+        }
+        runLayoutPass(first)
+        first.manager.flushPersistedWindowRestoreCatalogNow()
+
+        let second = try makeSession(root: root)
+        let tabbed = admit(index: 1, pidBase: 482_000, session: second)
+        _ = admit(index: 2, pidBase: 482_000, session: second)
+        runLayoutPass(second)
+        let split = try XCTUnwrap(second.engine.root(for: second.workspaceId))
+        let orientation = try XCTUnwrap(split.splitOrientation)
+        second.manager.withEngineMutationScope {
+            split.kind = .split(orientation: orientation, ratio: 1.3)
+        }
+        runLayoutPass(second)
+        let partner = admit(index: 3, pidBase: 482_000, session: second)
+        runLayoutPass(second)
+
+        XCTAssertTrue(
+            second.engine.findNode(for: tabbed, in: second.workspaceId)
+                === second.engine.findNode(for: partner, in: second.workspaceId)
+        )
+        XCTAssertEqual(second.engine.tileCount(in: second.workspaceId), 2)
+    }
+
     func testRestoredArrivalAfterFullscreenExitsFullscreen() throws {
         let root = makeRoot()
         let first = try makeSession(root: root)
