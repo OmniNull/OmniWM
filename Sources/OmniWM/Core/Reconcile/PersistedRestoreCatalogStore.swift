@@ -121,6 +121,7 @@ final class PersistedRestoreCatalogStore {
     private var departedEntries: [PersistedWindowRestoreIdentity: DepartedWindowRestoreEntry] = [:]
     private var sightedTokens: Set<WindowToken> = []
     private var hydratedTokens: Set<WindowToken> = []
+    private var restoredNiriColumns: [WindowToken: Int] = [:]
     var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
 
     private var dirty = false
@@ -150,14 +151,28 @@ final class PersistedRestoreCatalogStore {
         return !bootCatalog.entries.isEmpty || departedEntries.values.contains { $0.isClaimable(at: now) }
     }
 
-    func noteConsumed(_ key: PersistedWindowRestoreConsumptionKey, by token: WindowToken) {
+    func noteConsumed(
+        _ key: PersistedWindowRestoreConsumptionKey,
+        by token: WindowToken,
+        restoredNiriColumn: Int? = nil
+    ) {
         hydratedTokens.insert(token)
+        restoredNiriColumns[token] = restoredNiriColumn
         guard let identity = key.identity, departedEntries[identity]?.isClaimable(at: now()) == true else {
             consumedBootEntries.insert(key)
             return
         }
         departedEntries[identity] = nil
         scheduleSave()
+    }
+
+    func noteHydrated(_ token: WindowToken, by hydration: PersistedHydrationMutation) {
+        let placement = hydration.niriPlacement
+        noteConsumed(
+            hydration.consumedEntry,
+            by: token,
+            restoredNiriColumn: placement?.hasColumnPosition == true ? placement?.columnIndex : nil
+        )
     }
 
     func noteSighted(_ token: WindowToken) -> Bool {
@@ -172,6 +187,10 @@ final class PersistedRestoreCatalogStore {
         hydratedTokens.contains(token)
     }
 
+    func restoredNiriColumn(of token: WindowToken) -> Int? {
+        restoredNiriColumns[token]
+    }
+
     func noteRekeyed(from oldToken: WindowToken, to newToken: WindowToken) {
         if sightedTokens.remove(oldToken) != nil {
             sightedTokens.insert(newToken)
@@ -179,11 +198,13 @@ final class PersistedRestoreCatalogStore {
         if hydratedTokens.remove(oldToken) != nil {
             hydratedTokens.insert(newToken)
         }
+        restoredNiriColumns[newToken] = restoredNiriColumns.removeValue(forKey: oldToken)
     }
 
     func noteWindowDeparted(_ token: WindowToken, entry: PersistedWindowRestoreEntry?) {
         sightedTokens.remove(token)
         hydratedTokens.remove(token)
+        restoredNiriColumns[token] = nil
         let now = now()
         dropExpiredDepartures(now: now)
         guard let entry, let identity = entry.identity else { return }
@@ -199,10 +220,14 @@ final class PersistedRestoreCatalogStore {
         departedEntries = departedEntries.filter {
             $0.value.ownerTerminatedAt == nil || !bundleIds.contains($0.key.bundleId)
         }
+        var quitKeys: [PersistedWindowRestoreKey] = []
         for identity in quitIdentities {
             departedEntries[identity]?.ownerTerminatedAt = now
+            if let key = departedEntries[identity]?.entry.key {
+                quitKeys.append(key)
+            }
         }
-        for entry in bootCatalog.entries where bundleIds.contains(entry.key.baseKey.bundleId) {
+        for entry in bootCatalog.entries where quitKeys.contains(where: { $0.replaces(entry.key) }) {
             consumedBootEntries.insert(PersistedWindowRestoreConsumptionKey(entry: entry))
         }
         scheduleSave()
@@ -281,5 +306,11 @@ final class PersistedRestoreCatalogStore {
         if dirty {
             enqueueSave()
         }
+    }
+}
+
+extension PersistedWindowRestoreKey {
+    fileprivate func replaces(_ saved: PersistedWindowRestoreKey) -> Bool {
+        saved.baseKey == baseKey && (saved.title == nil || saved.title == title)
     }
 }

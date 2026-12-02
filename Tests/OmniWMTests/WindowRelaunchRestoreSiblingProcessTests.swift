@@ -45,4 +45,21 @@ final class WindowRelaunchRestoreSiblingProcessTests: XCTestCase {
 
         XCTAssertEqual(fixture.manager.workspace(for: reopened), fixture.second)
     }
+
+    func testWindowKeepsItsSavedWorkspaceAfterAnotherProcessOfItsAppQuitSinceTheReboot() throws {
+        let session = try RelaunchFixture()
+        _ = session.admit(pid: 941, windowId: 541, title: "Alpha", to: session.second)
+        _ = session.admit(pid: 942, windowId: 542, title: "Beta", to: session.third)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+
+        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
+            .loadPersistedWindowRestoreCatalog())
+        let alpha = fixture.admit(pid: 951, windowId: 551, title: "Alpha", to: fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: alpha), fixture.second)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: alpha.pid)
+
+        let beta = fixture.admit(pid: 952, windowId: 552, title: "Beta", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: beta), fixture.third)
+    }
 }

@@ -55,9 +55,26 @@ extension WorkspaceManager {
                 monitors: monitors,
                 workspaceIdForName: { [weak self] workspaceName in
                     self?.workspaceId(for: workspaceName, createIfMissing: false)
+                },
+                savedNiriColumnIsFree: { [weak self] workspaceId, columnIndex in
+                    self?.niriColumn(columnIndex, in: workspaceId, holdsOnlyWindowsRestoredInto: store) ?? false
                 }
             )
         )
+    }
+
+    private func niriColumn(
+        _ columnIndex: Int,
+        in workspaceId: WorkspaceDescriptor.ID,
+        holdsOnlyWindowsRestoredInto store: PersistedRestoreCatalogStore
+    ) -> Bool {
+        windowQueries.allEntries().allSatisfy { entry in
+            guard entry.workspaceId == workspaceId,
+                  entry.mode == .tiling,
+                  entry.restoreIntent?.niriPlacement?.columnIndex == columnIndex
+            else { return true }
+            return store.restoredNiriColumn(of: entry.token) == columnIndex
+        }
     }
 
     private func firstSighting(of token: WindowToken) -> PersistedRestorePlanner.FirstSighting {

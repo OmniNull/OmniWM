@@ -21,10 +21,13 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
         XCTAssertEqual(harness.savedEntries(), [openAtQuit])
     }
 
-    func testTerminationSupersedesTheBundlesOlderRestoreState() throws {
-        let bootEntry = try Self.entry(pid: 40, windowId: 1)
+    func testTerminationSupersedesTheOlderRestoreStateItsWindowsReplace() throws {
+        let bootEntry = try Self.entry(pid: 40, windowId: 1, title: "Window 4")
+        let otherWindowBootEntry = try Self.entry(pid: 39, windowId: 5)
         let otherBundleBootEntry = try Self.entry(pid: 40, windowId: 2, bundleId: "com.example.other")
-        let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(entries: [bootEntry, otherBundleBootEntry]))
+        let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(
+            entries: [bootEntry, otherWindowBootEntry, otherBundleBootEntry]
+        ))
         let previousLaunch = try Self.entry(pid: 41, windowId: 3)
         let latestLaunch = try Self.entry(pid: 42, windowId: 4)
 
@@ -139,7 +142,8 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
     private static func entry(
         pid: pid_t,
         windowId: Int,
-        bundleId: String = "com.example.app"
+        bundleId: String = "com.example.app",
+        title: String? = nil
     ) throws -> PersistedWindowRestoreEntry {
         let metadata = ManagedReplacementMetadata(
             bundleId: bundleId,
@@ -147,7 +151,7 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
             mode: .tiling,
             role: "AXWindow",
             subrole: "AXStandardWindow",
-            title: "Window \(windowId)",
+            title: title ?? "Window \(windowId)",
             windowLevel: 0,
             parentWindowId: nil,
             frame: nil

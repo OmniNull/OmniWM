@@ -13,6 +13,7 @@ enum PersistedRestorePlanner {
         let firstSighting: FirstSighting?
         let monitors: [Monitor]
         let workspaceIdForName: (String) -> WorkspaceDescriptor.ID?
+        var savedNiriColumnIsFree: (WorkspaceDescriptor.ID, Int) -> Bool = { _, _ in true }
     }
 
     struct FirstSighting {
@@ -63,6 +64,9 @@ enum PersistedRestorePlanner {
             : nil
         let isIdentityMatch = persistedEntry.identity?.matches(token: input.token, metadata: input.metadata) == true
         let niriPlacement = persistedEntry.restoreIntent.niriPlacement
+        let keepsNiriSlot = isIdentityMatch || titledMatch != nil && niriPlacement.map {
+            input.savedNiriColumnIsFree(workspaceId, $0.columnIndex)
+        } == true
 
         return Plan(
             persistedEntry: persistedEntry,
@@ -70,7 +74,7 @@ enum PersistedRestorePlanner {
             preferredMonitorId: preferredMonitor?.id,
             targetMode: targetMode,
             floatingFrame: floatingFrame,
-            niriPlacement: isIdentityMatch ? niriPlacement : niriPlacement?.withoutColumnPosition,
+            niriPlacement: keepsNiriSlot ? niriPlacement : niriPlacement?.withoutColumnPosition,
             detachedNiriContainerSizingState: persistedEntry.restoreIntent.detachedNiriContainerSizingState,
             dwindlePlacement: titledMatch == nil ? nil : persistedEntry.restoreIntent.dwindlePlacement,
             consumedKey: persistedEntry.key,

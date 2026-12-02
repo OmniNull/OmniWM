@@ -317,7 +317,7 @@ extension WorkspaceManager {
             )
         }
 
-        persistedRestoreCatalogStore.noteConsumed(hydration.consumedEntry, by: token)
+        persistedRestoreCatalogStore.noteHydrated(token, by: hydration)
         if focusChanged {
             notifySessionStateChanged()
         }
