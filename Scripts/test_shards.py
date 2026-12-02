@@ -1,10 +1,11 @@
-"""Run the Swift test suite on concurrent serial XCTest processes that take whole suites from a shared queue."""
+"""Run the Swift test suite on concurrent serial XCTest processes that take suites, or parts of the largest, from a shared queue."""
 
 import argparse
 import collections
 import concurrent.futures
 import fcntl
 import json
+import math
 import os
 import re
 import subprocess
@@ -22,8 +23,9 @@ TEST_ID = re.compile(r"^OmniWMTests\.\w+/\w+$")
 CASE = re.compile(r"Test Case '-\[OmniWMTests\.(\w+) (\w+)\]' (passed|failed|skipped)")
 BATCHES_PER_SHARD = 2
 MIN_BATCH_SECONDS = 5.0
+MIN_TESTS_PER_PART = 16
 
-Run = collections.namedtuple("Run", "suites exit_code seconds log")
+Run = collections.namedtuple("Run", "specifiers exit_code seconds log")
 
 
 def positive(value):
@@ -49,17 +51,29 @@ def xctest_ids(listed):
     return tests
 
 
-def units(discovered):
-    names = sorted({test.split("/")[0].removeprefix("OmniWMTests.") for test in discovered})
-    shells = [name for name in names if name in ci_test_plan.SHELL_SUITES]
-    return [[name] for name in names if name not in ci_test_plan.SHELL_SUITES] + ([shells] if shells else [])
+def units(discovered, shards, seconds):
+    tests = collections.defaultdict(list)
+    for test in sorted(discovered):
+        tests[test.split("/")[0].removeprefix("OmniWMTests.")].append(test)
+    shells = [name for name in sorted(tests) if name in ci_test_plan.SHELL_SUITES]
+    found = [([f"OmniWMTests.{name}" for name in shells], sum(map(seconds, shells)))] if shells else []
+    limit = sum(map(seconds, tests)) / (shards * BATCHES_PER_SHARD)
+    for name in sorted(set(tests) - set(shells)):
+        parts = max(1, min(len(tests[name]) // MIN_TESTS_PER_PART, math.ceil(seconds(name) / limit)))
+        if parts == 1:
+            found.append(([f"OmniWMTests.{name}"], seconds(name)))
+            continue
+        size = math.ceil(len(tests[name]) / parts)
+        for start in range(0, len(tests[name]), size):
+            part = tests[name][start:start + size]
+            found.append((part, seconds(name) * len(part) / len(tests[name])))
+    return found
 
 
 class SuiteQueue:
-    def __init__(self, suite_units, shards, seconds):
-        self.cost = lambda unit: sum(seconds(name) for name in unit)
-        self.pending = collections.deque(sorted(suite_units, key=lambda unit: (-self.cost(unit), unit)))
-        self.remaining = sum(map(self.cost, self.pending))
+    def __init__(self, test_units, shards):
+        self.pending = collections.deque(sorted(test_units, key=lambda unit: (-unit[1], unit[0])))
+        self.remaining = sum(cost for _, cost in self.pending)
         self.shards = shards
         self.lock = threading.Lock()
 
@@ -68,12 +82,12 @@ class SuiteQueue:
             if not self.pending:
                 return None
             target = max(self.remaining / (self.shards * BATCHES_PER_SHARD), MIN_BATCH_SECONDS)
-            batch = list(self.pending.popleft())
-            load = self.cost(batch)
-            while self.pending and load + self.cost(self.pending[0]) <= target:
-                unit = self.pending.popleft()
-                batch += unit
-                load += self.cost(unit)
+            batch, load = self.pending.popleft()
+            batch = list(batch)
+            while self.pending and load + self.pending[0][1] <= target:
+                specifiers, cost = self.pending.popleft()
+                batch += specifiers
+                load += cost
             self.remaining -= load
             return batch
 
@@ -86,9 +100,10 @@ def recorded_seconds(path):
 
 
 def record_seconds(path, recorded, logs):
-    measured = {}
+    measured = collections.Counter()
     for log in logs:
         measured.update(ci_test_plan.measured_seconds(log))
+    measured = {suite: round(seconds, 1) for suite, seconds in measured.items()}
     staged = path.with_suffix(".tmp")
     staged.write_text(json.dumps(dict(sorted({**recorded, **measured}.items())), indent=2) + "\n")
     staged.replace(path)
@@ -162,20 +177,20 @@ def xctest_launch(swift, scratch):
     return [output(["xcrun", "--find", "xctest"])], test_bundle(bin_path), environment
 
 
-def xctest_command(xctest, suites, bundle):
-    return [*xctest, "-XCTest", ",".join(f"OmniWMTests.{name}" for name in suites), str(bundle)]
+def xctest_command(xctest, specifiers, bundle):
+    return [*xctest, "-XCTest", ",".join(specifiers), str(bundle)]
 
 
 def run_shard(index, queue, xctest, bundle, environment, work):
     runs = []
-    while (suites := queue.take()) is not None:
+    while (specifiers := queue.take()) is not None:
         log_path = work / f"{index}-{len(runs) + 1}.log"
         started = time.monotonic()
         with log_path.open("w") as log:
             exit_code = subprocess.run(
-                xctest_command(xctest, suites, bundle), cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT,
+                xctest_command(xctest, specifiers, bundle), cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT,
             ).returncode
-        runs.append(Run(suites, exit_code, time.monotonic() - started, log_path))
+        runs.append(Run(specifiers, exit_code, time.monotonic() - started, log_path))
     return runs
 
 
@@ -202,7 +217,7 @@ def main():
             )
         discovered = discover(args.swift, scratch)
         xctest, bundle, environment = xctest_launch(args.swift, scratch)
-        queue = SuiteQueue(units(discovered), args.shards, lambda name: recorded.get(name, ci_test_plan.seconds(name)))
+        queue = SuiteQueue(units(discovered, args.shards, lambda name: recorded.get(name, ci_test_plan.seconds(name))), args.shards)
         with concurrent.futures.ThreadPoolExecutor(args.shards) as pool:
             shards = list(pool.map(lambda index: run_shard(index, queue, xctest, bundle, environment, work), range(1, args.shards + 1)))
     elapsed = time.monotonic() - started
@@ -218,7 +233,7 @@ def main():
               f"{statuses['skipped']} skipped, {sum(run.seconds for run in shard):.1f} s")
     for run in runs:
         if run.exit_code:
-            print(f"exit {run.exit_code}: {len(run.suites)} suites, {run.seconds:.1f} s, log {run.log}")
+            print(f"exit {run.exit_code}: {len(run.specifiers)} suites or tests, {run.seconds:.1f} s, log {run.log}")
     found = problems(discovered, run_outcomes, [str(run.log) for run in runs])
     for label, items in found.items():
         if items:

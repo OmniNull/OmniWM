@@ -85,20 +85,35 @@ class TestShardsTests(unittest.TestCase):
     def test_every_discovered_suite_is_one_unit_and_the_shell_suites_share_one(self):
         shell = sorted(shards.ci_test_plan.SHELL_SUITES)[:2]
         discovered = [ALPHA_ONE, ALPHA_TWO, BETA_SKIPPED] + [f"OmniWMTests.{name}/testShell" for name in shell]
-        self.assertEqual(shards.units(discovered), [["AlphaTests"], ["BetaTests"], shell])
+        self.assertEqual(shards.units(discovered, 1, lambda name: 1.0), [
+            ([f"OmniWMTests.{name}" for name in shell], 2.0), (["OmniWMTests.AlphaTests"], 1.0), (["OmniWMTests.BetaTests"], 1.0),
+        ])
+
+    def test_a_suite_heavier_than_a_batch_splits_into_parts_of_whole_tests(self):
+        heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(40)]
+        shell = sorted(shards.ci_test_plan.SHELL_SUITES)[0]
+        shell_tests = [f"OmniWMTests.{shell}/test{index:02}" for index in range(40)]
+        seconds = {"HeavyTests": 90.0, shell: 90.0, "LightTests": 10.0}
+        found = shards.units(heavy + shell_tests + ["OmniWMTests.LightTests/testOne"], 2, seconds.get)
+        self.assertEqual(found, [
+            ([f"OmniWMTests.{shell}"], 90.0), (heavy[:20], 45.0), (heavy[20:], 45.0), (["OmniWMTests.LightTests"], 10.0),
+        ])
+
+    def test_a_suite_never_splits_into_parts_smaller_than_the_minimum(self):
+        heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(shards.MIN_TESTS_PER_PART * 2 - 1)]
+        self.assertEqual(shards.units(heavy, 8, lambda name: 100.0), [(["OmniWMTests.HeavyTests"], 100.0)])
 
     def test_the_queue_hands_out_every_unit_once_heaviest_first(self):
-        seconds = {"Heavy": 60.0, "Medium": 20.0, "Light": 6.0}
-        suite_units = [["Light"], ["Heavy"], ["Medium"], ["ShellA", "ShellB"]] + [[f"Tiny{index}"] for index in range(30)]
-        batches = queued(shards.SuiteQueue(suite_units, 2, lambda name: seconds.get(name, 0.1)))
+        test_units = [(["Light"], 6.0), (["Heavy"], 60.0), (["Medium"], 20.0), (["ShellA", "ShellB"], 0.2)]
+        test_units += [([f"Tiny{index}"], 0.1) for index in range(30)]
+        batches = queued(shards.SuiteQueue(test_units, 2))
         self.assertEqual(batches[0], ["Heavy"])
-        self.assertEqual(sorted(name for batch in batches for name in batch), sorted(name for unit in suite_units for name in unit))
+        self.assertEqual(sorted(name for batch in batches for name in batch), sorted(name for unit, _ in test_units for name in unit))
         self.assertTrue(any("ShellA" in batch and batch.index("ShellB") == batch.index("ShellA") + 1 for batch in batches))
-        self.assertLess(len(batches), len(suite_units) / 4)
+        self.assertLess(len(batches), len(test_units) / 4)
 
     def test_the_queue_groups_small_suites_up_to_the_minimum_batch(self):
-        suite_units = [[f"Tiny{index:02}"] for index in range(100)]
-        batches = queued(shards.SuiteQueue(suite_units, 4, lambda name: 0.25))
+        batches = queued(shards.SuiteQueue([([f"Tiny{index:02}"], 0.25) for index in range(100)], 4))
         self.assertEqual([len(batch) for batch in batches], [20] * 5)
 
     def test_the_xctest_environment_matches_what_swift_test_gives_xctest(self):
@@ -113,9 +128,9 @@ class TestShardsTests(unittest.TestCase):
         self.assertEqual((environment["NO_COLOR"], environment["SWIFT_TESTING_ENABLED"],
                           environment["SWIFT_TESTING_XCTEST_INTEROP_MODE"]), ("1", "0", "complete"))
 
-    def test_xctest_runs_whole_suites_from_the_bundle(self):
-        self.assertEqual(shards.xctest_command(["/x/xctest"], ["AlphaTests", "BetaTests"], Path("/b/T.xctest")),
-                         ["/x/xctest", "-XCTest", "OmniWMTests.AlphaTests,OmniWMTests.BetaTests", "/b/T.xctest"])
+    def test_xctest_runs_the_queued_suites_and_tests_from_the_bundle(self):
+        self.assertEqual(shards.xctest_command(["/x/xctest"], ["OmniWMTests.AlphaTests", ALPHA_ONE], Path("/b/T.xctest")),
+                         ["/x/xctest", "-XCTest", f"OmniWMTests.AlphaTests,{ALPHA_ONE}", "/b/T.xctest"])
 
     def test_the_bin_path_must_hold_exactly_one_test_bundle(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -133,14 +148,15 @@ class TestShardsTests(unittest.TestCase):
             work = Path(raw)
             fake = work / "xctest.py"
             fake.write_text(FAKE_XCTEST)
-            queue = shards.SuiteQueue([["AlphaTests"], ["BetaTests"], ["GammaTests"]], 1, lambda name: 10.0)
+            suites = [[f"OmniWMTests.{name}"] for name in ("AlphaTests", "BetaTests", "GammaTests")]
+            queue = shards.SuiteQueue([(suite, 10.0) for suite in suites], 1)
             runs = shards.run_shard(1, queue, [sys.executable, str(fake)], work / "T.xctest", dict(os.environ), work)
-            self.assertEqual([run.suites for run in runs], [["AlphaTests"], ["BetaTests"], ["GammaTests"]])
+            self.assertEqual([run.specifiers for run in runs], suites)
             self.assertEqual([run.exit_code for run in runs], [0, 3, 0])
             self.assertEqual([run.log.name for run in runs], ["1-1.log", "1-2.log", "1-3.log"])
             self.assertEqual(shards.outcomes(runs[1].log.read_text()), [("OmniWMTests.BetaTests/testOne", "passed")])
 
-    def test_recorded_seconds_merge_each_runs_suite_times_over_the_last(self):
+    def test_recorded_seconds_add_up_each_suites_parts_and_replace_the_last_run(self):
         with tempfile.TemporaryDirectory() as raw:
             path = Path(raw) / "suite-seconds.json"
             self.assertEqual(shards.recorded_seconds(path), {})
@@ -148,8 +164,8 @@ class TestShardsTests(unittest.TestCase):
             self.assertEqual(shards.recorded_seconds(path), {})
             log = ("Test Suite 'AlphaTests' passed at 2026-11-29 15:00:01.000.\n"
                    "\t Executed 2 tests, with 0 failures (0 unexpected) in 1.3 (1.35) seconds\n")
-            shards.record_seconds(path, {"AlphaTests": 9.0, "BetaTests": 2.0}, [log])
-            self.assertEqual(json.loads(path.read_text()), {"AlphaTests": 1.3, "BetaTests": 2.0})
+            shards.record_seconds(path, {"AlphaTests": 9.0, "BetaTests": 2.0}, [log, log])
+            self.assertEqual(json.loads(path.read_text()), {"AlphaTests": 2.6, "BetaTests": 2.0})
 
     def test_the_build_lock_is_the_file_swiftpm_names_after_the_scratch_path(self):
         scratch = Path("/tmp/project/.build")
