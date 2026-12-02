@@ -375,6 +375,25 @@ extension ParkingEdgeNavigationTests {
         }
     }
 
+    func testParkingMasksCanBeRemovedAndRestoredFromSettings() throws {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            try withFixture(orientation: orientation) { fixture in
+                let controller = fixture.controller
+                let view = WorldView(controller: controller)
+                let original = view.parkingEdgeMasks()
+                XCTAssertFalse(original.isEmpty)
+                let config = try SettingsLuauFixture
+                    .decode(Data("return { focus = { parkingEdgeMasksEnabled = false } }".utf8))
+                controller.settings.focus.apply(config.focus)
+                XCTAssertTrue(view.parkingEdgeMasks().isEmpty)
+                XCTAssertFalse(controller.settings.toExport().focus.parkingEdgeMasksEnabled)
+                let legacy = try SettingsLuauFixture.decode(Data("return { focus = {} }".utf8))
+                controller.settings.focus.apply(legacy.focus)
+                XCTAssertEqual(view.parkingEdgeMasks(), original)
+            }
+        }
+    }
+
     func testDisabledVerticalNavigationKeepsParkingMasksForProjectedColumns() throws {
         try withFixture(orientation: .vertical) { fixture in
             let controller = fixture.controller

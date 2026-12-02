@@ -10,7 +10,7 @@ import OmniWMIPC
 final class FocusSettings {
     private nonisolated static let defaults = SettingsExport.Focus.defaults()
     @ObservationIgnored var onChange: (() -> Void)?
-    @ObservationIgnored var onEdgeNavigationEnabledChange: (() -> Void)?
+    @ObservationIgnored var onParkingEdgeSettingsChange: (() -> Void)?
 
     nonisolated static let edgeNavigationIntervalRange = 0.25 ... 2.0
     nonisolated static let edgeNavigationIntervalStep = 0.25
@@ -33,10 +33,22 @@ final class FocusSettings {
         didSet { onChange?() }
     }
 
+    var parkingEdgeMasksEnabled = FocusSettings.defaults.parkingEdgeMasksEnabled {
+        didSet {
+            guard oldValue != parkingEdgeMasksEnabled else { return }
+            onParkingEdgeSettingsChange?()
+            onChange?()
+        }
+    }
+
+    var parkingEdgeMasksEnabledUntracked: Bool {
+        _parkingEdgeMasksEnabled
+    }
+
     var edgeNavigationEnabled = FocusSettings.defaults.edgeNavigationEnabled {
         didSet {
             guard oldValue != edgeNavigationEnabled else { return }
-            onEdgeNavigationEnabledChange?()
+            onParkingEdgeSettingsChange?()
             onChange?()
         }
     }
@@ -85,6 +97,7 @@ final class FocusSettings {
             followsMouse: followsMouse,
             followsMouseOnlyFullyVisible: followsMouseOnlyFullyVisible,
             clickFocusWithoutScrolling: clickFocusWithoutScrolling,
+            parkingEdgeMasksEnabled: parkingEdgeMasksEnabled,
             edgeNavigationEnabled: edgeNavigationEnabled,
             edgeNavigationInterval: edgeNavigationInterval,
             raiseOnMouseFocus: raiseOnMouseFocus,
@@ -100,6 +113,7 @@ final class FocusSettings {
         followsMouse = focus.followsMouse
         followsMouseOnlyFullyVisible = focus.followsMouseOnlyFullyVisible
         clickFocusWithoutScrolling = focus.clickFocusWithoutScrolling
+        parkingEdgeMasksEnabled = focus.parkingEdgeMasksEnabled
         edgeNavigationEnabled = focus.edgeNavigationEnabled
         edgeNavigationInterval = focus.edgeNavigationInterval
         raiseOnMouseFocus = focus.raiseOnMouseFocus

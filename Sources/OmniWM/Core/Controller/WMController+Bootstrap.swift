@@ -62,7 +62,7 @@ extension WMController {
 
     func configureSurfaceCallbacks() {
         configureAppTheming()
-        settings.focus.onEdgeNavigationEnabledChange = { [weak self] in
+        settings.focus.onParkingEdgeSettingsChange = { [weak self] in
             self?.surfaceReconciler.noteWorldChanged()
         }
         traceCaptureCoordinator.onStateChange = { [weak self] in

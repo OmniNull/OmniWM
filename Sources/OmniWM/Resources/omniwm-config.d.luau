@@ -138,6 +138,7 @@ export type OmniWMSettings = {
         lockModifier: ("off" | "option" | "leftOption" | "rightOption" | "command" | "leftCommand" | "rightCommand" | "control" | "leftControl" | "rightControl" | "shift" | "leftShift" | "rightShift")?,
         moveCrossesMonitorAtEdge: boolean?,
         moveMouseToFocusedWindow: boolean?,
+        parkingEdgeMasksEnabled: boolean?,
         raiseOnMouseFocus: boolean?,
     }?,
     gaps: {

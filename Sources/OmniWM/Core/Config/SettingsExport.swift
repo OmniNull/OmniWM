@@ -76,6 +76,7 @@ struct SettingsExport: Equatable {
         var followsMouse: Bool
         var followsMouseOnlyFullyVisible: Bool = false
         var clickFocusWithoutScrolling: Bool = false
+        var parkingEdgeMasksEnabled: Bool = true
         var edgeNavigationEnabled: Bool = true
         var edgeNavigationInterval: Double
         var raiseOnMouseFocus: Bool
@@ -295,6 +296,8 @@ extension SettingsExport.Focus {
             ?? Self.defaults().followsMouseOnlyFullyVisible
         clickFocusWithoutScrolling = try container.decodeIfPresent(Bool.self, forKey: .clickFocusWithoutScrolling)
             ?? Self.defaults().clickFocusWithoutScrolling
+        parkingEdgeMasksEnabled = try container.decodeIfPresent(Bool.self, forKey: .parkingEdgeMasksEnabled)
+            ?? Self.defaults().parkingEdgeMasksEnabled
         edgeNavigationEnabled = try container.decodeIfPresent(Bool.self, forKey: .edgeNavigationEnabled)
             ?? Self.defaults().edgeNavigationEnabled
         edgeNavigationInterval = try container.decodeIfPresent(Double.self, forKey: .edgeNavigationInterval)

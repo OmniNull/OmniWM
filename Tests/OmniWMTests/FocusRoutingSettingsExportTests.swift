@@ -15,6 +15,7 @@ final class FocusRoutingSettingsExportTests: XCTestCase {
             "followsMouse": .boolean(false),
             "followsMouseOnlyFullyVisible": .boolean(false),
             "clickFocusWithoutScrolling": .boolean(false),
+            "parkingEdgeMasksEnabled": .boolean(true),
             "edgeNavigationEnabled": .boolean(true),
             "edgeNavigationInterval": .number(1.5),
             "raiseOnMouseFocus": .boolean(false),
