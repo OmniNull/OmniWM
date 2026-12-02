@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Check Your Mac" : {
+
+    },
+    "Displays have separate Spaces" : {
+
+    },
+    "For tiling, turn Stage Manager off in Desktop & Dock." : {
+
+    },
+    "Reopen Welcome from Help & Links in the OmniWM menu or from the Command Palette." : {
+
+    },
+    "Stage Manager" : {
+
+    },
+    "Turn this on under Mission Control so OmniWM can manage windows. After changing it, log out of macOS and back in." : {
+
+    },
     "Saved Visible Container Count" : {
 
     },
@@ -165059,9 +165077,6 @@
 
     },
     "OmniWM arranges your windows. OmniShell draws the bar, its menus and widgets, and you can restyle all of it." : {
-
-    },
-    "Open this window again from the OmniWM menu: Help & Links > Welcome to OmniWM." : {
 
     },
     "Choose a Style…" : {

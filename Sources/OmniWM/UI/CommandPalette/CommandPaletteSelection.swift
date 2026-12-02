@@ -246,7 +246,7 @@ extension CommandPaletteController {
         else {
             return nil
         }
-        let target = item.spec.command == .openSettings ? nil : focusSession.restoreFocusTarget
+        let target = [.openSettings, .openWelcome].contains(item.spec.command) ? nil : focusSession.restoreFocusTarget
         return .command(wmController, item.spec.command, target)
     }
 

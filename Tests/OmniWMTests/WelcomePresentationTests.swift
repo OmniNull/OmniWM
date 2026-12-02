@@ -85,7 +85,7 @@ final class WelcomePresentationTests: XCTestCase {
         }
     }
 
-    func testClosingAReopenedWelcomeNeverSchedulesTheEvaluation() throws {
+    func testClosingAReopenedWelcomeReschedulesTheEvaluation() throws {
         for close in [Fixture.Close.primaryButton, .escape, .closeButton] {
             let fixture = Fixture()
             defer { fixture.cleanup() }
@@ -96,7 +96,7 @@ final class WelcomePresentationTests: XCTestCase {
             try fixture.close(close)
 
             XCTAssertNil(fixture.presenter.window, "\(close)")
-            XCTAssertNil(fixture.delegate.monitorSetupEvaluationTask, "\(close)")
+            XCTAssertNotNil(fixture.delegate.monitorSetupEvaluationTask, "\(close)")
         }
     }
 
@@ -142,11 +142,7 @@ final class WelcomePresentationTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let model = StatusMenuModel(settings: fixture.settings, controller: fixture.controller)
-        model.openWelcomeAction = { settings, controller in
-            XCTAssertIdentical(settings, fixture.settings)
-            XCTAssertIdentical(controller, fixture.controller)
-            fixture.reopen()
-        }
+        fixture.controller.commandHandler.openWelcome = { [unowned fixture] in fixture.reopen() }
 
         model.openWelcome()
 

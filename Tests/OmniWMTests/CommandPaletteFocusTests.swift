@@ -563,14 +563,19 @@ final class CommandPaletteFocusTests: XCTestCase {
         XCTAssertFalse(fixture.palette.isVisible)
     }
 
-    func testOpenSettingsRunsWithoutRestoringTheCapturedApp() throws {
+    func testOpeningSettingsOrWelcomeRunsWithoutRestoringTheCapturedApp() throws {
         let app = NSRunningApplication.current
         var dispatched: [HotkeyCommand] = []
         var failures: [String] = []
+        var restoreAttempts: [pid_t] = []
         let fixture = CommandPaletteFocusFixture { environment in
-            environment.ownProcessIdentifier = { -1 }
+            environment.ownProcessIdentifier = { app.processIdentifier &+ 1 }
             environment.frontmostApplication = { app }
-            environment.restoreCommandFocus = { _ in false }
+            environment.runningApplication = { $0 == app.processIdentifier ? app : nil }
+            environment.restoreCommandFocus = {
+                restoreAttempts.append($0.app.processIdentifier)
+                return false
+            }
             environment.presentCommandFailure = { failures.append($0) }
             environment.performCommand = { _, command in
                 dispatched.append(command)
@@ -578,15 +583,23 @@ final class CommandPaletteFocusTests: XCTestCase {
             }
         }
         defer { fixture.cleanup() }
-        for (id, expected) in [("openMenuAnywhere", [HotkeyCommand]()), ("openSettings", [.openSettings])] {
+        for (id, expected) in [
+            ("openMenuAnywhere", [HotkeyCommand]()), ("openSettings", [.openSettings]), ("openWelcome", [.openWelcome])
+        ] {
             dispatched.removeAll()
             failures.removeAll()
+            restoreAttempts.removeAll()
             _ = try fixture.show()
+            XCTAssertEqual(
+                fixture.palette.focusSession.restoreFocusTarget?.app.processIdentifier,
+                app.processIdentifier
+            )
             fixture.palette.selectMode(.commands)
             fixture.palette.selectedItemID = .command(id)
             fixture.palette.selectCurrent()
             XCTAssertEqual(dispatched, expected, id)
-            XCTAssertEqual(failures.isEmpty, id == "openSettings", id)
+            XCTAssertEqual(failures.isEmpty, !expected.isEmpty, id)
+            XCTAssertEqual(restoreAttempts, expected.isEmpty ? [app.processIdentifier] : [], id)
         }
     }
 

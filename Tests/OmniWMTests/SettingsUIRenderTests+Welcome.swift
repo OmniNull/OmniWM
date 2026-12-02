@@ -28,18 +28,12 @@ import XCTest
                         fixture: fixture, windowClass: windowClass,
                         name: "welcome-\(windowClass.suffix)",
                         requiredText: [
-                            String(localized: "Welcome to OmniWM"),
-                            String(localized: "Bar Menus"),
-                            String(localized: "Command Palette"),
-                            String(localized: "Quake Terminal"),
-                            String(localized: "Widget Permissions"),
-                            String(localized: "Learn More"),
-                            String(localized: "Network & Permissions…"),
-                            String(
-                                localized: "Open this window again from the OmniWM menu: Help & Links > Welcome to OmniWM."
-                            ),
-                            String(localized: "Choose a Style…"),
-                            String(localized: "Get Started")
+                            String(localized: "Check Your Mac"),
+                            String(localized: "Accessibility"),
+                            String(localized: "Input Monitoring"),
+                            String(localized: "Displays have separate Spaces"),
+                            String(localized: "Stage Manager"),
+                            String(localized: "Continue")
                         ]
                     )
                 }

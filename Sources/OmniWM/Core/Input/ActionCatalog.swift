@@ -258,6 +258,7 @@ enum ActionCatalog {
              .windowState,
              .openMenuAnywhere,
              .openSettings,
+             .openWelcome,
              .windowMark,
              .renameWorkspace,
              .presentation,
@@ -268,20 +269,13 @@ enum ActionCatalog {
              .shellAppNewWindow,
              .openApp:
             .shared
-        case let .focusNavigation(action):
-            action.compatibility
-        case let .windowMovement(action):
-            action.compatibility
-        case let .column(action):
-            action.compatibility
-        case let .workspace(action):
-            action.compatibility
-        case let .sizing(action):
-            action.compatibility
-        case let .dwindle(action):
-            action.compatibility
-        case let .scratchpad(action):
-            action.compatibility
+        case let .focusNavigation(action): action.compatibility
+        case let .windowMovement(action): action.compatibility
+        case let .column(action): action.compatibility
+        case let .workspace(action): action.compatibility
+        case let .sizing(action): action.compatibility
+        case let .dwindle(action): action.compatibility
+        case let .scratchpad(action): action.compatibility
         }
     }
 
@@ -319,6 +313,7 @@ enum ActionCatalog {
             )
         case let .windowState(command): command.actionDisplayName()
         case .openMenuAnywhere: openMenuAnywhereTitle
+        case .openWelcome: openWelcomeTitle
         case .openSettings: openSettingsTitle
         case let .windowMark(action): action.actionDisplayName()
         case .renameWorkspace: renameWorkspaceTitle

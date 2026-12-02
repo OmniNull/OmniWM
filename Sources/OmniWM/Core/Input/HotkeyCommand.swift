@@ -68,6 +68,7 @@ enum HotkeyCommand: Equatable, Hashable {
 
     case openMenuAnywhere
     case openSettings
+    case openWelcome
     case windowMark(WindowMarkHotkeyAction)
     case renameWorkspace
 

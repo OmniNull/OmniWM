@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "command.welcome.open" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Welcome to OmniWM"
+          }
+        }
+      }
+    },
     "command.category.column" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
