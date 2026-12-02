@@ -142,6 +142,16 @@ return {
 
 These options also support per-monitor overrides. See the [Settings Reference](/config/settings-reference/#workspacebar) for keys and defaults.
 
+### Keep your macOS menu bar icons
+
+To keep the real macOS menu bar icons, such as Wi-Fi, the clock or an app like Stats, live and clickable next to OmniShell's bar:
+
+1. Set **Position** to **Overlapping Menu Bar**.
+2. Turn off **Full Width**.
+3. Set **Notch handling** to **Fill Left of Notch**.
+
+The bar covers the app menus on the left, and the macOS icons stay on the right. On a display without a notch, it covers the left half of the menu bar. For one even strip, turn on **Solid Black Background**, and turn off the menu bar background in macOS's Menu Bar settings.
+
 ## Excluding apps and overriding icons
 
 Exclude individual apps or choose alternate app icons across all monitors in Settings. Icon overrides can also be configured in `settings.luau` (see [Configuration](/config/configuration/)). Use a bracketed string key for each bundle ID so the periods stay part of its name.
