@@ -42,6 +42,7 @@ final class SettingsStore {
     var onDynamicHotkeysChanged: (@MainActor () -> Void)?
     var liveWorkspaceNamesForHotkeys: (@MainActor () -> [String])?
     var liveShellNamesForHotkeys: (@MainActor () -> [String])?
+    @ObservationIgnored var lastDynamicHotkeys: (inputs: DynamicHotkeyInputs, result: [HotkeyBinding])?
     private(set) var configNotice: SettingsConfigNotice?
     var tomlImportNotice: TOMLImportNotice?
     @ObservationIgnored var configScriptCallbackError: String?
