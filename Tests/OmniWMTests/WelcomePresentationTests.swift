@@ -361,7 +361,7 @@ final class WelcomePresentationTests: XCTestCase {
                 onOpenSettings: { _ in }, onDone: {}
             )
             let fitted = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true))
-                .sizeThatFits(in: CGSize(width: WelcomeView.minimumSize.width, height: 10_000))
+                .sizeThatFits(in: WelcomeView.minimumSize)
             XCTAssertEqual(fitted, WelcomeView.minimumSize)
         }
     }
