@@ -146,8 +146,8 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         return """
         export type ConfigWindowDestination =
             { read display: string, read column: number? }
-            | { read neighbor: \(direction), read of: string?, read column: number? }
-            | { read neighbor: \(direction), read of: string, read fromEdge: boolean, read column: number? }
+            | { read neighbor: \(direction), read fallbackNeighbor: (\(direction))?, read of: string?, read column: number? }
+            | { read neighbor: \(direction), read fallbackNeighbor: (\(direction))?, read of: string, read fromEdge: boolean, read column: number? }
         export type ConfigFocusCheck = { read targetOf: string?, read nativeFullscreen: boolean? }
         export type ConfigWorkspaceSelector = string | number | { read id: string }
         export type ConfigRuleApplyTarget = { read windowId: string } | { read pid: number }

@@ -107,7 +107,7 @@ final class ConfigScriptWindowMoveTests: XCTestCase {
         let fixture = try fixture()
         fixture.add([1], to: fixture.workspace("1"))
         XCTAssertEqual(move(fixture, 1, .neighbor(.right, of: nil)), .executed)
-        XCTAssertEqual(move(fixture, 1, .neighbor(.right, of: nil)), .executed)
+        XCTAssertEqual(move(fixture, 1, .neighbor(.right, of: nil, fallback: .left)), .executed)
         XCTAssertEqual(fixture.manager.workspace(for: fixture.token(1)), fixture.workspace("3"))
         XCTAssertEqual(move(fixture, 1, .neighbor(.right, of: nil)), .noChange)
         XCTAssertEqual(move(fixture, 1, .neighbor(.right, of: displays[0].id)), .executed)
@@ -169,6 +169,36 @@ final class ConfigScriptWindowMoveTests: XCTestCase {
         XCTAssertEqual(fixture.manager.workspace(for: fixture.token(1)), fixture.workspace("2"))
     }
 
+    func testStripEdgeUsesFallbackOnAVerticalDisplayArrangement() throws {
+        let fixture = try fixture()
+        let source = fixture.workspace("1")
+        let below = fixture.workspace("2")
+        fixture.controller.settings.monitors.routingMode = .custom
+        fixture.controller.settings.monitors.arrangements = [MonitorArrangement(
+            monitors: displays.enumerated().map { row, monitor in
+                MonitorRoutingSettings(
+                    monitorName: monitor.name, monitorDisplayId: monitor.displayId, gridColumn: 0, gridRow: row
+                )
+            }
+        )]
+        fixture.add([11, 1], to: source)
+        fixture.add([21, 22], to: below)
+        fixture.stack(22, onto: 21, in: below)
+
+        let primary = WindowDisplayTarget.neighbor(.right, of: displays[0].id)
+        let forward = WindowDisplayTarget.neighbor(.right, of: displays[0].id, fallback: .down)
+        XCTAssertEqual(move(fixture, 1, primary, column: 1, edgeOf: source), .noChange)
+        XCTAssertEqual(move(fixture, 11, forward, column: 1, edgeOf: source), .noChange)
+        XCTAssertEqual(move(fixture, 1, forward, column: 1, edgeOf: source), .executed)
+        XCTAssertEqual(fixture.layout(below), [[1], [21, 22]])
+        XCTAssertEqual(move(fixture, 1, forward, column: 1, edgeOf: source), .noChange)
+
+        let backward = WindowDisplayTarget.neighbor(.left, of: displays[1].id, fallback: .up)
+        XCTAssertEqual(move(fixture, 1, backward, edgeOf: below), .executed)
+        XCTAssertEqual(fixture.layout(source), [[11], [1]])
+        XCTAssertEqual(fixture.layout(below), [[21, 22]])
+    }
+
     func testEdgeMovesNeedTheOutermostColumnAllowGroupMembersAndSkipFloatingWindows() throws {
         let fixture = try fixture()
         let source = fixture.workspace("1")
@@ -224,8 +254,14 @@ final class ConfigScriptWindowMoveTests: XCTestCase {
             (["move-to-workspace", id], [display, ("neighbor", .text("left"))], "either display or neighbor"),
             (["move-to-workspace", id], [display, ("of", .text("1"))], "need neighbor"),
             (["move-to-workspace", id], [display, ("fromEdge", .flag(false))], "need neighbor"),
+            (["move-to-workspace", id], [display, ("fallbackNeighbor", .text("down"))], "need neighbor"),
             (["move-to-workspace", id], [("neighbor", .text("left")), ("fromEdge", .flag(true))], "fromEdge needs of"),
             (["move-to-workspace", id], [("neighbor", .text("sideways"))], "neighbor must be"),
+            (
+                ["move-to-workspace", id],
+                [("neighbor", .text("right")), ("fallbackNeighbor", .text("sideways"))],
+                "fallbackNeighbor must be"
+            ),
             (["move-to-workspace", id], [("display", .text("display:2"))], "display ID"),
             (["move-to-workspace", id], [("display", .text("02"))], "display ID"),
             (["move-to-workspace", id], [("display", .number(2))], "wrong type"),
@@ -269,7 +305,9 @@ final class ConfigScriptWindowMoveTests: XCTestCase {
         let id = ConfigScriptWindowID.string(WindowToken(pid: getpid(), windowId: 1), session: .random())
         let source = """
         omniwm.command('Move', function()
-            omniwm.dispatch('window', 'move-to-workspace', '\(id)', { neighbor = 'right', of = '2', fromEdge = true, column = 1 })
+            omniwm.dispatch('window', 'move-to-workspace', '\(id)', {
+                neighbor = 'right', fallbackNeighbor = 'down', of = '2', fromEdge = true, column = 1,
+            })
         end)
         omniwm.command('Bad', function() omniwm.dispatch('window', 'close', '\(id)', {}) end)
         """
@@ -279,7 +317,10 @@ final class ConfigScriptWindowMoveTests: XCTestCase {
         let move = try XCTUnwrap(commands.first { $0.name == "Move" })
         let staged = try await vm.invoke(function: move.function, context: ConfigScriptContext()).commands
         guard case let .window(window)? = staged.first?.operation else { return XCTFail("Expected a window request") }
-        XCTAssertEqual(window.action, .moveToDisplay(.neighbor(.right, of: Monitor.ID(displayId: 2)), column: 1))
+        XCTAssertEqual(
+            window.action,
+            .moveToDisplay(.neighbor(.right, of: Monitor.ID(displayId: 2), fallback: .down), column: 1)
+        )
         XCTAssertEqual(window.check, .fromEdge)
         let bad = try XCTUnwrap(commands.first { $0.name == "Bad" })
         do {
