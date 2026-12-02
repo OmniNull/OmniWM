@@ -35,7 +35,11 @@ extension WMController {
            requiresWorkerRaise || (defersRetryRaise
                && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid)
         {
-            dispatchRetryRaise(for: request, refronting: false)
+            dispatchRetryRaise(
+                for: request,
+                refronting: false,
+                acrossFullscreen: requiresWorkerRaise && defersRetryRaise
+            )
         }
         guard entry.axRef != nil else { return request }
         windowFocusOperations.afterSubmittedFocus { [weak self] in
