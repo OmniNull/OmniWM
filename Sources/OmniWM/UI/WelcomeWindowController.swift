@@ -56,7 +56,7 @@ enum WelcomeFeature: CaseIterable, Identifiable {
 
     var actionTitle: String {
         switch self {
-        case .barMenus: String(localized: "Learn More")
+        case .barMenus: String(localized: "Read Guide")
         case .commandPalette: String(localized: "Keyboard Shortcuts…")
         case .quakeTerminal: String(localized: "Quake Terminal Settings…")
         case .widgetPermissions: String(localized: "Network & Permissions…")
@@ -72,17 +72,29 @@ enum WelcomeFeature: CaseIterable, Identifiable {
         }
     }
 
-    private var actionID: String? {
+    var guideURL: URL? {
+        let path = switch self {
+        case .barMenus: "features/command-palette/#menu-anywhere"
+        case .commandPalette: "features/command-palette/"
+        case .quakeTerminal: "features/quake-terminal/"
+        case .widgetPermissions: "omnishell/configuration/development/#permissions"
+        }
+        return URL(string: "https://omniwm.app/\(path)")
+    }
+
+    private var command: HotkeyCommand? {
         switch self {
-        case .barMenus: "openMenuAnywhere"
-        case .commandPalette: "openCommandPalette"
-        case .quakeTerminal: "toggleQuakeTerminal"
+        case .barMenus: .openMenuAnywhere
+        case .commandPalette: .openCommandPalette
+        case .quakeTerminal: .presentation(.quakeTerminal)
         case .widgetPermissions: nil
         }
     }
 
-    func content(bindings: [HotkeyBinding], quakeEnabled: Bool) -> WelcomeFeatureContent {
-        let trigger = actionID.map { id in bindings.first { $0.id == id }?.binding ?? .unassigned }
+    func content(bindings: [HotkeyBinding], quakeEnabled: Bool, barEnabled: Bool = true) -> WelcomeFeatureContent {
+        let trigger = command.map { command in
+            bindings.first { $0.command == command && !$0.binding.isUnassigned }?.binding ?? .unassigned
+        }
         let shortcut = trigger.map { trigger -> WelcomeFeatureContent.Shortcut in
             let text = HotkeySettingsDisplayModel.displayString(for: trigger)
             return trigger.isUnassigned ? .unassigned(text) : .assigned(text)
@@ -93,6 +105,8 @@ enum WelcomeFeature: CaseIterable, Identifiable {
             nil
         }
         let detail = switch self {
+        case .barMenus where !barEnabled:
+            String(localized: "Menu Anywhere opens the active app’s menus at the pointer.")
         case .barMenus where tryIt == nil:
             String(
                 localized: "The Apple button on the bar opens the Apple menu, and the app name opens that app's menus. Menu Anywhere opens them at the pointer."
@@ -177,6 +191,18 @@ final class WelcomeWindowController {
                 WelcomeView(
                     settings: settings,
                     reason: reason,
+                    tourBindings: { [weak controller] in
+                        guard settings.hotkeysEnabled else { return [] }
+                        return controller?.configScript?.resolveBindings(for: settings.hotkeyBindings).bindings
+                            ?? settings.hotkeyBindings
+                    },
+                    onOpenMonitorSetup: { [weak controller] in
+                        guard let controller else { return }
+                        if settings.monitorSetupStatus == .notPresented { settings.monitorSetupStatus = .dismissed }
+                        SettingsWindowController.shared.show(
+                            settings: settings, controller: controller, presentMonitorSetup: true
+                        )
+                    },
                     onOpenSettings: { [weak self, weak controller] section in
                         guard let self, let controller else { return }
                         showSettings(settings, controller, section)
@@ -201,6 +227,8 @@ struct WelcomeView: View {
 
     @State private var step = Step.system
     @State private var setup: WelcomeSetup
+    @State private var didApplySetup = false
+    @State private var displayCount = Monitor.current().count
     @AccessibilityFocusState private var headingFocused: Bool
 
     static let minimumSize = NSSize(width: 620, height: 721)
@@ -208,16 +236,22 @@ struct WelcomeView: View {
     private static let quickStartURL = URL(string: "https://omniwm.app/guides/quick-start/")
 
     let reason: WelcomeReason
+    let tourBindings: () -> [HotkeyBinding]
+    let onOpenMonitorSetup: @MainActor () -> Void
     let onOpenSettings: @MainActor (SettingsSection) -> Void
     let onDone: @MainActor () -> Void
 
     init(
         settings: SettingsStore, reason: WelcomeReason,
+        tourBindings: @escaping () -> [HotkeyBinding],
+        onOpenMonitorSetup: @escaping @MainActor () -> Void,
         onOpenSettings: @escaping @MainActor (SettingsSection) -> Void,
         onDone: @escaping @MainActor () -> Void
     ) {
         _setup = State(initialValue: WelcomeSetup(settings: settings))
         self.reason = reason
+        self.tourBindings = tourBindings
+        self.onOpenMonitorSetup = onOpenMonitorSetup
         self.onOpenSettings = onOpenSettings
         self.onDone = onDone
     }
@@ -226,7 +260,7 @@ struct WelcomeView: View {
         switch step {
         case .system: String(localized: "Check Your Mac")
         case .setup: String(localized: "Choose a starting setup")
-        case .tour: String(localized: "Welcome to OmniWM")
+        case .tour: String(localized: "Try OmniWM")
         }
     }
 
@@ -236,19 +270,11 @@ struct WelcomeView: View {
                 Image(nsImage: OmniWMBrandMark.statusItemImage(pointSize: 44))
                     .renderingMode(.template)
                     .foregroundStyle(Self.brandColor)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title)
-                        .font(.title2.bold())
-                        .accessibilityHeading(.h1)
-                        .accessibilityFocused($headingFocused)
-                    if step == .tour {
-                        Text(
-                            "OmniWM arranges your windows. OmniShell draws the bar, its menus and widgets, and you can restyle all of it."
-                        )
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.title2.bold())
+                    .accessibilityHeading(.h1)
+                    .accessibilityFocused($headingFocused)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(24)
@@ -263,20 +289,7 @@ struct WelcomeView: View {
                     case .setup:
                         setupForm
                     case .tour:
-                        ForEach(WelcomeFeature.allCases) { feature in
-                            WelcomeFeatureRow(
-                                feature: feature,
-                                content: feature.content(
-                                    bindings: setup.settings.hotkeyBindings,
-                                    quakeEnabled: setup.settings.quakeTerminal.enabled
-                                ),
-                                onOpenSettings: onOpenSettings
-                            )
-                        }
-                        Text("Reopen Welcome from Help & Links in the OmniWM menu or from the Command Palette.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        tour
                     }
                 }
                 .padding(24)
@@ -312,14 +325,20 @@ struct WelcomeView: View {
                         step = .system
                     }
                     Button("Apply Setup") {
-                        if setup.apply() { step = .tour }
+                        if setup.apply() {
+                            didApplySetup = true
+                            step = .tour
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                 case .tour:
                     if setup.canUndo {
                         Button("Undo Setup") {
-                            if setup.undo() { step = .setup }
+                            if setup.undo() {
+                                didApplySetup = false
+                                step = .setup
+                            }
                         }
                     }
                     Button("Choose a Style…") { onOpenSettings(.styles) }
@@ -334,6 +353,48 @@ struct WelcomeView: View {
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .background(.background)
         .onChange(of: step) { headingFocused = true }
+        .onReceive(NotificationCenter.default
+            .publisher(for: NSApplication.didChangeScreenParametersNotification))
+        { _ in
+            displayCount = Monitor.current().count
+        }
+    }
+
+    @ViewBuilder private var tour: some View {
+        let bindings = tourBindings()
+        if didApplySetup, let prompt = trySetupPrompt(bindings) {
+            Text(prompt)
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if displayCount > 1 {
+            Button("Set Up Multiple Displays…", action: onOpenMonitorSetup)
+        }
+        ForEach(WelcomeFeature.allCases) { feature in
+            WelcomeFeatureRow(
+                feature: feature,
+                content: feature.content(
+                    bindings: bindings,
+                    quakeEnabled: setup.settings.quakeTerminal.enabled,
+                    barEnabled: setup.settings.workspaceBar.enabled
+                ),
+                onOpenSettings: onOpenSettings
+            )
+        }
+        Text("Reopen Welcome from Help & Links in the OmniWM menu or from the Command Palette.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func trySetupPrompt(_ bindings: [HotkeyBinding]) -> String? {
+        if setup.preset.mouseFirst {
+            return String(localized: "Try dragging a tiled window by its title bar in another app.")
+        }
+        guard let trigger = bindings.first(where: { $0.command == .focus(.left) && !$0.binding.isUnassigned })?.binding
+        else { return nil }
+        let shortcut = HotkeySettingsDisplayModel.displayString(for: trigger)
+        return String(localized: "With tiled windows in front, press \(shortcut) to focus the window to the left.")
     }
 
     private var setupForm: some View {
@@ -378,8 +439,6 @@ struct WelcomeView: View {
 }
 
 private struct WelcomeFeatureRow: View {
-    private static let menusGuideURL = URL(string: "https://omniwm.app/omnishell/guides/menus/")
-
     let feature: WelcomeFeature
     let content: WelcomeFeatureContent
     let onOpenSettings: @MainActor (SettingsSection) -> Void
@@ -419,13 +478,14 @@ private struct WelcomeFeatureRow: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
+                    if let guideURL = feature.guideURL {
+                        Link("Read Guide", destination: guideURL).accessibilityLabel("Read the \(feature.title) guide")
+                    }
                     Spacer()
                     if let destination = feature.destination {
                         Button(feature.actionTitle) { onOpenSettings(destination) }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
-                    } else if let menusGuideURL = Self.menusGuideURL {
-                        Link(feature.actionTitle, destination: menusGuideURL)
                     }
                 }
             }

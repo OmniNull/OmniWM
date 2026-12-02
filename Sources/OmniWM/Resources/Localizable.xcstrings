@@ -1,6 +1,27 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Menu Anywhere opens the active app’s menus at the pointer." : {
+
+    },
+    "Read Guide" : {
+
+    },
+    "Read the %@ guide" : {
+
+    },
+    "Set Up Multiple Displays…" : {
+
+    },
+    "Try OmniWM" : {
+
+    },
+    "Try dragging a tiled window by its title bar in another app." : {
+
+    },
+    "With tiled windows in front, press %@ to focus the window to the left." : {
+
+    },
     "Apply Setup" : {
 
     },
@@ -165109,9 +165130,6 @@
     "Widget Permissions" : {
 
     },
-    "Learn More" : {
-
-    },
     "Keyboard Shortcuts…" : {
 
     },
@@ -165140,9 +165158,6 @@
 
     },
     "Welcome to OmniWM" : {
-
-    },
-    "OmniWM arranges your windows. OmniShell draws the bar, its menus and widgets, and you can restyle all of it." : {
 
     },
     "Choose a Style…" : {

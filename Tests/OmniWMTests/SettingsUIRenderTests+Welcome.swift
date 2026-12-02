@@ -22,6 +22,8 @@ import XCTest
                         WelcomeView(
                             settings: fixture.settings,
                             reason: .firstRun,
+                            tourBindings: { fixture.settings.hotkeyBindings },
+                            onOpenMonitorSetup: {},
                             onOpenSettings: { _ in },
                             onDone: {}
                         ),
