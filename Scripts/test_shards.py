@@ -19,6 +19,7 @@ import ci_test_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_SWIFT = Path(os.environ.get("SWIFTLY_HOME_DIR", Path.home() / ".swiftly")) / "bin/swift"
+SHARDS = 8
 TEST_ID = re.compile(r"^OmniWMTests\.\w+/\w+$")
 CASE = re.compile(r"Test Case '-\[OmniWMTests\.(\w+) (\w+)\]' (passed|failed|skipped)")
 BATCHES_PER_SHARD = 2
@@ -202,7 +203,7 @@ def run_shard(index, queue, xctest, bundle, environment, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--shards", type=positive, default=ci_test_plan.SHARDS, help="XCTest processes to run at once")
+    parser.add_argument("--shards", type=positive, default=SHARDS, help="XCTest processes to run at once")
     parser.add_argument("--swift", default=str(PINNED_SWIFT))
     parser.add_argument("--scratch-path", type=Path, default=ROOT / ".build")
     parser.add_argument("--prebuilt", action="store_true", help="test the existing build instead of building the tests first")
