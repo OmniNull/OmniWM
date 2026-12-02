@@ -430,14 +430,16 @@ final class WelcomePresentationTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         for reason in [WelcomeReason.firstRun, .reopened] {
-            let view = WelcomeView(
-                settings: fixture.settings, reason: reason,
-                tourBindings: { fixture.settings.hotkeyBindings }, onOpenMonitorSetup: {},
-                onOpenSettings: { _ in }, onDone: {}
-            )
-            let fitted = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true))
-                .sizeThatFits(in: WelcomeView.minimumSize)
-            XCTAssertEqual(fitted, WelcomeView.minimumSize)
+            for step in [WelcomeView.Step.system, .tour] {
+                let view = WelcomeView(
+                    settings: fixture.settings, reason: reason, initialStep: step,
+                    tourBindings: { fixture.settings.hotkeyBindings }, onOpenMonitorSetup: {},
+                    onOpenSettings: { _ in }, onDone: {}
+                )
+                let fitted = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: step == .system))
+                    .sizeThatFits(in: WelcomeView.minimumSize)
+                XCTAssertEqual(fitted, WelcomeView.minimumSize, "\(reason), \(step)")
+            }
         }
     }
 

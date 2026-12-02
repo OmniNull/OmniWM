@@ -223,9 +223,9 @@ final class WelcomeWindowController {
 }
 
 struct WelcomeView: View {
-    private enum Step { case system, setup, tour }
+    enum Step { case system, setup, tour }
 
-    @State private var step = Step.system
+    @State private var step: Step
     @State private var setup: WelcomeSetup
     @State private var didApplySetup = false
     @State private var displayCount = Monitor.current().count
@@ -242,12 +242,13 @@ struct WelcomeView: View {
     let onDone: @MainActor () -> Void
 
     init(
-        settings: SettingsStore, reason: WelcomeReason,
+        settings: SettingsStore, reason: WelcomeReason, initialStep: Step = .system,
         tourBindings: @escaping () -> [HotkeyBinding],
         onOpenMonitorSetup: @escaping @MainActor () -> Void,
         onOpenSettings: @escaping @MainActor (SettingsSection) -> Void,
         onDone: @escaping @MainActor () -> Void
     ) {
+        _step = State(initialValue: initialStep)
         _setup = State(initialValue: WelcomeSetup(settings: settings))
         self.reason = reason
         self.tourBindings = tourBindings
@@ -362,6 +363,7 @@ struct WelcomeView: View {
 
     @ViewBuilder private var tour: some View {
         let bindings = tourBindings()
+        let quakeEnabled = setup.settings.quakeTerminal.enabled
         if didApplySetup, let prompt = trySetupPrompt(bindings) {
             Text(prompt)
                 .font(.callout)
@@ -374,8 +376,8 @@ struct WelcomeView: View {
             WelcomeFeatureRow(
                 feature: feature,
                 content: feature.content(
-                    bindings: bindings,
-                    quakeEnabled: setup.settings.quakeTerminal.enabled,
+                    bindings: feature == .quakeTerminal && !quakeEnabled ? setup.settings.hotkeyBindings : bindings,
+                    quakeEnabled: quakeEnabled,
                     barEnabled: setup.settings.workspaceBar.enabled
                 ),
                 onOpenSettings: onOpenSettings

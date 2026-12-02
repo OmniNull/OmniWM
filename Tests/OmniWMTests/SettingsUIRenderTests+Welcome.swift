@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 @testable import OmniWM
 import SwiftUI
 import XCTest
@@ -16,20 +17,15 @@ import XCTest
             try await fixture.prepare()
             do {
                 fixture.settings.hotkeyBindings = HotkeyBindingRegistry.defaults()
-                for dark in [false, true] {
-                    let windowClass = WindowClass(size: WelcomeView.minimumSize, dark: dark)
-                    try await render(
-                        WelcomeView(
-                            settings: fixture.settings,
-                            reason: .firstRun,
-                            tourBindings: { fixture.settings.hotkeyBindings },
-                            onOpenMonitorSetup: {},
-                            onOpenSettings: { _ in },
-                            onDone: {}
-                        ),
-                        fixture: fixture, windowClass: windowClass,
-                        name: "welcome-\(windowClass.suffix)",
-                        requiredText: [
+                fixture.settings.quakeTerminal.enabled = false
+                let quakeCommand = HotkeyCommand.presentation(.quakeTerminal)
+                let quake = try XCTUnwrap(fixture.settings.hotkeyBindings.first { $0.command == quakeCommand })
+                let configuredTrigger = HotkeyTrigger.chord(KeyBinding(keyCode: UInt32(kVK_F13), modifiers: 0))
+                fixture.settings.updateTrigger(for: quake.id, newTrigger: configuredTrigger)
+                let effective = fixture.settings.hotkeyBindings.filter { $0.command != quakeCommand }
+                let cases: [(step: WelcomeView.Step, text: [String])] = [
+                    (
+                        .system, [
                             String(localized: "Check Your Mac"),
                             String(localized: "Accessibility"),
                             String(localized: "Input Monitoring"),
@@ -37,7 +33,33 @@ import XCTest
                             String(localized: "Stage Manager"),
                             String(localized: "Continue")
                         ]
+                    ),
+                    (
+                        .tour, [
+                            String(localized: "Try OmniWM"),
+                            WelcomeFeature.quakeTerminal.title,
+                            WelcomeFeature.barMenus.actionTitle,
+                            HotkeySettingsDisplayModel.displayString(for: configuredTrigger)
+                        ]
                     )
+                ]
+                for dark in [false, true] {
+                    let windowClass = WindowClass(size: WelcomeView.minimumSize, dark: dark)
+                    for (step, requiredText) in cases {
+                        try await render(
+                            WelcomeView(
+                                settings: fixture.settings,
+                                reason: .firstRun,
+                                initialStep: step,
+                                tourBindings: { effective },
+                                onOpenMonitorSetup: {},
+                                onOpenSettings: { _ in },
+                                onDone: {}
+                            ),
+                            fixture: fixture, windowClass: windowClass,
+                            name: "welcome-\(step)-\(windowClass.suffix)", requiredText: requiredText
+                        )
+                    }
                 }
             } catch {
                 await fixture.close()
