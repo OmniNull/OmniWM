@@ -85,7 +85,8 @@ extension WorkspaceManager {
         return persistedWindowRestoreCatalogBuildEntry(
             for: entry,
             context: monitorResolutionContext(),
-            detachedNiriPlacement: niriEngine?.persistedPlacement(for: token, in: entry.workspaceId)
+            detachedNiriPlacement: niriEngine?.persistedPlacement(for: token, in: entry.workspaceId),
+            keepsDwindlePlacement: false
         )?.persistedEntry()
     }
 
@@ -139,7 +140,8 @@ extension WorkspaceManager {
     private func persistedWindowRestoreCatalogBuildEntry(
         for entry: WindowState,
         context: MonitorResolutionContext,
-        detachedNiriPlacement: PersistedNiriPlacement? = nil
+        detachedNiriPlacement: PersistedNiriPlacement? = nil,
+        keepsDwindlePlacement: Bool = true
     ) -> PersistedWindowRestoreCatalogBuildEntry? {
         guard let metadata = persistedRestoreMetadata(for: entry),
               let restoreIntent = entry.restoreIntent,
@@ -169,7 +171,7 @@ extension WorkspaceManager {
             niriPlacement: detachedNiriPlacement?.withoutColumnPosition ?? restoreIntent.niriPlacement,
             detachedNiriContainerSizingState: detachedNiriPlacement?.column.containerSizingState
                 ?? restoreIntent.detachedNiriContainerSizingState,
-            dwindlePlacement: restoreIntent.dwindlePlacement
+            dwindlePlacement: keepsDwindlePlacement ? restoreIntent.dwindlePlacement : nil
         )
     }
 }

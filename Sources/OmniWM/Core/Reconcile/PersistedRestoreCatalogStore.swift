@@ -193,10 +193,12 @@ final class PersistedRestoreCatalogStore {
     func noteProcessTerminated(pid: pid_t) {
         let now = now()
         dropExpiredDepartures(now: now)
-        let quitIdentities = departedEntries.keys.filter { $0.pid == pid }
+        let quitIdentities = departedEntries.filter { $0.key.pid == pid && $0.value.ownerTerminatedAt == nil }.keys
         guard !quitIdentities.isEmpty else { return }
         let bundleIds = Set(quitIdentities.map(\.bundleId))
-        departedEntries = departedEntries.filter { $0.key.pid == pid || !bundleIds.contains($0.key.bundleId) }
+        departedEntries = departedEntries.filter {
+            $0.value.ownerTerminatedAt == nil || !bundleIds.contains($0.key.bundleId)
+        }
         for identity in quitIdentities {
             departedEntries[identity]?.ownerTerminatedAt = now
         }

@@ -41,6 +41,35 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
         )
     }
 
+    func testAnotherProcessQuittingKeepsAWindowStillWaitingForItsOwnProcessToQuit() throws {
+        let harness = Harness()
+        let quitFirst = try Self.entry(pid: 41, windowId: 1)
+        let quitLast = try Self.entry(pid: 42, windowId: 2)
+
+        harness.store.noteWindowDeparted(Self.token(of: quitLast), entry: quitLast)
+        harness.store.noteWindowDeparted(Self.token(of: quitFirst), entry: quitFirst)
+        harness.store.noteProcessTerminated(pid: 41)
+        harness.clock.now += .seconds(1)
+        harness.store.noteProcessTerminated(pid: 42)
+
+        XCTAssertEqual(harness.savedEntries(), [quitLast])
+    }
+
+    func testProcessWithAReusedPidDoesNotExtendAnEarlierDeparture() throws {
+        let harness = Harness()
+        let earlier = try Self.entry(pid: 41, windowId: 1, bundleId: "com.example.other")
+        let later = try Self.entry(pid: 41, windowId: 2)
+
+        harness.store.noteWindowDeparted(Self.token(of: earlier), entry: earlier)
+        harness.store.noteProcessTerminated(pid: 41)
+        harness.clock.now += .seconds(100)
+        harness.store.noteWindowDeparted(Self.token(of: later), entry: later)
+        harness.store.noteProcessTerminated(pid: 41)
+        harness.clock.now += .seconds(30)
+
+        XCTAssertEqual(harness.savedEntries(), [later])
+    }
+
     func testTerminationWithoutRecentWindowsKeepsTheBundlesBootEntries() throws {
         let bootEntry = try Self.entry(pid: 40, windowId: 1)
         let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(entries: [bootEntry]))

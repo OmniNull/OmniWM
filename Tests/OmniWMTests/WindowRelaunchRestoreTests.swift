@@ -196,6 +196,22 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
     }
 
+    func testQuitAppsWindowIsSavedWithoutItsDwindleTreePlacement() throws {
+        let fixture = try RelaunchFixture()
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+        fixture.manager.setDwindleRestorePlacements(
+            [old: PersistedDwindlePlacement(steps: [], memberIndex: 0, isActiveMember: true)]
+        )
+        XCTAssertNotNil(fixture.manager.restoreIntent(for: old)?.dwindlePlacement)
+
+        fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+        fixture.manager.flushPersistedWindowRestoreCatalogNow()
+        let saved = fixture.controller.settings.loadPersistedWindowRestoreCatalog().entries
+
+        XCTAssertEqual(saved.map(\.restoreIntent.workspaceName), ["2"])
+        XCTAssertEqual(saved.map(\.restoreIntent.dwindlePlacement), [nil])
+    }
+
     func testAppStartedAgainSoonAfterItQuitRestoresItsWindowsWorkspace() throws {
         let fixture = try RelaunchFixture()
         let relaunched = fixture.relaunch(after: .seconds(60))
