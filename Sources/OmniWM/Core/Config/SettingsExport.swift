@@ -183,6 +183,8 @@ struct SettingsExport: Equatable {
         var darkColor: SettingsColor?
         var gradient: BorderGradient?
         var glow: BorderGlow?
+        var floatingColor: SettingsColor?
+        var floatingDarkColor: SettingsColor?
     }
 
     struct Gestures: Codable, Equatable {
