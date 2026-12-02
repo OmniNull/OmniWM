@@ -38,50 +38,34 @@ struct WorkspaceBarWindowProjector {
         order: [Int],
         grouping: Grouping,
         focusedToken: WindowToken?,
-        hiddenAppPIDs: Set<pid_t>
+        hiddenAppPIDs: Set<pid_t>,
+        columns: [Int: WorkspaceBarColumnMembership] = [:]
     ) -> [WorkspaceBarWindowItem] {
+        let source = PillSource(
+            projector: self, entries: entries, order: order,
+            focusedToken: focusedToken, hiddenAppPIDs: hiddenAppPIDs, columns: columns
+        )
         switch grouping {
         case let .byApp(keepsLayoutOrder):
-            createDedupedWindowItems(
-                entries: entries,
-                order: order,
-                useLayoutOrder: keepsLayoutOrder,
-                focusedToken: focusedToken,
-                hiddenAppPIDs: hiddenAppPIDs
-            )
+            return createDedupedWindowItems(source, useLayoutOrder: keepsLayoutOrder)
         case .individual:
-            createIndividualWindowItems(
-                entries: entries,
-                order: order,
-                focusedToken: focusedToken,
-                hiddenAppPIDs: hiddenAppPIDs
-            )
+            return createIndividualWindowItems(source)
         }
     }
 
     private func createDedupedWindowItems(
-        entries: [WindowState],
-        order: [Int],
-        useLayoutOrder: Bool,
-        focusedToken: WindowToken?,
-        hiddenAppPIDs: Set<pid_t>
+        _ source: PillSource,
+        useLayoutOrder: Bool
     ) -> [WorkspaceBarWindowItem] {
         var grouping = WorkspaceBarPillGrouping()
-        grouping.group(
-            count: order.count,
-            deduplicating: true,
-            source: PillSource(
-                projector: self, entries: entries, order: order,
-                focusedToken: focusedToken, hiddenAppPIDs: hiddenAppPIDs
-            )
-        )
-
+        grouping.group(count: source.order.count, deduplicating: true, source: source)
         let indexedItems = grouping.pills.compactMap { pill -> (Int, WorkspaceBarWindowItem)? in
             createDeduplicatedWindowItem(
-                entries: entries,
-                indices: grouping.members(of: pill).map { order[$0] },
-                focusedToken: focusedToken,
-                hiddenAppPIDs: hiddenAppPIDs
+                entries: source.entries,
+                indices: grouping.members(of: pill).map { source.order[$0] },
+                focusedToken: source.focusedToken,
+                hiddenAppPIDs: source.hiddenAppPIDs,
+                column: source.columns[source.order[pill.first]]
             ).map { (pill.position, $0) }
         }
 
@@ -103,13 +87,15 @@ struct WorkspaceBarWindowProjector {
         let order: [Int]
         let focusedToken: WindowToken?
         let hiddenAppPIDs: Set<pid_t>
+        let columns: [Int: WorkspaceBarColumnMembership]
 
         func key(of member: Int) -> WorkspaceBarAppKey {
             projector.appKey(for: entries[order[member]])
         }
 
         func isSameApp(_ member: Int, as first: Int) -> Bool {
-            projector.isSameApp(entries[order[member]], as: entries[order[first]])
+            columns[order[member]] == nil && columns[order[first]] == nil
+                && projector.isSameApp(entries[order[member]], as: entries[order[first]])
         }
 
         func isHidden(_ member: Int) -> Bool {
@@ -125,7 +111,8 @@ struct WorkspaceBarWindowProjector {
         entries: [WindowState],
         indices: [Int],
         focusedToken: WindowToken?,
-        hiddenAppPIDs: Set<pid_t>
+        hiddenAppPIDs: Set<pid_t>,
+        column: WorkspaceBarColumnMembership?
     ) -> WorkspaceBarWindowItem? {
         guard let firstIndex = indices.first,
               let firstHandle = workspaceManager.handle(for: entries[firstIndex].token)
@@ -162,47 +149,47 @@ struct WorkspaceBarWindowProjector {
             isFocused: indices.contains { entries[$0].token == focusedToken },
             windowCount: windowInfos.count,
             hiddenWindowCount: windowInfos.count { $0.isAppHidden },
-            allWindows: windowInfos
+            allWindows: windowInfos,
+            column: column
         )
     }
 
-    private func createIndividualWindowItems(
-        entries: [WindowState],
-        order: [Int],
-        focusedToken: WindowToken?,
-        hiddenAppPIDs: Set<pid_t>
-    ) -> [WorkspaceBarWindowItem] {
-        order.compactMap { index -> WorkspaceBarWindowItem? in
-            let token = entries[index].token
+    private func createIndividualWindowItems(_ source: PillSource) -> [WorkspaceBarWindowItem] {
+        source.order.compactMap { index -> WorkspaceBarWindowItem? in
+            let entry = source.entries[index]
+            let token = entry.token
             guard let handle = workspaceManager.handle(for: token) else { return nil }
-            let presentation = appInfoCache.presentation(for: entries[index])
+            let presentation = appInfoCache.presentation(for: entry)
             let appName = presentation.name ?? String(localized: "Unknown")
-            let title = windowTitle(for: entries[index]) ?? appName
+            let title = windowTitle(for: entry) ?? appName
+            let focused = token == source.focusedToken
+            let hidden = source.hiddenAppPIDs.contains(token.pid)
 
             return WorkspaceBarWindowItem(
                 id: token,
                 handle: handle,
                 windowId: token.windowId,
                 appName: appName,
-                bundleId: bundleId(for: entries[index]),
+                bundleId: bundleId(for: entry),
                 icon: icon(
-                    for: entries[index],
+                    for: entry,
                     fallback: presentation.icon,
                     processPid: token.pid
                 ),
-                isFocused: token == focusedToken,
+                isFocused: focused,
                 windowCount: 1,
-                hiddenWindowCount: hiddenAppPIDs.contains(token.pid) ? 1 : 0,
+                hiddenWindowCount: hidden ? 1 : 0,
                 allWindows: [
                     WorkspaceBarWindowInfo(
                         id: token,
                         handle: handle,
                         windowId: token.windowId,
                         title: title,
-                        isFocused: token == focusedToken,
-                        isAppHidden: hiddenAppPIDs.contains(token.pid)
+                        isFocused: focused,
+                        isAppHidden: hidden
                     )
-                ]
+                ],
+                column: source.columns[index]
             )
         }
     }

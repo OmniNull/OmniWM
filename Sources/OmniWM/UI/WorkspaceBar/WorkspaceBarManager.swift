@@ -52,6 +52,7 @@ final class WorkspaceBarManager {
     private let surfaceCoordinator = SurfaceCoordinator.shared
     private var hiddenBarJoin: HiddenBarPanelPlacement.Join?
     var shellHost: ShellWidgetHost?
+    var showsColumnGroups = false
     var wallpaperPalette: ShellWallpaperPaletteWriter?
     var isQuittingShell = false
     var makeWallpaperPalette: @MainActor (
@@ -178,11 +179,6 @@ final class WorkspaceBarManager {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
         menuBarHold?.update(hiding: menuBarHiddenByShellBars)
-    }
-
-    func updateAppearance() {
-        guard let settings else { return }
-        refreshShellBarColors(settings)
     }
 
     private func createBarForMonitor(
@@ -343,6 +339,11 @@ final class WorkspaceBarManager {
 }
 
 extension WorkspaceBarManager {
+    func updateAppearance() {
+        guard let settings else { return }
+        refreshShellBarColors(settings)
+    }
+
     private func updateIslandView(
         _ island: WorkspaceBarIslandPanel,
         model: WorkspaceBarModel,

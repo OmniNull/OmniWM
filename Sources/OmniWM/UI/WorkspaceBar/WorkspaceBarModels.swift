@@ -22,6 +22,11 @@ struct WorkspaceBarProjection: Equatable {
     let scratchpads: [WorkspaceBarScratchpadItem]
 }
 
+struct WorkspaceBarColumnMembership: Equatable, Sendable {
+    let index: Int
+    let isActiveTab: Bool
+}
+
 struct WorkspaceBarWindowItem: Identifiable, Equatable, @unchecked Sendable {
     let id: WindowToken
     let handle: WindowHandle
@@ -33,6 +38,7 @@ struct WorkspaceBarWindowItem: Identifiable, Equatable, @unchecked Sendable {
     let windowCount: Int
     let hiddenWindowCount: Int
     let allWindows: [WorkspaceBarWindowInfo]
+    var column: WorkspaceBarColumnMembership?
 
     var isAppHidden: Bool {
         hiddenWindowCount == windowCount
@@ -49,6 +55,7 @@ struct WorkspaceBarWindowItem: Identifiable, Equatable, @unchecked Sendable {
             && lhs.windowCount == rhs.windowCount
             && lhs.hiddenWindowCount == rhs.hiddenWindowCount
             && lhs.allWindows == rhs.allWindows
+            && lhs.column == rhs.column
     }
 }
 

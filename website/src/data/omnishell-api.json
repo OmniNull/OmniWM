@@ -381,7 +381,7 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-baritem",
-      "declaration": "export type BarItem = {\n    id: string,\n    bundle: string,\n    name: string,\n    focused: boolean,\n    count: number,\n    hidden: number,\n    badge: string,\n    floating: boolean,\n    windows: { BarWindow },\n}",
+      "declaration": "export type BarItem = {\n    id: string,\n    bundle: string,\n    name: string,\n    focused: boolean,\n    count: number,\n    hidden: number,\n    badge: string,\n    floating: boolean,\n    column: number?, -- One-based Niri column when the bar displays this window in a column group.\n    activeTab: boolean?, -- Whether this group member is the visible tab in its column.\n    windows: { BarWindow },\n}",
       "fields": [
         "id",
         "bundle",
@@ -391,6 +391,8 @@
         "hidden",
         "badge",
         "floating",
+        "column",
+        "activeTab",
         "windows"
       ],
       "related": [

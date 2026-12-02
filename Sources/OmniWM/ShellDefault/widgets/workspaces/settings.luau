@@ -19,5 +19,10 @@ return {
             title = "Highlight occupied workspaces",
             default = false,
         },
+        showColumnGroups = {
+            type = "boolean",
+            title = "Show Niri column groups",
+            default = false,
+        },
     },
 }
