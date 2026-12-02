@@ -68,7 +68,8 @@ enum StateReducer {
             niriPlacement: niriRestorePlacement(for: entry),
             detachedNiriContainerSizingState: entry.restoreIntent?.detachedNiriContainerSizingState,
             detachedNiriSizingIsSavedWidth: entry.restoreIntent?.detachedNiriSizingIsSavedWidth == true,
-            dwindlePlacement: dwindleRestorePlacement(for: entry)
+            dwindlePlacement: dwindleRestorePlacement(for: entry),
+            dwindlePlacementIsSavedPath: entry.restoreIntent?.dwindlePlacementIsSavedPath == true
         )
     }
 

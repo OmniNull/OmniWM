@@ -44,7 +44,8 @@ extension DwindleLayoutEngine {
     func restoreInitialPlacements(
         _ placements: [WindowToken: PersistedDwindlePlacement],
         matching tokens: [WindowToken],
-        in workspaceId: WorkspaceDescriptor.ID
+        in workspaceId: WorkspaceDescriptor.ID,
+        tokensOffSavedPath: Set<WindowToken> = []
     ) -> Bool {
         assertSanctionedMutation()
         guard !placements.isEmpty, !tokens.isEmpty else { return false }
@@ -61,7 +62,11 @@ extension DwindleLayoutEngine {
         guard !placedTokens.isEmpty,
               !placedTokenSet.subtracting(currentTokens).isEmpty,
               currentTokens.isSubset(of: placedTokenSet),
-              let restoredRoot = buildRestoredTree(from: placedTokens)
+              let restoredRoot = buildRestoredTree(
+                  from: placedTokens,
+                  tokensOffSavedPath: tokensOffSavedPath,
+                  in: state
+              )
         else { return false }
 
         if interactiveResize?.workspaceId == workspaceId {
@@ -95,7 +100,11 @@ extension DwindleLayoutEngine {
         return true
     }
 
-    private func buildRestoredTree(from placedTokens: [PlacedToken]) -> DwindleNode? {
+    private func buildRestoredTree(
+        from placedTokens: [PlacedToken],
+        tokensOffSavedPath: Set<WindowToken>,
+        in state: DwindleWorkspaceState
+    ) -> DwindleNode? {
         let scratchRoot = DwindleNode(kind: .leaf(tile: nil))
         var membersByLeaf: [DwindleNodeId: [PlacedToken]] = [:]
 
@@ -117,7 +126,16 @@ extension DwindleLayoutEngine {
             membersByLeaf[node.id, default: []].append(placed)
         }
 
-        guard pruneEmptyLeaves(in: scratchRoot, membersByLeaf: &membersByLeaf) else { return nil }
+        let tabsOnlySavedPartners = membersByLeaf.values.allSatisfy { members in
+            let leavesHeldOffSavedPath = members.compactMap {
+                tokensOffSavedPath.contains($0.token) ? state.leafByToken[$0.token] : nil
+            }
+            guard let leaf = leavesHeldOffSavedPath.first else { return true }
+            return members.allSatisfy { state.leafByToken[$0.token] === leaf }
+        }
+        guard tabsOnlySavedPartners,
+              pruneEmptyLeaves(in: scratchRoot, membersByLeaf: &membersByLeaf)
+        else { return nil }
         materializeTiles(in: scratchRoot, membersByLeaf: membersByLeaf)
         return scratchRoot
     }

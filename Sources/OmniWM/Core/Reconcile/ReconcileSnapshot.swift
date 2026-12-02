@@ -146,6 +146,7 @@ struct RestoreIntent: Equatable {
     var detachedNiriContainerSizingState: NiriContainerSizingState?
     var detachedNiriSizingIsSavedWidth = false
     var dwindlePlacement: PersistedDwindlePlacement?
+    var dwindlePlacementIsSavedPath = false
 }
 
 enum ReplacementCorrelation {

@@ -240,6 +240,63 @@ final class DwindleAdmissionRestoreStateTests: XCTestCase {
         XCTAssertEqual(second.engine.tileCount(in: second.workspaceId), 3)
     }
 
+    func testWindowOpenedBetweenRestoredArrivalsIsNotTabbedWithALaterArrival() throws {
+        let root = makeRoot()
+        let first = try makeSession(root: root)
+        _ = (1 ... 3).map { admit(index: $0, pidBase: 477_000, session: first) }
+        runLayoutPass(first)
+        XCTAssertEqual(first.engine.tileCount(in: first.workspaceId), 3)
+        first.manager.flushPersistedWindowRestoreCatalogNow()
+
+        let newWindow = (index: 4, title: String?.none)
+        let retitledWindow = (index: 3, title: String?.some("Renamed since the restart"))
+        for between in [newWindow, retitledWindow] {
+            for laterArrival in [1, 3] where laterArrival != between.index {
+                let second = try makeSession(root: root)
+                _ = admit(index: 2, pidBase: 478_000, session: second)
+                runLayoutPass(second)
+                _ = admit(index: between.index, pidBase: 478_000, session: second, title: between.title)
+                runLayoutPass(second)
+                _ = admit(index: laterArrival, pidBase: 478_000, session: second)
+                runLayoutPass(second)
+
+                XCTAssertEqual(
+                    second.engine.tileCount(in: second.workspaceId), 3,
+                    "window \(between.index) then window \(laterArrival)"
+                )
+            }
+        }
+    }
+
+    func testTabbedWindowsRejoinTheirTileWhenTheyReopenOneAtATime() throws {
+        let root = makeRoot()
+        let first = try makeSession(root: root)
+        let saved = (1 ... 3).map { admit(index: $0, pidBase: 479_000, session: first) }
+        runLayoutPass(first)
+        first.manager.withEngineMutationScope {
+            XCTAssertTrue(first.engine.groupWindow(saved[2], into: saved[0], in: first.workspaceId))
+        }
+        runLayoutPass(first)
+        XCTAssertEqual(first.engine.tileCount(in: first.workspaceId), 2)
+        first.manager.flushPersistedWindowRestoreCatalogNow()
+
+        for order in [[1, 3, 2], [3, 1, 2], [3, 2, 1], [2, 3, 1]] {
+            let second = try makeSession(root: root)
+            var reopened: [Int: WindowToken] = [:]
+            for index in order {
+                reopened[index] = admit(index: index, pidBase: 480_000, session: second)
+                runLayoutPass(second)
+            }
+
+            let tile = try XCTUnwrap(second.engine.findNode(for: XCTUnwrap(reopened[1]), in: second.workspaceId))
+            XCTAssertTrue(
+                try tile === second.engine.findNode(for: XCTUnwrap(reopened[3]), in: second.workspaceId),
+                "\(order)"
+            )
+            XCTAssertEqual(second.engine.tileCount(in: second.workspaceId), 2, "\(order)")
+        }
+    }
+
     func testRestoredArrivalAfterFullscreenExitsFullscreen() throws {
         let root = makeRoot()
         let first = try makeSession(root: root)
@@ -367,28 +424,32 @@ final class DwindleAdmissionRestoreStateTests: XCTestCase {
         return Session(settings: settings, controller: controller, engine: engine, workspaceId: workspaceId)
     }
 
-    private func metadata(index: Int, workspaceId: WorkspaceDescriptor.ID) -> ManagedReplacementMetadata {
+    private func metadata(
+        index: Int,
+        workspaceId: WorkspaceDescriptor.ID,
+        title: String? = nil
+    ) -> ManagedReplacementMetadata {
         ManagedReplacementMetadata(
             bundleId: "com.example.dwindle-restore-\(index)",
             workspaceId: workspaceId,
             mode: .tiling,
             role: kAXWindowRole as String,
             subrole: kAXStandardWindowSubrole as String,
-            title: "Window \(index)",
+            title: title ?? "Window \(index)",
             windowLevel: 0,
             parentWindowId: nil,
             frame: CGRect(x: 100, y: 100, width: 600, height: 400)
         )
     }
 
-    private func admit(index: Int, pidBase: pid_t, session: Session) -> WindowToken {
+    private func admit(index: Int, pidBase: pid_t, session: Session, title: String? = nil) -> WindowToken {
         let token = WindowToken(pid: pidBase + pid_t(index), windowId: 100 + index)
         _ = session.manager.addWindow(
             AXWindowRef(element: AXUIElementCreateApplication(token.pid), windowId: token.windowId),
             pid: token.pid,
             windowId: token.windowId,
             to: session.workspaceId,
-            managedReplacementMetadata: metadata(index: index, workspaceId: session.workspaceId)
+            managedReplacementMetadata: metadata(index: index, workspaceId: session.workspaceId, title: title)
         )
         return token
     }
