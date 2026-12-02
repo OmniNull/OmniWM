@@ -211,6 +211,32 @@ final class WelcomePresentationTests: XCTestCase {
         )
     }
 
+    func testUndoRestoresSwappedBuiltInShortcuts() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+
+        let left = try XCTUnwrap(HotkeyTrigger.fromHumanReadable("Option+←"))
+        let right = try XCTUnwrap(HotkeyTrigger.fromHumanReadable("Option+→"))
+        let leftIndex = try XCTUnwrap(fixture.settings.hotkeyBindings.firstIndex { $0.id == "focus.left" })
+        let rightIndex = try XCTUnwrap(fixture.settings.hotkeyBindings.firstIndex { $0.id == "focus.right" })
+        fixture.settings.hotkeyBindings[leftIndex].binding = right
+        fixture.settings.hotkeyBindings[rightIndex].binding = left
+        fixture.settings.flushNow()
+
+        let setup = WelcomeSetup(settings: fixture.reloadSettings())
+        setup.select(.scrolling)
+        setup.preset.replaceShortcuts = true
+        XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
+        let applied = fixture.reloadSettings().hotkeyBindings
+        XCTAssertEqual(applied.first { $0.id == "focus.left" }?.binding, left)
+        XCTAssertEqual(applied.first { $0.id == "focus.right" }?.binding, right)
+
+        XCTAssertTrue(setup.undo(), setup.errorMessage ?? "")
+        let restored = fixture.reloadSettings().hotkeyBindings
+        XCTAssertEqual(restored.first { $0.id == "focus.left" }?.binding, right)
+        XCTAssertEqual(restored.first { $0.id == "focus.right" }?.binding, left)
+    }
+
     func testRejectedPresetLeavesSettingsUntouched() throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

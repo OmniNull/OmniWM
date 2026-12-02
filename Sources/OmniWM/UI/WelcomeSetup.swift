@@ -200,23 +200,28 @@ private struct WelcomeSetupUndo {
         let previous = Dictionary(uniqueKeysWithValues: before.hotkeyBindings
             .map { ($0.id, currentTrigger($0.binding)) })
         let applied = Dictionary(uniqueKeysWithValues: after.hotkeyBindings.map { ($0.id, currentTrigger($0.binding)) })
-        let candidates = current.hotkeyBindings.filter {
-            previous[$0.id] != nil && previous[$0.id] != applied[$0.id] && $0.binding == applied[$0.id]
-        }
-        let candidateIDs = Set(candidates.map(\.id))
-        var kept = current.hotkeyBindings.filter { !candidateIDs.contains($0.id) }.map(\.binding)
-        var restored: [String: HotkeyTrigger] = [:]
-        for candidate in candidates {
-            guard let trigger = previous[candidate.id], !kept.contains(where: { $0.conflicts(with: trigger) }),
-                  !candidates.contains(where: { $0.id != candidate.id && $0.binding.conflicts(with: trigger) })
-            else { continue }
-            restored[candidate.id] = trigger
-            kept.append(trigger)
-        }
-        for index in current.hotkeyBindings.indices {
-            if let trigger = restored[current.hotkeyBindings[index].id] {
-                current.hotkeyBindings[index].binding = trigger
+        let currentTriggers = current.hotkeyBindings.map(\.binding)
+        var restored = currentTriggers
+        for (index, row) in current.hotkeyBindings.enumerated() {
+            if let trigger = previous[row.id], row.binding == applied[row.id] {
+                restored[index] = trigger
             }
+        }
+
+        var blocked: [Int]
+        repeat {
+            blocked = restored.indices.filter { index in
+                restored[index] != currentTriggers[index] && restored.indices.contains { other in
+                    index != other && restored[index].conflicts(with: restored[other])
+                }
+            }
+            for index in blocked {
+                restored[index] = currentTriggers[index]
+            }
+        } while !blocked.isEmpty
+
+        for (index, trigger) in restored.enumerated() {
+            current.hotkeyBindings[index].binding = trigger
         }
     }
 
