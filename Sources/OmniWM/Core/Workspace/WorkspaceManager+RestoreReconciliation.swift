@@ -19,7 +19,7 @@ extension WorkspaceManager {
             consumedKey: hydrationPlan.consumedKey,
             consumedEntry: hydrationPlan.consumedEntry,
             reservesEntryForItsTitle: hydrationPlan.reservesEntryForItsTitle,
-            isWildcardClaim: hydrationPlan.isWildcardClaim
+            isTitleClaim: hydrationPlan.isTitleClaim
         )
     }
 

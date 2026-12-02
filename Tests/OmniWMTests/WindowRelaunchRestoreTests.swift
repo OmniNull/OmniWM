@@ -139,16 +139,16 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         }
     }
 
-    func testHydratedWindowIsNotMovedAgainWhenItsTitleLaterMatchesAnotherSavedWindow() throws {
+    func testWindowRestoredUnderAnotherTitleIsNotMovedAgainWhenItsTitleLaterMatchesTheSavedOne() throws {
         let session = try RelaunchFixture()
         _ = session.admit(pid: 921, windowId: 521, title: "Alpha", to: session.second)
-        _ = session.admit(pid: 921, windowId: 522, title: "Beta", to: session.third)
         session.manager.flushPersistedWindowRestoreCatalogNow()
 
         let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
             .loadPersistedWindowRestoreCatalog())
-        let relaunched = fixture.admit(pid: 922, windowId: 523, title: "Beta", to: fixture.first)
-        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
+        let relaunched = fixture.admit(pid: 922, windowId: 523, title: "Launch", to: fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+        fixture.manager.setWorkspace(for: relaunched, to: fixture.third)
 
         XCTAssertTrue(fixture.manager.updateManagedReplacementTitle("Alpha", for: relaunched))
 

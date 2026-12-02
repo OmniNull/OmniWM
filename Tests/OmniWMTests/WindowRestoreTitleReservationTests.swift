@@ -25,13 +25,12 @@ final class WindowRestoreTitleReservationTests: XCTestCase {
     }
 
     func testRebootedWindowWhoseTitleArrivesLateEndsOnItsOwnSavedWorkspace() throws {
-        let session = try RelaunchFixture()
-        _ = session.admit(pid: 901, windowId: 501, title: "", to: session.second)
-        _ = session.admit(pid: 901, windowId: 502, title: "Project A", to: session.third)
-        session.manager.flushPersistedWindowRestoreCatalogNow()
-        let catalog = session.controller.settings.loadPersistedWindowRestoreCatalog()
-
-        for firstTitle in ["", "Loading…"] {
+        for (savedTitle, firstTitle) in [("", ""), ("", "Loading…"), ("Untitled", "Untitled")] {
+            let session = try RelaunchFixture()
+            _ = session.admit(pid: 901, windowId: 501, title: savedTitle, to: session.second)
+            _ = session.admit(pid: 901, windowId: 502, title: "Project A", to: session.third)
+            session.manager.flushPersistedWindowRestoreCatalogNow()
+            let catalog = session.controller.settings.loadPersistedWindowRestoreCatalog()
             let fixture = try RelaunchFixture(bootRestoreCatalog: catalog)
             let project = fixture.admit(pid: 911, windowId: 511, title: firstTitle, to: fixture.first)
             XCTAssertEqual(fixture.manager.workspace(for: project), fixture.second, firstTitle)

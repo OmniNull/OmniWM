@@ -25,7 +25,7 @@ struct PersistedHydrationMutation: Equatable {
     let consumedKey: PersistedWindowRestoreKey
     let consumedEntry: PersistedWindowRestoreConsumptionKey
     var reservesEntryForItsTitle = false
-    var isWildcardClaim = false
+    var isTitleClaim = false
 }
 
 struct RestoreRefreshPlan: Equatable {
