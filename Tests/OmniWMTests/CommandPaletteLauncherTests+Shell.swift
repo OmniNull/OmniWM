@@ -63,8 +63,11 @@ extension CommandPaletteLauncherTests {
 
         XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_DownArrow, ""), relevantModifiers: []))
         XCTAssertEqual(fixture.palette.selectedItemID, fixture.palette.shellSelection(for: grids[1].cells[0].id))
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_DownArrow, ""), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_ANSI_N, "n", .control)))
         XCTAssertEqual(fixture.palette.selectedItemID, fixture.palette.shellSelection(for: grids[2].cells[0].id))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_ANSI_P, "p", .control)))
+        XCTAssertEqual(fixture.palette.selectedItemID, fixture.palette.shellSelection(for: grids[1].cells[0].id))
+        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_DownArrow, ""), relevantModifiers: []))
         XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_RightArrow, ""), relevantModifiers: []))
         XCTAssertEqual(fixture.palette.selectedItemID, fixture.palette.shellSelection(for: grids[2].cells[1].id))
         XCTAssertEqual(wholeList(fixture.palette).selected, grids[2].id)

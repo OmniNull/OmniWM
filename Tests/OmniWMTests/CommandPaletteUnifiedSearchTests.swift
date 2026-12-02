@@ -221,6 +221,10 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         XCTAssertEqual(fixture.palette.selectedItemID, sections[1].first)
         XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_DownArrow)))
         XCTAssertEqual(fixture.palette.selectedItemID, sections[2].first)
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_ANSI_P, modifiers: .control)))
+        XCTAssertEqual(fixture.palette.selectedItemID, sections[1].first)
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_ANSI_N, modifiers: .control)))
+        XCTAssertEqual(fixture.palette.selectedItemID, sections[2].first)
     }
 
     func testLateResultsKeepTheSelectedRow() throws {

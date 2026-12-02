@@ -39,7 +39,7 @@ The palette has six modes:
 
 The palette opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show Results on Open** in **Settings > Command Palette**, or set `commandPalette.openExpanded = true` in `settings.luau` (**Unreleased:** available when building from `main`).
 
-- `Up` / `Down` move the selection. In Launcher and Files grids they move between rows; once results are focused, `Left` / `Right` move within a row.
+- `Up` / `Down` move the selection. `Control + P` / `Control + N` do the same in every mode, including unified search. In Launcher and Files grids they move between rows, and `Left` / `Right` move within a row once results are focused.
 - `Enter` activates the selected result.
 - In Windows mode, `Shift + Enter` summons the selected window to the right of the focused one when available, or moves it into an empty current workspace, including floating windows. Floating windows cannot be summoned right.
 - In Launcher and Files, `Cmd + Enter` or `Cmd + R` reveals an app or file target in Finder.

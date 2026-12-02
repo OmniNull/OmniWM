@@ -93,12 +93,10 @@ extension CommandPaletteController {
 
         switch event.keyCode {
         case UInt16(kVK_UpArrow):
-            launcherResultsFocused = true
-            moveLauncherSelection(horizontal: 0, vertical: -1)
+            moveLauncherSelectionVertically(by: -1)
             return true
         case UInt16(kVK_DownArrow):
-            launcherResultsFocused = true
-            moveLauncherSelection(horizontal: 0, vertical: 1)
+            moveLauncherSelectionVertically(by: 1)
             return true
         case UInt16(kVK_LeftArrow) where launcherResultsFocused:
             moveLauncherSelection(horizontal: -1, vertical: 0)
@@ -109,6 +107,11 @@ extension CommandPaletteController {
         default:
             return false
         }
+    }
+
+    func moveLauncherSelectionVertically(by step: Int) {
+        launcherResultsFocused = true
+        moveLauncherSelection(horizontal: 0, vertical: step)
     }
 
     private func moveLauncherSelection(horizontal: Int, vertical: Int) {

@@ -72,15 +72,16 @@ final class PaletteShortcutsTests: XCTestCase {
         XCTAssertEqual(hits(ansiLetters, .unassigned), [])
     }
 
-    func testCurrentResolvesBothLettersWithoutModifiersInOneLookup() {
+    func testCurrentResolvesTheLettersWithoutModifiersInOneLookup() {
         let typedBy: [UniChar: Int] = [
             KeyboardLayoutKeyCode.letter("y"): kVK_ANSI_Z,
-            KeyboardLayoutKeyCode.letter("r"): kVK_ANSI_X
+            KeyboardLayoutKeyCode.letter("r"): kVK_ANSI_X,
+            KeyboardLayoutKeyCode.letter("n"): kVK_ANSI_F
         ]
         var requestedModifiers: [UInt32] = []
         let shortcuts = PaletteShortcuts.current { letters, modifiers in
             requestedModifiers.append(modifiers)
-            var keyCodes = InlineArray<2, UInt16?>(repeating: nil)
+            var keyCodes = InlineArray<4, UInt16?>(repeating: nil)
             for index in letters.indices {
                 keyCodes[index] = typedBy[letters[index]].map(UInt16.init)
             }
@@ -88,6 +89,10 @@ final class PaletteShortcutsTests: XCTestCase {
         }
 
         XCTAssertEqual(requestedModifiers, [0])
+        XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_F, UInt32(controlKey))), [.moveSelection])
+        XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_P, UInt32(controlKey))), [.moveSelection])
+        XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_N, UInt32(controlKey))), [])
+        XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_P, controlOption)), [])
         XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_Z, command)), [.togglePreview])
         XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_X, command)), [.reveal])
         XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_Y, command)), [])
