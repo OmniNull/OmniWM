@@ -948,13 +948,18 @@ wm.on("window.close", function(e: ConfigWindowEdge)
     local target = predecessor[e.id]
     predecessor[e.id] = nil
     if not target or e.missed ~= 0 then return end
+    local dwindle = false
+    for _, workspace in e.workspaces or {} do
+        if workspace.id == e.workspaceId then dwindle = workspace.layout == "dwindle" end
+    end
+    if not dwindle then return end
     for _, w in e.windows or {} do
         if w.id == target and w.workspace == e.workspaceName and w.floating and not w.minimized then
             wm.dispatch("window", "focus", target)
             return
         end
     end
-end, { reads = { "windows" } })
+end, { reads = { "windows", "workspaces", "details" } })
 ```
 
 **Cycle the focused window through your displays.** Control + Option + Shift + N moves it to the next display, left to right and then top first, wrapping at the end. Adding P instead of N goes the other way.

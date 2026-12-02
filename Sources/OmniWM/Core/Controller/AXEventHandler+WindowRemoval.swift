@@ -194,7 +194,7 @@ extension AXEventHandler {
             controller.layoutRefreshController.startWindowCloseAnimation(entry: entry, monitor: monitor)
         }
         if closeRecoveryArmed, entry.mode == .tiling,
-           let previous = manager.focusSessionSnapshot.windowFocusHistory.first(where: { $0 != entry.token }),
+           let previous = manager.focusSession.windowFocusHistory.first(where: { $0 != entry.token }),
            let floating = manager.entry(for: previous),
            floating.workspaceId == entry.workspaceId, floating.mode == .floating,
            controller.isManagedWindowDisplayable(floating)
