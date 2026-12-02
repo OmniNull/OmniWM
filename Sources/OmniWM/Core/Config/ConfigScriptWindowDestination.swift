@@ -15,6 +15,24 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
         case of
         case fromEdge
         case column
+
+        init?(_ field: omni_config_field) {
+            if field.named("display") {
+                self = .display
+            } else if field.named("neighbor") {
+                self = .neighbor
+            } else if field.named("fallbackNeighbor") {
+                self = .fallbackNeighbor
+            } else if field.named("of") {
+                self = .of
+            } else if field.named("fromEdge") {
+                self = .fromEdge
+            } else if field.named("column") {
+                self = .column
+            } else {
+                return nil
+            }
+        }
     }
 
     init(fields: UnsafeBufferPointer<omni_config_field>) throws(ConfigScriptError) {
@@ -25,17 +43,16 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
         var fromEdge: Bool?
         var column: Int?
         for field in fields {
-            let name = String(decoding: Self.bytes(field.name), as: UTF8.self)
-            switch Field(rawValue: name) {
-            case .display: display = try Self.display(field, name)
-            case .of: source = try Self.display(field, name)
-            case .neighbor: neighbor = try Self.direction(field, name)
-            case .fallbackNeighbor: fallback = try Self.direction(field, name)
+            switch Field(field) {
+            case .display: display = try Self.display(field, .display)
+            case .of: source = try Self.display(field, .of)
+            case .neighbor: neighbor = try Self.direction(field, .neighbor)
+            case .fallbackNeighbor: fallback = try Self.direction(field, .fallbackNeighbor)
             case .fromEdge:
-                guard field.kind == OMNI_CONFIG_BOOLEAN else { throw Self.wrongType(name) }
+                guard field.kind == OMNI_CONFIG_BOOLEAN else { throw Self.wrongType(.fromEdge) }
                 fromEdge = field.bool_value
             case .column:
-                guard field.kind == OMNI_CONFIG_NUMBER else { throw Self.wrongType(name) }
+                guard field.kind == OMNI_CONFIG_NUMBER else { throw Self.wrongType(.column) }
                 guard field.number_value <= Double(OMNI_CONFIG_MAX_SAFE_INTEGER),
                       let value = Int(exactly: field.number_value), value >= 1
                 else {
@@ -46,7 +63,7 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
                 }
                 column = value
             case nil:
-                throw Self.failure("Unknown window destination field '\(name)'.")
+                throw Self.failure("Unknown window destination field '\(field.nameText)'.")
             }
         }
         switch (display, neighbor) {
@@ -69,28 +86,28 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
         UnsafeRawBufferPointer(start: span.data, count: span.length)
     }
 
-    private static func text(_ field: omni_config_field, _ name: String) throws(ConfigScriptError) -> String {
+    private static func text(_ field: omni_config_field, _ name: Field) throws(ConfigScriptError) -> String {
         guard field.kind == OMNI_CONFIG_STRING else { throw wrongType(name) }
         return String(decoding: bytes(field.string_value), as: UTF8.self)
     }
 
-    private static func display(_ field: omni_config_field, _ name: String) throws(ConfigScriptError) -> Monitor.ID {
+    private static func display(_ field: omni_config_field, _ name: Field) throws(ConfigScriptError) -> Monitor.ID {
         let text = try text(field, name)
         guard let id = UInt32(text), String(id) == text else {
-            throw failure("\(name) must be a display ID from monitors, such as \"69734208\".")
+            throw failure("\(name.rawValue) must be a display ID from monitors, such as \"69734208\".")
         }
         return Monitor.ID(displayId: id)
     }
 
-    private static func direction(_ field: omni_config_field, _ name: String) throws(ConfigScriptError) -> Direction {
+    private static func direction(_ field: omni_config_field, _ name: Field) throws(ConfigScriptError) -> Direction {
         guard let direction = Direction(rawValue: try text(field, name)) else {
-            throw failure("\(name) must be \"left\", \"right\", \"up\" or \"down\".")
+            throw failure("\(name.rawValue) must be \"left\", \"right\", \"up\" or \"down\".")
         }
         return direction
     }
 
-    private static func wrongType(_ name: String) -> ConfigScriptError {
-        failure("Window destination field '\(name)' has the wrong type.")
+    private static func wrongType(_ name: Field) -> ConfigScriptError {
+        failure("Window destination field '\(name.rawValue)' has the wrong type.")
     }
 
     private static func failure(_ message: String) -> ConfigScriptError {

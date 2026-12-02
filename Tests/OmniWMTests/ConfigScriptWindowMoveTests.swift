@@ -173,6 +173,11 @@ final class ConfigScriptWindowMoveTests: XCTestCase {
         let fixture = try fixture()
         let source = fixture.workspace("1")
         let below = fixture.workspace("2")
+        let leftNeighbor = 11
+        let mover = 1
+        let belowLead = 21
+        let belowStacked = 22
+        let firstColumn = 1
         fixture.controller.settings.monitors.routingMode = .custom
         fixture.controller.settings.monitors.arrangements = [MonitorArrangement(
             monitors: displays.enumerated().map { row, monitor in
@@ -181,22 +186,22 @@ final class ConfigScriptWindowMoveTests: XCTestCase {
                 )
             }
         )]
-        fixture.add([11, 1], to: source)
-        fixture.add([21, 22], to: below)
-        fixture.stack(22, onto: 21, in: below)
+        fixture.add([leftNeighbor, mover], to: source)
+        fixture.add([belowLead, belowStacked], to: below)
+        fixture.stack(belowStacked, onto: belowLead, in: below)
 
         let primary = WindowDisplayTarget.neighbor(.right, of: displays[0].id)
         let forward = WindowDisplayTarget.neighbor(.right, of: displays[0].id, fallback: .down)
-        XCTAssertEqual(move(fixture, 1, primary, column: 1, edgeOf: source), .noChange)
-        XCTAssertEqual(move(fixture, 11, forward, column: 1, edgeOf: source), .noChange)
-        XCTAssertEqual(move(fixture, 1, forward, column: 1, edgeOf: source), .executed)
-        XCTAssertEqual(fixture.layout(below), [[1], [21, 22]])
-        XCTAssertEqual(move(fixture, 1, forward, column: 1, edgeOf: source), .noChange)
+        XCTAssertEqual(move(fixture, mover, primary, column: firstColumn, edgeOf: source), .noChange)
+        XCTAssertEqual(move(fixture, leftNeighbor, forward, column: firstColumn, edgeOf: source), .noChange)
+        XCTAssertEqual(move(fixture, mover, forward, column: firstColumn, edgeOf: source), .executed)
+        XCTAssertEqual(fixture.layout(below), [[mover], [belowLead, belowStacked]])
+        XCTAssertEqual(move(fixture, mover, forward, column: firstColumn, edgeOf: source), .noChange)
 
         let backward = WindowDisplayTarget.neighbor(.left, of: displays[1].id, fallback: .up)
-        XCTAssertEqual(move(fixture, 1, backward, edgeOf: below), .executed)
-        XCTAssertEqual(fixture.layout(source), [[11], [1]])
-        XCTAssertEqual(fixture.layout(below), [[21, 22]])
+        XCTAssertEqual(move(fixture, mover, backward, edgeOf: below), .executed)
+        XCTAssertEqual(fixture.layout(source), [[leftNeighbor], [mover]])
+        XCTAssertEqual(fixture.layout(below), [[belowLead, belowStacked]])
     }
 
     func testEdgeMovesNeedTheOutermostColumnAllowGroupMembersAndSkipFloatingWindows() throws {
