@@ -153,7 +153,9 @@ final class PersistedRestoreCatalogStore {
         guard bootCatalog.entries.isEmpty else { return true }
         guard hasTerminatedDeparture else { return false }
         let now = now()
-        return departedEntries.values.contains { $0.isClaimable(at: now) }
+        guard !departedEntries.values.contains(where: { $0.isClaimable(at: now) }) else { return true }
+        dropExpiredDepartures(now: now)
+        return false
     }
 
     func noteConsumed(

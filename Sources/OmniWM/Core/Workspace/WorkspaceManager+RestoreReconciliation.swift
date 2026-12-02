@@ -76,6 +76,6 @@ extension RestoreIntent {
         detachedNiriContainerSizingState = hydration.detachedNiriContainerSizingState
         detachedNiriSizingIsSavedWidth = hydration.detachedNiriContainerSizingState != nil
         dwindlePlacement = hydration.dwindlePlacement
-        savedDwindlePath = hydration.dwindlePlacement.flatMap { SavedDwindlePath($0.steps) }
+        savedDwindlePath = hydration.dwindlePlacement.map { SavedDwindlePath($0.steps) }
     }
 }

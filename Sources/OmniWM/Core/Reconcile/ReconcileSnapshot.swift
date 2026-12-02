@@ -149,24 +149,24 @@ struct RestoreIntent: Equatable {
     var savedDwindlePath: SavedDwindlePath?
 
     var isOffSavedDwindlePath: Bool {
-        guard let dwindlePlacement else { return savedDwindlePath != nil }
-        return savedDwindlePath == nil || SavedDwindlePath(dwindlePlacement.steps) != savedDwindlePath
+        dwindlePlacement.map { SavedDwindlePath($0.steps) } != savedDwindlePath
     }
 }
 
-struct SavedDwindlePath: Equatable {
-    private let depth: Int
-    private let turns: UInt64
+enum SavedDwindlePath: Equatable {
+    case turns(UInt64, depth: Int)
+    case childIndices([Int])
 
-    init?(_ steps: [PersistedDwindleSplitStep]) {
-        guard steps.count <= UInt64.bitWidth else { return nil }
+    init(_ steps: [PersistedDwindleSplitStep]) {
         var turns: UInt64 = 0
         for (level, step) in steps.enumerated() {
-            guard (0 ... 1).contains(step.childIndex) else { return nil }
+            guard level < UInt64.bitWidth, (0 ... 1).contains(step.childIndex) else {
+                self = .childIndices(steps.map(\.childIndex))
+                return
+            }
             turns |= UInt64(step.childIndex) << UInt64(level)
         }
-        depth = steps.count
-        self.turns = turns
+        self = .turns(turns, depth: steps.count)
     }
 }
 
