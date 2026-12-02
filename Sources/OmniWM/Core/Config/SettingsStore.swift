@@ -246,7 +246,7 @@ final class SettingsStore {
         island.onChange = { [weak self] in self?.scheduleSave() }
         shellPermissions.onChange = { [weak self] in self?.scheduleSave() }
         appTheming.onChange = { [weak self] in self?.scheduleSave() }
-        workspaces.onChange = { [weak self] in self?.workspacesDidChange() }
+        workspaces.onChange = { [weak self] in self?.workspacesDidChange(configuredNamesChanged: $0) }
         borders.onChange = { [weak self] in self?.layoutConfigurationDidChange() }
         overview.onChange = { [weak self] in
             self?.scheduleSave()

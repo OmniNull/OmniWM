@@ -9,28 +9,28 @@ import OmniWMIPC
 final class WorkspaceSettings {
     private nonisolated static let defaults = SettingsExport.defaults()
     @ObservationIgnored var scriptFullscreenObserver: ConfigScriptEventObservers?
-    @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored var onChange: ((_ configuredNamesChanged: Bool) -> Void)?
 
     var configurations = WorkspaceSettings.defaults.workspaceConfigurations {
         didSet {
             scriptFullscreenObserver?.workspaceLayoutsChanged(previous: oldValue, defaultLayout: defaultLayoutType)
-            onChange?()
+            onChange?(Self.configuredNamesChanged(from: oldValue, to: _configurations))
         }
     }
 
     var defaultLayoutType = WorkspaceSettings.defaults.defaultLayoutType {
         didSet {
             scriptFullscreenObserver?.workspaceLayoutsChanged(previous: configurations, defaultLayout: oldValue)
-            onChange?()
+            onChange?(false)
         }
     }
 
     var autoBackAndForth = WorkspaceSettings.defaults.workspaceAutoBackAndForth {
-        didSet { onChange?() }
+        didSet { onChange?(false) }
     }
 
     var switchWrapAround = WorkspaceSettings.defaults.workspaceSwitchWrapAround {
-        didSet { onChange?() }
+        didSet { onChange?(false) }
     }
 
     var switchWrapAroundUntracked: Bool {
@@ -39,6 +39,15 @@ final class WorkspaceSettings {
 
     func configuredNames() -> [String] {
         configurations.map(\.name)
+    }
+
+    private static func configuredNamesChanged(
+        from previous: borrowing [WorkspaceConfiguration],
+        to current: borrowing [WorkspaceConfiguration]
+    ) -> Bool {
+        let left = previous.span
+        let right = current.span
+        return left.count != right.count || left.indices.contains { left[$0].name != right[$0].name }
     }
 
     nonisolated static func insert<Row>(_ row: Row, into rows: inout [Row], name: (Row) -> String) {

@@ -3,9 +3,13 @@ import argparse
 import importlib.util
 import json
 import os
+import signal
+import socket
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +22,10 @@ ALPHA_ONE = "OmniWMTests.AlphaTests/testOne"
 ALPHA_TWO = "OmniWMTests.AlphaTests/testTwo"
 BETA_SKIPPED = "OmniWMTests.BetaTests/testSkipped"
 GAMMA_NEVER = "OmniWMTests.GammaTests/testNever"
+ALPHA_SUITE = ALPHA_ONE.partition("/")[0]
+BETA_SUITE = BETA_SKIPPED.partition("/")[0]
+GAMMA_SUITE = GAMMA_NEVER.partition("/")[0]
+PROCESS_TIMEOUT_SECONDS = 10
 
 LOG = """Test Suite 'AlphaTests' started at 2026-11-29 15:00:00.000.
 Test Case '-[OmniWMTests.AlphaTests testOne]' started.
@@ -29,13 +37,54 @@ Test Case '-[OmniWMTests.BetaTests testSkipped]' started.
 Test Case '-[OmniWMTests.BetaTests testSkipped]' skipped (0.000 seconds).
 """
 
-FAKE_XCTEST = """import sys
-specifiers, bundle = sys.argv[2].split(","), sys.argv[3]
-assert sys.argv[1] == "-XCTest" and bundle.endswith(".xctest"), sys.argv
+FAKE_XCTEST = """import json
+import sys
+exit_codes, test_option, cases, bundle = sys.argv[1:]
+specifiers = cases.split(",")
+assert test_option == "-XCTest" and bundle.endswith(".xctest"), sys.argv
 for specifier in specifiers:
-    suite = specifier.removeprefix("OmniWMTests.")
-    print(f"Test Case '-[OmniWMTests.{suite} testOne]' passed (0.001 seconds).")
-sys.exit(3 if "BetaTests" in sys.argv[2] else 0)
+    print(f"Test Case '-[{specifier} testOne]' passed (0.001 seconds).")
+sys.exit(max(json.loads(exit_codes)[suite] for suite in specifiers))
+"""
+
+BLOCKING_XCTEST = r"""import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+
+fixture_root = Path(os.environ.get("OMNIWM_TEST_SHELL_FIXTURE_ROOT", sys.argv[2]))
+fixture_root.mkdir(exist_ok=True)
+(fixture_root / "copied-shell").mkdir()
+with socket.create_connection(("127.0.0.1", int(sys.argv[1]))) as connection:
+    fd = connection.fileno()
+    descendant = subprocess.Popen(
+        [sys.executable, "-c", "import os, sys; os.read(int(sys.argv[1]), 1)", str(fd)], pass_fds=(fd,),
+    )
+    connection.sendall(json.dumps([os.getpid(), os.getpgrp(), str(fixture_root)]).encode() + b"\n")
+    connection.recv(1)
+    descendant.wait()
+"""
+
+RUNNER_WITH_FAKE_XCTEST = """import contextlib
+import os
+from pathlib import Path
+import sys
+
+scripts, scratch, case, port, fake = sys.argv[1:]
+sys.path.insert(0, scripts)
+import test_shards as shards
+
+shards.hold_build = lambda *_: contextlib.nullcontext()
+shards.discover = lambda *_: [case]
+shards.xctest_launch = lambda *_: (
+    [sys.executable, "-c", fake, port, str(Path(scratch) / "unmanaged-fixture")],
+    Path(scratch) / "Test.xctest",
+    dict(os.environ),
+)
+sys.argv = [sys.argv[0], "--prebuilt", "--shards", "1", "--scratch-path", scratch]
+sys.exit(shards.main())
 """
 
 
@@ -51,16 +100,17 @@ class TestShardsTests(unittest.TestCase):
         self.assertEqual(shards.outcomes(LOG), [(ALPHA_ONE, "passed"), (ALPHA_TWO, "failed"), (BETA_SKIPPED, "skipped")])
 
     def test_problems_name_failed_missing_repeated_unknown_and_empty_processes(self):
+        logs = ["1-1.log", "2-1.log", "2-2.log"]
         found = shards.problems(
             [ALPHA_ONE, ALPHA_TWO, GAMMA_NEVER],
             [[(ALPHA_ONE, "passed"), (ALPHA_TWO, "failed")], [(ALPHA_ONE, "passed"), (BETA_SKIPPED, "skipped")], []],
-            ["1-1.log", "2-1.log", "2-2.log"],
+            logs,
         )
         self.assertEqual(found["failed"], [ALPHA_TWO])
         self.assertEqual(found["missing"], [GAMMA_NEVER])
         self.assertEqual(found["repeated"], [ALPHA_ONE])
         self.assertEqual(found["unknown"], [BETA_SKIPPED])
-        self.assertEqual(found["empty processes"], ["2-2.log"])
+        self.assertEqual(found["empty processes"], [logs[-1]])
         self.assertEqual(found["discovery"], [])
 
     def test_a_complete_run_has_no_problems(self):
@@ -68,12 +118,14 @@ class TestShardsTests(unittest.TestCase):
         self.assertFalse(any(found.values()))
 
     def test_an_empty_run_never_passes(self):
-        found = shards.problems([], [[]], ["1-1.log"])
+        log = "1-1.log"
+        found = shards.problems([], [[]], [log])
         self.assertTrue(found["discovery"])
-        self.assertEqual(found["empty processes"], ["1-1.log"])
+        self.assertEqual(found["empty processes"], [log])
 
     def test_shard_counts_must_be_positive(self):
-        self.assertEqual(shards.positive("2"), 2)
+        valid_count = 2
+        self.assertEqual(shards.positive(str(valid_count)), valid_count)
         with self.assertRaises(argparse.ArgumentTypeError):
             shards.positive("0")
 
@@ -84,78 +136,133 @@ class TestShardsTests(unittest.TestCase):
 
     def test_every_discovered_suite_is_one_unit_and_the_shell_suites_share_one(self):
         shell = sorted(shards.ci_test_plan.SHELL_SUITES)[:2]
+        seconds_per_suite = 1.0
         discovered = [ALPHA_ONE, ALPHA_TWO, BETA_SKIPPED] + [f"OmniWMTests.{name}/testShell" for name in shell]
-        self.assertEqual(shards.units(discovered, 1, lambda name: 1.0), [
-            ([f"OmniWMTests.{name}" for name in shell], 2.0), (["OmniWMTests.AlphaTests"], 1.0), (["OmniWMTests.BetaTests"], 1.0),
+        self.assertEqual(shards.units(discovered, 1, lambda _: seconds_per_suite), [
+            ([f"OmniWMTests.{name}" for name in shell], len(shell) * seconds_per_suite),
+            ([ALPHA_SUITE], seconds_per_suite),
+            ([BETA_SUITE], seconds_per_suite),
         ])
 
     def test_a_cache_of_zero_second_suites_keeps_each_suite_whole(self):
-        self.assertEqual(shards.units([ALPHA_ONE, ALPHA_TWO, BETA_SKIPPED], 2, lambda name: 0.0), [
-            (["OmniWMTests.AlphaTests"], 0.0), (["OmniWMTests.BetaTests"], 0.0),
-        ])
+        cached_seconds = 0.0
+        suites = [ALPHA_SUITE, BETA_SUITE]
+        self.assertEqual(
+            shards.units([ALPHA_ONE, ALPHA_TWO, BETA_SKIPPED], len(suites), lambda _: cached_seconds),
+            [([suite], cached_seconds) for suite in suites],
+        )
 
     def test_a_suite_heavier_than_a_batch_splits_into_parts_of_whole_tests(self):
-        heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(40)]
+        shard_count = 2
+        expected_part_size = shards.MIN_TESTS_PER_PART
+        test_count = shard_count * expected_part_size
+        heavy_name, light_name = "HeavyTests", "LightTests"
+        heavy = [f"OmniWMTests.{heavy_name}/test{index:02}" for index in range(test_count)]
         shell = sorted(shards.ci_test_plan.SHELL_SUITES)[0]
-        shell_tests = [f"OmniWMTests.{shell}/test{index:02}" for index in range(40)]
-        seconds = {"HeavyTests": 90.0, shell: 90.0, "LightTests": 10.0}
-        found = shards.units(heavy + shell_tests + ["OmniWMTests.LightTests/testOne"], 2, seconds.get)
+        shell_tests = [f"OmniWMTests.{shell}/test{index:02}" for index in range(test_count)]
+        seconds = {heavy_name: 90.0, shell: 90.0, light_name: 10.0}
+        found = shards.units(heavy + shell_tests + [f"OmniWMTests.{light_name}/testOne"], shard_count, seconds.get)
+        expected_part_seconds = seconds[heavy_name] / shard_count
         self.assertEqual(found, [
-            ([f"OmniWMTests.{shell}"], 90.0), (heavy[:20], 45.0), (heavy[20:], 45.0), (["OmniWMTests.LightTests"], 10.0),
+            ([f"OmniWMTests.{shell}"], seconds[shell]),
+            (heavy[:expected_part_size], expected_part_seconds),
+            (heavy[expected_part_size:], expected_part_seconds),
+            ([f"OmniWMTests.{light_name}"], seconds[light_name]),
         ])
 
     def test_a_suite_never_splits_into_parts_smaller_than_the_minimum(self):
-        heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(shards.MIN_TESTS_PER_PART * 2 - 1)]
-        self.assertEqual(shards.units(heavy, 8, lambda name: 100.0), [(["OmniWMTests.HeavyTests"], 100.0)])
+        suite = "OmniWMTests.HeavyTests"
+        suite_seconds = 100.0
+        heavy = [f"{suite}/test{index:02}" for index in range(shards.MIN_TESTS_PER_PART * 2 - 1)]
+        self.assertEqual(shards.units(heavy, shards.SHARDS, lambda _: suite_seconds), [([suite], suite_seconds)])
 
     def test_an_uneven_split_spreads_the_remainder_and_keeps_every_part_at_the_minimum(self):
-        heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(shards.MIN_TESTS_PER_PART * 3 + 1)]
-        parts = [part for part, _ in shards.units(heavy, 8, lambda name: 100.0)]
-        self.assertEqual([len(part) for part in parts], [17, 16, 16])
+        part_count = 3
+        size = shards.MIN_TESTS_PER_PART
+        remainder = 1
+        heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(size * part_count + remainder)]
+        parts = [part for part, _ in shards.units(heavy, part_count, lambda _: 100.0)]
+        self.assertEqual([len(part) for part in parts], [size + remainder] + [size] * (part_count - 1))
         self.assertEqual([test for part in parts for test in part], heavy)
 
     def test_a_cancelled_queue_hands_out_nothing_more(self):
-        queue = shards.SuiteQueue([(["Heavy"], 60.0), (["Light"], 6.0)], 1)
-        self.assertEqual(queue.take(), ["Heavy"])
+        heavy, light = ["Heavy"], ["Light"]
+        queue = shards.SuiteQueue([(heavy, 60.0), (light, 6.0)], 1)
+        self.assertEqual(queue.take(), heavy)
         queue.cancel()
         self.assertIsNone(queue.take())
 
+    def test_cancellation_refuses_to_launch_a_batch_already_taken(self):
+        queue = shards.SuiteQueue([([ALPHA_SUITE], shards.MIN_BATCH_SECONDS)], 1)
+        specifiers = queue.take()
+        queue.cancel()
+        command = shards.xctest_command(["xctest"], specifiers, Path("Test.xctest"))
+        with patch.object(shards.subprocess, "Popen") as launch:
+            self.assertIsNone(queue.run_child(command, {}, None))
+        launch.assert_not_called()
+
     def test_the_queue_hands_out_every_unit_once_heaviest_first(self):
-        test_units = [(["Light"], 6.0), (["Heavy"], 60.0), (["Medium"], 20.0), (["ShellA", "ShellB"], 0.2)]
+        shard_count = 2
+        heavy, shell = ["Heavy"], ["ShellA", "ShellB"]
+        test_units = [(["Light"], 6.0), (heavy, 60.0), (["Medium"], 20.0), (shell, 0.2)]
         test_units += [([f"Tiny{index}"], 0.1) for index in range(30)]
-        batches = queued(shards.SuiteQueue(test_units, 2))
-        self.assertEqual(batches[0], ["Heavy"])
+        batches = queued(shards.SuiteQueue(test_units, shard_count))
+        self.assertEqual(batches[0], heavy)
         self.assertEqual(sorted(name for batch in batches for name in batch), sorted(name for unit, _ in test_units for name in unit))
-        self.assertTrue(any("ShellA" in batch and batch.index("ShellB") == batch.index("ShellA") + 1 for batch in batches))
-        self.assertLess(len(batches), len(test_units) / 4)
+        shell_batch = next(batch for batch in batches if shell[0] in batch)
+        shell_start = shell_batch.index(shell[0])
+        self.assertEqual(shell_batch[shell_start:shell_start + len(shell)], shell)
+        self.assertLess(len(batches), len(test_units) / (shard_count * shards.BATCHES_PER_SHARD))
 
     def test_the_queue_groups_small_suites_up_to_the_minimum_batch(self):
-        batches = queued(shards.SuiteQueue([([f"Tiny{index:02}"], 0.25) for index in range(100)], 4))
-        self.assertEqual([len(batch) for batch in batches], [20] * 5)
+        shard_count = 4
+        seconds_per_suite = 0.25
+        expected_batch_size = int(shards.MIN_BATCH_SECONDS / seconds_per_suite)
+        expected_batch_count = shard_count * shards.BATCHES_PER_SHARD - 1
+        test_units = [([f"Tiny{index:02}"], seconds_per_suite) for index in range(expected_batch_size * expected_batch_count)]
+        batches = queued(shards.SuiteQueue(test_units, shard_count))
+        self.assertEqual([len(batch) for batch in batches], [expected_batch_size] * expected_batch_count)
 
     def test_the_xctest_environment_matches_what_swift_test_gives_xctest(self):
-        platform = Path("/Xcode/Platforms/MacOSX.platform")
-        environment = shards.xctest_environment(
-            {"PATH": "/bin", "DYLD_LIBRARY_PATH": "/existing"}, Path("/build/Debug"), Path("/toolchain/testing"), platform,
-        )
-        self.assertEqual(environment["PATH"], "/bin")
+        developer = Path("/Xcode/Platforms/MacOSX.platform/Developer")
+        bin_path, testing_library = Path("/build/Debug"), Path("/toolchain/testing")
+        base = {"PATH": "/bin"}
+        environment = shards.xctest_environment(base, bin_path, testing_library, developer.parent)
+        self.assertEqual(environment["PATH"], base["PATH"])
         self.assertEqual(environment["DYLD_FRAMEWORK_PATH"],
-                         f"{platform}/Developer/Library/Frameworks:{platform}/Developer/Library/PrivateFrameworks")
-        self.assertEqual(environment["DYLD_LIBRARY_PATH"], f"/build/Debug:/toolchain/testing:{platform}/Developer/usr/lib:/existing")
+                         f"{developer}/Library/Frameworks:{developer}/Library/PrivateFrameworks")
+        self.assertEqual(environment["DYLD_LIBRARY_PATH"], f"{bin_path}:{testing_library}:{developer}/usr/lib")
         self.assertEqual((environment["NO_COLOR"], environment["SWIFT_TESTING_ENABLED"],
                           environment["SWIFT_TESTING_XCTEST_INTEROP_MODE"]), ("1", "0", "complete"))
 
+    def test_the_xctest_environment_prefers_inherited_search_paths_and_interop(self):
+        developer = Path("/Xcode/Platforms/MacOSX.platform/Developer")
+        bin_path, testing_library = Path("/build/Debug"), Path("/toolchain/testing")
+        base = {
+            "DYLD_FRAMEWORK_PATH": "/existing/frameworks",
+            "DYLD_LIBRARY_PATH": "/existing/libraries",
+            "SWIFT_TESTING_XCTEST_INTEROP_MODE": "minimal",
+        }
+        environment = shards.xctest_environment(base, bin_path, testing_library, developer.parent)
+        self.assertEqual(environment["DYLD_FRAMEWORK_PATH"],
+                         f"{base['DYLD_FRAMEWORK_PATH']}:{developer}/Library/Frameworks:{developer}/Library/PrivateFrameworks")
+        self.assertEqual(environment["DYLD_LIBRARY_PATH"],
+                         f"{base['DYLD_LIBRARY_PATH']}:{bin_path}:{testing_library}:{developer}/usr/lib")
+        self.assertEqual(environment["SWIFT_TESTING_XCTEST_INTEROP_MODE"], base["SWIFT_TESTING_XCTEST_INTEROP_MODE"])
+
     def test_xctest_runs_the_queued_suites_and_tests_from_the_bundle(self):
-        self.assertEqual(shards.xctest_command(["/x/xctest"], ["OmniWMTests.AlphaTests", ALPHA_ONE], Path("/b/T.xctest")),
-                         ["/x/xctest", "-XCTest", f"OmniWMTests.AlphaTests,{ALPHA_ONE}", "/b/T.xctest"])
+        command, specifiers, bundle = ["/x/xctest"], [ALPHA_SUITE, ALPHA_ONE], Path("/b/T.xctest")
+        self.assertEqual(shards.xctest_command(command, specifiers, bundle),
+                         [*command, "-XCTest", ",".join(specifiers), str(bundle)])
 
     def test_the_bin_path_must_hold_exactly_one_test_bundle(self):
         with tempfile.TemporaryDirectory() as raw:
             bin_path = Path(raw)
             with self.assertRaises(SystemExit):
                 shards.test_bundle(bin_path)
-            (bin_path / "OmniWMTests.xctest").mkdir()
-            self.assertEqual(shards.test_bundle(bin_path), bin_path / "OmniWMTests.xctest")
+            bundle = bin_path / "OmniWMTests.xctest"
+            bundle.mkdir()
+            self.assertEqual(shards.test_bundle(bin_path), bundle)
             (bin_path / "Other.xctest").mkdir()
             with self.assertRaises(SystemExit):
                 shards.test_bundle(bin_path)
@@ -165,13 +272,48 @@ class TestShardsTests(unittest.TestCase):
             work = Path(raw)
             fake = work / "xctest.py"
             fake.write_text(FAKE_XCTEST)
-            suites = [[f"OmniWMTests.{name}"] for name in ("AlphaTests", "BetaTests", "GammaTests")]
-            queue = shards.SuiteQueue([(suite, 10.0) for suite in suites], 1)
-            runs = shards.run_shard(1, queue, [sys.executable, str(fake)], work / "T.xctest", dict(os.environ), work)
-            self.assertEqual([run.specifiers for run in runs], suites)
-            self.assertEqual([run.exit_code for run in runs], [0, 3, 0])
-            self.assertEqual([run.log.name for run in runs], ["1-1.log", "1-2.log", "1-3.log"])
-            self.assertEqual(shards.outcomes(runs[1].log.read_text()), [("OmniWMTests.BetaTests/testOne", "passed")])
+            suite_exit_codes = {ALPHA_SUITE: 0, BETA_SUITE: 3, GAMMA_SUITE: 0}
+            queue = shards.SuiteQueue([([suite], shards.MIN_BATCH_SECONDS) for suite in suite_exit_codes], len(suite_exit_codes))
+            shard_index = 1
+            command = [sys.executable, str(fake), json.dumps(suite_exit_codes)]
+            runs = shards.run_shard(shard_index, queue, command, work / "T.xctest", dict(os.environ), work)
+            self.assertEqual([run.specifiers for run in runs], [[suite] for suite in suite_exit_codes])
+            self.assertEqual([run.exit_code for run in runs], list(suite_exit_codes.values()))
+            self.assertEqual([run.log.name for run in runs],
+                             [f"{shard_index}-{batch}.log" for batch in range(1, len(suite_exit_codes) + 1)])
+            for run, suite in zip(runs, suite_exit_codes):
+                self.assertEqual(shards.outcomes(run.log.read_text()), [(f"{suite}/testOne", "passed")])
+
+    def test_signalling_only_the_runner_ends_the_xctest_group_and_removes_its_fixture_root(self):
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signum=signum), tempfile.TemporaryDirectory() as raw:
+                with socket.create_server(("127.0.0.1", 0)) as server:
+                    server.settimeout(PROCESS_TIMEOUT_SECONDS)
+                    port = str(server.getsockname()[1])
+                    runner = subprocess.Popen(
+                        [sys.executable, "-c", RUNNER_WITH_FAKE_XCTEST, str(ROOT / "Scripts"), raw, ALPHA_ONE, port, BLOCKING_XCTEST],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+                    )
+                    try:
+                        connection, _ = server.accept()
+                        with connection, connection.makefile() as observer:
+                            connection.settimeout(PROCESS_TIMEOUT_SECONDS)
+                            child_pid, child_group, fixture_root = json.loads(observer.readline())
+                            marker = Path(fixture_root) / "copied-shell"
+                            self.assertTrue(marker.is_dir())
+                            self.assertEqual(child_group, child_pid)
+                            self.assertNotEqual(child_group, runner.pid)
+                            runner.send_signal(signum)
+                            self.assertEqual(observer.read(1), "")
+                        _, stderr = runner.communicate(timeout=PROCESS_TIMEOUT_SECONDS)
+                        self.assertEqual(runner.returncode, 128 + signum, stderr)
+                        with self.assertRaises(ProcessLookupError):
+                            os.kill(child_pid, 0)
+                        self.assertFalse(Path(fixture_root).exists())
+                    finally:
+                        if runner.poll() is None:
+                            runner.kill()
+                        runner.communicate(timeout=PROCESS_TIMEOUT_SECONDS)
 
     def test_recorded_seconds_add_up_each_suites_parts_and_replace_the_last_run(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -179,10 +321,15 @@ class TestShardsTests(unittest.TestCase):
             self.assertEqual(shards.recorded_seconds(path), {})
             path.write_text("{")
             self.assertEqual(shards.recorded_seconds(path), {})
-            log = ("Test Suite 'AlphaTests' passed at 2026-11-29 15:00:01.000.\n"
-                   "\t Executed 2 tests, with 0 failures (0 unexpected) in 1.3 (1.35) seconds\n")
-            shards.record_seconds(path, {"AlphaTests": 9.0, "BetaTests": 2.0}, [log, log])
-            self.assertEqual(json.loads(path.read_text()), {"AlphaTests": 2.6, "BetaTests": 2.0})
+            suite = ALPHA_SUITE.removeprefix("OmniWMTests.")
+            other = BETA_SUITE.removeprefix("OmniWMTests.")
+            previous = {suite: 9.0, other: 2.0}
+            seconds_per_part = 1.3
+            log = (f"Test Suite '{suite}' passed at 2026-11-29 15:00:01.000.\n"
+                   f"\t Executed 2 tests, with 0 failures (0 unexpected) in {seconds_per_part} (1.35) seconds\n")
+            logs = [log, log]
+            shards.record_seconds(path, previous, logs)
+            self.assertEqual(json.loads(path.read_text()), {**previous, suite: seconds_per_part * len(logs)})
 
     def test_the_build_lock_is_the_file_swiftpm_names_after_the_scratch_path(self):
         scratch = Path("/tmp/project/.build")

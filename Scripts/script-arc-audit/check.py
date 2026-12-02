@@ -98,7 +98,7 @@ WORKSPACE_ACTION_COST_FIELDS = MARK_COST_FIELDS
 WORKSPACE_ACTION_COSTS = {
     "workspace/focus-noop": ((3, 5, 2, 4, 5, 12), (11, 18, 0, 0, 7, 13)),
     "workspace/rename-unchanged": ((3, 5, 2, 4, 7, 18), (9, 16, 0, 0, 9, 16)),
-    "workspace/rename-changed": ((3, 5, 2, 4, 7, 18), (45, 66, 5, 7, 58, 67)),
+    "workspace/rename-changed": ((3, 5, 2, 4, 7, 18), (28, 40, 1, 3, 37, 47)),
     "workspace/move-refused": ((3, 5, 2, 5, 5, 13), (126, 176, 22, 27, 83, 129)),
     "workspace/scroll-accepted": ((3, 5, 2, 4, 5, 13), (105, 115, 6, 8, 76, 67)),
     "workspace/scroll-clamped": ((3, 5, 2, 4, 5, 13), (105, 115, 6, 8, 76, 67)),

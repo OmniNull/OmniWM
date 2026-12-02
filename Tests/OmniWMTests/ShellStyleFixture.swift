@@ -12,6 +12,8 @@ enum ShellStyleFixture {
     static let defaults = directory.deletingLastPathComponent()
         .appendingPathComponent("Sources/OmniWM/ShellDefault", isDirectory: true)
 
+    static let temporaryRoot = runnerFixtureRoot ?? FileManager.default.temporaryDirectory
+
     static func themeFiles(in layer: URL) throws -> [URL] {
         let folder = layer.appendingPathComponent("themes", isDirectory: true)
         guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
@@ -80,11 +82,18 @@ enum ShellStyleFixture {
     }
 
     static func discard(_ folder: URL) throws {
-        guard let trash = try? trashRoot.get().appendingPathComponent(UUID().uuidString, isDirectory: true),
+        guard runnerFixtureRoot != nil,
+              let trash = try? trashRoot.get().appendingPathComponent(UUID().uuidString, isDirectory: true),
               rename(folder.path, trash.path) == 0
         else { return try FileManager.default.removeItem(at: folder) }
         discards.async { try? FileManager.default.removeItem(at: trash) }
     }
+
+    private static let runnerFixtureRoot: URL? = {
+        guard let path = ProcessInfo.processInfo.environment["OMNIWM_TEST_SHELL_FIXTURE_ROOT"], path.hasPrefix("/")
+        else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }()
 
     private static let discards = DispatchQueue(label: "omniwm.tests.shell-discards", qos: .utility)
 
@@ -96,11 +105,12 @@ enum ShellStyleFixture {
 
     private static let templateRoot: URL = {
         atexit {
-            ShellStyleFixture.discards.sync {}
+            if ShellStyleFixture.runnerFixtureRoot != nil {
+                ShellStyleFixture.discards.sync {}
+            }
             try? FileManager.default.removeItem(at: ShellStyleFixture.templateRoot)
         }
-        return FileManager.default.temporaryDirectory
-            .appendingPathComponent("omniwm-shell-template-\(UUID().uuidString)", isDirectory: true)
+        return temporaryRoot.appendingPathComponent("omniwm-shell-template-\(UUID().uuidString)", isDirectory: true)
     }()
 
     private static let preparedTemplate = Result<(shell: URL, backups: [URL]), Error> {

@@ -3,11 +3,14 @@
 import argparse
 import collections
 import concurrent.futures
+from contextlib import closing
 import fcntl
 import json
 import math
 import os
 import re
+import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -78,7 +81,9 @@ class SuiteQueue:
         self.pending = collections.deque(sorted(test_units, key=lambda unit: (-unit[1], unit[0])))
         self.remaining = sum(cost for _, cost in self.pending)
         self.shards = shards
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.children = set()
+        self.cancelled = False
 
     def take(self):
         with self.lock:
@@ -96,7 +101,56 @@ class SuiteQueue:
 
     def cancel(self):
         with self.lock:
+            self.cancelled = True
             self.pending.clear()
+            for pid in self.children:
+                stop_group(pid)
+
+    def run_child(self, command, environment, log):
+        with self.lock:
+            if self.cancelled:
+                return None
+            child = subprocess.Popen(
+                command, cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+            self.children.add(child.pid)
+        try:
+            wait_for_child_exit(child.pid)
+        finally:
+            with self.lock:
+                try:
+                    stop_group(child.pid)
+                    exit_code = child.wait()
+                finally:
+                    self.children.remove(child.pid)
+        return exit_code
+
+
+def wait_for_child_exit(pid):
+    if hasattr(os, "waitid"):
+        os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+        return
+    exit_event = select.kevent(pid, filter=select.KQ_FILTER_PROC, fflags=select.KQ_NOTE_EXIT)
+    with closing(select.kqueue()) as events:
+        try:
+            events.control([exit_event], 0)
+        except ProcessLookupError:
+            return
+        events.control(None, 1)
+
+
+def stop_group(pid):
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        if sys.platform == "darwin":
+            try:
+                os.getpgid(pid)
+            except ProcessLookupError:
+                return
+        raise
 
 
 def recorded_seconds(path):
@@ -162,7 +216,8 @@ def test_bundle(bin_path):
 
 def xctest_environment(base, bin_path, testing_library, platform):
     def paths(key, *entries):
-        return ":".join([*map(str, entries), *([base[key]] if base.get(key) else [])])
+        defaults = os.pathsep.join(map(str, entries))
+        return f"{base[key]}{os.pathsep}{defaults}" if key in base else defaults
 
     developer = platform / "Developer"
     return {
@@ -171,7 +226,7 @@ def xctest_environment(base, bin_path, testing_library, platform):
         "DYLD_LIBRARY_PATH": paths("DYLD_LIBRARY_PATH", bin_path, testing_library, developer / "usr/lib"),
         "NO_COLOR": "1",
         "SWIFT_TESTING_ENABLED": "0",
-        "SWIFT_TESTING_XCTEST_INTEROP_MODE": "complete",
+        "SWIFT_TESTING_XCTEST_INTEROP_MODE": base.get("SWIFT_TESTING_XCTEST_INTEROP_MODE", "complete"),
     }
 
 
@@ -194,11 +249,42 @@ def run_shard(index, queue, xctest, bundle, environment, work):
         log_path = work / f"{index}-{len(runs) + 1}.log"
         started = time.monotonic()
         with log_path.open("w") as log:
-            exit_code = subprocess.run(
-                xctest_command(xctest, specifiers, bundle), cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT,
-            ).returncode
+            exit_code = queue.run_child(xctest_command(xctest, specifiers, bundle), environment, log)
+        if exit_code is None:
+            break
         runs.append(Run(specifiers, exit_code, time.monotonic() - started, log_path))
     return runs
+
+
+def run_shards(count, queue, xctest, bundle, environment, work):
+    interruption = None
+
+    def interrupt(signum, _):
+        nonlocal interruption
+        if interruption is None:
+            interruption = signum
+            queue.cancel()
+
+    handlers = {}
+    try:
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            handlers[signum] = signal.signal(signum, interrupt)
+        with tempfile.TemporaryDirectory(prefix="omniwm-test-shell-") as fixture_root, concurrent.futures.ThreadPoolExecutor(count) as pool:
+            child_environment = dict(environment, OMNIWM_TEST_SHELL_FIXTURE_ROOT=fixture_root)
+            try:
+                futures = {
+                    pool.submit(run_shard, index + 1, queue, xctest, bundle, child_environment, work): index
+                    for index in range(count)
+                }
+                results = [None] * count
+                for future in concurrent.futures.as_completed(futures):
+                    results[futures[future]] = future.result()
+            finally:
+                queue.cancel()
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+    return results, interruption
 
 
 def main():
@@ -225,12 +311,9 @@ def main():
         discovered = discover(args.swift, scratch)
         xctest, bundle, environment = xctest_launch(args.swift, scratch)
         queue = SuiteQueue(units(discovered, args.shards, lambda name: recorded.get(name, ci_test_plan.seconds(name))), args.shards)
-        with concurrent.futures.ThreadPoolExecutor(args.shards) as pool:
-            try:
-                shards = list(pool.map(lambda index: run_shard(index, queue, xctest, bundle, environment, work), range(1, args.shards + 1)))
-            except KeyboardInterrupt:
-                queue.cancel()
-                raise
+        shards, interruption = run_shards(args.shards, queue, xctest, bundle, environment, work)
+        if interruption is not None:
+            return 128 + interruption
     elapsed = time.monotonic() - started
 
     runs = [run for shard in shards for run in shard]

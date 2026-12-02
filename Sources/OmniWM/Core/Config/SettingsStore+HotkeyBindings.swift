@@ -87,8 +87,8 @@ extension SettingsStore {
         return result
     }
 
-    func workspacesDidChange() {
-        reconcileDynamicHotkeys()
+    func workspacesDidChange(configuredNamesChanged: Bool) {
+        if configuredNamesChanged { reconcileDynamicHotkeys() }
         scheduleSave()
     }
 
