@@ -100,7 +100,7 @@ final class ShellVitreusFocusPolishTests: XCTestCase {
     private func desk(scale: CGFloat = 2) throws -> ShellRenderedWidget {
         let shell = try VitreusFixture.shell()
         let folder = shell.deletingLastPathComponent()
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        addTeardownBlock { try? ShellStyleFixture.discard(folder) }
         return try VitreusFixture.desk(shell, scale: scale)
     }
 

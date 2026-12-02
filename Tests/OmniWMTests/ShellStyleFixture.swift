@@ -79,8 +79,25 @@ enum ShellStyleFixture {
         return backups
     }
 
+    static func discard(_ folder: URL) throws {
+        let trash = try trashRoot.get().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        guard rename(folder.path, trash.path) == 0 else { return try FileManager.default.removeItem(at: folder) }
+        discards.async { try? FileManager.default.removeItem(at: trash) }
+    }
+
+    private static let discards = DispatchQueue(label: "omniwm.tests.shell-discards", qos: .utility)
+
+    private static let trashRoot = Result<URL, Error> {
+        let trash = templateRoot.appendingPathComponent("trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        return trash
+    }
+
     private static let templateRoot: URL = {
-        atexit { try? FileManager.default.removeItem(at: ShellStyleFixture.templateRoot) }
+        atexit {
+            ShellStyleFixture.discards.sync {}
+            try? FileManager.default.removeItem(at: ShellStyleFixture.templateRoot)
+        }
         return FileManager.default.temporaryDirectory
             .appendingPathComponent("omniwm-shell-template-\(UUID().uuidString)", isDirectory: true)
     }()

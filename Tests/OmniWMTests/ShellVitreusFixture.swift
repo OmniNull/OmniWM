@@ -44,7 +44,7 @@ enum VitreusFixture {
     }
 
     static func remove(_ shell: URL) {
-        try? FileManager.default.removeItem(at: shell.deletingLastPathComponent())
+        try? ShellStyleFixture.discard(shell.deletingLastPathComponent())
     }
 
     static func config(_ shell: URL) throws -> ShellConfig {
