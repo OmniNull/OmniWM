@@ -13,19 +13,28 @@ struct ShellRootSettings: Equatable, Sendable {
     let folder: URL
     let source: String
 
-    // The first schema in `directories`, plus the options of every settings-only folder among them. A settings-only
-    // folder has `settings.luau` but no widget of its own, so a style can add options to a widget it borrows.
+    // The schema of the widget OmniWM runs, plus the options of settings-only folders above it. A settings-only
+    // folder has `settings.luau` but no widget of its own, so a style can add options to a widget it borrows. The
+    // folder holding the effective `init.luau` owns the schema: layers below it are not inherited, and a component
+    // folder above it does not replace it. Without any `init.luau`, the first full schema applies.
     static func load(_ widget: String, directories: [URL]) throws -> ShellRootSettings? {
         guard ShellComponentCatalog.validName(widget) else {
             throw ShellComponentCatalog.Failure("Invalid root widget name \(widget)")
         }
-        let folders = directories.map { $0.appendingPathComponent("widgets/\(widget)") }.filter {
-            FileManager.default.fileExists(atPath: $0.appendingPathComponent(fileName).path)
-        }
-        let base = try folders.first { !isOptionsOnly($0) }.map { try load(widget, folder: $0) }
-        return try folders.filter(isOptionsOnly).reduce(base) { settings, folder in
-            try adding(load(widget, folder: folder), to: settings)
-        }
+        let folders = directories.map { $0.appendingPathComponent("widgets/\(widget)") }
+        let source = folders.firstIndex { contains($0, "init.luau") }
+        let candidates = source.map { Array(folders[...$0]) } ?? folders
+        let declared = candidates.filter { contains($0, fileName) }
+        let base = source.map { candidates[$0] }.map { contains($0, fileName) ? $0 : nil }
+            ?? declared.first { !isOptionsOnly($0) }
+        return try declared.filter(isOptionsOnly)
+            .reduce(base.map { try load(widget, folder: $0) }) { settings, folder in
+                try adding(load(widget, folder: folder), to: settings)
+            }
+    }
+
+    private static func contains(_ folder: URL, _ file: String) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path)
     }
 
     static func isOptionsOnly(_ folder: URL) -> Bool {

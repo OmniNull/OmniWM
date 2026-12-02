@@ -297,6 +297,20 @@ final class ShellConfigurationCoordinatorTests: XCTestCase {
             .write(to: replacement.appendingPathComponent("init.luau"))
         let replaced = try await loader.settings(widgets: ["workspaces"], directories: directories)
         XCTAssertNil(replaced["workspaces"], "A replacement widget does not inherit options added below it")
+
+        let own = replacement.appendingPathComponent(ShellRootSettings.fileName)
+        try Data(#"return { options = { width = { type = "number" } } }"#.utf8).write(to: own)
+        XCTAssertEqual(try ShellRootSettings.load("workspaces", directories: directories)?.options.keys.sorted(), [
+            "width"
+        ])
+        let replacedAgain = try await loader.settings(widgets: ["workspaces"], directories: directories)
+        XCTAssertEqual(replacedAgain["workspaces"]?.options.keys.sorted(), ["width"])
+
+        try FileManager.default.removeItem(at: replacement.appendingPathComponent("init.luau"))
+        try Data("return {}".utf8).write(to: replacement.appendingPathComponent("component.luau"))
+        let beneath = try XCTUnwrap(try ShellRootSettings.load("workspaces", directories: directories))
+        XCTAssertEqual(beneath.options.keys.sorted(), ["cover", "indicator"], "A component above keeps no schema")
+        XCTAssertEqual(beneath.options["indicator"]?.kind, .choice)
     }
 
     func testDeferredExternalReloadSurvivesNoChangeAndFailedPersistence() async throws {
