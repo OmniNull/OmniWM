@@ -90,7 +90,8 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
-    @ObservationIgnored private(set) var ruleSet = EffectiveAppRules(configured: SettingsStore.defaultExport.appRules)
+    private static let defaultRuleSet = EffectiveAppRules(configured: SettingsStore.defaultExport.appRules)
+    @ObservationIgnored private(set) var ruleSet = SettingsStore.defaultRuleSet
 
     var appRules = SettingsStore.defaultExport.appRules {
         didSet {
