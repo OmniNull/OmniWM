@@ -20,7 +20,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testAnchorPointRemainsInvariantDuringScale() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         let anchor = CGPoint(x: 500, y: 400)
         viewport.beginGesture(anchor: anchor)
         viewport.updateMagnify(delta: -0.5)
@@ -31,7 +31,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testPanTranslatesProjectedPoints() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: CGPoint(x: 0, y: 0))
         viewport.updatePan(delta: CGPoint(x: 50, y: -30))
 
@@ -42,7 +42,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testUnprojectInvertsProjectedPoint() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: CGPoint(x: 300, y: 300))
         viewport.updateMagnify(delta: -0.4)
         viewport.updatePan(delta: CGPoint(x: 80, y: -40))
@@ -56,7 +56,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testTouchSpanRatioDrivesScale() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: CGPoint(x: 200, y: 200))
         viewport.updateTouchSpan(distance: 200, center: CGPoint(x: 200, y: 200))
         viewport.updateTouchSpan(distance: 100, center: CGPoint(x: 200, y: 200))
@@ -65,7 +65,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testRubberBandingBelowMinScale() {
-        let viewport = SpatialCameraViewport(config: SpatialCameraConfig(minScale: 0.2, maxScale: 1.0))
+        var viewport = SpatialCameraViewport(config: SpatialCameraConfig(minScale: 0.2, maxScale: 1.0))
         viewport.beginGesture(anchor: .zero)
         viewport.updateMagnify(delta: -0.95)
         XCTAssertLessThan(viewport.current.scale, 0.20)
@@ -73,7 +73,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testEndGestureSettlesToOverviewWhenZoomedOut() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: .zero)
         viewport.updateMagnify(delta: -0.6)
 
@@ -86,7 +86,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testEndGestureSettlesToFocusedWindowWhenNearFullScale() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: .zero)
         viewport.updateMagnify(delta: -0.15)
 
@@ -99,7 +99,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testVelocityOverridesPositionThreshold() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: .zero)
         viewport.updateMagnify(delta: -0.7)
         let settlement = viewport.endGesture(velocity: 1.2)
@@ -107,7 +107,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testAnchorChangeKeepsProjection() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: .zero)
         viewport.updateMagnify(delta: -0.5)
         let point = CGPoint(x: 640, y: 480)
@@ -125,7 +125,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testZeroMagnifyKeepsRubberBandedScale() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: .zero)
         viewport.updateMagnify(delta: -0.95)
         let banded = viewport.current.scale
@@ -142,7 +142,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testFullInwardMagnifyCanZoomBackIn() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: .zero)
         viewport.updateMagnify(delta: -1)
         XCTAssertGreaterThan(viewport.current.scale, 0)
@@ -155,7 +155,7 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testNegativeTouchSpanKeepsScalePositive() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: .zero)
         viewport.updateTouchSpan(distance: 100, center: .zero)
         viewport.updateTouchSpan(distance: -1000, center: .zero)
@@ -163,14 +163,14 @@ final class SpatialCameraViewportTests: XCTestCase {
     }
 
     func testOverflowingInputKeepsScaleFinite() {
-        let viewport = SpatialCameraViewport()
+        var viewport = SpatialCameraViewport()
         viewport.beginGesture(anchor: CGPoint(x: 100, y: 100))
         viewport.updateMagnify(delta: .greatestFiniteMagnitude)
         viewport.updateMagnify(delta: 1)
         XCTAssertTrue(viewport.current.scale.isFinite)
         XCTAssertTrue(viewport.current.project(point: CGPoint(x: 10, y: 10)).x.isFinite)
 
-        let span = SpatialCameraViewport()
+        var span = SpatialCameraViewport()
         span.beginGesture(anchor: .zero)
         span.updateTouchSpan(distance: .leastNonzeroMagnitude, center: .zero)
         span.updateTouchSpan(distance: .greatestFiniteMagnitude, center: .zero)

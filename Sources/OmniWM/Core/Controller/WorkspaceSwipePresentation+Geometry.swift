@@ -62,6 +62,18 @@ extension WorkspaceSwipePresentation {
         )
     }
 
+    func currentPreparation() -> Preparation? {
+        guard let preparation,
+              let monitor = controller?.workspaceManager.monitor(byId: preparation.monitor.id),
+              monitor.frame == preparation.monitor.frame,
+              monitor.visibleFrame == preparation.monitor.visibleFrame
+        else { return nil }
+        return Preparation(
+            monitor: monitor, frame: preparation.frame, source: preparation.source,
+            previous: preparation.previous, next: preparation.next
+        )
+    }
+
     func makeWorkspace(
         _ id: WorkspaceDescriptor.ID, monitor: Monitor, active: Bool, liveFrames: Bool = true
     ) -> Workspace? {
@@ -115,16 +127,22 @@ extension WorkspaceSwipePresentation {
               activeId == (flight.committing ? flight.destination.id : flight.preparation.source.id)
               || (flight.phase == .committing && activeId == flight.preparation.source.id)
         else { return false }
-        for workspace in [flight.preparation.source, flight.destination] {
-            guard controller.workspaceManager.monitor(for: workspace.id)?.id == monitor.id else { return false }
+        let manager = controller.workspaceManager
+        let context = manager.monitorResolutionContext()
+        func isCurrent(_ workspace: Workspace) -> Bool {
+            guard manager.resolvedWorkspaceMonitorId(for: workspace.id, context: context) == monitor.id else {
+                return false
+            }
             for item in workspace.items {
                 guard item.handle.token == item.token,
-                      let entry = controller.workspaceManager.entry(for: item.handle),
-                      entry.workspaceId == workspace.id, entry.layoutReason == .standard,
-                      !controller.workspaceManager.isWindowSuppressedByMacOS(entry.token)
+                      manager.withEntry(item.token, { entry in
+                          entry.workspaceId == workspace.id && entry.layoutReason == .standard
+                              && !manager.isWindowSuppressedByMacOS(entry)
+                      }) == true
                 else { return false }
             }
+            return true
         }
-        return true
+        return isCurrent(flight.preparation.source) && isCurrent(flight.destination)
     }
 }

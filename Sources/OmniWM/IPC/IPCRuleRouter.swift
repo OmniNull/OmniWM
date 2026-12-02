@@ -36,26 +36,29 @@ final class IPCRuleRouter {
         }
 
         var rules = controller.settings.appRules
-        rules.append(IPCRuleProjection.appRule(from: definition))
+        rules.append(AppRule(definition: definition))
         controller.settings.appRules = rules
         controller.updateAppRules()
         return .success(currentRulesResult())
     }
 
     private func replace(id: String, with definition: IPCRuleDefinition) -> Result<IPCRulesQueryResult, IPCErrorCode> {
-        guard IPCRuleValidator.validate(definition).isValid else {
-            return .failure(.invalidArguments)
-        }
-        guard let ruleId = UUID(uuidString: id) else {
+        guard IPCRuleValidator.validate(definition, hasShortcutPassThrough: true).isValid,
+              let ruleId = UUID(uuidString: id)
+        else {
             return .failure(.invalidArguments)
         }
 
+        let hasEffect = IPCRuleValidator.effectError(for: definition) == nil
         var rules = controller.settings.appRules
         guard let index = rules.firstIndex(where: { $0.id == ruleId }) else {
-            return .failure(.notFound)
+            return .failure(hasEffect ? .notFound : .invalidArguments)
         }
 
-        rules[index] = IPCRuleProjection.appRule(from: definition, id: ruleId)
+        let passThrough = rules[index].passThrough
+        guard hasEffect || !passThrough.isEmpty else { return .failure(.invalidArguments) }
+
+        rules[index] = AppRule(definition: definition, id: ruleId, passThrough: passThrough)
         controller.settings.appRules = rules
         controller.updateAppRules()
         return .success(currentRulesResult())

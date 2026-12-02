@@ -165,6 +165,225 @@ final class OverviewViewInteractionTests: XCTestCase {
         XCTAssertTrue(surface.recorder.selected.isEmpty)
     }
 
+    func testMagnifyZoomsProxiesAroundPointerAndActivatesOnlyOnRelease() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let renderer = surface.view.layerRenderer
+        let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
+        let point = CGPoint(x: 140, y: 125)
+        let original = card.convert(card.bounds, to: renderer.root)
+        let magnification: CGFloat = 0.75
+        let scale = 1 + magnification
+
+        surface.view.magnify(.began(point, magnification: 0))
+        surface.view.magnify(.changed(magnification: magnification))
+        let displayed = card.convert(card.bounds, to: renderer.root)
+        XCTAssertEqual(displayed.width, original.width * scale)
+        XCTAssertEqual(displayed.minX, point.x + (original.minX - point.x) * scale)
+        XCTAssertEqual(displayed.minY, point.y + (original.minY - point.y) * scale)
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+
+        let outsideOriginalCard = CGPoint(x: original.maxX + 8, y: point.y)
+        surface.view.magnify(.ended(outsideOriginalCard, magnification: 0))
+        surface.view.magnify(.ended(outsideOriginalCard, magnification: 0))
+        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
+        XCTAssertTrue(surface.recorder.closed.isEmpty)
+        XCTAssertEqual(surface.recorder.dismissals, 0)
+    }
+
+    func testPinchReleaseOutsideThePanelDoesNotActivateAClippedCard() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let renderer = surface.view.layerRenderer
+        let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
+        let anchor = CGPoint(x: 290, y: 160)
+        let outside = CGPoint(x: -20, y: anchor.y)
+        surface.view.updateLayout(
+            surface.view.layout, state: .open, searchQuery: "", selectedWindowHandle: nil, animationsEnabled: false
+        )
+
+        surface.view.magnify(.began(anchor, magnification: 1))
+        XCTAssertTrue(card.convert(card.bounds, to: renderer.root).contains(outside))
+        surface.view.magnify(.ended(outside, magnification: 0))
+
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+        XCTAssertFalse(renderer.camera.isTracking)
+    }
+
+    func testLocalPinchMonitorKeepsThePanelUnderTheInitialPointer() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OverviewPinchRouting")
+        controller.motionPolicy.animationsEnabled = false
+        let frames = [surface.view.frame, surface.view.frame.offsetBy(dx: surface.view.frame.width, dy: 0)]
+        controller.workspaceManager.applyMonitorConfigurationChange(frames.enumerated().map { index, frame in
+            let id = CGDirectDisplayID(93_031 + index)
+            return Monitor(
+                id: .init(displayId: id),
+                displayId: id,
+                frame: frame,
+                visibleFrame: frame,
+                hasNotch: false,
+                name: "Pinch test \(index)"
+            )
+        })
+        var pointer = CGPoint.zero
+        var pointerReads = 0
+        controller.currentMouseLocation = {
+            pointerReads += 1
+            return pointer
+        }
+        var monitorHandler: ((NSEvent) -> NSEvent?)?
+        var environment = OverviewEnvironment()
+        environment.frontmostApplicationPID = { nil }
+        environment.addLocalEventMonitor = { mask, handler in
+            if mask.contains(.magnify) { monitorHandler = handler }
+            return nil
+        }
+        let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
+        let overview = OverviewController(
+            wmController: controller, motionPolicy: controller.motionPolicy,
+            environment: environment, ownedWindowRegistry: registry
+        )
+        XCTAssertTrue(overview.beginOpening())
+        defer { overview.dismiss(animated: false) }
+        let primary = try XCTUnwrap(overview.windowSession.primaryOverviewWindow())
+        let panels = registry.visibleWindows(kind: .overview).compactMap { $0 as? OverviewWindow }
+        let secondary = try XCTUnwrap(panels.first { $0 !== primary })
+        let receive = try XCTUnwrap(monitorHandler, "Overview does not monitor magnification events")
+        var selections: [Monitor.ID] = []
+        for panel in panels {
+            panel.updateLayout(
+                surface.view.layout,
+                state: .open,
+                searchQuery: "",
+                selectedWindowHandle: nil,
+                animationsEnabled: false
+            )
+            panel.onWindowSelected = { monitorId, _ in selections.append(monitorId) }
+        }
+        let view = try XCTUnwrap(secondary.contentView?.subviews.compactMap { $0 as? OverviewView }.first)
+        view.updateLayer()
+        let camera = view.layerRenderer.camera
+        let secondaryPoint = secondary.convertPoint(toScreen: view.convert(cardInterior, to: nil))
+        let primaryPoint = primary.convertPoint(toScreen: cardInterior)
+        XCTAssertTrue(secondary.frame.contains(secondaryPoint))
+        XCTAssertFalse(primary.frame.contains(secondaryPoint))
+
+        let magnification: CGFloat = 0.75
+        pointerReads = 0
+        pointer = secondaryPoint
+        XCTAssertNil(receive(MagnifyEvent(.began, at: primary.convertPoint(fromScreen: pointer), in: primary)))
+        XCTAssertTrue(camera.isTracking)
+        pointer = primaryPoint
+        XCTAssertNil(receive(MagnifyEvent(.changed, at: cardInterior, delta: magnification, in: primary)))
+        XCTAssertEqual(camera.layer.transform.m11, 1 + magnification)
+        XCTAssertEqual(pointerReads, 1)
+        XCTAssertNil(receive(MagnifyEvent(.ended, at: cardInterior, in: primary)))
+        XCTAssertTrue(selections.isEmpty)
+        XCTAssertFalse(camera.isTracking)
+
+        pointer = secondaryPoint
+        let sourcePoint = primary.convertPoint(fromScreen: pointer)
+        XCTAssertNil(receive(MagnifyEvent(.began, at: sourcePoint, delta: magnification, in: primary)))
+        XCTAssertNil(receive(MagnifyEvent(.ended, at: sourcePoint, in: primary)))
+        XCTAssertEqual(selections, [secondary.monitorId])
+    }
+
+    func testSmallCancelledAndBackdropPinchesLeaveGridInteractive() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        surface.view.updateLayout(
+            surface.view.layout,
+            state: .open,
+            searchQuery: "",
+            selectedWindowHandle: nil,
+            animationsEnabled: false
+        )
+        let renderer = surface.view.layerRenderer
+        let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
+        let original = card.convert(card.bounds, to: renderer.root)
+        let backdrop = CGPoint(x: 750, y: 40)
+        let release = OverviewPinch.ended(cardInterior, magnification: 0)
+        for (start, magnification, finish): (CGPoint, CGFloat, OverviewPinch) in [
+            (cardInterior, 0.2, release), (cardInterior, 0.8, .cancelled), (backdrop, 0.8, release)
+        ] {
+            surface.view.magnify(.began(start, magnification: 0))
+            surface.view.magnify(.changed(magnification: magnification))
+            surface.view.magnify(finish)
+            XCTAssertEqual(card.convert(card.bounds, to: renderer.root), original)
+            XCTAssertTrue(surface.recorder.selected.isEmpty)
+        }
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: cardInterior, in: surface.panel))
+        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: cardInterior, in: surface.panel))
+        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
+    }
+
+    func testRegrabbingReturningCameraKeepsPreviewPointUnderNewAnchor() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let renderer = surface.view.layerRenderer
+        let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
+        let nextAnchor = CGPoint(x: cardInterior.x + 36, y: cardInterior.y)
+        renderer.camera.layer.speed = 0
+        surface.view.magnify(.began(cardInterior, magnification: 0.4))
+        let localPoint = card.convert(nextAnchor, from: renderer.root)
+        surface.view.magnify(.ended(cardInterior, magnification: 0))
+        surface.view.magnify(.began(nextAnchor, magnification: 0.1))
+        let projected = card.convert(localPoint, to: renderer.root)
+        let rounding = CGFloat.rounding(operations: 8, at: cardFrame.maxX)
+        XCTAssertEqual(projected.x, nextAnchor.x, accuracy: rounding)
+        XCTAssertEqual(projected.y, nextAnchor.y, accuracy: rounding)
+
+        surface.view.magnify(.changed(magnification: -0.9))
+        let restored = card.convert(card.bounds, to: renderer.root)
+        XCTAssertEqual(restored.minX, cardFrame.minX, accuracy: rounding)
+        XCTAssertEqual(restored.minY, cardFrame.minY, accuracy: rounding)
+        XCTAssertEqual(restored.width, cardFrame.width, accuracy: rounding)
+        XCTAssertEqual(restored.height, cardFrame.height, accuracy: rounding)
+    }
+
+    func testInterruptedPinchCannotActivateOnLateRelease() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let layout = surface.view.layout
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
+        surface.view.updateLayout(.init(), state: .open, searchQuery: "", selectedWindowHandle: nil)
+        surface.view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
+        surface.view.magnify(.ended(cardInterior, magnification: 0))
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
+        surface.view.updateLayout(
+            layout,
+            state: .closing(targetWindow: nil),
+            searchQuery: "",
+            selectedWindowHandle: nil
+        )
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
+        surface.view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
+        surface.view.magnify(.ended(cardInterior, magnification: 0))
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+    }
+
+    func testMagnificationAndCardPressDoNotTakeOverEachOther() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: cardInterior, in: surface.panel))
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
+        surface.view.magnify(.ended(cardInterior, magnification: 0))
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: cardInterior, in: surface.panel))
+        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
+
+        let backdrop = CGPoint(x: 750, y: 40)
+        surface.view.magnify(.began(cardInterior, magnification: 0.7))
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: backdrop, in: surface.panel))
+        surface.view.magnify(.ended(backdrop, magnification: 0))
+        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
+        XCTAssertEqual(surface.recorder.dismissals, 0)
+    }
+
     private struct Surface {
         let view: OverviewView
         let panel: NSPanel
@@ -232,5 +451,44 @@ final class OverviewViewInteractionTests: XCTestCase {
             clickCount: 1,
             pressure: 1
         ))
+    }
+}
+
+private final class MagnifyEvent: NSEvent {
+    private let gesturePhase: Phase
+    private let point: CGPoint
+    private let delta: CGFloat
+    private let sourceWindow: NSWindow?
+
+    init(_ phase: Phase, at point: CGPoint = .zero, delta: CGFloat = 0, in sourceWindow: NSWindow? = nil) {
+        gesturePhase = phase
+        self.point = point
+        self.delta = delta
+        self.sourceWindow = sourceWindow
+        super.init()
+    }
+
+    required init?(coder _: NSCoder) {
+        nil
+    }
+
+    override var type: EventType {
+        .magnify
+    }
+
+    override var phase: Phase {
+        gesturePhase
+    }
+
+    override var locationInWindow: CGPoint {
+        point
+    }
+
+    override var window: NSWindow? {
+        sourceWindow
+    }
+
+    override var magnification: CGFloat {
+        delta
     }
 }

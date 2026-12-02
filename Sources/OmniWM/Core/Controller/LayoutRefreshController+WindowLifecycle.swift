@@ -33,7 +33,7 @@ extension LayoutRefreshController {
         scope: RescanScope,
         trackedEntries: [WindowState]
     ) -> Set<WindowToken> {
-        guard case let .targeted(_, _, nativeSpaceWindowIdsByPID) = scope,
+        guard case let .targeted(_, _, nativeSpaceWindowIdsByPID, _) = scope,
               let workspaceManager = controller?.workspaceManager
         else { return [] }
         return Set(

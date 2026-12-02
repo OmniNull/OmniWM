@@ -152,8 +152,8 @@ extension MouseEventHandler {
             return false
         }
         let observedFrame = terminalNativeWindowFrame(for: entry)
-        if settleNativeCrossDisplayMoveIfNeeded(entry, observedFrame: observedFrame) { return true }
-        if let observedFrame,
+        let settledDisplay = settleNativeCrossDisplayMoveIfNeeded(entry, observedFrame: observedFrame)
+        if !settledDisplay, let observedFrame,
            nativeWindowFrameMatchesManagedTarget(observedFrame, entry: entry)
         {
             drag.receivedFrameChange = false
@@ -161,6 +161,10 @@ extension MouseEventHandler {
             state.nativeTitleBarDrag = drag
             return true
         }
+        if drag.pointerWasDragged, state.scriptGeometryPress != nil, let controller {
+            observeReleasedTiledScriptGeometry(entry.token, frame: observedFrame, controller: controller)
+        }
+        if settledDisplay { return true }
         if adoptLateNativeResizeIfNeeded(drag, entry: entry, observedFrame: observedFrame) {
             return true
         }

@@ -181,6 +181,10 @@ final class OverviewWindow: NSPanel {
         overlayView.clearPreviews()
     }
 
+    func magnify(_ pinch: OverviewPinch) {
+        overlayView.magnify(pinch.mapPoint { overlayView.convert(convertPoint(fromScreen: $0), from: nil) })
+    }
+
     func updateLayout(
         _ layout: OverviewLayout,
         state: OverviewState,

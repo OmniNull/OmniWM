@@ -240,6 +240,31 @@ final class ForeignTransientFocusRecoveryTests: XCTestCase {
         XCTAssertTrue(fixture.controller.shouldSuppressManagedFocusRecovery)
     }
 
+    func testNativeFullscreenDeactivationPreservesTheDestinationFocusRequest() throws {
+        let fixture = try makeFixture(prefix: "OmniWMFullscreenDeactivationTests")
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let fullscreen = fixture.mainToken
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(fullscreen))
+        let destination = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        let target = WindowToken(pid: fullscreen.pid + 1, windowId: fullscreen.windowId + 1)
+        _ = WindowAdmissionTestSupport.track(target, in: destination, controller: controller)
+        _ = manager.focusWorkspace(id: destination)
+        let request = try XCTUnwrap(controller.focusWindow(target))
+        XCTAssertEqual(manager.activeNativeFullscreenFocusOwnerToken, fullscreen)
+        XCTAssertEqual(manager.pendingFocusedToken, target)
+
+        controller.eventInterpreter.handleIntakeEvent(
+            .init(seq: manager.worldSeq, event: .application(.deactivated(pid: fullscreen.pid)))
+        )
+
+        XCTAssertEqual(manager.nativeFocusOwner, .none)
+        XCTAssertTrue(
+            manager.pendingManagedFocusMatches(token: target, workspaceId: destination, requestId: request.requestId)
+        )
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.requestId, request.requestId)
+    }
+
     func testUnrelatedNativeFullscreenTransitionDoesNotSuppressManagedBorder() throws {
         let fixture = try makeFixture(prefix: "OmniWMFullscreenBorderScopeTests")
         let otherWorkspaceId = try XCTUnwrap(

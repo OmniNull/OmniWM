@@ -164,6 +164,7 @@ extension AXEventHandler {
         guard let controller else { return }
         let shouldFollowActivation = controller.workspaceManager.isAppHidden(pid: pid)
             && controller.intentLedger.openAppRevealFocusIntent(pid: pid) == nil
+            && controller.layoutRefreshController.steamUpdaterWindow?.token.pid != pid
         handleAppUnhidden(pid: pid, source: .service)
         if shouldFollowActivation {
             handleAppActivation(pid: pid, source: .workspaceDidUnhideApplication)
@@ -207,7 +208,7 @@ extension AXEventHandler {
             postLayout: completeReveal,
             postLayoutInvalidated: completeReveal
         )
-        if entries.contains(where: { $0.mode == .floating }) {
+        if entries.contains(where: { $0.mode == .floating && $0.target != .steamUpdater }) {
             requestTargetedFullRescan(for: [pid])
         }
         controller.surfaceReconciler.noteWorldChanged()

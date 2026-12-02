@@ -46,8 +46,8 @@ jobs:
         id: build-cache
         with:
           path: .build/localization
-          key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.resolved', 'Scripts/build-metadata.env') }}-${{ github.sha }}
-          restore-keys: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.resolved', 'Scripts/build-metadata.env') }}-
+          key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-${{ github.sha }}
+          restore-keys: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-
       - name: Date sources by their last commit
         env:
           CACHED_BUILD_KEY: ${{ steps.build-cache.outputs.cache-matched-key }}
@@ -55,11 +55,13 @@ jobs:
           swift package dump-package > "$RUNNER_TEMP/package.json"
           python3 Scripts/restore-mtimes.py "$CACHED_BUILD_KEY" "$RUNNER_TEMP/package.json"
       - name: Build the app and test bundle
-        run: LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}" swift build --build-tests --build-system swiftbuild --arch arm64 --scratch-path .build/localization
+        env:
+          CACHED_BUILD_KEY: ${{ steps.build-cache.outputs.cache-matched-key }}
+        run: ./Scripts/ci-build-tests.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .build/localization
-          key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.resolved', 'Scripts/build-metadata.env') }}-${{ github.sha }}
+          key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-${{ github.sha }}
   changes:
     name: Changes
     runs-on: &linux-runner ${{ vars.OMNIWM_CI_RUNNER_PROVIDER == 'blacksmith' && 'blacksmith-2vcpu-ubuntu-2604' || 'ubuntu-latest' }}
@@ -159,6 +161,8 @@ jobs:
         run: make lint
       - name: Verify generated IPC wire files
         run: python3 Scripts/generate_ipc_wire.py --check
+      - name: Check init.luau recipes against the generated definitions
+        run: make luau-check
       - name: Test development tooling
         run: make test-dev-tools
   verify:
@@ -183,8 +187,8 @@ jobs:
         id: build-cache
         with:
           path: .build/localization
-          key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.resolved', 'Scripts/build-metadata.env') }}-${{ github.sha }}
-          restore-keys: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.resolved', 'Scripts/build-metadata.env') }}-
+          key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-${{ github.sha }}
+          restore-keys: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-
       - name: Date sources by their last commit
         if: needs.changes.outputs.tests == 'true'
         env:
@@ -200,7 +204,9 @@ jobs:
         run: make arc-audit
       - name: Build the app and test bundle once
         if: needs.changes.outputs.tests == 'true'
-        run: LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}" swift build --build-tests --build-system swiftbuild --arch arm64 --scratch-path .build/localization
+        env:
+          CACHED_BUILD_KEY: ${{ steps.build-cache.outputs.cache-matched-key }}
+        run: ./Scripts/ci-build-tests.sh
       - name: Verify localization and build
         run: |
           ./Scripts/ghostty-preflight.sh verify
@@ -230,6 +236,26 @@ jobs:
       - name: Compile the live checks
         if: needs.changes.outputs.tests == 'true'
         run: OMNIWM_LIVE_CHECKS=1 LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}" swift build --build-tests --build-system swiftbuild --arch arm64 --scratch-path .build/localization
+  script-arc-audit:
+    name: Script ARC audit
+    needs: changes
+    runs-on: *macos-runner
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.changes.outputs.source-sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/setup-swift
+      - uses: ./.github/actions/setup-lix
+        with:
+          make-target: setup
+      - name: Put flake tools on PATH
+        run: echo "$PWD/.cache/flake-tools/bin" >> "$GITHUB_PATH"
+      - name: Audit ARC in script callbacks
+        run: make script-arc-audit
   test-group:
     name: Tests (${{ matrix.name }})
     needs: [changes, verify]
@@ -275,7 +301,7 @@ jobs:
           fi
   tests:
     name: Tests
-    needs: [changes, verify, test-group]
+    needs: [changes, verify, script-arc-audit, test-group]
     if: ${{ !cancelled() }}
     runs-on: *linux-runner
     timeout-minutes: 5
@@ -285,13 +311,14 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           REQUIRED: ${{ needs.changes.outputs.tests }}
           VERIFY: ${{ needs.verify.result }}
+          SCRIPT_ARC: ${{ needs.script-arc-audit.result }}
           TEST_GROUPS: ${{ needs.test-group.result }}
         run: |
           if [[ "$REQUIRED" == true ]]; then
-            [[ "$CHANGES" == success && "$VERIFY" == success && "$TEST_GROUPS" == success ]]
+            [[ "$CHANGES" == success && "$VERIFY" == success && "$SCRIPT_ARC" == success && "$TEST_GROUPS" == success ]]
           else
             [[ "$CHANGES" == success && "$TEST_GROUPS" == skipped ]]
           fi || {
-            echo "::error::Changes $CHANGES, verify $VERIFY, test groups $TEST_GROUPS."
+            echo "::error::Changes $CHANGES, verify $VERIFY, script ARC audit $SCRIPT_ARC, test groups $TEST_GROUPS."
             exit 1
           }

@@ -7,6 +7,13 @@ import Dispatch
 import Foundation
 
 extension AppAXContext {
+    func unsuppressFrameWrites(for windowIds: [Int]) {
+        guard !windowIds.isEmpty else { return }
+        for windowId in windowIds {
+            frameDelivery.unsuppressFrameWrite(for: windowId)
+        }
+    }
+
     func setClosingFramesBatch(_ frames: [AXClosingFrameTarget]) {
         guard let thread = axThread, !frames.isEmpty else { return }
         if let drain = frameDelivery.enqueueClosingFrames(frames) {

@@ -17,7 +17,7 @@ extension AXEventHandler {
         guard let controller else { return }
         let completesPendingManagedReplacement = admissionRetryStateByWindowId[windowId].map { state in
             guard !state.exhausted,
-                  case let .identityRebind(retryOld, retryNew, metadata, _, _) = state.trigger
+                  case let .identityRebind(retryOld, retryNew, metadata, _, _, _) = state.trigger
             else {
                 return false
             }
@@ -57,7 +57,7 @@ extension AXEventHandler {
             handleSameAppCloseProbeDeadline(closeProbe, focusedToken: newWindow.token)
         }
         if oldWindow.token.windowId != newWindow.token.windowId, entry.observedState.isNativeWithdrawn {
-            enqueueLifecycleQuery(windowId: windowId, kind: .visibilityChanged)
+            enqueueLifecycleQuery(windowId: windowId, kind: .visibilityChanged(cause: .recheck))
         }
     }
 

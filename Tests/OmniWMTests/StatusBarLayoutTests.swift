@@ -140,6 +140,26 @@ final class StatusBarLayoutTests: XCTestCase {
         XCTAssertFalse(controller.statusBarRefreshIsEnabled)
     }
 
+    func testHidingTheMenuBarItemKeepsTheStatusMenu() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarHidden")
+        let statusBar = try makeStatusBarController(for: controller, showIcon: true, enabled: false)
+        XCTAssertNil(statusBar.statusButton)
+        XCTAssertNotNil(statusBar.settingsMenuModel)
+        XCTAssertFalse(controller.statusBarRefreshIsEnabled)
+        XCTAssertEqual(controller.workspaceBarManager.menuBarIsDark, WMController.effectiveAppearanceUsesDarkAqua)
+
+        controller.settings.statusBar.enabled = true
+        statusBar.applyStatusItemVisibility()
+        XCTAssertTrue(try XCTUnwrap(statusBar.statusButton).target === statusBar)
+        XCTAssertTrue(controller.statusBarRefreshIsEnabled)
+
+        controller.settings.statusBar.enabled = false
+        statusBar.applyStatusItemVisibility()
+        XCTAssertNil(statusBar.statusButton)
+        XCTAssertNotNil(statusBar.settingsMenuModel)
+        XCTAssertFalse(controller.statusBarRefreshIsEnabled)
+    }
+
     func testMissingWorkspaceShowsTheBrandWithoutLosingTheMenuButton() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarMissingWorkspace")
         controller.workspaceManager.commitMonitorSessions([:])
@@ -200,7 +220,17 @@ final class StatusBarLayoutTests: XCTestCase {
         for controller: WMController,
         showIcon: Bool
     ) throws -> (StatusBarController, NSStatusBarButton) {
+        let statusBar = try makeStatusBarController(for: controller, showIcon: showIcon)
+        return (statusBar, try XCTUnwrap(statusBar.statusButton))
+    }
+
+    private func makeStatusBarController(
+        for controller: WMController,
+        showIcon: Bool,
+        enabled: Bool = true
+    ) throws -> StatusBarController {
         controller.hotkeysEnabled = false
+        controller.settings.statusBar.enabled = enabled
         controller.settings.workspaceBar.enabled = false
         controller.settings.hiddenBar.enabled = false
         controller.settings.statusBar.showLayout = true
@@ -220,7 +250,7 @@ final class StatusBarLayoutTests: XCTestCase {
             defaults.removePersistentDomain(forName: suite)
         }
         statusBar.setup()
-        return (statusBar, try XCTUnwrap(statusBar.statusButton))
+        return statusBar
     }
 
     private func expectedGlyph(_ symbol: String) throws -> NSImage {

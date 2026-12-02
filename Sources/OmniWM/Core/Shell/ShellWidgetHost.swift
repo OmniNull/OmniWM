@@ -320,6 +320,7 @@ final class ShellWidgetHost {
     let barData: @MainActor () -> [ShellBarKey: ShellBarData]
     let onLayoutChange: @MainActor () -> Void
     let onCommand: @MainActor (ShellRequest, ShellCommandOrigin) -> Void
+    var onFlexCommand: (@MainActor (String) -> ConfigScriptWidgetCommandAdmission)?
     let onMenu: @MainActor (ShellMenuRequest) -> Void
     let onPreview: @MainActor (ShellPreviewRequest) -> Void
     let onDrag: @MainActor (ShellDragRequest) -> Void
@@ -344,6 +345,7 @@ final class ShellWidgetHost {
     var powerStateObserver: NSObjectProtocol?
     var displaySleepObservers: [NSObjectProtocol] = []
     var watchedPaths: [URL] = []
+    var failedConfigHelpers: Set<URL> = []
     var barColors: (accent: SettingsColor?, foreground: SettingsColor?) = (nil, nil)
     let latestData = ShellLatestWidgetData()
     var outbox: ShellWidgetOutbox?
@@ -379,7 +381,7 @@ final class ShellWidgetHost {
     var onToggleNamesChange: (@MainActor () -> Void)?
     var onWidgetsChange: (@MainActor () -> Void)?
     var publishedToggleNames: [String] = []
-    var publishedReport: IPCShellWidgetsQueryResult?
+    var publishedReport: ShellWidgetReport?
     var configProblems: [String] = []
     var reportedMissing: Set<String> = []
     var ownWidgets: Set<String> = []

@@ -601,6 +601,40 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
         }
     }
 
+    func testDirectMonitorMoveHonorsTheNiriStackMovedWindowSetting() throws {
+        for stacks in [false, true] {
+            let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: false)
+            let controller = fixture.controller
+            let engine = try XCTUnwrap(controller.niriEngine)
+            controller.settings.niri.moveWindowStacksIntoColumn = stacks
+            let source = fixture.sourceWorkspaceId
+            let target = fixture.activeTargetWorkspaceId
+            let moved = try addManagedWindow(pid: 488_301, windowId: 1, to: source, controller: controller)
+            let anchor = try addManagedWindow(pid: 488_301, windowId: 2, to: target, controller: controller)
+            let sourceWindow = try XCTUnwrap(engine.findNode(for: moved, in: source))
+            let targetWindow = try XCTUnwrap(engine.findNode(for: anchor, in: target))
+            sourceWindow.renderedFrame = fixture.sourceMonitor.visibleFrame
+            targetWindow.renderedFrame = fixture.targetMonitor.visibleFrame
+            try select(
+                moved,
+                in: source,
+                on: fixture.sourceMonitor,
+                controller: controller,
+                focusRecorder: fixture.focusRecorder
+            )
+
+            try withBlockedLayoutRefreshes(controller: controller, affectedWorkspaceId: source) {
+                XCTAssertEqual(controller.commandHandler.performCommand(.workspace(.moveToMonitor(.right))), .executed)
+                XCTAssertEqual(engine.columns(in: target).count, stacks ? 1 : 2)
+                XCTAssertEqual(
+                    engine.findColumn(containing: targetWindow, in: target)?.windowNodes.count,
+                    stacks ? 2 : 1
+                )
+                XCTAssertEqual(controller.workspaceManager.workspace(for: moved.id), target)
+            }
+        }
+    }
+
     func testDirectMonitorMoveNoOpsWithoutFocusOrAdjacentMonitor() throws {
         let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: false)
         let controller = fixture.controller
@@ -610,7 +644,7 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
         XCTAssertNil(manager.selectedManagedToken)
         XCTAssertEqual(
             controller.commandHandler.performCommand(.workspace(.moveToMonitor(.right))),
-            .executed
+            .notFound
         )
         XCTAssertEqual(manager.worldSeq, noFocusWorldSeq)
         XCTAssertNil(controller.layoutRefreshController.layoutState.activeRefresh)
@@ -634,7 +668,7 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
 
         XCTAssertEqual(
             controller.commandHandler.performCommand(.workspace(.moveToMonitor(.left))),
-            .executed
+            .notFound
         )
         XCTAssertEqual(manager.workspace(for: window.id), fixture.sourceWorkspaceId)
         XCTAssertEqual(manager.worldSeq, noAdjacentWorldSeq)

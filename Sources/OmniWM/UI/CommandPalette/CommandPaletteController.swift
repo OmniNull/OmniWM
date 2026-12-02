@@ -178,6 +178,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
             show(wmController: wmController, mode: mode)
             return
         }
+        if let mode, wmController.settings.commandPalette.disabledModes.contains(mode) { return }
         if let mode, isUnifiedSearch {
             leaveUnifiedSearch(to: mode)
         } else if let mode, mode != selectedMode {
@@ -188,14 +189,13 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     }
 
     func show(wmController: WMController, mode: CommandPaletteMode? = nil) {
+        if let mode, wmController.settings.commandPalette.disabledModes.contains(mode) { return }
         actionExecutor.cancelPendingCommand()
         if isVisible {
             dismiss(reason: .superseded)
         }
 
-        self.wmController = wmController
-
-        focusSession.begin(wmController: wmController)
+        guard let initialMode = beginFocusSession(wmController: wmController, requestedMode: mode) else { return }
         windows = CommandPaletteSearch.buildWindowItems(
             from: wmController, focusedWindow: focusSession.restoreFocusTarget
         )
@@ -203,7 +203,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         isClipboardHistoryEnabled = environment.isClipboardHistoryEnabled(wmController)
         clipboardItems = isClipboardHistoryEnabled ? environment.clipboardItems(wmController) : []
         clipboardErrorText = nil
-        commandItems = CommandPaletteSearch.buildCommandItems(from: wmController)
+        CommandPaletteSearch.observeCommandItems(from: wmController) { [weak self] in self?.commandItems = $0 }
         menuSession.resetCache()
         isMenuLoading = false
         resetLauncherState(settings: wmController.settings)
@@ -219,7 +219,8 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         isExpanded = false
 
         if !isUnifiedSearch {
-            selectInitialMode(mode, settings: wmController.settings)
+            selectedMode = initialMode
+            if mode != nil { wmController.settings.commandPaletteLastMode = initialMode }
         }
 
         installEventMonitor()
@@ -239,12 +240,11 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         panel.makeKey()
         presentation.reveal(panel)
 
-        if isUnifiedSearch || selectedMode == .menu {
-            loadMenuItemsIfNeeded()
-        } else if isLauncherMode {
-            expandResults()
-            startLauncherSearch()
-        }
+        let opensExpanded = wmController.settings.commandPalette.openExpanded
+        let searchesLauncher = isLauncherMode && !isUnifiedSearch
+        if isUnifiedSearch || selectedMode == .menu { loadMenuItemsIfNeeded() }
+        if searchesLauncher || (opensExpanded && (!isUnifiedSearch || showsUnifiedWindowList)) { expandResults() }
+        if searchesLauncher { startLauncherSearch() }
     }
 
     private func preparePresentation(_ wmController: WMController) -> NSPanel? {
@@ -260,8 +260,11 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     }
 
     func activateSelectedMode() {
-        guard isModeAvailable(selectedMode) else {
-            selectedMode = .windows
+        guard let mode = resolvedInitialMode(selectedMode) else {
+            dismiss(reason: .superseded)
+            return
+        }
+        guard mode == selectedMode else { selectedMode = mode
             return
         }
         closeLauncherQuickLook()
@@ -339,11 +342,6 @@ extension CommandPaletteController {
         dismiss(reason: .selection)
     }
 
-    func selectMode(_ mode: CommandPaletteMode) {
-        selectedMode = mode
-        expandResults()
-    }
-
     func expandResults() {
         guard isVisible, !isExpanded, let panel = presentation.panel else { return }
         isExpanded = true
@@ -368,8 +366,7 @@ extension CommandPaletteController {
         isMenuLoading = false
         menuSession.invalidate()
         if let wmController {
-            environment.observeClipboardItems(wmController, nil)
-            releasePaletteInput(wmController)
+            releasePaletteSession(wmController)
         }
         if let shell = presentation.shell {
             shell.publish(shellData(size: presentation.shellLayoutSize(expanded: false)))
@@ -420,7 +417,9 @@ extension CommandPaletteController {
         wmController.hotkeys.setPaletteShortcutChords(environment.paletteShortcuts().chords.map(\.binding))
     }
 
-    private func releasePaletteInput(_ wmController: WMController) {
+    private func releasePaletteSession(_ wmController: WMController) {
+        wmController.configScript?.onCommandsChanged = nil
+        environment.observeClipboardItems(wmController, nil)
         environment.observeKeyboardLayout(nil)
         wmController.focusPolicyEngine.endLease(owner: .commandPalette)
         wmController.hotkeys.setPaletteShortcutChords([])

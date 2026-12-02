@@ -5,6 +5,26 @@ import Foundation
 import OmniWMIPC
 
 extension WMController {
+    func renameActiveWorkspace() -> ExternalCommandResult {
+        guard let workspace = activeWorkspace(),
+              let configuration = settings.workspaces.configurations.first(where: { $0.name == workspace.name })
+        else { return .notFound }
+        if let monitorId = workspaceManager.monitorId(for: workspace.id),
+           workspaceBarManager.beginRename(workspaceId: workspace.id, monitorId: monitorId)
+        {
+            return .executed
+        }
+        guard let name = WorkspaceRenamePrompt.requestName(
+            currentName: configuration.displayName, rawName: workspace.name
+        ) else {
+            return .noChange
+        }
+        return setWorkspaceDisplayName(
+            name.trimmingCharacters(in: .whitespacesAndNewlines),
+            forWorkspaceNamed: workspace.name
+        )
+    }
+
     func setWorkspaceDisplayName(
         _ displayName: String,
         forWorkspaceNamed rawWorkspaceID: String

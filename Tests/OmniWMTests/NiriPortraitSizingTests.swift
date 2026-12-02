@@ -8,6 +8,46 @@ import XCTest
 final class NiriPortraitSizingTests: NiriInteractionTestCase {
     private let portraitFrame = CGRect(x: 0, y: 0, width: 900, height: 1600)
 
+    func testFullSpanRestoresTheTrailingAlignedRow() throws {
+        let engine = NiriLayoutEngine()
+        let workspaceId = WorkspaceDescriptor.ID()
+        let monitor = Monitor(
+            id: .init(displayId: 7), displayId: 7, frame: portraitFrame, visibleFrame: portraitFrame,
+            hasNotch: false, name: "Portrait full span"
+        )
+        engine.syncWorkspaceAssignments([(workspaceId, monitor)], orientations: [monitor.id: .vertical])
+        let rowCount = 3
+        let span = portraitFrame.height / CGFloat(rowCount - 1)
+        for index in 0 ..< rowCount {
+            _ = addWindow(engine, pid: 2_001, windowId: index + 1, to: workspaceId)
+        }
+        let columns = engine.columns(in: workspaceId)
+        for column in columns {
+            column.height = .fixed(span)
+            column.cachedHeight = span
+        }
+        let selectedIndex = rowCount - 2
+        let selected = try XCTUnwrap(columns[selectedIndex].windowNodes.first)
+        let context = NiriInteractionContext(
+            workspaceId: workspaceId, motion: .disabled, workingFrame: portraitFrame, gaps: 0, orientation: .vertical
+        )
+        var state = ViewportState()
+        state.activeColumnIndex = selectedIndex
+        state.selectedNodeId = selected.id
+        state.jumpOffset(to: span - portraitFrame.height)
+        let expected = CGRect(
+            x: portraitFrame.minX, y: portraitFrame.maxY - span, width: portraitFrame.width, height: span
+        )
+        XCTAssertEqual(portraitLayout(engine, in: workspaceId, state: state)[selected.token], expected)
+        engine.toggleContainerFullPrimarySpan(columns[selectedIndex], context: context, state: &state)
+        XCTAssertEqual(
+            portraitLayout(engine, in: workspaceId, state: state)[selected.token]?.height,
+            portraitFrame.height
+        )
+        engine.toggleContainerFullPrimarySpan(columns[selectedIndex], context: context, state: &state)
+        XCTAssertEqual(portraitLayout(engine, in: workspaceId, state: state)[selected.token], expected)
+    }
+
     private func portraitLayout(
         _ engine: NiriLayoutEngine,
         in workspaceId: WorkspaceDescriptor.ID,

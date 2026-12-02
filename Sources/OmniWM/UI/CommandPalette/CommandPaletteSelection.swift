@@ -64,28 +64,48 @@ extension CommandPaletteController {
         return CommandPalettePresentation.unavailableMenuStatusText
     }
 
-    func resolvedInitialMode(_ preferredMode: CommandPaletteMode) -> CommandPaletteMode {
-        isModeAvailable(preferredMode) ? preferredMode : .windows
+    var enabledModes: [CommandPaletteMode] {
+        wmController?.settings.commandPalette.enabledModes ?? CommandPaletteMode.allCases
     }
 
-    func selectInitialMode(_ requestedMode: CommandPaletteMode?, settings: SettingsStore) {
-        selectedMode = resolvedInitialMode(requestedMode ?? settings.commandPaletteLastMode)
-        if requestedMode != nil {
-            settings.commandPaletteLastMode = selectedMode
+    var sessionModesEnabled: Bool {
+        guard let settings = wmController?.settings.commandPalette else { return true }
+        let disabled = settings.disabledModes
+        guard !disabled.isEmpty else { return true }
+        if isUnifiedSearch {
+            let searched = unifiedSearchedModes
+            return searched.isEmpty ? !settings.enabledModes.isEmpty : !searched.contains(where: disabled.contains)
         }
+        return !disabled.contains(selectedMode)
+    }
+
+    func beginFocusSession(wmController: WMController, requestedMode: CommandPaletteMode?) -> CommandPaletteMode? {
+        guard !wmController.settings.commandPalette.enabledModes.isEmpty else { return nil }
+        self.wmController = wmController
+        focusSession.begin(wmController: wmController)
+        if let mode = resolvedInitialMode(requestedMode ?? wmController.settings.commandPaletteLastMode) { return mode }
+        focusSession.clear()
+        self.wmController = nil
+        return nil
+    }
+
+    func resolvedInitialMode(_ preferredMode: CommandPaletteMode) -> CommandPaletteMode? {
+        if isModeAvailable(preferredMode) { return preferredMode }
+        let menuAvailable = isMenuModeAvailable
+        return enabledModes.first { $0 != .menu || menuAvailable }
+    }
+
+    func isModeEnabled(_ mode: CommandPaletteMode) -> Bool {
+        wmController?.settings.commandPalette.isModeEnabled(mode) ?? true
     }
 
     func isModeAvailable(_ mode: CommandPaletteMode) -> Bool {
-        switch mode {
-        case .windows,
-             .clipboard,
-             .commands,
-             .applications,
-             .files:
-            return true
-        case .menu:
-            return isMenuModeAvailable
-        }
+        (mode != .menu || isMenuModeAvailable) && isModeEnabled(mode)
+    }
+
+    func selectMode(_ mode: CommandPaletteMode) {
+        selectedMode = mode
+        expandResults()
     }
 
     var selectableWindowItems: [CommandPaletteWindowItem] {
@@ -95,6 +115,7 @@ extension CommandPaletteController {
     func resolvedSelectionAction(
         for trigger: CommandPaletteSelectionTrigger
     ) -> CommandPaletteActionExecutor.Action? {
+        guard sessionModesEnabled else { return nil }
         if isUnifiedSearch {
             return resolvedUnifiedSelectionAction(for: trigger)
         }
@@ -225,7 +246,8 @@ extension CommandPaletteController {
         else {
             return nil
         }
-        return .command(wmController, item.spec.command, focusSession.restoreFocusTarget)
+        let target = item.spec.command == .openSettings ? nil : focusSession.restoreFocusTarget
+        return .command(wmController, item.spec.command, target)
     }
 
     private func resolvedLauncherSelectionAction(

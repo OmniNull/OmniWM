@@ -5,6 +5,15 @@ import AppKit
 import OmniWMIPC
 import SwiftUI
 
+struct WorkspaceBarShownFrames: Equatable {
+    var primary: CGRect?
+    var secondary: CGRect?
+
+    var count: Int {
+        (primary == nil ? 0 : 1) + (secondary == nil ? 0 : 1)
+    }
+}
+
 @MainActor
 final class WorkspaceBarManager {
     var screenProvider: @MainActor (CGDirectDisplayID) -> NSScreen? = { displayId in
@@ -20,8 +29,10 @@ final class WorkspaceBarManager {
     }
 
     var menuBarIsDark = false
+    private(set) var menuBarHiddenByShellBars = false
 
     private(set) var barsByMonitor: [Monitor.ID: WorkspaceBarInstance] = [:]
+    var shownBarFrames: [Monitor.ID: WorkspaceBarShownFrames] = [:]
     weak var controller: WMController?
     private weak var settings: SettingsStore?
     let menuPresenter = WorkspaceBarMenuPresenter()
@@ -123,9 +134,18 @@ final class WorkspaceBarManager {
     }
 
     func apply(_ bars: [DesiredBarSurface]) {
-        guard controller != nil, let settings else { return }
+        guard let controller, let settings else { return }
 
+        menuBarHiddenByShellBars = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
+        let shellHostWasRunning = shellHost != nil
         prepareShell(for: bars, settings: settings)
+        if (shellHost != nil) != shellHostWasRunning {
+            let settledMenuBarHidden = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
+            if settledMenuBarHidden != menuBarHiddenByShellBars {
+                menuBarHiddenByShellBars = settledMenuBarHidden
+                shellHost?.updateBars()
+            }
+        }
         var staleMonitorIds = Set(barsByMonitor.keys)
         for bar in bars where bar.isRetained {
             staleMonitorIds.remove(bar.monitor.id)
@@ -157,13 +177,7 @@ final class WorkspaceBarManager {
         menuBarOverflow?.setActive(bars.contains {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
-        if let menuBarHold, let controller {
-            menuBarHold.update(hiding: bars.contains { bar in
-                let resolved = settings.workspaceBar.resolved(for: bar.monitor)
-                return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
-                    && Self.hidesMenuBar(resolved)
-            })
-        }
+        menuBarHold?.update(hiding: menuBarHiddenByShellBars)
     }
 
     func updateAppearance() {
@@ -265,6 +279,7 @@ final class WorkspaceBarManager {
             instance.primary.panel.orderOut(nil)
             instance.primary.panel.close()
             barsByMonitor.removeValue(forKey: monitorId)
+            shownBarFrames.removeValue(forKey: monitorId)
             shellHost?.removeSurfaces(for: monitorId)
         }
     }

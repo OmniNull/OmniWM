@@ -10,12 +10,20 @@ extension WMController {
         hiddenBarController.isHidingAvailable
     }
 
+    func observeConfirmedSettingsEdits() {
+        settings.onConfirmedSettingsEdit = { [weak self] in
+            guard let self else { return }
+            applyPersistedSettings(settings, startServices: false)
+        }
+    }
+
     func applyPersistedSettings(_ settings: SettingsStore, startServices: Bool = true) {
         workspaceBarManager.updateShellPermissions(settings, reloadingManagedPolicy: true)
         setAnimationsEnabled(settings.animationsEnabled, persist: false)
         setAnimationSpeed(settings.animationSpeed, persist: false)
         applyCurrentAppearance()
 
+        updateAppRules()
         updateHotkeyBindings(settings.hotkeyBindings)
         updateWindowSwitcherSettings()
         updateKeyboardModeSettings()
@@ -31,7 +39,6 @@ extension WMController {
         updateMonitorNiriSettings()
         updateMonitorDwindleSettings()
         updateMonitorGapSettings()
-        updateAppRules()
 
         borderSettingsChanged()
         setOverviewEnabled(settings.overview.enabled)
@@ -54,12 +61,14 @@ extension WMController {
         if startServices {
             setEnabled(true)
         }
+        statusBarController?.applyStatusItemVisibility()
         refreshStatusBar()
     }
 
     func setAnimationsEnabled(_ enabled: Bool, persist: Bool = true) {
         if persist, settings.animationsEnabled != enabled {
             settings.animationsEnabled = enabled
+            guard settings.animationsEnabled == enabled else { return }
         }
 
         guard motionPolicy.userAnimationsEnabled != enabled else { return }
@@ -71,6 +80,7 @@ extension WMController {
         let speed = AnimationSpeed.normalized(speed)
         if persist, settings.animationSpeed != speed {
             settings.animationSpeed = speed
+            guard settings.animationSpeed == speed else { return }
         }
         if motionPolicy.animationSpeed != speed {
             motionPolicy.animationSpeed = speed
@@ -84,6 +94,7 @@ extension WMController {
     func setTabRailAppIcons(_ enabled: Bool, persist: Bool = true) {
         if persist, settings.tabRailAppIcons != enabled {
             settings.tabRailAppIcons = enabled
+            guard settings.tabRailAppIcons == enabled else { return }
         }
 
         let width = TabRailStyle(appIcons: enabled).reservedWidth
@@ -101,7 +112,7 @@ extension WMController {
         surfaceReconciler.noteWorldChanged()
     }
 
-    private static var effectiveAppearanceUsesDarkAqua: Bool {
+    static var effectiveAppearanceUsesDarkAqua: Bool {
         NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
@@ -113,16 +124,25 @@ extension WMController {
             options: [.new]
         ) { [weak self] _, _ in
             Task { @MainActor [weak self] in
-                self?.refreshBorderAppearance()
-                self?.workspaceBarManager.refreshShellAppearance()
+                self?.refreshEffectiveAppearance(dark: Self.effectiveAppearanceUsesDarkAqua)
             }
         }
     }
 
     func refreshBorderAppearance() {
-        let isDark = Self.effectiveAppearanceUsesDarkAqua
-        guard borderUsesDarkAppearance != isDark else { return }
-        borderUsesDarkAppearance = isDark
+        refreshBorderAppearance(dark: Self.effectiveAppearanceUsesDarkAqua)
+    }
+
+    func refreshEffectiveAppearance(dark: Bool) {
+        refreshBorderAppearance(dark: dark)
+        workspaceBarManager.refreshShellAppearance()
+        statusBarController?.updateMenuBarAppearance()
+        noteConfigScriptAppearance(dark: dark)
+    }
+
+    private func refreshBorderAppearance(dark: Bool) {
+        guard borderUsesDarkAppearance != dark else { return }
+        borderUsesDarkAppearance = dark
         surfaceReconciler.noteBorderChanged()
     }
 

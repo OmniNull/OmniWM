@@ -121,11 +121,11 @@ final class ServiceLifecycleManager {
         controller.reconcileEnabledAndHotkeysState()
         controller.eventIntake.open(sink: controller.eventInterpreter)
         controller.layoutRefreshController.setup()
-        controller.axManager.onAppLaunched = { [weak controller] app in
+        controller.axManager.onAppLaunched = { [weak controller] app, intake in
             controller?.refreshUnavailableWorkspaceBarIconOverride(
                 bundleId: app.bundleIdentifier
             )
-            EventIntake.post(.application(.launched(pid: app.processIdentifier)))
+            EventIntake.post(intake)
         }
         controller.axManager.installWorkspaceObservers()
         let runningApplications = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }

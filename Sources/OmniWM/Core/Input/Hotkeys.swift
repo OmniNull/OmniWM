@@ -17,6 +17,7 @@ final class HotkeyCenter {
     var windowSwitcherInput = WindowSwitcherInput()
     var keyboardModeInput = KeyboardModeInput()
     var keyboardModeTable = KeyboardModeTable()
+    var namedKeyModes = NamedKeyModes()
     var keyboardModeTimer: Task<Void, Never>?
     var keyboardModeGeneration: UInt64 = 0
     var pauseTimeout: Duration?
@@ -48,10 +49,19 @@ final class HotkeyCenter {
     private(set) var commandHotkeysSuspended = false
 
     private(set) var configuration = HotkeyRuntimeConfiguration()
-    var sideSpecificDispatch: [CommandHotkeyTapMatcher.Entry] = []
+    private var registrationPlan = HotkeyRegistrationPlan(registrations: [], failures: [:])
+    var commandRegistrationPlan: HotkeyRegistrationPlan {
+        _read { yield registrationPlan }
+    }
+
+    var sideSpecificDispatch: [CommandHotkeyTapMatcher.Entry] = [] {
+        didSet { retireRemovedSidedHolds() }
+    }
+
+    var heldTapKeys = HeldTapKeys()
     var mouseButtonDispatch: [MouseButtonBinding: HotkeyCommand] = [:]
-    var suppressedHotkeyKeyCodes: Set<UInt32> = []
     var paletteShortcutChords: [KeyBinding] = []
+    var ruleShortcutChords: [KeyBinding] = []
     var hyperTriggerTap: CFMachPort?
     var hyperTriggerRunLoopSource: CFRunLoopSource?
     var externalWindowSwitcherTap: CFMachPort?
@@ -59,7 +69,7 @@ final class HotkeyCenter {
     var hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
     private let capsLockHyperRemapper = CapsLockHyperRemapper()
     private var capsLockToggler = CapsLockToggler()
-    private var capsLockHyperRemapActive = false
+    private(set) var capsLockHyperRemapActive = false
 
     var registrationFailures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
     private(set) var systemHyperTriggerFailure: SystemHyperTriggerFailure?
@@ -72,24 +82,6 @@ final class HotkeyCenter {
         hyperTrigger.isActive
     }
 
-    func hotkeyHealthFacts() -> HotkeyHealthFacts {
-        HotkeyHealthFacts(
-            isRunning: isRunning,
-            isHyperTriggerActive: hyperTrigger.isActive,
-            hyperTriggerTapInstalled: hyperTriggerTap != nil,
-            capsLockHyperRemapActive: capsLockHyperRemapActive,
-            systemHyperTriggerEnabled: configuration.systemHyperTrigger.isEnabled,
-            systemHyperTriggerName: configuration.systemHyperTrigger.humanReadableString,
-            systemHyperTriggerFailure: systemHyperTriggerFailure.map { "\($0)" },
-            suppressedHotkeyCount: suppressedHotkeyKeyCodes.count,
-            registrationFailureCount: registrationFailures.count,
-            sideSpecificCount: sideSpecificDispatch.count,
-            bindingCount: configuration.bindings.count,
-            bindings: Self.bindingFacts(for: configuration.bindings),
-            keyboardMode: keyboardModeInput.kind.rawValue
-        )
-    }
-
     isolated deinit {
         keyboardModeTimer?.cancel()
         carbonRegistrations.unregister()
@@ -99,7 +91,9 @@ final class HotkeyCenter {
     }
 
     func handleCarbonHotkey(id: UInt32, kind: UInt32) {
-        carbonRegistrations.handle(id: id, kind: kind, onCommand: routeHotkeyInvocation)
+        if let invocation = carbonRegistrations.invocation(id: id, kind: kind) {
+            routeHotkeyInvocation(invocation)
+        }
     }
 
     func start() {
@@ -126,7 +120,7 @@ final class HotkeyCenter {
     func setCommandHotkeysSuspended(_ suspended: Bool) {
         guard commandHotkeysSuspended != suspended else { return }
         commandHotkeysSuspended = suspended
-        resetTransientInputState()
+        resetTransientInputState(keepHeldKeySuppression: true)
         if isRunning {
             refreshCommandHotkeyRegistrations()
         }
@@ -135,21 +129,31 @@ final class HotkeyCenter {
     func updateBindings(
         _ newBindings: [HotkeyBinding],
         systemHyperTrigger newSystemHyperTrigger: SystemHyperTrigger = .default,
+        namedModes: NamedKeyModes? = nil,
         force: Bool = false
     ) {
         let nextConfiguration = HotkeyRuntimeConfiguration(
             bindings: newBindings,
             systemHyperTrigger: newSystemHyperTrigger
         )
-        guard force || nextConfiguration != configuration else { return }
-        configuration = nextConfiguration
-        keyboardModeTable = KeyboardModeTable(bindings: newBindings)
-        if isRunning {
+        let bindingsChanged = force || nextConfiguration != configuration
+        if bindingsChanged {
+            configuration = nextConfiguration
+            keyboardModeTable = KeyboardModeTable(bindings: newBindings)
+            registrationPlan = Self.registrationPlan(for: newBindings)
+            retireRemovedLegacyHolds()
+        }
+        var modePresenceChanged = false
+        if let namedModes {
+            modePresenceChanged = namedKeyModes.isEmpty != namedModes.isEmpty
+            updateNamedKeyModes(namedModes, refreshRegistrations: false)
+        }
+        if isRunning, bindingsChanged || modePresenceChanged {
             refreshCommandHotkeyRegistrations()
         }
     }
 
-    private func reconcileEventTap() {
+    private func reconcileEventTap(needsSidedTap: Bool = false) {
         resetTapBoundInputState()
         EventTapTeardown.tearDown(
             tap: &hyperTriggerTap,
@@ -160,7 +164,9 @@ final class HotkeyCenter {
         hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
 
         let hyperEnabled = configuration.systemHyperTrigger.isEnabled
-        guard keyboardTapRequiredOutsideModes || !keyboardModeTable.isEmpty || !suppressedHotkeyKeyCodes.isEmpty else {
+        guard needsSidedTap || keyboardTapRequiredOutsideModes || !keyboardModeTable.isEmpty || !namedKeyModes.isEmpty
+            || heldTapKeys.hasSuppressedKeys
+        else {
             releaseKeyboardModeCapture()
             return
         }
@@ -188,14 +194,15 @@ final class HotkeyCenter {
             FallbackFiringRecorder.shared.note(.input, "hyperTapSetupFailed")
             restoreCapsLockHyperRemap()
             hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
+            heldTapKeys.clear()
             releaseKeyboardModeCapture()
         }
         updateEventTapEnablement()
     }
 
-    private func refreshCommandHotkeyRegistrations() {
+    func refreshCommandHotkeyRegistrations() {
         carbonRegistrations.unregister()
-        let plan = Self.registrationPlan(for: configuration.bindings)
+        let plan = commandRegistrationPlan
         registrationFailures = plan.failures
 
         guard !commandHotkeysSuspended else {
@@ -206,21 +213,26 @@ final class HotkeyCenter {
             return
         }
 
-        carbonRegistrations.register(plan.registrations, failures: &registrationFailures)
+        carbonRegistrations.reserveCapacity(plan.registrations.count)
+        for registration in plan.registrations where !yieldsCommandShortcut(registration.binding) {
+            carbonRegistrations.register(registration, failures: &registrationFailures)
+        }
 
-        sideSpecificDispatch = plan.sideSpecificRegistrations.map {
-            CommandHotkeyTapMatcher.Entry(binding: $0.binding, command: $0.command)
+        sideSpecificDispatch = plan.sideSpecificRegistrations.compactMap { registration in
+            yieldsCommandShortcut(registration.binding) ? nil : registration.tapEntry
         }
         mouseButtonDispatch = plan.mouseButtonRegistrations
-        reconcileEventTap()
-        if !sideSpecificDispatch.isEmpty, hyperTriggerTap == nil {
-            for entry in sideSpecificDispatch {
-                registrationFailures[entry.command] = .requiresInputMonitoring
+        reconcileEventTap(needsSidedTap: !plan.sideSpecificRegistrations.isEmpty)
+        if hyperTriggerTap == nil {
+            for registration in plan.sideSpecificRegistrations {
+                registrationFailures[registration.command] = .requiresInputMonitoring
             }
             sideSpecificDispatch = []
+        } else if !plan.sideSpecificRegistrations.isEmpty {
+            sideSpecificDispatch.reserveCapacity(plan.sideSpecificRegistrations.count)
         }
         applyRegistrationFilters()
-        applyPaletteShortcutYield()
+        updateEventTapEnablement()
         DiagnosticsEventRecorder.shared.recordLifecycle(
             name: "hotkeys.registered registered=\(carbonRegistrations.count) "
                 + "failures=\(registrationFailures.count) sided=\(sideSpecificDispatch.count) "
@@ -284,15 +296,20 @@ final class HotkeyCenter {
         return true
     }
 
-    func resetTransientInputState() {
+    func resetTransientInputState(reconcileTap: Bool = true, keepHeldKeySuppression: Bool = false) {
         resetTapBoundInputState()
-        releaseKeyboardModeCapture()
-        updateEventTapEnablement()
+        if keepHeldKeySuppression {
+            retireHeldBindings()
+        } else {
+            heldTapKeys.clear()
+        }
+        releaseKeyboardModeCapture(reconcileTap: reconcileTap)
     }
 
     private func resetTapBoundInputState() {
+        let wasActive = windowSwitcherInput.isActive
         windowSwitcherInput.reset()
-        onWindowSwitcherAction?(.cancel, windowSwitcherInput.generation)
+        if wasActive { onWindowSwitcherAction?(.cancel, windowSwitcherInput.generation) }
         releaseExternalWindowSwitcherTapIfIdle()
         hyperTrigger.reset()
     }
@@ -308,6 +325,11 @@ final class HotkeyCenter {
 
 extension HotkeyCenter {
     func handleHyperTriggerEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .keyDown || type == .keyUp, isRunning, !heldTapKeys.isEmpty,
+           heldTapKeys.contains(UInt32(event.getIntegerValueField(.keyboardEventKeycode)))
+        {
+            return handleHyperTriggerKeyEvent(type: type, event: event)
+        }
         if handleWindowSwitcherEvent(type: type, event: event, source: .shortcut) { return nil }
         if type == .keyUp,
            windowSwitcherInput.ownsKeyUp(Int(event.getIntegerValueField(.keyboardEventKeycode)), source: .external)
@@ -324,8 +346,7 @@ extension HotkeyCenter {
             return Unmanaged.passUnretained(event)
         case .tapDisabledByUserInput:
             InputTapHealth.recordTapDisabled(mouse: false, byTimeout: false)
-            resetTransientInputState()
-            hyperTriggerTap.map { CGEvent.tapEnable(tap: $0, enable: false) }
+            resetTransientInputState(reconcileTap: hyperTriggerTap.map(CGEvent.tapIsEnabled(tap:)) == true)
             return Unmanaged.passUnretained(event)
         case _ where !isRunning:
             return Unmanaged.passUnretained(event)
@@ -360,19 +381,15 @@ extension HotkeyCenter {
             case .passThrough:
                 break
             }
-            if suppressedHotkeyKeyCodes.contains(keyCode) {
-                return nil
-            }
-            if keyboardModeInput.capturesKeys, handleKeyboardModeKeyDown(keyCode: keyCode, event: event) {
-                return nil
-            }
-            if dispatchSideSpecificHotkey(keyCode: keyCode, event: event) {
+            if dispatchCommandKeyDown(
+                keyCode: keyCode, rawFlags: event.flags.rawValue,
+                isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            ) {
                 return nil
             }
             return Unmanaged.passUnretained(event)
         case .keyUp:
-            if suppressedHotkeyKeyCodes.remove(keyCode) != nil {
-                if suppressedHotkeyKeyCodes.isEmpty { updateEventTapEnablement() }
+            if releaseSuppressedKey(keyCode) {
                 return nil
             }
             return applyHyperTriggerDecision(
@@ -451,48 +468,5 @@ extension HotkeyCenter {
         InputTrace.record("hotkey.mouse cmd=\(command.displayName)")
         routeHotkeyInvocation(HotkeyInvocation(command: command))
         return true
-    }
-
-    private func dispatchSideSpecificHotkey(keyCode: UInt32, event: CGEvent) -> Bool {
-        guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return false }
-        let rawFlags = event.flags.rawValue
-        if let entry = CommandHotkeyTapMatcher.firstMatch(
-            keyCode: keyCode,
-            rawFlags: rawFlags,
-            entries: sideSpecificDispatch
-        ) {
-            suppressedHotkeyKeyCodes.insert(keyCode)
-            InputTrace.record("hotkey.sided cmd=\(entry.command.displayName)")
-            routeHotkeyInvocation(
-                HotkeyInvocation(
-                    command: entry.command,
-                    trigger: PhysicalHotkeyTrigger(
-                        keyCode: entry.binding.keyCode,
-                        modifiers: entry.binding.modifiers,
-                        isRepeat: false
-                    )
-                )
-            )
-            return true
-        }
-        recordSidedMiss(keyCode: keyCode, rawFlags: rawFlags)
-        return false
-    }
-
-    private func recordSidedMiss(keyCode: UInt32, rawFlags: UInt64) {
-        guard InputTrace.shared.isActive, !sideSpecificDispatch.isEmpty else { return }
-        let down = KeySymbolMapper.sidedModifierLabel(rawFlags)
-        guard !down.isEmpty else { return }
-        let nearMiss = CommandHotkeyTapMatcher.nearMiss(
-            keyCode: keyCode,
-            rawFlags: rawFlags,
-            entries: sideSpecificDispatch
-        )
-        InputTrace.record(
-            "hotkey.sided.miss key=\(KeySymbolMapper.keySymbol(keyCode)) down=\(down) "
-                + "closest=\(nearMiss?.entry.command.displayName ?? "none") "
-                + "needs=\(nearMiss?.entry.binding.displayString ?? "-") "
-                + "reason=\(nearMiss?.reason ?? "-")"
-        )
     }
 }

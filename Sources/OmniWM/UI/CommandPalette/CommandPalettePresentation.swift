@@ -86,10 +86,10 @@ enum CommandPalettePresentation {
     static func topHitIndex(
         keyCode: UInt16,
         relevantModifiers: NSEvent.ModifierFlags,
-        charactersIgnoringModifiers: String?
+        charactersIgnoringModifiers: @autoclosure () -> String?
     ) -> Int? {
         guard relevantModifiers == .command,
-              let digit = (modeDigitByKeyCode[keyCode] ?? charactersIgnoringModifiers)
+              let digit = (modeDigitByKeyCode[keyCode] ?? charactersIgnoringModifiers())
                   .flatMap({ $0.count == 1 ? Int($0) : nil }),
               (1 ... UnifiedSearch.topHitLimit).contains(digit)
         else { return nil }
@@ -102,28 +102,18 @@ enum CommandPalettePresentation {
 
     static func modeNavigationTarget(
         currentMode: CommandPaletteMode,
-        isMenuModeAvailable: Bool,
+        isMenuModeAvailable: @autoclosure () -> Bool,
+        enabledModes: @autoclosure () -> [CommandPaletteMode] = CommandPaletteMode.allCases,
         keyCode: UInt16,
         relevantModifiers: NSEvent.ModifierFlags,
-        charactersIgnoringModifiers: String?
+        charactersIgnoringModifiers: @autoclosure () -> String?
     ) -> CommandPaletteMode? {
         if relevantModifiers == .command {
-            switch modeDigitByKeyCode[keyCode] ?? charactersIgnoringModifiers {
-            case "1":
-                return .windows
-            case "2":
-                return isMenuModeAvailable ? .menu : nil
-            case "3":
-                return .clipboard
-            case "4":
-                return .commands
-            case "5":
-                return .applications
-            case "6":
-                return .files
-            default:
-                return nil
-            }
+            guard let digit = modeDigitByKeyCode[keyCode] ?? charactersIgnoringModifiers(),
+                  digit.count == 1, let number = Int(digit), CommandPaletteMode.allCases.indices.contains(number - 1)
+            else { return nil }
+            let mode = CommandPaletteMode.allCases[number - 1]
+            return (mode != .menu || isMenuModeAvailable()) && enabledModes().contains(mode) ? mode : nil
         }
 
         guard keyCode == UInt16(kVK_Tab),
@@ -132,16 +122,21 @@ enum CommandPalettePresentation {
             return nil
         }
 
-        let availableModes = CommandPaletteMode.allCases.filter {
-            $0 != .menu || isMenuModeAvailable
-        }
-        guard let currentIndex = availableModes.firstIndex(of: currentMode) else {
-            return availableModes.first
+        let modes = enabledModes()
+        let menuAvailable = isMenuModeAvailable()
+        guard currentMode != .menu || menuAvailable,
+              let currentIndex = modes.firstIndex(of: currentMode)
+        else {
+            return modes.first { $0 != .menu || menuAvailable }
         }
 
         let offset = relevantModifiers == .shift ? -1 : 1
-        let targetIndex = (currentIndex + offset + availableModes.count) % availableModes.count
-        return availableModes[targetIndex]
+        let targetIndex = (currentIndex + offset + modes.count) % modes.count
+        let target = modes[targetIndex]
+        if target == .menu, !menuAvailable {
+            return modes[(targetIndex + offset + modes.count) % modes.count]
+        }
+        return target
     }
 
     static func selectedWindowHint(isSummonRightAvailable: Bool) -> InlineHint? {

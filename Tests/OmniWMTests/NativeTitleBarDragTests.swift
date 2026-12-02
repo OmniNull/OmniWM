@@ -24,6 +24,62 @@ final class NativeTitleBarDragTests: NiriInteractionTestCase {
         }
     }
 
+    func testFlexGeometryUsesOnlyTheTerminalNativeTiledFrame() throws {
+        try checkFlexTerminalGeometry(frameChangesBeforeRelease: true)
+    }
+
+    func testFlexGeometryWaitsForTheNativeTrackerWhenTheTerminalTiledFrameIsLate() throws {
+        try checkFlexTerminalGeometry(frameChangesBeforeRelease: false)
+    }
+
+    private func checkFlexTerminalGeometry(frameChangesBeforeRelease: Bool) throws {
+        let fixture = try makeFixture(pid: 561_013)
+        let original = fixture.frame
+        let dragged = original.offsetBy(dx: original.width / 16, dy: 0)
+        let final = original.offsetBy(dx: original.width / 8, dy: 0)
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+        var events: [ConfigScriptEventPayload.Edge?] = []
+        let geometry = ConfigScriptEventObservers(
+            controller: fixture.controller,
+            kinds: [.windowMoved, .windowResized]
+        ) {
+            kind, payload in
+            XCTAssertEqual(kind, .windowMoved)
+            events.append(payload.edge)
+        }
+        defer { geometry.stop() }
+        fixture.handler.nativeWindowFrameProvider = { _ in original }
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+        XCTAssertFalse(fixture.handler.dispatchMouseDown(
+            at: original.center,
+            modifiers: [],
+            windowIdUnderPointer: fixture.token.windowId,
+            scriptGeometryPress: .init(
+                generation: geometry.geometryGeneration,
+                timestamp: 0,
+                windowID: fixture.token.windowId
+            )
+        ))
+        fixture.handler.dispatchMouseDragged(at: dragged.center)
+        if frameChangesBeforeRelease {
+            fixture.handler.nativeWindowFrameProvider = { _ in dragged }
+            XCTAssertTrue(fixture.handler.handleNativeTitleBarDragFrameChanged(for: fixture.entry))
+            fixture.handler.nativeWindowFrameProvider = { _ in final }
+        }
+        XCTAssertTrue(events.isEmpty)
+
+        fixture.handler.dispatchMouseUp(at: final.center)
+        if !frameChangesBeforeRelease {
+            XCTAssertTrue(events.isEmpty)
+            XCTAssertEqual(fixture.handler.state.nativeTitleBarDrag?.phase, .awaitingFrameChange)
+            fixture.handler.nativeWindowFrameProvider = { _ in final }
+            XCTAssertTrue(fixture.handler.handleNativeTitleBarDragFrameChanged(for: fixture.entry))
+        }
+        XCTAssertEqual(events, [.geometry(frame: final, previousFrame: original)])
+        XCTAssertTrue(fixture.controller.axEventHandler.frameObservations.byWindowId.isEmpty)
+    }
+
     func testTinyDisplacementQueuesOneWorkspaceScopedTerminalCorrectionWithoutMutatingAuthority() throws {
         let fixture = try makeFixture(pid: 561_001)
         let displacedFrame = fixture.frame.offsetBy(dx: 5, dy: 0)

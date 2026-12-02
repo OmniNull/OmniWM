@@ -395,10 +395,7 @@ extension ShellImageConversionTests {
         let retiring = expectation(description: "retirements requested")
         retiring.expectedFulfillmentCount = retirementNames.count
         let retirements = retirementNames.map { _ in
-            Task {
-                retiring.fulfill()
-                return await store.retire(owner)
-            }
+            Task { await store.retire(owner, signalling: retiring) }
         }
         await fulfillment(of: [retiring], timeout: failureBound)
         let waiters = await store.imageConversionWaiterCount(key)
@@ -506,5 +503,12 @@ extension ShellImageConversionTests {
 private extension ShellResourceStore {
     func imageConversionWaiterCount(_ key: ShellResourceLeaseKey) -> Int {
         actions[key]?.conversionWaiters.count ?? 0
+    }
+
+    func retire(
+        _ owner: ShellServiceOwner, signalling started: XCTestExpectation
+    ) async -> [ShellResourcePersistenceResult] {
+        started.fulfill()
+        return await retire(owner)
     }
 }

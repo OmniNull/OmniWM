@@ -3,6 +3,9 @@
 
 import AppKit
 import Foundation
+#if OMNIWM_SCRIPT_ARC_AUDIT
+    import ScriptARCCounters
+#endif
 
 extension AXEventHandler {
     private struct LiveCreatePlacement {
@@ -69,14 +72,19 @@ extension AXEventHandler {
         let token = identity.token
         let axRef = identity.axRef
         let windowId = UInt32(token.windowId)
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_begin(0)
+        #endif
         let axPid = AXWindowService.processIdentifier(axRef)
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_end()
+        #endif
         recordCreatePIDMismatch(axPid, token: token, windowId: windowId)
         if isAdmissionQuarantined(windowId: Int(windowId), axRef: axRef) {
             return .ignored(token: token, reason: .quarantined)
         }
 
-        let app = NSRunningApplication(processIdentifier: token.pid)
-        let bundleId = resolveBundleId(token.pid) ?? app?.bundleIdentifier
+        let bundleId = createBundleId(for: token.pid)
         let matchingWindowInfo = WMController.exactWindowServerInfo(windowInfo, for: token)
         let evaluation = controller.evaluateWindowDisposition(
             axRef: axRef,
@@ -246,37 +254,37 @@ extension AXEventHandler {
             token: token,
             candidate: .init(bundleId: resolvedBundleId, mode: trackedMode, facts: evaluation.facts)
         )
-        let workspaceId = resolveClassifiedCreatePlacement(
+        let resolvedPlacement = resolveClassifiedCreatePlacement(
             facts, admission: admission, placement: placement, replacementMatch: replacementMatch,
             controller: controller
         )
+        let isMinimized = createMinimizedState(axRef)
+        let initialPlacementContext = initialPlacementContext(
+            placement, resolution: resolvedPlacement,
+            ordinaryTiled: replacementMatch == nil && scratchpadAdmission == nil
+                && !evaluation.appFullscreen && isMinimized != true && evaluation.facts.windowServer?
+                .isOrderedIn != false
+        )
 
         let prepared = PreparedCreate(
-            windowId: windowId,
-            token: token,
-            axRef: axRef,
+            windowId: windowId, token: token, axRef: axRef,
             ruleEffects: evaluation.decision.ruleEffects,
             admissionHints: evaluation.decision.admissionHints,
             appFullscreen: evaluation.appFullscreen,
-            isMinimized: AXWindowService.isMinimized(axRef) ?? false,
+            isMinimized: isMinimized,
             replacementMetadata: makeManagedReplacementMetadata(
-                bundleId: resolvedBundleId,
-                workspaceId: workspaceId,
-                mode: trackedMode,
-                facts: evaluation.facts,
-                readOnlyAdmissionFrame: admission.readOnlyFrame
+                bundleId: resolvedBundleId, workspaceId: resolvedPlacement.workspaceId,
+                mode: trackedMode, facts: evaluation.facts, readOnlyAdmissionFrame: admission.readOnlyFrame
             ),
             structuralReplacementMatch: replacementMatch,
             observedFrame: admission.geometry?.frame,
-            scratchpadAdmission: scratchpadAdmission
+            scratchpadAdmission: scratchpadAdmission,
+            initialPlacementContext: initialPlacementContext
         )
         WindowAdmissionTrace.record(
             .init(
                 action: .admissionPrepared,
-                pid: token.pid,
-                windowId: token.windowId,
-                bundleId: resolvedBundleId,
-                axPid: axPid,
+                pid: token.pid, windowId: token.windowId, bundleId: resolvedBundleId, axPid: axPid,
                 outcome: String(describing: trackedMode),
                 axRef: axRef
             )
@@ -285,10 +293,41 @@ extension AXEventHandler {
         return .prepared(prepared)
     }
 
+    private func initialPlacementContext(
+        _ placement: borrowing LiveCreatePlacement, resolution: borrowing WorkspacePlacementResolution,
+        ordinaryTiled: Bool
+    ) -> InitialPlacementContext? {
+        guard ordinaryTiled, placement.origin == .liveCreate, placement.capturedContext != nil else { return nil }
+        return InitialPlacementContext(resolution.rung, captured: placement.capturedContext!)
+    }
+
+    private func createBundleId(for pid: pid_t) -> String? {
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_begin(1)
+        #endif
+        let app = NSRunningApplication(processIdentifier: pid)
+        let bundleId = resolveBundleId(pid) ?? app?.bundleIdentifier
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_end()
+        #endif
+        return bundleId
+    }
+
+    private func createMinimizedState(_ axRef: AXWindowRef) -> Bool? {
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_begin(2)
+        #endif
+        let isMinimized = AXWindowService.isMinimized(axRef)
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_end()
+        #endif
+        return isMinimized
+    }
+
     private func resolveClassifiedCreatePlacement(
         _ facts: ClassifiedCreateFacts, admission: WindowAdmission,
         placement: LiveCreatePlacement, replacementMatch: StructuralReplacementMatch?, controller: WMController
-    ) -> WorkspaceDescriptor.ID {
+    ) -> WorkspacePlacementResolution {
         let token = facts.identity.token
         let axRef = facts.identity.axRef
         let evaluation = facts.evaluation
@@ -315,7 +354,6 @@ extension AXEventHandler {
             appKitFrame: placementFrame,
             fallbackWorkspaceId: controller.activeWorkspace()?.id
         )
-        let workspaceId = resolvedPlacement.workspaceId
         recordCreatePlacementTrace(
             token: token,
             placement: resolvedPlacement,
@@ -324,7 +362,7 @@ extension AXEventHandler {
             controller: controller
         )
 
-        return workspaceId
+        return resolvedPlacement
     }
 
     private func rejectPreparedCreate(

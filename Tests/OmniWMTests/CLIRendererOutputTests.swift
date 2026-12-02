@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+@testable import OmniWM
 @testable import OmniWMCtl
 import OmniWMIPC
 import XCTest
@@ -67,7 +68,7 @@ final class CLIRendererOutputTests: XCTestCase {
                 error: "init.luau:1: oops",
                 placements: []
             )
-        ], problems: ["shell.toml: unknown key trailling"]))
+        ], problems: ["shell.luau: unknown key trailling"]))
         let output = try CLIRenderer.responseOutput(.success(id: "1", kind: .query, result: result), format: .tsv)
         let lines = try XCTUnwrap(String(data: output.data, encoding: .utf8)).trimmingCharacters(in: .newlines)
             .components(separatedBy: "\n")
@@ -80,7 +81,7 @@ final class CLIRendererOutputTests: XCTestCase {
 
         let table = try CLIRenderer.responseOutput(.success(id: "1", kind: .query, result: result), format: .table)
         let text = try XCTUnwrap(String(data: table.data, encoding: .utf8)).trimmingCharacters(in: .newlines)
-        XCTAssertTrue(text.hasSuffix("\n\nProblems:\n  shell.toml: unknown key trailling"))
+        XCTAssertTrue(text.hasSuffix("\n\nProblems:\n  shell.luau: unknown key trailling"))
     }
 
     func testPlainTitleIsUnchanged() throws {
@@ -308,6 +309,37 @@ final class CLIRendererOutputTests: XCTestCase {
         }
 
         XCTAssertEqual(Set(markerColumns).count, 1)
+    }
+
+    func testRulesReportShortcutPassThroughOnlyWhenSpecified() throws {
+        let chords = ["Option+H", "Option+L"]
+        let rules = [
+            AppRule(bundleId: "com.example.terminal", passThrough: try AppRuleShortcutPassThrough(chords)),
+            AppRule(bundleId: "com.example.regular", layout: .float),
+            AppRule(bundleId: "com.example.empty", layout: .float, passThrough: try AppRuleShortcutPassThrough([]))
+        ]
+        let snapshots = rules.enumerated().map { index, rule in
+            IPCRuleProjection.snapshot(from: rule, position: index + 1, invalidRegexMessagesByRuleId: [:])
+        }
+        let response = IPCResponse.success(
+            id: "rules",
+            kind: .query,
+            result: IPCResult(rules: IPCRulesQueryResult(rules: snapshots))
+        )
+        let decoded = try IPCWire.decodeResponse(from: IPCWire.encodeResponseLine(response))
+        XCTAssertEqual(decoded, response)
+
+        for format in [CLIOutputFormat.json, .ndjson] {
+            let output = try CLIRenderer.responseOutput(decoded, format: format)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: output.data) as? [String: Any])
+            let result = try XCTUnwrap(object["result"] as? [String: Any])
+            let payload = try XCTUnwrap(result["payload"] as? [String: Any])
+            let rows = try XCTUnwrap(payload["rules"] as? [[String: Any]])
+            XCTAssertEqual(rows.count, rules.count)
+            XCTAssertEqual(rows[0]["passThrough"] as? [String], chords)
+            XCTAssertNil(rows[1]["passThrough"])
+            XCTAssertEqual(rows[2]["passThrough"] as? [String], [])
+        }
     }
 
     func testRulesShowScratchpadColumnAfterWorkspace() throws {

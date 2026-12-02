@@ -123,8 +123,8 @@ def pattern(names):
     return r"OmniWMTests\.(" + "|".join(names) + ")/"
 
 
-def full(root=ROOT):
-    groups = shard(test_cases(root), SHARDS)
+def full(root=ROOT, count=SHARDS):
+    groups = shard(test_cases(root), count)
     filtered = [group(f"shard {index}", "--filter", members, members) for index, members in enumerate(groups[:-1], 1)]
     skipped = sorted(name for members in groups[:-1] for name in members)
     return filtered + [group(f"shard {len(groups)}", "--skip", skipped, groups[-1])]

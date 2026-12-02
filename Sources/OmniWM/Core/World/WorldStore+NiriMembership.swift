@@ -5,12 +5,34 @@ import CoreGraphics
 import Foundation
 
 extension WorldStore {
+    func discardFullSpanViewportRestore(whenChangingFocusTo next: borrowing FocusSessionSnapshot) {
+        guard hasFullSpanViewportRestore else { return }
+        let oldSelection = focus.selectedManagedToken
+        let oldNative = focus.nativeFocusOwner.managedToken
+        let newSelection = next.selectedManagedToken
+        let newNative = next.nativeFocusOwner.managedToken
+        guard let previous = oldSelection ?? oldNative,
+              oldSelection != newSelection || (oldNative == previous && newNative != previous),
+              let workspaceId = windows.workspace(for: previous)
+        else { return }
+        niriEngine?.discardFullSpanViewportRestore(in: workspaceId)
+    }
+
+    func discardFullSpanViewportRestore(in workspaceId: WorkspaceDescriptor.ID) {
+        if hasFullSpanViewportRestore { niriEngine?.discardFullSpanViewportRestore(in: workspaceId) }
+    }
+
+    private var hasFullSpanViewportRestore: Bool {
+        (niriEngine?.fullSpanViewportRestoreCount ?? 0) > 0
+    }
+
     func reconcileNiriMembership(
         for token: WindowToken,
         keeping authoritativeWorkspaceId: WorkspaceDescriptor.ID?,
         monitors: [Monitor]
     ) {
         guard let engine = niriEngine else { return }
+        engine.discardInitialPlacement(for: token, keeping: authoritativeWorkspaceId)
         let authoritativePlacement = authoritativeWorkspaceId.flatMap {
             engine.persistedPlacement(for: token, in: $0)
         }
@@ -222,6 +244,17 @@ extension WorldStore {
             }
         }
         return captured
+    }
+
+    func captureNiriBatchRestorePlacements(in workspaceIds: Set<WorkspaceDescriptor.ID>, monitors: [Monitor]) {
+        assertInCommit("captureNiriBatchRestorePlacements")
+        guard let niriEngine else { return }
+        for workspaceId in workspaceIds {
+            _ = storeNiriPlacements(
+                niriEngine.persistedPlacements(in: workspaceId), in: workspaceId,
+                detachedToken: nil, monitors: monitors
+            )
+        }
     }
 
     func refreshProjectionExclusions(

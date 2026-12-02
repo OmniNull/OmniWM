@@ -43,6 +43,15 @@ struct MouseInputState {
         case awaitingCorrection
     }
 
+    struct ScriptGeometryPress {
+        let generation: UInt64
+        let timestamp: CGEventTimestamp
+        var floatingToken: WindowToken?
+        var tiledToken: WindowToken?
+        var targetResolved = false
+        var released = false
+    }
+
     struct NativeTitleBarDrag: Equatable {
         let token: WindowToken
         var phase: NativeTitleBarDragPhase = .armed
@@ -180,6 +189,7 @@ struct MouseInputState {
     var leftPressModifiers: CGEventFlags = []
     var leftPressWasDragged = false
     var leftReleaseLocation: CGPoint?
+    var scriptGeometryPress: ScriptGeometryPress?
     var nativeResizeStart: NativeResizeStart?
     var nativeResizeStartRejections: [WindowToken: NativeResizeStartRejection] = [:]
     var nativeResizeCorrectionsByWindowId: [Int: NativeResizeCorrection] = [:]

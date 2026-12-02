@@ -146,7 +146,7 @@ struct WorkspaceBarGeometry: Equatable {
             )
         }
         let overMenuBar = effectivePosition == .overlappingMenuBar
-        let span = overMenuBar ? monitor.frame : visible
+        let span = overMenuBar || resolved.fullWidthIgnoresDock ? monitor.frame : visible
         return CGRect(
             x: span.minX,
             y: overMenuBar

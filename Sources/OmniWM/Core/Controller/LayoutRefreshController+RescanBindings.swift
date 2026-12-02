@@ -15,7 +15,7 @@ extension LayoutRefreshController {
         let scopedBindingPIDs: Set<pid_t>? = switch scope {
         case .all:
             nil
-        case let .targeted(appPIDs, _, _):
+        case let .targeted(appPIDs, _, _, _):
             Set(
                 enumerationSnapshot.successfullyEnumeratedPIDs
                     .union(

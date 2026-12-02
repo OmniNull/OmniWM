@@ -9,8 +9,33 @@ struct CommandPaletteSettingsTab: View {
 
     var body: some View {
         Form {
+            Section("Opening") {
+                Toggle("Show Results on Open", isOn: Bindable(settings.commandPalette).openExpanded)
+                    .settingsField(.commandPaletteOpenExpanded)
+                SettingsCaption(
+                    localized: "The palette opens with its results showing, so you can pick one with the arrow keys without typing first."
+                )
+            }
+
+            Section("Available Modes") {
+                ForEach(CommandPaletteMode.allCases, id: \.self) { mode in
+                    Toggle(mode.localizedDisplayName, isOn: Binding(
+                        get: { !settings.commandPalette.disabledModes.contains(mode) },
+                        set: { enabled in
+                            if enabled {
+                                settings.commandPalette.disabledModes.removeAll { $0 == mode }
+                            } else if !settings.commandPalette.disabledModes.contains(mode) {
+                                settings.commandPalette.disabledModes.append(mode)
+                            }
+                        }
+                    ))
+                    .settingsField(.commandPaletteDisabledModes, row: mode.rawValue)
+                }
+            }
+
             Section("Unified Search") {
                 Toggle("Enable Unified Search", isOn: Bindable(settings.commandPalette).unifiedSearch)
+                    .settingsField(.commandPaletteUnifiedSearch)
                 SettingsCaption(
                     localized: "Open Command Palette searches several palette modes at once and shows up to three top hits above the results. Each mode’s own Command Palette shortcut still opens just that mode."
                 )
@@ -19,6 +44,8 @@ struct CommandPaletteSettingsTab: View {
             Section("Searched Modes") {
                 ForEach(orderedModes, id: \.self) { mode in
                     modeRow(mode)
+                        .disabled(settings.commandPalette.disabledModes.contains(mode))
+                        .settingsField(.commandPaletteSearchedModes, row: mode.rawValue)
                 }
                 SettingsCaption(
                     localized: "Results are grouped in this order. Menu reads the frontmost app’s menus each time the palette opens. Clipboard needs clipboard history."

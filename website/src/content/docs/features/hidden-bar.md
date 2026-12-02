@@ -25,7 +25,7 @@ If you need more features for hiding status bar icons, we recommend [Thaw](https
 
 ## The status-bar menu
 
-Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often:
+Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often. **Unreleased — available when building from `main`.** To hide the icon, turn off **Show OmniWM in Menu Bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
 
 | Tile | What it does |
 |------|--------------|

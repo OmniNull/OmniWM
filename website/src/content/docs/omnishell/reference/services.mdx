@@ -61,11 +61,16 @@ Callbacks receive `{ok, status, headers, text?, json?, bytes?, error?}`. Respons
 
 A component declares exact network hosts in its manifest:
 
-```toml
-capabilities = { network = ["api.github.com"], purpose = "Shows public repository workflow status." }
+```lua
+return {
+    capabilities = {
+        network = { "api.github.com" },
+        purpose = "Shows public repository workflow status.",
+    },
+}
 ```
 
-Root/bar scripts declare theirs with the same line at the top of the `settings.toml` beside their effective `init.luau`, above any `[options.*]` table; a replacement `init.luau` does not inherit the hosts of the one it replaces, and a `settings.toml` that fails to load grants no hosts. Undeclared hosts fail with `network_denied`, without a prompt. The optional `purpose` is at most 300 characters and appears as **The widget’s own description**; it is not a grant.
+Root/bar scripts declare hosts in the top-level `capabilities` field of the `settings.luau` beside their effective `init.luau`; a replacement `init.luau` does not inherit the hosts of the one it replaces, and a `settings.luau` that fails to load grants no hosts. Undeclared hosts fail with `network_denied`, without a prompt. The optional `purpose` is at most 300 characters and appears as **The widget’s own description**; it is not a grant.
 
 ### Consent and policy
 
@@ -79,9 +84,9 @@ Declarations are not consent. The first request to a declared, undecided host au
 
 These codes arrive in the callback's `error`, not as an admission error. `HTTPError` also permits other error strings, such as transport failures. Requests are never parked or replayed after Allow: the next ordinary request succeeds. A startup-only widget must wait for its next normal reload. Deny, Reset and managed blocks re-check transfers and queued body work; revoked work cannot report a successful late result. Bytes already sent cannot be recalled.
 
-Use **Settings > Network & Permissions** to change decisions, or follow **Network & Permissions…** from a declaring widget’s bar menu or Styles & Widgets inspector. Decisions are stored in OmniWM’s [settings.toml](/config/settings-reference/#shellpermissions), not the widget’s settings file. A root’s Luau configuration API cannot grant consent.
+Use **Settings > Network & Permissions** to change decisions, or follow **Network & Permissions…** from a declaring widget’s bar menu or Styles & Widgets inspector. Decisions are stored in OmniWM’s [settings.luau](/config/settings-reference/#shellpermissions), not the widget’s settings file. A root’s Luau configuration API cannot grant consent.
 
-Your own `shell.toml` instance `capabilities.network` can extend a component’s declared hosts; those hosts still need consent. Host matching is exact, case-insensitive and ignores trailing dots, with no wildcard or subdomain grants; a declared host covers any port. Requests must use HTTPS; plain HTTP is accepted only for declared `localhost`, `127.0.0.1` and `::1`. Every redirect re-checks declarations and current decisions but never prompts. Organization blocks win, a user Deny wins over managed preapproval, and otherwise managed preapproval or user Allow permits the request. See [Managed preferences](/config/managed-preferences/).
+Your own `shell.luau` instance `capabilities.network` can extend a component’s declared hosts; those hosts still need consent. Host matching is exact, case-insensitive and ignores trailing dots, with no wildcard or subdomain grants; a declared host covers any port. Requests must use HTTPS; plain HTTP is accepted only for declared `localhost`, `127.0.0.1` and `::1`. Every redirect re-checks declarations and current decisions but never prompts. Organization blocks win, a user Deny wins over managed preapproval, and otherwise managed preapproval or user Allow permits the request. See [Managed preferences](/config/managed-preferences/).
 
 These rules constrain the Luau HTTP API. Trusted native programs, terminal processes, update checks and browser `openURL` actions are outside it; this is not an OmniWM-wide firewall.
 
@@ -115,6 +120,34 @@ Async callbacks and coroutines retain their component identity. A coroutine whos
 
 <LuauDeclaration name="omniwm.store" />
 
+## Flex commands
+
+Use `omniwm.invokeFlexCommand(name)` in a widget's mouse click handler to run a command that explicitly enables `fromWidgets` in [init.luau](/config/init-luau/#commands-from-widgets). Pass the exact command name, including case.
+
+After adding the [Focus left command](/config/init-luau/#recipes), use this button in a bar widget's `init.luau`. The tooltip identifies the button.
+
+```lua
+function render()
+    return ui.box{
+        w = 80,
+        h = 24,
+        radius = 6,
+        fill = "accent",
+        help = "Focus left",
+        cursor = "pointer",
+        onClick = function(_ctx: Context, _event: Event)
+            omniwm.invokeFlexCommand("Focus left")
+        end,
+    }
+end
+```
+
+Mouse clicks on bar, popout and drawer widgets can submit one request per handler. Names can use up to 16 KiB of UTF-8 text on one line, and each widget can have up to eight requests waiting for delivery. Keyboard activation, render, service callbacks, gestures and programmatic triggers are refused. A successful handler submits its request without waiting for Flex. Flex runs it with the same interaction focus and declared reads as a palette command.
+
+A widget reload or removal drops work that has yet to reach Flex. OmniWM resolves the exact name in the active Flex configuration at admission. After admission, a successful Flex reload drops any remaining work from the old configuration. Invalid calls fail the handler. Submission refusals, including an unavailable command, paused Shell, unavailable Flex, disabled OmniWM, Overview or a full Flex queue, appear in the widget log without failing the handler. Errors while running the admitted command use Flex diagnostics.
+
+<LuauDeclaration name="omniwm.invokeFlexCommand" />
+
 ## App windows
 
 In a hosted app window, `omniwm.windows.open(id)` opens a child window the app declares, such as a confirmation sheet or a Preferences window, and `omniwm.windows.close(id)` closes it. Call them from that window's UI handlers; bars and popouts can't use them. The optional callback receives `ok` and, on failure, an `error` message.
@@ -130,6 +163,8 @@ In a hosted app window, `omniwm.windows.open(id)` opens a child window the app d
 <LuauDeclaration name="omniwm.windows" />
 
 ## Complete OmniWM namespace
+
+A widget's `omniwm.run` and `omniwm.open` aren't the `init.luau` functions for programs and apps: there, `omniwm.launch(argv)` starts a program and `omniwm.openApp(bundleId)` opens an app. See [init.luau](/config/init-luau/).
 
 This block is copied verbatim from the shipped declarations. Links in the [symbol index](/omnishell/reference/) lead to each service’s behavior and types.
 

@@ -21,9 +21,11 @@ extension ServiceLifecycleManager {
         userStopPhase = .restoring
         let deadline = ProcessInfo.processInfo.systemUptime + 2
         let targets = stopWindowTargets()
+        let updaterRestoration = controller?.layoutRefreshController.retireSteamUpdaterWindow()
         stopServices(retainingAXWorkers: true)
         Task {
             await recoverStopWindows(targets, deadline: deadline)
+            await updaterRestoration?.value
             finishStopRestoration(deadline: deadline)
         }
     }

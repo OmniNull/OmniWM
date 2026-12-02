@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import OmniWMAutomation
 import OmniWMIPC
 
 extension IPCRect {
@@ -38,7 +39,7 @@ extension IPCDisplayRef {
     }
 
     static func identifier(_ id: Monitor.ID) -> String {
-        "display:\(id.displayId)"
+        id.displayIdentifier
     }
 }
 
@@ -125,6 +126,21 @@ extension IPCColumnDisplayMode {
     }
 }
 
+extension IPCDirection {
+    init(direction: Direction) {
+        switch direction {
+        case .left:
+            self = .left
+        case .right:
+            self = .right
+        case .up:
+            self = .up
+        case .down:
+            self = .down
+        }
+    }
+}
+
 extension IPCWorkspaceLayout {
     init(layout: LayoutType) {
         switch layout {
@@ -174,6 +190,8 @@ extension IPCResult {
             self.init(capabilities: queryRouter.capabilitiesResult())
         case .shellWidgets:
             self.init(shellWidgets: queryRouter.shellWidgetsResult())
+        case .dwindleTree:
+            self.init(dwindleTree: queryRouter.dwindleTreeResult())
         }
     }
 

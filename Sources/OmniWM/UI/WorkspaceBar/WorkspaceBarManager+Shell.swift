@@ -152,6 +152,9 @@ extension WorkspaceBarManager {
             if notificationBadges.mode != .off { shellHost?.updateBars() }
             publishShellBadges()
         }
+        host.onFlexCommand = { [weak self] name in
+            self?.controller?.enqueueWidgetFlexCommand(name) ?? .unavailable
+        }
         host.setBarColors(accent: settings.workspaceBar.accentColor, foreground: settings.workspaceBar.textColor)
         host.onPaletteChange = { [weak self] theme in
             self?.controller?.appThemePaletteDidChange(theme)
@@ -300,7 +303,9 @@ extension WorkspaceBarManager {
         let showsLayout = controller.settings.statusBar.showLayout
         for bar in lastBars where keepsShellInstance(bar) {
             let resolved = settings.resolved(for: bar.monitor)
-            var style = ShellBarStyle(resolved, settings: settings, snapshot: bar.snapshot)
+            var style = ShellBarStyle(
+                resolved, settings: settings, snapshot: bar.snapshot, menuBarHidden: menuBarHiddenByShellBars
+            )
             style.dark = usesDarkPalette(resolved, on: bar.monitor)
             var data = ShellBarData(
                 monitor: bar.monitor,
@@ -441,7 +446,7 @@ extension WorkspaceBarManager {
             return
         }
         let destination = shellConfiguration.shellDirectory
-            .appendingPathComponent("themes/\(ShellWallpaperPalette.themeName).toml")
+            .appendingPathComponent("themes/\(ShellWallpaperPalette.themeName).luau")
         let writer = makeWallpaperPalette(destination, config.wallpaperScheme) { [weak self] problem in
             guard let self else { return }
             if let shellHost {

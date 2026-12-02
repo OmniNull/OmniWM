@@ -3,7 +3,6 @@
 
 import AppKit
 import Foundation
-import OmniWMIPC
 import OmniWMScriptHost
 
 extension ShellWidgetHost {
@@ -17,49 +16,10 @@ extension ShellWidgetHost {
             .sorted()
     }
 
-    var widgetReport: IPCShellWidgetsQueryResult {
-        IPCShellWidgetsQueryResult(
-            profile: config.profile,
-            widgets: widgets.values.sorted { $0.name < $1.name }.map { state in
-                let failure = state.lastFailure ?? state.fallback
-                return IPCShellWidget(
-                    name: state.name,
-                    source: state.sourceURL.path,
-                    state: state.lastFailure != nil ? "failed" : state.package == nil ? "loading"
-                        : state.fallback != nil ? "fallback" : "loaded",
-                    error: failure?.message,
-                    placements: placements(of: state)
-                )
-            },
-            problems: configProblems
-        )
-    }
-
-    private func placements(of state: WidgetState) -> [String] {
-        [
-            config.barLane(of: state.name)?.rawValue,
-            config.hiddenBarWidget == state.name ? "hidden bar" : nil,
-            config.systemStatsWidget == state.name ? "system stats" : nil,
-            config.island?.root == state.name ? "island" : nil
-        ].compactMap(\.self) + config.drawers.filter { $0.widgets.contains(state.name) }.map { "drawer \($0.id)" }
-    }
-
-    func publishToggleNames(forceWidgetReport: Bool = false) {
-        let names = toggleNames
-        if names != publishedToggleNames {
-            publishedToggleNames = names
-            onToggleNamesChange?()
-        }
-        let report = widgetReport
-        if report != publishedReport || forceWidgetReport {
-            publishedReport = report
-            onWidgetsChange?()
-        }
-    }
-
     func trigger(_ widget: String, name: String, value: String?) -> Bool {
-        guard let state = widgets[widget], state.package != nil, state.declaration.hasTrigger else { return false }
-        state.mailbox?.yield(.trigger(name: name, value: value))
+        guard let state = widgets[widget], state.package != nil, state.declaration.hasTrigger,
+              let mailbox = state.mailbox, case .enqueued = mailbox.yield(.trigger(name: name, value: value))
+        else { return false }
         return true
     }
 
@@ -140,6 +100,7 @@ extension ShellWidgetHost {
     private func connectDrawer(_ drawer: ShellEdgeDrawer, members: [(state: WidgetState, key: ShellBarKey)]) {
         for (section, member) in zip(drawer.sections, members) {
             section.surface.assetFolders = member.state.assetPackages
+            section.surface.allowsFlexCommands = true
             connectResourceDrop(
                 section.surface,
                 key: ShellTreeKey(bar: member.key, view: .popout),
@@ -207,6 +168,47 @@ extension ShellWidgetHost {
         }
         publishDemand()
         onPopoutChange()
+    }
+
+    func runRequests(of delivery: ShellWidgetDelivery, for state: WidgetState) {
+        for request in delivery.requests {
+            if request.kind == .flexCommand {
+                if delivery.failure == nil { deliverFlexCommand(
+                    request.text,
+                    for: state,
+                    generation: delivery.generation
+                ) }
+                continue
+            }
+            guard let action = ShellAction(request.text) else {
+                report(state, ShellScriptFailure(
+                    kind: .runtime,
+                    message: "omniwm.run command is not an omniwmctl, shell or volume command"
+                ))
+                continue
+            }
+            run(
+                action,
+                origin: ShellCommandOrigin(
+                    monitor: request.bar?.monitor ?? Monitor
+                        .ID(displayId: NSScreen.main?.displayId ?? CGMainDisplayID()),
+                    widget: state.name, command: request.text
+                ),
+                for: state
+            )
+        }
+    }
+
+    func deliverFlexCommandsAfterRenderFailure(_ delivery: borrowing ShellWidgetDelivery, for state: WidgetState) {
+        for request in delivery.requests where request.kind == .flexCommand {
+            deliverFlexCommand(request.text, for: state, generation: delivery.generation)
+        }
+    }
+
+    func deliverFlexCommand(_ name: String, for state: WidgetState, generation: Int) {
+        guard state.package?.generation == generation else { return }
+        let refusal = isPaused ? "OmniShell is paused" : (onFlexCommand?(name) ?? .unavailable).refusalReason
+        if let refusal { logCommandFailure("Flex command '\(name)': \(refusal)", widget: state.name) }
     }
 
     func logCommandFailure(_ message: String, widget: String) {

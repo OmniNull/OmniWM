@@ -92,6 +92,40 @@ struct HiddenWindowPlacementResolver {
         orientation: Monitor.Orientation
     ) -> HiddenWindowPlacement {
         let reveal = Self.effectiveReveal(baseReveal: baseReveal)
+        var best = edgePlacement(
+            for: size, requestedEdge: requestedEdge, orthogonalOrigin: orthogonalOrigin,
+            reveal: reveal, orientation: orientation
+        )
+        guard best.cost > 0 else { return best.placement }
+
+        let span = orientation == .horizontal
+            ? (lower: monitor.frame.minY, upper: monitor.frame.maxY, length: size.height)
+            : (lower: monitor.frame.minX, upper: monitor.frame.maxX, length: size.width)
+        func isClear(at origin: CGFloat) -> Bool {
+            let candidate = edgePlacement(
+                for: size, requestedEdge: requestedEdge, orthogonalOrigin: origin,
+                reveal: reveal, orientation: orientation
+            )
+            if candidate.cost < best.cost { best = candidate }
+            return best.cost == 0
+        }
+
+        let fits = span.length <= span.upper - span.lower
+        if fits, isClear(at: min(max(orthogonalOrigin, span.lower), span.upper - span.length)) {
+            return best.placement
+        }
+        if isClear(at: span.lower) { return best.placement }
+        _ = isClear(at: span.upper - span.length)
+        return best.placement
+    }
+
+    private func edgePlacement(
+        for size: CGSize,
+        requestedEdge: AxisHideEdge,
+        orthogonalOrigin: CGFloat,
+        reveal: CGFloat,
+        orientation: Monitor.Orientation
+    ) -> (placement: HiddenWindowPlacement, cost: CGFloat) {
         let primaryOrigin = origin(
             for: requestedEdge,
             size: size,
@@ -99,14 +133,13 @@ struct HiddenWindowPlacementResolver {
             reveal: reveal,
             orientation: orientation
         )
-        let primaryOverlap = overlapArea(for: CGRect(origin: primaryOrigin, size: size))
-        if primaryOverlap == 0 {
-            return HiddenWindowPlacement(
-                requestedEdge: requestedEdge,
-                resolvedEdge: requestedEdge,
-                origin: primaryOrigin
-            )
-        }
+        let primary = HiddenWindowPlacement(
+            requestedEdge: requestedEdge,
+            resolvedEdge: requestedEdge,
+            origin: primaryOrigin
+        )
+        let primaryCost = placementCost(for: CGRect(origin: primaryOrigin, size: size))
+        if primaryCost == 0 { return (primary, 0) }
 
         let alternateEdge = requestedEdge.opposite
         let alternateOrigin = origin(
@@ -116,20 +149,16 @@ struct HiddenWindowPlacementResolver {
             reveal: reveal,
             orientation: orientation
         )
-        let alternateOverlap = overlapArea(for: CGRect(origin: alternateOrigin, size: size))
-        if alternateOverlap < primaryOverlap {
-            return HiddenWindowPlacement(
+        let alternateCost = placementCost(for: CGRect(origin: alternateOrigin, size: size))
+        if alternateCost < primaryCost {
+            let alternate = HiddenWindowPlacement(
                 requestedEdge: requestedEdge,
                 resolvedEdge: alternateEdge,
                 origin: alternateOrigin
             )
+            return (alternate, alternateCost)
         }
-
-        return HiddenWindowPlacement(
-            requestedEdge: requestedEdge,
-            resolvedEdge: requestedEdge,
-            origin: primaryOrigin
-        )
+        return (primary, primaryCost)
     }
 
     private func origin(
@@ -167,6 +196,10 @@ struct HiddenWindowPlacementResolver {
                 )
             }
         }
+    }
+
+    private func placementCost(for rect: CGRect) -> CGFloat {
+        rect.intersects(monitor.frame) ? overlapArea(for: rect) : .infinity
     }
 
     private func overlapArea(for rect: CGRect) -> CGFloat {

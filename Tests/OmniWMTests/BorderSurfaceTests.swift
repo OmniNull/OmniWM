@@ -100,7 +100,7 @@ final class BorderSurfaceTests: XCTestCase {
             BorderWindow.Operations(
                 createLayerPanel: { [weak self] frame in
                     _ = NSApplication.shared
-                    guard let panel = RecordingLayerPanel(frame: frame) else { return nil }
+                    guard let panel = RecordingLayerPanel(frame: frame, prefersNativeRim: true) else { return nil }
                     panel.invalidWindowNumber = self?.failsNextCreation == true
                     self?.failsNextCreation = false
                     self?.layerPanels.append(panel)
@@ -463,9 +463,90 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testNativeOrderOutImmediatelyHidesOnlyTheMatchingBorder() throws {
+        let (controller, entry) = try reconcileFixture()
+        let recorder = BorderOperationsRecorder()
+        let reconciler = SurfaceReconciler(controller: controller, borderApplier: makeApplier(recorder))
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+        let orderCount = recorder.orderCalls.count
+
+        reconciler.hideNativeBorder(for: WindowToken(pid: entry.pid, windowId: entry.windowId + 1))
+        XCTAssertEqual(recorder.orderCalls.count, orderCount)
+        XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+
+        reconciler.hideNativeBorder(for: entry.token)
+        XCTAssertEqual(recorder.orderCalls.count, orderCount + 1)
+        XCTAssertEqual(recorder.orderCalls.last?.order, .out)
+        XCTAssertNil(reconciler.appliedScene.border)
+        XCTAssertFalse(reconciler.reconcileScheduled)
+    }
+
+    @MainActor
+    func testDesktopBorderHidesOnlyForFullscreenOnItsOwnDisplay() throws {
+        let (controller, entry) = try reconcileFixture()
+        let manager = controller.workspaceManager
+        let monitor = try XCTUnwrap(manager.monitor(for: entry.workspaceId))
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
+        let desktop: UInt64 = 1
+        let otherDesktop: UInt64 = 2
+        let fullscreen: UInt64 = 3
+        var topology = SpaceTopology(
+            displays: [
+                .init(displayIdentifier: String(monitor.displayId), spaceIds: [desktop], currentSpaceId: desktop),
+                .init(displayIdentifier: "other", spaceIds: [otherDesktop, fullscreen], currentSpaceId: fullscreen)
+            ],
+            activeSpaceId: fullscreen, fullscreenSpaceIds: [fullscreen], windowSpace: [entry.windowId: desktop]
+        )
+        manager.commitSpaceTopology(topology)
+        let previous = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world))
+        XCTAssertEqual(previous.token, entry.token)
+        var invalidated: [SessionSurfaceInvalidationScope] = []
+        manager.onRuntimeInvalidation = { _, _, scope in invalidated.append(scope) }
+
+        topology.displays[0].spaceIds.append(fullscreen)
+        topology.displays[0].currentSpaceId = fullscreen
+        topology.displays[1].spaceIds = [otherDesktop]
+        topology.displays[1].currentSpaceId = otherDesktop
+        manager.commitSpaceTopology(topology)
+
+        XCTAssertEqual(invalidated, [.full])
+        XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
+        XCTAssertNil(SurfaceDerivation.deriveAnimationBorder(world: world, previous: previous))
+
+        invalidated = []
+        topology.windowSpace[entry.windowId] = otherDesktop
+        manager.commitSpaceTopology(topology)
+
+        XCTAssertEqual(invalidated, [.border])
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, entry.token)
+
+        invalidated = []
+        topology.windowSpace[entry.windowId] = desktop
+        manager.commitSpaceTopology(topology)
+
+        XCTAssertEqual(invalidated, [.border])
+        XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
+
+        invalidated = []
+        topology.displays[0].currentSpaceId = desktop
+        topology.activeSpaceId = desktop
+        manager.commitSpaceTopology(topology)
+
+        XCTAssertEqual(invalidated, [.full])
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, entry.token)
+    }
+
+    @MainActor
     func testMouseUpRestoresFocusBorderOnlyWhenWindowServerReportsItBelowTheTarget() async throws {
         let (controller, entry) = try reconcileFixture()
         let recorder = BorderOperationsRecorder()
+        recorder.windowInfoProvider = { WindowServerInfo(id: $0, pid: entry.pid, level: 0, frame: .zero) }
         let applier = makeApplier(recorder) { _ in self.sample(WindowCornerRadii(uniform: 13)) }
         let reconciler = SurfaceReconciler(
             controller: controller,

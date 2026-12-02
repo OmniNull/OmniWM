@@ -313,6 +313,8 @@ struct HotkeyBinding: Codable, Equatable, Identifiable {
     let command: HotkeyCommand
     var binding: HotkeyTrigger
     var modeKey: KeyBinding?
+    let repeatWhileHeld: Bool
+    let onRelease: Bool
 
     var category: HotkeyCategory {
         ActionCatalog.category(for: id) ?? .focus
@@ -322,11 +324,16 @@ struct HotkeyBinding: Codable, Equatable, Identifiable {
         self.init(id: id, command: command, trigger: binding.isUnassigned ? .unassigned : .chord(binding))
     }
 
-    init(id: String, command: HotkeyCommand, trigger: HotkeyTrigger, modeKey: KeyBinding? = nil) {
+    init(
+        id: String, command: HotkeyCommand, trigger: HotkeyTrigger,
+        modeKey: KeyBinding? = nil, repeatWhileHeld: Bool = false, onRelease: Bool = false
+    ) {
         self.id = id
         self.command = command
         binding = HotkeyBindingRegistry.canonicalizeTrigger(trigger)
         self.modeKey = HotkeyBindingRegistry.canonicalizeModeKey(modeKey)
+        self.repeatWhileHeld = repeatWhileHeld
+        self.onRelease = onRelease
     }
 }
 
@@ -418,6 +425,7 @@ enum HotkeyCategory: String, CaseIterable {
     case monitor = "Monitor"
     case layout = "Layout"
     case column = "Container and Column"
+    case script = "Script Commands"
 
     var localizedDisplayName: String {
         Self.localizedNames[self] ?? rawValue
@@ -446,6 +454,19 @@ enum HotkeyCategory: String, CaseIterable {
         .column: String(localized: LocalizedStringResource(
             "command.category.column", defaultValue: "Container and Column", table: "Commands",
             bundle: .omniWM
-        ))
+        )),
+        .script: String(localized: "Script Commands")
     ]
+}
+
+extension KeyBinding: SettingsWireVariants {
+    static var settingsWireVariants: [SettingsWireVariant] {
+        [.sample(.string(unassigned.humanReadableString)), .sample(.record([:]))]
+    }
+}
+
+extension HotkeyTrigger: SettingsWireVariants {
+    static var settingsWireVariants: [SettingsWireVariant] {
+        KeyBinding.settingsWireVariants
+    }
 }

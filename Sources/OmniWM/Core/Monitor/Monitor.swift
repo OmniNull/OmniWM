@@ -58,6 +58,10 @@ struct Monitor: Identifiable, Hashable {
     struct ID: Hashable {
         let displayId: CGDirectDisplayID
 
+        var displayIdentifier: String {
+            "display:\(displayId)"
+        }
+
         static let fallback = ID(displayId: CGMainDisplayID())
     }
 
@@ -220,7 +224,7 @@ struct MonitorNeighborAxes: Equatable {
 }
 
 extension Monitor {
-    enum Orientation: String, Codable, Equatable {
+    enum Orientation: String, Codable, CaseIterable, Equatable {
         case horizontal
         case vertical
     }

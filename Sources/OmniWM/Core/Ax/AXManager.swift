@@ -13,7 +13,7 @@ final class AXManager {
 
     private var appTerminationObserver: NSObjectProtocol?
     private var appLaunchObserver: NSObjectProtocol?
-    var onAppLaunched: ((NSRunningApplication) -> Void)?
+    var onAppLaunched: ((NSRunningApplication, IntakeEvent) -> Void)?
     var isWindowParked: ((Int) -> Bool)?
     var onTerminalFrameRefusal: ((AXFrameTerminalRefusal) -> Void)?
     var onFrameApplyTerminated: ((AXFrameApplyResult) -> Void)?
@@ -91,12 +91,8 @@ final class AXManager {
     }
 
     func installWorkspaceObservers() {
-        if appTerminationObserver == nil {
-            setupTerminationObserver()
-        }
-        if appLaunchObserver == nil {
-            setupLaunchObserver()
-        }
+        if appTerminationObserver == nil { setupTerminationObserver() }
+        if appLaunchObserver == nil { setupLaunchObserver() }
     }
 
     private func setupTerminationObserver() {
@@ -117,11 +113,13 @@ final class AXManager {
                     )
                 )
             }
-            EventIntake.post(
-                .application(.terminated(
+            EventIntake.postApplication(
+                .terminated(
                     pid: pid,
                     frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier
-                ))
+                ),
+                bundleId: app.bundleIdentifier,
+                name: app.localizedName
             )
             Task { @MainActor in
                 AppAXContextRegistry.clearNativeSuppressedWindows(for: pid)
@@ -151,8 +149,11 @@ final class AXManager {
                     )
                 )
             }
+            let intake = EventIntake.observeApplication(
+                .launched(pid: app.processIdentifier), bundleId: app.bundleIdentifier, name: app.localizedName
+            )
             Task { @MainActor in
-                self?.onAppLaunched?(app)
+                self?.onAppLaunched?(app, intake)
             }
         }
     }

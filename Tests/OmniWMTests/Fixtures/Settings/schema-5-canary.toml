@@ -1,0 +1,51 @@
+schemaVersion = 5
+
+[appearance]
+mode = "dark"
+tabRailAppIcons = true
+
+[gestures]
+mouseMoveModifierKey = "option"
+mouseResizeModifierKey = "option"
+resizePreviewStyle = "live"
+adoptNativeResize = true
+adoptNativeMoveAcrossDisplays = true
+windowGestureSensitivity = 2.5
+
+[niri]
+defaultContainerPrimarySpan = 0.625
+macOSFusion = true
+macOSFusionModifier = "option"
+naturalWindowDrag = true
+naturalWindowDragModifier = "option"
+edgePeek = true
+edgePeekPercent = 8.0
+
+[[monitorNiriOverrides]]
+id = "A972E334-2CFD-4EED-A1A2-C275B31A674D"
+monitorName = "Left Display"
+edgePeek = false
+edgePeekPercent = 12.0
+
+[commandPalette]
+modifier = "option"
+
+[appTheming.herdr]
+enabled = true
+reloadSavedMachines = false
+
+[[appTheming.custom]]
+id = "terminal-theme"
+name = "Custom Terminal Theme"
+enabled = true
+template = "themes/terminal.toml"
+output = "terminal/colors.toml"
+reload = "herdr"
+
+[gaps.outer]
+"future.layout" = true
+
+[[appRules]]
+id = "30EB17C7-BBD9-4CDD-8A4B-A85AE079B931"
+bundleId = "com.example.Editor"
+"future.rule.option" = true

@@ -205,16 +205,16 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
         let drawn = fixture.settle()
         XCTAssertNotEqual(drawn, original, "\(name): the change moved nothing")
 
+        let start = CACurrentMediaTime()
         XCTAssertTrue(fixture.controller.niriLayoutHandler.stepLayoutHistory(.undo), name)
 
-        let start = CACurrentMediaTime()
         assertFrames(
             fixture.frames(at: start),
             match: drawn,
             "\(name): jumped at the first frame",
             widthAllowance: tabRailAppears ? fixture.engine.renderStyle.tabIndicatorWidth : 0
         )
-        let end = start + 10
+        let end = TimeInterval.infinity
         _ = fixture.engine.tickAllColumnAnimations(in: fixture.workspaceId, at: end)
         _ = fixture.engine.tickAllWindowAnimations(in: fixture.workspaceId, at: end)
         assertFrames(fixture.frames(at: end), match: original, "\(name): landed in the wrong place")
@@ -300,7 +300,10 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
         XCTAssertNotEqual(stacked, original)
         fixture.controller.enableDwindleLayout()
 
-        XCTAssertTrue(fixture.controller.commandHandler.setWorkspaceLayout(.dwindle, forWorkspaceNamed: "1"))
+        XCTAssertEqual(
+            fixture.controller.commandHandler.setWorkspaceLayout(.dwindle, forWorkspaceNamed: "1"),
+            .executed
+        )
         fixture.controller.workspaceManager.withBatchedLayoutBuild {
             fixture.controller.dwindleLayoutHandler.layoutWithDwindleEngine(activeWorkspaces: [fixture.workspaceId])
         }
@@ -308,7 +311,7 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
         XCTAssertEqual(order(fixture, in: fixture.workspaceId), stacked)
         XCTAssertFalse(fixture.controller.niriLayoutHandler.stepLayoutHistory(.undo, in: fixture.workspaceId))
 
-        XCTAssertTrue(fixture.controller.commandHandler.setWorkspaceLayout(.niri, forWorkspaceNamed: "1"))
+        XCTAssertEqual(fixture.controller.commandHandler.setWorkspaceLayout(.niri, forWorkspaceNamed: "1"), .executed)
 
         XCTAssertEqual(order(fixture, in: fixture.workspaceId), stacked)
         XCTAssertTrue(fixture.controller.niriLayoutHandler.stepLayoutHistory(.undo, in: fixture.workspaceId))

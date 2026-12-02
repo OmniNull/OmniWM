@@ -88,11 +88,13 @@ final class WorkspaceSwipePresentation {
         }
         self.preparation = preparation
         let surface = previewSurface(controller, for: monitorId)
-        surface.captureSource(monitor: preparation.monitor, workingFrame: preparation.frame)
+        surface.captureSource(
+            monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
+        )
         surface.warm(
             source: preparation.source.items,
             destination: (preparation.previous?.items ?? []) + (preparation.next?.items ?? []),
-            monitor: preparation.monitor, workingFrame: preparation.frame
+            monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
         )
         return false
     }
@@ -125,7 +127,7 @@ final class WorkspaceSwipePresentation {
             self.preparation = preparation
             preview.warm(
                 source: preparation.source.items, destination: destination.items,
-                monitor: preparation.monitor, workingFrame: preparation.frame
+                monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
             )
         }
         let flight = Flight(
@@ -253,12 +255,12 @@ final class WorkspaceSwipePresentation {
 
 extension WorkspaceSwipePresentation {
     private func beginPreparation() -> (Preparation?, predecessor: Flight?) {
-        guard let chainMonitorId else { return (preparation, nil) }
+        guard let chainMonitorId else { return (currentPreparation(), nil) }
         self.chainMonitorId = nil
         if let existing = flights[chainMonitorId] {
             return (makePreparation(monitorId: chainMonitorId, chainedSource: existing.destination), existing)
         }
-        return (preparation ?? makePreparation(monitorId: chainMonitorId), nil)
+        return (currentPreparation() ?? makePreparation(monitorId: chainMonitorId), nil)
     }
 
     private func show(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
@@ -267,14 +269,10 @@ extension WorkspaceSwipePresentation {
             source: preparation.source.items,
             destination: flight.destination.items,
             monitor: preparation.monitor,
-            workingFrame: preparation.frame
+            workingFrame: preparation.frame,
+            sourceWorkspace: preparation.source.id
         ) else { return false }
-        preview.prepare(
-            source: preparation.source.items,
-            destination: flight.destination.items,
-            monitor: preparation.monitor,
-            workingFrame: preparation.frame
-        )
+        preview.startPresentationCaptures()
         return true
     }
 

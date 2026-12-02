@@ -25,6 +25,7 @@ extension WMController {
         arrivesQuietly: Bool = false
     ) -> ExternalCommandResult {
         guard let entry = workspaceManager.entry(for: token) else { return .notFound }
+        guard entry.target != .steamUpdater else { return .noChange }
         guard entry.target.hostedMetadata?.role.parent == nil else { return .attachedWindow }
 
         let nextOverride: ManualWindowOverride?
@@ -126,7 +127,8 @@ extension WMController {
         )
     }
 
-    func raiseAllFloatingWindows() {
+    @discardableResult
+    func raiseAllFloatingWindows() -> ExternalCommandResult {
         windowActionHandler.raiseAllFloatingWindows()
     }
 
@@ -137,12 +139,6 @@ extension WMController {
     @discardableResult
     func restoreVisibleWorkspaceInactiveFloatingWindows() -> Int {
         layoutRefreshController.restoreWorkspaceInactiveFloatingWindows(
-            activeWorkspaceIds: workspaceManager.visibleWorkspaceIds()
-        )
-    }
-
-    func hasVisibleWorkspaceInactiveFloatingWindows() -> Bool {
-        layoutRefreshController.hasWorkspaceInactiveFloatingWindows(
             activeWorkspaceIds: workspaceManager.visibleWorkspaceIds()
         )
     }

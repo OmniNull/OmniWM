@@ -24,7 +24,7 @@ enum CLIRuleParser {
             guard arguments.count >= 2, UUID(uuidString: arguments[1]) != nil else {
                 throw CLIParseError.usage(CLIParser.usageText)
             }
-            let rule = try parseRuleDefinition(arguments: Array(arguments.dropFirst(2)))
+            let rule = try parseRuleDefinition(arguments: Array(arguments.dropFirst(2)), replacing: true)
             return IPCRequest(id: id, rule: .replace(id: arguments[1], rule: rule))
         case .remove:
             guard arguments.count == 2, UUID(uuidString: arguments[1]) != nil else {
@@ -47,7 +47,10 @@ enum CLIRuleParser {
         }
     }
 
-    private static func parseRuleDefinition(arguments: [String]) throws -> IPCRuleDefinition {
+    private static func parseRuleDefinition(
+        arguments: [String],
+        replacing: Bool = false
+    ) throws -> IPCRuleDefinition {
         var parsed = CLIRuleDefinitionArguments()
         var seenFlags: Set<String> = []
         var index = 0
@@ -70,7 +73,7 @@ enum CLIRuleParser {
             index += 1
         }
 
-        return try parsed.build()
+        return try parsed.build(replacing: replacing)
     }
 
     private static func parseRuleApplyTarget(arguments: [String]) throws -> IPCRuleApplyTarget {
@@ -148,7 +151,7 @@ private struct CLIRuleDefinitionArguments {
         }
     }
 
-    func build() throws -> IPCRuleDefinition {
+    func build(replacing: Bool) throws -> IPCRuleDefinition {
         let definition = IPCRuleDefinition(
             bundleId: bundleId ?? "",
             appNameSubstring: appNameSubstring,
@@ -165,7 +168,7 @@ private struct CLIRuleDefinitionArguments {
             scratchpad: scratchpad
         )
 
-        guard IPCRuleValidator.validate(definition).isValid else {
+        guard IPCRuleValidator.validate(definition, hasShortcutPassThrough: replacing).isValid else {
             throw CLIParseError.usage(CLIParser.usageText)
         }
 

@@ -132,7 +132,11 @@ final class KeyboardModeIndicatorTests: XCTestCase {
                 barHeight: 28,
                 keyboardMode: kind
             )
-            XCTAssertEqual(ShellBarStyle(resolved, settings: settings, snapshot: snapshot).keyboardMode, kind.rawValue)
+            XCTAssertEqual(
+                ShellBarStyle(resolved, settings: settings, snapshot: snapshot, menuBarHidden: false)
+                    .keyboardMode,
+                kind.rawValue
+            )
             XCTAssertEqual(snapshot.replacingShellWidgets([]).keyboardMode, kind)
         }
     }

@@ -6,8 +6,8 @@ import AppKit
 @MainActor
 extension CommandPaletteController {
     func selectCurrent(trigger: CommandPaletteSelectionTrigger = .primary) {
-        if isUnifiedSearch, deferUntilUnifiedResultsArrive(.current(trigger)) { return }
-        if isUnifiedSearch, unifiedSelectionList.isEmpty { return }
+        guard sessionModesEnabled else { return }
+        if isUnifiedSearch, deferUntilUnifiedResultsArrive(.current(trigger)) || unifiedSelectionList.isEmpty { return }
         guard isExpanded else {
             expandResults()
             return
@@ -93,6 +93,7 @@ extension CommandPaletteController {
         }
         if case let .command(_, .openCommandPaletteMode(mode), _) = action {
             let mode = CommandPaletteMode(ipc: mode)
+            guard isModeEnabled(mode) else { return }
             if isUnifiedSearch {
                 leaveUnifiedSearch(to: mode, keepingQuery: false)
                 return

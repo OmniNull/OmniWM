@@ -5,13 +5,31 @@ import AppKit
 import Foundation
 
 extension AXEventHandler {
-    static func lookupCreatedWindowIdentity(_ token: WindowToken) async throws -> AXWindowRef? {
+    struct CreatedWindowIdentity {
+        var axRef: AXWindowRef?
+        var isSteamBootstrap = false
+    }
+
+    static func lookupCreatedWindowIdentity(_ token: WindowToken) async throws -> CreatedWindowIdentity {
         let windowId = UInt32(token.windowId)
-        guard let app = NSRunningApplication(processIdentifier: token.pid),
-              AXManager.shouldTrack(app, pid: token.pid),
-              let context = try await AppAXContextRegistry.getOrCreate(app, pid: token.pid)
-        else { return AXWindowService.axWindowRef(for: windowId, pid: token.pid) }
-        return try await context.windowRefAsync(windowId: windowId)
+        let app = NSRunningApplication(processIdentifier: token.pid)
+        let axRef: AXWindowRef?
+        do {
+            if let app, AXManager.shouldTrack(app, pid: token.pid),
+               let context = try await AppAXContextRegistry.getOrCreate(app, pid: token.pid)
+            {
+                axRef = try await context.windowRefAsync(windowId: windowId)
+            } else {
+                axRef = AXWindowService.axWindowRef(for: windowId, pid: token.pid)
+            }
+        } catch {
+            guard !Task.isCancelled else { throw error }
+            axRef = nil
+        }
+        if axRef?.windowId != token.windowId, let app {
+            return CreatedWindowIdentity(axRef: axRef, isSteamBootstrap: SteamUpdaterWindow.isBootstrapApplication(app))
+        }
+        return CreatedWindowIdentity(axRef: axRef)
     }
 
     func suspendCreatedWindowLookupExecution(_ execution: AdmissionRetryExecution) {
@@ -63,28 +81,29 @@ extension AXEventHandler {
         state.trigger = .create
         state.identityRebindSource = nil
         state.executionPhase = .running(executionOwner)
-        let provider = createdWindowAXRefProvider
+        let provider = createdWindowIdentityProvider
         let query = lifecycleQueries.query
         state.task = Task { @MainActor [weak self] in
-            let axRef: AXWindowRef?
+            let identity: CreatedWindowIdentity
             do {
-                axRef = try await provider(token)
+                identity = try await provider(token)
             } catch {
                 guard !Task.isCancelled else { return }
-                axRef = nil
+                identity = CreatedWindowIdentity(axRef: nil)
             }
             guard !Task.isCancelled else { return }
-            let windowInfo = if axRef != nil { try? await query(windowId) } else { nil as WindowServerInfo? }
+            let windowInfo = if identity.axRef != nil { try? await query(windowId) } else { nil as WindowServerInfo? }
             guard !Task.isCancelled else { return }
             self?.completeCreatedWindowIdentity(
-                axRef, token: token, execution: lookupExecution, windowInfo: windowInfo
+                identity, token: token, execution: lookupExecution, windowInfo: windowInfo
             )
         }
         admissionRetryStateByWindowId[windowId] = state
     }
 
     func completeCreatedWindowIdentity(
-        _ axRef: AXWindowRef?, token: WindowToken, execution: AdmissionRetryExecution, windowInfo: WindowServerInfo?
+        _ identity: CreatedWindowIdentity, token: WindowToken, execution: AdmissionRetryExecution,
+        windowInfo: WindowServerInfo?
     ) {
         let windowId = execution.windowId
         guard let controller,
@@ -102,7 +121,16 @@ extension AXEventHandler {
             deferCreateDuringDiscovery(windowId)
             return
         }
-        guard let axRef, axRef.windowId == Int(windowId) else {
+        guard let axRef = identity.axRef, axRef.windowId == Int(windowId) else {
+            if identity.isSteamBootstrap {
+                let refresh = controller.layoutRefreshController
+                if refresh.steamUpdaterWindow == nil {
+                    refresh.requestFullRescan(
+                        reason: .staleFullRescan,
+                        scope: .targeted(appPIDs: [token.pid], nativeSpaceIds: [], createdWindowIds: [token.windowId])
+                    )
+                }
+            }
             retryCreatedWindowIdentity(token: token, reason: .axWindowMissing)
             return
         }

@@ -19,9 +19,11 @@ extension NiriLayoutEngine {
         if node.packingHints != packingHints {
             node.packingHints = packingHints
             column?.invalidateCachedPrimarySpans()
+            requestAutoFit(in: workspaceId)
         }
         guard node.constraints != normalized else { return }
         node.constraints = normalized
+        requestAutoFit(in: workspaceId)
         guard let column else { return }
         clampColumnHeightToBounds(column, in: workspaceId, motion: motion)
         clampColumnWidthToBounds(column, in: workspaceId, motion: motion)
@@ -77,7 +79,8 @@ extension NiriLayoutEngine {
         to workspaceId: WorkspaceDescriptor.ID,
         afterSelection selectedNodeId: NodeId?,
         focusedToken: WindowToken? = nil,
-        containerSizingState: NiriContainerSizingState? = nil
+        containerSizingState: NiriContainerSizingState? = nil,
+        placement: NiriColumnPlacement? = nil
     ) -> NiriWindow {
         let state = ensureState(for: workspaceId)
         if let existing = state.nodesByToken[token] {
@@ -109,7 +112,9 @@ extension NiriLayoutEngine {
 
         let newColumn = NiriContainer()
         initializeNewContainerSizing(newColumn, in: workspaceId, initialState: containerSizingState)
-        if let refCol = referenceColumn {
+        if let placement {
+            insertColumn(newColumn, at: placement, in: workspaceId)
+        } else if let refCol = referenceColumn {
             root.insertAfter(newColumn, reference: refCol)
         } else {
             root.appendChild(newColumn)
@@ -188,8 +193,9 @@ extension NiriLayoutEngine {
         in workspaceId: WorkspaceDescriptor.ID
     ) -> Bool {
         assertSanctionedMutation()
-        guard oldToken != newToken,
-              let state = states[workspaceId],
+        guard oldToken != newToken else { return false }
+        discardInitialPlacement(for: oldToken)
+        guard let state = states[workspaceId],
               state.nodesByToken[newToken] == nil,
               let node = state.nodesByToken.removeValue(forKey: oldToken)
         else {
@@ -223,33 +229,53 @@ extension NiriLayoutEngine {
         assertSanctionedMutation()
         let state = ensureState(for: workspaceId)
 
+        let removedHandles = removeAbsentWindows(tokens, from: state, in: workspaceId)
+        let target = NiriInsertionTarget(
+            workspaceId: workspaceId,
+            selectedNodeId: selectedNodeId,
+            focusedToken: focusedToken
+        )
+        for token in tokens where state.nodesByToken[token] == nil {
+            _ = addSyncedWindow(
+                token, target: target, sizing: containerSizingStates?[token], restore: unpositionedPlacements?[token]
+            )
+        }
+        return removedHandles
+    }
+
+    func removeAbsentWindows(
+        _ tokens: [WindowToken], from state: NiriWorkspaceState, in workspaceId: WorkspaceDescriptor.ID
+    ) -> Set<WindowToken> {
         let currentIdSet = Set(tokens)
-
         var removedHandles = Set<WindowToken>()
-
         for window in state.root.allWindows where !currentIdSet.contains(window.token) {
             removedHandles.insert(window.token)
             removeWindow(token: window.token, in: workspaceId)
         }
+        return removedHandles
+    }
 
-        for token in tokens where state.nodesByToken[token] == nil {
-            let window = addWindow(
-                token: token,
-                to: workspaceId,
-                afterSelection: selectedNodeId,
-                focusedToken: focusedToken,
-                containerSizingState: containerSizingStates?[token]
-            )
-            if let placement = unpositionedPlacements?[token] {
-                applyPersistedWindowState(placement.window, to: window)
-                if let column = window.parent as? NiriContainer {
-                    column.displayMode = placement.column.displayMode
-                    updateTabbedColumnVisibility(column: column)
-                }
+    func addSyncedWindow(
+        _ token: WindowToken,
+        target: NiriInsertionTarget,
+        sizing: NiriContainerSizingState?,
+        restore: PersistedNiriPlacement?
+    ) -> NiriWindow {
+        let window = addWindow(
+            token: token,
+            to: target.workspaceId,
+            afterSelection: target.selectedNodeId,
+            focusedToken: target.focusedToken,
+            containerSizingState: sizing
+        )
+        if let restore {
+            applyPersistedWindowState(restore.window, to: window)
+            if let column = window.parent as? NiriContainer {
+                column.displayMode = restore.column.displayMode
+                updateTabbedColumnVisibility(column: column)
             }
         }
-
-        return removedHandles
+        return window
     }
 
     func validateSelection(

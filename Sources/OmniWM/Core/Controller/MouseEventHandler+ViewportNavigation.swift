@@ -37,7 +37,14 @@ extension MouseEventHandler {
                     vstate.preservesGestureOffset = true
                 }
             }
-            driver.beginGesture(in: wsId, isTrackpad: true, timestamp: timestamp)
+            if driver.beginGesture(in: wsId, isTrackpad: true, timestamp: timestamp) != nil,
+               engine.fullSpanViewportRestoreCount > 0,
+               engine.states[wsId]?.fullSpanViewportRestore != nil
+            {
+                controller.workspaceManager.withEngineMutationScope(in: wsId) {
+                    engine.discardFullSpanViewportRestore(in: wsId)
+                }
+            }
         }
 
         guard let gestureSessionID = driver.gestureSessionID(in: wsId) else {

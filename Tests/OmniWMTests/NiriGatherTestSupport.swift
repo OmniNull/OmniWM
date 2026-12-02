@@ -44,10 +44,14 @@ struct NiriGatherFixture {
     let focusRecorder: NiriGatherFocusOperationRecorder
     private let workspaceIdsByName: [String: WorkspaceDescriptor.ID]
 
-    init(prefix: String, monitors: [Monitor], workspaces: [WorkspaceSpec]) throws {
+    init(
+        prefix: String, monitors: [Monitor], workspaces: [WorkspaceSpec],
+        bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil
+    ) throws {
         let focusRecorder = NiriGatherFocusOperationRecorder()
         let controller = WindowAdmissionTestSupport.controller(
             prefix: prefix,
+            bootRestoreCatalog: bootRestoreCatalog,
             windowFocusOperations: focusRecorder.windowFocusOperations
         )
         controller.workspaceManager.applyMonitorConfigurationChange(monitors)
@@ -142,6 +146,18 @@ struct NiriGatherFixture {
                     motion: .disabled
                 )
             }
+        }
+    }
+
+    func stack(_ id: Int, onto target: Int, in workspaceId: WorkspaceDescriptor.ID) {
+        manager.withEngineMutationScope(in: workspaceId) {
+            guard let node = node(id, in: workspaceId),
+                  let source = engine.findColumn(containing: node, in: workspaceId),
+                  let targetNode = self.node(target, in: workspaceId),
+                  let column = engine.findColumn(containing: targetNode, in: workspaceId)
+            else { return XCTFail("missing fixture columns") }
+            engine.moveWindowToColumn(node, from: source, to: column, in: workspaceId)
+            source.remove()
         }
     }
 

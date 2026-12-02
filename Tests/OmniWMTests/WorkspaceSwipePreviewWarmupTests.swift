@@ -9,7 +9,7 @@ import XCTest
 final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
     func testWarmupStopsEachStreamAtFirstFrameAndCompletesWithoutPanel() async throws {
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         defer {
             capture.clear()
             driver.finish()
@@ -24,13 +24,13 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         XCTAssertTrue(preview.isWarming)
         XCTAssertTrue(capture.hasPendingFirstFrames)
 
-        try await publish(try makeOverviewPreviewFrame(), through: driver.streams[0], into: capture)
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture)
         try await driver.waitForStops(1)
         XCTAssertTrue(preview.isWarming)
         XCTAssertTrue(capture.hasPendingFirstFrames)
         XCTAssertEqual(driver.streams[0].stopCount, 1)
         XCTAssertEqual(driver.streams[1].stopCount, 0)
-        try await publish(try makeOverviewPreviewFrame(), through: driver.streams[1], into: capture)
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture)
         try await driver.waitForStops(2)
 
         XCTAssertFalse(preview.isWarming)
@@ -38,14 +38,14 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         XCTAssertFalse(preview.isVisible)
         XCTAssertNotNil(capture.preview(for: first.handle))
         XCTAssertNotNil(capture.preview(for: second.handle))
-        driver.streams[0].output.offer(try makeOverviewPreviewFrame())
+        driver.streams[0].output.offer(try makeWorkspaceSwipeTestFrame(for: driver.streams[0].request))
         XCTAssertNil(driver.streams[0].output.take())
         XCTAssertEqual(driver.streams.count, 2)
     }
 
     func testWarmupCompletesWhenOneRequestFailsAndOtherPublishes() async throws {
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         defer {
             capture.clear()
             driver.finish()
@@ -56,12 +56,14 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         let second = item(2)
         preview.warm(source: [first], destination: [second], monitor: monitor)
         try await driver.waitForStarts(2)
-        driver.streams[0].completeStart(error: NSError(domain: "Warmup test", code: 1))
-        driver.streams[1].completeStart()
+        let failed = try XCTUnwrap(driver.streams.first { $0.request.handle === first.handle })
+        let successful = try XCTUnwrap(driver.streams.first { $0.request.handle === second.handle })
+        failed.completeStart(error: NSError(domain: "Warmup test", code: 1))
+        successful.completeStart()
         try await driver.waitForStops(1)
         XCTAssertTrue(preview.isWarming)
 
-        try await publish(try makeOverviewPreviewFrame(), through: driver.streams[1], into: capture)
+        try await publishWorkspaceSwipeTestFrame(through: successful, into: capture)
         try await driver.waitForStops(2)
 
         XCTAssertFalse(preview.isWarming)
@@ -71,9 +73,41 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         XCTAssertFalse(preview.isVisible)
     }
 
+    func testDestinationCandidatesGetFirstFrameSlotsBeforeSourceFallback() async throws {
+        for isSufficient in [true, false] {
+            let driver = OverviewPreviewTestDriver()
+            let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+            let preview = makePreview(capture)
+            defer {
+                preview.stop()
+                driver.finish()
+            }
+            let capacity = OverviewThumbnailCapture.concurrentStartsLimit
+            let destination = (0 ..< capacity).map { item($0 + 1) }
+            let source = item(capacity + 1)
+            preview.warm(source: [source], destination: destination, monitor: monitor)
+            try await driver.waitForStarts(destination.count)
+            XCTAssertEqual(Set(driver.streams.map(\.request.token)), Set(destination.map(\.token)))
+
+            let first = driver.streams[0]
+            first.completeStart()
+            if isSufficient {
+                try await publishWorkspaceSwipeTestFrame(through: first, into: capture)
+            } else {
+                try first.output.offer(makeOverviewPreviewFrame(
+                    width: first.request.pixelWidth / 2, height: first.request.pixelHeight
+                ))
+                try await driver.waitForStops(1)
+                XCTAssertNil(capture.preview(satisfying: first.request))
+            }
+            try await driver.waitForStarts(destination.count + 1)
+            XCTAssertTrue(driver.streams[destination.count].request.handle === source.handle)
+        }
+    }
+
     func testPreparationConvertsWarmupToContinuousCapture() async throws {
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         defer {
             capture.clear()
             driver.finish()
@@ -87,10 +121,9 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         preview.prepare(source: [item], destination: [], monitor: monitor)
         XCTAssertFalse(preview.isWarming)
 
-        try await publish(try makeOverviewPreviewFrame(), through: driver.streams[0], into: capture)
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture)
         XCTAssertEqual(driver.streams[0].stopCount, 0)
-        let second = try makeOverviewPreviewFrame()
-        try await publish(second, through: driver.streams[0], into: capture)
+        let second = try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture)
         XCTAssertTrue(capture.preview(for: item.handle) === second)
         XCTAssertEqual(driver.streams.count, 1)
         preview.stop()
@@ -99,7 +132,7 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
 
     func testCandidateChangesRetainImagesAndRekeyInvalidatesUnrepresentedCache() async throws {
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         defer {
             capture.clear()
             driver.finish()
@@ -108,24 +141,24 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         defer { preview.stop() }
         let first = item(1)
         let second = item(2)
-        let firstFrame = try makeOverviewPreviewFrame()
         preview.warm(source: [first], destination: [], monitor: monitor)
         try await driver.waitForStarts(1)
         driver.completeAllStarts()
-        try await publish(firstFrame, through: driver.streams[0], into: capture)
+        let firstFrame = try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture)
         try await driver.waitForStops(1)
 
         preview.warm(source: [second], destination: [], monitor: monitor)
         try await driver.waitForStarts(2)
         XCTAssertTrue(capture.preview(for: first.handle) === firstFrame)
         driver.completeAllStarts()
-        try await publish(try makeOverviewPreviewFrame(), through: driver.streams[1], into: capture)
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture)
         try await driver.waitForStops(2)
         XCTAssertTrue(capture.preview(for: first.handle) === firstFrame)
 
-        first.handle.id = WindowToken(pid: 123, windowId: 3)
+        first.handle.id = WindowToken(pid: first.token.pid, windowId: second.token.windowId + 1)
         XCTAssertNil(capture.preview(for: first.handle))
-        preview.prepare(source: [first], destination: [], monitor: monitor)
+        let rekeyed = WorkspaceSwipePreview.Item(handle: first.handle, frame: first.frame)
+        preview.prepare(source: [rekeyed], destination: [], monitor: monitor)
         try await driver.waitForStarts(3)
         XCTAssertNil(capture.preview(for: first.handle))
         XCTAssertNotNil(capture.preview(for: second.handle))
@@ -136,7 +169,7 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
 
     func testLateRetiredSourceCannotCompleteReplacementWarmup() async throws {
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         defer {
             capture.clear()
             driver.finish()
@@ -151,12 +184,12 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         try await driver.waitForStarts(2)
         driver.completeAllStarts()
         try await driver.waitForStops(1)
-        driver.streams[0].output.offer(try makeOverviewPreviewFrame())
+        driver.streams[0].output.offer(try makeWorkspaceSwipeTestFrame(for: driver.streams[0].request))
         XCTAssertNil(driver.streams[0].output.take())
         XCTAssertTrue(preview.isWarming)
         XCTAssertNil(capture.preview(for: replacement.handle))
 
-        try await publish(try makeOverviewPreviewFrame(), through: driver.streams[1], into: capture)
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture)
         try await driver.waitForStops(2)
         XCTAssertFalse(preview.isWarming)
         XCTAssertNotNil(capture.preview(for: replacement.handle))
@@ -164,27 +197,29 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
     }
 
     func testRetainedCandidateImagesStillRespectBudgetAfterWarmup() async throws {
-        let frame = try makeOverviewPreviewFrame()
+        let first = item(1)
+        let second = item(2)
+        let frame = try makeWorkspaceSwipeTestFrame(for: first.captureRequest(backingScale: monitor.backingScale))
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture(maximumRetainedBytes: frame.surface.allocationSize)
+        let capture = driver.makeCapture(
+            consumer: .workspaceSwipe, adoptsProvisionalPreviews: false,
+            maximumRetainedBytes: frame.surface.allocationSize
+        )
         defer {
             capture.clear()
             driver.finish()
         }
         let preview = makePreview(capture)
         defer { preview.stop() }
-        let first = item(1)
-        let second = item(2)
         preview.warm(source: [first], destination: [], monitor: monitor)
         try await driver.waitForStarts(1)
         driver.completeAllStarts()
-        try await publish(frame, through: driver.streams[0], into: capture)
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture, frame: frame)
         try await driver.waitForStops(1)
         preview.warm(source: [second], destination: [], monitor: monitor)
         try await driver.waitForStarts(2)
         driver.completeAllStarts()
-        let recent = try makeOverviewPreviewFrame()
-        try await publish(recent, through: driver.streams[1], into: capture)
+        let recent = try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture)
         try await driver.waitForStops(2)
 
         XCTAssertFalse(preview.isWarming)
@@ -196,21 +231,22 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
     }
 
     func testSevenRetinaCandidatesRemainCachedAfterWarmup() async throws {
-        let budget = 128 * 1_024 * 1_024
+        let budget = PreviewCaptureCoordinator.workspaceSwipeBudget
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture(maximumRetainedBytes: budget)
+        let capture = driver.makeCapture(
+            consumer: .workspaceSwipe, adoptsProvisionalPreviews: false, maximumRetainedBytes: budget
+        )
         defer {
             capture.clear()
             driver.finish()
         }
-        let items = (0 ..< 7).map { index in
+        let tall = CGRect(x: 0, y: 0, width: 1259, height: 1380)
+        let wide = CGRect(x: 0, y: 0, width: 2554, height: 1404)
+        let frames = Array(repeating: tall, count: 6) + [wide]
+        let items = frames.enumerated().map { index, frame in
             WorkspaceSwipePreview.Item(
                 handle: WindowHandle(id: WindowToken(pid: 123, windowId: 100 + index)),
-                frame: CGRect(
-                    x: 0, y: 0,
-                    width: index == 6 ? 2554 : 1259,
-                    height: index == 6 ? 1404 : 1380
-                )
+                frame: frame
             )
         }
         let requests = items.map { $0.captureRequest(backingScale: 2) }
@@ -220,19 +256,17 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
             retainingUnrepresentedPreviews: true,
             firstFrameOnly: true
         )
-        try await driver.waitForStarts(4)
-        XCTAssertEqual(driver.streams.count, 4)
-        driver.completeAllStarts()
-        try await driver.waitForStarts(7)
-        driver.completeAllStarts()
-        for stream in driver.streams {
-            let frame = try makeOverviewPreviewFrame(
-                width: stream.request.pixelWidth,
-                height: stream.request.pixelHeight
-            )
-            try await publish(frame, through: stream, into: capture)
+        let capacity = OverviewThumbnailCapture.concurrentStartsLimit
+        try await driver.waitForStarts(capacity)
+        XCTAssertEqual(driver.streams.count, capacity)
+        for index in requests.indices {
+            try await driver.waitForStarts(index + 1)
+            let stream = driver.streams[index]
+            stream.completeStart()
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+            try await driver.waitForStops(index + 1)
         }
-        try await driver.waitForStops(7)
+        XCTAssertEqual(driver.streams.count, requests.count)
         XCTAssertFalse(capture.hasPendingFirstFrames)
         for item in items {
             XCTAssertNotNil(
@@ -254,24 +288,30 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
     }
 
     func testWarmCacheHitKeepsUsedImageAheadOfUnusedImageAtSameBudget() async throws {
-        let frames = try (0 ..< 3).map { _ in try makeOverviewPreviewFrame() }
+        let first = item(1)
+        let reused = item(2)
+        let third = item(3)
+        let frames = try [first, reused, third].map {
+            try makeWorkspaceSwipeTestFrame(for: $0.captureRequest(backingScale: monitor.backingScale))
+        }
+        let budget = frames[0].surface.allocationSize + frames[1].surface.allocationSize
         let driver = OverviewPreviewTestDriver()
-        let budget = frames[0].surface.allocationSize * 2
-        let capture = driver.makeCapture(maximumRetainedBytes: budget)
+        let capture = driver.makeCapture(
+            consumer: .workspaceSwipe, adoptsProvisionalPreviews: false, maximumRetainedBytes: budget
+        )
         defer {
             capture.clear()
             driver.finish()
         }
         let preview = makePreview(capture)
         defer { preview.stop() }
-        let first = item(1)
-        let reused = item(2)
-        let third = item(3)
         preview.warm(source: [first], destination: [reused], monitor: monitor)
         try await driver.waitForStarts(2)
         driver.completeAllStarts()
-        try await publish(frames[0], through: driver.streams[0], into: capture)
-        try await publish(frames[1], through: driver.streams[1], into: capture)
+        for (item, frame) in zip([first, reused], frames) {
+            let stream = try XCTUnwrap(driver.streams.first { $0.request.handle === item.handle })
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture, frame: frame)
+        }
         try await driver.waitForStops(2)
         preview.warm(source: [reused], destination: [], monitor: monitor)
         XCTAssertFalse(capture.hasPendingFirstFrames)
@@ -279,7 +319,7 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         preview.warm(source: [third], destination: [], monitor: monitor)
         try await driver.waitForStarts(3)
         driver.completeAllStarts()
-        try await publish(frames[2], through: driver.streams[2], into: capture)
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[2], into: capture, frame: frames[2])
         try await driver.waitForStops(3)
         XCTAssertEqual(capture.cachedByteCount, budget)
         XCTAssertNil(capture.preview(for: first.handle))
@@ -292,7 +332,7 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
     func testWorldRemovalReleasesAnUnrepresentedSwipePreviewAndRejectsLateFrames() async throws {
         let controller = WindowAdmissionTestSupport.controller()
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         defer {
             capture.clear()
             driver.finish()
@@ -318,12 +358,16 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
                 frame: CGRect(x: 0, y: 30, width: 800, height: 600)
             ))
         }
-        let frames = try (0 ..< 2).map { _ in try makeOverviewPreviewFrame() }
-        for index in 0 ..< 2 {
+        let frames = try items.dropLast().map {
+            try makeWorkspaceSwipeTestFrame(for: $0.captureRequest(backingScale: monitor.backingScale))
+        }
+        for index in frames.indices {
             preview.warm(source: [items[index]], destination: [], monitor: monitor)
             try await driver.waitForStarts(index + 1)
             driver.completeAllStarts()
-            try await publish(frames[index], through: driver.streams[index], into: capture)
+            try await publishWorkspaceSwipeTestFrame(
+                through: driver.streams[index], into: capture, frame: frames[index]
+            )
             try await driver.waitForStops(index + 1)
         }
         XCTAssertTrue(capture.preview(for: items[0].handle) === frames[0])
@@ -346,8 +390,12 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
     }
 
     private func makePreview(_ capture: OverviewThumbnailCapture) -> WorkspaceSwipePreview {
-        WorkspaceSwipePreview(
-            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture, hasCaptureAccess: { true }
+        let wallpaper = OverviewWallpaperCache()
+        wallpaper.desktopImageURL = { _ in nil }
+        wallpaper.captureWallpaper = { _ in nil }
+        return WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
+            backdrop: WorkspaceSwipeBackdrop(wallpaperCache: wallpaper), hasCaptureAccess: { true }
         )
     }
 
@@ -365,19 +413,5 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
             handle: WindowHandle(id: WindowToken(pid: 123, windowId: id)),
             frame: CGRect(x: 50, y: 50, width: 400, height: 300)
         )
-    }
-
-    private func publish(
-        _ frame: OverviewPreviewFrame,
-        through stream: OverviewPreviewTestStream,
-        into capture: OverviewThumbnailCapture
-    ) async throws {
-        let published = expectation(description: "warmup frame published")
-        capture.onPreview = { _, preview in if preview === frame { published.fulfill() } }
-        stream.output.offer(frame)
-        guard await XCTWaiter.fulfillment(of: [published], timeout: failureBound) == .completed else {
-            XCTFail("Expected preview publication")
-            throw OverviewPreviewTestWaitError.publication
-        }
     }
 }

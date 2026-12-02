@@ -87,7 +87,8 @@ extension AXEventHandler {
                 focusedMonitorId: context.focusedMonitorId,
                 interactionWorkspaceId: context.interactionWorkspaceId,
                 interactionMonitorId: context.interactionMonitorId,
-                createdAt: context.createdAt
+                createdAt: context.createdAt,
+                initialPlacementAnchor: context.initialPlacementAnchor
             )
             createPlacementContextsByWindowId[windowId] = mergedContext
             return mergedContext
@@ -105,7 +106,10 @@ extension AXEventHandler {
         controller: WMController,
         nativeSpaceMonitorId: Monitor.ID? = nil
     ) -> WindowCreatePlacementContext {
-        let focusedWorkspaceId = resolveFocusedPlacementWorkspaceId(controller: controller)
+        var initialPlacementAnchor: WindowToken?
+        let focusedWorkspaceId = resolveFocusedPlacementWorkspaceId(
+            controller: controller, initialPlacementAnchor: &initialPlacementAnchor
+        )
         let interactionMonitorId = controller.workspaceManager.interactionMonitorId
         let interactionWorkspaceId = interactionMonitorId.flatMap {
             controller.workspaceManager.activeWorkspaceOrFirst(on: $0)?.id
@@ -120,7 +124,8 @@ extension AXEventHandler {
             },
             interactionWorkspaceId: interactionWorkspaceId,
             interactionMonitorId: interactionMonitorId,
-            createdAt: Date()
+            createdAt: Date(),
+            initialPlacementAnchor: initialPlacementAnchor
         )
     }
 
@@ -134,12 +139,15 @@ extension AXEventHandler {
     }
 
     private func resolveFocusedPlacementWorkspaceId(
-        controller: WMController
+        controller: WMController, initialPlacementAnchor: inout WindowToken?
     ) -> WorkspaceDescriptor.ID? {
         guard let focusedToken = controller.workspaceManager.nativeManagedFocusToken,
               let workspaceId = controller.workspaceManager.workspace(for: focusedToken)
         else {
             return nil
+        }
+        if controller.initialPlacementPolicies.canUseFocusedTab {
+            initialPlacementAnchor = focusedToken
         }
         return workspaceId
     }
@@ -229,17 +237,6 @@ extension AXEventHandler {
 
     func resolveWindowServerIdentity(_ windowId: UInt32) -> WindowServerIdentityResolution {
         WindowServerIdentityResolution(windowId: windowId, info: resolveWindowInfo(windowId))
-    }
-
-    func resolveWindowToken(_ windowId: UInt32) -> WindowToken? {
-        resolveWindowServerIdentity(windowId).token
-    }
-
-    func resolveTrackedToken(_ windowId: UInt32) -> WindowToken? {
-        guard let controller,
-              let token = resolveWindowToken(windowId)
-        else { return nil }
-        return controller.workspaceManager.entry(for: token)?.token
     }
 
     func resolveTrackedTokenForDestruction(

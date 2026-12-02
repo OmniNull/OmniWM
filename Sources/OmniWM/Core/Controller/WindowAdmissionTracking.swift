@@ -3,19 +3,40 @@
 
 import AppKit
 import Foundation
+#if OMNIWM_SCRIPT_ARC_AUDIT
+    import ScriptARCCounters
+#endif
 
 extension AXEventHandler {
+    private struct InitialPlacementAdmission {
+        var decision: InitialWindowPlacement?
+        var monitorId: Monitor.ID?
+    }
+
     func trackPreparedCreate(_ candidate: PreparedCreate, countsAsFocused: Bool = false) {
         defer { releasePreparedWindowSubscription(candidate.windowId) }
         guard let controller else { return }
         discardCreatePlacementContext(windowId: candidate.windowId)
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_begin(3)
+        #endif
         let axPid = AXWindowService.processIdentifier(candidate.axRef)
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_end()
+        #endif
+        var placement = InitialPlacementAdmission()
+        if let context = candidate.initialPlacementContext {
+            placement.decision = controller.initialPlacement(
+                for: candidate.token, metadata: candidate.replacementMetadata,
+                context: context, resolvedMonitorId: &placement.monitorId
+            )
+        }
         recordNiriCreateFocusTrace(
             .init(
                 kind: .candidateTracked(
                     token: candidate.token,
                     axPid: axPid,
-                    workspaceId: candidate.workspaceId
+                    workspaceId: placement.decision?.workspaceId ?? candidate.workspaceId
                 )
             )
         )
@@ -23,12 +44,9 @@ extension AXEventHandler {
         let joinArrival = scratchpadArrival(for: candidate, countsAsFocused: countsAsFocused, controller: controller)
         let admittedMode = joinArrival == nil ? candidate.mode : .floating
         guard let trackedEntry = admitPreparedCreate(
-            candidate,
-            mode: admittedMode,
-            axPid: axPid,
-            controller: controller
-        )
-        else { return }
+            candidate, mode: admittedMode, axPid: axPid,
+            placement: placement, controller: controller
+        ) else { return }
         var floatingTargetFrame = floatingCreateTarget(candidate, entry: trackedEntry, controller: controller)
         if let joinArrival, joinScratchpadOnCreate(candidate, arrival: joinArrival, controller: controller) {
             floatingTargetFrame = nil
@@ -93,7 +111,7 @@ extension AXEventHandler {
         return scratchpadJoinArrival(
             candidate.token,
             in: scratchpadAdmission.index,
-            canCountAsFocused: !candidate.isMinimized && !candidate.appFullscreen,
+            canCountAsFocused: candidate.isMinimized != true && !candidate.appFullscreen,
             countsAsFocused: countsAsFocused
         )
     }
@@ -134,6 +152,9 @@ extension AXEventHandler {
     }
 
     private func scheduleAXContextWarmup(for pid: pid_t) {
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_warmup()
+        #endif
         Task { @MainActor [weak self] in
             await self?.warmAXContextIfNeeded(for: pid)
         }
@@ -238,10 +259,12 @@ extension AXEventHandler {
         _ candidate: PreparedCreate,
         mode: TrackedWindowMode,
         axPid: pid_t?,
+        placement: borrowing InitialPlacementAdmission,
         controller: WMController
     ) -> WindowState? {
         let isMinimized = controller.workspaceManager.entry(for: candidate.token)?.observedState.isMinimized
             ?? candidate.isMinimized
+            ?? false
         if isMinimized {
             controller.axManager.setWindowNativeSuppressed(true, token: candidate.token)
         }
@@ -256,7 +279,8 @@ extension AXEventHandler {
             lifetimeAuthority: .directLifecycle,
             allowsNativeFocusAdoption: !candidate.appFullscreen && !isMinimized,
             isMinimized: isMinimized,
-            managedReplacementMetadata: candidate.replacementMetadata
+            managedReplacementMetadata: candidate.replacementMetadata,
+            initialPlacement: placement.decision, resolvedMonitorId: placement.monitorId
         )
         guard let trackedEntry = controller.workspaceManager.entry(for: trackedToken) else {
             handleDisappearedCreate(candidate, axPid: axPid)

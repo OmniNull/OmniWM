@@ -9,6 +9,7 @@ import OmniWMIPC
 final class WorkspaceProjectionCache {
     private unowned let manager: WorkspaceManager
     private var _cachedSortedMonitors: [Monitor]?
+    private(set) var monitorRevision: UInt64 = 0
     private var _cachedTopologyProfile: TopologyProfile?
     private var _cachedConfiguredWorkspaceNames: [String]?
     private var _cachedConfiguredWorkspaceNameSet: Set<String>?
@@ -23,6 +24,7 @@ final class WorkspaceProjectionCache {
     }
 
     func invalidateMonitorProjections() {
+        monitorRevision &+= 1
         _cachedSortedMonitors = nil
         _cachedTopologyProfile = nil
     }
@@ -88,12 +90,18 @@ final class WorkspaceProjectionCache {
         return descriptions
     }
 
-    func workspaceIdsByMonitor() -> [Monitor.ID: [WorkspaceDescriptor.ID]] {
+    func cachedAssignedMonitor(for workspace: WorkspaceDescriptor.ID) -> Monitor.ID? {
+        _cachedWorkspaceIdsByMonitor?.first(where: { $0.value.contains(workspace) })?.key
+    }
+
+    func workspaceIdsByMonitor(
+        context: @autoclosure () -> WorkspaceManager.MonitorResolutionContext? = nil
+    ) -> [Monitor.ID: [WorkspaceDescriptor.ID]] {
         if let cached = _cachedWorkspaceIdsByMonitor {
             return cached
         }
 
-        let context = manager.monitorResolutionContext()
+        let context = context() ?? manager.monitorResolutionContext()
         var workspaceIdsByMonitor: [Monitor.ID: [WorkspaceDescriptor.ID]] = [:]
         for workspace in manager.sortedWorkspaces() {
             guard let monitorId = manager.effectiveMonitor(for: workspace.id, context: context)?.id else { continue }

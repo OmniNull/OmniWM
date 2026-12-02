@@ -196,11 +196,21 @@ final class MenuBarAutohideHold {
 
 extension WorkspaceBarManager {
     static func hidesMenuBar(_ resolved: ResolvedBarSettings) -> Bool {
-        resolved.fullWidth && resolved.position != .belowMenuBar
+        resolved.fullWidth && resolved.position == .overlappingMenuBar
     }
 
-    static func coversAppMenus(_ resolved: ResolvedBarSettings) -> Bool {
-        hidesMenuBar(resolved) || resolved.notchMode == .fillLeftOfNotch
+    static func coversAppMenus(_ resolved: ResolvedBarSettings, menuBarHidden: Bool) -> Bool {
+        menuBarHidden || resolved.notchMode == .fillLeftOfNotch
+    }
+
+    func anyBarRequestsMenuBarAutohide(
+        _ bars: [DesiredBarSurface], controller: WMController, settings: SettingsStore
+    ) -> Bool {
+        bars.contains { bar in
+            let resolved = settings.workspaceBar.resolved(for: bar.monitor)
+            return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
+                && Self.hidesMenuBar(resolved)
+        }
     }
 }
 

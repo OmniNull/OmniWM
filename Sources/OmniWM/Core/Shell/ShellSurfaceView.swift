@@ -27,9 +27,8 @@ final class ShellSurfaceView: NSView {
         ))
     }
 
-    @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("init(coder:) is not supported")
+        nil
     }
 
     override func viewDidMoveToWindow() {
@@ -143,7 +142,7 @@ final class ShellSurfaceView: NSView {
 
     override func rightMouseUp(with event: NSEvent) {
         traceInput(event) {
-            surface?.release(
+            surface?.releaseFromMouse(
                 at: location(of: event),
                 event: inputEvent(event, button: .right),
                 timestamp: event.timestamp
@@ -190,7 +189,7 @@ final class ShellSurfaceView: NSView {
     override func otherMouseUp(with event: NSEvent) {
         guard event.buttonNumber == 2 else { return }
         traceInput(event) {
-            surface?.release(
+            surface?.releaseFromMouse(
                 at: location(of: event),
                 event: inputEvent(event, button: .middle),
                 timestamp: event.timestamp
@@ -229,7 +228,7 @@ final class ShellSurfaceView: NSView {
             if surface?.endDrag(at: screenLocation(of: event)) == true {
                 return
             }
-            surface?.release(
+            surface?.releaseFromMouse(
                 at: location(of: event),
                 event: inputEvent(event, button: .left),
                 timestamp: event.timestamp

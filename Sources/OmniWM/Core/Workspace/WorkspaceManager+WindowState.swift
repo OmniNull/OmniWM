@@ -52,9 +52,13 @@ extension WorkspaceManager {
         guard let workspaceId = windowQueries.workspace(for: token) else {
             return false
         }
-        guard windowQueries.managedReplacementMetadata(for: token) != metadata else {
+        let oldMetadata = windowQueries.managedReplacementMetadata(for: token)
+        guard oldMetadata != metadata else {
             return false
         }
+        let shortcutFactsChanged = onRuleShortcutFactsChanged != nil && shortcutMatchFactsChanged(
+            from: oldMetadata, to: metadata
+        )
         recordReconcileEvent(
             .managedReplacementMetadataChanged(
                 token: token,
@@ -64,7 +68,15 @@ extension WorkspaceManager {
                 source: .workspaceManager
             )
         )
+        if shortcutFactsChanged { onRuleShortcutFactsChanged?(token) }
         return true
+    }
+
+    private func shortcutMatchFactsChanged(
+        from old: ManagedReplacementMetadata?, to new: ManagedReplacementMetadata?
+    ) -> Bool {
+        old?.bundleId != new?.bundleId || old?.role != new?.role
+            || old?.subrole != new?.subrole || old?.title != new?.title
     }
 
     @discardableResult

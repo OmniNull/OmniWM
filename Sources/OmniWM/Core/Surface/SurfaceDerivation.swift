@@ -13,6 +13,8 @@ enum SurfaceDerivation {
     @MainActor
     static func derive(world: WorldView) -> DesiredSurfaceScene {
         guard world.hasStartedServices else { return .empty }
+        let niriColumnsForIPC = world.publishesNiriColumnsToIPC
+        let niriColumnsAreFlexOnly = !niriColumnsForIPC && world.observesScriptLayout
         return DesiredSurfaceScene(
             border: deriveBorder(world: world),
             tabRails: world.tabRailInfos(),
@@ -21,7 +23,9 @@ enum SurfaceDerivation {
             bars: world.barSurfaces(),
             islands: world.islandSurfaces(),
             parkingEdgeMasks: world.parkingEdgeMasks(),
-            niriColumns: world.niriColumnSummaries()
+            niriColumns: niriColumnsForIPC || niriColumnsAreFlexOnly
+                ? world.niriColumnSummaries(usesLiveBackingScale: niriColumnsForIPC) : [:],
+            niriColumnsAreFlexOnly: niriColumnsAreFlexOnly
         )
     }
 
@@ -86,13 +90,16 @@ enum SurfaceDerivation {
             return nil
         }
         guard !world.hasPendingNativeFullscreenTransition(for: token) else { return nil }
-        guard !world.hasPendingWindowClose(for: entry) else { return nil }
+        let lifecycle = world.borderLifecycle
+        guard !lifecycle.hasPendingClose(for: entry) else { return nil }
         guard world.systemModalFocusToken != token else { return nil }
         let picture = world.edgePicturePresentation(for: entry)
         guard world.suppressedFocusToken != token,
               !world.hasPendingNativeFullscreenTransition(in: entry.workspaceId),
               !world.isWindowFullscreenInLayout(entry),
-              picture != nil || world.isManagedWindowDisplayable(entry),
+              picture != nil ||
+              (world.isManagedWindowDisplayable(entry) && !lifecycle.isSuppressedByOrderOut(for: entry)
+                  && !world.spaceTopology.isDesktopWindowCoveredByFullscreen(entry.windowId)),
               world.isWorkspaceVisible(entry.workspaceId)
         else {
             return nil

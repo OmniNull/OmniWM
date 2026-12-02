@@ -48,6 +48,8 @@ final class NiriLayoutEngine {
     var interactiveResize: InteractiveResize?
     var interactiveMove: InteractiveMove?
     var openingWindows: Set<WindowToken> = []
+    var fullSpanViewportRestoreCount = 0
+    var initialPlacements: [WindowToken: NiriInitialPlacement] = [:]
     var liveColumnMove: LiveColumnMove?
     var liveStackDrop: LiveColumnMove.StackDrop?
 
@@ -60,6 +62,12 @@ final class NiriLayoutEngine {
 
     var windowMovementAnimationConfig: SpringConfig = .niriWindowMovement
     var animationClock: AnimationClock?
+    var onFullscreenChange: ((WindowToken, Bool) -> Void)? {
+        didSet {
+            for state in states.values { state.onFullscreenChange = onFullscreenChange }
+        }
+    }
+
     var isMutationSanctioned = true
 
     func assertSanctionedMutation(_ operation: StaticString = #function) {
@@ -145,6 +153,7 @@ final class NiriLayoutEngine {
             return existing
         }
         let state = NiriWorkspaceState(workspaceId: workspaceId)
+        state.onFullscreenChange = onFullscreenChange
         states[workspaceId] = state
         return state
     }

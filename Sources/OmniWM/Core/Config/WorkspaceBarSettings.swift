@@ -70,6 +70,10 @@ final class WorkspaceBarSettings {
         didSet { onChange?() }
     }
 
+    var fullWidthIgnoresDock = WorkspaceBarSettings.defaults.fullWidthIgnoresDock {
+        didSet { onChange?() }
+    }
+
     var systemStatsButton = WorkspaceBarSettings.defaults.systemStatsButton {
         didSet { onChange?() }
     }
@@ -99,6 +103,10 @@ final class WorkspaceBarSettings {
     }
 
     var autoHide = WorkspaceBarSettings.defaults.autoHide {
+        didSet { onChange?() }
+    }
+
+    var edgeReveal = WorkspaceBarSettings.defaults.edgeReveal {
         didSet { onChange?() }
     }
 
@@ -214,6 +222,7 @@ extension WorkspaceBarSettings {
         notchActiveZoneWidth = min(max(bar.notchActiveZoneWidth, 100), 400)
         fullWidth = bar.fullWidth
         fullWidthNotchMode = bar.fullWidthNotchMode
+        fullWidthIgnoresDock = bar.fullWidthIgnoresDock
         systemStatsButton = bar.systemStatsButton
         deduplicateAppIcons = bar.deduplicateAppIcons
         hideEmptyWorkspaces = bar.hideEmptyWorkspaces
@@ -228,6 +237,7 @@ extension WorkspaceBarSettings {
     func applyAppearance(_ bar: SettingsExport.WorkspaceBar, monitorOverrides: [MonitorBarSettings]) {
         reserveLayoutSpace = bar.reserveLayoutSpace
         autoHide = bar.autoHide
+        edgeReveal = bar.edgeReveal
         autoHideRevealDelayMilliseconds = WorkspaceBarSettings.validatedAutoHideDelayMilliseconds(
             bar.autoHideRevealDelayMilliseconds
         )
@@ -351,10 +361,12 @@ extension WorkspaceBarSettings {
             excludedBundleIDs: excludedBundleIDs,
             reserveLayoutSpace: override?.reserveLayoutSpace ?? reserveLayoutSpace,
             autoHide: override?.autoHide ?? autoHide,
+            edgeReveal: _profileOverride?.edgeReveal ?? edgeReveal,
             notchMode: notchMode,
             notchActiveZoneWidth: override?.notchActiveZoneWidth ?? notchActiveZoneWidth,
             fullWidth: fullWidth,
             fullWidthNotchMode: fullWidthNotchMode,
+            fullWidthIgnoresDock: override?.fullWidthIgnoresDock ?? fullWidthIgnoresDock,
             systemStatsButton: _profileOverride?.systemStatsButton ?? systemStatsButton,
             position: position,
             windowLevel: override?.windowLevel ?? windowLevel,

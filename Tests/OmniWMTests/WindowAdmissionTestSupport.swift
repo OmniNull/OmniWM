@@ -29,6 +29,7 @@ private final class ActivationFactsForwardingSink: EventIntakeSink {
 enum WindowAdmissionTestSupport {
     static func controller(
         prefix: String = "OmniWMWindowAdmissionTests",
+        bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil,
         windowFocusOperations: WindowFocusOperations = WindowFocusOperations(
             activateApp: { _ in },
             focusSpecificWindow: { _, _, _ in },
@@ -50,6 +51,9 @@ enum WindowAdmissionTestSupport {
             ),
             autosaveEnabled: false
         )
+        if let bootRestoreCatalog {
+            settings.savePersistedWindowRestoreCatalog(bootRestoreCatalog)
+        }
         let controller = WMController(
             settings: settings,
             windowFocusOperations: windowFocusOperations,

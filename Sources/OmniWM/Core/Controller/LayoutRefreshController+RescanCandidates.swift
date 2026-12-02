@@ -72,20 +72,22 @@ extension LayoutRefreshController {
         if rekeyFullRescanReplacement(
             window, admitted: replacementAdmission, match: structuralMatch, context: context, progress: &progress
         ) { return }
-        let defaultWorkspace = fullRescanDefaultWorkspace(
+        let resolved = resolveFullRescanPlacement(
             window,
             trackedMode: trackedMode,
             structuralMatch: structuralMatch,
             context: context
         )
-        let assignment = fullRescanAdmissionAssignment(window, defaultWorkspace: defaultWorkspace, context: context)
-        progress.affectedWorkspaceIds.insert(assignment.workspaceId)
+        let assignment = fullRescanAdmissionAssignment(window, defaultWorkspace: resolved.workspaceId, context: context)
         let admission = prepareFullRescanAdmission(
             window,
             trackedMode: trackedMode,
             assignment: assignment,
+            initialPlacement: scratchpadAdmission == nil && structuralMatch == nil ? resolved : nil,
             context: context
         )
+        progress.affectedWorkspaceIds
+            .insert(admission.initialPlacement?.workspaceId ?? admission.assignment.workspaceId)
         let arrival = fullRescanScratchpadArrival(window, scratchpadAdmission: scratchpadAdmission, context: context)
         let admittedToken = admitFullRescanWindow(window, admission: admission, context: context)
         guard completeFullRescanTracking(

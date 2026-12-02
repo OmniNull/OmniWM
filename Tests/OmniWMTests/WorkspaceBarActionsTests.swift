@@ -174,6 +174,10 @@ final class WorkspaceBarActionsTests: XCTestCase {
         ))
         XCTAssertEqual(controller.workspaceBarWorkspaceMenuTarget(for: dynamic.id)?.isConfigured, false)
         XCTAssertEqual(controller.workspaceBarWorkspaceMenuTarget(for: fixture.ws2)?.isConfigured, true)
+
+        _ = controller.workspaceManager.focusWorkspace(id: dynamic.id)
+        XCTAssertEqual(controller.activeWorkspace()?.id, dynamic.id)
+        XCTAssertEqual(controller.renameActiveWorkspace(), .notFound)
     }
 
     func testToggleFloatingAndScratchpadAssignmentTargetTheClickedWindow() throws {
@@ -444,7 +448,10 @@ final class WorkspaceBarActionsTests: XCTestCase {
         controller.settings.workspaces.defaultLayoutType = .dwindle
         XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.layout, .dwindle)
         let mainWorkspaceName = try XCTUnwrap(manager.descriptor(for: fixture.ws2)).name
-        XCTAssertTrue(controller.commandHandler.setWorkspaceLayout(.niri, forWorkspaceNamed: mainWorkspaceName))
+        XCTAssertEqual(
+            controller.commandHandler.setWorkspaceLayout(.niri, forWorkspaceNamed: mainWorkspaceName),
+            .executed
+        )
         XCTAssertTrue(manager.setActiveWorkspace(fixture.ws2, on: fixture.mainMonitor.id))
         XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.layout, .niri)
 
@@ -452,7 +459,10 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.monitorId, fixture.sideMonitor.id)
         XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.layout, .dwindle)
         let sideWorkspaceName = try XCTUnwrap(manager.descriptor(for: fixture.ws3)).name
-        XCTAssertTrue(controller.commandHandler.setWorkspaceLayout(.niri, forWorkspaceNamed: sideWorkspaceName))
+        XCTAssertEqual(
+            controller.commandHandler.setWorkspaceLayout(.niri, forWorkspaceNamed: sideWorkspaceName),
+            .executed
+        )
         XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.layout, .niri)
     }
 
@@ -483,9 +493,9 @@ final class WorkspaceBarActionsTests: XCTestCase {
         let button = try XCTUnwrap(statusBar.statusButton)
         XCTAssertEqual(button.accessibilityValue() as? String, LayoutType.niri.localizedDisplayName)
 
-        XCTAssertTrue(controller.commandHandler.setWorkspaceLayout(.dwindle))
+        XCTAssertEqual(controller.commandHandler.setWorkspaceLayout(.dwindle), .executed)
         XCTAssertEqual(button.accessibilityValue() as? String, LayoutType.dwindle.localizedDisplayName)
-        XCTAssertTrue(controller.commandHandler.setWorkspaceLayout(.defaultLayout))
+        XCTAssertEqual(controller.commandHandler.setWorkspaceLayout(.defaultLayout), .executed)
         XCTAssertEqual(button.accessibilityValue() as? String, LayoutType.niri.localizedDisplayName)
 
         controller.settings.workspaces.defaultLayoutType = .dwindle
@@ -505,7 +515,8 @@ final class WorkspaceBarActionsTests: XCTestCase {
         settings.workspaceBar.hoverPreviewsEnabled = false
         let shell = ShellWidgetHost.shellDirectory(in: settings.settingsFileURL.deletingLastPathComponent())
         try FileManager.default.createDirectory(at: shell, withIntermediateDirectories: true)
-        try Data("leading = [\"omniwm\"]\ntrailing = []\n".utf8).write(to: shell.appendingPathComponent("shell.toml"))
+        try Data("return { leading = { \"omniwm\" }, trailing = {} }\n".utf8)
+            .write(to: shell.appendingPathComponent("shell.luau"))
         let bars = controller.workspaceBarManager
         bars.screenProvider = { _ in nil }
         bars.frameApplier = { _, _ in }
@@ -535,7 +546,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(layouts(), [.niri, .niri])
 
         XCTAssertNil(reconciler.pendingReconcileScope)
-        XCTAssertTrue(controller.commandHandler.setWorkspaceLayout(.dwindle))
+        XCTAssertEqual(controller.commandHandler.setWorkspaceLayout(.dwindle), .executed)
         await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
         reconcileIfPending()
         XCTAssertEqual(layouts(), [.dwindle, .niri])

@@ -49,7 +49,7 @@ struct SpatialCameraConfig: Equatable, Sendable {
     var velocityThreshold: CGFloat = 0.50
 }
 
-final class SpatialCameraViewport: @unchecked Sendable {
+struct SpatialCameraViewport: Sendable {
     let config: SpatialCameraConfig
     private(set) var current: SpatialCameraTransform
     private(set) var isTracking = false
@@ -64,27 +64,27 @@ final class SpatialCameraViewport: @unchecked Sendable {
         current = initial
     }
 
-    func beginGesture(anchor: CGPoint) {
+    mutating func beginGesture(anchor: CGPoint) {
         isTracking = true
         rebaseAnchor(to: anchor)
         gestureScale = current.scale
         initialTouchSpan = nil
     }
 
-    func updateMagnify(delta: CGFloat, anchor: CGPoint? = nil) {
+    mutating func updateMagnify(delta: CGFloat, anchor: CGPoint? = nil) {
         guard isTracking else { return }
         if let anchor { rebaseAnchor(to: anchor) }
         guard delta.isFinite else { return }
         setGestureScale(gestureScale * (1.0 + delta))
     }
 
-    func updatePan(delta: CGPoint) {
+    mutating func updatePan(delta: CGPoint) {
         guard isTracking else { return }
         current.translation.x += delta.x
         current.translation.y += delta.y
     }
 
-    func updateTouchSpan(distance: CGFloat, center: CGPoint) {
+    mutating func updateTouchSpan(distance: CGFloat, center: CGPoint) {
         guard isTracking else { return }
         rebaseAnchor(to: center)
         guard let baseline = initialTouchSpan, baseline > 0 else {
@@ -96,7 +96,7 @@ final class SpatialCameraViewport: @unchecked Sendable {
         setGestureScale(initialScale * distance / baseline)
     }
 
-    func endGesture(velocity: CGFloat = 0) -> SpatialCameraSettlement {
+    mutating func endGesture(velocity: CGFloat = 0) -> SpatialCameraSettlement {
         isTracking = false
         initialTouchSpan = nil
         let target: SpatialCameraSettlement
@@ -112,7 +112,7 @@ final class SpatialCameraViewport: @unchecked Sendable {
         return target
     }
 
-    func settle(at settlement: SpatialCameraSettlement) {
+    mutating func settle(at settlement: SpatialCameraSettlement) {
         isTracking = false
         initialTouchSpan = nil
         switch settlement {
@@ -125,12 +125,12 @@ final class SpatialCameraViewport: @unchecked Sendable {
         }
     }
 
-    private func setGestureScale(_ raw: CGFloat) {
+    private mutating func setGestureScale(_ raw: CGFloat) {
         gestureScale = min(max(raw, Self.minimumGestureScale), Self.maximumGestureScale)
         current.scale = applyRubberBanding(gestureScale)
     }
 
-    private func rebaseAnchor(to anchor: CGPoint) {
+    private mutating func rebaseAnchor(to anchor: CGPoint) {
         let pull = 1.0 - current.scale
         current.translation.x += (current.anchor.x - anchor.x) * pull
         current.translation.y += (current.anchor.y - anchor.y) * pull

@@ -64,22 +64,37 @@ enum ShellWallpaperPalette {
     static func theme(pixels: [UInt32], scheme: ShellWallpaperScheme) -> String {
         let seed = pixels.withUnsafeBufferPointer { omni_material_seed($0.baseAddress, $0.count, 0) }
         let (source, variant) = seed == 0 ? (gray, OMNI_MATERIAL_MONOCHROME) : (seed, scheme.variant)
-        var text = ""
+        var text = "return {\n"
         for (name, dark) in [("light", false), ("dark", true)] {
             let colors = ShellMaterialPalette.colors(seed: source, variant: variant, dark: dark)
-            text += text.isEmpty ? "[\(name)]\n" : "\n[\(name)]\n"
+            text += "    \(name) = {\n"
             for role in ShellRole.allCases {
                 guard let color = colors[role] else { continue }
-                text += "\(role) = \"#\(String(format: "%06X", color))\"\n"
+                text += "        \(role) = \"#\(String(format: "%06X", color))\",\n"
             }
+            text += "    },\n"
         }
-        return text
+        return text + "}\n"
     }
 
-    static func write(_ text: String, to url: URL) throws -> Bool {
-        guard (try? Data(contentsOf: url)) != Data(text.utf8) else { return false }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: url, options: .atomic)
+    static func write(_ text: String, to url: URL, onlyIfMissing: Bool = false) throws -> Bool {
+        let data = Data(text.utf8)
+        guard (try? Data(contentsOf: url)) != data else { return false }
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        if !onlyIfMissing {
+            try data.write(to: url, options: .atomic)
+            return true
+        }
+
+        let temporary = directory.appendingPathComponent(".wallpaper-\(UUID().uuidString).tmp")
+        try data.write(to: temporary, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+            let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+            if code == .EEXIST { return false }
+            throw POSIXError(code)
+        }
         return true
     }
 }
@@ -117,6 +132,22 @@ extension ShellWallpaperPalette {
     enum Source: Equatable, Sendable {
         case still(StillWallpaper, aerial: Bool)
         case capture(aerial: Bool, fallbackFile: URL? = nil)
+    }
+
+    enum FileFallback: Sendable {
+        case automatic
+        case appKit
+        case file(URL)
+    }
+
+    struct ScreenImage {
+        let image: CGImage
+        let onlyIfMissing: Bool
+
+        init(_ image: CGImage, onlyIfMissing: Bool = false) {
+            self.image = image
+            self.onlyIfMissing = onlyIfMissing
+        }
     }
 
     @MainActor
@@ -177,24 +208,32 @@ extension ShellWallpaperPalette {
     static func screenImage(
         for displayId: CGDirectDisplayID,
         aerial: Bool,
-        fallbackFile: URL? = nil,
+        fileFallback: FileFallback = .automatic,
         frame: CGRect? = nil,
         canCapture: Bool = ScreenCapturePermissionMonitor.shared.isGranted,
         capture: (CGRect) -> CGImage? = { SkyLight.shared.captureWallpaper(in: $0) },
         makeCache: () -> OverviewWallpaperCache = { OverviewWallpaperCache() }
-    ) -> CGImage? {
+    ) -> ScreenImage? {
         if aerial {
             guard canCapture else { return nil }
             let frame = frame ?? CGDisplayBounds(displayId)
-            return capture(frame).flatMap {
-                $0.width >= Int(ceil(frame.width)) && $0.height >= Int(ceil(frame.height)) ? $0 : nil
-            }
+            guard let image = capture(frame),
+                  image.width >= Int(ceil(frame.width)), image.height >= Int(ceil(frame.height))
+            else { return nil }
+            return ScreenImage(image)
         }
         let cache = makeCache()
-        if canCapture || fallbackFile != nil {
-            cache.desktopImageURL = { _ in fallbackFile }
+        let frame = frame ?? CGDisplayBounds(displayId)
+        if let image = cache.capturedImage(for: displayId, frame: frame, maxPixelSize: pixelSize) {
+            return ScreenImage(image)
         }
-        return cache.image(for: displayId, maxPixelSize: pixelSize, frame: frame)
+        let url = switch fileFallback {
+        case .automatic: canCapture ? nil : cache.desktopImageURL(displayId)
+        case .appKit: cache.desktopImageURL(displayId)
+        case let .file(url): url
+        }
+        guard let url, let image = read(url) else { return nil }
+        return ScreenImage(image, onlyIfMissing: canCapture)
     }
 
     static func desktopChoice(

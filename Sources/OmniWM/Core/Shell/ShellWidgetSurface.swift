@@ -17,6 +17,7 @@ final class ShellWidgetSurface {
     let sourceID = ShellInvocation.next()
     let view: ShellSurfaceView
     var scale: CGFloat
+    var allowsFlexCommands = false
     var onAction: (@MainActor (ShellClick) -> Void)?
     var onShapeChange: (@MainActor () -> Void)?
     var onLayoutMenu: (@MainActor (ShellAnchor) -> Void)?

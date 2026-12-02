@@ -58,19 +58,6 @@ extension LayoutRefreshController {
         controller?.workspaceManager.spaceTopology.isWindowOnKnownInactiveSpace(windowId) ?? false
     }
 
-    func hasWorkspaceInactiveFloatingWindows(activeWorkspaceIds: Set<WorkspaceDescriptor.ID>) -> Bool {
-        guard let controller else { return false }
-        for workspaceId in activeWorkspaceIds {
-            guard let monitor = controller.workspaceManager.monitor(for: workspaceId) else { continue }
-            for entry in controller.workspaceManager.floatingEntries(in: workspaceId)
-                where workspaceInactiveFloatingRestoreFrame(for: entry, monitor: monitor) != nil
-            {
-                return true
-            }
-        }
-        return false
-    }
-
     @discardableResult
     func restoreWorkspaceInactiveFloatingWindows(activeWorkspaceIds: Set<WorkspaceDescriptor.ID>) -> Int {
         guard let controller else { return 0 }
@@ -121,6 +108,7 @@ extension LayoutRefreshController {
 
     func hideInactiveWorkspaces(activeWorkspaceIds: Set<WorkspaceDescriptor.ID>) {
         guard let controller else { return }
+        reconcileSteamUpdaterVisibility(activeWorkspaceIds: activeWorkspaceIds)
         controller.niriEdgePictures.retainWorkspaces(activeWorkspaceIds)
         let workspaceEntries = workspaceEntriesSnapshot(on: controller)
 
@@ -168,7 +156,9 @@ extension LayoutRefreshController {
     private func hideTargets(_ entries: [WindowState], monitor: Monitor, side: HideSide) -> [HideTarget] {
         guard let controller else { return [] }
         return entries.compactMap { entry in
-            guard controller.workspaceManager.layoutReason(for: entry.token) != .nativeFullscreen else {
+            guard entry.target != .steamUpdater,
+                  controller.workspaceManager.layoutReason(for: entry.token) != .nativeFullscreen
+            else {
                 return nil
             }
             if entry.axRef != nil { controller.axManager.markWindowInactive(entry.windowId) }

@@ -68,6 +68,12 @@ final class OverviewInputHandler {
         windowSession.updateWindowDisplays(state: state, update: update, on: monitorId)
     }
 
+    func handleMagnification(_ event: NSEvent) -> Bool {
+        guard let pinch = OverviewPinch(event, pointer: { controller?.wmController?.currentMouseLocation() })
+        else { return false }
+        return windowSession.magnify(pinch)
+    }
+
     func handleKeyDown(_ event: NSEvent) -> Bool {
         guard let controller else { return false }
         guard controller.state.isOpen else { return false }

@@ -135,6 +135,10 @@ extension WMController {
         return layoutFrames(for: monitor, scale: scale).workingFrame
     }
 
+    func computeMonitorWorkingFrame(for monitor: borrowing Monitor) -> CGRect {
+        buildLayoutFrames(for: monitor, scale: monitor.backingScale).workingFrame
+    }
+
     func niriWorkingFrame(for monitor: Monitor) -> CGRect {
         let scale = backingScaleFactor(for: monitor)
         let frames = layoutFrames(for: monitor, scale: scale)

@@ -32,11 +32,13 @@ extension WorkspaceSwipePresentation {
               let preview = previews[preparation.monitor.id],
               let next = makePreparation(monitorId: preparation.monitor.id, chainedSource: flight.destination)
         else { return }
+        let forward = flight.visualSign > 0 ? next.next : next.previous
+        let reverse = flight.visualSign > 0 ? next.previous : next.next
         preview.prefetch(
             shown: preparation.source.items + flight.destination.items,
-            upcoming: (next.previous?.items ?? []) + (next.next?.items ?? []),
-            monitor: preparation.monitor,
-            workingFrame: preparation.frame
+            upcoming: (forward?.items ?? []) + (reverse?.items ?? []),
+            monitor: next.monitor,
+            workingFrame: next.frame
         )
     }
 

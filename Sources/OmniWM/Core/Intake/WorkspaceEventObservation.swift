@@ -41,7 +41,11 @@ struct WorkspaceEventObservation {
             guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
                 return
             }
-            EventIntake.post(.application(.activated(pid: app.processIdentifier)))
+            EventIntake.postApplication(
+                .activated(pid: app.processIdentifier),
+                bundleId: app.bundleIdentifier,
+                name: app.localizedName
+            )
         }
     }
 
@@ -54,7 +58,9 @@ struct WorkspaceEventObservation {
             guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
                 return
             }
-            EventIntake.post(.application(.deactivated(pid: app.processIdentifier)))
+            EventIntake.postApplication(
+                .deactivated(pid: app.processIdentifier), bundleId: app.bundleIdentifier, name: app.localizedName
+            )
         }
     }
 
@@ -75,6 +81,22 @@ struct WorkspaceEventObservation {
         }
     }
 
+    static func observeApplicationVisibility(
+        pid: pid_t, hidden: Bool, changed: @escaping @MainActor @Sendable () -> Void
+    ) -> () -> Void {
+        let center = NSWorkspace.shared.notificationCenter
+        let observer = center.addObserver(
+            forName: hidden ? NSWorkspace.didHideApplicationNotification : NSWorkspace.didUnhideApplicationNotification,
+            object: nil, queue: .main
+        ) { notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.processIdentifier == pid
+            else { return }
+            Task { @MainActor in changed() }
+        }
+        return { center.removeObserver(observer) }
+    }
+
     private nonisolated static func postVisibilityNotification(_ notification: Notification, hidden: Bool) {
         guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
             return
@@ -90,9 +112,11 @@ struct WorkspaceEventObservation {
             outcome: .observed,
             source: .service
         )
-        let didEnqueue = EventIntake
-            .post(hidden ? .application(.hidden(pid: app.processIdentifier)) :
-                .application(.unhidden(pid: app.processIdentifier)))
+        let didEnqueue = EventIntake.postApplication(
+            hidden ? .hidden(pid: app.processIdentifier) : .unhidden(pid: app.processIdentifier),
+            bundleId: app.bundleIdentifier,
+            name: app.localizedName
+        )
         AppVisibilityTrace.record(
             .intake,
             pid: app.processIdentifier,

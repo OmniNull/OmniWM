@@ -52,6 +52,7 @@ final class OverviewWindowSession {
 
     private var windows: [OverviewWindow] = []
     private var windowsByDisplayId: [CGDirectDisplayID: OverviewWindow] = [:]
+    private var magnificationWindow: OverviewWindow?
     var isTabPickerOpen: Bool {
         windows.contains(where: \.isTabPickerOpen)
     }
@@ -177,8 +178,26 @@ final class OverviewWindowSession {
         return windows.first(where: { $0.monitorId == primaryMonitorId })
     }
 
+    func magnify(_ pinch: OverviewPinch) -> Bool {
+        if case let .began(screenPoint, _) = pinch {
+            magnificationWindow = windows.first { $0.isVisible && $0.frame.contains(screenPoint) }
+        }
+        guard let magnificationWindow else { return false }
+        switch pinch {
+        case .ended,
+             .cancelled:
+            self.magnificationWindow = nil
+        case .began,
+             .changed:
+            break
+        }
+        magnificationWindow.magnify(pinch)
+        return true
+    }
+
     func closeWindows() {
         endDragPreview()
+        magnificationWindow = nil
         for window in windows {
             ownedWindowRegistry.unregister(surfaceId: "overview-\(String(describing: window.monitorId))")
             window.hide()
