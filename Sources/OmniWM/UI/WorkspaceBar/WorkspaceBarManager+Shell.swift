@@ -37,12 +37,6 @@ extension WorkspaceBarManager {
 
     private func applyShellProfile(_ config: ShellConfig) {
         guard let controller else { return }
-        let settings = config.widgetSettings["workspaces"].flatMap { try? ShellServiceValue.decode($0) }
-        let showsGroups = settings?.fields?["showColumnGroups"] == .bool(true)
-        if showsGroups != showsColumnGroups {
-            showsColumnGroups = showsGroups
-            controller.surfaceReconciler.noteBordersAndBarsChanged()
-        }
         let bar = config.barOverride
         if controller.settings.workspaceBar.profileOverride != bar {
             controller.settings.workspaceBar.profileOverride = bar
@@ -153,6 +147,11 @@ extension WorkspaceBarManager {
         observeShellHost(host)
         shellHost = host
         host.onBadgesDemandChange = { [weak self] in self?.setShellBadgeDemand($0) }
+        host.onBarWindowLayoutDemandChange = { [weak self] demanded in
+            guard let controller = self?.controller else { return }
+            controller.barWindowLayoutDemanded = demanded
+            controller.surfaceReconciler.noteBordersAndBarsChanged()
+        }
         notificationBadges.onLabelsChange = { [weak self] in
             guard let self else { return }
             if notificationBadges.mode != .off { shellHost?.updateBars() }

@@ -125,6 +125,7 @@ extension ShellWidgetHost {
         islandData = [:]
         widgets.removeAll()
         publishTitleDemand(false)
+        publishBarWindowLayoutDemand(false)
         publishToggleNames()
         bars = [:]
         placedSlots = [:]

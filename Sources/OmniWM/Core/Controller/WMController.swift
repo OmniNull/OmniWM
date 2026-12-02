@@ -144,8 +144,8 @@ final class WMController {
     }
 
     @ObservationIgnored private(set) var workspaceBarVisibilityRevision: UInt64 = 0
-    @ObservationIgnored
-    var isWorkspaceBarRevealHeld = false
+    @ObservationIgnored var isWorkspaceBarRevealHeld = false
+    @ObservationIgnored var barWindowLayoutDemanded = false
     @ObservationIgnored
     lazy var workspaceBarRevealMonitor: WorkspaceBarRevealMonitor = {
         let monitor = WorkspaceBarRevealMonitor()

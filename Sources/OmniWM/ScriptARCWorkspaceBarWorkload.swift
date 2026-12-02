@@ -63,7 +63,7 @@ import Foundation
             }
         }
         let monitor = controller.workspaceManager.monitors[0]
-        let options = controller.settings.workspaceBar.resolved(for: monitor).projectionOptions
+        let options = controller.settings.workspaceBar.resolved(for: monitor).projectionOptions()
         for report in [false, true] {
             script_arc_begin()
             let projection = controller.workspaceBarProjection(for: monitor, projection: options)

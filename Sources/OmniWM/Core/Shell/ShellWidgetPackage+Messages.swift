@@ -336,6 +336,12 @@ extension ShellWidgetPackage {
             let revealed = previous?.surface?.visible == false && bar.surface?.visible != false
             guard let instance = script.instances[key] ?? create(key, in: script) else { continue }
             setValue(instance, .bar) { bar.write(to: &$0) }
+            let changed = ShellDataKey.bar.bit | ShellDataKey.island.bit
+                | updateBarWindowLayout(
+                    instance,
+                    available: bar.layoutWindowTargets,
+                    previous: previous?.layoutWindowTargets
+                )
             setValue(instance, .island) { writer in
                 if let surface = bar.surface { surface.write(to: &writer) } else { writer.null() }
             }
@@ -353,9 +359,17 @@ extension ShellWidgetPackage {
             await renderVisible(
                 key,
                 instance,
-                changed: revealed ? nil : ShellDataKey.bar.bit | ShellDataKey.island.bit
+                changed: revealed ? nil : changed
             )
         }
+    }
+
+    private func updateBarWindowLayout(_ instance: OpaquePointer, available: Bool, previous: Bool?) -> UInt64 {
+        guard available != (previous ?? false) else { return 0 }
+        setValue(instance, .barWindowLayout) { writer in
+            if available { writer.bool(true) } else { writer.null() }
+        }
+        return ShellDataKey.barWindowLayout.bit
     }
 
     private func removeWindow(_ id: UUID, in script: ShellScript) {

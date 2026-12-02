@@ -3,6 +3,7 @@
 
 extension ShellWidgetHost {
     private static let titleDemand = ShellDataKey.title.bit | ShellDataKey.bar.bit
+    private static let barWindowLayoutDemand = ShellDataKey.barWindowLayout.bit
 
     func publishDemand() {
         var demand: UInt64 = 0
@@ -13,8 +14,9 @@ extension ShellWidgetHost {
             demand |= deps
             readers.append((deps, interval(of: state)))
         }
-        feed?.setDemand(demand, cadence: ShellDataFeed.Cadence.of(readers))
+        feed?.setDemand(demand & ~Self.barWindowLayoutDemand, cadence: ShellDataFeed.Cadence.of(readers))
         publishTitleDemand(demand & Self.titleDemand != 0)
+        publishBarWindowLayoutDemand(demand & Self.barWindowLayoutDemand != 0)
     }
 
     func interval(of state: WidgetState) -> Double? {
@@ -37,6 +39,12 @@ extension ShellWidgetHost {
         guard demands != demandsWindowTitles else { return }
         demandsWindowTitles = demands
         onTitleDemandChange(demands)
+    }
+
+    func publishBarWindowLayoutDemand(_ demands: Bool) {
+        guard demands != demandsBarWindowLayout else { return }
+        demandsBarWindowLayout = demands
+        onBarWindowLayoutDemandChange?(demands)
     }
 
     var dataDemand: UInt64 {

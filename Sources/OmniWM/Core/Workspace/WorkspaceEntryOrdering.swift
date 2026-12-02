@@ -28,7 +28,8 @@ enum WorkspaceEntryOrdering {
         _ indices: some Collection<Int>,
         in entries: [WindowState],
         topology: LayoutTopology,
-        visitGroup: (LayoutTopology.Column, Int, ArraySlice<Int>) -> Void = { _, _, _ in }
+        visitsGroups: Bool = false,
+        visitGroup: (Int, ArraySlice<Int>) -> Void = { _, _ in }
     ) -> [Int] {
         guard topology.hasColumns, !indices.isEmpty else { return Array(indices) }
 
@@ -47,8 +48,8 @@ enum WorkspaceEntryOrdering {
                     ordered.append(index)
                 }
             }
-            if ordered.count - start > 1 {
-                visitGroup(column, offset + 1, ordered[start...])
+            if visitsGroups, ordered.count - start > 1 {
+                visitGroup(offset, ordered[start...])
             }
         }
         guard !indexByToken.isEmpty else { return ordered }

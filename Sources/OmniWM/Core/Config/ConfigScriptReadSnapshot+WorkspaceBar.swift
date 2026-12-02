@@ -109,7 +109,7 @@ extension WMController {
         for monitor in manager.monitors {
             let resolved = settings.workspaceBar.resolved(for: monitor)
             let context = ScriptBarContext(
-                session: session, options: resolved.projectionOptions,
+                session: session, options: resolved.projectionOptions(),
                 focused: manager.selectedManagedToken, hidden: manager.hiddenAppPIDs,
                 manager: manager, windows: manager.windowQueries, cache: appInfoCache, niri: manager.niriEngine
             )

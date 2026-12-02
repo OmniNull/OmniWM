@@ -56,7 +56,8 @@ extension ShellWidgetHost {
                 workspaces: bar?.workspaces ?? [],
                 scratchpads: bar?.scratchpads ?? [],
                 drag: bar?.drag,
-                surface: data
+                surface: data,
+                layoutWindowTargets: bar?.layoutWindowTargets == true
             )
         }
         return result

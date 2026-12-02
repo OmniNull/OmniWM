@@ -42,6 +42,7 @@ local function metrics(ctx: Context, style: BarStyle, settings: { [string]: any 
             m[key] = value
         end
     end
+    m.showColumnGroups = m.showColumnGroups and not m.compact and ctx.data.barWindowLayout == true
     m.margin = (m.slot - m.icon) / 2
     return m
 end

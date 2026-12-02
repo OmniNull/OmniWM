@@ -52,7 +52,6 @@ final class WorkspaceBarManager {
     private let surfaceCoordinator = SurfaceCoordinator.shared
     private var hiddenBarJoin: HiddenBarPanelPlacement.Join?
     var shellHost: ShellWidgetHost?
-    var showsColumnGroups = false
     var wallpaperPalette: ShellWallpaperPaletteWriter?
     var isQuittingShell = false
     var makeWallpaperPalette: @MainActor (

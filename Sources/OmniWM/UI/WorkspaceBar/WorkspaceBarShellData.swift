@@ -89,6 +89,7 @@ extension ShellBarData {
         icons: inout [String: NSImage]
     ) {
         let projection = snapshot.projection
+        layoutWindowTargets = projection.layoutWindowTargets
         self.monitor = monitor.name
         self.monitorId = IPCDisplayRef.identifier(monitor.id)
         self.badges = badges.mode.rawValue

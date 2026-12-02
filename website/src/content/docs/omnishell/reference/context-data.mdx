@@ -237,6 +237,8 @@ Use `reminders authorize` to request access, `reminders settings` to open Remind
 
 ## Workspace and bar snapshots
 
+Read `ctx.data.barWindowLayout` when a widget needs individually actionable Niri column members. Keep rendering the ordinary `bar` data until the key becomes `true`. While an active widget requests this projection, the shared bar data exposes members of multi-window Niri columns as separate items. Standalone windows keep the usual app deduplication. Each column member exposes its one-based `column` and whether it is the visible `activeTab`. Use its `id` for the existing focus, menu, preview and drag actions. Reading only `ctx.data.bar` keeps the ordinary projection when there are no layout readers.
+
 IDs are host-issued identities. Use a current snapshot for actions; titles and labels are presentation data. `BarStyle` describes the effective native bar settings, while `bar.island` indicates which split-bar group is rendering. Hidden Bar menu row IDs are valid only for the displayed native-menu page.
 
 **Unreleased — available when building from `main`.** `bar.layout` is the layout of the workspace active on the bar's display, `"niri"` or `"dwindle"`, while **Show Layout** (`statusBar.showLayout`) is on, and `nil` otherwise. The bundled OmniWM button shows it as a glyph beside the logo.

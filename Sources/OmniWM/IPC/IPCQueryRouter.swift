@@ -65,7 +65,7 @@ final class IPCQueryRouter {
             )
             let projection = controller.workspaceBarProjection(
                 for: monitor,
-                projection: resolved.projectionOptions
+                projection: resolved.projectionOptions()
             )
 
             return IPCWorkspaceBarMonitor(

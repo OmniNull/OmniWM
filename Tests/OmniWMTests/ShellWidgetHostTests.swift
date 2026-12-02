@@ -1277,6 +1277,46 @@ final class ShellWidgetClickTests: XCTestCase {
         surface.release(at: point)
     }
 
+    func testLayoutWindowDemandAndMarkerFollowTheWidgetRead() async throws {
+        let awaitingWidth: CGFloat = 18
+        let readyWidth = awaitingWidth * 2
+        let harness = try harness("""
+        function render(ctx)
+            local ready = ctx.data.vars.useLayout and ctx.data.barWindowLayout
+            return ui.box{ w = if ready then \(readyWidth) else \(awaitingWidth), h = \(awaitingWidth) }
+        end
+        """)
+        defer { harness.close() }
+        let host = harness.host
+        let (changes, changed) = boundedChanges()
+        host.onBarWindowLayoutDemandChange = { _ in changed.yield() }
+
+        await harness.layoutChanges.wait { harness.slot?.size.width == awaitingWidth }
+        XCTAssertFalse(host.demandsBarWindowLayout)
+
+        harness.sink.vars["useLayout"] = "yes"
+        host.updateVars()
+        await changes.wait("a marker-only reader requested layout window targets") { host.demandsBarWindowLayout }
+        XCTAssertEqual(harness.slot?.size.width, awaitingWidth)
+
+        harness.sink.bars[Harness.bar]?.layoutWindowTargets = true
+        host.updateBars()
+        await harness.layoutChanges.wait("the marker-only reader receives the updated layout") {
+            harness.slot?.size.width == readyWidth
+        }
+
+        harness.sink.bars[Harness.bar]?.layoutWindowTargets = false
+        host.updateBars()
+        await harness.layoutChanges.wait("the marker-only reader receives the cleared marker") {
+            harness.slot?.size.width == awaitingWidth
+        }
+        XCTAssertTrue(host.demandsBarWindowLayout)
+
+        harness.sink.vars.removeAll()
+        host.updateVars()
+        await changes.wait("the last reader releases layout window targets") { !host.demandsBarWindowLayout }
+    }
+
     func testFinishedNotificationBatchSurvivesHostPopoutAndDrawerReopening() async throws {
         executionTimeAllowance = failureBound
         guard let screen = NSScreen.screens.first(where: { $0.displayId == CGMainDisplayID() }) else {

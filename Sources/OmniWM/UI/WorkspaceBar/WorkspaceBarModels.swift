@@ -20,6 +20,7 @@ struct WorkspaceBarItem: Identifiable, Equatable {
 struct WorkspaceBarProjection: Equatable {
     let items: [WorkspaceBarItem]
     let scratchpads: [WorkspaceBarScratchpadItem]
+    var layoutWindowTargets = false
 }
 
 struct WorkspaceBarColumnMembership: Equatable, Sendable {

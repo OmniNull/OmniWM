@@ -83,8 +83,8 @@ export type BarItem = {
     hidden: number,
     badge: string,
     floating: boolean,
-    column: number?, -- One-based Niri column when the bar displays this window in a column group.
-    activeTab: boolean?, -- Whether this group member is the visible tab in its column.
+    column: number?,
+    activeTab: boolean?,
     windows: { BarWindow },
 }
 
@@ -704,6 +704,7 @@ export type Data = {
     commandPalette: CommandPalette?,
     nightShift: NightShift?,
     wifiNetworks: WiFiNetworks?,
+    barWindowLayout: boolean?,
 }
 
 export type Format = {

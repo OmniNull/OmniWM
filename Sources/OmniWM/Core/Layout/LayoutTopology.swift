@@ -17,7 +17,6 @@ struct LayoutTopology: Equatable {
 
     struct Column: Equatable {
         let tiles: [Tile]
-        var activeTab: WindowToken?
     }
 
     var columns: [Column] = []
@@ -57,17 +56,10 @@ extension LayoutTopology {
 extension NiriLayoutEngine {
     func topologyColumns(in workspaceId: WorkspaceDescriptor.ID) -> [LayoutTopology.Column] {
         columns(in: workspaceId).map { column in
-            let activeTab: WindowToken? = if column.isTabbed, let active = column.activeWindow {
-                isExcludedFromProjection(active.token, in: workspaceId)
-                    ? projectedActiveWindow(in: column, workspaceId: workspaceId)?.token : active.token
-            } else {
-                nil
-            }
-            return LayoutTopology.Column(
+            LayoutTopology.Column(
                 tiles: column.windowNodes.map {
                     LayoutTopology.Tile(nodeId: $0.id, token: $0.token, isFullscreen: $0.isFullscreen)
-                },
-                activeTab: activeTab
+                }
             )
         }
     }
