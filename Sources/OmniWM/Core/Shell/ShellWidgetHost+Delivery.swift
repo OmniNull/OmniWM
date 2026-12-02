@@ -106,8 +106,16 @@ extension ShellWidgetHost {
     }
 
     func updateBars() {
-        guard !widgets.isEmpty else { return }
+        guard !widgets.isEmpty || hasBarComponentPackages else { return }
         let next = barData()
+        if hasBarComponentPackages, next.isEmpty != bars.isEmpty {
+            rescan(reloadConfiguration: false, barSnapshot: next)
+        } else {
+            syncBars(next)
+        }
+    }
+
+    func syncBars(_ next: [ShellBarKey: ShellBarData]) {
         guard next != bars else { return }
         let dark = darkBarKeys()
         bars = next
@@ -184,6 +192,7 @@ extension ShellWidgetHost {
                 }
             }
         } ?? [:]
+        if state.isBarComponent { return placed }
         if let headless, headless.widget == state.name, placed[headless.key] == nil {
             placed[headless.key] = ShellBarData()
         }

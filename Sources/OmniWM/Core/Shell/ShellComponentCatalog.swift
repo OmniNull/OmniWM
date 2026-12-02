@@ -150,6 +150,7 @@ struct ShellComponentDescriptor: Equatable, Sendable {
 
 enum ShellComponentCatalog {
     static let manifestName = "component.manifest.luau"
+    static let sourceName = "component.luau"
     static let rootModuleLimit = 512
     static let instanceLimit = 64
     static let purposeLimit = 300

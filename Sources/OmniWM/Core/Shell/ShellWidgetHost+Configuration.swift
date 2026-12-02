@@ -54,7 +54,7 @@ extension ShellWidgetHost {
     }
 
     func publishConfigurationCatalog(to state: WidgetState) {
-        let enabled = state.name == config.island?.root
+        let enabled = state.name == config.island?.root && !state.isBarComponent
         let catalog = configurationCatalog.flatMap { value in
             enabled && value.root == state.name && value.directories == config.directories ? value : nil
         }

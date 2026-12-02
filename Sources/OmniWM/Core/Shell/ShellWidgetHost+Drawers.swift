@@ -59,7 +59,7 @@ extension ShellWidgetHost {
         closeDrawer()
         if spec.island { return openIslandDrawer(id, on: monitor) }
         let members = spec.widgets.compactMap { name -> (state: WidgetState, key: ShellBarKey)? in
-            guard let state = widgets[name], state.package != nil else { return nil }
+            guard let state = widgets[name], state.package != nil, !state.isBarComponent else { return nil }
             let key = state.instances.keys.first { $0.monitor == monitor && bars[$0] != nil } ?? ShellBarKey(
                 monitor: monitor
             )

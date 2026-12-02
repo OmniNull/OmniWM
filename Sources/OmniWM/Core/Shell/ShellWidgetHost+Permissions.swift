@@ -61,10 +61,10 @@ extension ShellWidgetHost {
 
     private func approvalDeclarations() -> ApprovalDeclarations {
         var result = ApprovalDeclarations()
-        let enabled = config.island?.components.filter(\.enabled) ?? []
         for state in widgets.values {
-            result.hosts[sourceInput(of: state.sourceURL, name: state.name).principal, default: []]
-                .formUnion(state.declaredHosts)
+            let input = sourceInput(of: state.sourceURL, name: state.name)
+            let enabled = input.componentInstances?.filter(\.enabled) ?? []
+            result.hosts[input.principal, default: []].formUnion(state.declaredHosts)
             for descriptor in state.componentDescriptors {
                 let instances = enabled.filter { $0.widget == descriptor.widget }
                 guard !instances.isEmpty else { continue }

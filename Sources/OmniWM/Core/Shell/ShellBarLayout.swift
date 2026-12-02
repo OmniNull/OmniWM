@@ -18,6 +18,7 @@ struct ShellBarLayout: Equatable, Sendable {
     struct Widget: Equatable, Identifiable, Sendable {
         let name: String
         let source: Source
+        var isBarComponent = false
 
         var id: String {
             name
@@ -291,12 +292,16 @@ struct ShellBarLayout: Equatable, Sendable {
                 let name = entry.lastPathComponent
                 guard name != config.hiddenBarWidget, name != config.island?.root,
                       !internalWidgets.contains(name), !seen.contains(name),
-                      FileManager.default.fileExists(atPath: entry.appendingPathComponent("init.luau").path)
+                      let url = config.resolvedWidget(name, includingUnplacedBarComponents: true),
+                      url.deletingLastPathComponent().path == entry.path
                 else {
                     continue
                 }
                 seen.insert(name)
-                widgets.append(Widget(name: name, source: source))
+                widgets.append(Widget(
+                    name: name, source: source,
+                    isBarComponent: url.lastPathComponent == ShellComponentCatalog.sourceName
+                ))
             }
         }
         return widgets

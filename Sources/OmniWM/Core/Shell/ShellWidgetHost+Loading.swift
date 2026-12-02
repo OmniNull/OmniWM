@@ -88,29 +88,27 @@ extension ShellWidgetHost {
         )
     }
 
-    func componentResolution(of sourceURL: URL) throws -> ShellComponentCatalog.Resolution? {
-        guard sourceURL.deletingLastPathComponent().lastPathComponent == config.island?.root else { return nil }
-        return try ShellComponentCatalog.resolve(config.island?.components ?? [], directories: config.directories)
-    }
-
     func packageFiles(of sourceURL: URL) -> [(url: URL, path: String)] {
-        ShellWidgetSourceLoader.packageFiles(
-            sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent),
-            components: (try? componentResolution(of: sourceURL))?.descriptors ?? []
+        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
+        return ShellWidgetSourceLoader.packageFiles(
+            input,
+            components: (try? input.resolveComponents())?.descriptors ?? []
         )
     }
 
     func packageDirectories(of sourceURL: URL) -> [URL] {
-        ShellWidgetSourceLoader.packageDirectories(
-            sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent),
-            components: (try? componentResolution(of: sourceURL))?.descriptors ?? []
+        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
+        return ShellWidgetSourceLoader.packageDirectories(
+            input,
+            components: (try? input.resolveComponents())?.descriptors ?? []
         )
     }
 
     func fingerprint(of sourceURL: URL) -> [String: SettingsFileAccess.Fingerprint] {
-        ShellWidgetSourceLoader.fingerprint(
-            sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent),
-            components: (try? componentResolution(of: sourceURL))?.descriptors ?? []
+        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
+        return ShellWidgetSourceLoader.fingerprint(
+            input,
+            components: (try? input.resolveComponents())?.descriptors ?? []
         )
     }
 
@@ -130,7 +128,7 @@ extension ShellWidgetHost {
             return
         }
         state.loadingPackage = nil
-        guard source.isIslandRoot == (state.name == config.island?.root) else {
+        guard source.isIslandRoot == (!state.isBarComponent && state.name == config.island?.root) else {
             Self.close(package)
             load(state)
             return

@@ -17,6 +17,7 @@ Declare the executable and capability in `component.manifest.luau`:
 
 ```lua
 return {
+    views = { "compact" },
     capabilities = {
         provider = true,
     },
@@ -27,6 +28,24 @@ return {
 ```
 
 The first argument must name an executable inside the component folder. Give scripts an executable bit and a valid shebang. Arguments are passed directly, without a shell. Before an enabled instance launches an unapproved program, OmniWM automatically asks whether to trust it. You can also review a pending program under **Settings > Network & Permissions > Programs**. Installing a component or enabling its instance does not grant trust.
+
+**Unreleased.** For a component that appears only in a [bar lane](/omnishell/configuration/bars-drawers/#component-buttons), set `views = { "bar" }` in the manifest and implement `views.bar` in `component.luau`. This view displays the provider's `summary` topic when available and sends a `toggle` action on click.
+
+```lua
+return {
+    views = {
+        bar = function(ctx: Context)
+            local provider = assert(ctx.instance).provider
+            return ui.text({
+                text = tostring(provider.state.summary or provider.status),
+                onClick = function(_ctx: Context, _event: Event): ()
+                    omniwm.provider.send("toggle", {})
+                end,
+            } :: TextProps)
+        end,
+    },
+}
+```
 
 Approval binds the component’s resolved source folder and name, the full command and the SHA-256 of the resolved executable’s bytes. It is shared across instances and profiles using that source. The executable is watched and checked again before launch; an edit needs approval again. **Revoke**, a managed provider block or removal/disable of the instance stops it through the supervisor. Reset removes a stored denial so it can ask again. The manifest’s `capabilities.provider = true` remains required; instance `provider` is no longer a permission flag, and instance `capabilities.provider` is rejected. An ordinary option named `provider` is valid only if the component declares it.
 

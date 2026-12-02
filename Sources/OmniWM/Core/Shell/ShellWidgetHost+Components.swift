@@ -5,7 +5,12 @@ import Foundation
 
 extension ShellWidgetHost {
     func syncComponents() {
-        guard let root = config.island?.root, let state = widgets[root], state.package != nil else { return }
+        guard let root = config.island?.root, let state = widgets[root], !state.isBarComponent else { return }
+        syncComponents(of: state)
+    }
+
+    func syncComponents(of state: WidgetState) {
+        guard state.package != nil else { return }
         do {
             let source = try widgetSource(of: state)
             applyComponentSource(source, fingerprint: fingerprint(of: state.sourceURL), to: state)
