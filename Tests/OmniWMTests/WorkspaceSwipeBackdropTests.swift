@@ -58,15 +58,16 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
     func testWallpaperSelectionExcludesBackstopOtherDisplaysAndAppWindows() throws {
         let frame = CGRect(x: 0, y: 0, width: 4, height: 3)
         let desktop = CGWindowLevelForKey(.desktopWindow)
+        let wallpaperId: UInt32 = 4
         let windows = [
             window(1, level: desktop - 3, frame: frame),
-            window(2, level: desktop - 1, frame: frame.offsetBy(dx: 4, dy: 0)),
+            window(2, level: desktop - 1, frame: frame.offsetBy(dx: frame.width, dy: 0)),
             window(3, level: 0, frame: frame),
-            window(4, level: desktop - 1, frame: frame)
+            window(wallpaperId, level: desktop - 1, frame: frame)
         ]
         let wallpaper = try makeImage()
         let captured = SkyLight.captureWallpaper(in: windows, frame: frame) { id in
-            XCTAssertEqual(id, 4)
+            XCTAssertEqual(id, wallpaperId)
             return wallpaper
         }
         XCTAssertTrue(captured === wallpaper)
@@ -76,14 +77,16 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
     func testCaptureSkipsAnAlmostTransparentDesktopLayerAndKeepsAnOpaqueLiveWallpaper() throws {
         let frame = monitor.frame
         let desktop = CGWindowLevelForKey(.desktopWindow)
-        let windows = [window(1, level: desktop + 1, frame: frame), window(2, level: desktop, frame: frame)]
+        let front: UInt32 = 1
+        let back: UInt32 = 2
+        let windows = [window(front, level: desktop + 1, frame: frame), window(back, level: desktop, frame: frame)]
         let transparent = try makeImage(color: CGColor(gray: 1, alpha: 0.01))
         let black = try makeImage(color: CGColor(gray: 0, alpha: 1))
-        for (top, expected) in [(transparent, [UInt32(1), 2]), (black, [1])] {
+        for (top, expected) in [(transparent, [front, back]), (black, [front])] {
             var captures: [UInt32] = []
             let image = SkyLight.captureWallpaper(in: windows, frame: frame) { id in
                 captures.append(id)
-                return id == 1 ? top : black
+                return id == front ? top : black
             }
             XCTAssertTrue(image === black)
             XCTAssertEqual(captures, expected)
@@ -96,29 +99,37 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         let live = frame.insetBy(dx: -1, dy: -1)
         let desktop = CGWindowLevelForKey(.desktopWindow)
         let icons = CGWindowLevelForKey(.desktopIconWindow)
+        let liveId: UInt32 = 2
         let windows = [
             window(1, level: icons, frame: frame),
-            window(2, level: desktop + 1, frame: live),
+            window(liveId, level: desktop + 1, frame: live),
             window(3, level: desktop - 1, frame: frame)
         ]
         let image = try makeImage(width: 12, height: 10)
+        let pixelsPerPoint = CGFloat(image.width) / live.width
+        let croppedWidth = Int(frame.width * pixelsPerPoint)
+        let croppedHeight = Int(frame.height * pixelsPerPoint)
         let captured = SkyLight.captureWallpaper(in: windows, frame: frame) { id in
-            XCTAssertEqual(id, 2)
+            XCTAssertEqual(id, liveId)
             return image
         }
         let cropped = try XCTUnwrap(captured)
-        XCTAssertEqual(cropped.width, 8)
-        XCTAssertEqual(cropped.height, 6)
+        XCTAssertEqual(cropped.width, croppedWidth)
+        XCTAssertEqual(cropped.height, croppedHeight)
         XCTAssertTrue(SkyLight.crop(image, from: frame, to: frame) === image)
 
-        let fractional = CGRect(x: -0.25, y: -0.25, width: 6, height: 5)
+        let fractional = CGRect(origin: CGPoint(x: -0.25, y: -0.25), size: live.size)
         let offset = try XCTUnwrap(SkyLight.crop(image, from: fractional, to: frame))
-        XCTAssertEqual(offset.width, 8)
-        XCTAssertEqual(offset.height, 6)
+        XCTAssertEqual(offset.width, croppedWidth)
+        XCTAssertEqual(offset.height, croppedHeight)
 
-        let clipped = try makeImage(width: 8, height: 6)
+        let clipped = try makeImage(width: croppedWidth, height: croppedHeight)
         XCTAssertTrue(SkyLight.crop(clipped, from: live, to: frame) === clipped)
-        XCTAssertNil(SkyLight.crop(try makeImage(width: 7, height: 6), from: live, to: frame))
+        XCTAssertNil(SkyLight.crop(
+            try makeImage(width: croppedWidth - 1, height: croppedHeight),
+            from: live,
+            to: frame
+        ))
     }
 
     func testFullWindowCaptureIsCroppedWhenDisplayHasSameAspectRatio() throws {

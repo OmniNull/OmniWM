@@ -60,15 +60,15 @@ extension SkyLight {
         }
         let side = 8
         let transparentAlphaLimit: UInt8 = 5
-        var alpha = [UInt8](repeating: 0, count: side * side)
-        return alpha.withUnsafeMutableBytes { bytes in
+        return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: side * side) { alpha in
+            alpha.initialize(repeating: 0)
             guard let context = CGContext(
-                data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                data: alpha.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
                 space: nil, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.alphaOnly.rawValue)
             ) else { return true }
             context.interpolationQuality = .none
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-            return bytes.contains { $0 > transparentAlphaLimit }
+            return alpha.contains { $0 > transparentAlphaLimit }
         }
     }
 
