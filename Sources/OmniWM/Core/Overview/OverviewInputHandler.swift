@@ -13,6 +13,7 @@ final class OverviewInputHandler {
         case closeSelection
         case navigate(Direction)
         case cycleSelection(forward: Bool)
+        case cycleMonitor(forward: Bool)
         case deleteBackward
         case appendToSearch(String)
         case consume
@@ -102,6 +103,7 @@ final class OverviewInputHandler {
             case .closeSelection,
                  .navigate,
                  .cycleSelection,
+                 .cycleMonitor,
                  .deleteBackward,
                  .appendToSearch,
                  .consume:
@@ -128,6 +130,8 @@ final class OverviewInputHandler {
             navigateSelection(direction)
         case let .cycleSelection(forward):
             cycleSelection(forward: forward)
+        case let .cycleMonitor(forward):
+            cycleMonitor(forward: forward, controller: controller)
         case .deleteBackward:
             if !searchQuery.isEmpty {
                 searchQuery = String(searchQuery.dropLast())
@@ -177,12 +181,11 @@ final class OverviewInputHandler {
              KeyCode.upArrow:
             guard relevantModifiers.isEmpty, let direction = navigationDirection(for: keyCode) else { break }
             return .init(action: .navigate(direction), shouldConsume: true)
-        case KeyCode.tab:
-            guard relevantModifiers.isEmpty || relevantModifiers == .shift else { break }
-            return .init(
-                action: .cycleSelection(forward: !relevantModifiers.contains(.shift)),
-                shouldConsume: true
-            )
+        case KeyCode.tab where relevantModifiers.isSubset(of: .shift):
+            return .init(action: .cycleSelection(forward: !relevantModifiers.contains(.shift)), shouldConsume: true)
+        case KeyCode.tab where relevantModifiers.subtracting(.shift) == .control:
+            let action: KeyAction = isRepeat ? .consume : .cycleMonitor(forward: !relevantModifiers.contains(.shift))
+            return .init(action: action, shouldConsume: true)
         case KeyCode.delete:
             guard relevantModifiers.isEmpty else { break }
             return .init(action: .deleteBackward, shouldConsume: true)
@@ -241,6 +244,10 @@ extension OverviewInputHandler {
                 }
             case .closeSelection:
                 closeSelectedWindow()
+            case let .cycleMonitor(forward):
+                if case .open = state, let controller {
+                    cycleMonitor(forward: forward, controller: controller)
+                }
             }
             return .handled
         }
@@ -258,6 +265,8 @@ extension OverviewInputHandler {
             return relevantModifiers == 0 ? .activateSelection : nil
         case UInt32(kVK_ANSI_W):
             return relevantModifiers == UInt32(cmdKey) ? .closeSelection : nil
+        case UInt32(kVK_Tab) where relevantModifiers & ~UInt32(shiftKey) == UInt32(controlKey):
+            return .cycleMonitor(forward: relevantModifiers & UInt32(shiftKey) == 0)
         default:
             return nil
         }
@@ -353,6 +362,18 @@ extension OverviewInputHandler {
                 on: projection.activeInteractionMonitorId
             )
         }
+    }
+
+    private func cycleMonitor(forward: Bool, controller: OverviewController) {
+        guard let manager = controller.wmController?.workspaceManager,
+              let current = projection.activeInteractionMonitorId ?? manager.monitors.first?.id,
+              let monitor = forward ? manager.nextMonitor(from: current) : manager.previousMonitor(from: current),
+              let layout = projection.layoutsByMonitor[monitor.id]
+        else { return }
+        projection.activeInteractionMonitorId = monitor.id
+        projection.selection = OverviewNavigation.selections(in: layout, searching: !searchQuery.isEmpty).first
+        let revealed = projection.revealSelectedWindow(on: monitor.id)
+        updateWindowDisplays(update: revealed ? .viewport : .preserve, on: monitor.id)
     }
 
     func activateSelectedWindow() {

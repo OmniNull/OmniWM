@@ -108,6 +108,39 @@ final class OverviewSelectionUXTests: XCTestCase {
         XCTAssertTrue(fixture.localHandles.contains(try XCTUnwrap(fixture.projection.selectedWindowHandle)))
     }
 
+    func testControlTabCyclesWhichDisplayReceivesOverviewKeyboardNavigation() throws {
+        let fixture = try makeFixture(localWindowCount: 2, remoteWindowCount: 2)
+        let local = fixture.monitors[0].id
+        let remote = fixture.monitors[1].id
+        fixture.input.updateSearchQuery("Document")
+        fixture.input.cycleSelection(forward: true)
+        XCTAssertTrue(fixture.localHandles.contains(try XCTUnwrap(fixture.projection.selectedWindowHandle)))
+
+        XCTAssertTrue(try fixture.input.handleKeyDown(keyEvent(kVK_Tab, modifiers: .control)))
+        XCTAssertEqual(fixture.projection.activeInteractionMonitorId, remote)
+        XCTAssertEqual(fixture.projection.selectedWindowHandle, try XCTUnwrap(fixture.remoteHandles.first))
+        XCTAssertTrue(try fixture.input.handleKeyDown(keyEvent(kVK_Tab)))
+        XCTAssertEqual(fixture.projection.selectedWindowHandle, try XCTUnwrap(fixture.remoteHandles.dropFirst().first))
+
+        XCTAssertTrue(try fixture.input.handleKeyDown(keyEvent(kVK_Tab, modifiers: [.control, .shift])))
+        XCTAssertEqual(fixture.projection.activeInteractionMonitorId, local)
+        XCTAssertTrue(fixture.localHandles.contains(try XCTUnwrap(fixture.projection.selectedWindowHandle)))
+
+        fixture.input.updateSearchQuery("No match")
+        XCTAssertTrue(try fixture.input.handleKeyDown(keyEvent(kVK_Tab, modifiers: .control)))
+        XCTAssertEqual(fixture.projection.activeInteractionMonitorId, remote)
+        XCTAssertNil(fixture.projection.selection)
+        XCTAssertEqual(fixture.input.searchQuery, "No match")
+
+        let invocation = HotkeyInvocation(
+            command: .focus(.right),
+            trigger: PhysicalHotkeyTrigger(keyCode: UInt32(kVK_Tab), modifiers: UInt32(controlKey), isRepeat: false)
+        )
+        XCTAssertEqual(fixture.input.handleHotkeyInvocation(invocation), .handled)
+        XCTAssertEqual(fixture.projection.activeInteractionMonitorId, local)
+        XCTAssertNil(fixture.projection.selection)
+    }
+
     func testArrowsAndTabTraverseEmptyRibbonsAndCreationTarget() throws {
         let fixture = try makeFixture(localWindowCount: 1)
         let monitorId = fixture.monitors[0].id
@@ -710,9 +743,9 @@ final class OverviewSelectionUXTests: XCTestCase {
         }
     }
 
-    private func keyEvent(_ code: Int) throws -> NSEvent {
+    private func keyEvent(_ code: Int, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
             context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(code)
         ))
     }
