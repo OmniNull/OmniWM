@@ -6,6 +6,8 @@ import XCTest
 
 @MainActor
 final class WindowRelaunchRestoreSiblingProcessTests: XCTestCase {
+    private let twinTitle = "Shell"
+
     func testWindowOfANewProcessOpensInPlaceWhileAnotherProcessOfItsAppIsOpen() throws {
         for title in ["Shell B", "Shell C"] {
             let fixture = try RelaunchFixture()
@@ -81,20 +83,43 @@ final class WindowRelaunchRestoreSiblingProcessTests: XCTestCase {
     }
 
     func testStillRunningWindowKeepsItsWorkspaceWhenItsTwinInstanceQuitsBeforeOmniWMFindsIt() throws {
-        let session = try RelaunchFixture()
-        _ = session.admit(pid: 941, windowId: 541, title: "Shell", to: session.second)
-        _ = session.admit(pid: 942, windowId: 542, title: "Shell", to: session.third)
-        session.manager.flushPersistedWindowRestoreCatalogNow()
-
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
-        let found = fixture.admit(pid: 941, windowId: 541, title: "Shell", to: fixture.first)
+        let (fixture, firstTwin, secondTwin) = try bootWithTwoSavedTwins()
+        let found = fixture.admit(pid: firstTwin.pid, windowId: firstTwin.windowId, title: twinTitle, to: fixture.first)
         XCTAssertEqual(fixture.manager.workspace(for: found), fixture.second)
         fixture.controller.axEventHandler.handleAppTerminated(pid: found.pid)
 
-        let foundLater = fixture.admit(pid: 942, windowId: 542, title: "Shell", to: fixture.first)
+        let foundLater = fixture.admit(
+            pid: secondTwin.pid, windowId: secondTwin.windowId, title: twinTitle, to: fixture.first
+        )
 
         XCTAssertEqual(fixture.manager.workspace(for: foundLater), fixture.third)
+    }
+
+    func testRelaunchedTwinKeepsItsRemainingBootPlacementAfterTheFirstTwinQuits() throws {
+        let (fixture, firstTwin, _) = try bootWithTwoSavedTwins()
+        let firstArrival = fixture.admit(
+            pid: firstTwin.pid, windowId: firstTwin.windowId, title: twinTitle, to: fixture.first
+        )
+        XCTAssertEqual(fixture.manager.workspace(for: firstArrival), fixture.second)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: firstArrival.pid)
+
+        let relaunchedTwin = fixture.admit(pid: 943, windowId: 543, title: twinTitle, to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunchedTwin), fixture.third)
+    }
+
+    func testClosingWindowCannotClaimARecordThatBecameUnambiguous() throws {
+        let (fixture, firstTwin, _) = try bootWithTwoSavedTwins()
+        let unmatched = fixture.admit(pid: 943, windowId: 543, title: twinTitle, to: fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: unmatched), fixture.first)
+        let firstArrival = fixture.admit(
+            pid: firstTwin.pid, windowId: firstTwin.windowId, title: twinTitle, to: fixture.first
+        )
+        XCTAssertEqual(fixture.manager.workspace(for: firstArrival), fixture.second)
+        _ = fixture.manager.removeWindow(pid: unmatched.pid, windowId: unmatched.windowId)
+
+        let laterArrival = fixture.admit(pid: 944, windowId: 544, title: twinTitle, to: fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: laterArrival), fixture.third)
     }
 
     func testWindowSeenBeforeAnythingWasSavedStaysWhenItsTwinInstanceQuitsLater() throws {
@@ -106,5 +131,15 @@ final class WindowRelaunchRestoreSiblingProcessTests: XCTestCase {
         XCTAssertTrue(fixture.manager.updateManagedReplacementTitle("Shell 2", for: running))
 
         XCTAssertEqual(fixture.manager.workspace(for: running), fixture.first)
+    }
+
+    private func bootWithTwoSavedTwins() throws -> (RelaunchFixture, WindowToken, WindowToken) {
+        let session = try RelaunchFixture()
+        let firstTwin = session.admit(pid: 941, windowId: 541, title: twinTitle, to: session.second)
+        let secondTwin = session.admit(pid: 942, windowId: 542, title: twinTitle, to: session.third)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+
+        let catalog = session.controller.settings.loadPersistedWindowRestoreCatalog()
+        return try (RelaunchFixture(bootRestoreCatalog: catalog), firstTwin, secondTwin)
     }
 }

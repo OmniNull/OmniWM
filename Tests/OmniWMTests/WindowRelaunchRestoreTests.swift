@@ -7,6 +7,8 @@ import XCTest
 
 @MainActor
 final class WindowRelaunchRestoreTests: XCTestCase {
+    private static let boundaryStep: Duration = .nanoseconds(1)
+
     private static let fullWidth = NiriContainerSizingState(
         width: .fixed(730),
         presetWidthIndex: 2,
@@ -176,7 +178,7 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
 
         _ = fixture.manager.removeWindow(pid: old.pid, windowId: old.windowId)
-        fixture.clock.now += .seconds(60)
+        fixture.clock.now += PersistedRestoreCatalogStore.departedWindowGracePeriod + Self.boundaryStep
         fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
         let relaunched = fixture.admit(pid: 903, windowId: 503, title: "Launch", to: fixture.first)
 
@@ -189,7 +191,7 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         _ = fixture.admit(pid: 901, windowId: 502, title: "Beta", to: fixture.third)
 
         _ = fixture.manager.removeWindow(pid: closedEarlier.pid, windowId: closedEarlier.windowId)
-        fixture.clock.now += .seconds(60)
+        fixture.clock.now += PersistedRestoreCatalogStore.departedWindowGracePeriod + Self.boundaryStep
         fixture.controller.axEventHandler.handleAppTerminated(pid: closedEarlier.pid)
         let relaunched = fixture.admit(pid: 903, windowId: 503, title: "Launch", to: fixture.first)
 
@@ -229,27 +231,29 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         }
     }
 
-    func testAppStartedAgainSoonAfterItQuitRestoresItsWindowsWorkspace() throws {
+    func testAppStartedAgainWithinTheRelaunchClaimPeriodRestoresItsWindowsWorkspace() throws {
         let fixture = try RelaunchFixture()
-        let relaunched = fixture.relaunch(after: .seconds(60))
+        let relaunched = fixture.relaunch(after: PersistedRestoreCatalogStore.relaunchClaimPeriod)
 
         XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
     }
 
-    func testAppStartedAgainHoursAfterItQuitOpensWhereANewWindowWould() throws {
+    func testAppStartedAgainAfterTheRelaunchClaimPeriodOpensWhereANewWindowWould() throws {
         let fixture = try RelaunchFixture()
-        let relaunched = fixture.relaunch(after: .seconds(3 * 60 * 60))
+        let relaunched = fixture.relaunch(after: PersistedRestoreCatalogStore.relaunchClaimPeriod + Self.boundaryStep)
 
         XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.first)
     }
 
-    func testTerminatedAppRestoresAfterOmniWMRestartsWithADifferentTitle() throws {
+    func testSavedDepartureRestoresWithADifferentTitleAfterOmniWMRestartsAndTheClaimPeriodExpires() throws {
         let session = try RelaunchFixture()
         let old = session.admit(pid: 901, windowId: 501, title: "Thread A", to: session.second)
         session.layout(session.second)
         try session.setColumnSizing(Self.fullWidth, of: old, in: session.second)
         session.controller.axEventHandler.handleAppTerminated(pid: old.pid)
         session.manager.flushPersistedWindowRestoreCatalogNow()
+        session.clock.now += PersistedRestoreCatalogStore.relaunchClaimPeriod + Self.boundaryStep
+        XCTAssertTrue(session.manager.persistedRestoreCatalogStore.claimableDepartedEntries.isEmpty)
 
         let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
             .loadPersistedWindowRestoreCatalog())

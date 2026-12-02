@@ -49,7 +49,6 @@ extension WorkspaceManager {
                 metadata: metadata,
                 catalog: store.bootCatalog,
                 consumedEntries: store.consumedBootEntries,
-                firstSighting: isFirstSighting ? firstSighting(of: token) : nil,
                 monitors: monitors,
                 workspaceIdForName: { [weak self] workspaceName in
                     self?.workspaceId(for: workspaceName, createIfMissing: false)
@@ -57,6 +56,11 @@ extension WorkspaceManager {
                 titleReservedEntries: store.titleReservedEntries,
                 supersededEntries: store.supersededBootEntries
             ),
+            isFirstSighting: isFirstSighting,
+            claimableDepartures: { store.claimableDepartedEntries },
+            hasBlockingSibling: { baseKey, blocksSameProcess in
+                hasBlockingRestoreSibling(of: token, baseKey: baseKey, blocksSameProcess: blocksSameProcess)
+            },
             savedNiriColumnIsFree: { workspaceId, columnIndex in
                 niriColumn(columnIndex, in: workspaceId, holdsOnlyWindowsRestoredInto: store)
             }
@@ -68,44 +72,40 @@ extension WorkspaceManager {
         in workspaceId: WorkspaceDescriptor.ID,
         holdsOnlyWindowsRestoredInto store: PersistedRestoreCatalogStore
     ) -> Bool {
-        windowQueries.allEntries().allSatisfy { entry in
-            guard entry.workspaceId == workspaceId,
-                  entry.mode == .tiling,
-                  entry.restoreIntent?.niriPlacement?.columnIndex == columnIndex
-            else { return true }
+        windowQueries.firstToken(in: workspaceId, mode: .tiling) { entry in
+            guard entry.restoreIntent?.niriPlacement?.columnIndex == columnIndex else { return false }
             return store.restoredNiriColumn(of: entry.token)
-                == RestoredNiriColumn(workspaceId: workspaceId, index: columnIndex)
+                != RestoredNiriColumn(workspaceId: workspaceId, index: columnIndex)
+        } == nil
+    }
+
+    private func hasBlockingRestoreSibling(
+        of token: WindowToken, baseKey: borrowing PersistedWindowRestoreBaseKey, blocksSameProcess: Bool
+    ) -> Bool {
+        windowQueries.containsEntry { entry in
+            guard entry.token != token,
+                  blocksSameProcess || entry.pid != token.pid,
+                  let metadata = persistedRestoreMetadata(for: entry),
+                  let siblingKey = PersistedWindowRestoreBaseKey(metadata: metadata)
+            else { return false }
+            return siblingKey == baseKey
         }
     }
 
-    private func firstSighting(of token: WindowToken) -> PersistedRestorePlanner.FirstSighting {
-        var siblingBaseKeys: Set<PersistedWindowRestoreBaseKey> = []
-        var otherProcessBaseKeys: Set<PersistedWindowRestoreBaseKey> = []
-        for entry in windowQueries.allEntries() where entry.token != token {
-            guard let metadata = persistedRestoreMetadata(for: entry),
-                  let baseKey = PersistedWindowRestoreBaseKey(metadata: metadata)
-            else { continue }
-            if entry.pid == token.pid {
-                siblingBaseKeys.insert(baseKey)
-            } else {
-                otherProcessBaseKeys.insert(baseKey)
-            }
-        }
-        return .init(
-            departedEntries: persistedRestoreCatalogStore.claimableDepartedEntries,
-            trackedSiblingBaseKeys: siblingBaseKeys,
-            otherProcessBaseKeys: otherProcessBaseKeys
-        )
-    }
-
-    func departingWindowRestoreEntry(for token: WindowToken) -> PersistedWindowRestoreEntry? {
-        guard let entry = windowQueries.entry(for: token) else { return nil }
+    func departingWindowRestoreEntry(for entry: borrowing WindowState) -> PersistedWindowRestoreEntry? {
+        guard let metadata = persistedRestoreMetadata(for: entry),
+              entry.restoreIntent != nil,
+              let key = PersistedWindowRestoreKey(metadata: metadata)
+        else { return nil }
+        let token = entry.token
+        let workspaceId = entry.workspaceId
         return persistedWindowRestoreCatalogBuildEntry(
             for: entry,
+            metadata: metadata,
             context: monitorResolutionContext(),
-            detachedNiriPlacement: niriEngine?.persistedPlacement(for: token, in: entry.workspaceId),
+            detachedNiriPlacement: niriEngine?.persistedPlacement(for: token, in: workspaceId),
             keepsDwindlePlacement: false
-        )?.persistedEntry()
+        )?.persistedEntry(for: key)
     }
 
     func flushPersistedWindowRestoreCatalogNow() {
@@ -116,13 +116,21 @@ extension WorkspaceManager {
         persistedRestoreCatalogStore.scheduleSave()
     }
 
-    func persistedRestoreMetadata(for entry: WindowState) -> ManagedReplacementMetadata? {
-        let bundleId = entry.managedReplacementMetadata?.bundleId
-            ?? persistedRestoreBundleIdProvider?(entry.pid)
-        guard bundleId != nil || entry.managedReplacementMetadata != nil else {
+    func persistedRestoreMetadata(for entry: borrowing WindowState) -> ManagedReplacementMetadata? {
+        let metadata = entry.managedReplacementMetadata
+        let pid = entry.pid
+        let bundleId = metadata?.bundleId ?? persistedRestoreBundleIdProvider?(pid)
+        guard bundleId != nil || metadata != nil else {
             return nil
         }
 
+        let frame: CGRect? = if let observed = entry.observedState.frame {
+            observed
+        } else if let desired = entry.desiredState.floatingFrame {
+            desired
+        } else {
+            entry.floatingState?.lastFrame
+        }
         let fallback = ManagedReplacementMetadata(
             bundleId: bundleId,
             workspaceId: entry.workspaceId,
@@ -132,13 +140,12 @@ extension WorkspaceManager {
             title: nil,
             windowLevel: nil,
             parentWindowId: nil,
-            frame: entry.observedState.frame ?? entry.desiredState.floatingFrame ?? entry.floatingState?.lastFrame,
-            transientWindowServerEvidence: entry.managedReplacementMetadata?.transientWindowServerEvidence ?? false,
-            degradedWindowServerChildEvidence: entry.managedReplacementMetadata?
-                .degradedWindowServerChildEvidence ?? false
+            frame: frame,
+            transientWindowServerEvidence: metadata?.transientWindowServerEvidence ?? false,
+            degradedWindowServerChildEvidence: metadata?.degradedWindowServerChildEvidence ?? false
         )
 
-        guard let metadata = entry.managedReplacementMetadata else {
+        guard let metadata else {
             return fallback
         }
 
@@ -150,24 +157,26 @@ extension WorkspaceManager {
 
     func persistedWindowRestoreCatalogBuildSnapshot() -> RestoreCatalogBuildSnapshot {
         let context = monitorResolutionContext()
-        return RestoreCatalogBuildSnapshot(entries: windowQueries.allEntries().compactMap {
-            persistedWindowRestoreCatalogBuildEntry(for: $0, context: context)
+        return RestoreCatalogBuildSnapshot(entries: windowQueries.allEntries().compactMap { entry in
+            guard let metadata = persistedRestoreMetadata(for: entry) else { return nil }
+            return persistedWindowRestoreCatalogBuildEntry(for: entry, metadata: metadata, context: context)
         })
     }
 
     private func persistedWindowRestoreCatalogBuildEntry(
-        for entry: WindowState,
-        context: MonitorResolutionContext,
-        detachedNiriPlacement: PersistedNiriPlacement? = nil,
+        for entry: borrowing WindowState,
+        metadata: ManagedReplacementMetadata,
+        context: @autoclosure () -> MonitorResolutionContext,
+        detachedNiriPlacement: @autoclosure () -> PersistedNiriPlacement? = nil,
         keepsDwindlePlacement: Bool = true
     ) -> PersistedWindowRestoreCatalogBuildEntry? {
-        guard let metadata = persistedRestoreMetadata(for: entry),
-              let restoreIntent = entry.restoreIntent,
+        guard let restoreIntent = entry.restoreIntent,
               let workspaceName = descriptor(for: entry.workspaceId)?.name
         else {
             return nil
         }
 
+        let context = context()
         let preferredMonitor: DisplayFingerprint?
         if configuredMonitorDescription(for: workspaceName, context: context) != nil {
             preferredMonitor = homeMonitor(for: entry.workspaceId, context: context).map(DisplayFingerprint.init)
@@ -176,6 +185,7 @@ extension WorkspaceManager {
                 ?? restoreIntent.preferredMonitor
         }
 
+        let detachedNiriPlacement = detachedNiriPlacement()
         return PersistedWindowRestoreCatalogBuildEntry(
             token: entry.token,
             metadata: metadata,

@@ -186,17 +186,28 @@ final class MonitorRestoreIdentityTests: XCTestCase {
         func restoredWorkspace(
             _ entries: [PersistedWindowRestoreEntry],
             consumed: [PersistedWindowRestoreEntry] = [],
-            metadata planned: ManagedReplacementMetadata? = nil
+            metadata planned: ManagedReplacementMetadata? = nil,
+            isFirstSighting: Bool = false
         ) -> String? {
-            let plan = PersistedRestorePlanner.plan(PersistedRestorePlanner.Input(
-                token: token,
-                metadata: planned ?? metadata,
-                catalog: PersistedWindowRestoreCatalog(entries: entries),
-                consumedEntries: Set(consumed.map(PersistedWindowRestoreConsumptionKey.init(entry:))),
-                firstSighting: nil,
-                monitors: [],
-                workspaceIdForName: { workspaceIds[$0] }
-            ))
+            let plan = PersistedRestorePlanner.plan(
+                PersistedRestorePlanner.Input(
+                    token: token,
+                    metadata: planned ?? metadata,
+                    catalog: PersistedWindowRestoreCatalog(entries: entries),
+                    consumedEntries: Set(consumed.map(PersistedWindowRestoreConsumptionKey.init(entry:))),
+                    monitors: [],
+                    workspaceIdForName: { workspaceIds[$0] }
+                ),
+                isFirstSighting: isFirstSighting,
+                claimableDepartures: {
+                    XCTFail("An exact boot match should not inspect departures")
+                    return []
+                },
+                hasBlockingSibling: { _, _ in
+                    XCTFail("An exact boot match should not inspect siblings")
+                    return false
+                }
+            )
             return workspaceIds.first { $0.value == plan?.workspaceId }?.key
         }
         let hard = try entry("hard", identityOf: token)
@@ -204,7 +215,7 @@ final class MonitorRestoreIdentityTests: XCTestCase {
         let soft = try entry("soft", identityOf: otherToken)
         let secondSoft = try entry("soft2", identityOf: WindowToken(pid: 125, windowId: 458))
 
-        XCTAssertEqual(restoredWorkspace([soft, hard]), "hard")
+        XCTAssertEqual(restoredWorkspace([soft, hard], isFirstSighting: true), hard.restoreIntent.workspaceName)
         XCTAssertNil(restoredWorkspace([hard, secondHard]))
         XCTAssertEqual(restoredWorkspace([hard, secondHard], consumed: [hard]), "hard2")
         XCTAssertNil(restoredWorkspace([hard, soft], consumed: [hard]))
@@ -254,7 +265,6 @@ final class MonitorRestoreIdentityTests: XCTestCase {
                 metadata: metadata,
                 catalog: PersistedWindowRestoreCatalog(entries: [entry]),
                 consumedEntries: [],
-                firstSighting: nil,
                 monitors: current,
                 workspaceIdForName: { $0 == "1" ? workspaceId : nil }
             )

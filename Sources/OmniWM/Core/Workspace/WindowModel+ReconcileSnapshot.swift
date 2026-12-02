@@ -10,6 +10,15 @@ extension WindowModel {
         let token: WindowToken
     }
 
+    func containsEntry(where predicate: (borrowing WindowState) -> Bool) -> Bool {
+        var index = entries.startIndex
+        while index != entries.endIndex {
+            if withEntry(at: index, predicate) { return true }
+            entries.formIndex(after: &index)
+        }
+        return false
+    }
+
     func reconcileWindowSnapshots() -> [ReconcileWindowSnapshot] {
         var order: [ReconcileWindowOrder] = []
         do {

@@ -119,6 +119,10 @@ extension WindowModel {
             model.allEntries()
         }
 
+        func containsEntry(where predicate: (borrowing WindowState) -> Bool) -> Bool {
+            model.containsEntry(where: predicate)
+        }
+
         func reconcileWindowSnapshots() -> [ReconcileWindowSnapshot] {
             model.reconcileWindowSnapshots()
         }

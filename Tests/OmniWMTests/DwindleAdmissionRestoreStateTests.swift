@@ -111,7 +111,10 @@ final class DwindleAdmissionRestoreStateTests: XCTestCase {
                 c: PersistedDwindlePlacement(steps: [step(.horizontal, 1.0, 1)], memberIndex: 0, isActiveMember: true)
             ]
         )
-        XCTAssertFalse(engine.restoreInitialPlacements(placements, matching: [c, a], in: ws))
+        XCTAssertFalse(engine.restoreInitialPlacements(placements, matching: [c, a], in: ws) { _ in
+            XCTFail("A settled layout should not inspect saved paths")
+            return false
+        })
 
         XCTAssertTrue(engine.restoreInitialPlacements(placements, matching: [c, a, b], in: ws))
         XCTAssertEqual(engine.persistedPlacements(in: ws), placements)

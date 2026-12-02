@@ -182,18 +182,13 @@ struct PersistedWindowRestoreIdentity: Codable, Equatable, Hashable, Sendable {
         guard let bundleId = PersistedWindowRestoreBaseKey.normalizeBundleId(metadata.bundleId) else {
             return nil
         }
-
-        pid = token.pid
-        windowId = token.windowId
-        self.bundleId = bundleId
+        self.init(token: token, normalizedBundleId: bundleId)
     }
 
-    func matches(token: WindowToken, metadata: ManagedReplacementMetadata) -> Bool {
-        guard let otherBundleId = PersistedWindowRestoreBaseKey.normalizeBundleId(metadata.bundleId) else {
-            return false
-        }
-
-        return pid == token.pid && windowId == token.windowId && bundleId == otherBundleId
+    init(token: WindowToken, normalizedBundleId: String) {
+        pid = token.pid
+        windowId = token.windowId
+        bundleId = normalizedBundleId
     }
 }
 
@@ -290,7 +285,7 @@ struct PersistedWindowRestoreConsumptionKey: Equatable, Hashable, Sendable {
     let key: PersistedWindowRestoreKey
     let identity: PersistedWindowRestoreIdentity?
 
-    init(entry: PersistedWindowRestoreEntry) {
+    init(entry: borrowing PersistedWindowRestoreEntry) {
         key = entry.key
         identity = entry.identity
     }

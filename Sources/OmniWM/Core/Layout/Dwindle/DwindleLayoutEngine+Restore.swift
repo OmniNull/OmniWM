@@ -45,7 +45,7 @@ extension DwindleLayoutEngine {
         _ placements: [WindowToken: PersistedDwindlePlacement],
         matching tokens: [WindowToken],
         in workspaceId: WorkspaceDescriptor.ID,
-        tokensOffSavedPath: Set<WindowToken> = []
+        isOffSavedPath: (WindowToken) -> Bool = { _ in false }
     ) -> Bool {
         assertSanctionedMutation()
         guard !placements.isEmpty, !tokens.isEmpty else { return false }
@@ -64,8 +64,8 @@ extension DwindleLayoutEngine {
               currentTokens.isSubset(of: placedTokenSet),
               let restoredRoot = buildRestoredTree(
                   from: placedTokens,
-                  tokensOffSavedPath: tokensOffSavedPath,
-                  in: state
+                  in: state,
+                  isOffSavedPath: isOffSavedPath
               )
         else { return false }
 
@@ -102,8 +102,8 @@ extension DwindleLayoutEngine {
 
     private func buildRestoredTree(
         from placedTokens: [PlacedToken],
-        tokensOffSavedPath: Set<WindowToken>,
-        in state: DwindleWorkspaceState
+        in state: DwindleWorkspaceState,
+        isOffSavedPath: (WindowToken) -> Bool
     ) -> DwindleNode? {
         let scratchRoot = DwindleNode(kind: .leaf(tile: nil))
         var membersByLeaf: [DwindleNodeId: [PlacedToken]] = [:]
@@ -127,11 +127,12 @@ extension DwindleLayoutEngine {
         }
 
         let tabsOnlySavedPartners = membersByLeaf.values.allSatisfy { members in
-            let leavesHeldOffSavedPath = members.compactMap {
-                tokensOffSavedPath.contains($0.token) ? state.leafByToken[$0.token] : nil
+            guard members.count > 1 else { return true }
+            for member in members {
+                guard let leaf = state.leafByToken[member.token], isOffSavedPath(member.token) else { continue }
+                return members.allSatisfy { state.leafByToken[$0.token] === leaf }
             }
-            guard let leaf = leavesHeldOffSavedPath.first else { return true }
-            return members.allSatisfy { state.leafByToken[$0.token] === leaf }
+            return true
         }
         guard tabsOnlySavedPartners,
               pruneEmptyLeaves(in: scratchRoot, membersByLeaf: &membersByLeaf)

@@ -6,42 +6,50 @@ import XCTest
 
 @MainActor
 final class PersistedRestoreCatalogStoreTests: XCTestCase {
+    private static let boundaryStep: Duration = .nanoseconds(1)
+
     func testTerminationKeepsOnlyWindowsClosedWithinTheGracePeriod() throws {
         let harness = Harness()
         let closedEarlier = try Self.entry(pid: 41, windowId: 1)
         let openAtQuit = try Self.entry(pid: 41, windowId: 2)
 
         harness.store.noteWindowDeparted(Self.token(of: closedEarlier), entry: closedEarlier)
-        harness.clock.now += .seconds(10)
+        harness.clock.now += Self.boundaryStep
         harness.store.noteWindowDeparted(Self.token(of: openAtQuit), entry: openAtQuit)
-        harness.clock.now += .seconds(1)
+        harness.clock.now += PersistedRestoreCatalogStore.departedWindowGracePeriod
         XCTAssertEqual(harness.savedEntries(), [])
-        harness.store.noteProcessTerminated(pid: 41)
+        harness.store.noteProcessTerminated(pid: Self.token(of: openAtQuit).pid)
 
         XCTAssertEqual(harness.savedEntries(), [openAtQuit])
     }
 
-    func testTerminationSupersedesTheOlderRestoreStateItsWindowsReplace() throws {
-        let bootEntry = try Self.entry(pid: 40, windowId: 1, title: "Window 4")
-        let otherWindowBootEntry = try Self.entry(pid: 39, windowId: 5)
-        let otherBundleBootEntry = try Self.entry(pid: 40, windowId: 2, bundleId: "com.example.other")
-        let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(
-            entries: [bootEntry, otherWindowBootEntry, otherBundleBootEntry]
-        ))
+    func testTerminationSupersedesOnlyTheBootReservationThatItsWindowReplaces() throws {
+        let sharedTitle = "Shell"
+        let bootEntry = try Self.entry(pid: 40, windowId: 1, title: sharedTitle)
+        let twinBootEntry = try Self.entry(pid: 39, windowId: 5, title: sharedTitle)
+        let catalog = PersistedWindowRestoreCatalog(entries: [bootEntry, twinBootEntry])
+        let bootClaim = PersistedWindowRestoreConsumptionKey(entry: bootEntry)
+        let harness = Harness(bootCatalog: catalog)
         let previousLaunch = try Self.entry(pid: 41, windowId: 3)
-        let latestLaunch = try Self.entry(pid: 42, windowId: 4)
+        let latestLaunch = try Self.entry(pid: 42, windowId: 4, title: sharedTitle)
+        let latestToken = Self.token(of: latestLaunch)
+        let originalToken = WindowToken(pid: latestToken.pid, windowId: latestToken.windowId + 1)
 
         harness.store.noteWindowDeparted(Self.token(of: previousLaunch), entry: previousLaunch)
-        harness.store.noteProcessTerminated(pid: 41)
-        harness.clock.now += .seconds(60)
-        harness.store.noteWindowDeparted(Self.token(of: latestLaunch), entry: latestLaunch)
-        harness.store.noteProcessTerminated(pid: 42)
+        harness.store.noteProcessTerminated(pid: Self.token(of: previousLaunch).pid)
+        harness.clock.now += PersistedRestoreCatalogStore.relaunchClaimPeriod / 2
+        harness.store.noteConsumed(
+            bootClaim,
+            from: .boot(index: try XCTUnwrap(catalog.entries.firstIndex(of: bootEntry))),
+            by: originalToken,
+            reservingEntryForItsTitle: true
+        )
+        harness.store.noteRekeyed(from: originalToken, to: latestToken)
+        harness.store.noteWindowDeparted(latestToken, entry: latestLaunch)
+        harness.store.noteProcessTerminated(pid: latestToken.pid)
 
         XCTAssertEqual(harness.savedEntries(), [latestLaunch])
-        XCTAssertEqual(
-            harness.store.supersededBootEntries,
-            [PersistedWindowRestoreConsumptionKey(entry: bootEntry)]
-        )
+        XCTAssertEqual(harness.store.supersededBootEntries, [bootClaim])
     }
 
     func testAnotherProcessQuittingKeepsAWindowStillWaitingForItsOwnProcessToQuit() throws {
@@ -51,9 +59,9 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
 
         harness.store.noteWindowDeparted(Self.token(of: quitLast), entry: quitLast)
         harness.store.noteWindowDeparted(Self.token(of: quitFirst), entry: quitFirst)
-        harness.store.noteProcessTerminated(pid: 41)
-        harness.clock.now += .seconds(1)
-        harness.store.noteProcessTerminated(pid: 42)
+        harness.store.noteProcessTerminated(pid: Self.token(of: quitFirst).pid)
+        harness.clock.now += PersistedRestoreCatalogStore.departedWindowGracePeriod
+        harness.store.noteProcessTerminated(pid: Self.token(of: quitLast).pid)
 
         XCTAssertEqual(harness.savedEntries(), [quitLast])
     }
@@ -63,76 +71,104 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
         let earlier = try Self.entry(pid: 41, windowId: 1, bundleId: "com.example.other")
         let later = try Self.entry(pid: 41, windowId: 2)
 
+        let betweenQuits = PersistedRestoreCatalogStore.relaunchClaimPeriod / 2
         harness.store.noteWindowDeparted(Self.token(of: earlier), entry: earlier)
-        harness.store.noteProcessTerminated(pid: 41)
-        harness.clock.now += .seconds(100)
+        harness.store.noteProcessTerminated(pid: Self.token(of: earlier).pid)
+        harness.clock.now += betweenQuits
         harness.store.noteWindowDeparted(Self.token(of: later), entry: later)
-        harness.store.noteProcessTerminated(pid: 41)
-        harness.clock.now += .seconds(30)
+        harness.store.noteProcessTerminated(pid: Self.token(of: later).pid)
+        harness.clock.now += betweenQuits + Self.boundaryStep
 
         XCTAssertEqual(harness.savedEntries(), [later])
     }
 
     func testTerminationWithoutRecentWindowsKeepsTheBundlesBootEntries() throws {
-        let bootEntry = try Self.entry(pid: 40, windowId: 1)
-        let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(entries: [bootEntry]))
-        let closedEarlier = try Self.entry(pid: 41, windowId: 2)
+        let title = "Shell"
+        let bootEntry = try Self.entry(pid: 40, windowId: 1, title: title)
+        let catalog = PersistedWindowRestoreCatalog(entries: [bootEntry])
+        let harness = Harness(bootCatalog: catalog)
+        let closedEarlier = try Self.entry(pid: 41, windowId: 2, title: title)
+        let closedToken = Self.token(of: closedEarlier)
 
-        harness.store.noteWindowDeparted(Self.token(of: closedEarlier), entry: closedEarlier)
-        harness.clock.now += .seconds(60)
-        harness.store.noteProcessTerminated(pid: 41)
+        harness.store.noteConsumed(
+            PersistedWindowRestoreConsumptionKey(entry: bootEntry),
+            from: .boot(index: catalog.entries.startIndex),
+            by: closedToken,
+            reservingEntryForItsTitle: true
+        )
+        harness.store.noteWindowDeparted(closedToken, entry: closedEarlier)
+        harness.clock.now += PersistedRestoreCatalogStore.departedWindowGracePeriod + Self.boundaryStep
+        harness.store.noteProcessTerminated(pid: closedToken.pid)
 
         XCTAssertEqual(harness.savedEntries(), [])
-        XCTAssertEqual(harness.store.consumedBootEntries, [])
+        XCTAssertTrue(harness.store.supersededBootEntries.isEmpty)
     }
 
-    func testDepartedEntryIsClaimableForTwoMinutesAfterItsOwnerTerminates() throws {
+    func testDepartedEntryRemainsClaimableThroughTheRelaunchClaimPeriod() throws {
         let harness = Harness()
         let departed = try Self.entry(pid: 41, windowId: 1)
         harness.store.noteWindowDeparted(Self.token(of: departed), entry: departed)
-        harness.store.noteProcessTerminated(pid: 41)
+        harness.store.noteProcessTerminated(pid: Self.token(of: departed).pid)
 
-        harness.clock.now += .seconds(120)
+        harness.clock.now += PersistedRestoreCatalogStore.relaunchClaimPeriod
         XCTAssertEqual(harness.store.claimableDepartedEntries, [departed])
         XCTAssertTrue(harness.store.hasRestoreCandidates)
 
-        harness.clock.now += .nanoseconds(1)
+        harness.clock.now += Self.boundaryStep
         XCTAssertEqual(harness.store.claimableDepartedEntries, [])
         XCTAssertFalse(harness.store.hasRestoreCandidates)
     }
 
-    func testSavedCatalogDropsAnAppThatQuitMoreThanTwoMinutesBeforeTheSave() throws {
+    func testSavedCatalogDropsAnAppWhoseRelaunchClaimPeriodExpiredBeforeTheSave() throws {
         let harness = Harness()
         let quitEarlier = try Self.entry(pid: 41, windowId: 1, bundleId: "com.example.earlier")
         let quitRecently = try Self.entry(pid: 42, windowId: 2)
 
+        let betweenQuits = PersistedRestoreCatalogStore.relaunchClaimPeriod / 2
         harness.store.noteWindowDeparted(Self.token(of: quitEarlier), entry: quitEarlier)
-        harness.store.noteProcessTerminated(pid: 41)
-        harness.clock.now += .seconds(100)
+        harness.store.noteProcessTerminated(pid: Self.token(of: quitEarlier).pid)
+        harness.clock.now += betweenQuits
         harness.store.noteWindowDeparted(Self.token(of: quitRecently), entry: quitRecently)
-        harness.store.noteProcessTerminated(pid: 42)
-        harness.clock.now += .seconds(30)
+        harness.store.noteProcessTerminated(pid: Self.token(of: quitRecently).pid)
+        harness.clock.now += betweenQuits + Self.boundaryStep
 
         XCTAssertEqual(harness.savedEntries(), [quitRecently])
     }
 
     func testOnlyClaimsOfBootEntriesAreRecordedAsConsumedBootEntries() throws {
         let bootEntry = try Self.entry(pid: 40, windowId: 1, bundleId: "com.example.other")
-        let harness = Harness(bootCatalog: PersistedWindowRestoreCatalog(entries: [bootEntry]))
+        let bootCatalog = PersistedWindowRestoreCatalog(entries: [bootEntry])
+        let harness = Harness(bootCatalog: bootCatalog)
         let departed = try Self.entry(pid: 41, windowId: 2)
         harness.store.noteWindowDeparted(Self.token(of: departed), entry: departed)
-        harness.store.noteProcessTerminated(pid: 41)
-
+        harness.store.noteProcessTerminated(pid: Self.token(of: departed).pid)
         harness.store.noteConsumed(
             PersistedWindowRestoreConsumptionKey(entry: departed),
+            from: .departure,
             by: WindowToken(pid: 42, windowId: 3)
         )
         harness.store.noteConsumed(
             PersistedWindowRestoreConsumptionKey(entry: bootEntry),
+            from: .boot(index: bootCatalog.entries.startIndex),
             by: WindowToken(pid: 43, windowId: 4)
         )
 
         XCTAssertEqual(harness.store.consumedBootEntries, [PersistedWindowRestoreConsumptionKey(entry: bootEntry)])
+    }
+
+    func testBootClaimLeavesTheDepartureWithTheSameIdentityAvailable() throws {
+        let bootEntry = try Self.entry(pid: 41, windowId: 1)
+        let bootCatalog = PersistedWindowRestoreCatalog(entries: [bootEntry])
+        let harness = Harness(bootCatalog: bootCatalog)
+        let token = Self.token(of: bootEntry)
+        let claim = PersistedWindowRestoreConsumptionKey(entry: bootEntry)
+        harness.store.noteWindowDeparted(token, entry: bootEntry)
+        harness.store.noteProcessTerminated(pid: token.pid)
+
+        harness.store.noteConsumed(claim, from: .boot(index: bootCatalog.entries.startIndex), by: token)
+
+        XCTAssertEqual(harness.store.consumedBootEntries, [claim])
+        XCTAssertEqual(harness.store.claimableDepartedEntries, [bootEntry])
     }
 
     private static func token(of entry: PersistedWindowRestoreEntry) -> WindowToken {

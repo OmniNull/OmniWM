@@ -70,7 +70,9 @@ extension WorkspaceManager {
         ) {
             plan.restoreRefresh = restoreRefresh
         }
-        if let token, let persistedHydration = plannedPersistedHydrationMutation(for: token) {
+        if plan.lifecyclePhase != .destroyed, let token,
+           let persistedHydration = plannedPersistedHydrationMutation(for: token)
+        {
             plan = mergePersistedHydration(
                 persistedHydration,
                 into: plan,

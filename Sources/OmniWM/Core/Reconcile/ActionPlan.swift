@@ -14,6 +14,11 @@ struct TopologyTransitionPlan: Equatable {
     var refreshRestoreIntents: Bool
 }
 
+enum PersistedRestoreClaimSource: Equatable {
+    case boot(index: Int)
+    case departure
+}
+
 struct PersistedHydrationMutation: Equatable {
     let workspaceId: WorkspaceDescriptor.ID
     let monitorId: Monitor.ID?
@@ -24,6 +29,7 @@ struct PersistedHydrationMutation: Equatable {
     let dwindlePlacement: PersistedDwindlePlacement?
     let consumedKey: PersistedWindowRestoreKey
     let consumedEntry: PersistedWindowRestoreConsumptionKey
+    let claimSource: PersistedRestoreClaimSource
     var reservesEntryForItsTitle = false
     var isTitleClaim = false
 }

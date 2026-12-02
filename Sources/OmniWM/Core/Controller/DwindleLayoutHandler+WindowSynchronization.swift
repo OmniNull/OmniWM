@@ -62,23 +62,15 @@ extension DwindleLayoutHandler {
         engine: DwindleLayoutEngine,
         workspaceId: WorkspaceDescriptor.ID
     ) {
-        guard let controller else { return }
+        guard let manager = controller?.workspaceManager else { return }
         var placements: [WindowToken: PersistedDwindlePlacement] = [:]
-        var tokensOffSavedPath: Set<WindowToken> = []
         for token in windowTokens {
-            guard let restoreIntent = controller.workspaceManager.restoreIntent(for: token),
-                  let placement = restoreIntent.dwindlePlacement
+            guard let placement = manager.withEntry(token, { $0.restoreIntent?.dwindlePlacement }) ?? nil
             else { continue }
             placements[token] = placement
-            if restoreIntent.isOffSavedDwindlePath {
-                tokensOffSavedPath.insert(token)
-            }
         }
-        engine.restoreInitialPlacements(
-            placements,
-            matching: windowTokens,
-            in: workspaceId,
-            tokensOffSavedPath: tokensOffSavedPath
-        )
+        engine.restoreInitialPlacements(placements, matching: windowTokens, in: workspaceId) { token in
+            manager.withEntry(token) { $0.restoreIntent?.isOffSavedDwindlePath == true } == true
+        }
     }
 }
