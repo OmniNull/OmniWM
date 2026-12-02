@@ -89,6 +89,11 @@ class TestShardsTests(unittest.TestCase):
             ([f"OmniWMTests.{name}" for name in shell], 2.0), (["OmniWMTests.AlphaTests"], 1.0), (["OmniWMTests.BetaTests"], 1.0),
         ])
 
+    def test_a_cache_of_zero_second_suites_keeps_each_suite_whole(self):
+        self.assertEqual(shards.units([ALPHA_ONE, ALPHA_TWO, BETA_SKIPPED], 2, lambda name: 0.0), [
+            (["OmniWMTests.AlphaTests"], 0.0), (["OmniWMTests.BetaTests"], 0.0),
+        ])
+
     def test_a_suite_heavier_than_a_batch_splits_into_parts_of_whole_tests(self):
         heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(40)]
         shell = sorted(shards.ci_test_plan.SHELL_SUITES)[0]

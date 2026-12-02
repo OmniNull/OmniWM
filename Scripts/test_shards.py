@@ -58,7 +58,7 @@ def units(discovered, shards, seconds):
         tests[test.split("/")[0].removeprefix("OmniWMTests.")].append(test)
     shells = [name for name in sorted(tests) if name in ci_test_plan.SHELL_SUITES]
     found = [([f"OmniWMTests.{name}" for name in shells], sum(map(seconds, shells)))] if shells else []
-    limit = sum(map(seconds, tests)) / (shards * BATCHES_PER_SHARD)
+    limit = sum(map(seconds, tests)) / (shards * BATCHES_PER_SHARD) or math.inf
     for name in sorted(set(tests) - set(shells)):
         parts = max(1, min(len(tests[name]) // MIN_TESTS_PER_PART, math.ceil(seconds(name) / limit)))
         if parts == 1:
