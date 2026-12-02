@@ -7,30 +7,69 @@ import Foundation
 extension SkyLight {
     func captureWallpaper(in frame: CGRect) -> CGImage? {
         guard let capture = surfaces.captureWindowList,
-              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]],
-              let wallpaper = Self.wallpaperWindow(in: windows, frame: frame)
+              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
         else { return nil }
-        var windowId = wallpaper.id
-        guard let images = capture(getMainConnectionID(), &windowId, 1, (1 << 11) | (1 << 9) | (1 << 19))?
-            .takeRetainedValue(),
-            let image = Self.firstCapturedImage(in: images)
-        else { return nil }
-        return Self.crop(image, from: wallpaper.frame, to: frame)
+        return Self.captureWallpaper(in: windows, frame: frame) { id in
+            var windowId = id
+            guard let images = capture(getMainConnectionID(), &windowId, 1, (1 << 11) | (1 << 9) | (1 << 19))?
+                .takeRetainedValue() else { return nil }
+            return Self.firstCapturedImage(in: images)
+        }
     }
 
     static func wallpaperWindow(in windows: [[String: Any]], frame: CGRect) -> (id: UInt32, frame: CGRect)? {
+        wallpaperWindows(in: windows, frame: frame).first
+    }
+
+    static func captureWallpaper(
+        in windows: [[String: Any]],
+        frame: CGRect,
+        capture: (UInt32) -> CGImage?
+    ) -> CGImage? {
+        for wallpaper in wallpaperWindows(in: windows, frame: frame) {
+            guard let image = capture(wallpaper.id), let cropped = crop(image, from: wallpaper.frame, to: frame),
+                  hasVisibleWallpaperContent(cropped) else { continue }
+            return cropped
+        }
+        return nil
+    }
+
+    private static func wallpaperWindows(in windows: [[String: Any]], frame: CGRect) -> some Collection<(
+        id: UInt32,
+        frame: CGRect
+    )> {
         let levels = (CGWindowLevelForKey(.desktopWindow) - 1) ..< CGWindowLevelForKey(.desktopIconWindow)
-        for window in windows {
+        return windows.lazy.compactMap { window in
             guard let level = window[kCGWindowLayer as String] as? Int32,
                   levels.contains(level),
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
                   let windowFrame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   windowFrame.contains(frame),
                   let windowId = window[kCGWindowNumber as String] as? UInt32
-            else { continue }
+            else { return nil }
             return (windowId, windowFrame)
         }
-        return nil
+    }
+
+    private static func hasVisibleWallpaperContent(_ image: CGImage) -> Bool {
+        switch image.alphaInfo {
+        case .none,
+             .noneSkipFirst,
+             .noneSkipLast: return true
+        default: break
+        }
+        let side = 8
+        let transparentAlphaLimit: UInt8 = 5
+        var alpha = [UInt8](repeating: 0, count: side * side)
+        return alpha.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                space: nil, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.alphaOnly.rawValue)
+            ) else { return true }
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return bytes.contains { $0 > transparentAlphaLimit }
+        }
     }
 
     static func crop(_ image: CGImage, from windowFrame: CGRect, to frame: CGRect) -> CGImage? {
