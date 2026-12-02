@@ -101,6 +101,7 @@ extension WindowModel {
         var restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
         restoreIntent.niriPlacement = placement
         restoreIntent.detachedNiriContainerSizingState = detached ? placement.column.containerSizingState : nil
+        restoreIntent.detachedNiriSizingIsSavedWidth = false
         guard entry.restoreIntent != restoreIntent else { return false }
         setRestoreIntent(restoreIntent, for: token)
         return true
@@ -116,6 +117,7 @@ extension WindowModel {
             var restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
             restoreIntent.niriPlacement = placement
             restoreIntent.detachedNiriContainerSizingState = nil
+            restoreIntent.detachedNiriSizingIsSavedWidth = false
             guard entry.restoreIntent != restoreIntent else { continue }
             self.setRestoreIntent(restoreIntent, for: token)
         }

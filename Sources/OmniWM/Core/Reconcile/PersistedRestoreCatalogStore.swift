@@ -121,7 +121,6 @@ final class PersistedRestoreCatalogStore {
     private var departedEntries: [PersistedWindowRestoreIdentity: DepartedWindowRestoreEntry] = [:]
     private var sightedTokens: Set<WindowToken> = []
     private var hydratedTokens: Set<WindowToken> = []
-    private var savedSizingPendingTokens: Set<WindowToken> = []
     var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
 
     private var dirty = false
@@ -153,7 +152,6 @@ final class PersistedRestoreCatalogStore {
 
     func noteConsumed(_ key: PersistedWindowRestoreConsumptionKey, by token: WindowToken) {
         hydratedTokens.insert(token)
-        savedSizingPendingTokens.insert(token)
         guard let identity = key.identity, departedEntries[identity]?.isClaimable(at: now()) == true else {
             consumedBootEntries.insert(key)
             return
@@ -174,10 +172,6 @@ final class PersistedRestoreCatalogStore {
         hydratedTokens.contains(token)
     }
 
-    func takeSavedSizingPending(_ token: WindowToken) -> Bool {
-        savedSizingPendingTokens.remove(token) != nil
-    }
-
     func noteRekeyed(from oldToken: WindowToken, to newToken: WindowToken) {
         if sightedTokens.remove(oldToken) != nil {
             sightedTokens.insert(newToken)
@@ -185,15 +179,11 @@ final class PersistedRestoreCatalogStore {
         if hydratedTokens.remove(oldToken) != nil {
             hydratedTokens.insert(newToken)
         }
-        if savedSizingPendingTokens.remove(oldToken) != nil {
-            savedSizingPendingTokens.insert(newToken)
-        }
     }
 
     func noteWindowDeparted(_ token: WindowToken, entry: PersistedWindowRestoreEntry?) {
         sightedTokens.remove(token)
         hydratedTokens.remove(token)
-        savedSizingPendingTokens.remove(token)
         let now = now()
         dropExpiredDepartures(now: now)
         guard let entry, let identity = entry.identity else { return }

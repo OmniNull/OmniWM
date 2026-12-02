@@ -67,3 +67,12 @@ extension WorkspaceManager {
         }
     }
 }
+
+extension RestoreIntent {
+    mutating func apply(_ hydration: PersistedHydrationMutation) {
+        niriPlacement = hydration.niriPlacement
+        detachedNiriContainerSizingState = hydration.detachedNiriContainerSizingState
+        detachedNiriSizingIsSavedWidth = hydration.detachedNiriContainerSizingState != nil
+        dwindlePlacement = hydration.dwindlePlacement
+    }
+}

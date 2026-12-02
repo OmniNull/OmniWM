@@ -67,6 +67,7 @@ enum StateReducer {
             rescueEligible: entry.desiredState.rescueEligible || floatingState?.restoreToFloating == true,
             niriPlacement: niriRestorePlacement(for: entry),
             detachedNiriContainerSizingState: entry.restoreIntent?.detachedNiriContainerSizingState,
+            detachedNiriSizingIsSavedWidth: entry.restoreIntent?.detachedNiriSizingIsSavedWidth == true,
             dwindlePlacement: dwindleRestorePlacement(for: entry)
         )
     }

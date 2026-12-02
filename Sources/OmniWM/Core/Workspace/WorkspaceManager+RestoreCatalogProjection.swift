@@ -26,11 +26,6 @@ extension WorkspaceManager {
         return persistedHydrationMutation(from: hydrationPlan)
     }
 
-    func takePendingSavedNiriSizing(for token: WindowToken) -> Bool {
-        persistedRestoreCatalogStore.takeSavedSizingPending(token)
-            && restoreIntent(for: token)?.detachedNiriContainerSizingState != nil
-    }
-
     func hasPreparedAdmissionRestore(
         for token: WindowToken, metadata: borrowing ManagedReplacementMetadata
     ) -> Bool {

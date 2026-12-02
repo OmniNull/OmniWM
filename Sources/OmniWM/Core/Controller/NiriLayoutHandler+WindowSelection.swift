@@ -115,8 +115,9 @@ extension NiriLayoutHandler {
         geometry: NiriSizingGeometry,
         controller: WMController
     ) -> NiriContainerSizingState? {
-        let takesSavedSizing = controller.workspaceManager.takePendingSavedNiriSizing(for: token)
         guard controller.settings.niri.readsObservedWindowWidths else { return nil }
+        let takesSavedSizing = controller.workspaceManager.restoreIntent(for: token)?
+            .detachedNiriSizingIsSavedWidth == true
         let opening = engine.takeOpeningWindow(token)
         guard engine.keepsEnteringWindowWidth(
                   opening: opening,

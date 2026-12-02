@@ -70,4 +70,33 @@ final class WindowRelaunchRestoreSavedWidthTests: XCTestCase {
             )
         }
     }
+
+    func testRestoredWindowKeepsItsOwnWidthOnALaterTransferWhenExistingWindowsKeepTheirSizes() throws {
+        let session = try RelaunchFixture()
+        let old = session.admit(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+        session.layout(session.second)
+        try session.setColumnSizing(Self.fullWidth, of: old, in: session.second)
+        session.layout(session.second)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+        let catalog = session.controller.settings.loadPersistedWindowRestoreCatalog()
+
+        for (pid, windowId, state) in [(901, 501, "still open"), (911, 511, "reopened")] {
+            let fixture = try RelaunchFixture(bootRestoreCatalog: catalog)
+            fixture.keepExistingWindowSizes(observedWidth: 360)
+            let window = fixture.admit(pid: pid_t(pid), windowId: windowId, title: "Thread A", to: fixture.first)
+            fixture.layout(fixture.second)
+
+            fixture.manager.withEngineMutationScope {
+                _ = fixture.manager.captureDetachedNiriPlacement(for: window, in: fixture.second)
+            }
+            let kept = try fixture.controller.niriLayoutHandler.keptPrimarySpanSizingState(
+                for: window, engine: XCTUnwrap(fixture.engine), in: fixture.second,
+                geometry: NiriSizingGeometry(
+                    workingFrame: CGRect(x: 0, y: 0, width: 1600, height: 900), gaps: 0, orientation: .horizontal
+                ),
+                controller: fixture.controller
+            )
+            XCTAssertEqual(kept?.width, .fixed(360), state)
+        }
+    }
 }
