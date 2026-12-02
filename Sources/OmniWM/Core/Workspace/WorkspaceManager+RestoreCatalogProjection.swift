@@ -73,7 +73,8 @@ extension WorkspaceManager {
                   entry.mode == .tiling,
                   entry.restoreIntent?.niriPlacement?.columnIndex == columnIndex
             else { return true }
-            return store.restoredNiriColumn(of: entry.token) == columnIndex
+            return store.restoredNiriColumn(of: entry.token)
+                == RestoredNiriColumn(workspaceId: workspaceId, index: columnIndex)
         }
     }
 

@@ -20,6 +20,11 @@ struct DepartedWindowRestoreEntry {
     }
 }
 
+struct RestoredNiriColumn: Equatable {
+    let workspaceId: WorkspaceDescriptor.ID
+    let index: Int
+}
+
 struct PersistedWindowRestoreCatalogBuildEntry: Sendable {
     let token: WindowToken
     let metadata: ManagedReplacementMetadata
@@ -122,7 +127,7 @@ final class PersistedRestoreCatalogStore {
     private var hasTerminatedDeparture = false
     private var sightedTokens: Set<WindowToken> = []
     private var hydratedTokens: Set<WindowToken> = []
-    private var restoredNiriColumns: [WindowToken: Int] = [:]
+    private var restoredNiriColumns: [WindowToken: RestoredNiriColumn] = [:]
     private(set) var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     private(set) var supersededBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
@@ -161,7 +166,7 @@ final class PersistedRestoreCatalogStore {
     func noteConsumed(
         _ key: PersistedWindowRestoreConsumptionKey,
         by token: WindowToken,
-        restoredNiriColumn: Int? = nil,
+        restoredNiriColumn: RestoredNiriColumn? = nil,
         reservingEntryForItsTitle: Bool = false,
         byTitle: Bool = false
     ) {
@@ -183,11 +188,14 @@ final class PersistedRestoreCatalogStore {
     }
 
     func noteHydrated(_ token: WindowToken, by hydration: PersistedHydrationMutation) {
-        let placement = hydration.niriPlacement
+        var restoredNiriColumn: RestoredNiriColumn?
+        if let placement = hydration.niriPlacement, placement.hasColumnPosition {
+            restoredNiriColumn = RestoredNiriColumn(workspaceId: hydration.workspaceId, index: placement.columnIndex)
+        }
         noteConsumed(
             hydration.consumedEntry,
             by: token,
-            restoredNiriColumn: placement?.hasColumnPosition == true ? placement?.columnIndex : nil,
+            restoredNiriColumn: restoredNiriColumn,
             reservingEntryForItsTitle: hydration.reservesEntryForItsTitle,
             byTitle: hydration.isTitleClaim
         )
@@ -205,7 +213,7 @@ final class PersistedRestoreCatalogStore {
         hydratedTokens.contains(token)
     }
 
-    func restoredNiriColumn(of token: WindowToken) -> Int? {
+    func restoredNiriColumn(of token: WindowToken) -> RestoredNiriColumn? {
         restoredNiriColumns[token]
     }
 

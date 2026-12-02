@@ -70,4 +70,34 @@ final class WindowRebootRestoreNiriSlotTests: XCTestCase {
             XCTAssertEqual(fixture.columnTokens(containing: token, in: fixture.second), [token])
         }
     }
+
+    func testWindowIsNotStackedWithAWindowMovedIntoItsSavedColumnFromAnotherWorkspace() throws {
+        let session = try RelaunchFixture()
+        _ = session.admit(pid: 901, windowId: 501, title: "moved", bundleId: "com.example.moved", to: session.second)
+        _ = session.admit(pid: 902, windowId: 502, title: "late", bundleId: "com.example.late", to: session.third)
+        session.layout(session.second)
+        session.layout(session.third)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
+            .loadPersistedWindowRestoreCatalog())
+
+        let moved = fixture.admit(
+            pid: 951, windowId: 551, title: "moved", bundleId: "com.example.moved", to: fixture.first
+        )
+        fixture.layout(fixture.second)
+        fixture.manager.setWorkspace(for: moved, to: fixture.third)
+        fixture.layout(fixture.second)
+        fixture.layout(fixture.third)
+        let late = fixture.admit(
+            pid: 952,
+            windowId: 552,
+            title: "late",
+            bundleId: "com.example.late",
+            to: fixture.first
+        )
+        fixture.layout(fixture.third)
+
+        XCTAssertEqual(fixture.manager.workspace(for: moved), fixture.third)
+        XCTAssertEqual(fixture.columnTokens(containing: late, in: fixture.third), [late])
+    }
 }
