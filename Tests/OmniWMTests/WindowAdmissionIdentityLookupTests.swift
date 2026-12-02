@@ -415,9 +415,6 @@ final class WindowAdmissionIdentityLookupTests: XCTestCase {
     }
 
     func testDefaultLookupCreatesNoAXContextForPolicyExcludedApp() async throws {
-        guard AXIsProcessTrusted() else {
-            throw MissingTestPrerequisite("Observing AX context creation requires Accessibility trust")
-        }
         guard let app = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleIdentifier == "com.apple.controlcenter" || $0.bundleIdentifier == "com.apple.notificationcenterui"
         }) else {
