@@ -38,6 +38,13 @@ final class OverviewPreviewFrame: @unchecked Sendable {
 }
 
 extension OverviewPreviewFrame {
+    var layerContentsRect: CGRect {
+        CGRect(
+            x: contentsRect.minX, y: 1 - contentsRect.maxY,
+            width: contentsRect.width, height: contentsRect.height
+        )
+    }
+
     func covers(_ request: OverviewPreviewRequest) -> Bool {
         CGFloat(surface.width) * contentsRect.width + 1 >= CGFloat(request.pixelWidth)
             && CGFloat(surface.height) * contentsRect.height + 1 >= CGFloat(request.pixelHeight)

@@ -9,6 +9,8 @@ final class WorkspaceBarPreviewPanel: NSPanel {
     private static let surfaceId = "workspace-bar-hover-preview"
     private static let padding: CGFloat = 8
     private static let textHeight: CGFloat = 34
+    private static let minimumThumbnailSide: CGFloat = 24
+    private static let minimumTileWidth: CGFloat = 96
 
     private let ownedWindowRegistry: OwnedWindowRegistry
     private let effectView = NSVisualEffectView()
@@ -50,6 +52,17 @@ final class WorkspaceBarPreviewPanel: NSPanel {
 
     static func tileSize(forWindowCount count: Int) -> CGSize {
         count > 1 ? CGSize(width: 160, height: 100) : CGSize(width: 240, height: 150)
+    }
+
+    static func thumbnailSize(for windowSize: CGSize?, windowCount: Int) -> CGSize {
+        let box = tileSize(forWindowCount: windowCount)
+        guard let windowSize, windowSize.hasFinitePositiveDimensions() else { return box }
+        let fitted = OverviewRenderGeometry.aspectFitRect(
+            contentSize: windowSize, in: CGRect(origin: .zero, size: box)
+        ).size
+        return CGSize(
+            width: max(fitted.width, minimumThumbnailSide), height: max(fitted.height, minimumThumbnailSide)
+        )
     }
 
     func show(
@@ -108,44 +121,40 @@ final class WorkspaceBarPreviewPanel: NSPanel {
             more.frame.size.width = min(more.frame.width, maximumSize.width / 4)
         }
         let overflowWidth = more.map { $0.frame.width + Self.padding } ?? 0
-        var thumbnailSize = showsThumbnails ? Self.tileSize(forWindowCount: windows.count) : CGSize(
-            width: 200,
-            height: 0
+        let sizes = windows.map {
+            showsThumbnails ? Self.thumbnailSize(for: $0.size, windowCount: windows.count)
+                : CGSize(width: 200, height: 0)
+        }
+        let widths = sizes.map { showsThumbnails ? max($0.width, Self.minimumTileWidth) : $0.width }
+        let availableWidth = maximumSize.width - Self.padding - overflowWidth - CGFloat(windows.count) * Self.padding
+        guard availableWidth > 0 else { return nil }
+        let rowHeight = sizes.map(\.height).max() ?? 0
+        let availableHeight = maximumSize.height - Self.textHeight - Self.padding * 2
+        let scale = min(
+            1, availableWidth / widths.reduce(0, +), rowHeight > 0 ? availableHeight / rowHeight : 1
         )
-        let thumbnailWidth = min(
-            thumbnailSize.width,
-            (maximumSize.width - Self.padding - overflowWidth) / CGFloat(windows.count) - Self.padding
-        )
-        guard thumbnailWidth > 0 else { return nil }
-        thumbnailSize.height = min(
-            thumbnailSize.height * thumbnailWidth / thumbnailSize.width,
-            maximumSize.height - Self.textHeight - Self.padding * 2
-        )
-        thumbnailSize.width = thumbnailWidth
         effectView.subviews.forEach { $0.removeFromSuperview() }
-        let tileSize = CGSize(width: thumbnailSize.width, height: thumbnailSize.height + Self.textHeight)
-        tiles = windows.enumerated().map { index, window in
+        let tileHeight = rowHeight * scale + Self.textHeight
+        var width = Self.padding
+        tiles = zip(windows, widths).map { window, tileWidth in
             let tile = WorkspaceBarPreviewTile(
                 window: window,
-                thumbnailSize: thumbnailSize,
+                thumbnailSize: CGSize(width: tileWidth * scale, height: rowHeight * scale),
                 isSelectable: windows.count > 1
             )
-            tile.frame = CGRect(
-                origin: CGPoint(x: Self.padding + CGFloat(index) * (tileSize.width + Self.padding), y: Self.padding),
-                size: tileSize
-            )
+            tile.frame.origin = CGPoint(x: width, y: Self.padding)
             tile.onSelect = { [weak self] in self?.onSelect(window.handle) }
             tile.updatePreview(cachedPreview(window.handle))
             effectView.addSubview(tile)
+            width += tile.frame.width + Self.padding
             return tile
         }
-        var width = Self.padding + CGFloat(windows.count) * (tileSize.width + Self.padding)
         if let more {
-            more.frame.origin = CGPoint(x: width, y: Self.padding + (tileSize.height - more.frame.height) / 2)
+            more.frame.origin = CGPoint(x: width, y: Self.padding + (tileHeight - more.frame.height) / 2)
             effectView.addSubview(more)
             width += more.frame.width + Self.padding
         }
-        return CGSize(width: width, height: tileSize.height + Self.padding * 2)
+        return CGSize(width: width, height: tileHeight + Self.padding * 2)
     }
 
     func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
@@ -205,7 +214,9 @@ private final class WorkspaceBarPreviewTile: NSView {
         wantsLayer = true
         if thumbnailSize.height > 0 {
             let placeholder = CALayer()
-            placeholder.frame = thumbnailBounds
+            placeholder.frame = window.size.map {
+                OverviewRenderGeometry.aspectFitRect(contentSize: $0, in: thumbnailBounds)
+            } ?? thumbnailBounds
             placeholder.backgroundColor = NSColor.black.withAlphaComponent(0.18).cgColor
             placeholder.cornerRadius = 6
             layer?.addSublayer(placeholder)
@@ -240,7 +251,7 @@ private final class WorkspaceBarPreviewTile: NSView {
         CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} }
         preview = frame
         thumbnail.contents = frame?.surface
-        thumbnail.contentsRect = frame?.contentsRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        thumbnail.contentsRect = frame?.layerContentsRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         let contentSize = frame.map {
             CGSize(
                 width: CGFloat($0.surface.width) * $0.contentsRect.width,
