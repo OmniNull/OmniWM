@@ -103,6 +103,18 @@ class TestShardsTests(unittest.TestCase):
         heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(shards.MIN_TESTS_PER_PART * 2 - 1)]
         self.assertEqual(shards.units(heavy, 8, lambda name: 100.0), [(["OmniWMTests.HeavyTests"], 100.0)])
 
+    def test_an_uneven_split_spreads_the_remainder_and_keeps_every_part_at_the_minimum(self):
+        heavy = [f"OmniWMTests.HeavyTests/test{index:02}" for index in range(shards.MIN_TESTS_PER_PART * 3 + 1)]
+        parts = [part for part, _ in shards.units(heavy, 8, lambda name: 100.0)]
+        self.assertEqual([len(part) for part in parts], [17, 16, 16])
+        self.assertEqual([test for part in parts for test in part], heavy)
+
+    def test_a_cancelled_queue_hands_out_nothing_more(self):
+        queue = shards.SuiteQueue([(["Heavy"], 60.0), (["Light"], 6.0)], 1)
+        self.assertEqual(queue.take(), ["Heavy"])
+        queue.cancel()
+        self.assertIsNone(queue.take())
+
     def test_the_queue_hands_out_every_unit_once_heaviest_first(self):
         test_units = [(["Light"], 6.0), (["Heavy"], 60.0), (["Medium"], 20.0), (["ShellA", "ShellB"], 0.2)]
         test_units += [([f"Tiny{index}"], 0.1) for index in range(30)]

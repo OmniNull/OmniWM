@@ -63,9 +63,11 @@ def units(discovered, shards, seconds):
         if parts == 1:
             found.append(([f"OmniWMTests.{name}"], seconds(name)))
             continue
-        size = math.ceil(len(tests[name]) / parts)
-        for start in range(0, len(tests[name]), size):
-            part = tests[name][start:start + size]
+        size, extra = divmod(len(tests[name]), parts)
+        start = 0
+        for index in range(parts):
+            part = tests[name][start:start + size + (index < extra)]
+            start += len(part)
             found.append((part, seconds(name) * len(part) / len(tests[name])))
     return found
 
@@ -91,6 +93,10 @@ class SuiteQueue:
             self.remaining -= load
             return batch
 
+    def cancel(self):
+        with self.lock:
+            self.pending.clear()
+
 
 def recorded_seconds(path):
     try:
@@ -104,7 +110,7 @@ def record_seconds(path, recorded, logs):
     for log in logs:
         measured.update(ci_test_plan.measured_seconds(log))
     measured = {suite: round(seconds, 1) for suite, seconds in measured.items()}
-    staged = path.with_suffix(".tmp")
+    staged = path.with_suffix(f".{os.getpid()}.tmp")
     staged.write_text(json.dumps(dict(sorted({**recorded, **measured}.items())), indent=2) + "\n")
     staged.replace(path)
 
@@ -219,7 +225,11 @@ def main():
         xctest, bundle, environment = xctest_launch(args.swift, scratch)
         queue = SuiteQueue(units(discovered, args.shards, lambda name: recorded.get(name, ci_test_plan.seconds(name))), args.shards)
         with concurrent.futures.ThreadPoolExecutor(args.shards) as pool:
-            shards = list(pool.map(lambda index: run_shard(index, queue, xctest, bundle, environment, work), range(1, args.shards + 1)))
+            try:
+                shards = list(pool.map(lambda index: run_shard(index, queue, xctest, bundle, environment, work), range(1, args.shards + 1)))
+            except KeyboardInterrupt:
+                queue.cancel()
+                raise
     elapsed = time.monotonic() - started
 
     runs = [run for shard in shards for run in shard]
