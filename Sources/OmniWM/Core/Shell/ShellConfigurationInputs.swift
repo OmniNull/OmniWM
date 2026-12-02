@@ -90,9 +90,12 @@ struct ShellConfigurationInputs: Sendable {
                 options: [.skipsHiddenFiles]
             )) ?? []
             for entry in entries {
-                let file = directory.appendingPathComponent(entry.lastPathComponent)
                 guard var values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                 else { continue }
+                let file = directory.appendingPathComponent(
+                    entry.lastPathComponent,
+                    isDirectory: values.isDirectory == true
+                )
                 paths.insert(file)
                 if values.isSymbolicLink == true {
                     recursivePaths.insert(file)
