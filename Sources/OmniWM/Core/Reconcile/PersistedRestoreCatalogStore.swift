@@ -158,9 +158,9 @@ final class PersistedRestoreCatalogStore {
         by token: WindowToken,
         restoredNiriColumn: Int? = nil,
         reservingEntryForItsTitle: Bool = false,
-        beforeTheWindowHasATitle: Bool = false
+        byWildcard: Bool = false
     ) {
-        if !beforeTheWindowHasATitle {
+        if !byWildcard {
             hydratedTokens.insert(token)
         }
         restoredNiriColumns[token] = restoredNiriColumn
@@ -184,7 +184,7 @@ final class PersistedRestoreCatalogStore {
             by: token,
             restoredNiriColumn: placement?.hasColumnPosition == true ? placement?.columnIndex : nil,
             reservingEntryForItsTitle: hydration.reservesEntryForItsTitle,
-            beforeTheWindowHasATitle: hydration.precedesTheWindowsTitle
+            byWildcard: hydration.isWildcardClaim
         )
     }
 

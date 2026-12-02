@@ -36,7 +36,7 @@ enum PersistedRestorePlanner {
         let consumedKey: PersistedWindowRestoreKey
         let consumedEntry: PersistedWindowRestoreConsumptionKey
         let reservesEntryForItsTitle: Bool
-        let precedesTheWindowsTitle: Bool
+        let isWildcardClaim: Bool
     }
 
     static func plan(_ input: Input) -> Plan? {
@@ -87,7 +87,7 @@ enum PersistedRestorePlanner {
             consumedEntry: PersistedWindowRestoreConsumptionKey(entry: persistedEntry),
             reservesEntryForItsTitle: titledMatch == nil && persistedEntry.key.title != nil
                 && persistedEntry.key.title != title,
-            precedesTheWindowsTitle: titledMatch != nil && !isIdentityMatch && title == nil
+            isWildcardClaim: titledMatch != nil && !isIdentityMatch && persistedEntry.key.title == nil
         )
     }
 
