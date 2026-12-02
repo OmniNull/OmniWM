@@ -314,29 +314,15 @@ extension LayoutRefreshController {
         hiddenPlacementMonitors: [HiddenPlacementMonitorContext]? = nil
     ) -> CGPoint? {
         guard let controller else { return nil }
-        let baseReveal = Self.hiddenWindowEdgeRevealEpsilon
-        let hiddenPlacementMonitor = HiddenPlacementMonitorContext(monitor)
-        let resolvedHiddenPlacementMonitors = hiddenPlacementMonitors
-            ?? controller.workspaceManager.monitors.map(HiddenPlacementMonitorContext.init)
-
+        let orthogonalOrigin: CGFloat
+        let requestedEdge: AxisHideEdge
         switch reason {
         case .workspaceInactive,
              .scratchpad:
-            return HiddenWindowPlacementResolver(
-                monitor: hiddenPlacementMonitor,
-                monitors: resolvedHiddenPlacementMonitors
-            ).placement(
-                for: frame.size,
-                requestedEdge: AxisHideEdge(encodedHideSide: side),
-                orthogonalOrigin: frame.origin.y,
-                baseReveal: baseReveal,
-                orientation: .horizontal
-            ).origin
+            orthogonalOrigin = frame.origin.y
+            requestedEdge = AxisHideEdge(encodedHideSide: side)
         case .layoutTransient:
-            let orientation = controller.settings.monitors.effectiveOrientation(for: monitor)
-            let orthogonalOrigin: CGFloat
-            let requestedEdge: AxisHideEdge
-            switch orientation {
+            switch controller.settings.monitors.effectiveOrientation(for: monitor) {
             case .horizontal:
                 orthogonalOrigin = frame.origin.y
                 requestedEdge = AxisHideEdge(encodedHideSide: side)
@@ -347,18 +333,18 @@ extension LayoutRefreshController {
                 ).roundedToPhysicalPixel(scale: monitor.backingScale)
                 requestedEdge = .minimum
             }
-            let placement = HiddenWindowPlacementResolver(
-                monitor: hiddenPlacementMonitor,
-                monitors: resolvedHiddenPlacementMonitors
-            ).placement(
-                for: frame.size,
-                requestedEdge: requestedEdge,
-                orthogonalOrigin: orthogonalOrigin,
-                baseReveal: baseReveal,
-                orientation: .horizontal
-            )
-            return placement.origin
         }
+        return HiddenWindowPlacementResolver(
+            monitor: HiddenPlacementMonitorContext(monitor),
+            monitors: hiddenPlacementMonitors
+                ?? controller.workspaceManager.monitors.map(HiddenPlacementMonitorContext.init)
+        ).placement(
+            for: frame.size,
+            requestedEdge: requestedEdge,
+            orthogonalOrigin: orthogonalOrigin,
+            baseReveal: Self.hiddenWindowEdgeRevealEpsilon,
+            orientation: .horizontal
+        ).origin
     }
 }
 

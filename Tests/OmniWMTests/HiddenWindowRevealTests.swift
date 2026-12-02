@@ -285,7 +285,9 @@ final class HiddenWindowRevealTests: XCTestCase {
         let left: HiddenPlacementMonitorContext
         let middle: HiddenPlacementMonitorContext
         let right: HiddenPlacementMonitorContext
-        var all: [HiddenPlacementMonitorContext] { [left, middle, right] }
+        var all: [HiddenPlacementMonitorContext] {
+            [left, middle, right]
+        }
     }
 
     private func makeHorizontalRow() -> MonitorRow {
