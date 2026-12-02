@@ -165,6 +165,7 @@ struct WorldView {
     }
 
     func parkingEdgeMasks() -> [DesiredParkingEdgeMask] {
+        guard controller.settings.focus.parkingEdgeMasksEnabledUntracked else { return [] }
         var masks = SurfaceDerivation.deriveParkingEdgeMasks(monitors: monitors, spaceTopology: spaceTopology)
         guard controller.isEnabled, !controller.isOverviewOpen(),
               !controller.mouseEventHandler.isInputSuppressed,

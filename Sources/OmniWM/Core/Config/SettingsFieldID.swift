@@ -91,6 +91,7 @@ enum SettingsFieldID: String, CaseIterable {
     case focusLockModifier = "focus.lockModifier"
     case focusMoveCrossesMonitorAtEdge = "focus.moveCrossesMonitorAtEdge"
     case focusMoveMouseToFocusedWindow = "focus.moveMouseToFocusedWindow"
+    case focusParkingEdgeMasksEnabled = "focus.parkingEdgeMasksEnabled"
     case focusRaiseOnMouseFocus = "focus.raiseOnMouseFocus"
     case gapsFullscreenUsesOuterGaps = "gaps.fullscreenUsesOuterGaps"
     case gapsOuter = "gaps.outer"

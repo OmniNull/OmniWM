@@ -141,10 +141,15 @@ struct MouseTrackpadSettingsTab: View {
     }
 
     private var niriEdgeNavigationSection: some View {
-        Section {
-            Toggle("Niri Edge Navigation", isOn: Bindable(settings.focus).edgeNavigationEnabled)
+        let focus = settings.focus
+        return Section {
+            Toggle("Show Parking Edge Masks", isOn: Bindable(focus).parkingEdgeMasksEnabled)
+                .settingsField(.focusParkingEdgeMasksEnabled)
+
+            Toggle("Niri Edge Navigation", isOn: Bindable(focus).edgeNavigationEnabled)
                 .id("Niri Edge Navigation")
                 .settingsField(.focusEdgeNavigationEnabled)
+                .disabled(!focus.parkingEdgeMasksEnabled)
 
             SettingsSliderRow(
                 field: .init(.focusEdgeNavigationInterval),
@@ -158,8 +163,8 @@ struct MouseTrackpadSettingsTab: View {
             )
             .id("Edge navigation interval")
             .disabled(
-                !settings.focus.edgeNavigationEnabled || !settings.focus.followsMouse
-                    || settings.focus.followsMouseOnlyFullyVisible
+                !focus.parkingEdgeMasksEnabled || !focus.edgeNavigationEnabled
+                    || !focus.followsMouse || focus.followsMouseOnlyFullyVisible
             )
 
             SettingsCaption(
