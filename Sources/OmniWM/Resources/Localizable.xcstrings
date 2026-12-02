@@ -1,6 +1,108 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Apply Setup" : {
+
+    },
+    "Apply these choices to your windows now. You can undo them on the next page." : {
+
+    },
+    "Check Your Mac" : {
+
+    },
+    "Click to focus and keep custom bindings and available tour shortcuts." : {
+
+    },
+    "Could not save settings: %@" : {
+
+    },
+    "Displays have separate Spaces" : {
+
+    },
+    "Enable animations" : {
+
+    },
+    "Enable built-in shortcuts. Custom bindings take priority." : {
+
+    },
+    "Finish the pending edit in Settings, then try again." : {
+
+    },
+    "For tiling, turn Stage Manager off in Desktop & Dock." : {
+
+    },
+    "Just macOS" : {
+
+    },
+    "Keyboard first" : {
+
+    },
+    "Make it yours" : {
+
+    },
+    "Menu bar" : {
+
+    },
+    "Mouse first" : {
+
+    },
+    "OmniShell bar" : {
+
+    },
+    "Open this guide again from Help & Links in the OmniWM menu, or search for Welcome in the Command Palette." : {
+
+    },
+    "Primary controls" : {
+
+    },
+    "Read Guide" : {
+
+    },
+    "Read the %@ guide" : {
+
+    },
+    "Scroll through Niri columns with the standard shortcuts. The focused column centers when it would overflow." : {
+
+    },
+    "Set Up Multiple Displays…" : {
+
+    },
+    "Skip Setup" : {
+
+    },
+    "Stage Manager" : {
+
+    },
+    "Start with Dwindle tiling and a few shortcuts. Windows tile automatically." : {
+
+    },
+    "Starting setup" : {
+
+    },
+    "Tile windows with roomy gaps, click to focus, and keep the macOS menu bar." : {
+
+    },
+    "Try OmniWM" : {
+
+    },
+    "Turn this on under Mission Control so OmniWM can manage windows. After changing it, log out of macOS and back in." : {
+
+    },
+    "Undo Setup" : {
+
+    },
+    "Use Dwindle with Option-H/J/K/L for focus and Option-1 through 9 for workspaces. Configuration import is planned for later." : {
+
+    },
+    "Where are you coming from?" : {
+
+    },
+    "You’re using the macOS menu bar. Menu Anywhere opens the active app’s menus at the pointer." : {
+
+    },
+    "macOS menu bar" : {
+
+    },
     "Available Modes" : {
 
     },
@@ -164956,9 +165058,6 @@
     "Widget Permissions" : {
 
     },
-    "Learn More" : {
-
-    },
     "Keyboard Shortcuts…" : {
 
     },
@@ -164987,12 +165086,6 @@
 
     },
     "Welcome to OmniWM" : {
-
-    },
-    "OmniWM arranges your windows. OmniShell draws the bar, its menus and widgets, and you can restyle all of it." : {
-
-    },
-    "Open this window again from the OmniWM menu: Help & Links > Welcome to OmniWM." : {
 
     },
     "Choose a Style…" : {

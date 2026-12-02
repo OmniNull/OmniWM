@@ -238,6 +238,7 @@ final class TOMLImportLaunchTests: XCTestCase {
         XCTAssertEqual(outcome.notice, .tomlImportFailed(reason: reason))
         XCTAssertEqual(saveNotices, [])
         XCTAssertThrowsError(try persistence.createSettingsFileIfMissing())
+        XCTAssertThrowsError(try persistence.saveImmediately(changed, staged: true))
         XCTAssertThrowsError(try persistence.saveImmediately(changed))
         XCTAssertEqual(saveNotices, [.tomlImportFailed(reason: reason)])
         XCTAssertFalse(FileManager.default.fileExists(atPath: settingsLuau.path))

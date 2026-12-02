@@ -16,131 +16,26 @@ enum WelcomeReason {
     }
 }
 
-struct WelcomeFeatureContent: Equatable {
-    enum Shortcut: Equatable {
-        case assigned(String)
-        case unassigned(String)
-    }
-
-    let shortcut: Shortcut?
-    let detail: String
-}
-
-enum WelcomeFeature: CaseIterable, Identifiable {
-    case barMenus
-    case commandPalette
-    case quakeTerminal
-    case widgetPermissions
-
-    var id: Self {
-        self
-    }
-
-    var title: String {
-        switch self {
-        case .barMenus: String(localized: "Bar Menus")
-        case .commandPalette: String(localized: "Command Palette")
-        case .quakeTerminal: String(localized: "Quake Terminal")
-        case .widgetPermissions: String(localized: "Widget Permissions")
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .barMenus: "menubar.rectangle"
-        case .commandPalette: "magnifyingglass"
-        case .quakeTerminal: "terminal"
-        case .widgetPermissions: "network.badge.shield.half.filled"
-        }
-    }
-
-    var actionTitle: String {
-        switch self {
-        case .barMenus: String(localized: "Learn More")
-        case .commandPalette: String(localized: "Keyboard Shortcuts…")
-        case .quakeTerminal: String(localized: "Quake Terminal Settings…")
-        case .widgetPermissions: String(localized: "Network & Permissions…")
-        }
-    }
-
-    var destination: SettingsSection? {
-        switch self {
-        case .barMenus: nil
-        case .commandPalette: .hotkeys
-        case .quakeTerminal: .quakeTerminal
-        case .widgetPermissions: .network
-        }
-    }
-
-    private var actionID: String? {
-        switch self {
-        case .barMenus: "openMenuAnywhere"
-        case .commandPalette: "openCommandPalette"
-        case .quakeTerminal: "toggleQuakeTerminal"
-        case .widgetPermissions: nil
-        }
-    }
-
-    func content(bindings: [HotkeyBinding], quakeEnabled: Bool) -> WelcomeFeatureContent {
-        let trigger = actionID.map { id in bindings.first { $0.id == id }?.binding ?? .unassigned }
-        let shortcut = trigger.map { trigger -> WelcomeFeatureContent.Shortcut in
-            let text = HotkeySettingsDisplayModel.displayString(for: trigger)
-            return trigger.isUnassigned ? .unassigned(text) : .assigned(text)
-        }
-        let tryIt: String? = if case let .assigned(text) = shortcut {
-            String(localized: "Press \(text) to try it now.")
-        } else {
-            nil
-        }
-        let detail = switch self {
-        case .barMenus where tryIt == nil:
-            String(
-                localized: "The Apple button on the bar opens the Apple menu, and the app name opens that app's menus. Menu Anywhere opens them at the pointer."
-            )
-        case .barMenus:
-            String(
-                localized: "The Apple button on the bar opens the Apple menu, and the app name opens that app's menus. Menu Anywhere opens them at the pointer; try it in another app."
-            )
-        case .commandPalette:
-            sentences(
-                String(localized: "Search windows, apps, files, the clipboard, app menus and OmniWM commands."),
-                tryIt
-            )
-        case .quakeTerminal:
-            sentences(
-                String(
-                    localized: "A terminal that drops down over any app, on any Space. Choose Ghostty, Kitty or foot."
-                ),
-                quakeEnabled ? tryIt : String(localized: "Turn it on in Quake Terminal Settings.")
-            )
-        case .widgetPermissions:
-            String(
-                localized: "Widgets ask the first time they contact a server, and programs ask before they run. Weather and Lyrics have their own switches."
-            )
-        }
-        return WelcomeFeatureContent(shortcut: shortcut, detail: detail)
-    }
-
-    private func sentences(_ first: String, _ second: String?) -> String {
-        second.map { "\(first) \($0)" } ?? first
-    }
-}
-
 @MainActor
 final class WelcomeWindowController {
     static let shared = WelcomeWindowController()
 
     private let presenter: HostedWindowPresenter
+    private let showMonitorSetup: @MainActor (SettingsStore, WMController) -> Void
     private let showSettings: @MainActor (SettingsStore, WMController, SettingsSection) -> Void
     private var onDismiss: (@MainActor () -> Void)?
 
     init(
         presenter: HostedWindowPresenter = HostedWindowPresenter(),
+        showMonitorSetup: @escaping @MainActor (SettingsStore, WMController) -> Void = {
+            SettingsWindowController.shared.show(settings: $0, controller: $1, presentMonitorSetup: true)
+        },
         showSettings: @escaping @MainActor (SettingsStore, WMController, SettingsSection) -> Void = {
             SettingsWindowController.shared.show(settings: $0, controller: $1, section: $2)
         }
     ) {
         self.presenter = presenter
+        self.showMonitorSetup = showMonitorSetup
         self.showSettings = showSettings
     }
 
@@ -175,8 +70,16 @@ final class WelcomeWindowController {
             },
             content: {
                 WelcomeView(
-                    settings: settings,
-                    reason: reason,
+                    setup: WelcomeSetup(settings: settings), reason: reason,
+                    tourBindings: { [weak controller] in
+                        controller?.configScript?.resolveBindings(for: settings.hotkeyBindings).bindings ?? settings
+                            .hotkeyBindings
+                    },
+                    onOpenMonitorSetup: { [weak self, weak controller] in
+                        guard let self, let controller else { return }
+                        if settings.monitorSetupStatus == .notPresented { settings.monitorSetupStatus = .dismissed }
+                        showMonitorSetup(settings, controller)
+                    },
                     onOpenSettings: { [weak self, weak controller] section in
                         guard let self, let controller else { return }
                         showSettings(settings, controller, section)
@@ -197,131 +100,156 @@ final class WelcomeWindowController {
 }
 
 struct WelcomeView: View {
-    static let minimumSize = NSSize(width: 620, height: 721)
-    private static let brandColor = Color(red: 182 / 255, green: 101 / 255, blue: 69 / 255)
+    static let minimumSize = NSSize(width: 620, height: 620)
     private static let quickStartURL = URL(string: "https://omniwm.app/guides/quick-start/")
 
-    let settings: SettingsStore
+    @Bindable var setup: WelcomeSetup
     let reason: WelcomeReason
+    let tourBindings: () -> [HotkeyBinding]
+    let onOpenMonitorSetup: @MainActor () -> Void
     let onOpenSettings: @MainActor (SettingsSection) -> Void
     let onDone: @MainActor () -> Void
+
+    @State private var displayCount = Monitor.current().count
+    @AccessibilityFocusState private var headingFocused: Bool
+
+    private var heading: String {
+        switch setup.step {
+        case .system: String(localized: "Check Your Mac")
+        case .profile: String(localized: "Where are you coming from?")
+        case .preferences: String(localized: "Make it yours")
+        case .tour: String(localized: "Try OmniWM")
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Image(nsImage: OmniWMBrandMark.statusItemImage(pointSize: 44))
-                    .renderingMode(.template)
-                    .foregroundStyle(Self.brandColor)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Welcome to OmniWM")
-                        .font(.title2.bold())
-                    Text(
-                        "OmniWM arranges your windows. OmniShell draws the bar, its menus and widgets, and you can restyle all of it."
-                    )
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
-
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(WelcomeFeature.allCases) { feature in
-                        WelcomeFeatureRow(
-                            feature: feature,
-                            content: feature.content(
-                                bindings: settings.hotkeyBindings,
-                                quakeEnabled: settings.quakeTerminal.enabled
-                            ),
-                            onOpenSettings: onOpenSettings
-                        )
-                    }
-                    Text("Open this window again from the OmniWM menu: Help & Links > Welcome to OmniWM.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(24)
-            }
-
-            Divider()
-
-            HStack(spacing: 12) {
-                if let quickStartURL = Self.quickStartURL {
-                    HelpLink(destination: quickStartURL)
+                Image(nsImage: OmniWMBrandMark.statusItemImage(pointSize: 36)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Welcome to OmniWM").font(.callout).foregroundStyle(.secondary)
+                    Text(heading).font(.title2.bold()).accessibilityHeading(.h1).accessibilityFocused($headingFocused)
                 }
                 Spacer()
-                Button("Choose a Style…") { onOpenSettings(.styles) }
-                    .buttonStyle(.bordered)
-                Button(reason.primaryActionTitle, action: onDone)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+                if let index = WelcomeSetup.Step.allCases.firstIndex(of: setup.step) {
+                    Text("Step \(index + 1) of \(WelcomeSetup.Step.allCases.count)").foregroundStyle(.secondary)
+                }
             }
-            .padding(20)
+            .padding(24)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch setup.step {
+                    case .system: WelcomeSystemChecks()
+                    case .profile: profiles
+                    case .preferences: preferences
+                    case .tour: tour
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(24)
+            }
+            .id(setup.step)
+            if let message = setup.errorMessage {
+                Label(message, systemImage: "exclamationmark.triangle").font(.callout).padding(.horizontal)
+                    .accessibilityLabel("Could not save settings: \(message)")
+            }
+            Divider()
+            footer.padding(18)
         }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .background(.background)
+        .onChange(of: setup.step) { headingFocused = true }
+        .onReceive(NotificationCenter.default
+            .publisher(for: NSApplication.didChangeScreenParametersNotification))
+        { _ in
+            displayCount = Monitor.current().count
+        }
     }
-}
 
-private struct WelcomeFeatureRow: View {
-    private static let menusGuideURL = URL(string: "https://omniwm.app/omnishell/guides/menus/")
-
-    let feature: WelcomeFeature
-    let content: WelcomeFeatureContent
-    let onOpenSettings: @MainActor (SettingsSection) -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: feature.systemImage)
-                .font(.title2)
-                .foregroundStyle(.tint)
-                .frame(width: 28)
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(feature.title).font(.headline)
-                    Spacer(minLength: 0)
-                    switch content.shortcut {
-                    case let .assigned(shortcut):
-                        Text(shortcut)
-                            .font(.callout)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.tertiary))
-                    case let .unassigned(label):
-                        Text(label)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .fixedSize()
-                    case nil:
-                        EmptyView()
-                    }
+    private var profiles: some View {
+        Picker("Starting setup", selection: Binding(get: { setup.preset.profile }, set: setup.select)) {
+            ForEach(WelcomeProfile.allCases) { profile in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(profile.title).font(.headline)
+                    Text(profile.detail).font(.callout).foregroundStyle(.secondary).fixedSize(
+                        horizontal: false,
+                        vertical: true
+                    )
                 }
-                Text(content.detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Spacer()
-                    if let destination = feature.destination {
-                        Button(feature.actionTitle) { onOpenSettings(destination) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                    } else if let menusGuideURL = Self.menusGuideURL {
-                        Link(feature.actionTitle, destination: menusGuideURL)
-                    }
-                }
+                .padding(.vertical, 7)
+                .tag(profile)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+        .labelsHidden()
+        .pickerStyle(.radioGroup)
+    }
+
+    private var preferences: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(setup.preset.profile.title).font(.headline)
+            Picker("Primary controls", selection: $setup.preset.mouseFirst) {
+                Text("Mouse first").tag(true)
+                Text("Keyboard first").tag(false)
+            }.pickerStyle(.segmented)
+            Text(setup.preset.mouseFirst
+                ? String(localized: "Click to focus and keep custom bindings and available tour shortcuts.")
+                : String(localized: "Enable built-in shortcuts. Custom bindings take priority."))
+                .font(.callout).foregroundStyle(.secondary)
+            Picker("Menu bar", selection: $setup.preset.showBar) {
+                Text("macOS menu bar").tag(false)
+                Text("OmniShell bar").tag(true)
+            }.pickerStyle(.segmented)
+            Toggle("Enable animations", isOn: $setup.preset.animations)
+            Divider()
+            Text("Apply these choices to your windows now. You can undo them on the next page.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var tour: some View {
+        if displayCount > 1 {
+            Button("Set Up Multiple Displays…", action: onOpenMonitorSetup)
+        }
+        let bindings = setup.settings.hotkeysEnabled ? tourBindings() : []
+        ForEach(WelcomeFeature.allCases) { feature in
+            WelcomeFeatureRow(
+                feature: feature,
+                content: feature.content(
+                    bindings: bindings,
+                    quakeEnabled: setup.settings.quakeTerminal
+                        .enabled,
+                    barEnabled: setup.settings.workspaceBar
+                        .enabled
+                ),
+                onOpenSettings: onOpenSettings
+            )
+        }
+        Text(
+            "Open this guide again from Help & Links in the OmniWM menu, or search for Welcome in the Command Palette."
+        )
+        .font(.callout).foregroundStyle(.secondary)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            if let url = Self.quickStartURL { HelpLink(destination: url) }
+            if setup.step != .tour { Button("Skip Setup", action: setup.skip) }
+            Spacer()
+            switch setup.step {
+            case .system:
+                Button("Continue") { setup.step = .profile }.keyboardShortcut(.defaultAction)
+            case .profile:
+                Button("Back") { setup.step = .system }
+                Button("Continue") { setup.step = .preferences }.keyboardShortcut(.defaultAction)
+            case .preferences:
+                Button("Back") { setup.step = .profile }
+                Button("Apply Setup", action: setup.apply).keyboardShortcut(.defaultAction)
+            case .tour:
+                if setup.canUndo { Button("Undo Setup", action: setup.undo) }
+                Button("Choose a Style…") { onOpenSettings(.styles) }
+                Button(reason.primaryActionTitle, action: onDone).keyboardShortcut(.defaultAction)
+            }
+        }
     }
 }

@@ -85,7 +85,7 @@ final class WelcomePresentationTests: XCTestCase {
         }
     }
 
-    func testClosingAReopenedWelcomeNeverSchedulesTheEvaluation() throws {
+    func testClosingAReopenedWelcomeReschedulesTheEvaluation() throws {
         for close in [Fixture.Close.primaryButton, .escape, .closeButton] {
             let fixture = Fixture()
             defer { fixture.cleanup() }
@@ -96,7 +96,7 @@ final class WelcomePresentationTests: XCTestCase {
             try fixture.close(close)
 
             XCTAssertNil(fixture.presenter.window, "\(close)")
-            XCTAssertNil(fixture.delegate.monitorSetupEvaluationTask, "\(close)")
+            XCTAssertNotNil(fixture.delegate.monitorSetupEvaluationTask, "\(close)")
         }
     }
 
@@ -142,11 +142,7 @@ final class WelcomePresentationTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let model = StatusMenuModel(settings: fixture.settings, controller: fixture.controller)
-        model.openWelcomeAction = { settings, controller in
-            XCTAssertIdentical(settings, fixture.settings)
-            XCTAssertIdentical(controller, fixture.controller)
-            fixture.reopen()
-        }
+        fixture.controller.commandHandler.openWelcome = { [unowned fixture] in fixture.reopen() }
 
         model.openWelcome()
 
@@ -270,7 +266,7 @@ final class WelcomePresentationTests: XCTestCase {
         )
     }
 
-    func testContentFitsTheMinimumWindowSize() {
+    func testTourContentFitsTheMinimumWindowSize() {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let bindings = HotkeyBindingRegistry.defaults()
@@ -279,12 +275,399 @@ final class WelcomePresentationTests: XCTestCase {
             fixture.settings.hotkeyBindings = hotkeys
             fixture.settings.quakeTerminal.enabled = quakeEnabled
             for reason in [WelcomeReason.firstRun, .reopened] {
-                let view = WelcomeView(settings: fixture.settings, reason: reason, onOpenSettings: { _ in }, onDone: {})
-                let fitted = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true))
-                    .sizeThatFits(in: CGSize(width: WelcomeView.minimumSize.width, height: 10_000))
+                let setup = WelcomeSetup(settings: fixture.settings)
+                setup.step = .tour
+                let view = WelcomeView(
+                    setup: setup,
+                    reason: reason,
+                    tourBindings: { hotkeys },
+                    onOpenMonitorSetup: {},
+                    onOpenSettings: { _ in },
+                    onDone: {}
+                )
+                let fitted = NSHostingController(rootView: view).sizeThatFits(in: WelcomeView.minimumSize)
                 XCTAssertEqual(fitted, WelcomeView.minimumSize, "\(hotkeys.count) bindings, Quake \(quakeEnabled)")
             }
         }
+    }
+
+    func testSkipAndCloseKeepTheSettingsFileByteForByte() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let original = try Data(contentsOf: fixture.settings.settingsFileURL)
+        fixture.finishLaunchOverlay()
+        let setup = try fixture.view().setup
+        XCTAssertEqual(setup.step, .system)
+        setup.select(.tiling)
+        setup.preset.animations.toggle()
+        setup.skip()
+        XCTAssertEqual(setup.step, .tour)
+        XCTAssertFalse(setup.canUndo)
+        try fixture.close(.primaryButton)
+        fixture.reopen()
+        XCTAssertEqual(try fixture.view().setup.step, .system)
+        try fixture.close(.escape)
+        XCTAssertEqual(try Data(contentsOf: fixture.settings.settingsFileURL), original)
+    }
+
+    func testEachProfilePersistsItsLayoutAndActualTourShortcutsAndCanUndo() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let settings = fixture.settings
+        let original = settings.toExport()
+        for profile in WelcomeProfile.allCases {
+            fixture.reopen()
+            let view = try fixture.view()
+            let setup = view.setup
+            setup.select(profile)
+            setup.apply()
+            XCTAssertNil(setup.errorMessage, "\(profile)")
+            XCTAssertEqual(setup.step, .tour)
+            XCTAssertTrue(setup.canUndo)
+            let persisted = fixture.reloadSettings()
+            XCTAssertEqual(persisted.toExport(), settings.toExport())
+            XCTAssertEqual(persisted.workspaces.layoutType(for: "1"), profile == .scrolling ? .niri : .dwindle)
+            XCTAssertEqual(persisted.workspaceBar.enabled, !profile.mouseFirst)
+            if profile.mouseFirst {
+                let assigned = persisted.hotkeyBindings.filter { !$0.binding.isUnassigned }
+                XCTAssertEqual(
+                    Set(assigned.map(\.id)),
+                    ["openCommandPalette", "openMenuAnywhere", "toggleQuakeTerminal"]
+                )
+                for feature in [WelcomeFeature.barMenus, .commandPalette, .quakeTerminal] {
+                    guard case .assigned = content(feature, view.tourBindings()).shortcut else {
+                        return XCTFail("Missing tour shortcut for \(feature)")
+                    }
+                }
+            }
+            if profile == .macOS { XCTAssertEqual(persisted.gaps.size, 24) }
+            if profile == .tiling {
+                for (direction, key) in [("left", "H"), ("down", "J"), ("up", "K"), ("right", "L")] {
+                    XCTAssertEqual(
+                        persisted.hotkeyBindings.first { $0.id == "focus.\(direction)" }?.binding,
+                        HotkeyTrigger.fromHumanReadable("Option+\(key)")
+                    )
+                }
+                for index in 0 ..< 9 {
+                    XCTAssertEqual(
+                        persisted.hotkeyBindings.first { $0.id == "switchWorkspace.\(index)" }?.binding,
+                        HotkeyTrigger.fromHumanReadable("Option+\(index + 1)")
+                    )
+                }
+            }
+            if profile == .scrolling {
+                XCTAssertEqual(persisted.niri.centerFocusedColumn, .onOverflow)
+                XCTAssertEqual(persisted.hotkeyBindings, original.hotkeyBindings)
+            }
+            setup.undo()
+            XCTAssertNil(setup.errorMessage)
+            XCTAssertFalse(setup.canUndo)
+            XCTAssertEqual(fixture.reloadSettings().toExport(), original)
+            try fixture.close(.closeButton)
+        }
+    }
+
+    func testLiveApplyAndUndoPreserveCustomSettingsAndLaterEdits() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let settings = fixture.settings
+        settings.workspaceBar.enabled = false
+        settings.hiddenBar.enabled = false
+        settings.quakeTerminal.enabled = false
+        settings.workspaces.configurations[0].displayName = "Writing"
+        let reusedID = settings.workspaces.configurations[0].id
+        settings.workspaces.configurations.append(.init(id: reusedID, name: "10", layoutType: .niri))
+        let custom = try XCTUnwrap(HotkeyTrigger.fromHumanReadable("Option+H"))
+        settings.updateTrigger(for: "openMenuAnywhere", newTrigger: custom)
+        settings.flushNow()
+        fixture.controller.observeConfirmedSettingsEdits()
+        let manager = fixture.controller.workspaceManager
+        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        fixture.reopen()
+        let setup = try fixture.view().setup
+        let original = settings.toExport()
+        setup.select(.tiling)
+        setup.preset.showBar = false
+        setup.preset.animations = false
+        setup.apply()
+        XCTAssertNil(setup.errorMessage)
+        XCTAssertFalse(fixture.controller.motionPolicy.userAnimationsEnabled)
+        XCTAssertEqual(manager.activeLayoutKind(for: workspace), .dwindle)
+        XCTAssertEqual(settings.workspaces.layoutType(for: "10"), .niri)
+        XCTAssertEqual(settings.workspaces.configurations[0].displayName, "Writing")
+        XCTAssertEqual(settings.hotkeyBindings.first { $0.id == "openMenuAnywhere" }?.binding, custom)
+        XCTAssertFalse(settings.hotkeyBindings.contains { $0.id == "focus.left" && $0.binding == custom })
+        XCTAssertEqual(settings.workspaceBar.enabled, false)
+        settings.workspaces.configurations[0].displayName = "Notes"
+        settings.borders.width = 3
+        setup.undo()
+        XCTAssertNil(setup.errorMessage)
+        XCTAssertTrue(fixture.controller.motionPolicy.userAnimationsEnabled)
+        XCTAssertEqual(manager.activeLayoutKind(for: workspace), .niri)
+        var expected = original
+        expected.workspaceConfigurations[0].displayName = "Notes"
+        expected.borders.width = 3
+        XCTAssertEqual(fixture.reloadSettings().toExport(), expected)
+    }
+
+    func testUndoKeepsAReleasedShortcutReassignedInSettings() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let store = fixture.settings
+        let released = try XCTUnwrap(store.hotkeyBindings.first { $0.id == "focus.left" }?.binding)
+        let setup = WelcomeSetup(settings: store)
+        setup.apply()
+        XCTAssertNil(setup.errorMessage)
+        guard case .applied = HotkeyBindingEditor.capture(released, for: "openMenuAnywhere", settings: store) else {
+            return XCTFail("The mouse-first preset must free the old focus shortcut")
+        }
+
+        setup.undo()
+
+        XCTAssertNil(setup.errorMessage)
+        let reloaded = fixture.reloadSettings()
+        XCTAssertEqual(reloaded.hotkeyBindings.filter { $0.binding.conflicts(with: released) }.map(\.id), [
+            "openMenuAnywhere"
+        ])
+    }
+
+    func testUndoRestoresTheGapEditedAfterOpeningWelcome() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        fixture.reopen()
+        let setup = try fixture.view().setup
+        fixture.settings.gaps.size = 18
+        fixture.settings.flushNow()
+
+        setup.apply()
+        XCTAssertNil(setup.errorMessage)
+        XCTAssertEqual(fixture.reloadSettings().gaps.size, 24)
+
+        setup.undo()
+        XCTAssertNil(setup.errorMessage)
+        XCTAssertEqual(fixture.reloadSettings().gaps.size, 18)
+    }
+
+    func testMouseFirstKeepsACustomShortcutThatMatchesTheTilingPreset() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let store = fixture.settings
+        let custom = try XCTUnwrap(HotkeyTrigger.fromHumanReadable("Option+H"))
+        guard case .applied = HotkeyBindingEditor.capture(custom, for: "focus.left", settings: store)
+        else { return XCTFail("The tiling shortcut must be available for manual assignment") }
+
+        let setup = WelcomeSetup(settings: store)
+        setup.apply()
+
+        XCTAssertNil(setup.errorMessage)
+        XCTAssertEqual(fixture.reloadSettings().hotkeyBindings.first { $0.id == "focus.left" }?.binding, custom)
+    }
+
+    func testUndoRestoresTheLayoutOfAWorkspaceRenamedAfterApply() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let store = fixture.settings
+        let workspaceID = store.workspaces.configurations[0].id
+        store.workspaces.defaultLayoutType = .dwindle
+        let setup = WelcomeSetup(settings: store)
+        setup.apply()
+        XCTAssertNil(setup.errorMessage)
+        XCTAssertEqual(store.workspaces.configurations[0].layoutType, .defaultLayout)
+        store.workspaces.configurations[0].name = "10"
+        store.flushNow()
+
+        setup.undo()
+
+        XCTAssertNil(setup.errorMessage)
+        let restored = try XCTUnwrap(fixture.reloadSettings().workspaces.configurations.first { $0.id == workspaceID })
+        XCTAssertEqual(restored.name, "10")
+        XCTAssertEqual(restored.layoutType, .niri)
+    }
+
+    func testUndoRestoresHyperShortcutsInTheCurrentComposition() throws {
+        defer { KeySymbolMapper.setHyperKeyModifiers(.default) }
+        let hyper = try XCTUnwrap(HyperKeyModifiers.fromHumanReadable("Control+Option+Command"))
+        for (claimedBeforeApply, claimedAfterApply) in [(false, false), (true, false), (false, true)] {
+            let fixture = Fixture()
+            defer { fixture.cleanup() }
+            let store = fixture.settings
+            let original = try XCTUnwrap(store.hotkeyBindings.first { $0.id == "openSettings" }?.binding.chordBinding)
+            XCTAssertEqual(original.modifiers, HyperKeyModifiers.default.carbonMask)
+            let restored = HotkeyTrigger.chord(KeyBinding(keyCode: original.keyCode, modifiers: hyper.carbonMask))
+            if claimedBeforeApply {
+                guard case .applied = HotkeyBindingEditor.capture(restored, for: "openMenuAnywhere", settings: store)
+                else { return XCTFail("The future Hyper shortcut must be free before applying the preset") }
+            }
+            let setup = WelcomeSetup(settings: store)
+            setup.apply()
+            XCTAssertNil(setup.errorMessage)
+            XCTAssertEqual(store.hotkeyBindings.first { $0.id == "openSettings" }?.binding, .unassigned)
+
+            store.hyperKeyModifiers = hyper
+            if claimedAfterApply {
+                guard case .applied = HotkeyBindingEditor.capture(restored, for: "openMenuAnywhere", settings: store)
+                else { return XCTFail("The new Hyper shortcut must be free to reassign") }
+            }
+
+            setup.undo()
+
+            XCTAssertNil(setup.errorMessage)
+            let persisted = fixture.reloadSettings()
+            XCTAssertEqual(persisted.hyperKeyModifiers, hyper)
+            XCTAssertEqual(
+                persisted.hotkeyBindings.filter { $0.binding.conflicts(with: restored) }.map(\.id),
+                [claimedBeforeApply || claimedAfterApply ? "openMenuAnywhere" : "openSettings"]
+            )
+            XCTAssertFalse(persisted.hotkeyBindings
+                .contains { $0.id == "openSettings" && $0.binding == .chord(original) })
+        }
+    }
+
+    func testUndoClearsAPresetShortcutAfterHyperChanges() throws {
+        defer { KeySymbolMapper.setHyperKeyModifiers(.default) }
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let store = fixture.settings
+        store.updateTrigger(for: "openSettings", newTrigger: .unassigned)
+        let setup = WelcomeSetup(settings: store)
+        setup.select(.scrolling)
+        setup.preset.showBar = false
+        setup.apply()
+        XCTAssertNil(setup.errorMessage)
+
+        let hyper = try XCTUnwrap(HyperKeyModifiers.fromHumanReadable("Control+Option+Command"))
+        store.hyperKeyModifiers = hyper
+        XCTAssertEqual(
+            store.hotkeyBindings.first { $0.id == "openSettings" }?.binding.chordBinding?.modifiers,
+            hyper.carbonMask
+        )
+
+        setup.undo()
+
+        XCTAssertNil(setup.errorMessage)
+        let persisted = fixture.reloadSettings()
+        XCTAssertEqual(persisted.hyperKeyModifiers, hyper)
+        XCTAssertEqual(persisted.hotkeyBindings.first { $0.id == "openSettings" }?.binding, .unassigned)
+    }
+
+    func testApplyAndUndoAfterTOMLMigrationPreservePaletteModesAndPendingEdits() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let directory = fixture.root.appendingPathComponent("migration")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let toml = directory.appendingPathComponent("settings.toml")
+        let original = Data("""
+        schemaVersion = 5
+        [gaps]
+        size = 18
+        [commandPalette]
+        disabledModes = ["commands"]
+        """.utf8)
+        try original.write(to: toml)
+        let settings = TOMLImportLaunch.loadSettings(configDirectory: directory, runtimeState: fixture.runtimeState)
+        XCTAssertNil(settings.configNotice)
+        XCTAssertNotNil(settings.tomlImportNotice)
+        XCTAssertEqual(settings.commandPalette.disabledModes, [.commands])
+
+        let setup = WelcomeSetup(settings: settings)
+        settings.borders.width = 3
+        setup.apply()
+        XCTAssertNil(setup.errorMessage)
+        XCTAssertEqual(settings.gaps.size, 24)
+        XCTAssertEqual(settings.borders.width, 3)
+
+        setup.undo()
+        XCTAssertNil(setup.errorMessage)
+        let reloaded = TOMLImportLaunch.loadSettings(configDirectory: directory, runtimeState: fixture.runtimeState)
+        XCTAssertNil(reloaded.tomlImportNotice)
+        XCTAssertEqual(reloaded.gaps.size, 18)
+        XCTAssertEqual(reloaded.borders.width, 3)
+        XCTAssertEqual(reloaded.commandPalette.disabledModes, [.commands])
+        XCTAssertEqual(try Data(contentsOf: toml), original)
+    }
+
+    func testFormulaAndExternalEditFailuresPreserveFileAndUndo() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let url = fixture.settings.settingsFileURL
+        let formula = Data("return { gaps = { size = 4 * 3 } }".utf8)
+        try formula.write(to: url, options: .atomic)
+        let store = fixture.reloadSettings()
+        let setup = WelcomeSetup(settings: store)
+        var applied = 0
+        store.onConfirmedSettingsEdit = { applied += 1 }
+        setup.step = .preferences
+        setup.apply()
+        XCTAssertNotNil(setup.errorMessage)
+        XCTAssertEqual(setup.step, .preferences)
+        XCTAssertFalse(setup.canUndo)
+        XCTAssertEqual(applied, 0)
+        XCTAssertEqual(store.gaps.size, 12)
+        XCTAssertEqual(try Data(contentsOf: url), formula)
+
+        setup.select(.rectangle)
+        setup.apply()
+        XCTAssertNil(setup.errorMessage)
+        XCTAssertTrue(setup.canUndo)
+        XCTAssertEqual(applied, 1)
+        XCTAssertEqual(fixture.reloadSettings().toExport(), store.toExport())
+        let saved = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(saved.contains("4 * 3"))
+        let external = Data((saved + "\n-- Edited outside OmniWM").utf8)
+        try external.write(to: url, options: .atomic)
+        setup.undo()
+        XCTAssertNotNil(setup.errorMessage)
+        XCTAssertTrue(setup.canUndo)
+        XCTAssertEqual(setup.step, .tour)
+        XCTAssertEqual(applied, 1)
+        XCTAssertEqual(store.workspaces.defaultLayoutType, .dwindle)
+        XCTAssertEqual(try Data(contentsOf: url), external)
+    }
+
+    func testApplyRejectsASettingsTableUsedToCalculateAnotherSetting() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let url = fixture.settings.settingsFileURL
+        let source = Data("""
+        local settings = { gaps = { size = 12 }, borders = { width = 1 } }
+        settings.borders.width = settings.gaps.size / 4
+        return settings
+        """.utf8)
+        try source.write(to: url, options: .atomic)
+        let store = fixture.reloadSettings()
+        let before = store.toExport()
+        XCTAssertEqual(store.gaps.size, 12)
+        XCTAssertEqual(store.borders.width, 3)
+
+        let setup = WelcomeSetup(settings: store)
+        setup.step = .preferences
+        setup.apply()
+
+        XCTAssertNotNil(setup.errorMessage)
+        XCTAssertFalse(setup.canUndo)
+        XCTAssertEqual(setup.step, .preferences)
+        XCTAssertEqual(store.toExport(), before)
+        XCTAssertEqual(try Data(contentsOf: url), source)
+    }
+
+    func testPaletteReopensTheSameGuideAndMonitorHandoffKeepsUndoAvailable() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        fixture.controller.commandHandler.openWelcome = { [unowned fixture] in fixture.reopen() }
+        let commands = CommandPaletteSearch.buildCommandItems(from: fixture.controller)
+        let command = try XCTUnwrap(CommandPaletteSearch.filterCommandItems(commands, query: "setup")
+            .first { $0.id == "openWelcome" })
+        XCTAssertEqual(command.spec.visibility, .unassignable)
+        XCTAssertEqual(fixture.controller.commandHandler.performCommand(command.spec.command), .executed)
+        let view = try fixture.view()
+        XCTAssertEqual(view.reason, .reopened)
+        view.setup.apply()
+        fixture.reopen()
+        XCTAssertIdentical(try fixture.view().setup, view.setup)
+        view.onOpenMonitorSetup()
+        XCTAssertEqual(fixture.recorder.monitorSetups, 1)
+        XCTAssertTrue(view.setup.canUndo)
+        XCTAssertEqual(fixture.settings.monitorSetupStatus, .dismissed)
     }
 
     private func content(_ feature: WelcomeFeature, _ bindings: [HotkeyBinding]) -> WelcomeFeatureContent {
@@ -314,6 +697,7 @@ private final class Fixture {
     final class Recorder {
         var flagsAtPresentation: [Bool] = []
         var routes: [Route] = []
+        var monitorSetups = 0
     }
 
     let root = FileManager.default.temporaryDirectory
@@ -349,7 +733,10 @@ private final class Fixture {
             ownedWindowRegistry: OwnedWindowRegistry()
         )
         delegate = AppDelegate()
-        delegate.welcomeWindowController = WelcomeWindowController(presenter: presenter) { _, _, section in
+        delegate.welcomeWindowController = WelcomeWindowController(
+            presenter: presenter,
+            showMonitorSetup: { _, _ in recorder.monitorSetups += 1 }
+        ) { _, _, section in
             recorder.routes.append(Route(section: section, welcomeVisible: presenter.window != nil))
         }
     }
@@ -406,6 +793,18 @@ private final class Fixture {
             status: settings.monitorSetupStatus, monitors: displays, launchOverlayFinished: true
         ))
         delegate.evaluateMonitorSetupPresentation(monitors: displays)
+    }
+
+    func reloadSettings() -> SettingsStore {
+        SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: settings.settingsFileURL.deletingLastPathComponent(),
+                startWatching: false,
+                deferSaves: false
+            ),
+            runtimeState: reloadedRuntimeState(),
+            autosaveEnabled: false
+        )
     }
 
     func reloadedRuntimeState() -> RuntimeStateStore {

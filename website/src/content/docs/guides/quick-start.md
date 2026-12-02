@@ -27,9 +27,11 @@ These guides follow current `main`. Features newer than the latest [GitHub relea
 4. Optionally grant **Screen Recording** for capture-derived visuals such as Overview thumbnails.
 5. Return to OmniWM’s permissions window and click **Start OmniWM** or **Continue Without Screen Recording**. If a required permission still appears missing, click **Check Again**.
 
-Your windows now tile automatically in orientation-aware Niri containers: monitors using horizontal orientation show columns that scroll left and right, while vertical orientation shows rows that scroll up and down.
+**Unreleased.** When building from `main`, **Welcome to OmniWM** checks your Mac and offers four starting setups. Choose **Just macOS** for roomy Dwindle tiles, **Rectangle / Magnet** for Dwindle with a few shortcuts, **AeroSpace / i3 / yabai / Amethyst** for Dwindle with Option-H/J/K/L, or **niri / PaperWM / Paneru** for scrolling columns that center on overflow. Configuration import is planned for later.
 
-On first launch, the **Welcome to OmniWM** window introduces the bar menus, the Command Palette, the Quake Terminal and widget permissions; open it again any time from **Help & Links > Welcome to OmniWM** in the OmniWM menu.
+Choose mouse or keyboard controls, which bar to use, and whether to animate. **Apply Setup** updates your windows and saves to `settings.luau`. **Undo Setup** on the tour restores the settings the guide changed. **Skip Setup** takes you straight to the tour with your existing settings. On a fresh install, skipping keeps Niri and its standard shortcuts.
+
+The tour shows your shortcuts and links to guides for bar menus, the Command Palette, the Quake Terminal, and widget permissions. With multiple displays, choose **Set Up Multiple Displays…** to open Monitor Setup. Reopen the guide from **Help & Links > Welcome to OmniWM** in the OmniWM menu, or search for **Welcome** in the Command Palette.
 
 :::note[One Space per display]
 Keep one macOS Space per display and navigate with OmniWM workspaces instead. Extra native Spaces are tolerated — their windows are left to macOS, not tiled.
@@ -46,7 +48,7 @@ Keep one macOS Space per display and navigate with OmniWM workspaces instead. Ex
 | `Control + Option + Space` | Toggle the [Command Palette](/features/command-palette/) |
 | `Option + Shift + O` | Toggle [Overview](/features/overview/) |
 
-Every shortcut is customizable in **Settings > Keyboard Shortcuts**; the complete list lives in [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
+This table shows the standard bindings. Every shortcut is customizable in **Settings > Keyboard Shortcuts**; the complete list lives in [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
 
 ## Where Settings lives
 
