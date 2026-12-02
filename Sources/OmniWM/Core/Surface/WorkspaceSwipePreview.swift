@@ -152,13 +152,14 @@ final class WorkspaceSwipePreview {
         ), raising: false)
         if snapshotKey != scene.key { dropSourceSnapshot() }
         let snapshot = sourceSnapshot
-        let visible = (snapshot == nil ? scene.source : []) + scene.destination
+        let sourceWindows = snapshot == nil ? scene.source : []
+        let visible = sourceWindows + scene.destination
         guard let frames = readyFrames(for: visible, scale: scene.windowScale),
               let presentation = pinFrames(visible, frames)
         else { return false }
 
         let frame = scene.key.frame
-        let panel = WorkspaceSwipePreviewPanel(frame: frame)
+        let panel = WorkspaceSwipePreviewPanel(frame: frame, waitingFor: snapshotKey == nil ? [] : sourceWindows)
         let root = CALayer()
         root.frame = CGRect(origin: .zero, size: frame.size)
         root.masksToBounds = true
@@ -186,12 +187,12 @@ final class WorkspaceSwipePreview {
                 suppressesManagedFocusRecovery: false
             )
         )
-        panel.orderFrontRegardless()
+        panel.showIfReady()
         return true
     }
 
     func replace(source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil) -> Bool {
-        guard let root = panel?.contentView?.layer, hasCaptureAccess(),
+        guard isVisible, let root = panel?.contentView?.layer, hasCaptureAccess(),
               let wallpaper = backdrop.image(for: monitor)
         else { return false }
         let scene = scaled(Scene(
@@ -279,6 +280,7 @@ final class WorkspaceSwipePreview {
         sourceLayer.sublayers = [layer]
         sourceSnapshotLayer = layer
         CATransaction.commit()
+        panel?.showWithSourceSnapshot()
         reconcile(scene, includeSource: false, warming: false)
     }
 
@@ -404,6 +406,7 @@ extension WorkspaceSwipePreview {
         sourceSnapshotTask?.cancel()
         sourceSnapshotTask = nil
         sourceFallback = nil
+        panel?.cancelPendingReveal()
     }
 
     private func dropSourceSnapshot() {
@@ -480,9 +483,7 @@ extension WorkspaceSwipePreview {
         }
         return result
     }
-}
 
-extension WorkspaceSwipePreview {
     private func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
         guard let frame, let presentation, let layers = contents[handle] else { return }
         for content in layers where content.request.token == handle.token && frame.covers(content.request) {
@@ -492,6 +493,7 @@ extension WorkspaceSwipePreview {
             CATransaction.setDisableActions(true)
             content.update(frame, presentation: presentation)
             CATransaction.commit()
+            if content.isSource, panel?.showAfterRefreshing(handle) == true { freezeSource() }
         }
     }
 }
