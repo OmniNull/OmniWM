@@ -15,6 +15,7 @@ enum PersistedRestorePlanner {
         let workspaceIdForName: (String) -> WorkspaceDescriptor.ID?
         var savedNiriColumnIsFree: (WorkspaceDescriptor.ID, Int) -> Bool = { _, _ in true }
         var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
+        var supersededEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     }
 
     struct FirstSighting {
@@ -35,6 +36,7 @@ enum PersistedRestorePlanner {
         let consumedKey: PersistedWindowRestoreKey
         let consumedEntry: PersistedWindowRestoreConsumptionKey
         let reservesEntryForItsTitle: Bool
+        let precedesTheWindowsTitle: Bool
     }
 
     static func plan(_ input: Input) -> Plan? {
@@ -42,7 +44,8 @@ enum PersistedRestorePlanner {
             token: input.token,
             metadata: input.metadata,
             catalog: input.catalog,
-            consumedEntries: input.consumedEntries
+            consumedEntries: input.consumedEntries,
+            supersededEntries: input.supersededEntries
         )
         guard let persistedEntry = titledMatch ?? input.firstSighting.flatMap({ firstSightingMatch(input, $0) }),
               let workspaceId = input.workspaceIdForName(persistedEntry.restoreIntent.workspaceName)
@@ -65,6 +68,7 @@ enum PersistedRestorePlanner {
             )
             : nil
         let isIdentityMatch = persistedEntry.identity?.matches(token: input.token, metadata: input.metadata) == true
+        let title = PersistedWindowRestoreKey.normalizeTitle(input.metadata.title)
         let niriPlacement = persistedEntry.restoreIntent.niriPlacement
         let keepsNiriSlot = isIdentityMatch || titledMatch != nil && niriPlacement.map {
             input.savedNiriColumnIsFree(workspaceId, $0.columnIndex)
@@ -82,7 +86,8 @@ enum PersistedRestorePlanner {
             consumedKey: persistedEntry.key,
             consumedEntry: PersistedWindowRestoreConsumptionKey(entry: persistedEntry),
             reservesEntryForItsTitle: titledMatch == nil && persistedEntry.key.title != nil
-                && persistedEntry.key.title != PersistedWindowRestoreKey.normalizeTitle(input.metadata.title)
+                && persistedEntry.key.title != title,
+            precedesTheWindowsTitle: titledMatch != nil && !isIdentityMatch && title == nil
         )
     }
 
@@ -90,7 +95,8 @@ enum PersistedRestorePlanner {
         token: WindowToken,
         metadata: ManagedReplacementMetadata,
         catalog: PersistedWindowRestoreCatalog,
-        consumedEntries: Set<PersistedWindowRestoreConsumptionKey>
+        consumedEntries: Set<PersistedWindowRestoreConsumptionKey>,
+        supersededEntries: Set<PersistedWindowRestoreConsumptionKey>
     ) -> PersistedWindowRestoreEntry? {
         guard let baseKey = PersistedWindowRestoreBaseKey(metadata: metadata) else { return nil }
         let entries = catalog.entries
@@ -116,6 +122,7 @@ enum PersistedRestorePlanner {
                 where span[index].key.baseKey == baseKey
                 && (span[index].key.title == nil || span[index].key.title == title)
                 && !consumedEntries.contains(PersistedWindowRestoreConsumptionKey(entry: span[index]))
+                && !supersededEntries.contains(PersistedWindowRestoreConsumptionKey(entry: span[index]))
             {
                 match = index
                 matchCount += 1
@@ -132,8 +139,9 @@ enum PersistedRestorePlanner {
         guard let baseKey = PersistedWindowRestoreBaseKey(metadata: input.metadata),
               !firstSighting.otherProcessBaseKeys.contains(baseKey)
         else { return nil }
+        let unavailable = input.consumedEntries.union(input.supersededEntries)
         let bootCandidates = input.catalog.entries.filter {
-            !input.consumedEntries.contains(PersistedWindowRestoreConsumptionKey(entry: $0))
+            !unavailable.contains(PersistedWindowRestoreConsumptionKey(entry: $0))
         }
         let candidates = (bootCandidates + firstSighting.departedEntries).filter {
             $0.key.baseKey == baseKey && $0.identity?.pid != input.token.pid

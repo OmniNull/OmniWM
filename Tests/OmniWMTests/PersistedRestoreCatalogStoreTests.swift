@@ -39,7 +39,7 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
 
         XCTAssertEqual(harness.savedEntries(), [latestLaunch])
         XCTAssertEqual(
-            harness.store.consumedBootEntries,
+            harness.store.supersededBootEntries,
             [PersistedWindowRestoreConsumptionKey(entry: bootEntry)]
         )
     }

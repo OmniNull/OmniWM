@@ -123,6 +123,7 @@ final class PersistedRestoreCatalogStore {
     private var hydratedTokens: Set<WindowToken> = []
     private var restoredNiriColumns: [WindowToken: Int] = [:]
     private(set) var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
+    private(set) var supersededBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
 
     private var dirty = false
@@ -156,9 +157,12 @@ final class PersistedRestoreCatalogStore {
         _ key: PersistedWindowRestoreConsumptionKey,
         by token: WindowToken,
         restoredNiriColumn: Int? = nil,
-        reservingEntryForItsTitle: Bool = false
+        reservingEntryForItsTitle: Bool = false,
+        beforeTheWindowHasATitle: Bool = false
     ) {
-        hydratedTokens.insert(token)
+        if !beforeTheWindowHasATitle {
+            hydratedTokens.insert(token)
+        }
         restoredNiriColumns[token] = restoredNiriColumn
         guard !reservingEntryForItsTitle else {
             titleReservedEntries.insert(key)
@@ -179,7 +183,8 @@ final class PersistedRestoreCatalogStore {
             hydration.consumedEntry,
             by: token,
             restoredNiriColumn: placement?.hasColumnPosition == true ? placement?.columnIndex : nil,
-            reservingEntryForItsTitle: hydration.reservesEntryForItsTitle
+            reservingEntryForItsTitle: hydration.reservesEntryForItsTitle,
+            beforeTheWindowHasATitle: hydration.precedesTheWindowsTitle
         )
     }
 
@@ -236,7 +241,7 @@ final class PersistedRestoreCatalogStore {
             }
         }
         for entry in bootCatalog.entries where quitKeys.contains(entry.key) {
-            consumedBootEntries.insert(PersistedWindowRestoreConsumptionKey(entry: entry))
+            supersededBootEntries.insert(PersistedWindowRestoreConsumptionKey(entry: entry))
         }
         scheduleSave()
     }

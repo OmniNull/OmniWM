@@ -18,7 +18,8 @@ extension WorkspaceManager {
             dwindlePlacement: hydrationPlan.dwindlePlacement,
             consumedKey: hydrationPlan.consumedKey,
             consumedEntry: hydrationPlan.consumedEntry,
-            reservesEntryForItsTitle: hydrationPlan.reservesEntryForItsTitle
+            reservesEntryForItsTitle: hydrationPlan.reservesEntryForItsTitle,
+            precedesTheWindowsTitle: hydrationPlan.precedesTheWindowsTitle
         )
     }
 

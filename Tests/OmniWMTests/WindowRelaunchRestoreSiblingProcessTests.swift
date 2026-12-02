@@ -79,4 +79,21 @@ final class WindowRelaunchRestoreSiblingProcessTests: XCTestCase {
 
         XCTAssertEqual(fixture.manager.workspace(for: untitled), fixture.third)
     }
+
+    func testStillRunningWindowKeepsItsWorkspaceWhenItsTwinInstanceQuitsBeforeOmniWMFindsIt() throws {
+        let session = try RelaunchFixture()
+        _ = session.admit(pid: 941, windowId: 541, title: "Shell", to: session.second)
+        _ = session.admit(pid: 942, windowId: 542, title: "Shell", to: session.third)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+
+        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
+            .loadPersistedWindowRestoreCatalog())
+        let found = fixture.admit(pid: 941, windowId: 541, title: "Shell", to: fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: found), fixture.second)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: found.pid)
+
+        let foundLater = fixture.admit(pid: 942, windowId: 542, title: "Shell", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: foundLater), fixture.third)
+    }
 }

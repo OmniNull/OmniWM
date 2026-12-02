@@ -59,7 +59,8 @@ extension WorkspaceManager {
                 savedNiriColumnIsFree: { [weak self] workspaceId, columnIndex in
                     self?.niriColumn(columnIndex, in: workspaceId, holdsOnlyWindowsRestoredInto: store) ?? false
                 },
-                titleReservedEntries: store.titleReservedEntries
+                titleReservedEntries: store.titleReservedEntries,
+                supersededEntries: store.supersededBootEntries
             )
         )
     }
