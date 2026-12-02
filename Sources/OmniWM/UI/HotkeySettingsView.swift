@@ -19,7 +19,11 @@ struct HotkeySettingsView: View {
     )
 
     var body: some View {
-        let groups = HotkeySettingsDisplayModel.search(searchText, bindings: settings.hotkeyBindings)
+        let globalBindings = controller.hotkeys.configuration.bindings
+        let presentationShortcuts = controller.presentationShortcuts()
+        let groups = HotkeySettingsDisplayModel.search(
+            searchText, bindings: settings.hotkeyBindings, presentationShortcuts: presentationShortcuts
+        )
         let scriptBindings = HotkeySettingsDisplayModel.search(
             searchText,
             scriptBindings: controller.configScript?.acceptedBindings ?? []
@@ -30,12 +34,13 @@ struct HotkeySettingsView: View {
         )
         let shiftedCharacters = SecureInputShortcutRisk.currentLayoutShiftedCharacters()
         let hotkeyMouseButtons = OverviewInputSettingsValidation.hotkeyMouseButtons(settings.hotkeyBindings)
-        let modeKeyFailures = KeyboardModeTable(bindings: settings.hotkeyBindings).failures
+        let modeKeyFailures = KeyboardModeTable(
+            bindings: settings.hotkeyBindings.filter { !$0.command.isPresentationLocal }
+        ).failures
         let modeLeaderAssigned = Self.hasAssignedModeLeader(
             settings.hotkeyBindings,
             scriptBindings: controller.configScript?.effectiveBindings ?? []
         )
-        let paletteShortcuts = PaletteShortcuts.current()
         HotkeySettingsPage(
             subtitle: String(
                 localized: "Search commands, edit shortcuts, and review registration problems without leaving the settings window."
@@ -179,20 +184,23 @@ struct HotkeySettingsView: View {
             ForEach(groups) { group in
                 Section(group.category.localizedDisplayName) {
                     ForEach(group.bindings) { binding in
+                        let isLocal = binding.command.isPresentationLocal
                         HotkeyBindingRow(
                             binding: binding,
                             recordingTarget: $recordingTarget,
                             failureReason: controller.hotkeyRegistrationFailures[binding.command],
                             modeKeyFailure: modeKeyFailures[binding.command],
-                            showsModeKey: KeyboardModeTable
+                            showsModeKey: !isLocal && KeyboardModeTable
                                 .isEligible(binding.command) && (modeLeaderAssigned || binding.modeKey != nil),
-                            pausedDuringSecureInput: SecureInputShortcutRisk.isPaused(
+                            pausedDuringSecureInput: !isLocal && SecureInputShortcutRisk.isPaused(
                                 binding.binding,
                                 hyperTriggerConfigured: settings.systemHyperTrigger != .none,
                                 hyperModifiers: settings.hyperKeyModifiers.carbonMask,
                                 shiftedCharacters: shiftedCharacters
                             ),
-                            paletteShortcutNotes: paletteShortcuts.collisions(with: binding.binding).map(\.note),
+                            resolvedDefaultLabel: binding.binding == .presentationDefault
+                                ? presentationShortcuts.label(for: binding.command) : nil,
+                            shortcutNotes: presentationShortcuts.notes(for: binding, globalBindings: globalBindings),
                             scriptOverrides: settings.configScriptShortcutConflicts?.overrides.compactMap {
                                 $0.bindingID == binding.id ? $0.field : nil
                             } ?? [],

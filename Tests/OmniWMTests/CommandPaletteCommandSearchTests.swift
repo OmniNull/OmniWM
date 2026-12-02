@@ -23,14 +23,18 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         XCTAssertTrue(controller.settings.hotkeyBindings.contains { $0.id == "toggleQuakeTerminal" })
     }
 
-    func testBuildIncludesAllCatalogActionsAndUsesCurrentShortcutBindings() throws {
+    func testBuildIncludesRunnableCatalogActionsAndUsesCurrentShortcutBindings() throws {
         let controller = makeController()
         let binding = KeyBinding(keyCode: UInt32(kVK_ANSI_Z), modifiers: UInt32(controlKey | optionKey))
         controller.settings.updateBinding(for: "openCommandPalette", newBinding: binding)
 
         let items = CommandPaletteSearch.buildCommandItems(from: controller)
-        XCTAssertEqual(Set(items.map(\.id)), Set(ActionCatalog.allSpecs().map(\.id)))
-        XCTAssertEqual(items.count, ActionCatalog.allSpecs().count)
+        let catalog = ActionCatalog.allSpecs()
+        let localIDs = Set(catalog.filter { $0.command.isPresentationLocal }.map(\.id))
+        let expectedIDs = Set(catalog.map(\.id)).subtracting(localIDs)
+        XCTAssertFalse(localIDs.isEmpty)
+        XCTAssertEqual(Set(items.map(\.id)), expectedIDs)
+        XCTAssertEqual(items.count, expectedIDs.count)
 
         let configured = try XCTUnwrap(items.first { $0.id == "openCommandPalette" })
         XCTAssertEqual(configured.shortcut, binding.displayString)

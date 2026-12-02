@@ -114,6 +114,26 @@ final class HotkeyPaletteYieldTests: XCTestCase {
         }
     }
 
+    func testSurfaceReservationsReleaseOnlyTheirOwnChords() {
+        let center = makeCenter()
+        let registry = center.carbonRegistrations
+        registry.syntheticRegistrationCounts = .init()
+        center.start()
+        defer { center.stop() }
+
+        center.setPaletteShortcutChords([commandOne])
+        center.setOverviewShortcutChords([commandOne, hyperJ])
+        center.setRuleShortcutChords([hyperJ])
+        XCTAssertTrue(registered(center).isEmpty)
+
+        center.setPaletteShortcutChords([])
+        XCTAssertTrue(registered(center).isEmpty)
+        center.setOverviewShortcutChords([])
+        XCTAssertEqual(registered(center), [.focus(.left)])
+        center.setRuleShortcutChords([])
+        XCTAssertEqual(registered(center), both)
+    }
+
     func testRuleYieldSurvivesBindingRebuildAndPauseExit() throws {
         let pauseBinding = HotkeyBinding(
             id: "toggleShortcutPause",

@@ -26,19 +26,40 @@ enum OverviewSelection: Equatable {
 }
 
 extension OverviewNavigation {
-    static func selections(in layout: OverviewLayout, searching: Bool) -> [OverviewSelection] {
+    static func selections(in layout: borrowing OverviewLayout, searching: Bool) -> [OverviewSelection] {
         var selections: [OverviewSelection] = []
+        _ = findSelection(in: layout, searching: searching) { selection in
+            selections.append(selection)
+            return false
+        }
+        return selections
+    }
+
+    static func firstSelection(in layout: borrowing OverviewLayout, searching: Bool) -> OverviewSelection? {
+        findSelection(in: layout, searching: searching) { _ in true }
+    }
+
+    private static func findSelection(
+        in layout: borrowing OverviewLayout,
+        searching: Bool,
+        where matches: (OverviewSelection) -> Bool
+    ) -> OverviewSelection? {
         for section in layout.workspaceSections {
             if section.isEmpty, !searching {
-                selections.append(.workspace(section.workspaceId))
+                let selection = OverviewSelection.workspace(section.workspaceId)
+                if matches(selection) { return selection }
             } else {
-                selections.append(contentsOf: section.windows.filter(\.matchesSearch).map { .window($0.handle) })
+                for window in section.windows where window.matchesSearch {
+                    let selection = OverviewSelection.window(window.handle)
+                    if matches(selection) { return selection }
+                }
             }
         }
         if !searching, let target = layout.newWorkspaceTarget {
-            selections.append(.newWorkspace(target.monitorId))
+            let selection = OverviewSelection.newWorkspace(target.monitorId)
+            if matches(selection) { return selection }
         }
-        return selections
+        return nil
     }
 
     static func cycledSelection(

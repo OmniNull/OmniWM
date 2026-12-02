@@ -9,7 +9,7 @@ Open the palette with `Control + Option + Space` (configurable with the other [k
 
 ## Modes
 
-The palette has six modes:
+The palette has six modes with these default shortcuts.
 
 - **Windows** — `Cmd + 1`
 - **Menu** — `Cmd + 2`
@@ -18,7 +18,7 @@ The palette has six modes:
 - **Launcher** — `Cmd + 5`
 - **Files** — `Cmd + 6`
 
-`Tab` / `Shift + Tab` cycle forward or backward through the available modes.
+`Tab` and `Shift + Tab` cycle through the available modes by default. The mode shortcuts also accept the corresponding keypad digits.
 
 ## Unified search
 
@@ -33,7 +33,9 @@ The palette has six modes:
 
 ## Palette shortcuts
 
-**Unreleased — available when building from `main`.** While the palette is open, it reserves its own shortcuts in every mode: the mode keys above, `Cmd + Enter` and `Cmd + R` (reveal in Finder in Launcher and Files, like `Enter` in other modes), `Cmd + Y` (preview in Files), and the window mark chords. A global shortcut on one of these chords does not run while the palette is open and works again once it closes; Settings shows a note under that shortcut. Other global shortcuts, including the one that opens the palette, keep working while it is open.
+**Unreleased — available when building from `main`.** Edit or clear these shortcuts in **Settings > Keyboard Shortcuts > Command Palette**. The keys shown here are the defaults. These rows control the open palette. Its global opening shortcuts have separate rows.
+
+The palette reserves its configured chords while open. If a global shortcut shares a chord, Settings shows a note and the global shortcut resumes when the palette closes. Mode selection and Unified Search top hits can share chords because they apply in different views. Recording a new chord replaces the action’s default and its aliases. Reset restores both.
 
 ## Navigating results
 
@@ -42,9 +44,9 @@ The palette opens with only its search field, except in Launcher and Files. Typi
 - `Up` / `Down` move the selection. `Control + P` / `Control + N` do the same in every mode, including unified search. In Launcher and Files grids they move between rows, and `Left` / `Right` move within a row once results are focused.
 - `Enter` activates the selected result.
 - In Windows mode, `Shift + Enter` summons the selected window to the right of the focused one when available, or moves it into an empty current workspace, including floating windows. Floating windows cannot be summoned right.
-- In Launcher and Files, `Cmd + Enter` or `Cmd + R` reveals an app or file target in Finder.
+- In Launcher and Files, `Cmd + R`, `Cmd + Return` or `Cmd + Keypad Enter` reveals an app or file target in Finder.
 - When category chips are available, type `/`, choose one with `Left` / `Right`, and press `Tab` or `Enter`. With an empty query, `Backspace` clears the selected category.
-- In Files, `Cmd + Y` toggles the selected file's preview. `Space` does the same once results are focused, for example after pressing `Down`.
+- In Files, `Cmd + Y` toggles the selected file's preview. `Space` opens or closes Quick Look once results are focused, for example after pressing `Down`.
 - `Escape` closes an open file preview first, or dismisses the palette when no preview is open.
 
 Windows from macOS-hidden apps remain searchable and carry a **Hidden** badge; selecting one unhides its app and focuses that exact window. In Menu mode, results always show keyboard shortcuts when available.

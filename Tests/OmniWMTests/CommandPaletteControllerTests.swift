@@ -107,33 +107,32 @@ final class CommandPaletteControllerTests: XCTestCase {
 
     func testCommandShortcutsSelectModesAndPreserveMenuAvailability() {
         XCTAssertEqual(
-            directModeTarget(keyCode: UInt16(kVK_ANSI_1), characters: "1"),
+            directModeTarget(keyCode: UInt16(kVK_ANSI_1)),
             .windows
         )
         XCTAssertEqual(
-            directModeTarget(keyCode: UInt16(kVK_ANSI_2), characters: "2"),
+            directModeTarget(keyCode: UInt16(kVK_ANSI_2)),
             .menu
         )
         XCTAssertEqual(
-            directModeTarget(keyCode: UInt16(kVK_ANSI_3), characters: "3"),
+            directModeTarget(keyCode: UInt16(kVK_ANSI_3)),
             .clipboard
         )
         XCTAssertEqual(
-            directModeTarget(keyCode: UInt16(kVK_ANSI_4), characters: "4"),
+            directModeTarget(keyCode: UInt16(kVK_ANSI_4)),
             .commands
         )
         XCTAssertEqual(
-            directModeTarget(keyCode: UInt16(kVK_ANSI_5), characters: "5"),
+            directModeTarget(keyCode: UInt16(kVK_ANSI_5)),
             .applications
         )
         XCTAssertEqual(
-            directModeTarget(keyCode: UInt16(kVK_ANSI_6), characters: "6"),
+            directModeTarget(keyCode: UInt16(kVK_ANSI_6)),
             .files
         )
         XCTAssertNil(
             directModeTarget(
                 keyCode: UInt16(kVK_ANSI_2),
-                characters: "2",
                 isMenuModeAvailable: false
             )
         )
@@ -148,8 +147,12 @@ final class CommandPaletteControllerTests: XCTestCase {
             kVK_ANSI_5: ("(", .applications),
             kVK_ANSI_6: ("§", .files)
         ]
+        let layout = Dictionary(uniqueKeysWithValues: azertyRow.compactMap { keyCode, entry in
+            entry.0.utf16.first.map { (UInt16(keyCode), $0) }
+        })
+        let shortcuts = PresentationShortcuts(bindings: HotkeyBindingRegistry.defaults(), layout: layout)
         for (keyCode, (characters, mode)) in azertyRow {
-            XCTAssertEqual(directModeTarget(keyCode: UInt16(keyCode), characters: characters), mode, characters)
+            XCTAssertEqual(directModeTarget(keyCode: UInt16(keyCode), shortcuts: shortcuts), mode, characters)
         }
     }
 
@@ -163,116 +166,101 @@ final class CommandPaletteControllerTests: XCTestCase {
             (kVK_ANSI_Keypad6, .files)
         ]
         for (keyCode, mode) in keypad {
-            XCTAssertEqual(directModeTarget(keyCode: UInt16(keyCode), characters: "x"), mode)
+            XCTAssertEqual(directModeTarget(keyCode: UInt16(keyCode)), mode)
         }
-        XCTAssertNil(directModeTarget(keyCode: UInt16(kVK_ANSI_Keypad7), characters: "7"))
+        XCTAssertNil(directModeTarget(keyCode: UInt16(kVK_ANSI_Keypad7)))
     }
 
     func testNumberRowWithoutCommandDoesNotSwitchModes() {
         XCTAssertNil(
-            CommandPalettePresentation.modeNavigationTarget(
-                currentMode: .windows,
-                isMenuModeAvailable: true,
-                keyCode: UInt16(kVK_ANSI_1),
-                relevantModifiers: [],
-                charactersIgnoringModifiers: "&"
-            )
+            directModeTarget(keyCode: UInt16(kVK_ANSI_1), modifiers: [])
         )
     }
 
-    func testLetterKeyEquivalentsFollowTypedLetterAndFallBackToPositionOnNonLatinLayouts() {
-        XCTAssertTrue(KeyEquivalent.matches(
-            "y",
-            ansiKeyCode: kVK_ANSI_Y,
-            keyCode: UInt16(kVK_ANSI_Y),
-            charactersIgnoringModifiers: "y"
-        ))
-        XCTAssertTrue(KeyEquivalent.matches(
-            "y",
-            ansiKeyCode: kVK_ANSI_Y,
-            keyCode: UInt16(kVK_ANSI_Z),
-            charactersIgnoringModifiers: "Y"
-        ))
-        XCTAssertFalse(KeyEquivalent.matches(
-            "y",
-            ansiKeyCode: kVK_ANSI_Y,
-            keyCode: UInt16(kVK_ANSI_Y),
-            charactersIgnoringModifiers: "z"
-        ))
-        XCTAssertTrue(KeyEquivalent.matches(
-            "r",
-            ansiKeyCode: kVK_ANSI_R,
-            keyCode: UInt16(kVK_ANSI_R),
-            charactersIgnoringModifiers: "к"
-        ))
-        XCTAssertFalse(KeyEquivalent.matches(
-            "r",
-            ansiKeyCode: kVK_ANSI_R,
-            keyCode: UInt16(kVK_ANSI_T),
-            charactersIgnoringModifiers: "е"
-        ))
-    }
-
-    func testModeHintsKeepDirectShortcutsVisible() {
-        let expected: [(CommandPaletteMode, String, String)] = [
-            (.windows, "Windows", "⌘1"),
-            (.menu, "Menu", "⌘2"),
-            (.clipboard, "Clipboard", "⌘3"),
-            (.commands, "Commands", "⌘4"),
-            (.applications, "Launcher", "⌘5"),
-            (.files, "Files", "⌘6")
-        ]
-        for (mode, title, shortcut) in expected {
+    func testModeHintsKeepDirectShortcutsVisible() throws {
+        for mode in CommandPaletteMode.allCases {
+            let chord = try CommandPaletteTestShortcuts.chord(.mode(mode))
             XCTAssertEqual(
                 CommandPalettePresentation.modeHint(for: mode),
-                .init(title: title, shortcut: shortcut)
+                .init(title: mode.localizedDisplayName, shortcut: chord.displayString)
             )
         }
     }
 
-    func testMarkActionShortcutsStayVisibleAndMapToPaletteActions() {
-        let markModifiers: NSEvent.ModifierFlags = [.control, .option, .shift]
+    func testMarkActionShortcutsStayVisibleAndMapToPaletteActions() throws {
+        for action in [PaletteShortcut.setMark, .removeMark] {
+            let chord = try CommandPaletteTestShortcuts.chord(action)
+            let modifiers = CommandPaletteTestShortcuts.modifiers(chord)
+            XCTAssertEqual(PresentationShortcuts.defaults.paletteLabel(for: action), chord.displayString)
+            XCTAssertEqual(
+                PresentationShortcuts.defaults.paletteAction(
+                    keyCode: UInt16(chord.keyCode), modifiers: modifiers, mode: .windows
+                ),
+                action
+            )
+            XCTAssertNil(PresentationShortcuts.defaults.paletteAction(
+                keyCode: UInt16(chord.keyCode), modifiers: modifiers.subtracting(.shift), mode: .windows
+            ))
+            XCTAssertNil(PresentationShortcuts.defaults.paletteAction(
+                keyCode: UInt16(chord.keyCode), modifiers: modifiers, mode: .clipboard
+            ))
+        }
+    }
 
-        XCTAssertEqual(CommandPalettePresentation.setMarkShortcut, "⌃⌥⇧M")
-        XCTAssertEqual(CommandPalettePresentation.removeMarkShortcut, "⌃⌥⇧R")
+    func testRebindingModeReplacesDefaultAndKeypadAliasAndRefreshesHints() throws {
+        let fixture = CommandPaletteFocusFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+
+        let target = CommandPaletteMode.clipboard
+        let action = PaletteShortcut.mode(target)
+        let spec = try XCTUnwrap(ActionCatalog.spec(for: .paletteShortcut(action)))
+        let defaultChord = try CommandPaletteTestShortcuts.chord(action)
+        let keypadAlias = KeyBinding(keyCode: UInt32(kVK_ANSI_Keypad3), modifiers: defaultChord.modifiers)
+        let replacement = KeyBinding(keyCode: UInt32(kVK_F8), modifiers: defaultChord.modifiers)
+        let initialMode = fixture.palette.selectedMode
         XCTAssertEqual(
-            CommandPalettePresentation.markAction(
-                forKeyCode: UInt16(kVK_ANSI_M),
-                relevantModifiers: markModifiers
+            PresentationShortcuts.defaults.paletteAction(
+                keyCode: UInt16(keypadAlias.keyCode),
+                modifiers: CommandPaletteTestShortcuts.modifiers(keypadAlias),
+                mode: initialMode
             ),
-            .set
+            action
         )
-        XCTAssertEqual(
-            CommandPalettePresentation.markAction(
-                forKeyCode: UInt16(kVK_ANSI_R),
-                relevantModifiers: markModifiers
-            ),
-            .remove
-        )
-        XCTAssertNil(
-            CommandPalettePresentation.markAction(
-                forKeyCode: UInt16(kVK_ANSI_M),
-                relevantModifiers: .control
-            )
-        )
-        XCTAssertNil(
-            CommandPalettePresentation.markAction(
-                forKeyCode: UInt16(kVK_ANSI_M),
-                relevantModifiers: [.control, .option]
-            )
-        )
-        XCTAssertNil(
-            CommandPalettePresentation.markAction(
-                forKeyCode: UInt16(kVK_ANSI_X),
-                relevantModifiers: markModifiers
-            )
-        )
+        let expandedSize = fixture.palette.presentation.shellLayoutSize(expanded: true)
+        let before = fixture.palette.shellData(size: expandedSize).modes.first { $0.id == target.rawValue }
+        XCTAssertEqual(before?.shortcut, defaultChord.displayString)
+
+        fixture.controller.settings.updateTrigger(for: spec.id, newTrigger: .chord(replacement))
+        fixture.palette.refreshPaletteShortcutsIfVisible()
+
+        let after = fixture.palette.shellData(size: expandedSize).modes.first { $0.id == target.rawValue }
+        XCTAssertEqual(after?.shortcut, replacement.displayString)
+        fixture.palette.expandResults()
+        let menu = fixture.palette.shellMenuItems(for: "modes")
+        XCTAssertTrue(menu.contains {
+            guard case let .action(title, .mode(mode), true, _) = $0, mode == target else { return false }
+            return title.contains(replacement.displayString)
+        })
+
+        for chord in [defaultChord, keypadAlias] {
+            XCTAssertFalse(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(chord)))
+            XCTAssertEqual(fixture.palette.selectedMode, initialMode)
+        }
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(replacement)))
+        XCTAssertEqual(fixture.palette.selectedMode, target)
+
+        fixture.controller.settings.clearBinding(for: spec.id)
+        fixture.palette.refreshPaletteShortcutsIfVisible()
+        XCTAssertFalse(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(replacement)))
+        let cleared = fixture.palette.shellData(size: expandedSize).modes.first { $0.id == target.rawValue }
+        XCTAssertEqual(cleared?.shortcut, "")
     }
 
     func testMarkChordsWorkInPaletteEvenWhenBoundGlobally() throws {
         let fixture = CommandPaletteFocusFixture()
         defer { fixture.cleanup() }
-        let markChord = KeyBinding(keyCode: UInt32(kVK_ANSI_M), modifiers: UInt32(controlKey | optionKey | shiftKey))
+        let markChord = try CommandPaletteTestShortcuts.chord(.setMark)
         fixture.controller.settings.updateTrigger(for: "openMenuAnywhere", newTrigger: .chord(markChord))
         let hotkeys = fixture.controller.hotkeys
         hotkeys.updateBindings(fixture.controller.settings.hotkeyBindings, systemHyperTrigger: .none)
@@ -282,18 +270,7 @@ final class CommandPaletteControllerTests: XCTestCase {
 
         _ = try fixture.show()
         XCTAssertFalse(hotkeys.carbonRegistrations.registeredCommands.contains(.openMenuAnywhere))
-        let event = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown,
-            location: .zero,
-            modifierFlags: [.control, .option, .shift],
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            characters: "M",
-            charactersIgnoringModifiers: "M",
-            isARepeat: false,
-            keyCode: UInt16(kVK_ANSI_M)
-        ))
+        let event = try CommandPaletteTestShortcuts.event(markChord)
         XCTAssertTrue(fixture.palette.handleKeyDown(event))
         XCTAssertEqual(fixture.palette.actionFeedbackText, "Select a window row before changing its marks.")
 
@@ -301,29 +278,58 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertTrue(hotkeys.carbonRegistrations.registeredCommands.contains(.openMenuAnywhere))
     }
 
+    func testPresentationShortcutSnapshotRefreshesWhenBindingsAreApplied() throws {
+        let fixture = CommandPaletteFocusFixture()
+        defer { fixture.cleanup() }
+        let controller = fixture.controller
+        let action = HotkeyCommand.paletteShortcut(.mode(.windows))
+        let id = try XCTUnwrap(ActionCatalog.spec(for: action)?.id)
+        let initial = controller.presentationShortcuts()
+        let chord = try XCTUnwrap(initial.chords(for: action).first)
+        controller.settings.clearBinding(for: id)
+
+        XCTAssertEqual(controller.presentationShortcuts(), initial)
+        controller.updateHotkeyBindings(controller.settings.hotkeyBindings)
+        XCTAssertTrue(controller.presentationShortcuts().chords(for: action).isEmpty)
+        XCTAssertNil(controller.presentationShortcuts().paletteAction(
+            keyCode: UInt16(chord.keyCode),
+            modifiers: NSEvent
+                .ModifierFlags(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: chord.modifiers))),
+            mode: .windows
+        ))
+    }
+
     func testKeyboardLayoutChangeWhilePaletteIsOpenMovesReservedLetterChords() throws {
-        var previewKey = UInt16(kVK_ANSI_Y)
-        var onLayoutChange: (@MainActor () -> Void)?
+        let commandY = try CommandPaletteTestShortcuts.chord(.togglePreview)
+        let commandZ = KeyBinding(keyCode: UInt32(kVK_ANSI_Z), modifiers: commandY.modifiers)
+        let previewLetter = KeyboardLayoutKeyCode.letter("y")
+        let otherLetter = KeyboardLayoutKeyCode.letter("z")
         let fixture = CommandPaletteFocusFixture { environment in
-            environment.paletteShortcuts = { PaletteShortcuts(previewKeyCode: previewKey, revealKeyCode: nil) }
-            environment.observeKeyboardLayout = { onLayoutChange = $0 }
+            environment.presentationShortcuts = { $0.presentationShortcuts() }
         }
         defer { fixture.cleanup() }
-        let commandY = KeyBinding(keyCode: UInt32(kVK_ANSI_Y), modifiers: UInt32(cmdKey))
-        let commandZ = KeyBinding(keyCode: UInt32(kVK_ANSI_Z), modifiers: UInt32(cmdKey))
+        let controller = fixture.controller
+        controller.commandPaletteController = fixture.palette
+        controller.presentationShortcutLayoutDidChange([
+            UInt16(commandY.keyCode): previewLetter,
+            UInt16(commandZ.keyCode): otherLetter
+        ])
+        let initial = controller.presentationShortcuts()
         _ = try fixture.show()
-        let hotkeys = fixture.controller.hotkeys
+        let hotkeys = controller.hotkeys
         XCTAssertTrue(hotkeys.yieldsToPalette(commandY))
         XCTAssertFalse(hotkeys.yieldsToPalette(commandZ))
 
-        previewKey = UInt16(kVK_ANSI_Z)
-        try XCTUnwrap(onLayoutChange)()
+        controller.presentationShortcutLayoutDidChange([
+            UInt16(commandY.keyCode): otherLetter,
+            UInt16(commandZ.keyCode): previewLetter
+        ])
+        XCTAssertNotEqual(controller.presentationShortcuts(), initial)
 
         XCTAssertFalse(hotkeys.yieldsToPalette(commandY))
         XCTAssertTrue(hotkeys.yieldsToPalette(commandZ))
 
         fixture.palette.dismiss(reason: .selection)
-        XCTAssertNil(onLayoutChange)
         XCTAssertFalse(hotkeys.yieldsToPalette(commandZ))
     }
 
@@ -680,26 +686,25 @@ final class CommandPaletteControllerTests: XCTestCase {
         isMenuModeAvailable: Bool = true,
         modifiers: NSEvent.ModifierFlags = []
     ) -> CommandPaletteMode? {
-        CommandPalettePresentation.modeNavigationTarget(
-            currentMode: currentMode,
-            isMenuModeAvailable: isMenuModeAvailable,
-            keyCode: UInt16(kVK_Tab),
-            relevantModifiers: modifiers,
-            charactersIgnoringModifiers: "\t"
+        guard let action = PresentationShortcuts.defaults.paletteAction(
+            keyCode: UInt16(kVK_Tab), modifiers: modifiers, mode: currentMode
+        ) else { return nil }
+        return CommandPalettePresentation.modeNavigationTarget(
+            for: action, currentMode: currentMode, isMenuModeAvailable: isMenuModeAvailable
         )
     }
 
     private func directModeTarget(
         keyCode: UInt16,
-        characters: String,
-        isMenuModeAvailable: Bool = true
+        modifiers: NSEvent.ModifierFlags = .command,
+        isMenuModeAvailable: Bool = true,
+        shortcuts: PresentationShortcuts = .defaults
     ) -> CommandPaletteMode? {
-        CommandPalettePresentation.modeNavigationTarget(
-            currentMode: .windows,
-            isMenuModeAvailable: isMenuModeAvailable,
-            keyCode: keyCode,
-            relevantModifiers: .command,
-            charactersIgnoringModifiers: characters
+        guard let action = shortcuts.paletteAction(
+            keyCode: keyCode, modifiers: modifiers, mode: .windows
+        ) else { return nil }
+        return CommandPalettePresentation.modeNavigationTarget(
+            for: action, currentMode: .windows, isMenuModeAvailable: isMenuModeAvailable
         )
     }
 

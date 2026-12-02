@@ -121,7 +121,8 @@ enum ActionCatalog {
             HotkeyBinding(
                 id: spec.id,
                 command: spec.command,
-                binding: spec.defaultBinding
+                trigger: spec.command.isPresentationLocal
+                    ? .presentationDefault : .chord(spec.defaultBinding)
             )
         }
     }
@@ -199,6 +200,7 @@ enum ActionCatalog {
         specs.append(contentsOf: IPCKeyboardModeCommand.allCases.map { $0.actionSpec() })
         appendShellAppBindings(&specs)
         appendLayoutHistoryBindings(&specs)
+        appendLocalShortcutBindings(&specs)
         appendPresentationBindings(&specs)
 
         return specs
@@ -247,6 +249,8 @@ enum ActionCatalog {
              .fullscreen,
              .openCommandPalette,
              .openCommandPaletteMode,
+             .paletteShortcut,
+             .overviewShortcut,
              .windowSwitcher,
              .raiseAllFloatingWindows,
              .toggleFloatingFocus,
@@ -281,6 +285,10 @@ enum ActionCatalog {
         }
     }
 
+    private static let openPaletteTitle = LocalizedStringResource(
+        "command.palette.toggle", defaultValue: "Toggle Command Palette", table: "Commands", bundle: .omniWM
+    )
+
     private static func titleResource(for command: HotkeyCommand) -> LocalizedStringResource {
         switch command {
         case .configFunction,
@@ -292,10 +300,10 @@ enum ActionCatalog {
         case let .monitorFocus(command): command.actionDisplayName()
         case let .fullscreen(command): command.actionDisplayName()
         case let .moveColumn(direction): moveContainerTitle(direction)
-        case .openCommandPalette: LocalizedStringResource(
-                "command.palette.toggle", defaultValue: "Toggle Command Palette", table: "Commands", bundle: .omniWM
-            )
+        case .openCommandPalette: openPaletteTitle
         case let .openCommandPaletteMode(mode): mode.actionDisplayName()
+        case let .paletteShortcut(shortcut): shortcut.title
+        case let .overviewShortcut(shortcut): shortcut.title
         case .windowSwitcher: LocalizedStringResource("Window Switcher", bundle: .omniWM)
         case .raiseAllFloatingWindows: LocalizedStringResource(
                 "command.floating.raiseAll", defaultValue: "Raise All Floating Windows", table: "Commands",

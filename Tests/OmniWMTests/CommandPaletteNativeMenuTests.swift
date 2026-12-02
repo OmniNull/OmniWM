@@ -14,7 +14,7 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
         }
     }
 
-    func testModeMenuUsesModeOrderHintsAvailabilityAndSelection() {
+    func testModeMenuUsesModeOrderHintsAvailabilityAndSelection() throws {
         let selected = CommandPaletteMode.clipboard
         let items = CommandPaletteNativeMenu.modes(selected: selected, menuAvailable: false, clearHistory: true)
         let selectedActions = actions(in: items)
@@ -25,7 +25,8 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
             }
             XCTAssertEqual(action, .mode(mode))
             XCTAssertTrue(title.contains(mode.localizedDisplayName))
-            XCTAssertTrue(title.contains(CommandPalettePresentation.modeHint(for: mode).shortcut))
+            let chord = try CommandPaletteTestShortcuts.chord(.mode(mode))
+            XCTAssertTrue(title.contains(chord.displayString))
             XCTAssertEqual(enabled, mode != .menu)
             XCTAssertEqual(checked, mode == selected)
         }
@@ -62,12 +63,8 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
         XCTAssertEqual(fixture.palette.shellData(size: expandedSize).modes.map(\.id), enabled.map(\.rawValue))
         XCTAssertEqual(actions(in: fixture.palette.shellMenuItems(for: "modes")), enabled.map { .mode($0) })
 
-        for (modifiers, expected) in [(NSEvent.ModifierFlags(), next), (.shift, initial)] {
-            let tab = try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
-                context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
-                keyCode: UInt16(kVK_Tab)
-            ))
+        for (action, expected) in [(PaletteShortcut.nextGroup, next), (.previousGroup, initial)] {
+            let tab = try CommandPaletteTestShortcuts.event(action, characters: "\t")
             XCTAssertTrue(fixture.palette.handleKeyDown(tab))
             XCTAssertEqual(fixture.palette.selectedMode, expected)
         }

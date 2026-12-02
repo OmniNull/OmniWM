@@ -55,7 +55,7 @@ struct KeyboardModeTable: Equatable {
             binding.modeKey.map { Entry(binding: $0, command: binding.command, onRelease: binding.onRelease) }
         }
         guard !candidates.isEmpty else { return }
-        shortcuts = bindings.compactMap(\.binding.chordBinding)
+        shortcuts = bindings.compactMap { $0.command.isPresentationLocal ? nil : $0.binding.chordBinding }
         for candidate in candidates {
             if !candidate.isSupported {
                 failures[candidate.command] = .unsupportedKey
@@ -77,8 +77,12 @@ struct KeyboardModeTable: Equatable {
     }
 
     static func isEligible(_ command: HotkeyCommand) -> Bool {
-        if case .keyboardMode = command { return false }
-        return true
+        switch command {
+        case .keyboardMode,
+             .paletteShortcut,
+             .overviewShortcut: false
+        default: true
+        }
     }
 
     func entryIndex(keyCode: UInt32, rawFlags: UInt64) -> Int? {

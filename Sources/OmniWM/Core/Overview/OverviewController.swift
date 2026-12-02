@@ -105,7 +105,7 @@ final class OverviewController {
         self.wmController = wmController
         self.motionPolicy = motionPolicy
         self.environment = environment
-        inputSession = OverviewInputSession(environment: environment)
+        inputSession = OverviewInputSession(environment: environment, wmController: wmController)
         connectSession(animationInstaller: animationInstaller, animationMediaTimeProvider: animationMediaTimeProvider)
     }
 
@@ -448,12 +448,20 @@ extension OverviewController {
         focusSession.pendingPostCloseHandoffValidity = nil
     }
 
-    func activateOwnedSession() {
+    func activateForInteraction() {
         environment.activateOmniWM()
+        guard let window = windowSession.primaryOverviewWindow() else { return }
+        inputSession.claimKeyboard()
+        window.show(asKeyWindow: true)
+    }
+
+    func refreshOverviewShortcutsIfActive() {
+        inputSession.refreshShortcutsIfActive()
     }
 
     func handleApplicationDidResignActive() {
         guard state.isOpen else { return }
+        inputSession.releaseKeyboard()
         dismiss(reason: .externalDeactivation, animated: true)
     }
 

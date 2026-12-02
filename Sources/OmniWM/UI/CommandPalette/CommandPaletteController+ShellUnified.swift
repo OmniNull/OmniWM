@@ -47,16 +47,17 @@ extension CommandPaletteController {
             if row.selected, case let .window(token) = selection, isSummonRightAvailable,
                let item = windows.first(where: { $0.id == token }), allowsWindowAlternateAction(item)
             {
-                let hint = CommandPalettePresentation.selectedWindowHint(isSummonRightAvailable: true)
+                let hint = CommandPalettePresentation.selectedWindowHint(
+                    isSummonRightAvailable: true, shortcuts: shortcuts
+                )
                 row.hint = hint?.title
                 row.hintShortcut = hint?.shortcut
             }
             if let hit = unifiedResults.topHits.firstIndex(of: selection) {
-                row.badges.append(.init(
-                    text: CommandPalettePresentation.topHitShortcut(at: hit),
-                    tone: .shortcut,
-                    symbol: nil
-                ))
+                let shortcut = shortcuts.paletteLabel(for: .topHit(hit))
+                if !shortcut.isEmpty {
+                    row.badges.append(.init(text: shortcut, tone: .shortcut, symbol: nil))
+                }
             }
             shellIcon(for: selection, into: &row)
         }

@@ -17,11 +17,6 @@ extension OverviewController {
         windowSession.cancelAnimations()
     }
 
-    func activateForInteraction() {
-        activateOwnedSession()
-        windowSession.primaryOverviewWindow()?.show(asKeyWindow: true)
-    }
-
     func commitOpen() {
         activateForInteraction()
         animator?.startOpenAnimation(displayIds: windowSession.displayIds)

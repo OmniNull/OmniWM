@@ -29,8 +29,13 @@ final class CommandPaletteLauncherTests: XCTestCase {
         var removalReplies: [@MainActor (Bool) -> Void] = []
     }
 
-    func makeFixture(mode: CommandPaletteMode, recorder: Recorder) -> CommandPaletteFocusFixture {
+    func makeFixture(
+        mode: CommandPaletteMode, recorder: Recorder, layout: [UInt16: UInt16] = [:]
+    ) -> CommandPaletteFocusFixture {
         CommandPaletteFocusFixture(initialMode: mode) { environment in
+            environment.presentationShortcuts = { controller in
+                PresentationShortcuts(bindings: controller.settings.hotkeyBindings, layout: layout)
+            }
             environment.submitFileSearch = { _, query, _, _, publish in
                 recorder.fileSubmissions.append((query, publish))
             }
@@ -123,7 +128,7 @@ final class CommandPaletteLauncherTests: XCTestCase {
         _ = try fixture.show()
         fixture.palette.selectLauncherFilter(.saved)
         fixture.palette.launcherColumnCount = 7
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_DownArrow, ""), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_DownArrow, "")))
         XCTAssertEqual(fixture.palette.selectedItemID, .launcherEntry(entries[1].id))
     }
 
@@ -308,37 +313,39 @@ final class CommandPaletteLauncherTests: XCTestCase {
 
         fixture.palette.selectLauncherChip(chip)
         XCTAssertEqual(fixture.palette.selectedFileChip?.id, chip.id)
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_Delete, "\u{7f}"), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_Delete, "\u{7f}")))
         XCTAssertNil(fixture.palette.selectedFileChip)
     }
 
-    func testRevealAndPreviewShortcutsFollowTheTypedCharacter() throws {
+    func testRevealAndPreviewDefaultsFollowTheFixtureLayout() throws {
         let recorder = Recorder()
-        let fixture = makeFixture(mode: .files, recorder: recorder)
+        let defaultPreview = try CommandPaletteTestShortcuts.chord(.togglePreview)
+        let defaultReveal = try CommandPaletteTestShortcuts.chord(.reveal)
+        let mappedPreview = KeyBinding(keyCode: UInt32(kVK_ANSI_Z), modifiers: defaultPreview.modifiers)
+        let mappedReveal = KeyBinding(keyCode: UInt32(kVK_ANSI_P), modifiers: defaultReveal.modifiers)
+        let layout = [
+            UInt16(defaultPreview.keyCode): KeyboardLayoutKeyCode.letter("z"),
+            UInt16(defaultReveal.keyCode): KeyboardLayoutKeyCode.letter("p"),
+            UInt16(mappedPreview.keyCode): KeyboardLayoutKeyCode.letter("y"),
+            UInt16(mappedReveal.keyCode): KeyboardLayoutKeyCode.letter("r")
+        ]
+        let fixture = makeFixture(mode: .files, recorder: recorder, layout: layout)
         defer { fixture.cleanup() }
         _ = try fixture.show()
-        recorder.fileSubmissions[0].publish(fixture.palette.launcherRequestGeneration, fileSection(["a.txt"]))
+        let results = fileSection(["a.txt"])
+        try XCTUnwrap(recorder.fileSubmissions.last).publish(fixture.palette.launcherRequestGeneration, results)
 
-        XCTAssertFalse(fixture.palette.handleLauncherKeyDown(
-            try key(kVK_ANSI_R, "p", .command),
-            relevantModifiers: .command
-        ))
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(
-            try key(kVK_ANSI_Z, "y", .command),
-            relevantModifiers: .command
-        ))
+        XCTAssertFalse(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(defaultReveal)))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(mappedPreview)))
         XCTAssertTrue(fixture.palette.isLauncherPreviewVisible)
 
         fixture.palette.searchText = "a"
         XCTAssertTrue(fixture.palette.isLauncherPreviewVisible)
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_Escape, "\u{1b}"), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_Escape, "\u{1b}")))
         XCTAssertFalse(fixture.palette.isLauncherPreviewVisible)
 
-        recorder.fileSubmissions[1].publish(fixture.palette.launcherRequestGeneration, fileSection(["a.txt"]))
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(
-            try key(kVK_ANSI_P, "r", .command),
-            relevantModifiers: .command
-        ))
-        XCTAssertEqual(recorder.revealed, [URL(fileURLWithPath: "/tmp/a.txt")])
+        try XCTUnwrap(recorder.fileSubmissions.last).publish(fixture.palette.launcherRequestGeneration, results)
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(mappedReveal)))
+        XCTAssertEqual(recorder.revealed, results.flatMap { $0.items.map(\.fileURL) })
     }
 }

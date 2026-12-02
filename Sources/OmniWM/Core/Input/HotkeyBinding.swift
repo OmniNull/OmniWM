@@ -215,6 +215,7 @@ extension HyperKeyModifiers: Codable {
 
 enum HotkeyTrigger: Equatable, Hashable {
     case unassigned
+    case presentationDefault
     case chord(KeyBinding)
     case mouseButton(MouseButtonBinding)
 
@@ -224,7 +225,8 @@ enum HotkeyTrigger: Equatable, Hashable {
             return true
         case let .chord(binding):
             return binding.isUnassigned
-        case .mouseButton:
+        case .mouseButton,
+             .presentationDefault:
             return false
         }
     }
@@ -233,6 +235,8 @@ enum HotkeyTrigger: Equatable, Hashable {
         switch self {
         case .unassigned:
             return "Unassigned"
+        case .presentationDefault:
+            return "Default"
         case let .chord(binding):
             return binding.displayString
         case let .mouseButton(binding):
@@ -244,6 +248,8 @@ enum HotkeyTrigger: Equatable, Hashable {
         switch self {
         case .unassigned:
             return "Unassigned"
+        case .presentationDefault:
+            return "Default"
         case let .chord(binding):
             return binding.humanReadableString
         case let .mouseButton(binding):
@@ -276,6 +282,7 @@ enum HotkeyTrigger: Equatable, Hashable {
     static func fromHumanReadable(_ string: String) -> HotkeyTrigger? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "Unassigned" { return .unassigned }
+        if trimmed == "Default" { return .presentationDefault }
         if let binding = KeySymbolMapper.fromHumanReadable(trimmed) {
             return binding.isUnassigned ? .unassigned : .chord(binding)
         }
@@ -299,6 +306,7 @@ extension HotkeyTrigger: Codable {
     func encode(to encoder: Encoder) throws {
         switch self {
         case .unassigned,
+             .presentationDefault,
              .mouseButton:
             var container = encoder.singleValueContainer()
             try container.encode(humanReadableString)
@@ -354,6 +362,7 @@ extension HotkeyBinding {
             )
         }
         let modeKey = try container.decodeIfPresent(KeyBinding.self, forKey: .modeKey)
+        try HotkeyBindingRegistry.validateSavedTrigger(trigger, modeKey: modeKey, command: command, id: id)
         self = HotkeyBinding(id: id, command: command, trigger: trigger, modeKey: modeKey)
     }
 
@@ -405,6 +414,7 @@ enum HotkeyBindingResolutionError: LocalizedError, Equatable {
     case unknownActionID(String)
     case unassignableActionID(String)
     case duplicateActionID(String)
+    case invalidPresentationShortcut(String)
 
     var errorDescription: String? {
         switch self {
@@ -414,6 +424,8 @@ enum HotkeyBindingResolutionError: LocalizedError, Equatable {
             "hotkeys: \(id) cannot be assigned as a hotkey."
         case let .duplicateActionID(id):
             "hotkeys: \(id) is listed more than once."
+        case let .invalidPresentationShortcut(id):
+            "hotkeys: \(id) uses a binding this action does not support."
         }
     }
 }
@@ -426,6 +438,8 @@ enum HotkeyCategory: String, CaseIterable {
     case layout = "Layout"
     case column = "Container and Column"
     case script = "Script Commands"
+    case commandPalette = "Command Palette"
+    case overview = "Overview"
 
     var localizedDisplayName: String {
         Self.localizedNames[self] ?? rawValue
@@ -455,7 +469,9 @@ enum HotkeyCategory: String, CaseIterable {
             "command.category.column", defaultValue: "Container and Column", table: "Commands",
             bundle: .omniWM
         )),
-        .script: String(localized: "Script Commands")
+        .script: String(localized: "Script Commands"),
+        .commandPalette: String(localized: "Command Palette"),
+        .overview: String(localized: "Overview")
     ]
 }
 

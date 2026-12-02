@@ -7,6 +7,9 @@ import OmniWMIPC
 
 extension WMController {
     func configureInputRouting() {
+        presentationShortcutCache.layoutObserver.observe { [weak self] in
+            self?.presentationShortcutLayoutDidChange(KeyboardLayoutKeyCode.charactersByKeyCode())
+        }
         axManager.isWindowParked = { [workspaceManager] windowId in
             workspaceManager.withEntry(forWindowId: windowId) { $0.hiddenState != nil } == true
         }
@@ -240,7 +243,9 @@ extension WMController {
             reloadRuleShortcutYields()
         }
         let resolved = scriptResolution ?? configScript?.resolveBindings(for: bindings)
-        let enabledBindings = resolved?.bindings ?? bindings.filter { settings.isCommandFeatureEnabled($0.command) }
+        let enabledBindings = resolved?.bindings ?? bindings.filter {
+            !$0.command.isPresentationLocal && settings.isCommandFeatureEnabled($0.command)
+        }
         hotkeys.updateBindings(
             enabledBindings,
             systemHyperTrigger: settings.systemHyperTrigger,
@@ -250,8 +255,31 @@ extension WMController {
         if scriptResolution == nil {
             configScript?.publishDiagnostics(overrides: resolved?.overrides)
         }
+        if presentationShortcutCache.updateBindings(settings.hotkeyBindings, effectiveBindings: enabledBindings) {
+            refreshOpenPresentationShortcuts()
+        }
         refreshHotkeyFailureSnapshots()
         refreshDiagnosticsIssues()
         refreshKeyboardModeIndicator()
+    }
+
+    func presentationShortcuts() -> PresentationShortcuts {
+        presentationShortcutCache.shortcuts
+    }
+
+    func presentationShortcutLayoutDidChange(_ layout: [UInt16: UInt16]) {
+        guard presentationShortcutCache.updateLayout(layout) else { return }
+        refreshOpenPresentationShortcuts()
+    }
+
+    private func refreshOpenPresentationShortcuts() {
+        if focusPolicyEngine.hasLease(owner: .commandPalette) {
+            commandPaletteController.refreshPaletteShortcutsIfVisible()
+        }
+        windowActionHandlerStorage?.refreshOverviewShortcutsIfActive()
+    }
+
+    var isHyperTriggerActive: Bool {
+        hotkeys.isHyperTriggerActive
     }
 }

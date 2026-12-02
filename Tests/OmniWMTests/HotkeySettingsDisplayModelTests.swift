@@ -76,6 +76,54 @@ final class HotkeySettingsDisplayModelTests: XCTestCase {
         }
     }
 
+    func testSearchGroupsPresentationBindingsAndFindsDefaultAlias() throws {
+        let defaults = HotkeyBindingRegistry.defaults()
+        let reveal = try XCTUnwrap(defaults.first { $0.command == .paletteShortcut(.reveal) })
+        let switchDisplay = try XCTUnwrap(defaults.first { $0.command == .overviewShortcut(.nextDisplay) })
+        let bindings = [reveal, switchDisplay]
+        let shortcuts = PresentationShortcuts.defaults
+
+        let groups = HotkeySettingsDisplayModel.search("", bindings: bindings, presentationShortcuts: shortcuts)
+        XCTAssertEqual(groups.map(\.category), [.commandPalette, .overview])
+        XCTAssertEqual(groups.flatMap(\.bindings), bindings)
+
+        let revealSpec = try XCTUnwrap(ActionCatalog.spec(for: reveal.command))
+        let alias = KeyBinding(keyCode: UInt32(kVK_ANSI_KeypadEnter), modifiers: revealSpec.defaultBinding.modifiers)
+        let matches = HotkeySettingsDisplayModel.search(
+            alias.humanReadableString, bindings: bindings, presentationShortcuts: shortcuts
+        )
+        XCTAssertEqual(matches.flatMap(\.bindings), [reveal])
+    }
+
+    @MainActor
+    func testRecordingPresentationBindingKeepsGlobalAndOtherSurfaceBindings() throws {
+        let settings = InputControllerTestSupport.controller(for: self).settings
+        let defaults = HotkeyBindingRegistry.defaults()
+        let setMark = try XCTUnwrap(defaults.first { $0.command == .paletteShortcut(.setMark) })
+        let removeMark = try XCTUnwrap(defaults.first { $0.command == .paletteShortcut(.removeMark) })
+        let switchDisplay = try XCTUnwrap(defaults.first { $0.command == .overviewShortcut(.nextDisplay) })
+        let openPalette = try XCTUnwrap(defaults.first { $0.command == .openCommandPalette })
+
+        let markSpec = try XCTUnwrap(ActionCatalog.spec(for: setMark.command))
+        let shared = HotkeyTrigger.chord(markSpec.defaultBinding)
+        settings.hotkeyBindings = [setMark, removeMark, switchDisplay, openPalette]
+        settings.updateTrigger(for: switchDisplay.id, newTrigger: shared)
+        settings.updateTrigger(for: openPalette.id, newTrigger: shared)
+
+        guard case let .conflict(alert) = HotkeyBindingEditor.capture(shared, for: removeMark.id, settings: settings)
+        else {
+            return XCTFail("Expected Replace for a chord shared by two mark actions")
+        }
+        XCTAssertEqual(alert.conflictingCommands, [setMark.command.localizedDisplayName])
+        HotkeyBindingEditor.applyConflictResolution(alert, settings: settings)
+
+        let saved = Dictionary(uniqueKeysWithValues: settings.hotkeyBindings.map { ($0.id, $0.binding) })
+        XCTAssertEqual(saved[setMark.id], HotkeyTrigger.unassigned)
+        XCTAssertEqual(saved[removeMark.id], shared)
+        XCTAssertEqual(saved[switchDisplay.id], shared)
+        XCTAssertEqual(saved[openPalette.id], shared)
+    }
+
     func testSearchUpdatesImmediatelyAfterShortcutChanges() throws {
         let first = try XCTUnwrap(HotkeyBindingRegistry.makeBinding(
             id: "move.left",

@@ -240,8 +240,8 @@ final class CommandPaletteShellModesTests: XCTestCase {
                 if case .showAll = id { XCTAssertEqual(row.kind, .showAll) }
                 else { XCTAssertEqual(row.title, titles[id]) }
                 if let index = palette.unifiedResults.topHits.firstIndex(of: id) {
-                    XCTAssertTrue(row.badges
-                        .contains { $0.text == CommandPalettePresentation.topHitShortcut(at: index) })
+                    let chord = try CommandPaletteTestShortcuts.chord(.topHit(index))
+                    XCTAssertTrue(row.badges.contains { $0.text == chord.displayString })
                 }
             }
         }

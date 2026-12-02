@@ -28,7 +28,9 @@ extension ActionCatalog {
              .shellToggle,
              .openApp,
              .windowMark,
-             .renameWorkspace:
+             .renameWorkspace,
+             .paletteShortcut,
+             .overviewShortcut:
             nil
         case .shellAppOpen: .shellAppOpen
         case .shellAppNewWindow: .shellAppNewWindow

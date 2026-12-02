@@ -140,7 +140,7 @@ extension CommandPaletteController {
             menuAvailable: menuAvailable,
             enabledModes: enabled,
             modes: enabled.map { mode in
-                let hint = CommandPalettePresentation.modeHint(for: mode)
+                let hint = CommandPalettePresentation.modeHint(for: mode, shortcuts: shortcuts)
                 return ShellCommandPaletteData.Mode(
                     id: mode.rawValue,
                     title: hint.title,
@@ -151,7 +151,7 @@ extension CommandPaletteController {
                 )
             },
             placeholder: CommandPalettePresentation.searchPlaceholder(for: selectedMode),
-            actions: selectedMode == .windows ? Self.windowActions : []
+            actions: selectedMode == .windows ? windowActions : []
         )
         shellHeaderCache = header
         return header
@@ -175,7 +175,9 @@ extension CommandPaletteController {
             if index == selectedIndex {
                 row.selected = true
                 if summonAvailable, allowsWindowAlternateAction(item) {
-                    let hint = CommandPalettePresentation.selectedWindowHint(isSummonRightAvailable: true)
+                    let hint = CommandPalettePresentation.selectedWindowHint(
+                        isSummonRightAvailable: true, shortcuts: shortcuts
+                    )
                     row.hint = hint?.title
                     row.hintShortcut = hint?.shortcut
                 }
@@ -299,19 +301,19 @@ extension CommandPaletteController {
         )
     }
 
-    private static var windowActions: [ShellCommandPaletteData.Action] {
+    private var windowActions: [ShellCommandPaletteData.Action] {
         [
             ShellCommandPaletteData.Action(
                 id: "mark set",
                 title: String(localized: "Mark selected window…"),
                 symbol: "tag",
-                shortcut: CommandPalettePresentation.setMarkShortcut
+                shortcut: shortcuts.paletteLabel(for: .setMark)
             ),
             ShellCommandPaletteData.Action(
                 id: "mark remove",
                 title: String(localized: "Remove mark…"),
                 symbol: "tag.slash",
-                shortcut: CommandPalettePresentation.removeMarkShortcut
+                shortcut: shortcuts.paletteLabel(for: .removeMark)
             )
         ]
     }

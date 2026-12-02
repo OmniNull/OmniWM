@@ -90,7 +90,7 @@ final class ConfigScriptController {
 
         @MainActor
         init(base: [HotkeyBinding], settings: SettingsStore) {
-            self.base = base
+            self.base = base.filter { !$0.command.isPresentationLocal }
             hyperMask = settings.hyperKeyModifiers.carbonMask
             overviewEnabled = settings.overview.enabled
             quakeEnabled = settings.quakeTerminal.enabled

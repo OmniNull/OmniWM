@@ -4,10 +4,73 @@
     "Saved Visible Container Count" : {
 
     },
-    "Available Modes" : {
+    "Switch to %@ mode" : {
 
     },
-    "While the command palette is open, %@ is reserved for moving through results." : {
+    "Open top hit %lld" : {
+
+    },
+    "Next mode or section" : {
+
+    },
+    "Previous mode or section" : {
+
+    },
+    "Next result" : {
+
+    },
+    "Previous result" : {
+
+    },
+    "Toggle file preview" : {
+
+    },
+    "Alternate action" : {
+
+    },
+    "Set window mark" : {
+
+    },
+    "Remove window mark" : {
+
+    },
+    "Next display" : {
+
+    },
+    "Previous display" : {
+
+    },
+    "Next selection" : {
+
+    },
+    "Previous selection" : {
+
+    },
+    "Close selected window" : {
+
+    },
+    "The Command Palette uses this shortcut while it is open." : {
+
+    },
+    "Overview uses this shortcut while it is open." : {
+
+    },
+    "The Overview toggle takes priority over this shortcut." : {
+
+    },
+    "Another shortcut in this view uses the same key. The shared key is inactive where both actions are available." : {
+
+    },
+    "This shortcut takes priority over the matching global shortcut while this view is open." : {
+
+    },
+    "This shortcut is unavailable in the Command Palette and Overview. Choose another key combination." : {
+
+    },
+    "Command Palette and Overview shortcuts cannot be used as mode keys." : {
+
+    },
+    "Available Modes" : {
 
     },
     "Only configured workspaces can be renamed." : {
@@ -165381,66 +165444,6 @@
     },
     "Mouse wheel sensitivity" : {
 
-    },
-    "While the command palette is open, %@ is reserved for marking the selected window in %@ mode." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "While the command palette is open, %1$@ is reserved for marking the selected window in %2$@ mode."
-          }
-        }
-      }
-    },
-    "While the command palette is open, %@ is reserved for removing a mark from the selected window in %@ mode." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "While the command palette is open, %1$@ is reserved for removing a mark from the selected window in %2$@ mode."
-          }
-        }
-      }
-    },
-    "While the command palette is open, %@ is reserved for revealing the selected item in Finder in %@ and %@ modes; in other modes it acts like Return." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "While the command palette is open, %1$@ is reserved for revealing the selected item in Finder in %2$@ and %3$@ modes; in other modes it acts like Return."
-          }
-        }
-      }
-    },
-    "While the command palette is open, %@ is reserved for switching to %@ mode when it is available." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "While the command palette is open, %1$@ is reserved for switching to %2$@ mode when it is available."
-          }
-        }
-      }
-    },
-    "While the command palette is open, %@ is reserved for switching to %@ mode." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "While the command palette is open, %1$@ is reserved for switching to %2$@ mode."
-          }
-        }
-      }
-    },
-    "While the command palette is open, %@ is reserved for toggling the file preview in %@ mode." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "While the command palette is open, %1$@ is reserved for toggling the file preview in %2$@ mode."
-          }
-        }
-      }
     },
     "Choose what dragging a Dwindle group by its title bar moves onto another display. A whole group moved into Niri becomes one tabbed column. Dragging an individual group tab moves only that tab." : {
 

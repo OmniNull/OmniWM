@@ -41,6 +41,14 @@ enum HotkeyCaptureResult {
         for actionId: String,
         settings: SettingsStore
     ) -> HotkeyCaptureResult {
+        if let command = ActionCatalog.spec(for: actionId)?.command,
+           command.isPresentationLocal,
+           !PresentationShortcuts.isValidLocalTrigger(newTrigger, for: command)
+        {
+            return .rejected(String(localized:
+                "This shortcut is unavailable in the Command Palette and Overview. Choose another key combination."
+            ))
+        }
         do {
             try settings.validateHotkeyTrigger(newTrigger)
         } catch {
@@ -66,6 +74,9 @@ enum HotkeyCaptureResult {
         for actionId: String,
         settings: SettingsStore
     ) -> HotkeyCaptureResult {
+        if ActionCatalog.spec(for: actionId)?.command.isPresentationLocal == true {
+            return .rejected(String(localized: "Command Palette and Overview shortcuts cannot be used as mode keys."))
+        }
         guard let key = trigger.chordBinding, KeyboardModeTable.isSupported(key) else {
             return .rejected(
                 String(localized: "A mode key is a single key, optionally with Shift. Escape always leaves the mode.")
@@ -76,7 +87,9 @@ enum HotkeyCaptureResult {
                 String(localized: "This key is already the mode key for \(other.command.localizedDisplayName).")
             )
         }
-        if settings.hotkeyBindings.contains(where: { $0.binding.chordBinding?.conflicts(with: key) == true }) {
+        if settings.hotkeyBindings.contains(where: {
+            !$0.command.isPresentationLocal && $0.binding.chordBinding?.conflicts(with: key) == true
+        }) {
             return .rejected(String(localized: "A shortcut already uses this key"))
         }
         settings.updateModeKey(for: actionId, newModeKey: key)
@@ -111,6 +124,7 @@ enum HotkeyInputMonitoringStatus: Equatable {
 }
 
 enum HotkeySettingsDisplayModel {
+    private static let defaultText = String(localized: "Default")
     private static let unassignedText = String(localized: "Unassigned")
     struct Group: Identifiable {
         let category: HotkeyCategory
@@ -121,13 +135,17 @@ enum HotkeySettingsDisplayModel {
         }
     }
 
-    static func search(_ query: String, bindings: [HotkeyBinding]) -> [Group] {
+    static func search(
+        _ query: String,
+        bindings: [HotkeyBinding],
+        presentationShortcuts: PresentationShortcuts? = nil
+    ) -> [Group] {
         let normalizedQuery = ActionCatalog.normalizedSearchTerm(query)
         var bindingsByCategory: [HotkeyCategory: [HotkeyBinding]] = [:]
         for binding in bindings {
             guard ActionCatalog.visibility(for: binding.id).map({ ![.unassignable, .niriSettings].contains($0) })
                 ?? true,
-                matchesSearch(normalizedQuery, binding: binding)
+                matchesSearch(normalizedQuery, binding: binding, presentationShortcuts: presentationShortcuts)
             else { continue }
             bindingsByCategory[binding.category, default: []].append(binding)
         }
@@ -155,7 +173,11 @@ enum HotkeySettingsDisplayModel {
         }
     }
 
-    private static func matchesSearch(_ normalizedQuery: String, binding: HotkeyBinding) -> Bool {
+    private static func matchesSearch(
+        _ normalizedQuery: String,
+        binding: HotkeyBinding,
+        presentationShortcuts: PresentationShortcuts?
+    ) -> Bool {
         guard !normalizedQuery.isEmpty else { return true }
         if let terms = ActionCatalog.normalizedSearchTerms(for: binding.id) {
             if terms.contains(where: { $0.contains(normalizedQuery) }) { return true }
@@ -165,8 +187,17 @@ enum HotkeySettingsDisplayModel {
         {
             return true
         }
-        return ActionCatalog.normalizedSearchTerm(displayString(for: binding.binding)).contains(normalizedQuery)
-            || ActionCatalog.normalizedSearchTerm(humanReadableString(for: binding.binding)).contains(normalizedQuery)
+        func matches(_ trigger: HotkeyTrigger) -> Bool {
+            ActionCatalog.normalizedSearchTerm(displayString(for: trigger)).contains(normalizedQuery)
+                || ActionCatalog.normalizedSearchTerm(humanReadableString(for: trigger)).contains(normalizedQuery)
+        }
+
+        if matches(binding.binding) { return true }
+        guard binding.binding == .presentationDefault else { return false }
+        if let shortcut = ActionCatalog.spec(for: binding.command)?.defaultBinding, matches(.chord(shortcut)) {
+            return true
+        }
+        return presentationShortcuts?.chords(for: binding.command).contains { matches(.chord($0)) } == true
     }
 
     static func displayString(for binding: KeyBinding) -> String {
@@ -175,6 +206,8 @@ enum HotkeySettingsDisplayModel {
 
     static func displayString(for trigger: HotkeyTrigger) -> String {
         switch trigger {
+        case .presentationDefault:
+            return defaultText
         case .unassigned:
             return unassignedText
         case let .chord(binding):
@@ -190,6 +223,8 @@ enum HotkeySettingsDisplayModel {
 
     static func humanReadableString(for trigger: HotkeyTrigger) -> String {
         switch trigger {
+        case .presentationDefault:
+            return defaultText
         case .unassigned:
             return unassignedText
         case let .chord(binding):
