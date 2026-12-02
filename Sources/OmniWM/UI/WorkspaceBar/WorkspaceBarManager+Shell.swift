@@ -37,6 +37,12 @@ extension WorkspaceBarManager {
 
     private func applyShellProfile(_ config: ShellConfig) {
         guard let controller else { return }
+        let settings = config.widgetSettings["workspaces"].flatMap { try? ShellServiceValue.decode($0) }
+        let showsGroups = settings?.fields?["showColumnGroups"] == .bool(true)
+        if showsGroups != showsColumnGroups {
+            showsColumnGroups = showsGroups
+            controller.surfaceReconciler.noteBordersAndBarsChanged()
+        }
         let bar = config.barOverride
         if controller.settings.workspaceBar.profileOverride != bar {
             controller.settings.workspaceBar.profileOverride = bar

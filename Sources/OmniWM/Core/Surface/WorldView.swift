@@ -116,9 +116,11 @@ struct WorldView {
         for monitor in controller.workspaceManager.monitors {
             let resolved = settings.workspaceBar.resolved(for: monitor)
             let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
+            var projectionOptions = resolved.projectionOptions
+            projectionOptions.showColumnGroups = controller.workspaceBarManager.showsColumnGroups
             let projection = controller.workspaceBarProjection(
                 for: monitor,
-                projection: resolved.projectionOptions
+                projection: projectionOptions
             )
             bars.append(
                 DesiredBarSurface(

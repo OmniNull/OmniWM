@@ -18,6 +18,7 @@ struct ShellBarItem: Equatable, Sendable {
     var badge = ""
     var floating = false
     let windows: [ShellBarWindow]
+    var column: WorkspaceBarColumnMembership?
 }
 
 struct ShellBarWorkspace: Equatable, Sendable {
@@ -219,7 +220,7 @@ struct ShellBarData: Equatable, Sendable {
     private static func write(_ items: [ShellBarItem], to writer: inout ShellValueWriter) {
         writer.array(items.count)
         for item in items {
-            writer.map(9)
+            writer.map(item.column == nil ? 9 : 11)
             writer.key("id")
             writer.string(item.id)
             writer.key("bundle")
@@ -236,6 +237,12 @@ struct ShellBarData: Equatable, Sendable {
             writer.string(item.badge)
             writer.key("floating")
             writer.bool(item.floating)
+            if let column = item.column {
+                writer.key("column")
+                writer.number(Double(column.index))
+                writer.key("activeTab")
+                writer.bool(column.isActiveTab)
+            }
             writer.key("windows")
             writer.array(item.windows.count)
             for window in item.windows {

@@ -114,20 +114,29 @@ struct WorkspaceBarDataSource {
         let grouping: WorkspaceBarWindowProjector.Grouping = options.deduplicateAppIcons
             ? .byApp(keepsLayoutOrder: topology.hasColumns) : .individual
         let entries = snapshot.entries
-        func items(_ indices: [Int]) -> [WorkspaceBarWindowItem] {
+        var columns: [Int: WorkspaceBarColumnMembership] = [:]
+        let tiled = WorkspaceEntryOrdering
+            .orderedIndices(snapshot.tiled, in: entries, topology: topology) { column, number, members in
+                guard options.showColumnGroups else { return }
+                for index in members {
+                    columns[index] = WorkspaceBarColumnMembership(
+                        index: number,
+                        isActiveTab: column.activeTab == entries[index].token
+                    )
+                }
+            }
+        let floating = WorkspaceEntryOrdering.orderedIndices(snapshot.floating, in: entries, topology: topology)
+        func items(_ order: [Int], columns: [Int: WorkspaceBarColumnMembership] = [:]) -> [WorkspaceBarWindowItem] {
             windowProjector.items(
                 entries: entries,
-                order: visibilityOrdered(
-                    WorkspaceEntryOrdering.orderedIndices(indices, in: entries, topology: topology),
-                    in: entries,
-                    hiddenAppPIDs: hiddenAppPIDs
-                ),
+                order: visibilityOrdered(order, in: entries, columns: columns, hiddenAppPIDs: hiddenAppPIDs),
                 grouping: grouping,
                 focusedToken: focusedToken,
-                hiddenAppPIDs: hiddenAppPIDs
+                hiddenAppPIDs: hiddenAppPIDs,
+                columns: columns
             )
         }
-        return (items(snapshot.tiled), items(snapshot.floating))
+        return (items(tiled, columns: columns), items(floating))
     }
 
     private func workspaceSnapshot(
@@ -189,6 +198,7 @@ struct WorkspaceBarDataSource {
     private func visibilityOrdered(
         _ order: [Int],
         in entries: [WindowState],
+        columns: [Int: WorkspaceBarColumnMembership],
         hiddenAppPIDs: Set<pid_t>
     ) -> [Int] {
         guard !hiddenAppPIDs.isEmpty else { return order }
@@ -196,7 +206,7 @@ struct WorkspaceBarDataSource {
         var hidden: [Int] = []
         visible.reserveCapacity(order.count)
         for index in order {
-            if hiddenAppPIDs.contains(entries[index].pid) {
+            if hiddenAppPIDs.contains(entries[index].pid), columns[index] == nil {
                 hidden.append(index)
             } else {
                 visible.append(index)

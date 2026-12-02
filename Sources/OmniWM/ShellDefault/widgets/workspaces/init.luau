@@ -19,6 +19,7 @@ type Metrics = {
     indicator: string,
     compact: boolean,
     occupiedBackground: boolean,
+    showColumnGroups: boolean,
     markerAlways: boolean,
     focusCue: boolean,
     separator: boolean,
@@ -27,14 +28,14 @@ type Metrics = {
 
 local INDICATORS = { pills = true, underline = true, dots = true, numbers = true, minimal = true }
 
-local function metrics(ctx: Context, style: BarStyle, settings): Metrics
+local function metrics(ctx: Context, style: BarStyle, settings: { [string]: any }): Metrics
     local capsule = style.transparent and style.backgrounds
     local indicator = if INDICATORS[settings.indicator] then settings.indicator else "pills"
     local across = math.max(16, style.height - 4)
     local m = { across = across, item = if capsule and indicator ~= "pills" then across - 4 else across,
         icon = look.px(ctx, "icon"), slot = look.px(ctx, "slot"), scale = look.scale(ctx),
         vertical = style.vertical, capsule = capsule, indicator = indicator, compact = settings.compact == true,
-        occupiedBackground = settings.occupiedBackground == true,
+        occupiedBackground = settings.occupiedBackground == true, showColumnGroups = settings.showColumnGroups == true,
         markerAlways = false, focusCue = false, separator = true, tight = false }
     if look.workspaceMetrics then
         for key, value in look.workspaceMetrics(ctx, style, m) or {} do
@@ -148,7 +149,7 @@ local function windowHelp(item: BarItem, bar: Bar): string
 end
 
 local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: Metrics, shift: number)
-    local style = bar.style
+    local style = bar.style :: BarStyle
     local drag = bar.drag
     local glyph = { window = item.id, placeholder = "app.dashed", w = m.icon, h = m.icon,
         color = appHidden(item) and "error/0.32" or nil }
@@ -168,6 +169,9 @@ local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: M
     if drag ~= nil and contains(drag.icons, item.id) then
         slot.border = "accent"
         slot.borderWidth = 1.5
+    elseif m.showColumnGroups and item.activeTab then
+        slot.border = style.accents and "accent" or "foreground/0.6"
+        slot.borderWidth = 1
     end
     glyph.window = item.id
     glyph.opacity = (drag ~= nil and contains(drag.sources, item.id)) and 0.35 or iconOpacity(item, style, workspace.focused)
@@ -295,6 +299,14 @@ local function underline(pill, m: Metrics)
     return ui.stack{ key = pill.key, pill, bar }
 end
 
+local function columnGroup(icons: { Element }, first: number, last: number, gap: number, m: Metrics)
+    local group: Props = { gap = gap, radius = look.radius(5), border = "foreground/0.3", borderWidth = 1 }
+    for index = first, last do
+        group[#group + 1] = icons[index]
+    end
+    return line(m.vertical, group), #group * m.slot + (#group - 1) * gap
+end
+
 local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m: Metrics)
     local style = bar.style
     local dropTarget = bar.drag ~= nil and contains(bar.drag.workspaces, workspace.id)
@@ -306,6 +318,7 @@ local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m:
     local children = { spacer(m.vertical, edge) }
     local sizes = { edge }
     local tiled, floating = {}, {}
+    local columns: { [number]: number }? = nil
     if not m.compact then
         for _, item in ipairs(workspace.windows) do
             if item.floating then
@@ -313,6 +326,10 @@ local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m:
             else
                 local index = #tiled + 1
                 tiled[index] = windowIcon(item, workspace, bar, m, gap and (index < gap and -half or half) or 0)
+                if m.showColumnGroups and item.column ~= nil then
+                    columns = columns or {}
+                    columns[index] = item.column
+                end
             end
         end
     end
@@ -333,9 +350,24 @@ local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m:
             sizes[#children] = 5
         end
     end
-    for _, icon in ipairs(tiled) do
-        children[#children + 1] = icon
-        sizes[#children] = m.slot
+    local first = 1
+    while first <= #tiled do
+        local last = first
+        local column = columns and columns[first]
+        if columns and column ~= nil then
+            while columns[last + 1] == column do
+                last += 1
+            end
+        end
+        if last > first then
+            local group, span = columnGroup(tiled, first, last, pill.gap, m)
+            children[#children + 1] = group
+            sizes[#sizes + 1] = span
+        else
+            children[#children + 1] = tiled[first]
+            sizes[#sizes + 1] = m.slot
+        end
+        first = last + 1
     end
     if #floating > 0 then
         local rule = if #tiled > 0 then separator(m) else nil

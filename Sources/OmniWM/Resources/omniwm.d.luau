@@ -83,6 +83,8 @@ export type BarItem = {
     hidden: number,
     badge: string,
     floating: boolean,
+    column: number?, -- One-based Niri column when the bar displays this window in a column group.
+    activeTab: boolean?, -- Whether this group member is the visible tab in its column.
     windows: { BarWindow },
 }
 

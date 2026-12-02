@@ -18339,6 +18339,23 @@
         }
       }
     },
+    "Show Niri column groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Niri column groups"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 Niri 列分组"
+          }
+        }
+      }
+    },
     "Display style" : {
       "extractionState" : "manual",
       "localizations" : {

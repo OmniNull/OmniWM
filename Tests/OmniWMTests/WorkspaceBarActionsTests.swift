@@ -6,6 +6,9 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 @testable import OmniWM
+import OmniWMIPC
+import OmniWMScriptHost
+import OmniWMShellCore
 import XCTest
 
 @MainActor
@@ -433,6 +436,147 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(layout.columnCount, 1)
         XCTAssertEqual(layout.placements[first.id], .init(column: 0, row: 0, columnTileCount: 2))
         XCTAssertEqual(layout.placements[second.id], .init(column: 0, row: 1, columnTileCount: 2))
+    }
+
+    func testConfiguredNiriColumnGroupsRenderAndSelectAnExactTab() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let bars = controller.workspaceBarManager
+        let settings = controller.settings
+        settings.workspaceBar.enabled = true
+        settings.workspaceBar.deduplicateAppIcons = true
+        settings.workspaceBar.hoverPreviewsEnabled = false
+        bars.setup(controller: controller, settings: settings)
+        defer {
+            bars.cleanup()
+            controller.layoutRefreshController.resetState()
+        }
+
+        let workspaceId = fixture.ws2
+        let firstTab = try addWindow(pid: 700_101, windowId: 101, to: workspaceId, fixture: fixture)
+        let secondTab = try addWindow(pid: 700_101, windowId: 102, to: workspaceId, fixture: fixture)
+        let firstStacked = try addWindow(pid: 700_102, windowId: 103, to: workspaceId, fixture: fixture)
+        let secondStacked = try addWindow(pid: 700_103, windowId: 104, to: workspaceId, fixture: fixture)
+        let firstStandalone = try addWindow(pid: 700_101, windowId: 105, to: workspaceId, fixture: fixture)
+        let secondStandalone = try addWindow(pid: 700_101, windowId: 106, to: workspaceId, fixture: fixture)
+        for (first, second) in [(firstTab, secondTab), (firstStacked, secondStacked)] {
+            XCTAssertTrue(controller.commitWorkspaceBarDrop(
+                .niriStack(workspaceId, target: first.id, position: .after),
+                source: .init(tokens: [second.id], workspaceId: workspaceId, isFloating: false)
+            ))
+        }
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let firstNode = try XCTUnwrap(engine.findNode(for: firstTab, in: workspaceId))
+        let column = try XCTUnwrap(engine.findColumn(containing: firstNode, in: workspaceId))
+        manager.withEngineMutationScope(in: workspaceId) {
+            engine.activateWindow(firstNode.id, in: workspaceId)
+            XCTAssertTrue(engine.setColumnDisplay(
+                .tabbed, for: column, in: workspaceId, motion: .disabled, orientation: .horizontal
+            ))
+        }
+        XCTAssertEqual(manager.activeWorkspace(on: fixture.mainMonitor.id)?.id, fixture.ws1)
+
+        let configuration = bars.shellConfiguration
+        try await configuration.ensureLoaded()
+        let option = "showColumnGroups"
+        XCTAssertEqual(configuration.widgetSchemas["workspaces"]?.options[option]?.defaultValue, .bool(false))
+        let widget = try ShellRenderedWidget("workspaces")
+        let ungrouped = try renderedBarData(fixture)
+        widget.render(ungrouped)
+        XCTAssertTrue(renderedColumnGroups(widget).isEmpty)
+        let originalApp = try XCTUnwrap(ungrouped.workspaces.first { $0.id == "2" }?.windows.first { $0.count == 4 })
+        XCTAssertEqual(Set(originalApp.windows.map(\.id)), Set(
+            [firstTab, secondTab, firstStandalone, secondStandalone].map { id(for: $0, bars: bars) }
+        ))
+
+        try await configuration.setWidgetValue(.bool(true), widget: "workspaces", key: option)
+        let widgetSettings = try XCTUnwrap(configuration.config.widgetSettings["workspaces"])
+        XCTAssertEqual(widgetSettings.withUnsafeBufferPointer {
+            omni_instance_set_value(widget.instance, "settings", $0.baseAddress, $0.count)
+        }, OMNI_OK)
+        var data = try renderedBarData(fixture)
+        let grouped = try XCTUnwrap(data.workspaces.first { $0.id == "2" }?.windows)
+        let expectedGroups = [[firstTab, secondTab], [firstStacked, secondStacked]].map { group in
+            group.map { "window \(id(for: $0, bars: bars))" }
+        }
+        let standalone = try XCTUnwrap(grouped.first { $0.count == 2 })
+        XCTAssertEqual(
+            standalone.windows.map(\.id),
+            [firstStandalone, secondStandalone].map { id(for: $0, bars: bars) }
+        )
+        let firstTarget = expectedGroups[0][0]
+        let secondTarget = expectedGroups[0][1]
+        for vertical in [true, false] {
+            data.style.vertical = vertical
+            widget.render(data)
+            XCTAssertEqual(renderedColumnGroups(widget), expectedGroups)
+            let nodes = widget.tree()
+            XCTAssertTrue(try XCTUnwrap(nodes.first { widget.text.string($0.content.target) == firstTarget })
+                .paint.stroke.isVisible)
+            XCTAssertFalse(try XCTUnwrap(nodes.first { widget.text.string($0.content.target) == secondTarget })
+                .paint.stroke.isVisible)
+            XCTAssertTrue(try XCTUnwrap(nodes
+                    .first { widget.text.string($0.content.target) == "window \(standalone.id)" })
+                .content.opensPopout)
+        }
+
+        let button = try XCTUnwrap(widget.surface.layout.core.elements {
+            $0.drag && widget.text.string($0.target) == secondTarget
+        }.first)
+        let frame = try XCTUnwrap(widget.surface.shownFrame(of: button))
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        widget.surface.press(at: point)
+        widget.surface.release(at: point)
+        let click = try XCTUnwrap(widget.clicks.last?.action)
+        XCTAssertEqual(click, "window focus \(id(for: secondTab, bars: bars))")
+        bars.performShellRequest(try XCTUnwrap(ShellRequest(click)), origin: .init(monitor: fixture.mainMonitor.id))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(column.activeWindow?.token, secondTab.id)
+        XCTAssertEqual(manager.activeWorkspace(on: fixture.mainMonitor.id)?.id, workspaceId)
+        widget.render(try renderedBarData(fixture))
+        XCTAssertTrue(try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == secondTarget })
+            .paint.stroke.isVisible)
+
+        manager.withEngineMutationScope(in: workspaceId) {
+            engine.setProjectionExclusions([secondTab.id], in: workspaceId)
+        }
+        widget.render(try renderedBarData(fixture))
+        XCTAssertTrue(try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == firstTarget })
+            .paint.stroke.isVisible)
+
+        try await configuration.setWidgetValue(.bool(false), widget: "workspaces", key: option)
+        let disabled = try renderedBarData(fixture)
+        XCTAssertTrue(disabled.workspaces.flatMap(\.windows).allSatisfy { $0.column == nil })
+        XCTAssertTrue(disabled.workspaces.flatMap(\.windows).contains { $0.count == originalApp.count })
+    }
+
+    private func renderedBarData(_ fixture: Fixture) throws -> ShellBarData {
+        let controller = fixture.controller
+        let bar = try XCTUnwrap(WorldView(controller: controller).barSurfaces()
+            .first { $0.monitor.id == fixture.mainMonitor.id })
+        var icons: [String: NSImage] = [:]
+        return ShellBarData(
+            monitor: bar.monitor, snapshot: bar.snapshot, style: ShellBarStyle(),
+            sessionToken: controller.workspaceBarManager.shellSessionToken,
+            badges: controller.workspaceBarManager.notificationBadges, icons: &icons
+        )
+    }
+
+    private func renderedColumnGroups(_ widget: ShellRenderedWidget) -> [[String]] {
+        let nodes = widget.tree()
+        return nodes.indices.compactMap { index in
+            let node = nodes[index]
+            guard node.content.target == 0, node.paint.stroke.isVisible else { return nil }
+            let targets = nodes[(index + 1) ..< Int(node.subtreeEnd)].map { widget.text.string($0.content.target) }
+                .filter { $0.hasPrefix("window ") }
+            return targets.count > 1 ? targets : nil
+        }
+    }
+
+    private func id(for handle: WindowHandle, bars: WorkspaceBarManager) -> String {
+        IPCWindowOpaqueID.encode(pid: handle.id.pid, windowId: handle.id.windowId, sessionToken: bars.shellSessionToken)
     }
 
     private func columnTokens(in workspaceId: WorkspaceDescriptor.ID, fixture: Fixture) throws -> [[WindowToken]] {

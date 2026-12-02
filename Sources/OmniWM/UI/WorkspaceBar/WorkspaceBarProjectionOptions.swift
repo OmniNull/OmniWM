@@ -8,6 +8,7 @@ struct WorkspaceBarProjectionOptions: Equatable {
     let hideEmptyWorkspaces: Bool
     let showFloatingWindows: Bool
     let excludedBundleIDs: Set<String>
+    var showColumnGroups = false
 
     func excludes(bundleId: String?) -> Bool {
         guard !excludedBundleIDs.isEmpty, let bundleId else { return false }

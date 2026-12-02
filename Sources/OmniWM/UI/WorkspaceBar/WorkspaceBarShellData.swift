@@ -145,7 +145,8 @@ extension ShellBarData {
             count: window.windowCount,
             hidden: window.hiddenWindowCount,
             badge: badges.label(for: window.bundleId) ?? "",
-            windows: windows
+            windows: windows,
+            column: window.column
         )
     }
 
