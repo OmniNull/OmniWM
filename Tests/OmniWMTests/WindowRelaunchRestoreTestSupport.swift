@@ -139,6 +139,14 @@ struct RelaunchFixture {
         }
     }
 
+    func keepExistingWindowSizes(observedWidth: CGFloat) {
+        controller.settings.niri.keepExistingWindowWidth = true
+        controller.applyNiriStripPolicies()
+        controller.axEventHandler.frameObservations.observedFrame = { _ in
+            CGRect(x: 0, y: 0, width: observedWidth, height: 240)
+        }
+    }
+
     func columnTokens(containing token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> [WindowToken] {
         guard let engine,
               let node = engine.findNode(for: token, in: workspaceId)
