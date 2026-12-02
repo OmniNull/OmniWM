@@ -94,45 +94,31 @@ struct SettingsNumberStepperRow: View {
     }
 }
 
-struct MonitorScopeSection: View {
-    @Binding var selectedMonitor: Monitor.ID?
-    let monitors: [Monitor]
+struct MonitorScopeSection<Row: MonitorSettingsType>: View where Row.ID == UUID {
+    @Binding var selection: MonitorOverrideTarget.ID?
+    let choices: [MonitorOverrideTarget]
+    let rows: [Row]
     let field: SettingsFieldID
-    let overrideID: (Monitor) -> String?
-    let reset: (Monitor) -> Void
+    let reset: (MonitorOverrideTarget) -> Void
 
     var body: some View {
         Section("Display") {
-            Picker("Configure", selection: $selectedMonitor) {
-                Text("All Displays").tag(nil as Monitor.ID?)
-                if !monitors.isEmpty {
-                    Divider()
-                    ForEach(monitors, id: \.id) { monitor in
-                        HStack {
-                            Text(monitor.name)
-                            if monitor.isMain {
-                                Text("(Main)")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .tag(monitor.id as Monitor.ID?)
-                    }
-                }
-            }
-
-            if let monitorId = selectedMonitor,
-               let monitor = monitors.first(where: { $0.id == monitorId })
-            {
-                let row = overrideID(monitor)
+            MonitorOverridePicker(
+                title: "Configure",
+                allDisplays: "All Displays",
+                choices: choices,
+                selection: $selection
+            )
+            if let target = choices.first(where: { $0.id == selection }) {
+                let row = target.settings(in: rows)?.id.uuidString
+                if let identifier = target
+                    .savedIdentifier { Text(verbatim: identifier).font(.caption).textSelection(.enabled) }
                 LabeledContent("Overrides") {
                     HStack {
-                        Text(row != nil ? String(localized: "Custom") :
-                            String(localized: "Using global defaults"))
+                        Text(row != nil ? String(localized: "Custom") : String(localized: "Using global defaults"))
                             .foregroundStyle(.secondary)
-                        Button("Reset Display Overrides") {
-                            reset(monitor)
-                        }
-                        .disabled(row == nil)
+                        Button("Reset Display Overrides") { reset(target) }
+                            .disabled(row == nil)
                     }
                 }
                 .settingsField(field, row: row)

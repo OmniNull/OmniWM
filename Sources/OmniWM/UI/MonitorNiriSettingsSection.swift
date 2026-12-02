@@ -6,23 +6,23 @@ import SwiftUI
 struct MonitorNiriSettingsSection: View {
     @Bindable var settings: SettingsStore
     @Bindable var controller: WMController
-    let monitor: Monitor
+    let monitor: MonitorOverrideTarget
 
     private func updateSetting(_ update: (inout MonitorNiriSettings) -> Void) {
-        var ms = settings.niri.settings(for: monitor) ?? MonitorNiriSettings(monitorName: monitor.name)
+        var ms = monitor.settings(in: settings.niri.monitorOverrides) ?? MonitorNiriSettings(monitorName: monitor.name)
         update(&ms)
-        settings.niri.update(ms, for: monitor)
+        monitor.store(ms, in: &settings.niri.monitorOverrides)
         controller.updateMonitorNiriSettings()
     }
 
     var body: some View {
-        let ms = settings.niri.settings(for: monitor)
+        let ms = monitor.settings(in: settings.niri.monitorOverrides)
         let row = ms?.id.uuidString
-        let resolved = settings.niri.resolved(for: monitor)
+        let resolved = settings.niri.resolved(override: ms)
         let effectiveSpan = resolved.defaultContainerPrimarySpan ?? 1.0 / Double(resolved.visibleContainerCount)
         let spanMode = Binding<NiriDefaultSpanSettingsSection.Mode>(
             get: {
-                switch settings.niri.settings(for: monitor)?.defaultContainerPrimarySpan {
+                switch monitor.settings(in: settings.niri.monitorOverrides)?.defaultContainerPrimarySpan {
                 case nil: .useGlobal
                 case .auto: .auto
                 case .app: .app
@@ -71,8 +71,8 @@ struct MonitorNiriSettingsSection: View {
                             $0.visibleContainerCount = Int(newValue)
                         }
                     }
-                    if newValue > 0 {
-                        controller.rebalanceNiriSizesForVisibleContainerCountChange(on: monitor.id)
+                    if newValue > 0, let display = monitor.monitor {
+                        controller.rebalanceNiriSizesForVisibleContainerCountChange(on: display.id)
                     }
                 },
                 onReset: {
@@ -82,6 +82,10 @@ struct MonitorNiriSettingsSection: View {
                     }
                 }
             )
+
+            if monitor.monitor == nil, !resolved.fitsVisibleContainerCount, let count = ms?.visibleContainerCount {
+                LabeledContent("Saved Visible Container Count", value: count.formatted())
+            }
 
             OverridableToggle(
                 field: .init(.monitorNiriOverrides, row: row, leaf: "infiniteLoop"),
@@ -132,7 +136,8 @@ struct MonitorNiriSettingsSection: View {
                 onChange: { newValue in updateSetting { $0.overscrollVisibleStripPercent = Int(newValue) } },
                 onReset: { updateSetting { $0.overscrollVisibleStripPercent = nil } }
             )
-            .disabled(!(ms?.allowOverscroll ?? settings.niri.allowOverscroll))
+            .disabled(!(ms?.allowOverscroll ?? settings.niri.allowOverscroll) &&
+                (monitor.monitor != nil || ms?.overscrollVisibleStripPercent == nil))
 
             SingleWindowFitControls(
                 label: String(localized: "Single Window"),

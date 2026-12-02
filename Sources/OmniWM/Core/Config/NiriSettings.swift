@@ -223,7 +223,7 @@ final class NiriSettings {
         resolved(override: settings(for: monitor))
     }
 
-    private func resolved(override: MonitorNiriSettings?) -> ResolvedNiriSettings {
+    func resolved(override: MonitorNiriSettings?) -> ResolvedNiriSettings {
         let defaultSpan: Double? = if let spanOverride = override?.defaultContainerPrimarySpan {
             spanOverride.customSpan
         } else {

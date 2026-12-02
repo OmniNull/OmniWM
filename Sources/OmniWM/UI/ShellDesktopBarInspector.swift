@@ -19,6 +19,24 @@ struct ShellDesktopBarInspector: View {
         Group {
             if let monitor = editor.monitor {
                 ShellDesktopBarDisplayInspector(editor: editor, monitor: monitor)
+            } else if let display = editor.selectedDisplay {
+                if let style, let row = display.settings(in: style.monitorOverrides) {
+                    SavedBarOverridesSection(
+                        title: editor.configuration.styleTitle(style.profile),
+                        row: row
+                    ) { key, _ in
+                        editor.resetSavedDisplay(row, key: key, profile: style.profile)
+                    }
+                }
+                if let row = display.settings(in: editor.settings.workspaceBar.monitorOverrides) {
+                    SavedBarOverridesSection(
+                        title: String(localized: "All styles"),
+                        row: row,
+                        shared: true
+                    ) { _, change in
+                        editor.resetSharedDisplay(display, change: change)
+                    }
+                }
             } else {
                 positionSection
                 placementSection

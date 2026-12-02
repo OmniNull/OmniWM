@@ -7,27 +7,30 @@ import SwiftUI
 struct SpacingSettingsPage: View {
     @Bindable var settings: SettingsStore
     @Bindable var controller: WMController
-    @State private var selectedGapMonitor: Monitor.ID?
+    @State private var selectedGapMonitor: MonitorOverrideTarget.ID?
     @State private var connectedMonitors: [Monitor] = Monitor.current()
 
     var body: some View {
+        let choices = MonitorOverrideTarget.choices(
+            monitors: connectedMonitors,
+            layers: [settings.gaps.monitorOverrides]
+        )
+        let selected = choices.first { $0.id == selectedGapMonitor }
         Form {
             MonitorScopeSection(
-                selectedMonitor: $selectedGapMonitor,
-                monitors: connectedMonitors,
+                selection: $selectedGapMonitor,
+                choices: choices,
+                rows: settings.gaps.monitorOverrides,
                 field: .monitorGapOverrides,
-                overrideID: { settings.gaps.settings(for: $0)?.id.uuidString },
                 reset: { monitor in
-                    settings.gaps.remove(for: monitor)
+                    monitor.store(nil, in: &settings.gaps.monitorOverrides)
                     controller.updateMonitorGapSettings()
                 }
             )
 
             Section("Layout") {
-                if let monitorId = selectedGapMonitor,
-                   let monitor = connectedMonitors.first(where: { $0.id == monitorId })
-                {
-                    let overrides = settings.gaps.settings(for: monitor)
+                if let monitor = selected {
+                    let overrides = monitor.settings(in: settings.gaps.monitorOverrides)
                     OverridableSlider(
                         field: .init(.monitorGapOverrides, row: overrides?.id.uuidString, leaf: "innerGap"),
                         label: String(localized: "Inner Gaps"),
@@ -59,10 +62,8 @@ struct SpacingSettingsPage: View {
             .id("Layout")
 
             Section("Outer Margins") {
-                if let monitorId = selectedGapMonitor,
-                   let monitor = connectedMonitors.first(where: { $0.id == monitorId })
-                {
-                    let overrides = settings.gaps.settings(for: monitor)
+                if let monitor = selected {
+                    let overrides = monitor.settings(in: settings.gaps.monitorOverrides)
                     let row = overrides?.id.uuidString
                     OverridableSlider(
                         field: .init(.monitorGapOverrides, row: row, leaf: "outerGapLeft"),
@@ -118,9 +119,11 @@ struct SpacingSettingsPage: View {
                         },
                         onReset: { updateGapSetting(for: monitor) { $0.fullscreenUsesOuterGaps = nil } }
                     )
-                    SettingsCaption(String(
-                        localized: "Overrides selected global outer-margin values for \(monitor.name). \(topGapCaption(overrides?.outerGapTop ?? settings.gaps.outerGapTop, on: monitor))"
-                    ))
+                    if let display = monitor.monitor {
+                        SettingsCaption(String(
+                            localized: "Overrides selected global outer-margin values for \(monitor.name). \(topGapCaption(overrides?.outerGapTop ?? settings.gaps.outerGapTop, on: display))"
+                        ))
+                    }
                     SettingsCaption(
                         localized: "Keeps these margins for OmniWM Full Screen and the Single Window ‘Full Screen’ fit. Any active Workspace Bar reservation is also kept; native macOS Full Screen is unchanged."
                     )
@@ -194,6 +197,11 @@ struct SpacingSettingsPage: View {
         }
         .formStyle(.grouped)
         .onAppear { connectedMonitors = Monitor.current() }
+        .onReceive(NotificationCenter.default
+            .publisher(for: NSApplication.didChangeScreenParametersNotification))
+        { _ in
+            connectedMonitors = Monitor.current()
+        }
     }
 
     private func topGapCaption(_ top: Double, on monitor: Monitor) -> String {
@@ -208,12 +216,12 @@ struct SpacingSettingsPage: View {
         controller.updateMonitorGapSettings()
     }
 
-    private func updateGapSetting(for monitor: Monitor, _ update: (inout MonitorGapSettings) -> Void) {
-        var ms = settings.gaps.settings(for: monitor) ?? MonitorGapSettings(
+    private func updateGapSetting(for monitor: MonitorOverrideTarget, _ update: (inout MonitorGapSettings) -> Void) {
+        var ms = monitor.settings(in: settings.gaps.monitorOverrides) ?? MonitorGapSettings(
             monitorName: monitor.name
         )
         update(&ms)
-        settings.gaps.update(ms, for: monitor)
+        monitor.store(ms.hasOverrides ? ms : nil, in: &settings.gaps.monitorOverrides)
         controller.updateMonitorGapSettings()
     }
 }

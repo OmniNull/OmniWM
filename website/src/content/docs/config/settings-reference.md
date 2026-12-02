@@ -795,6 +795,10 @@ Five arrays hold per-monitor exceptions to the global tables. Every entry requir
 
 Each override is one record in a list. Add a record to `monitorGapOverrides` to override a display’s gap settings. Remove that record to restore the global values. An empty or omitted list has no overrides.
 
+**Unreleased.** Available when building from `main`. In **Settings > Layouts**, the Spacing, Niri and Dwindle display pickers list saved overrides below the connected displays, marked **(Disconnected)**. Select one to see its values, reset a setting, or use **Reset Display Overrides** to forget that page’s overrides. A returning display with the same UUID uses its remaining overrides even if its name or macOS display ID changed.
+
+The **Display** picker in the bar editor also lists disconnected displays. Their saved values are grouped by the selected style (`shell.luau`) and **All styles** (`settings.luau`). Each reset affects its own group. Style-specific display values take precedence over the style’s bar settings, which in turn take precedence over the all-styles display values.
+
 When `workspaceBar.enabled = false`, no monitor can show its bar. Saved `monitorBarOverrides.enabled` values take effect again when the global bar is enabled.
 
 | Array | Overridable keys |
