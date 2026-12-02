@@ -41,12 +41,10 @@ struct MonitorSettingsTab: View {
         let layout = routingEditorLayout.settings
         return zip(sortedMonitors, layout).map { monitor, entry in
             RoutingArrangementCanvas.Tile(
-                id: monitor.id,
+                monitor: monitor,
                 column: entry.gridColumn,
                 row: entry.gridRow,
-                displayLabel: displayLabels[monitor.id],
-                fallbackName: monitor.name,
-                isMain: monitor.isMain
+                displayLabel: displayLabels[monitor.id]
             )
         }
     }

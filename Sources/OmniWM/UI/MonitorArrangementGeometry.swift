@@ -85,6 +85,23 @@ enum MonitorArrangementGeometry {
         let origin: CGPoint
     }
 
+    static func displaySizeInMillimeters(reported: CGSize, logical: CGSize) -> CGSize {
+        guard reported.width.isFinite, reported.height.isFinite, reported.width > 0, reported.height > 0 else {
+            let millimetersPerPoint: CGFloat = 25.4 / 72
+            return CGSize(width: logical.width * millimetersPerPoint, height: logical.height * millimetersPerPoint)
+        }
+        if logical.width != logical.height, (reported.width < reported.height) != (logical.width < logical.height) {
+            return CGSize(width: reported.height, height: reported.width)
+        }
+        return reported
+    }
+
+    static func routingTileSizes(for displaySizes: [CGSize], cellSide: CGFloat) -> [CGSize] {
+        let longestSide = displaySizes.reduce(CGFloat.zero) { max($0, $1.width, $1.height) }
+        let scale = longestSide > 0 ? cellSide / longestSide : 0
+        return displaySizes.map { CGSize(width: $0.width * scale, height: $0.height * scale) }
+    }
+
     static func gridFit(columns: Int, rows: Int, in canvas: CGSize, padding: CGFloat, spacing: CGFloat) -> GridFit {
         let columnCount = max(1, columns)
         let rowCount = max(1, rows)

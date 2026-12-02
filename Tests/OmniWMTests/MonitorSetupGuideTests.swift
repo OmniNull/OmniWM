@@ -25,6 +25,27 @@ final class MonitorSetupGuideTests: XCTestCase {
         XCTAssertNil(MonitorSetupMacOSAssessment.warning(for: monitors))
     }
 
+    func testRoutingPreviewReflectsRotationWithoutRenumberingOrMovingTheDraftTiles() throws {
+        let first = monitor(id: 91, frame: CGRect(x: 0, y: 0, width: 1600, height: 900))
+        let second = monitor(id: 92, frame: CGRect(x: 1600, y: 0, width: 1280, height: 720))
+        let rotated = monitor(id: 92, frame: CGRect(x: 1600, y: 0, width: 720, height: 1280))
+        let draft = MonitorSetupDraft(
+            monitors: [first, second], routingMode: .macOS, arrangements: [], mouseWarpEnabled: true,
+            workspaceConfigurations: []
+        )
+        let step = MonitorSetupPhysicalArrangementStep(
+            draft: .constant(draft), selectedMonitor: .constant(nil), draftMonitors: [first, second],
+            liveMonitors: [rotated, first], identificationOverlayController: MonitorIdentificationOverlayController()
+        )
+
+        let tile = try XCTUnwrap(step.routingTiles.last)
+        XCTAssertEqual(tile.id, second.id)
+        XCTAssertEqual(tile.identifierNumber, 2)
+        XCTAssertEqual(tile.column, draft.cell(for: second.id)?.column)
+        XCTAssertEqual(tile.row, draft.cell(for: second.id)?.row)
+        XCTAssertEqual(tile.monitor.frame.size, rotated.frame.size)
+    }
+
     func testMacOSAssessmentWarnsForSideBySideOverlapAndTransientGeometry() {
         let sideBySide = [
             monitor(id: 1, frame: CGRect(x: 0, y: 0, width: 1600, height: 900)),
