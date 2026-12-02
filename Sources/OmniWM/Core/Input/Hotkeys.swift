@@ -6,21 +6,6 @@ import Carbon
 import Foundation
 import IOKit.hidsystem
 
-struct HotkeyTapOperations {
-    var create: (
-        CGEventTapLocation, CGEventTapPlacement, CGEventTapOptions, CGEventMask, CGEventTapCallBack,
-        UnsafeMutableRawPointer?
-    ) -> CFMachPort? = CGEvent.tapCreate
-    var isEnabled: (CFMachPort) -> Bool = CGEvent.tapIsEnabled
-    var setEnabled: (CFMachPort, Bool) -> Void = CGEvent.tapEnable
-
-    var teardown: EventTapTeardownOperations {
-        var operations = EventTapTeardownOperations.live
-        operations.disableTap = { setEnabled($0, false) }
-        return operations
-    }
-}
-
 @MainActor
 final class HotkeyCenter {
     var onCommand: ((HotkeyInvocation) -> Void)?
@@ -38,16 +23,16 @@ final class HotkeyCenter {
     var pauseTimeout: Duration?
     let keyboardModeSleep: @MainActor (Duration) async throws -> Void
     let keyboardModeNow: () -> TimeInterval
-    let tapOperations: HotkeyTapOperations
+    let tapOverride: HotkeyTapOperations?
 
     init(
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        tapOperations: HotkeyTapOperations = HotkeyTapOperations()
+        tapOverride: HotkeyTapOperations? = nil
     ) {
         keyboardModeSleep = sleep
         keyboardModeNow = now
-        self.tapOperations = tapOperations
+        self.tapOverride = tapOverride
     }
 
     var isWindowSwitcherAvailable: Bool {
@@ -287,9 +272,18 @@ final class HotkeyCenter {
             }
         }
         let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-        hyperTriggerTap = tapOperations.create(
-            .cgSessionEventTap, .headInsertEventTap, .defaultTap, CGEventMask(eventMask), callback, selfPtr
-        )
+        hyperTriggerTap = if let tapOverride {
+            tapOverride.create(CGEventMask(eventMask), callback, selfPtr)
+        } else {
+            CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: CGEventMask(eventMask),
+                callback: callback,
+                userInfo: selfPtr
+            )
+        }
         guard let tap = hyperTriggerTap else {
             FallbackFiringRecorder.shared.note(.input, "hyperTapCreateFailed")
             return false
@@ -301,7 +295,7 @@ final class HotkeyCenter {
             return false
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        tapOperations.setEnabled(tap, true)
+        setTap(tap, enabled: true)
         return true
     }
 
@@ -332,7 +326,7 @@ final class HotkeyCenter {
         EventTapTeardown.tearDown(
             tap: &hyperTriggerTap,
             runLoopSource: &hyperTriggerRunLoopSource,
-            operations: tapOperations.teardown
+            operations: tapOverride?.teardown ?? .live
         )
     }
 }
@@ -354,13 +348,13 @@ extension HotkeyCenter {
         case .tapDisabledByTimeout:
             InputTapHealth.recordTapDisabled(mouse: false, byTimeout: true)
             if let tap = hyperTriggerTap {
-                tapOperations.setEnabled(tap, true)
+                setTap(tap, enabled: true)
             }
             resetTransientInputState()
             return Unmanaged.passUnretained(event)
         case .tapDisabledByUserInput:
             InputTapHealth.recordTapDisabled(mouse: false, byTimeout: false)
-            resetTransientInputState(reconcileTap: hyperTriggerTap.map(tapOperations.isEnabled) == true)
+            resetTransientInputState(reconcileTap: hyperTriggerTap.map { isTapEnabled($0) } == true)
             return Unmanaged.passUnretained(event)
         case _ where !isRunning:
             return Unmanaged.passUnretained(event)

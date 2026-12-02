@@ -196,8 +196,8 @@ extension HotkeyCenter {
             || keyboardModeInput.capturesKeys
             || heldTapKeys.hasSuppressedKeys
             || windowSwitcherInput.holdsKeyboard(for: .shortcut)
-        if tapOperations.isEnabled(tap) != enabled {
-            tapOperations.setEnabled(tap, enabled)
+        if isTapEnabled(tap) != enabled {
+            setTap(tap, enabled: enabled)
         }
     }
 

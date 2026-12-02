@@ -62,7 +62,7 @@ final class KeyboardModeTests: XCTestCase {
 
         var operations: HotkeyTapOperations {
             HotkeyTapOperations(
-                create: { _, _, _, _, _, _ in CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil) },
+                create: { _, _, _ in CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil) },
                 isEnabled: { _ in self.isEnabled },
                 setEnabled: { _, enabled in self.isEnabled = enabled }
             )
@@ -74,7 +74,7 @@ final class KeyboardModeTests: XCTestCase {
         tap: ModeTap = ModeTap(),
         onCommand: @escaping (HotkeyInvocation) -> Void = { _ in }
     ) throws -> HotkeyCenter {
-        let center = HotkeyCenter(tapOperations: tap.operations)
+        let center = HotkeyCenter(tapOverride: tap.operations)
         center.onCommand = onCommand
         center.updateBindings(
             extraBindings + [
