@@ -13,10 +13,13 @@ extension WorkspaceManager {
             targetMode: hydrationPlan.targetMode,
             floatingFrame: hydrationPlan.floatingFrame,
             niriPlacement: hydrationPlan.niriPlacement,
-            detachedNiriContainerSizingState: hydrationPlan.detachedNiriContainerSizingState,
+            detachedNiriContainerSizingState: hydrationPlan.detachedNiriContainerSizingState
+                ?? hydrationPlan.niriPlacement?.column.containerSizingState,
             dwindlePlacement: hydrationPlan.dwindlePlacement,
             consumedKey: hydrationPlan.consumedKey,
-            consumedEntry: hydrationPlan.consumedEntry
+            consumedEntry: hydrationPlan.consumedEntry,
+            reservesEntryForItsTitle: hydrationPlan.reservesEntryForItsTitle,
+            isTitleClaim: hydrationPlan.isTitleClaim
         )
     }
 
@@ -64,5 +67,15 @@ extension WorkspaceManager {
         if transition.refreshRestoreIntents {
             refreshRestoreIntentsForAllEntries()
         }
+    }
+}
+
+extension RestoreIntent {
+    mutating func apply(_ hydration: PersistedHydrationMutation) {
+        niriPlacement = hydration.niriPlacement
+        detachedNiriContainerSizingState = hydration.detachedNiriContainerSizingState
+        detachedNiriSizingIsSavedWidth = hydration.detachedNiriContainerSizingState != nil
+        dwindlePlacement = hydration.dwindlePlacement
+        savedDwindlePath = hydration.dwindlePlacement.map { SavedDwindlePath($0.steps) }
     }
 }

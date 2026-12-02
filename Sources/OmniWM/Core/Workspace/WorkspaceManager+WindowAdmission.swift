@@ -224,6 +224,7 @@ extension WorkspaceManager {
         }
 
         let previousFocus = focusSessionSnapshot
+        persistedRestoreCatalogStore.noteRekeyed(from: oldToken, to: newToken)
         recordReconcileEvent(
             .windowRekeyed(
                 from: oldToken,

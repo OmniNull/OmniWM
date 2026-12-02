@@ -193,6 +193,7 @@ final class MonitorRestoreIdentityTests: XCTestCase {
                 metadata: planned ?? metadata,
                 catalog: PersistedWindowRestoreCatalog(entries: entries),
                 consumedEntries: Set(consumed.map(PersistedWindowRestoreConsumptionKey.init(entry:))),
+                firstSighting: nil,
                 monitors: [],
                 workspaceIdForName: { workspaceIds[$0] }
             ))
@@ -253,6 +254,7 @@ final class MonitorRestoreIdentityTests: XCTestCase {
                 metadata: metadata,
                 catalog: PersistedWindowRestoreCatalog(entries: [entry]),
                 consumedEntries: [],
+                firstSighting: nil,
                 monitors: current,
                 workspaceIdForName: { $0 == "1" ? workspaceId : nil }
             )

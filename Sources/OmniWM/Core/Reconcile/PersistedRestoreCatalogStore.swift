@@ -6,6 +6,23 @@ import Foundation
 
 struct RestoreCatalogBuildSnapshot: Sendable {
     let entries: [PersistedWindowRestoreCatalogBuildEntry]
+    var departedEntries: [PersistedWindowRestoreEntry] = []
+}
+
+struct DepartedWindowRestoreEntry {
+    let entry: PersistedWindowRestoreEntry
+    let closedAt: ContinuousClock.Instant
+    var ownerTerminatedAt: ContinuousClock.Instant?
+
+    func isClaimable(at now: ContinuousClock.Instant) -> Bool {
+        guard let ownerTerminatedAt else { return false }
+        return now - ownerTerminatedAt <= PersistedRestoreCatalogStore.relaunchClaimPeriod
+    }
+}
+
+struct RestoredNiriColumn: Equatable {
+    let workspaceId: WorkspaceDescriptor.ID
+    let index: Int
 }
 
 struct PersistedWindowRestoreCatalogBuildEntry: Sendable {
@@ -75,6 +92,7 @@ enum PersistedWindowRestoreCatalogBuilder {
                 }
             }
         }
+        persistedEntries.append(contentsOf: snapshot.departedEntries)
 
         persistedEntries.sort { lhs, rhs in
             let lhsWorkspace = lhs.restoreIntent.workspaceName
@@ -100,8 +118,19 @@ enum PersistedWindowRestoreCatalogBuilder {
 
 @MainActor
 final class PersistedRestoreCatalogStore {
+    static let departedWindowGracePeriod: Duration = .seconds(5)
+    nonisolated static let relaunchClaimPeriod: Duration = .seconds(120)
+
     let bootCatalog: PersistedWindowRestoreCatalog
     private(set) var consumedBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
+    private var departedEntries: [PersistedWindowRestoreIdentity: DepartedWindowRestoreEntry] = [:]
+    private var hasTerminatedDeparture = false
+    private var sightedTokens: Set<WindowToken> = []
+    private var hydratedTokens: Set<WindowToken> = []
+    private var restoredNiriColumns: [WindowToken: RestoredNiriColumn] = [:]
+    private(set) var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
+    private(set) var supersededBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
+    var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
 
     private var dirty = false
     private var saveScheduled = false
@@ -120,8 +149,126 @@ final class PersistedRestoreCatalogStore {
         self.save = save
     }
 
-    func noteConsumed(_ key: PersistedWindowRestoreConsumptionKey) {
-        consumedBootEntries.insert(key)
+    var claimableDepartedEntries: [PersistedWindowRestoreEntry] {
+        let now = now()
+        return departedEntries.values.filter { $0.isClaimable(at: now) }.map(\.entry)
+    }
+
+    var hasRestoreCandidates: Bool {
+        guard bootCatalog.entries.isEmpty else { return true }
+        guard hasTerminatedDeparture else { return false }
+        let now = now()
+        guard !departedEntries.values.contains(where: { $0.isClaimable(at: now) }) else { return true }
+        dropExpiredDepartures(now: now)
+        return false
+    }
+
+    func noteConsumed(
+        _ key: PersistedWindowRestoreConsumptionKey,
+        by token: WindowToken,
+        restoredNiriColumn: RestoredNiriColumn? = nil,
+        reservingEntryForItsTitle: Bool = false,
+        byTitle: Bool = false
+    ) {
+        if !byTitle {
+            hydratedTokens.insert(token)
+        }
+        restoredNiriColumns[token] = restoredNiriColumn
+        guard !reservingEntryForItsTitle else {
+            titleReservedEntries.insert(key)
+            return
+        }
+        titleReservedEntries.remove(key)
+        guard let identity = key.identity, departedEntries[identity]?.isClaimable(at: now()) == true else {
+            consumedBootEntries.insert(key)
+            return
+        }
+        departedEntries[identity] = nil
+        scheduleSave()
+    }
+
+    func noteHydrated(_ token: WindowToken, by hydration: PersistedHydrationMutation) {
+        var restoredNiriColumn: RestoredNiriColumn?
+        if let placement = hydration.niriPlacement, placement.hasColumnPosition {
+            restoredNiriColumn = RestoredNiriColumn(workspaceId: hydration.workspaceId, index: placement.columnIndex)
+        }
+        noteConsumed(
+            hydration.consumedEntry,
+            by: token,
+            restoredNiriColumn: restoredNiriColumn,
+            reservingEntryForItsTitle: hydration.reservesEntryForItsTitle,
+            byTitle: hydration.isTitleClaim
+        )
+    }
+
+    func noteSighted(_ token: WindowToken) -> Bool {
+        sightedTokens.insert(token).inserted
+    }
+
+    func hasSighted(_ token: WindowToken) -> Bool {
+        sightedTokens.contains(token)
+    }
+
+    func hasHydrated(_ token: WindowToken) -> Bool {
+        hydratedTokens.contains(token)
+    }
+
+    func restoredNiriColumn(of token: WindowToken) -> RestoredNiriColumn? {
+        restoredNiriColumns[token]
+    }
+
+    func noteRekeyed(from oldToken: WindowToken, to newToken: WindowToken) {
+        if sightedTokens.remove(oldToken) != nil {
+            sightedTokens.insert(newToken)
+        }
+        if hydratedTokens.remove(oldToken) != nil {
+            hydratedTokens.insert(newToken)
+        }
+        restoredNiriColumns[newToken] = restoredNiriColumns.removeValue(forKey: oldToken)
+    }
+
+    func noteWindowDeparted(_ token: WindowToken, entry: PersistedWindowRestoreEntry?) {
+        sightedTokens.remove(token)
+        hydratedTokens.remove(token)
+        restoredNiriColumns[token] = nil
+        let now = now()
+        dropExpiredDepartures(now: now)
+        guard let entry, let identity = entry.identity else { return }
+        departedEntries[identity] = DepartedWindowRestoreEntry(entry: entry, closedAt: now, ownerTerminatedAt: nil)
+    }
+
+    func noteProcessTerminated(pid: pid_t) {
+        let now = now()
+        dropExpiredDepartures(now: now)
+        let quitIdentities = departedEntries.filter { $0.key.pid == pid && $0.value.ownerTerminatedAt == nil }.keys
+        guard !quitIdentities.isEmpty else { return }
+        let bundleIds = Set(quitIdentities.map(\.bundleId))
+        departedEntries = departedEntries.filter {
+            $0.value.ownerTerminatedAt == nil || !bundleIds.contains($0.key.bundleId)
+        }
+        var quitKeys: [PersistedWindowRestoreKey] = []
+        for identity in quitIdentities {
+            departedEntries[identity]?.ownerTerminatedAt = now
+            if let key = departedEntries[identity]?.entry.key {
+                quitKeys.append(key)
+            }
+        }
+        hasTerminatedDeparture = true
+        for entry in bootCatalog.entries where quitKeys.contains(entry.key) {
+            supersededBootEntries.insert(PersistedWindowRestoreConsumptionKey(entry: entry))
+        }
+        scheduleSave()
+    }
+
+    private func dropExpiredDepartures(now: ContinuousClock.Instant) {
+        departedEntries = departedEntries.filter {
+            $0.value.ownerTerminatedAt == nil
+                ? now - $0.value.closedAt <= Self.departedWindowGracePeriod
+                : $0.value.isClaimable(at: now)
+        }
+        if hasTerminatedDeparture {
+            hasTerminatedDeparture = departedEntries.values.contains { $0.ownerTerminatedAt != nil }
+        }
     }
 
     func scheduleSave() {
@@ -132,7 +279,16 @@ final class PersistedRestoreCatalogStore {
     func flushNow() {
         markDirty()
         dirty = false
-        save(PersistedWindowRestoreCatalogBuilder.build(from: buildSnapshot()))
+        save(PersistedWindowRestoreCatalogBuilder.build(from: catalogSnapshot()))
+    }
+
+    private func catalogSnapshot() -> RestoreCatalogBuildSnapshot {
+        var snapshot = buildSnapshot()
+        let departed = claimableDepartedEntries
+        guard !departed.isEmpty else { return snapshot }
+        let trackedBaseKeys = Set(snapshot.entries.compactMap { PersistedWindowRestoreBaseKey(metadata: $0.metadata) })
+        snapshot.departedEntries = departed.filter { !trackedBaseKeys.contains($0.key.baseKey) }
+        return snapshot
     }
 
     private func markDirty() {
@@ -161,7 +317,7 @@ final class PersistedRestoreCatalogStore {
         dirty = false
         buildInFlight = true
         let revision = revision
-        let snapshot = buildSnapshot()
+        let snapshot = catalogSnapshot()
 
         Task { [weak self] in
             let catalog = await Task.detached(priority: .utility) {

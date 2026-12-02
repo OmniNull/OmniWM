@@ -298,9 +298,7 @@ extension WorkspaceManager {
 
         if let entry = windowQueries.entry(for: token) {
             var restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
-            restoreIntent.niriPlacement = hydration.niriPlacement
-            restoreIntent.detachedNiriContainerSizingState = hydration.detachedNiriContainerSizingState
-            restoreIntent.dwindlePlacement = hydration.dwindlePlacement
+            restoreIntent.apply(hydration)
             world.setRestoreIntent(restoreIntent, for: token)
         }
 
@@ -319,7 +317,7 @@ extension WorkspaceManager {
             )
         }
 
-        persistedRestoreCatalogStore.noteConsumed(hydration.consumedEntry)
+        persistedRestoreCatalogStore.noteHydrated(token, by: hydration)
         if focusChanged {
             notifySessionStateChanged()
         }

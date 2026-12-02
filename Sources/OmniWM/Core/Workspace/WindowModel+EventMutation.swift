@@ -100,21 +100,8 @@ extension WindowModel {
         guard let entry = entry(for: token) else { return false }
         var restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
         restoreIntent.niriPlacement = placement
-        if detached {
-            restoreIntent.detachedNiriContainerSizingState = NiriContainerSizingState(
-                width: placement.column.width,
-                presetWidthIndex: placement.column.presetWidthIndex,
-                isFullWidth: placement.column.isFullWidth,
-                savedWidth: placement.column.savedWidth,
-                hasManualSingleWindowWidthOverride: placement.column.hasManualSingleWindowWidthOverride,
-                height: placement.column.height,
-                isFullHeight: placement.column.isFullHeight,
-                savedHeight: placement.column.savedHeight,
-                hasManualSingleWindowHeightOverride: placement.column.hasManualSingleWindowHeightOverride
-            )
-        } else {
-            restoreIntent.detachedNiriContainerSizingState = nil
-        }
+        restoreIntent.detachedNiriContainerSizingState = detached ? placement.column.containerSizingState : nil
+        restoreIntent.detachedNiriSizingIsSavedWidth = false
         guard entry.restoreIntent != restoreIntent else { return false }
         setRestoreIntent(restoreIntent, for: token)
         return true
@@ -130,6 +117,7 @@ extension WindowModel {
             var restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
             restoreIntent.niriPlacement = placement
             restoreIntent.detachedNiriContainerSizingState = nil
+            restoreIntent.detachedNiriSizingIsSavedWidth = false
             guard entry.restoreIntent != restoreIntent else { continue }
             self.setRestoreIntent(restoreIntent, for: token)
         }

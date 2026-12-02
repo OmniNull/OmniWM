@@ -24,6 +24,8 @@ struct PersistedHydrationMutation: Equatable {
     let dwindlePlacement: PersistedDwindlePlacement?
     let consumedKey: PersistedWindowRestoreKey
     let consumedEntry: PersistedWindowRestoreConsumptionKey
+    var reservesEntryForItsTitle = false
+    var isTitleClaim = false
 }
 
 struct RestoreRefreshPlan: Equatable {

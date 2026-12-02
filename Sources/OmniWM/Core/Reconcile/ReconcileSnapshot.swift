@@ -144,7 +144,30 @@ struct RestoreIntent: Equatable {
     var rescueEligible: Bool
     var niriPlacement: PersistedNiriPlacement?
     var detachedNiriContainerSizingState: NiriContainerSizingState?
+    var detachedNiriSizingIsSavedWidth = false
     var dwindlePlacement: PersistedDwindlePlacement?
+    var savedDwindlePath: SavedDwindlePath?
+
+    var isOffSavedDwindlePath: Bool {
+        dwindlePlacement.map { SavedDwindlePath($0.steps) } != savedDwindlePath
+    }
+}
+
+enum SavedDwindlePath: Equatable {
+    case turns(UInt64, depth: Int)
+    case childIndices([Int])
+
+    init(_ steps: [PersistedDwindleSplitStep]) {
+        var turns: UInt64 = 0
+        for (level, step) in steps.enumerated() {
+            guard level < UInt64.bitWidth, (0 ... 1).contains(step.childIndex) else {
+                self = .childIndices(steps.map(\.childIndex))
+                return
+            }
+            turns |= UInt64(step.childIndex) << UInt64(level)
+        }
+        self = .turns(turns, depth: steps.count)
+    }
 }
 
 enum ReplacementCorrelation {
