@@ -71,7 +71,7 @@ struct WelcomePreset {
     }
 
     private static let tourShortcuts: Set<String> = ["openCommandPalette", "openMenuAnywhere", "toggleQuakeTerminal"]
-    private static let tilingShortcuts = [
+    static let tilingShortcuts = [
         "focus.left": kVK_ANSI_H,
         "focus.down": kVK_ANSI_J,
         "focus.up": kVK_ANSI_K,
@@ -82,14 +82,17 @@ struct WelcomePreset {
 
     private func applyShortcuts(to settings: inout SettingsExport) {
         let desired = settings.hotkeyBindings.map { row -> HotkeyTrigger? in
-            guard let factory = HotkeyBindingRegistry.defaultBinding(for: row.id) else { return nil }
+            guard !row.command.isPresentationLocal, let factory = HotkeyBindingRegistry.defaultBinding(for: row.id)
+            else { return nil }
             let standard = retargetHyper(factory.binding, from: .default, to: settings.hyperKeyModifiers)
             guard !standard.isUnassigned else { return nil }
             if mouseFirst { return Self.tourShortcuts.contains(row.id) ? standard : .unassigned }
             return profile == .tiling ? Self.tilingShortcuts[row.id] ?? standard : standard
         }
-        let custom = settings.hotkeyBindings.indices.compactMap { index in
-            desired[index] == nil ? settings.hotkeyBindings[index].binding : nil
+        let custom = settings.hotkeyBindings.indices.compactMap { index -> HotkeyTrigger? in
+            let row = settings.hotkeyBindings[index]
+            guard desired[index] == nil, !row.command.isPresentationLocal else { return nil }
+            return row.binding
         }
         for (index, trigger) in desired.enumerated() {
             guard let trigger else { continue }
@@ -194,15 +197,23 @@ private struct WelcomeSetupUndo {
 
     private func restoreShortcuts(in current: inout SettingsExport) {
         let hyper = current.hyperKeyModifiers
-        func currentTrigger(_ trigger: HotkeyTrigger) -> HotkeyTrigger {
-            retargetHyper(trigger, from: before.hyperKeyModifiers, to: hyper)
+        func retargetedGlobals(
+            _ rows: [HotkeyBinding],
+            from composition: HyperKeyModifiers
+        ) -> [String: HotkeyTrigger] {
+            Dictionary(uniqueKeysWithValues: rows.lazy.filter { !$0.command.isPresentationLocal }.map {
+                ($0.id, retargetHyper($0.binding, from: composition, to: hyper))
+            })
         }
-        let previous = Dictionary(uniqueKeysWithValues: before.hotkeyBindings
-            .map { ($0.id, currentTrigger($0.binding)) })
-        let applied = Dictionary(uniqueKeysWithValues: after.hotkeyBindings.map { ($0.id, currentTrigger($0.binding)) })
+        let previous = retargetedGlobals(before.hotkeyBindings, from: before.hyperKeyModifiers)
+        let applied = retargetedGlobals(after.hotkeyBindings, from: after.hyperKeyModifiers)
+        let globalIndices = current.hotkeyBindings.indices.filter {
+            !current.hotkeyBindings[$0].command.isPresentationLocal
+        }
         let currentTriggers = current.hotkeyBindings.map(\.binding)
         var restored = currentTriggers
-        for (index, row) in current.hotkeyBindings.enumerated() {
+        for index in globalIndices {
+            let row = current.hotkeyBindings[index]
             if let trigger = previous[row.id], row.binding == applied[row.id] {
                 restored[index] = trigger
             }
@@ -210,8 +221,8 @@ private struct WelcomeSetupUndo {
 
         var blocked: [Int]
         repeat {
-            blocked = restored.indices.filter { index in
-                restored[index] != currentTriggers[index] && restored.indices.contains { other in
+            blocked = globalIndices.filter { index in
+                restored[index] != currentTriggers[index] && globalIndices.contains { other in
                     index != other && restored[index].conflicts(with: restored[other])
                 }
             }
@@ -220,8 +231,8 @@ private struct WelcomeSetupUndo {
             }
         } while !blocked.isEmpty
 
-        for (index, trigger) in restored.enumerated() {
-            current.hotkeyBindings[index].binding = trigger
+        for index in globalIndices {
+            current.hotkeyBindings[index].binding = restored[index]
         }
     }
 

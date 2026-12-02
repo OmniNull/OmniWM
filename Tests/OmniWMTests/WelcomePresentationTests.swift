@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 @testable import OmniWM
 import SwiftUI
 import XCTest
@@ -175,18 +176,18 @@ final class WelcomePresentationTests: XCTestCase {
 
         fixture.controller.observeConfirmedSettingsEdits()
         let manager = fixture.controller.workspaceManager
-        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        let workspaceName = try XCTUnwrap(fixture.settings.workspaces.configurations.first?.name)
+        let workspace = try XCTUnwrap(manager.workspaceId(for: workspaceName, createIfMissing: true))
+        let defaultLeft = try XCTUnwrap(HotkeyBindingRegistry.defaultBinding(for: "focus.left"))
+        let tilingLeft = try XCTUnwrap(WelcomePreset.tilingShortcuts[defaultLeft.id])
 
         let first = WelcomeSetup(settings: fixture.settings)
         first.select(.tiling)
         XCTAssertTrue(first.apply(), first.errorMessage ?? "")
         XCTAssertEqual(manager.activeLayoutKind(for: workspace), .dwindle)
         let tiling = fixture.reloadSettings()
-        XCTAssertEqual(tiling.workspaces.layoutType(for: "1"), .dwindle)
-        XCTAssertEqual(
-            tiling.hotkeyBindings.first { $0.id == "focus.left" }?.binding,
-            HotkeyTrigger.fromHumanReadable("Option+H")
-        )
+        XCTAssertEqual(tiling.workspaces.layoutType(for: workspaceName), .dwindle)
+        XCTAssertEqual(tiling.hotkeyBindings.first { $0.id == defaultLeft.id }?.binding, tilingLeft)
 
         let reopened = WelcomeSetup(settings: tiling)
         XCTAssertFalse(reopened.preset.replaceShortcuts)
@@ -194,33 +195,27 @@ final class WelcomePresentationTests: XCTestCase {
         reopened.preset.replaceShortcuts = true
         XCTAssertTrue(reopened.apply(), reopened.errorMessage ?? "")
         let scrolling = fixture.reloadSettings()
-        XCTAssertEqual(scrolling.workspaces.layoutType(for: "1"), .niri)
-        XCTAssertEqual(
-            scrolling.hotkeyBindings.first { $0.id == "focus.left" }?.binding,
-            HotkeyTrigger.fromHumanReadable("Option+←")
-        )
+        XCTAssertEqual(scrolling.workspaces.layoutType(for: workspaceName), .niri)
+        XCTAssertEqual(scrolling.hotkeyBindings.first { $0.id == defaultLeft.id }?.binding, defaultLeft.binding)
 
-        tiling.workspaces.configurations[0].displayName = "Writing"
+        let displayName = "Writing"
+        let index = try XCTUnwrap(tiling.workspaces.configurations.firstIndex { $0.name == workspaceName })
+        tiling.workspaces.configurations[index].displayName = displayName
         XCTAssertTrue(reopened.undo(), reopened.errorMessage ?? "")
         let restored = fixture.reloadSettings()
-        XCTAssertEqual(restored.workspaces.layoutType(for: "1"), .dwindle)
-        XCTAssertEqual(restored.workspaces.configurations[0].displayName, "Writing")
-        XCTAssertEqual(
-            restored.hotkeyBindings.first { $0.id == "focus.left" }?.binding,
-            HotkeyTrigger.fromHumanReadable("Option+H")
-        )
+        XCTAssertEqual(restored.workspaces.layoutType(for: workspaceName), .dwindle)
+        XCTAssertEqual(restored.workspaces.configurations.first { $0.name == workspaceName }?.displayName, displayName)
+        XCTAssertEqual(restored.hotkeyBindings.first { $0.id == defaultLeft.id }?.binding, tilingLeft)
     }
 
     func testUndoRestoresSwappedBuiltInShortcuts() throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
 
-        let left = try XCTUnwrap(HotkeyTrigger.fromHumanReadable("Option+←"))
-        let right = try XCTUnwrap(HotkeyTrigger.fromHumanReadable("Option+→"))
-        let leftIndex = try XCTUnwrap(fixture.settings.hotkeyBindings.firstIndex { $0.id == "focus.left" })
-        let rightIndex = try XCTUnwrap(fixture.settings.hotkeyBindings.firstIndex { $0.id == "focus.right" })
-        fixture.settings.hotkeyBindings[leftIndex].binding = right
-        fixture.settings.hotkeyBindings[rightIndex].binding = left
+        let left = try XCTUnwrap(HotkeyBindingRegistry.defaultBinding(for: "focus.left"))
+        let right = try XCTUnwrap(HotkeyBindingRegistry.defaultBinding(for: "focus.right"))
+        fixture.settings.updateTrigger(for: left.id, newTrigger: right.binding)
+        fixture.settings.updateTrigger(for: right.id, newTrigger: left.binding)
         fixture.settings.flushNow()
 
         let setup = WelcomeSetup(settings: fixture.reloadSettings())
@@ -228,13 +223,93 @@ final class WelcomePresentationTests: XCTestCase {
         setup.preset.replaceShortcuts = true
         XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
         let applied = fixture.reloadSettings().hotkeyBindings
-        XCTAssertEqual(applied.first { $0.id == "focus.left" }?.binding, left)
-        XCTAssertEqual(applied.first { $0.id == "focus.right" }?.binding, right)
+        XCTAssertEqual(applied.first { $0.id == left.id }?.binding, left.binding)
+        XCTAssertEqual(applied.first { $0.id == right.id }?.binding, right.binding)
 
         XCTAssertTrue(setup.undo(), setup.errorMessage ?? "")
         let restored = fixture.reloadSettings().hotkeyBindings
-        XCTAssertEqual(restored.first { $0.id == "focus.left" }?.binding, right)
-        XCTAssertEqual(restored.first { $0.id == "focus.right" }?.binding, left)
+        XCTAssertEqual(restored.first { $0.id == left.id }?.binding, right.binding)
+        XCTAssertEqual(restored.first { $0.id == right.id }?.binding, left.binding)
+    }
+
+    func testMouseFirstApplyAndUndoKeepPresentationDefaults() {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let defaults = HotkeyBindingRegistry.defaults().filter { $0.command.isPresentationLocal }
+        XCTAssertFalse(defaults.isEmpty)
+        XCTAssertTrue(defaults.allSatisfy { $0.binding == .presentationDefault })
+
+        let setup = WelcomeSetup(settings: fixture.settings)
+        setup.select(.macOS)
+        setup.preset.replaceShortcuts = true
+        XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
+        XCTAssertEqual(fixture.reloadSettings().hotkeyBindings.filter { $0.command.isPresentationLocal }, defaults)
+
+        XCTAssertTrue(setup.undo(), setup.errorMessage ?? "")
+        XCTAssertEqual(fixture.reloadSettings().hotkeyBindings.filter { $0.command.isPresentationLocal }, defaults)
+    }
+
+    func testPresetsPreserveAGlobalShortcutSharedWithOverview() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let global = try XCTUnwrap(HotkeyBindingRegistry.defaultBinding(for: "focus.left"))
+        let local = try XCTUnwrap(HotkeyBindingRegistry.defaultBinding(for: "overview.nextDisplay"))
+        fixture.settings.updateTrigger(for: local.id, newTrigger: global.binding)
+        fixture.settings.flushNow()
+
+        let setup = WelcomeSetup(settings: fixture.settings)
+        setup.select(.macOS)
+        setup.preset.replaceShortcuts = true
+        XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
+        let applied = fixture.reloadSettings().hotkeyBindings
+        XCTAssertEqual(applied.first { $0.id == global.id }?.binding, .unassigned)
+        XCTAssertEqual(applied.first { $0.id == local.id }?.binding, global.binding)
+
+        XCTAssertTrue(setup.undo(), setup.errorMessage ?? "")
+        let restored = fixture.reloadSettings().hotkeyBindings
+        XCTAssertEqual(restored.first { $0.id == global.id }?.binding, global.binding)
+        XCTAssertEqual(restored.first { $0.id == local.id }?.binding, global.binding)
+
+        setup.select(.scrolling)
+        XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
+        let scrolling = fixture.reloadSettings().hotkeyBindings
+        XCTAssertEqual(scrolling.first { $0.id == global.id }?.binding, global.binding)
+        XCTAssertEqual(scrolling.first { $0.id == local.id }?.binding, global.binding)
+    }
+
+    func testUndoUsesTheCurrentHyperComposition() throws {
+        let prior = try XCTUnwrap(HyperKeyModifiers(carbonMask: KeySymbolMapper.hyperModifiers))
+        let fixture = Fixture()
+        defer {
+            fixture.cleanup()
+            KeySymbolMapper.setHyperKeyModifiers(prior)
+        }
+        let initial = fixture.settings.hyperKeyModifiers
+        let updated = try XCTUnwrap(initial.setting(UInt32(shiftKey), included: false))
+        XCTAssertNotEqual(updated, initial)
+        let factory = try XCTUnwrap(HotkeyBindingRegistry.defaultBinding(for: "openSettings"))
+        let factoryKey = try XCTUnwrap(factory.binding.chordBinding)
+        let customKey = UInt32(kVK_ANSI_Period)
+        let custom = HotkeyTrigger.chord(KeyBinding(keyCode: customKey, modifiers: initial.carbonMask))
+        fixture.settings.updateTrigger(for: factory.id, newTrigger: custom)
+        fixture.settings.flushNow()
+
+        let setup = WelcomeSetup(settings: fixture.settings)
+        setup.select(.scrolling)
+        setup.preset.replaceShortcuts = true
+        XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
+        XCTAssertEqual(fixture.reloadSettings().hotkeyBindings.first { $0.id == factory.id }?.binding, factory.binding)
+
+        fixture.settings.hyperKeyModifiers = updated
+        fixture.settings.flushNow()
+        let applied = HotkeyTrigger.chord(KeyBinding(keyCode: factoryKey.keyCode, modifiers: updated.carbonMask))
+        XCTAssertEqual(fixture.reloadSettings().hotkeyBindings.first { $0.id == factory.id }?.binding, applied)
+
+        XCTAssertTrue(setup.undo(), setup.errorMessage ?? "")
+        let restored = fixture.reloadSettings()
+        let expected = HotkeyTrigger.chord(KeyBinding(keyCode: customKey, modifiers: updated.carbonMask))
+        XCTAssertEqual(restored.hyperKeyModifiers, updated)
+        XCTAssertEqual(restored.hotkeyBindings.first { $0.id == factory.id }?.binding, expected)
     }
 
     func testRejectedPresetLeavesSettingsUntouched() throws {
