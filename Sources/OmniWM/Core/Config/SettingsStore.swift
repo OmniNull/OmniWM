@@ -297,6 +297,15 @@ final class SettingsStore {
         }
     }
 
+    func commitSettingsDraft(_ draft: SettingsExport) throws {
+        guard draft != toExport() else { return }
+        try persistence.saveImmediately(draft, staged: true)
+        transitionConfigNotice(to: nil)
+        applyExport(draft)
+        persistence.recordAppliedExport(toExport())
+        onConfirmedSettingsEdit?()
+    }
+
     func flushNow() {
         if autosaveEnabled {
             persistence.flushNow()

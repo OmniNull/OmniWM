@@ -197,18 +197,38 @@ final class WelcomeWindowController {
 }
 
 struct WelcomeView: View {
-    private enum Step { case system, tour }
+    private enum Step { case system, setup, tour }
 
     @State private var step = Step.system
+    @State private var setup: WelcomeSetup
+    @AccessibilityFocusState private var headingFocused: Bool
 
     static let minimumSize = NSSize(width: 620, height: 721)
     private static let brandColor = Color(red: 182 / 255, green: 101 / 255, blue: 69 / 255)
     private static let quickStartURL = URL(string: "https://omniwm.app/guides/quick-start/")
 
-    let settings: SettingsStore
     let reason: WelcomeReason
     let onOpenSettings: @MainActor (SettingsSection) -> Void
     let onDone: @MainActor () -> Void
+
+    init(
+        settings: SettingsStore, reason: WelcomeReason,
+        onOpenSettings: @escaping @MainActor (SettingsSection) -> Void,
+        onDone: @escaping @MainActor () -> Void
+    ) {
+        _setup = State(initialValue: WelcomeSetup(settings: settings))
+        self.reason = reason
+        self.onOpenSettings = onOpenSettings
+        self.onDone = onDone
+    }
+
+    private var title: String {
+        switch step {
+        case .system: String(localized: "Check Your Mac")
+        case .setup: String(localized: "Choose a starting setup")
+        case .tour: String(localized: "Welcome to OmniWM")
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -217,8 +237,10 @@ struct WelcomeView: View {
                     .renderingMode(.template)
                     .foregroundStyle(Self.brandColor)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(step == .system ? String(localized: "Check Your Mac") : String(localized: "Welcome to OmniWM"))
+                    Text(title)
                         .font(.title2.bold())
+                        .accessibilityHeading(.h1)
+                        .accessibilityFocused($headingFocused)
                     if step == .tour {
                         Text(
                             "OmniWM arranges your windows. OmniShell draws the bar, its menus and widgets, and you can restyle all of it."
@@ -235,15 +257,18 @@ struct WelcomeView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if step == .system {
+                    switch step {
+                    case .system:
                         WelcomeSystemChecks()
-                    } else {
+                    case .setup:
+                        setupForm
+                    case .tour:
                         ForEach(WelcomeFeature.allCases) { feature in
                             WelcomeFeatureRow(
                                 feature: feature,
                                 content: feature.content(
-                                    bindings: settings.hotkeyBindings,
-                                    quakeEnabled: settings.quakeTerminal.enabled
+                                    bindings: setup.settings.hotkeyBindings,
+                                    quakeEnabled: setup.settings.quakeTerminal.enabled
                                 ),
                                 onOpenSettings: onOpenSettings
                             )
@@ -257,6 +282,11 @@ struct WelcomeView: View {
                 .padding(24)
             }
             .id(step)
+            if let message = setup.errorMessage {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .padding([.horizontal, .bottom])
+            }
 
             Divider()
 
@@ -264,12 +294,34 @@ struct WelcomeView: View {
                 if let quickStartURL = Self.quickStartURL {
                     HelpLink(destination: quickStartURL)
                 }
+                if step != .tour {
+                    Button("Skip Setup") {
+                        setup.clearError()
+                        step = .tour
+                    }
+                }
                 Spacer()
-                if step == .system {
-                    Button("Continue") { step = .tour }
+                switch step {
+                case .system:
+                    Button("Continue") { step = .setup }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
-                } else {
+                case .setup:
+                    Button("Back") {
+                        setup.clearError()
+                        step = .system
+                    }
+                    Button("Apply Setup") {
+                        if setup.apply() { step = .tour }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                case .tour:
+                    if setup.canUndo {
+                        Button("Undo Setup") {
+                            if setup.undo() { step = .setup }
+                        }
+                    }
                     Button("Choose a Style…") { onOpenSettings(.styles) }
                         .buttonStyle(.bordered)
                     Button(reason.primaryActionTitle, action: onDone)
@@ -281,6 +333,47 @@ struct WelcomeView: View {
         }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .background(.background)
+        .onChange(of: step) { headingFocused = true }
+    }
+
+    private var setupForm: some View {
+        @Bindable var setup = setup
+        return VStack(alignment: .leading, spacing: 16) {
+            Picker("Starting setup", selection: Binding(get: { setup.preset.profile }, set: setup.select)) {
+                ForEach(WelcomeProfile.allCases) { profile in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(profile.title).font(.headline)
+                        Text(profile.detail).foregroundStyle(.secondary)
+                    }
+                    .tag(profile)
+                    .padding(.vertical, 4)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.radioGroup)
+
+            Toggle("Replace built-in shortcuts", isOn: $setup.preset.replaceShortcuts)
+            Text("This includes changes you made to shortcuts that come with OmniWM.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+            DisclosureGroup("Customise") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Primary controls", selection: $setup.preset.mouseFirst) {
+                        Text("Mouse first").tag(true)
+                        Text("Keyboard first").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Menu bar", selection: $setup.preset.showBar) {
+                        Text("macOS menu bar").tag(false)
+                        Text("OmniShell bar").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("Enable animations", isOn: $setup.preset.animations)
+                }
+                .padding(.top, 8)
+            }
+        }
     }
 }
 

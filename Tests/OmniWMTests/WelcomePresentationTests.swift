@@ -169,6 +169,65 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertNotNil(fixture.delegate.monitorSetupEvaluationTask)
     }
 
+    func testChangingPresetsPersistsTheNewShortcutsAndCanBeUndone() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+
+        fixture.controller.observeConfirmedSettingsEdits()
+        let manager = fixture.controller.workspaceManager
+        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+
+        let first = WelcomeSetup(settings: fixture.settings)
+        first.select(.tiling)
+        XCTAssertTrue(first.apply(), first.errorMessage ?? "")
+        XCTAssertEqual(manager.activeLayoutKind(for: workspace), .dwindle)
+        let tiling = fixture.reloadSettings()
+        XCTAssertEqual(tiling.workspaces.layoutType(for: "1"), .dwindle)
+        XCTAssertEqual(
+            tiling.hotkeyBindings.first { $0.id == "focus.left" }?.binding,
+            HotkeyTrigger.fromHumanReadable("Option+H")
+        )
+
+        let reopened = WelcomeSetup(settings: tiling)
+        XCTAssertFalse(reopened.preset.replaceShortcuts)
+        reopened.select(.scrolling)
+        reopened.preset.replaceShortcuts = true
+        XCTAssertTrue(reopened.apply(), reopened.errorMessage ?? "")
+        let scrolling = fixture.reloadSettings()
+        XCTAssertEqual(scrolling.workspaces.layoutType(for: "1"), .niri)
+        XCTAssertEqual(
+            scrolling.hotkeyBindings.first { $0.id == "focus.left" }?.binding,
+            HotkeyTrigger.fromHumanReadable("Option+←")
+        )
+
+        tiling.workspaces.configurations[0].displayName = "Writing"
+        XCTAssertTrue(reopened.undo(), reopened.errorMessage ?? "")
+        let restored = fixture.reloadSettings()
+        XCTAssertEqual(restored.workspaces.layoutType(for: "1"), .dwindle)
+        XCTAssertEqual(restored.workspaces.configurations[0].displayName, "Writing")
+        XCTAssertEqual(
+            restored.hotkeyBindings.first { $0.id == "focus.left" }?.binding,
+            HotkeyTrigger.fromHumanReadable("Option+H")
+        )
+    }
+
+    func testRejectedPresetLeavesSettingsUntouched() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let url = fixture.settings.settingsFileURL
+        let formula = Data("return { gaps = { size = 4 * 3 } }".utf8)
+        try formula.write(to: url, options: .atomic)
+        let store = fixture.reloadSettings()
+        let before = store.toExport()
+        let setup = WelcomeSetup(settings: store)
+
+        XCTAssertFalse(setup.apply())
+        XCTAssertNotNil(setup.errorMessage)
+        XCTAssertFalse(setup.canUndo)
+        XCTAssertEqual(store.toExport(), before)
+        XCTAssertEqual(try Data(contentsOf: url), formula)
+    }
+
     func testEachControlKeepsTheWelcomeOpenAndRoutesToItsSettingsSection() throws {
         XCTAssertEqual(WelcomeFeature.allCases.map(\.destination), [nil, .hotkeys, .quakeTerminal, .network])
         let fixture = Fixture()
@@ -402,6 +461,18 @@ private final class Fixture {
             status: settings.monitorSetupStatus, monitors: displays, launchOverlayFinished: true
         ))
         delegate.evaluateMonitorSetupPresentation(monitors: displays)
+    }
+
+    func reloadSettings() -> SettingsStore {
+        SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: settings.settingsFileURL.deletingLastPathComponent(),
+                startWatching: false,
+                deferSaves: false
+            ),
+            runtimeState: reloadedRuntimeState(),
+            autosaveEnabled: false
+        )
     }
 
     func reloadedRuntimeState() -> RuntimeStateStore {
