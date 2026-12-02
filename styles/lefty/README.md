@@ -14,16 +14,25 @@ A half-width bar in the menu bar's left corner. Workspaces are numbered circles,
 
 ## Controls and commands
 
-Change these in `shell.toml`, under your profile:
+Change these in `shell.luau`, under your profile:
 
-```toml
-[profiles.lefty.widgets.workspaces]
-cover = "#0C1733"   # surface, background, elevatedSurface or a #RRGGBB colour
-coverWidth = 616    # the bar's width in points, minus 8
-
-[profiles.lefty.widgets.workspaces.displays.SAMSUNG]
-cover = "#364996"   # for the display with this name; either key may be left out
-coverWidth = 700
+```lua
+return {
+    profile = "lefty",
+    profiles = {
+        lefty = {
+            widgets = {
+                workspaces = {
+                    cover = "#0C1733", -- surface, background, elevatedSurface or a #RRGGBB colour
+                    coverWidth = 616, -- the bar's width in points, minus 8
+                    displays = {
+                        SAMSUNG = { cover = "#364996", coverWidth = 700 }, -- for the display with this name
+                    },
+                },
+            },
+        },
+    },
+}
 ```
 
 - A transparent bar would show the app menus through the workspaces, so the cover is opaque. Set it to the colour beside it: with **Show menu bar background** on in **System Settings > Menu Bar**, that is the menu bar's tinted background; otherwise, your wallpaper's top edge. macOS derives that tint from the wallpaper, and on some versions it is translucent, so a fixed cover is a close match rather than an exact one. It works best with a still wallpaper.
@@ -33,4 +42,4 @@ coverWidth = 700
 
 ## Credits and licences
 
-Style code is GPL-2.0-only, as declared in [style.toml](style.toml). The look module follows the structure of OmniWM's Sakura style, (C) 2026 OmniNull, GPL-2.0-only. No fonts are bundled; text uses the system font.
+Style code is GPL-2.0-only, as declared in [style.luau](style.luau). The look module follows the structure of OmniWM's Sakura style, (C) 2026 OmniNull, GPL-2.0-only. No fonts are bundled; text uses the system font.
