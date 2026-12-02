@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import AppKit
 import ApplicationServices
 @testable import OmniWM
-import QuartzCore
 import XCTest
 
 @MainActor
 final class NiriObservedPrimarySpanTests: XCTestCase {
     private let frame = CGRect(x: 0, y: 0, width: 1_200, height: 900)
     private let observed = CGRect(x: 100, y: 100, width: 360, height: 240)
+    private let windowId = 78_312
     private let gap: CGFloat = 12
     private let defaultSpan: CGFloat = 0.5
 
@@ -83,21 +82,9 @@ final class NiriObservedPrimarySpanTests: XCTestCase {
         enabled: Bool,
         rule: CGFloat? = nil
     ) throws -> NiriContainerSizingState {
-        _ = NSApplication.shared
-        let native = NSWindow(contentRect: observed, styleMask: .borderless, backing: .buffered, defer: false)
-        native.isReleasedWhenClosed = false
-        native.alphaValue = 0
-        native.orderBack(nil)
-        native.displayIfNeeded()
-        CATransaction.flush()
-        let sky = SkyLight.shared
-        let transaction = try XCTUnwrap(sky.transactions.transactionCreate(sky.getMainConnectionID())?
-            .takeRetainedValue())
-        let synchronous: Int32 = 1
-        sky.transactions.transactionCommit(transaction, synchronous)
-        defer { native.close() }
-        XCTAssertEqual(native.frame, observed)
         let controller = WindowAdmissionTestSupport.controller(prefix: "NiriObservedPrimarySpanTests")
+        let observed = observed
+        controller.axEventHandler.frameObservations.observedFrame = { _ in observed }
         controller.settings.niri.defaultContainerPrimarySpan = Double(defaultSpan)
         controller.settings.niri.opensNewWindowsAtAppWidth = opening ? enabled : true
         controller.settings.niri.keepExistingWindowWidth = opening ? true : enabled
@@ -116,9 +103,9 @@ final class NiriObservedPrimarySpanTests: XCTestCase {
         controller.enableNiriLayout()
         let engine = try XCTUnwrap(controller.niriEngine)
         let token = controller.workspaceManager.addWindow(
-            AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: native.windowNumber),
+            AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: windowId),
             pid: getpid(),
-            windowId: native.windowNumber,
+            windowId: windowId,
             to: workspaceId,
             admissionHints: ManagedWindowAdmissionHints(initialNiriContainerPrimarySpan: rule.map(Double.init))
         )
