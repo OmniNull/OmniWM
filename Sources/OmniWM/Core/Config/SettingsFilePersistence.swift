@@ -133,21 +133,24 @@ final class SettingsFilePersistence {
 extension SettingsFilePersistence {
     func save(_ export: SettingsExport, origins: SettingsListOrigins = [:]) {
         do {
-            let notice = try saveImmediately(export, origins: origins)
-            onSaveNotice?(notice)
+            try saveImmediately(export, origins: origins)
+            onSaveNotice?(nil)
         } catch {
             Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
         }
     }
 
-    @discardableResult
-    func saveImmediately(_ export: SettingsExport, origins: SettingsListOrigins = [:]) throws -> SettingsConfigNotice? {
+    func saveImmediately(
+        _ export: SettingsExport, origins: SettingsListOrigins = [:], staged: Bool = false
+    ) throws {
+        guard !staged || flushNow() else {
+            throw SettingsLuauError(message: String(localized: "Finish the pending edit in Settings, then try again."))
+        }
         do {
-            guard let edit = try prepareEdit(export, origins: origins) else { return nil }
+            guard let edit = try prepareEdit(export, origins: origins) else { return }
             try commit(edit, document: SettingsLuauDocument(edit.patch.source, at: fileURL), export: export)
-            return nil
         } catch {
-            rejectEdit(error)
+            if !staged { rejectEdit(error) }
             throw error
         }
     }
@@ -163,14 +166,9 @@ extension SettingsFilePersistence {
             guard document == nil else {
                 throw SettingsLuauError(message: "settings.luau has been removed. Restore it before changing settings.")
             }
-            return try SettingsFileEdit(
-                target: target,
-                previous: nil,
-                patch: SettingsLuauEdit(
-                    source: SettingsLuauDocument.initialSource(export),
-                    question: nil,
-                    expected: nil
-                )
+            let source = try SettingsLuauDocument.initialSource(export)
+            return SettingsFileEdit(
+                target: target, previous: nil, patch: SettingsLuauEdit(source: source, question: nil, expected: nil)
             )
         }
         guard let document, files[fileURL]?.targetFingerprint == fingerprint, document.modules.isCurrent else {
@@ -340,16 +338,18 @@ extension SettingsFilePersistence {
         }
     }
 
-    func flushNow() {
+    @discardableResult
+    func flushNow() -> Bool {
         saveTask?.cancel()
         saveTask = nil
-        guard let save = pendingSave else { return }
+        guard let save = pendingSave else { return confirmation.question == nil }
         pendingSave = nil
         writeSynchronously(save)
         if let desired = formulaAfterSave {
             formulaAfterSave = nil
             scheduleSave(desired.export, originsSincePending: desired.origins)
         }
+        return pendingSave == nil && confirmation.question == nil && appliedExport == save.export
     }
 }
 

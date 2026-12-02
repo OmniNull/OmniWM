@@ -1,6 +1,72 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Apply Setup" : {
+
+    },
+    "Choose a starting setup" : {
+
+    },
+    "Customise" : {
+
+    },
+    "Dwindle tiles with roomy gaps and click to focus." : {
+
+    },
+    "Dwindle with keyboard controls familiar from AeroSpace, i3, yabai and Amethyst." : {
+
+    },
+    "Enable animations" : {
+
+    },
+    "Finish the pending edit in Settings, then try again." : {
+
+    },
+    "Keyboard first" : {
+
+    },
+    "Keyboard-first tiling" : {
+
+    },
+    "Menu bar" : {
+
+    },
+    "Mouse first" : {
+
+    },
+    "Mouse-first tiling" : {
+
+    },
+    "Niri columns for users of niri, PaperWM or Paneru." : {
+
+    },
+    "OmniShell bar" : {
+
+    },
+    "Primary controls" : {
+
+    },
+    "Replace built-in shortcuts" : {
+
+    },
+    "Scrolling columns" : {
+
+    },
+    "Skip Setup" : {
+
+    },
+    "Starting setup" : {
+
+    },
+    "This includes changes you made to shortcuts that come with OmniWM." : {
+
+    },
+    "Undo Setup" : {
+
+    },
+    "macOS menu bar" : {
+
+    },
     "Check Your Mac" : {
 
     },
