@@ -128,6 +128,7 @@ extension ShellWidgetHost {
         publishBarWindowLayoutDemand(false)
         publishToggleNames()
         bars = [:]
+        hasBarComponentPackages = false
         placedSlots = [:]
         networkApprovals = [:]
         providerApprovals = [:]
@@ -184,19 +185,31 @@ extension ShellWidgetHost {
         }
     }
 
-    func rescan(reloadConfiguration: Bool = true, reusing inputs: SettingsFileVersions? = nil) {
-        guard started else { return }
-        let (found, directories) = discoverPackages()
+    func rescan(
+        reloadConfiguration: Bool = true, reusing inputs: SettingsFileVersions? = nil,
+        barSnapshot: [ShellBarKey: ShellBarData]? = nil
+    ) {
+        guard started, outbox != nil else { return }
+        let (packages, directories) = discoverPackages()
+        hasBarComponentPackages = packages.values.contains { $0.lastPathComponent == ShellComponentCatalog.sourceName }
+        let barSnapshot = packages.isEmpty ? [:] : barSnapshot ?? barData()
+        let found = if barSnapshot.isEmpty, hasBarComponentPackages {
+            packages.filter { $0.value.lastPathComponent != ShellComponentCatalog.sourceName }
+        } else {
+            packages
+        }
         syncDiscoveredPackages(found)
-        updateBars()
+        syncBars(barSnapshot)
         for (name, sourceURL) in found {
             guard let state = widgets[name] else { continue }
             place(state)
             let fingerprint = fingerprint(of: sourceURL)
             if fingerprint != state.fingerprint {
                 state.fingerprint = fingerprint
-                if name == config.island?.root, state.package != nil, state.loadingPackage == nil {
-                    syncComponents()
+                if state.isBarComponent || name == config.island?.root,
+                   state.package != nil, state.loadingPackage == nil
+                {
+                    syncComponents(of: state)
                 } else {
                     load(state)
                 }

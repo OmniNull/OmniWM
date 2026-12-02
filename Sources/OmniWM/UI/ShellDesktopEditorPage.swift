@@ -140,32 +140,33 @@ struct ShellDesktopEditorPage: View {
     private var preview: some View {
         VStack(spacing: 4) {
             HStack {
-                Picker("Display", selection: Binding(
-                    get: { editor.selectedMonitor }, set: { editor.selectMonitor($0) }
-                )) {
-                    Text("All Displays (sample preview)").tag(Optional<Monitor.ID>.none)
-                    ForEach(editor.monitors) { monitor in
-                        Text(monitor.isMain ? String(localized: "\(monitor.name) (Main)") : monitor.name)
-                            .tag(Optional(monitor.id))
-                    }
-                }
+                MonitorOverridePicker(
+                    title: "Display",
+                    allDisplays: "All Displays (sample preview)",
+                    choices: editor.displayChoices,
+                    selection: Bindable(editor).selectedMonitor
+                )
                 .frame(maxWidth: 360)
                 Spacer(minLength: 0)
             }
-            if let snapshot = editor.snapshot, let style = editor.previewStyle {
-                ShellDesktopPreview(
-                    config: snapshot.config, style: style, display: editor.previewDisplay,
-                    sourceGeneration: editor.configuration.sourceGeneration,
-                    fullWidth: editor.barOverride?.settings.fullWidth ?? editor.barSettings.fullWidth
-                )
-                .frame(height: style.vertical ? 136 : 52)
+            if let identifier = editor.selectedDisplay?.savedIdentifier {
+                Text(verbatim: identifier).font(.caption).textSelection(.enabled)
             } else {
-                ProgressView().frame(maxWidth: .infinity).frame(height: 52)
+                if let snapshot = editor.snapshot, let style = editor.previewStyle {
+                    ShellDesktopPreview(
+                        config: snapshot.config, style: style, display: editor.previewDisplay,
+                        sourceGeneration: editor.configuration.sourceGeneration,
+                        fullWidth: editor.barOverride?.settings.fullWidth ?? editor.barSettings.fullWidth
+                    )
+                    .frame(height: style.vertical ? 136 : 52)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).frame(height: 52)
+                }
+                Text(editor.monitor == nil
+                    ? String(localized: "Sample data and schematic geometry. Your desktop uses live information.")
+                    : String(localized: "Sample data at this display’s bar geometry."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            Text(editor.monitor == nil
-                ? String(localized: "Sample data and schematic geometry. Your desktop uses live information.")
-                : String(localized: "Sample data at this display’s bar geometry."))
-                .font(.caption).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 20)
     }

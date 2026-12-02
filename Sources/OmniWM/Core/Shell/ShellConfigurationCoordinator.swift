@@ -291,6 +291,13 @@ final class ShellConfigurationCoordinator {
         }
     }
 
+    func resetSavedMonitor(_ row: MonitorBarSettings, key: String?, profile: String) async throws {
+        let profile = try await targetProfile(profile)
+        _ = try await editFile(refreshMetadata: false, scansSources: false) { directory in
+            try ShellProfiles.resetMonitor(row, key: key, profile: profile, in: directory)
+        }
+    }
+
     func flush() async {
         await tail?.value
         await writer?.flush()

@@ -144,6 +144,7 @@ struct ShellLuauDocument {
     static func write(
         _ changes: [([String], SettingsLuauValue?)],
         in shellDirectory: URL,
+        basedOn original: Self? = nil,
         writeFile: (@Sendable (Data, URL) throws -> Void)? = nil
     ) throws -> Bool {
         let url = shellDirectory.appendingPathComponent("shell.luau")
@@ -157,7 +158,9 @@ struct ShellLuauDocument {
             let target = try SettingsFileAccess.settingsTarget(for: url)
             let version = ConfigScriptFileVersion(at: url)
             var document: Self
-            if case .unresolved(nil, Int(ENOENT)) = version {
+            if let original {
+                document = original
+            } else if case .unresolved(nil, Int(ENOENT)) = version {
                 document = try Self(Data("return {}\n".utf8), at: url)
                 document.files[url] = version
             } else {

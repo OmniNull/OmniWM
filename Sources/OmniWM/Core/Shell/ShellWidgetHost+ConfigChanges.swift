@@ -53,7 +53,7 @@ extension ShellWidgetHost {
         }
         if next.island?.root != previous.island?.root {
             for name in Set([previous.island?.root, next.island?.root].compactMap { $0 }) {
-                guard let state = widgets[name] else { continue }
+                guard let state = widgets[name], !state.isBarComponent else { continue }
                 state.fingerprint = fingerprint(of: state.sourceURL)
                 load(state)
             }

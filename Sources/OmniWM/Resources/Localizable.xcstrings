@@ -19,6 +19,9 @@
     "Turn this on under Mission Control so OmniWM can manage windows. After changing it, log out of macOS and back in." : {
 
     },
+    "Saved Visible Container Count" : {
+
+    },
     "Available Modes" : {
 
     },

@@ -108,13 +108,66 @@ enum ShellProfiles {
     }
 
     private static func personalValues(in shellDirectory: URL) throws -> SettingsLuauValue {
+        try personalDocument(in: shellDirectory)?.value ?? .record([:])
+    }
+
+    private static func personalDocument(in shellDirectory: URL) throws -> ShellLuauDocument? {
         let url = shellDirectory.appendingPathComponent("shell.luau")
-        guard FileManager.default.fileExists(atPath: url.path) else { return .record([:]) }
-        return try ShellLuauDocument.load(at: url).value
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try ShellLuauDocument.load(at: url)
     }
 
     static func setNodes(_ entries: [([String], SettingsLuauValue?)], in shellDirectory: URL) throws -> Bool {
         try ShellLuauDocument.write(entries, in: shellDirectory)
+    }
+
+    static func resetMonitor(
+        _ row: MonitorBarSettings,
+        key: String?,
+        profile: String,
+        in directory: URL
+    ) throws -> Bool {
+        var inputs = ShellConfig.SourceFiles()
+        var problems: [String] = []
+        var inherited: [SettingsLuauValue] = []
+        for layer in ShellConfig.directories(for: profile, in: directory).dropFirst() {
+            guard let values = ShellConfig.layer(in: layer, packageRoot: layer, files: &inputs, &problems)
+            else { throw ShellBarLayout.Unreadable(problem: problems.last ?? profile) }
+            if let value = values["monitorBarOverrides"] {
+                inherited = value.shellArray ?? []
+                break
+            }
+        }
+        let document = try personalDocument(in: directory)
+        let personal = document?.value[ShellConfig.profilesKey]?[profile]?["monitorBarOverrides"]
+        var rows: [SettingsLuauValue]
+        switch personal {
+        case let .list(values): rows = values
+        case nil: rows = inherited
+        default: return false
+        }
+        let output = OutputId(override: row)
+        let matches = rows.indices.filter { index in
+            guard let current = try? rows[index].decode(MonitorBarSettings.self) else { return false }
+            return current.id == row.id && OutputId(override: current) == output
+        }
+        guard matches.count == 1, let index = matches.first,
+              case var .record(fields) = rows[index] else { return false }
+        if let key {
+            guard fields.removeValue(forKey: key) != nil else { return false }
+            rows[index] = .record(fields)
+        }
+        if key == nil || fields.keys
+            .allSatisfy({ ["id", "monitorName", "monitorDisplayUUID", "monitorDisplayId"].contains($0) })
+        {
+            rows.remove(at: index)
+        }
+        let node: SettingsLuauValue? = rows.isEmpty && inherited.isEmpty ? nil : .list(rows)
+        return try ShellLuauDocument.write(
+            [(Self.key("monitorBarOverrides", of: profile), node)],
+            in: directory,
+            basedOn: document
+        )
     }
 
     static func eject(_ item: String, config: ShellConfig, shellDirectory: URL) throws -> URL? {

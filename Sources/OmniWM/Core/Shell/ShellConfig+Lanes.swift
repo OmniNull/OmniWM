@@ -9,8 +9,14 @@ extension ShellConfig {
             + drawers.flatMap(\.widgets)
     }
 
-    func resolvedWidget(_ name: String) -> URL? {
-        widget(name) ?? Self.bundledWidget(name)
+    func resolvedWidget(_ name: String, includingUnplacedBarComponents: Bool = false) -> URL? {
+        if let source = widget(name) ?? Self.bundledWidget(name) { return source }
+        guard includingUnplacedBarComponents || barLane(of: name) != nil,
+              name != island?.root, name != hiddenBarWidget,
+              let descriptor = try? ShellComponentCatalog.load(name, directories: directories),
+              descriptor.views.contains("bar")
+        else { return nil }
+        return descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName)
     }
 
     func barLane(of widget: String) -> ShellLane? {

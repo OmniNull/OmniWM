@@ -7,25 +7,28 @@ struct DwindleSettingsTab: View {
     @Bindable var settings: SettingsStore
     @Bindable var controller: WMController
 
-    @State private var selectedMonitor: Monitor.ID?
+    @State private var selectedMonitor: MonitorOverrideTarget.ID?
     @State private var connectedMonitors: [Monitor] = Monitor.current()
 
     var body: some View {
+        let choices = MonitorOverrideTarget.choices(
+            monitors: connectedMonitors,
+            layers: [settings.dwindle.monitorOverrides]
+        )
+        let selected = choices.first { $0.id == selectedMonitor }
         Form {
             MonitorScopeSection(
-                selectedMonitor: $selectedMonitor,
-                monitors: connectedMonitors,
+                selection: $selectedMonitor,
+                choices: choices,
+                rows: settings.dwindle.monitorOverrides,
                 field: .monitorDwindleOverrides,
-                overrideID: { settings.dwindle.settings(for: $0)?.id.uuidString },
                 reset: { monitor in
-                    settings.dwindle.remove(for: monitor)
+                    monitor.store(nil, in: &settings.dwindle.monitorOverrides)
                     controller.updateMonitorDwindleSettings()
                 }
             )
 
-            if let monitorId = selectedMonitor,
-               let monitor = connectedMonitors.first(where: { $0.id == monitorId })
-            {
+            if let monitor = selected {
                 MonitorDwindleSettingsSection(
                     settings: settings,
                     controller: controller,
@@ -39,7 +42,10 @@ struct DwindleSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear {
+        .onAppear { connectedMonitors = Monitor.current() }
+        .onReceive(NotificationCenter.default
+            .publisher(for: NSApplication.didChangeScreenParametersNotification))
+        { _ in
             connectedMonitors = Monitor.current()
         }
     }
@@ -123,17 +129,18 @@ private struct GlobalDwindleSettingsSection: View {
 private struct MonitorDwindleSettingsSection: View {
     @Bindable var settings: SettingsStore
     @Bindable var controller: WMController
-    let monitor: Monitor
+    let monitor: MonitorOverrideTarget
 
     private func updateSetting(_ update: (inout MonitorDwindleSettings) -> Void) {
-        var ms = settings.dwindle.settings(for: monitor) ?? MonitorDwindleSettings(monitorName: monitor.name)
+        var ms = monitor
+            .settings(in: settings.dwindle.monitorOverrides) ?? MonitorDwindleSettings(monitorName: monitor.name)
         update(&ms)
-        settings.dwindle.update(ms, for: monitor)
+        monitor.store(ms.hasOverrides ? ms : nil, in: &settings.dwindle.monitorOverrides)
         controller.updateMonitorDwindleSettings()
     }
 
     var body: some View {
-        let existing = settings.dwindle.settings(for: monitor)
+        let existing = monitor.settings(in: settings.dwindle.monitorOverrides)
         let row = existing?.id.uuidString
         let ms = existing ?? MonitorDwindleSettings(monitorName: monitor.name)
         let usesGlobalGaps = ms.useGlobalGaps ?? settings.dwindle.useGlobalGaps
@@ -198,7 +205,7 @@ private struct MonitorDwindleSettingsSection: View {
         }
         .id("Dwindle Layout")
 
-        if !usesGlobalGaps {
+        if !usesGlobalGaps || (monitor.monitor == nil && ms.innerGap != nil) {
             Section("Dwindle Gaps") {
                 OverridableSlider(
                     field: .init(.monitorDwindleOverrides, row: row, leaf: "innerGap"),

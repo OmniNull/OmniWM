@@ -39,8 +39,27 @@ enum ShellDesktopWriteTitle {
         option.map { strings.title($0.title) } ?? ShellWidgetSettingsModel.title(fallback)
     }
 
-    private static func setting(_ key: String) -> String {
+    static func setting(_ key: String) -> String {
         switch key {
+        case "position": String(localized: "Position")
+        case "fullWidth": String(localized: "Full Width")
+        case "fullWidthIgnoresDock": String(localized: "Ignore Side Dock")
+        case "windowLevel": String(localized: "Window Level")
+        case "xOffset": String(localized: "X Offset")
+        case "yOffset": String(localized: "Y Offset")
+        case "reserveLayoutSpace": String(localized: "Reserve Space for Workspace Bar")
+        case "fullWidthNotchMode": String(localized: "Notch Mode")
+        case "notchMode": String(localized: "Notch Mode")
+        case "transparentBackground": String(localized: "Transparent Background")
+        case "solidBlackBackground": String(localized: "Solid Black Background")
+        case "showItemBackgrounds": String(localized: "Show Item Backgrounds")
+        case "showAccentHighlights": String(localized: "Show Accent Highlights")
+        case "enabled": String(localized: "Enable Workspace Bar")
+        case "showLabels": String(localized: "Show Workspace Labels")
+        case "showFloatingWindows": String(localized: "Show Floating Windows")
+        case "deduplicateAppIcons": String(localized: "Deduplicate App Icons")
+        case "hideEmptyWorkspaces": String(localized: "Hide Empty Workspaces")
+        case "autoHide": String(localized: "Automatically hide and show the workspace bar")
         case "height": String(localized: "Bar Thickness")
         case "backgroundOpacity": String(localized: "Background Opacity")
         case "inactiveIconOpacity": String(localized: "Inactive Icon Opacity")

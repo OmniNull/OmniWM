@@ -8,6 +8,241 @@ import XCTest
 
 @MainActor
 final class ShellComponentLoadingTests: XCTestCase {
+    @MainActor
+    private final class BarSource {
+        var bars: [ShellBarKey: ShellBarData] = [:]
+    }
+
+    private enum BarBox {
+        static let width = 31
+        static let height = 12
+        static let waitingWidth = 8
+        static let readyWidth = 21
+        static let repliedWidth = 35
+        static let size = CGSize(width: width, height: height)
+    }
+
+    func testLaneDiscoversAndPreviewsAComponentBarViewAlongsideACustomIslandRoot() async throws {
+        let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: shell) }
+        try write("function render() return ui.box{} end", at: shell, path: "widgets/my-island/init.luau")
+        try write("return {views={'compact'}}", at: shell, path: "widgets/compact-only/component.manifest.luau")
+        try write("return {views={compact=function() end}}", at: shell, path: "widgets/compact-only/component.luau")
+        try write("""
+        return {views={'bar'},options={width={type='number',default=\(BarBox.width)}}}
+        """, at: shell, path: "widgets/vpn/component.manifest.luau")
+        try write("return \(BarBox.height)", at: shell, path: "widgets/vpn/height.luau")
+        try write("""
+        local height = require("@self/height")
+        return {views={bar=function(ctx)
+            assert(ctx.instance.id == "vpn" and ctx.instance.widget == "vpn")
+            return ui.box{w=ctx.instance.options.width,h=height}
+        end}}
+        """, at: shell, path: "widgets/vpn/component.luau")
+        var config = ShellConfig()
+        config.directories = [shell]
+        config.island = ShellIslandConfig(root: "my-island")
+        let addable = ShellBarLayout(config: config, shellDirectory: shell).addable
+        XCTAssertEqual(addable, [.init(name: "vpn", source: .yours, isBarComponent: true)])
+        config.trailing = ["vpn"]
+        let input = try XCTUnwrap(ShellSettingsPreview.input("vpn", config: config))
+        let trees = try await ShellSettingsPreviewRenderer.shared.render(
+            inputs: [input], values: [:], settings: [:], expanded: nil
+        )
+        XCTAssertEqual(trees.map(\.name), ["vpn"])
+        let tree = try XCTUnwrap(trees.first)
+        XCTAssertEqual(tree.packages["vpn"], shell.appendingPathComponent("widgets/vpn", isDirectory: true))
+        let layout = ShellWidgetLayout()
+        XCTAssertTrue(layout.apply(tree.wire, text: ShellTextStore()))
+        XCTAssertEqual(layout.size, BarBox.size)
+        try write("function render() return ui.box{} end", at: shell, path: "widgets/vpn/init.luau")
+        XCTAssertEqual(ShellSettingsPreview.input("vpn", config: config)?.sourceURL.lastPathComponent, "init.luau")
+    }
+
+    func testTheFirstBarLoadsAComponentWhenNoOtherWidgetsAreRunning() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try write("return {profiles={default={trailing={'button'}}}}", at: shell, path: "shell.luau")
+        try write("return {views={'bar'}}", at: shell, path: "widgets/button/component.manifest.luau")
+        try write(
+            "return {views={bar=function() return ui.box{w=\(BarBox.width),h=\(BarBox.height)} end}}",
+            at: shell, path: "widgets/button/component.luau"
+        )
+        let source = BarSource()
+        let key = ShellBarKey(monitor: .init(displayId: 81))
+        let (changes, changed) = boundedChanges()
+        let host = host(root, bars: { source.bars }, onLayoutChange: { changed.yield() })
+        host.start()
+        defer { host.stop() }
+        XCTAssertTrue(host.widgets.isEmpty)
+
+        source.bars[key] = ShellBarData()
+        host.updateBars()
+        await changes.wait("the first bar loads the configured component") {
+            host.slots(for: key.monitor).first?.size == BarBox.size
+        }
+
+        source.bars.removeAll()
+        host.updateBars()
+        XCTAssertTrue(host.widgets.isEmpty)
+    }
+
+    func testBarButtonsShareTheirOwnApprovedProviderAcrossDisplaysUntilRemovedOrDisabled() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        let names = ["vpn", "tmux"]
+        for name in names { try writeBarProvider(name, in: shell) }
+        try write("function render() return ui.box{} end", at: shell, path: "widgets/my-island/init.luau")
+        func configure(_ lane: [String]) throws {
+            let names = lane.map { SettingsLuauValue.quoted($0) }.joined(separator: ",")
+            try write(
+                "return {profiles={default={trailing={\(names)},island={root='my-island'}}}}",
+                at: shell,
+                path: "shell.luau"
+            )
+        }
+        try configure(names)
+        let displays = [ShellBarKey(monitor: .init(displayId: 81)), ShellBarKey(monitor: .init(displayId: 82))]
+        let source = BarSource()
+        let (changes, changed) = boundedChanges()
+        let host = host(root, bars: { source.bars }, onLayoutChange: { changed.yield() })
+        host.onApprovalsChange = { changed.yield() }
+        host.start()
+        defer { host.stop() }
+        XCTAssertNil(host.widgets["vpn"])
+        source.bars = Dictionary(uniqueKeysWithValues: displays.map { ($0, ShellBarData()) })
+        host.updateBars()
+        let island = try XCTUnwrap(host.widgets["my-island"])
+        for name in names { _ = try XCTUnwrap(host.widgets[name]) }
+        await changes.wait("both buttons requested program trust") { host.providerApprovals.count == 2 }
+        let approvals = host.providerApprovals.values
+        func starts(_ name: String) -> [pid_t] {
+            let file = shell.appendingPathComponent("widgets/\(name)/starts")
+            return ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n")
+                .compactMap { pid_t($0) }
+        }
+        for approval in approvals {
+            let name = approval.principal.name
+            XCTAssertTrue(names.contains(name))
+            XCTAssertEqual(approval.principal, ShellWidgetPrincipal(
+                role: .component, name: name, folder: shell.appendingPathComponent("widgets/\(name)")
+            ))
+            XCTAssertTrue(starts(name).isEmpty)
+        }
+        let vpnApproval = try XCTUnwrap(approvals.first { $0.principal.name == "vpn" })
+        let tmuxApproval = try XCTUnwrap(approvals.first { $0.principal.name == "tmux" })
+        var decisions = ShellPermissionDecisions()
+        decisions.setProgram(.allowed, for: vpnApproval)
+        host.permissions.update(decisions: decisions)
+        host.permissionsChanged()
+        await changes.wait("only the approved button's program starts") {
+            host.slots(for: displays[0].monitor).first?.size.width == CGFloat(BarBox.readyWidth)
+        }
+        XCTAssertTrue(starts("tmux").isEmpty)
+        decisions.setProgram(.allowed, for: tmuxApproval)
+        host.permissions.update(decisions: decisions)
+        host.permissionsChanged()
+        func showing(_ width: Int) -> Bool {
+            displays.allSatisfy { key in
+                let slots = host.slots(for: key.monitor)
+                return slots.map(\.id) == names
+                    && slots.allSatisfy { $0.size.width == CGFloat(width) && $0.failure == nil }
+            }
+        }
+        await changes.wait("both programs published state to both bars") { showing(BarBox.readyWidth) }
+        for (name, key) in zip(names, displays) {
+            _ = try XCTUnwrap(host.surfaceView(widget: name, key: key, scale: 1))
+            let surface = try XCTUnwrap(host.widgets[name]?.instances[key]?.surface)
+            let inside = CGPoint(x: CGFloat(BarBox.readyWidth) / 2, y: BarBox.size.height / 2)
+            surface.press(at: inside)
+            surface.release(at: inside)
+        }
+        await changes.wait("both displays received each button's own action result") {
+            showing(BarBox.repliedWidth)
+        }
+        let pids = try names.map { name in
+            let launches = starts(name)
+            XCTAssertEqual(launches.count, 1)
+            return try XCTUnwrap(launches.first)
+        }
+        XCTAssertNotEqual(pids[0], pids[1])
+        source.bars.removeValue(forKey: displays[0])
+        host.updateBars()
+        try configure(["tmux"])
+        host.reloadConfig()
+        await ShellWidgetHost.flushRetiredWork()
+        XCTAssertNil(host.widgets["vpn"])
+        XCTAssertEqual(kill(pids[0], 0), -1)
+        XCTAssertEqual(kill(pids[1], 0), 0)
+        XCTAssertEqual(starts("tmux"), [pids[1]])
+        source.bars.removeAll()
+        host.updateBars()
+        await ShellWidgetHost.flushRetiredWork()
+        XCTAssertNil(host.widgets["tmux"])
+        XCTAssertEqual(kill(pids[1], 0), -1)
+        XCTAssertTrue(host.widgets["my-island"] === island)
+        source.bars[displays[1]] = ShellBarData()
+        host.updateBars()
+        await changes.wait("re-enabling the bar uses the saved approval") {
+            host.slots(for: displays[1].monitor).first?.size.width == CGFloat(BarBox.readyWidth)
+        }
+        XCTAssertEqual(starts("tmux").count, 2)
+        XCTAssertTrue(host.providerApprovals.isEmpty)
+        let executable = shell.appendingPathComponent("widgets/tmux/provider")
+        let replacement = try Data(contentsOf: executable) + Data("\n# revised program\n".utf8)
+        try replacement.write(to: executable)
+        await changes.wait("changing the executable requests new trust") {
+            host.providerApprovals[tmuxApproval.key].map { $0.sha256 != tmuxApproval.sha256 } == true
+        }
+        XCTAssertEqual(starts("tmux").count, 2)
+        host.stop()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    private func writeBarProvider(_ name: String, in shell: URL) throws {
+        let path = "widgets/\(name)/"
+        try write(
+            "return {views={'bar'},capabilities={provider=true},provider={command={'provider'}}}",
+            at: shell,
+            path: path + "component.manifest.luau"
+        )
+        try write("""
+        return { init = function(instance) instance.state.initialized = true end, views = { bar = function(ctx)
+            local instance = ctx.instance
+            assert(instance.state.initialized)
+            return ui.box{ h = \(BarBox.height),
+                w = if instance.state.reply then \(BarBox.repliedWidth)
+                    elseif instance.provider.state.ready == instance.id then \(BarBox.readyWidth)
+                    else \(BarBox.waitingWidth),
+                onClick = function()
+                    assert(omniwm.provider.send("identify", {widget=instance.id}, nil, function(result)
+                        assert(result.ok and result.value == instance.id .. "/" .. instance.id)
+                        instance.state.reply = true
+                    end))
+                end,
+            }
+        end } }
+        """, at: shell, path: path + "component.luau")
+        try write(#"""
+        #!/usr/bin/perl
+        use JSON::PP;
+        $| = 1;
+        open(my $starts, '>>', "$ENV{OMNIWM_WIDGET_DIR}/starts") or die $!;
+        print $starts "$$\n"; close($starts);
+        print encode_json(['state', 'ready', $ENV{OMNIWM_INSTANCE}]), "\n";
+        while (<STDIN>) {
+            my ($type, $id, $action, $args) = @{decode_json($_)};
+            print encode_json(['result', $id, JSON::PP::true, "$ENV{OMNIWM_WIDGET}/$args->{widget}"]), "\n";
+        }
+        """#, at: shell, path: path + "provider")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: shell.appendingPathComponent(path + "provider").path
+        )
+    }
+
     func testComponentsMountAtRootLayerWithTransitiveUsesAndIndependentAssetFolders() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -216,12 +451,14 @@ final class ShellComponentLoadingTests: XCTestCase {
 
     private func host(
         _ root: URL,
+        bars: @escaping @MainActor () -> [ShellBarKey: ShellBarData] = { [:] },
+        onLayoutChange: @escaping @MainActor () -> Void = {},
         onCommand: @escaping @MainActor (ShellRequest, ShellCommandOrigin) -> Void = { _, _ in }
     ) -> ShellWidgetHost {
         ShellWidgetHost(
             configDirectory: root,
             resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
-            world: { ShellWorldData() }, vars: { [:] }, bars: { [:] }, onLayoutChange: {},
+            world: { ShellWorldData() }, vars: { [:] }, bars: bars, onLayoutChange: onLayoutChange,
             onCommand: onCommand, onMenu: { _ in }, onPreview: { _ in }, onDrag: { _ in },
             onPopoutChange: {}, onTitleDemandChange: { _ in }
         )

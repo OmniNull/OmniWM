@@ -66,6 +66,13 @@ struct MonitorNiriSettings: MonitorSettingsType {
     var overscrollVisibleStripPercent: Int?
     var edgePeekPercent: Double?
 
+    var hasOverrides: Bool {
+        var identity = Self(id: id, monitorName: monitorName)
+        identity.monitorDisplayUUID = monitorDisplayUUID
+        identity.monitorDisplayId = monitorDisplayId
+        return self != identity
+    }
+
     init(
         id: UUID = UUID(),
         monitorName: String,
