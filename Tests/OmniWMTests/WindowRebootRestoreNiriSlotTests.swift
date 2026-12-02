@@ -100,4 +100,21 @@ final class WindowRebootRestoreNiriSlotTests: XCTestCase {
         XCTAssertEqual(fixture.manager.workspace(for: moved), fixture.third)
         XCTAssertEqual(fixture.columnTokens(containing: late, in: fixture.third), [late])
     }
+
+    func testStackedWindowRejoinsItsSavedColumnMateAfterTheMateWasMovedAwayAndBack() throws {
+        let fixture = try RelaunchFixture(bootRestoreCatalog: savedSession(stacking: true))
+        let lead = try reopen("lead", in: fixture)
+        let anchor = try reopen("anchor", in: fixture)
+        fixture.layout(fixture.second)
+        for workspace in [fixture.third, fixture.second] {
+            fixture.manager.setWorkspace(for: anchor, to: workspace)
+            fixture.layout(fixture.second)
+            fixture.layout(fixture.third)
+        }
+        let stacked = try reopen("stacked", in: fixture)
+        fixture.layout(fixture.second)
+
+        XCTAssertEqual(fixture.columnTokens(containing: stacked, in: fixture.second), [anchor, stacked])
+        XCTAssertEqual(fixture.columnTokens(containing: lead, in: fixture.second), [lead])
+    }
 }
