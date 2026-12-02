@@ -32,9 +32,7 @@ struct ShellConfigurationInputs: Sendable {
     }
 
     static func helperPaths(_ files: Set<URL>) -> Set<URL> {
-        var paths = files
-        for file in files { paths.formUnion(SettingsFileObservationDirectories.linkParents(for: file)) }
-        return paths
+        files.union(SettingsFileObservationDirectories.linkParents(for: files))
     }
 
     init(directory: URL, config: ShellConfig) throws {
@@ -92,9 +90,12 @@ struct ShellConfigurationInputs: Sendable {
                 options: [.skipsHiddenFiles]
             )) ?? []
             for entry in entries {
-                let file = directory.appendingPathComponent(entry.lastPathComponent)
                 guard var values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                 else { continue }
+                let file = directory.appendingPathComponent(
+                    entry.lastPathComponent,
+                    isDirectory: values.isDirectory == true
+                )
                 paths.insert(file)
                 if values.isSymbolicLink == true {
                     recursivePaths.insert(file)

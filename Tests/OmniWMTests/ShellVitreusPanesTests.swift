@@ -35,7 +35,7 @@ final class ShellVitreusPanesTests: XCTestCase {
     func shell() throws -> URL {
         let shell = try VitreusFixture.shell()
         let folder = shell.deletingLastPathComponent()
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        addTeardownBlock { try? ShellStyleFixture.discard(folder) }
         return shell
     }
 

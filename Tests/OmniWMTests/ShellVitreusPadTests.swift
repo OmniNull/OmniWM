@@ -57,7 +57,7 @@ final class ShellVitreusPadTests: XCTestCase {
     private func pad(seed: [String: [UInt8]] = [:]) throws -> ShellRenderedWidget {
         let shell = try VitreusFixture.shell()
         let folder = shell.deletingLastPathComponent()
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        addTeardownBlock { try? ShellStyleFixture.discard(folder) }
         let widget = try VitreusFixture.clocked(shell, now: 1000, seed: seed)
         try VitreusFixture.click(widget, key: "tab-pad")
         _ = VitreusFixture.drain(widget)
@@ -241,7 +241,7 @@ final class ShellVitreusPadTests: XCTestCase {
     func testAFocusedPadEditorSurvivesATabSwitchRevealAndIsReleasedWhenTheDeskCloses() throws {
         let shell = try VitreusFixture.shell()
         let folder = shell.deletingLastPathComponent()
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        addTeardownBlock { try? ShellStyleFixture.discard(folder) }
         let widget = try ShellRenderedWidget(
             source: VitreusFixture.source(shell), resources: VitreusFixture.resources(shell, animations: true)
         )

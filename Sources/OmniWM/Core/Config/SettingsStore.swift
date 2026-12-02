@@ -42,6 +42,7 @@ final class SettingsStore {
     var onDynamicHotkeysChanged: (@MainActor () -> Void)?
     var liveWorkspaceNamesForHotkeys: (@MainActor () -> [String])?
     var liveShellNamesForHotkeys: (@MainActor () -> [String])?
+    @ObservationIgnored var lastDynamicHotkeys: (inputs: DynamicHotkeyInputs, result: [HotkeyBinding])?
     private(set) var configNotice: SettingsConfigNotice?
     var tomlImportNotice: TOMLImportNotice?
     @ObservationIgnored var configScriptCallbackError: String?
@@ -89,7 +90,8 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
-    @ObservationIgnored private(set) var ruleSet = EffectiveAppRules(configured: SettingsStore.defaultExport.appRules)
+    private static let defaultRuleSet = EffectiveAppRules(configured: SettingsStore.defaultExport.appRules)
+    @ObservationIgnored private(set) var ruleSet = SettingsStore.defaultRuleSet
 
     var appRules = SettingsStore.defaultExport.appRules {
         didSet {

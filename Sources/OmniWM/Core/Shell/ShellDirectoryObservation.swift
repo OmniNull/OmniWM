@@ -20,6 +20,31 @@ final class ShellDirectoryObservation {
         let identity: FileIdentity
     }
 
+    private struct CanonicalPaths {
+        private var urls: [URL: URL?] = [:]
+
+        mutating func url(for url: URL) -> URL? {
+            if let known = urls[url] { return known }
+            let resolved = try? SettingsFileAccess.canonicalURL(for: url)
+            urls[url] = resolved
+            return resolved
+        }
+
+        mutating func path(for url: URL) -> String {
+            var ancestor = url
+            var missing: [String] = []
+            while true {
+                if let resolved = self.url(for: ancestor) {
+                    return missing.reversed().reduce(resolved) { $0.appendingPathComponent($1) }.path
+                }
+                let parent = ancestor.deletingLastPathComponent()
+                if parent == ancestor { return url.path }
+                missing.append(ancestor.lastPathComponent)
+                ancestor = parent
+            }
+        }
+    }
+
     private let onChange: @MainActor () -> Void
     private let watchLinks: Bool
     private let createStream: @MainActor (FSEventStreamContext, [String]) -> FSEventStreamRef?
@@ -72,10 +97,11 @@ final class ShellDirectoryObservation {
         }
         self.paths = paths
         self.recursivePaths = recursivePaths
-        watchedPaths = Set(paths.map(Self.canonicalPath))
-        let next = Self.directoryRoots(for: recursivePaths)
+        var canonical = CanonicalPaths()
+        watchedPaths = Set(Set(paths).map { canonical.path(for: $0) })
+        let next = Self.directoryRoots(for: recursivePaths, canonical: &canonical)
         let identities = Self.identities(for: next)
-        let directories = shallowDirectories(roots: next)
+        let directories = shallowDirectories(roots: next, canonical: &canonical)
         directoryIdentities = directories
         if next != roots || identities != rootIdentities {
             stopStream()
@@ -212,20 +238,19 @@ final class ShellDirectoryObservation {
     }
 
     private func receiveDirectoryChange() {
-        let next = Self.directoryRoots(for: recursivePaths)
+        var canonical = CanonicalPaths()
+        let next = Self.directoryRoots(for: recursivePaths, canonical: &canonical)
         guard next != roots || Self.identities(for: next) != rootIdentities
-            || shallowDirectories(roots: next) != directoryIdentities
+            || shallowDirectories(roots: next, canonical: &canonical) != directoryIdentities
         else { return }
         sync(paths: paths, recursivePaths: recursivePaths)
         onChange()
     }
 
-    private func shallowDirectories(roots: [String]) -> [String: FileIdentity] {
+    private func shallowDirectories(roots: [String], canonical: inout CanonicalPaths) -> [String: FileIdentity] {
         guard watchLinks else { return [:] }
-        var candidates: Set<String> = []
-        for path in recursivePaths {
-            candidates.formUnion(SettingsFileObservationDirectories.linkParents(for: path).map(Self.canonicalPath))
-        }
+        let parents = SettingsFileObservationDirectories.linkParents(for: Set(recursivePaths))
+        let candidates = Set(parents.map { canonical.path(for: $0) })
         return Self.identities(for: candidates.filter { !Self.contains($0, in: roots) })
     }
 
@@ -279,9 +304,9 @@ final class ShellDirectoryObservation {
         return false
     }
 
-    private static func directoryRoots(for paths: [URL]) -> [String] {
-        let directories = Set(paths.compactMap { url -> String? in
-            guard let resolved = try? SettingsFileAccess.canonicalURL(for: url) else { return nil }
+    private static func directoryRoots(for paths: [URL], canonical: inout CanonicalPaths) -> [String] {
+        let directories = Set(Set(paths).compactMap { url -> String? in
+            guard let resolved = canonical.url(for: url) else { return nil }
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory) else { return nil }
             let directory = isDirectory.boolValue ? resolved : resolved.deletingLastPathComponent()
@@ -299,20 +324,6 @@ final class ShellDirectoryObservation {
 
     private static func contains(_ path: String, in roots: [String]) -> Bool {
         roots.contains { path == $0 || path.hasPrefix($0 + "/") }
-    }
-
-    private static func canonicalPath(_ url: URL) -> String {
-        var ancestor = url
-        var missing: [String] = []
-        while true {
-            if let resolved = try? SettingsFileAccess.canonicalURL(for: ancestor) {
-                return missing.reversed().reduce(resolved) { $0.appendingPathComponent($1) }.path
-            }
-            let parent = ancestor.deletingLastPathComponent()
-            if parent == ancestor { return url.path }
-            missing.append(ancestor.lastPathComponent)
-            ancestor = parent
-        }
     }
 }
 

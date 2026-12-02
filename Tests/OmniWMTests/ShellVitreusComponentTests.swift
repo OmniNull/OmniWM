@@ -14,7 +14,7 @@ final class ShellVitreusComponentTests: XCTestCase {
     private func desk(now: Int = 1000, seed: [String: [UInt8]] = [:]) throws -> ShellRenderedWidget {
         let shell = try VitreusFixture.shell()
         let folder = shell.deletingLastPathComponent()
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        addTeardownBlock { try? ShellStyleFixture.discard(folder) }
         return try VitreusFixture.clocked(shell, now: now, seed: seed)
     }
 

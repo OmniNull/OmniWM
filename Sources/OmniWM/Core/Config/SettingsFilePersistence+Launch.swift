@@ -15,6 +15,14 @@ extension SettingsFilePersistence {
     }
 
     private static var launchDocument: LaunchDocument?
+    private static var evaluatedDefaultDocument: SettingsLuauDocument?
+
+    static func defaultDocument() throws -> SettingsLuauDocument {
+        if let evaluatedDefaultDocument { return evaluatedDefaultDocument }
+        let document = try SettingsLuauDocument(SettingsLuauDocument.initialSource(SettingsExport.defaults()))
+        evaluatedDefaultDocument = document
+        return document
+    }
 
     static func launchLanguage(at url: URL) -> String? {
         guard let target = try? SettingsFileAccess.settingsTarget(for: url),

@@ -1,15 +1,17 @@
-"""Run the Swift test suite as concurrent serial shards, one XCTest process each, as CI does."""
+"""Run the Swift test suite on concurrent serial XCTest processes that take suites, or parts of the largest, from a shared queue."""
 
 import argparse
 import collections
 import concurrent.futures
 import fcntl
+import json
+import math
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -17,8 +19,14 @@ import ci_test_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_SWIFT = Path(os.environ.get("SWIFTLY_HOME_DIR", Path.home() / ".swiftly")) / "bin/swift"
+SHARDS = 8
 TEST_ID = re.compile(r"^OmniWMTests\.\w+/\w+$")
 CASE = re.compile(r"Test Case '-\[OmniWMTests\.(\w+) (\w+)\]' (passed|failed|skipped)")
+BATCHES_PER_SHARD = 2
+MIN_BATCH_SECONDS = 5.0
+MIN_TESTS_PER_PART = 16
+
+Run = collections.namedtuple("Run", "specifiers exit_code seconds log")
 
 
 def positive(value):
@@ -30,22 +38,94 @@ def positive(value):
 
 def discover(swift, scratch):
     listed = subprocess.run(
-        [swift, "test", "list", "--skip-build", "--arch", "arm64", "--scratch-path", str(scratch)],
+        [swift, "test", "list", "--skip-build", "--arch", "arm64", "--scratch-path", str(scratch), "--experimental-skip-acquiring-lock"],
         cwd=ROOT, check=True, capture_output=True, text=True,
     ).stdout
-    return [line for line in listed.splitlines() if TEST_ID.match(line)]
+    return xctest_ids(listed)
+
+
+def xctest_ids(listed):
+    tests = [line for line in listed.splitlines() if line.strip()]
+    others = [line for line in tests if not TEST_ID.match(line)]
+    if others:
+        raise SystemExit(f"swift test list printed {len(others)} ids that xctest cannot run here: " + ", ".join(others[:20]))
+    return tests
+
+
+def units(discovered, shards, seconds):
+    tests = collections.defaultdict(list)
+    for test in sorted(discovered):
+        tests[test.split("/")[0].removeprefix("OmniWMTests.")].append(test)
+    shells = [name for name in sorted(tests) if name in ci_test_plan.SHELL_SUITES]
+    found = [([f"OmniWMTests.{name}" for name in shells], sum(map(seconds, shells)))] if shells else []
+    limit = sum(map(seconds, tests)) / (shards * BATCHES_PER_SHARD) or math.inf
+    for name in sorted(set(tests) - set(shells)):
+        parts = max(1, min(len(tests[name]) // MIN_TESTS_PER_PART, math.ceil(seconds(name) / limit)))
+        if parts == 1:
+            found.append(([f"OmniWMTests.{name}"], seconds(name)))
+            continue
+        size, extra = divmod(len(tests[name]), parts)
+        start = 0
+        for index in range(parts):
+            part = tests[name][start:start + size + (index < extra)]
+            start += len(part)
+            found.append((part, seconds(name) * len(part) / len(tests[name])))
+    return found
+
+
+class SuiteQueue:
+    def __init__(self, test_units, shards):
+        self.pending = collections.deque(sorted(test_units, key=lambda unit: (-unit[1], unit[0])))
+        self.remaining = sum(cost for _, cost in self.pending)
+        self.shards = shards
+        self.lock = threading.Lock()
+
+    def take(self):
+        with self.lock:
+            if not self.pending:
+                return None
+            target = max(self.remaining / (self.shards * BATCHES_PER_SHARD), MIN_BATCH_SECONDS)
+            batch, load = self.pending.popleft()
+            batch = list(batch)
+            while self.pending and load + self.pending[0][1] <= target:
+                specifiers, cost = self.pending.popleft()
+                batch += specifiers
+                load += cost
+            self.remaining -= load
+            return batch
+
+    def cancel(self):
+        with self.lock:
+            self.pending.clear()
+
+
+def recorded_seconds(path):
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def record_seconds(path, recorded, logs):
+    measured = collections.Counter()
+    for log in logs:
+        measured.update(ci_test_plan.measured_seconds(log))
+    measured = {suite: round(seconds, 1) for suite, seconds in measured.items()}
+    staged = path.with_suffix(f".{os.getpid()}.tmp")
+    staged.write_text(json.dumps(dict(sorted({**recorded, **measured}.items())), indent=2) + "\n")
+    staged.replace(path)
 
 
 def outcomes(log):
     return [(f"OmniWMTests.{suite}/{test}", status) for suite, test, status in CASE.findall(log)]
 
 
-def problems(discovered, shard_outcomes):
-    ran = [outcome for shard in shard_outcomes for outcome in shard]
+def problems(discovered, run_outcomes, labels):
+    ran = [outcome for run in run_outcomes for outcome in run]
     counts = collections.Counter(test for test, _ in ran)
     return {
         "discovery": [] if discovered else ["no tests discovered"],
-        "empty shards": [f"shard {index}" for index, shard in enumerate(shard_outcomes, 1) if not shard],
+        "empty processes": [label for label, run in zip(labels, run_outcomes) if not run],
         "failed": sorted(test for test, status in ran if status == "failed"),
         "missing": sorted(set(discovered) - set(counts)),
         "repeated": sorted(test for test, count in counts.items() if count > 1),
@@ -69,66 +149,110 @@ def hold_build(swift, scratch):
     return handle
 
 
-def clone(scratch, destination, excluded):
-    destination.mkdir(parents=True)
-    for entry in scratch.iterdir():
-        if entry.name != excluded:
-            subprocess.run(["cp", "-c", "-R", str(entry), str(destination / entry.name)], check=True)
+def output(command):
+    return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def run_shard(swift, clone_dir, group, log_path):
-    started = time.monotonic()
-    with log_path.open("w") as log:
-        exit_code = subprocess.run(
-            [swift, "test", "--skip-build", "--arch", "arm64", "--scratch-path", str(clone_dir), group["flag"], group["pattern"]],
-            cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-        ).returncode
-    return exit_code, time.monotonic() - started
+def test_bundle(bin_path):
+    bundles = sorted(bin_path.glob("*.xctest"))
+    if len(bundles) != 1:
+        raise SystemExit(f"expected one test bundle in {bin_path}, found {[bundle.name for bundle in bundles]}")
+    return bundles[0]
+
+
+def xctest_environment(base, bin_path, testing_library, platform):
+    def paths(key, *entries):
+        return ":".join([*map(str, entries), *([base[key]] if base.get(key) else [])])
+
+    developer = platform / "Developer"
+    return {
+        **base,
+        "DYLD_FRAMEWORK_PATH": paths("DYLD_FRAMEWORK_PATH", developer / "Library/Frameworks", developer / "Library/PrivateFrameworks"),
+        "DYLD_LIBRARY_PATH": paths("DYLD_LIBRARY_PATH", bin_path, testing_library, developer / "usr/lib"),
+        "NO_COLOR": "1",
+        "SWIFT_TESTING_ENABLED": "0",
+        "SWIFT_TESTING_XCTEST_INTEROP_MODE": "complete",
+    }
+
+
+def xctest_launch(swift, scratch):
+    bin_path = Path(output([swift, "build", "--show-bin-path", "--arch", "arm64", "--scratch-path", str(scratch),
+                            "--experimental-skip-acquiring-lock"]))
+    resources = Path(json.loads(output([swift, "-print-target-info"]))["paths"]["runtimeResourcePath"])
+    platform = Path(output(["xcrun", "--sdk", "macosx", "--show-sdk-platform-path"]))
+    environment = xctest_environment(dict(os.environ), bin_path, resources / "macosx/testing", platform)
+    return [output(["xcrun", "--find", "xctest"])], test_bundle(bin_path), environment
+
+
+def xctest_command(xctest, specifiers, bundle):
+    return [*xctest, "-XCTest", ",".join(specifiers), str(bundle)]
+
+
+def run_shard(index, queue, xctest, bundle, environment, work):
+    runs = []
+    while (specifiers := queue.take()) is not None:
+        log_path = work / f"{index}-{len(runs) + 1}.log"
+        started = time.monotonic()
+        with log_path.open("w") as log:
+            exit_code = subprocess.run(
+                xctest_command(xctest, specifiers, bundle), cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT,
+            ).returncode
+        runs.append(Run(specifiers, exit_code, time.monotonic() - started, log_path))
+    return runs
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--shards", type=positive, default=ci_test_plan.SHARDS)
+    parser.add_argument("--shards", type=positive, default=SHARDS, help="XCTest processes to run at once")
     parser.add_argument("--swift", default=str(PINNED_SWIFT))
     parser.add_argument("--scratch-path", type=Path, default=ROOT / ".build")
     parser.add_argument("--prebuilt", action="store_true", help="test the existing build instead of building the tests first")
     args = parser.parse_args()
 
     scratch = args.scratch_path.resolve()
-    groups = ci_test_plan.full(ROOT, args.shards)
     work = scratch / "test-shards" / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
-    clones = [work / str(index) for index in range(1, len(groups) + 1)]
-    logs = [work / f"{index}.log" for index in range(1, len(groups) + 1)]
+    work.mkdir(parents=True)
+    timings = scratch / "test-shards" / "suite-seconds.json"
+    recorded = recorded_seconds(timings)
 
     started = time.monotonic()
-    try:
-        with hold_build(args.swift, scratch), concurrent.futures.ThreadPoolExecutor(len(groups)) as pool:
-            if not args.prebuilt:
-                subprocess.run(
-                    [args.swift, "build", "--build-tests", "--arch", "arm64", "--scratch-path", str(scratch), "--experimental-skip-acquiring-lock"],
-                    cwd=ROOT, check=True,
-                )
-            list(pool.map(lambda clone_dir: clone(scratch, clone_dir, "test-shards"), clones))
-        discovered = discover(args.swift, clones[0])
-        with concurrent.futures.ThreadPoolExecutor(len(groups)) as pool:
-            results = list(pool.map(lambda shard: run_shard(args.swift, *shard), zip(clones, groups, logs)))
-    finally:
-        for clone_dir in clones:
-            shutil.rmtree(clone_dir, ignore_errors=True)
+    with hold_build(args.swift, scratch):
+        if not args.prebuilt:
+            subprocess.run(
+                [args.swift, "build", "--build-tests", "--arch", "arm64", "--scratch-path", str(scratch), "--experimental-skip-acquiring-lock"],
+                cwd=ROOT, check=True,
+            )
+        discovered = discover(args.swift, scratch)
+        xctest, bundle, environment = xctest_launch(args.swift, scratch)
+        queue = SuiteQueue(units(discovered, args.shards, lambda name: recorded.get(name, ci_test_plan.seconds(name))), args.shards)
+        with concurrent.futures.ThreadPoolExecutor(args.shards) as pool:
+            try:
+                shards = list(pool.map(lambda index: run_shard(index, queue, xctest, bundle, environment, work), range(1, args.shards + 1)))
+            except KeyboardInterrupt:
+                queue.cancel()
+                raise
     elapsed = time.monotonic() - started
 
-    shard_outcomes = [outcomes(log_path.read_text(errors="replace")) for log_path in logs]
-    for group, (exit_code, seconds), log_path, ran in zip(groups, results, logs, shard_outcomes):
-        statuses = collections.Counter(status for _, status in ran)
-        print(f"{group['name']}: {len(ran)} tests, {statuses['failed']} failed, {statuses['skipped']} skipped, "
-              f"exit {exit_code}, {seconds:.1f} s, log {log_path}")
-    found = problems(discovered, shard_outcomes)
+    runs = [run for shard in shards for run in shard]
+    logs = [run.log.read_text(errors="replace") for run in runs]
+    run_outcomes = [outcomes(log) for log in logs]
+    record_seconds(timings, recorded, logs)
+    by_log = dict(zip((run.log for run in runs), run_outcomes))
+    for index, shard in enumerate(shards, 1):
+        statuses = collections.Counter(status for run in shard for _, status in by_log[run.log])
+        print(f"shard {index}: {len(shard)} processes, {sum(statuses.values())} tests, {statuses['failed']} failed, "
+              f"{statuses['skipped']} skipped, {sum(run.seconds for run in shard):.1f} s")
+    for run in runs:
+        if run.exit_code:
+            print(f"exit {run.exit_code}: {len(run.specifiers)} suites or tests, {run.seconds:.1f} s, log {run.log}")
+    found = problems(discovered, run_outcomes, [str(run.log) for run in runs])
     for label, items in found.items():
         if items:
             print(f"{label} ({len(items)}): " + ", ".join(items[:20]))
-    ok = all(exit_code == 0 for exit_code, _ in results) and not any(found.values())
-    total = sum(map(len, shard_outcomes))
-    print(f"{'passed' if ok else 'FAILED'}: {total} results for {len(discovered)} discovered tests in {len(groups)} shards, {elapsed:.1f} s")
+    ok = all(run.exit_code == 0 for run in runs) and not any(found.values())
+    total = sum(map(len, run_outcomes))
+    print(f"{'passed' if ok else 'FAILED'}: {total} results for {len(discovered)} discovered tests in {len(runs)} processes "
+          f"on {args.shards} shards, {elapsed:.1f} s, logs {work}")
     return 0 if ok else 1
 
 

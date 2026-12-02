@@ -123,9 +123,8 @@ final class SettingsFilePersistence {
 
     private func createDefaults(at target: URL) throws -> SettingsFileLoadOutcome {
         if let reason = writeBlockNotice?.tomlImportFailure { throw SettingsFilePersistenceError.writesBlocked(reason) }
-        let defaults = SettingsExport.defaults()
-        let candidate = try SettingsLuauDocument(SettingsLuauDocument.initialSource(defaults))
-        try persist(candidate, at: target, export: defaults, creating: true)
+        let candidate = try Self.defaultDocument()
+        try persist(candidate, at: target, export: SettingsExport.defaults(), creating: true)
         return SettingsFileLoadOutcome(export: candidate.export, notice: nil)
     }
 }

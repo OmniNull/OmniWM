@@ -50,7 +50,7 @@ final class ShellVitreusDockTests: XCTestCase {
     func shell() throws -> URL {
         let shell = try VitreusFixture.shell()
         let root = shell.deletingLastPathComponent()
-        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        addTeardownBlock { try? ShellStyleFixture.discard(root) }
         let folder = shell.appendingPathComponent("widgets/vitreus-notes", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("return { title = \"Notes\", icon = \"note.text\", views = { \"addon\" } }".utf8)
