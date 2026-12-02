@@ -222,10 +222,8 @@ final class ShellDirectoryObservation {
 
     private func shallowDirectories(roots: [String]) -> [String: FileIdentity] {
         guard watchLinks else { return [:] }
-        var candidates: Set<String> = []
-        for path in recursivePaths {
-            candidates.formUnion(SettingsFileObservationDirectories.linkParents(for: path).map(Self.canonicalPath))
-        }
+        let parents = SettingsFileObservationDirectories.linkParents(for: recursivePaths)
+        let candidates = Set(parents.map(Self.canonicalPath))
         return Self.identities(for: candidates.filter { !Self.contains($0, in: roots) })
     }
 

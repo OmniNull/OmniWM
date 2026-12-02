@@ -32,9 +32,7 @@ struct ShellConfigurationInputs: Sendable {
     }
 
     static func helperPaths(_ files: Set<URL>) -> Set<URL> {
-        var paths = files
-        for file in files { paths.formUnion(SettingsFileObservationDirectories.linkParents(for: file)) }
-        return paths
+        files.union(SettingsFileObservationDirectories.linkParents(for: files))
     }
 
     init(directory: URL, config: ShellConfig) throws {
