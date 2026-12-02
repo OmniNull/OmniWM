@@ -185,6 +185,10 @@ final class ShellDefaultsTests: XCTestCase {
             XCTAssertEqual(problems, [], profile)
             let layout = ShellBarLayout(config: config, shellDirectory: shell)
             XCTAssertFalse(layout.widgets.contains { $0.name == "focus-ribbon" }, profile)
+            if ShellStyleFixture.nativeMenuBarStyles.contains(profile) {
+                XCTAssertEqual(config.leading + config.center + config.trailing, ["workspaces"], profile)
+                continue
+            }
             if profile == "vitreus" {
                 XCTAssertEqual(config.leading + config.center + config.trailing, [], profile)
                 continue
