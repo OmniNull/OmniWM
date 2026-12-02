@@ -22,6 +22,7 @@ struct PointerEdgeTopology: Sendable {
     var isEnabled = false
     var warpsPointer = true
     var margin: CGFloat = 1
+    var alignment = MouseWarpAlignment.proportional
     var flipY: CGFloat = 0
     var monitors: [Monitor] = []
     var edges: [EdgeKey: Edge] = [:]
@@ -66,8 +67,29 @@ struct PointerEdgeRecognizer: Sendable {
 
     private struct HoldBoundary {
         let sourceFrame: CGRect
+        let sourceSize: CGSize?
         let key: PointerEdgeTopology.EdgeKey
         let margin: CGFloat
+        let alignment: MouseWarpAlignment
+
+        init(source: borrowing Monitor, key: PointerEdgeTopology.EdgeKey, topology: borrowing PointerEdgeTopology) {
+            sourceFrame = source.frame
+            sourceSize = source.physicalSize
+            self.key = key
+            margin = topology.margin
+            alignment = topology.alignment
+        }
+
+        func mapping(to target: borrowing Monitor) -> MouseWarpGeometry.Mapping {
+            MouseWarpGeometry.Mapping(
+                alignment: alignment,
+                sourceFrame: sourceFrame,
+                sourceSize: sourceSize,
+                targetFrame: target.frame,
+                targetSize: target.physicalSize,
+                direction: key.direction
+            )
+        }
     }
 
     private(set) var hold: Hold?
@@ -134,7 +156,7 @@ struct PointerEdgeRecognizer: Sendable {
         if !coolingDown, let key, let target = edge?.target, continuing || starting {
             return holdDecision(
                 sample: sample,
-                boundary: HoldBoundary(sourceFrame: source.frame, key: key, margin: topology.margin),
+                boundary: HoldBoundary(source: source, key: key, topology: topology),
                 target: target, inside: inside, starting: starting
             )
         }
@@ -166,6 +188,14 @@ struct PointerEdgeRecognizer: Sendable {
         {
             return wall
         }
+        if !inside, !coolingDown, let aligned = alignedNativeCrossing(
+            at: sample.location,
+            timestamp: sample.timestamp,
+            from: source,
+            topology: topology
+        ) {
+            return aligned
+        }
         lastLocation = sample.location
         let current = inside ? source : topology.monitor(containing: sample.location)
         if let current {
@@ -185,7 +215,7 @@ struct PointerEdgeRecognizer: Sendable {
             target: target,
             direction: zone.direction,
             destination: MouseWarpGeometry.destinationPoint(
-                on: target.frame, entryEdge: zone.entryEdge, ratio: zone.ratio, margin: topology.margin
+                from: warpSource, to: target, crossing: zone, alignment: topology.alignment, margin: topology.margin
             ),
             pushed: false
         ))
@@ -222,7 +252,11 @@ struct PointerEdgeRecognizer: Sendable {
                     target: target,
                     direction: direction,
                     destination: MouseWarpGeometry.destinationPoint(
-                        on: target.frame, entryEdge: zone.entryEdge, ratio: zone.ratio, margin: boundary.margin
+                        on: target.frame,
+                        entryEdge: zone.entryEdge,
+                        ratio: zone.ratio,
+                        mapping: boundary.mapping(to: target),
+                        margin: boundary.margin
                     ),
                     pushed: true
                 ))
@@ -249,6 +283,11 @@ struct PointerEdgeRecognizer: Sendable {
                   location: location, source: source, destination: destination, margin: topology.margin
               )
         else {
+            if fresh, timestamp >= cooldownUntil,
+               let aligned = alignedNativeCrossing(at: location, timestamp: timestamp, from: source, topology: topology)
+            {
+                return aligned
+            }
             lastMonitorId = destination.id
             lastLocation = location
             return .pass
@@ -314,5 +353,53 @@ struct PointerEdgeRecognizer: Sendable {
              .down: point.x >= span.minX && point.x <= span.maxX
         case nil: false
         }
+    }
+}
+
+extension PointerEdgeRecognizer {
+    static func routedDirection(
+        into target: Monitor.ID,
+        from source: Monitor.ID,
+        preferring preferred: Direction?,
+        via route: (Direction) -> Monitor.ID?
+    ) -> Direction? {
+        if let preferred, route(preferred) == target { return preferred }
+        for direction in [Direction.left, .right, .up, .down]
+            where direction != preferred && route(direction) == target
+        {
+            return direction
+        }
+        return nil
+    }
+
+    fileprivate mutating func alignedNativeCrossing(
+        at location: CGPoint,
+        timestamp: UInt64,
+        from source: Monitor,
+        topology: PointerEdgeTopology
+    ) -> Decision? {
+        guard topology.alignment != .proportional,
+              let landing = topology.monitor(containing: location), landing.id != source.id,
+              let direction = Self.routedDirection(
+                  into: landing.id,
+                  from: source.id,
+                  preferring: Self.exitDirection(of: location, from: source.frame),
+                  via: { topology.edges[.init(monitorId: source.id, direction: $0)]?.target?.id }
+              ),
+              let target = topology.edges[.init(monitorId: source.id, direction: direction)]?.target
+        else { return nil }
+        lastMonitorId = target.id
+        lastLocation = location
+        lastSampleAt = timestamp
+        let zone = MouseWarpGeometry.crossing(toward: direction, location: location, frame: source.frame)
+        return .cross(Crossing(
+            source: source.id,
+            target: target,
+            direction: direction,
+            destination: MouseWarpGeometry.destinationPoint(
+                from: source, to: target, crossing: zone, alignment: topology.alignment, margin: topology.margin
+            ),
+            pushed: false
+        ))
     }
 }

@@ -111,7 +111,6 @@ struct RoutingArrangementCanvas: View {
         let row: Int
         let displayLabel: MonitorDisplayLabel?
         let identifierNumber: Int?
-        let sizeInMillimeters: CGSize
 
         var id: Monitor.ID {
             monitor.id
@@ -129,9 +128,6 @@ struct RoutingArrangementCanvas: View {
             self.row = row
             self.displayLabel = displayLabel
             self.identifierNumber = identifierNumber
-            sizeInMillimeters = MonitorArrangementGeometry.displaySizeInMillimeters(
-                reported: CGDisplayScreenSize(monitor.displayId), logical: monitor.frame.size
-            )
         }
     }
 
@@ -139,6 +135,7 @@ struct RoutingArrangementCanvas: View {
     let selected: Monitor.ID?
     let onSelect: (Monitor.ID) -> Void
     let onPlace: (Monitor.ID, Int, Int) -> Void
+    var alignment = MouseWarpAlignment.proportional
     var height: CGFloat = 200
 
     private let spacing: CGFloat = 8
@@ -146,6 +143,15 @@ struct RoutingArrangementCanvas: View {
 
     @State private var draggingID: Monitor.ID?
     @State private var dragTranslation: CGSize = .zero
+
+    private var tileAnchor: Alignment {
+        switch alignment {
+        case .start: .topLeading
+        case .end: .bottomTrailing
+        case .proportional,
+             .center: .center
+        }
+    }
 
     private var minColumn: Int {
         tiles.map(\.column).min() ?? 0
@@ -173,7 +179,7 @@ struct RoutingArrangementCanvas: View {
                 spacing: spacing
             )
             let sizes = MonitorArrangementGeometry.routingTileSizes(
-                for: tiles.map(\.sizeInMillimeters), cellSide: fit.cellSize.width
+                for: tiles.map(\.monitor), alignment: alignment, cell: fit.cellSize
             )
             ZStack(alignment: .topLeading) {
                 ForEach(Array(zip(tiles, sizes)), id: \.0.id) { tile, size in
@@ -191,7 +197,11 @@ struct RoutingArrangementCanvas: View {
                         identifierNumber: tile.identifierNumber
                     )
                     .frame(width: size.width, height: size.height)
-                    .frame(width: frame.width, height: frame.height)
+                    .frame(
+                        width: frame.width,
+                        height: frame.height,
+                        alignment: tileAnchor
+                    )
                     .contentShape(Rectangle())
                     .offset(
                         x: frame.minX + (draggingID == tile.id ? dragTranslation.width : 0),
@@ -203,6 +213,7 @@ struct RoutingArrangementCanvas: View {
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .environment(\.layoutDirection, .leftToRight)
         }
         .frame(height: height)
         .frame(maxWidth: .infinity)

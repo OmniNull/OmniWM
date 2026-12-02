@@ -40,7 +40,7 @@ final class MonitorSetupGuideTests: XCTestCase {
 
         let tile = try XCTUnwrap(step.routingTiles.last)
         XCTAssertEqual(tile.id, second.id)
-        XCTAssertEqual(tile.identifierNumber, 2)
+        XCTAssertEqual(tile.identifierNumber, [first, second].firstIndex { $0.id == second.id }.map { $0 + 1 })
         XCTAssertEqual(tile.column, draft.cell(for: second.id)?.column)
         XCTAssertEqual(tile.row, draft.cell(for: second.id)?.row)
         XCTAssertEqual(tile.monitor.frame.size, rotated.frame.size)

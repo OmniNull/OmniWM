@@ -190,6 +190,7 @@ enum SettingsSearchIndex {
             tab: "behavior",
             anchor: "Constrain Cursor to Arrangement"
         ),
+        setting("Line Up Displays", section: .monitors, tab: "behavior", anchor: "Line Up Displays"),
         setting("Monitor Orientation", section: .monitors, tab: "behavior", anchor: "Monitor Orientation"),
         setting("Orientation Override", section: .monitors, tab: "behavior", anchor: "Orientation Override"),
         setting("Reset to Auto", section: .monitors, tab: "behavior", anchor: "Reset to Auto"),

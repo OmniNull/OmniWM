@@ -161,6 +161,76 @@ final class PointerEdgeBarrierTests: XCTestCase {
         XCTAssertNil(recognizer.hold)
     }
 
+    func testANativeCrossingFollowsTheChosenRealSizeAlignment() throws {
+        let wide = CGRect(x: 0, y: 0, width: 2048, height: 1024)
+        let tall = CGRect(x: wide.maxX, y: -512, width: 1024, height: 2048)
+        let source = Monitor(
+            id: .init(displayId: 41), displayId: 41, frame: wide, visibleFrame: wide, hasNotch: false,
+            physicalSize: CGSize(width: 512, height: 256), name: "Wide"
+        )
+        let target = Monitor(
+            id: .init(displayId: 42), displayId: 42, frame: tall, visibleFrame: tall, hasNotch: false,
+            physicalSize: CGSize(width: 512, height: 1024), name: "Tall"
+        )
+        var topology = PointerEdgeTopology()
+        topology.isEnabled = true
+        topology.monitors = [source, target]
+        topology.edges[.init(monitorId: source.id, direction: .right)] = .init(target: target, finSpan: nil)
+        let sourceSize = try XCTUnwrap(source.physicalSize)
+        let targetSize = try XCTUnwrap(target.physicalSize)
+        let scale = (sourceSize.height / wide.height) / (targetSize.height / tall.height)
+        let y = wide.minY + wide.height * 3 / 4
+        let step = topology.margin * 12
+
+        topology.alignment = .proportional
+        var proportional = PointerEdgeRecognizer()
+        XCTAssertEqual(move(&proportional, wide.maxX - step / 3, y, dx: step, topology), .pass)
+        XCTAssertEqual(move(&proportional, wide.maxX + step * 2 / 3, y, dx: step, topology), .pass)
+
+        topology.alignment = .center
+        var centered = PointerEdgeRecognizer()
+        XCTAssertEqual(move(&centered, wide.maxX - step / 3, y, dx: step, topology), .pass)
+        guard case let .cross(crossing) = move(&centered, wide.maxX + step * 2 / 3, y, dx: step, topology) else {
+            return XCTFail("a native crossing should be lined up")
+        }
+        XCTAssertEqual(crossing.target.id, target.id)
+        XCTAssertEqual(crossing.destination.y, tall.midY + (y - wide.midY) * scale)
+    }
+
+    func testADiagonalNativeCrossingUsesTheRoutedEdgeItEntered() throws {
+        let square = CGRect(x: 0, y: 0, width: 1024, height: 1024)
+        let above = CGRect(x: square.midX, y: square.maxY, width: 1024, height: 1024)
+        let source = Monitor(
+            id: .init(displayId: 43), displayId: 43, frame: square, visibleFrame: square, hasNotch: false,
+            physicalSize: CGSize(width: 256, height: 256), name: "Square"
+        )
+        let target = Monitor(
+            id: .init(displayId: 44), displayId: 44, frame: above, visibleFrame: above, hasNotch: false,
+            physicalSize: CGSize(width: 512, height: 512), name: "Above"
+        )
+        var topology = PointerEdgeTopology()
+        topology.isEnabled = true
+        topology.alignment = .start
+        topology.monitors = [source, target]
+        topology.edges[.init(monitorId: source.id, direction: .up)] = .init(target: target, finSpan: nil)
+        let sourceSize = try XCTUnwrap(source.physicalSize)
+        let targetSize = try XCTUnwrap(target.physicalSize)
+        let scale = (sourceSize.width / square.width) / (targetSize.width / above.width)
+        let start = CGPoint(x: square.maxX - 24, y: square.maxY - 4)
+        let landing = CGPoint(x: square.maxX + 16, y: square.maxY + 3)
+
+        var recognizer = PointerEdgeRecognizer()
+        XCTAssertEqual(move(&recognizer, start.x, start.y, dx: 1, topology), .pass)
+        guard case let .cross(crossing) = move(
+            &recognizer, landing.x, landing.y, dx: landing.x - start.x, dy: landing.y - start.y, topology
+        ) else {
+            return XCTFail("a diagonal native crossing should use the routed Up edge")
+        }
+        XCTAssertEqual(crossing.direction, .up)
+        XCTAssertEqual(crossing.target.id, target.id)
+        XCTAssertEqual(crossing.destination.x, above.minX + (landing.x - square.minX) * scale)
+    }
+
     func testVerticalHoldAtCornerEntersTargetThroughItsBottomEdge() {
         var topology = PointerEdgeTopology()
         topology.isEnabled = true

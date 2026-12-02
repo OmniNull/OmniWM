@@ -28,7 +28,8 @@ final class FocusRoutingSettingsExportTests: XCTestCase {
         XCTAssertEqual(tree["mouseWarp"], .record([
             "margin": .integer(1),
             "enabled": .boolean(true),
-            "constrainToArrangement": .boolean(false)
+            "constrainToArrangement": .boolean(false),
+            "crossingAlignment": .string("proportional")
         ]))
         XCTAssertEqual(tree["routing"], .record([
             "mode": .string("macOS"),
@@ -47,6 +48,27 @@ final class FocusRoutingSettingsExportTests: XCTestCase {
         let missing = try removing(key: "edgeNavigationEnabled", from: "focus", in: source)
         let result = try SettingsLuauDocument(Data(missing.utf8))
         XCTAssertTrue(result.export.focus.edgeNavigationEnabled)
+    }
+
+    func testCrossingAlignmentRoundTripsAndDefaultsToProportionalForExistingConfigurations() throws {
+        for alignment in MouseWarpAlignment.allCases {
+            var export = SettingsExport.defaults()
+            export.mouseWarp.crossingAlignment = alignment
+            let data = try SettingsLuauDocument.initialSource(export)
+            XCTAssertEqual(try SettingsLuauFixture.decode(data), export, alignment.rawValue)
+        }
+
+        var export = SettingsExport.defaults()
+        export.mouseWarp.crossingAlignment = .center
+        let source = String(decoding: try SettingsLuauDocument.initialSource(export), as: UTF8.self)
+        let missing = try removing(key: "crossingAlignment", from: "mouseWarp", in: source)
+        let result = try SettingsLuauDocument(Data(missing.utf8))
+        XCTAssertEqual(result.export.mouseWarp.crossingAlignment, SettingsExport.defaults().mouseWarp.crossingAlignment)
+
+        var values = try SettingsLuauValue.fields(of: .defaults())
+        values.set(nil, at: ["mouseWarp", "crossingAlignment"][...])
+        let decoded = try SettingsFileModel(from: SettingsLuauDecoder(value: values))
+        XCTAssertEqual(decoded.mouseWarp.crossingAlignment, SettingsExport.defaults().mouseWarp.crossingAlignment)
     }
 
     func testEveryEdgeNavigationIntervalRoundTrips() throws {

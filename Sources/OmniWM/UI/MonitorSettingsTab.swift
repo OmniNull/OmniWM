@@ -182,7 +182,8 @@ struct MonitorSettingsTab: View {
                         tiles: routingTiles,
                         selected: effectiveSelectedMonitorID,
                         onSelect: { selectedMonitor = $0 },
-                        onPlace: { placeRouting($0, column: $1, row: $2) }
+                        onPlace: { placeRouting($0, column: $1, row: $2) },
+                        alignment: settings.pointer.crossingAlignment
                     )
                     .settingsField(.routingArrangements, row: row, leaf: "monitors")
 
@@ -261,6 +262,12 @@ struct MonitorSettingsTab: View {
                 .id("Constrain Cursor to Arrangement")
                 .settingsField(.mouseWarpConstrainToArrangement)
                 .disabled(!settings.pointer.enabled || settings.monitors.routingMode != .custom)
+            Picker("Line Up Displays", selection: Bindable(settings.pointer).crossingAlignment) {
+                ForEach(MouseWarpAlignment.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .id("Line Up Displays")
+            .settingsField(.mouseWarpCrossingAlignment)
+            .disabled(!settings.pointer.enabled)
 
             LabeledContent("Mouse Warp Margin") {
                 Stepper(value: Bindable(settings.pointer).margin, in: 1 ... 10) {

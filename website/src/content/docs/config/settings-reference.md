@@ -75,6 +75,7 @@ Cursor warping across the monitor arrangement (used with `routing.mode = "custom
 | `margin` | integer | `1` | Edge margin in pixels used when warping the cursor between monitors. |
 | `enabled` | boolean | `true` | Enables cursor warping between monitors. At an edge showing a Niri parked-column fin, the pointer rests on the fin; keep pushing outward to cross. |
 | `constrainToArrangement` | boolean | `false` | Constrains the cursor to the configured monitor arrangement. |
+| `crossingAlignment` | string | `"proportional"` | Where the cursor lands on the next monitor: `proportional` keeps its relative position along the shared edge; `start`, `center` and `end` keep its real distance from the top or left edges, the centers, or the bottom or right edges, using each monitor's physical size (points when a monitor reports no size). **Unreleased — available when building from `main`.** |
 
 ## routing
 

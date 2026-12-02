@@ -141,6 +141,47 @@ final class CursorContainmentHandlerTests: XCTestCase {
         XCTAssertEqual(fixture.handler.state.lastMonitorId, fixture.top.id)
     }
 
+    func testAnAllowedCrossingLinedUpByTheFallbackRecordsTheDestinationSample() throws {
+        let fixture = makeFixture(verticalRouting: true, margin: 4)
+        fixture.settings.pointer.crossingAlignment = .start
+        let bottom = Monitor(
+            id: fixture.bottom.id, displayId: fixture.bottom.displayId, frame: fixture.bottom.frame,
+            visibleFrame: fixture.bottom.frame, hasNotch: false,
+            physicalSize: CGSize(width: fixture.bottom.frame.width / 4, height: fixture.bottom.frame.height / 4),
+            name: fixture.bottom.name
+        )
+        let top = Monitor(
+            id: fixture.top.id, displayId: fixture.top.displayId, frame: fixture.top.frame,
+            visibleFrame: fixture.top.frame, hasNotch: false,
+            physicalSize: CGSize(width: fixture.top.frame.width / 2, height: fixture.top.frame.height / 2),
+            name: fixture.top.name
+        )
+        fixture.controller.workspaceManager.applyMonitorConfigurationChange([bottom, top])
+        var warped: [CGPoint] = []
+        fixture.handler.warpCursor = {
+            warped.append($0)
+            return .success
+        }
+        fixture.handler.postMouseMovedEvent = { _ in }
+        defer { fixture.handler.resetTransientState() }
+
+        fixture.handler.handleMouseWarpMoved(at: bottom.frame.center)
+        let sourceSample = try XCTUnwrap(fixture.handler.state.lastSampleAt)
+        let landing = CGPoint(x: bottom.frame.midX, y: top.frame.minY + 1)
+        fixture.handler.handleMouseWarpMoved(at: landing)
+
+        XCTAssertEqual(warped.count, 1)
+        XCTAssertEqual(fixture.handler.state.lastMonitorId, top.id)
+        XCTAssertGreaterThan(try XCTUnwrap(fixture.handler.state.lastSampleAt), sourceSample)
+        let bottomSize = try XCTUnwrap(bottom.physicalSize)
+        let topSize = try XCTUnwrap(top.physicalSize)
+        let scale = (bottomSize.width / bottom.frame.width) / (topSize.width / top.frame.width)
+        XCTAssertEqual(
+            ScreenCoordinateSpace.toAppKit(point: warped[0]).x,
+            top.frame.minX + (landing.x - bottom.frame.minX) * scale
+        )
+    }
+
     func testRoutedSameMonitorEdgeTeleportStillWorksWithContainmentEnabled() {
         let fixture = makeFixture(margin: 2)
         var warped: [CGPoint] = []

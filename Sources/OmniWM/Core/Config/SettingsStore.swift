@@ -443,9 +443,7 @@ extension SettingsStore {
 
         hotkeysEnabled = export.hotkeysEnabled
         focus.apply(export.focus)
-        pointer.margin = export.mouseWarp.margin
-        pointer.enabled = export.mouseWarp.enabled
-        pointer.constrainToArrangement = export.mouseWarp.constrainToArrangement
+        pointer.apply(export.mouseWarp)
         monitors.routingMode = export.routing.mode
         monitors.arrangements = export.routing.arrangements
         monitors.ranking = MonitorRanking.normalized(export.monitorRanking)

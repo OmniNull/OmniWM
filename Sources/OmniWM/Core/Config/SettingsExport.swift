@@ -91,6 +91,7 @@ struct SettingsExport: Equatable {
         var margin: Int
         var enabled: Bool
         var constrainToArrangement: Bool
+        var crossingAlignment: MouseWarpAlignment
     }
 
     struct Routing: Codable, Equatable {
@@ -286,6 +287,17 @@ private enum ClipboardCodingKey: String, CodingKey {
     case maxItemBytes
     case maxTotalBytes
     case ignoredTypes
+}
+
+extension SettingsExport.MouseWarp {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        margin = try container.decode(Int.self, forKey: .margin)
+        enabled = try container.decode(Bool.self, forKey: .enabled)
+        constrainToArrangement = try container.decode(Bool.self, forKey: .constrainToArrangement)
+        crossingAlignment = try container.decodeIfPresent(MouseWarpAlignment.self, forKey: .crossingAlignment)
+            ?? Self.defaults().crossingAlignment
+    }
 }
 
 extension SettingsExport.Focus {

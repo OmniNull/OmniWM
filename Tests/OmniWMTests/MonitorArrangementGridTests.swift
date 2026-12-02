@@ -31,33 +31,51 @@ final class MonitorArrangementGridTests: XCTestCase {
         XCTAssertLessThanOrEqual(last.maxY, canvas.height - 10)
     }
 
-    func testRoutingTilesShareAPhysicalScaleAcrossRotationAndPixelDensities() {
-        let panel = CGSize(width: 600, height: 337.5)
-        let landscape = CGSize(width: 1920, height: 1080)
-        let portrait = CGSize(width: 1080, height: 1920)
-        let sizes = [
-            MonitorArrangementGeometry.displaySizeInMillimeters(reported: panel, logical: landscape),
-            MonitorArrangementGeometry.displaySizeInMillimeters(reported: panel, logical: portrait),
-            MonitorArrangementGeometry.displaySizeInMillimeters(
-                reported: CGSize(width: 300, height: 168.75), logical: landscape
-            )
-        ]
-        XCTAssertEqual(MonitorArrangementGeometry.routingTileSizes(for: sizes, cellSide: 120), [
-            CGSize(width: 120, height: 67.5), CGSize(width: 67.5, height: 120), CGSize(width: 60, height: 33.75)
-        ])
+    func testRoutingTilesShareAPhysicalScaleAcrossRotationAndPixelDensities() throws {
+        let cellSide: CGFloat = 128
+        let panel = CGSize(width: 512, height: 256)
+        let halfPanel = CGSize(width: panel.width / 2, height: panel.height / 2)
         let upright = CGSize(width: panel.height, height: panel.width)
+        let landscape = CGSize(width: 2048, height: 1024)
+        let portrait = CGSize(width: landscape.height, height: landscape.width)
+        let sizes = try [(panel, landscape), (panel, portrait), (halfPanel, landscape)].map { reported, logical in
+            try XCTUnwrap(Monitor.physicalSize(reported: reported, logical: logical))
+        }
+        XCTAssertEqual(sizes, [panel, upright, halfPanel])
+        XCTAssertEqual(Monitor.physicalSize(reported: upright, logical: portrait), upright)
+
+        let scale = cellSide / panel.width
         XCTAssertEqual(
-            MonitorArrangementGeometry.displaySizeInMillimeters(reported: upright, logical: portrait),
-            upright
+            MonitorArrangementGeometry.routingTileSizes(for: sizes, cellSide: cellSide),
+            sizes.map { CGSize(width: $0.width * scale, height: $0.height * scale) }
         )
     }
 
-    func testMissingPhysicalSizeFallsBackToLogicalDimensionsAt72DPI() {
-        let size = MonitorArrangementGeometry.displaySizeInMillimeters(
-            reported: .zero, logical: CGSize(width: 720, height: 360)
+    func testRoutingTilesStayEqualUnlessRealSizeAlignmentHasEverySize() throws {
+        let cell = CGSize(width: 128, height: 128)
+        let frame = CGRect(x: 0, y: 0, width: 2048, height: 1024)
+        let sized = Monitor(
+            id: .init(displayId: 1), displayId: 1, frame: frame, visibleFrame: frame, hasNotch: false,
+            physicalSize: CGSize(width: 512, height: 256), name: "Sized"
         )
-        XCTAssertEqual(size.width, 254, accuracy: 0.001)
-        XCTAssertEqual(size.height, 127, accuracy: 0.001)
+        let unsized = Monitor(
+            id: .init(displayId: 2), displayId: 2, frame: frame, visibleFrame: frame, hasNotch: false, name: "Unsized"
+        )
+        XCTAssertNil(Monitor.physicalSize(reported: .zero, logical: frame.size))
+        XCTAssertEqual(
+            MonitorArrangementGeometry.routingTileSizes(for: [sized, unsized], alignment: .center, cell: cell),
+            [cell, cell]
+        )
+        XCTAssertEqual(
+            MonitorArrangementGeometry.routingTileSizes(for: [sized, sized], alignment: .proportional, cell: cell),
+            [cell, cell]
+        )
+        let physical = try XCTUnwrap(sized.physicalSize)
+        let scale = cell.width / max(physical.width, physical.height)
+        XCTAssertEqual(
+            MonitorArrangementGeometry.routingTileSizes(for: [sized, sized], alignment: .center, cell: cell),
+            Array(repeating: CGSize(width: physical.width * scale, height: physical.height * scale), count: 2)
+        )
     }
 
     func testNearestCellHandlesDegenerateFit() {

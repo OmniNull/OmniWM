@@ -35,6 +35,66 @@ final class MouseWarpGeometryTests: XCTestCase {
         XCTAssertNil(MouseWarpGeometry.crossing(location: CGPoint(x: 500, y: 500), frame: frame, margin: 2))
     }
 
+    func testRealSizeAlignmentKeepsThePhysicalDistanceFromTheChosenAnchor() throws {
+        let source = monitor(
+            1,
+            CGRect(x: 0, y: 0, width: 2048, height: 1024),
+            physical: CGSize(width: 512, height: 256)
+        )
+        let target = monitor(
+            2, CGRect(x: 2048, y: -512, width: 1024, height: 2048), physical: CGSize(width: 512, height: 1024)
+        )
+        let sourceSize = try XCTUnwrap(source.physicalSize)
+        let targetSize = try XCTUnwrap(target.physicalSize)
+        let scale = (sourceSize.height / source.frame.height) / (targetSize.height / target.frame.height)
+        let location = CGPoint(x: source.frame.maxX - 1, y: source.frame.minY + source.frame.height * 3 / 4)
+        let crossing = try XCTUnwrap(MouseWarpGeometry.crossing(location: location, frame: source.frame, margin: 2))
+        let expected: [(MouseWarpAlignment, CGFloat)] = [
+            (.start, target.frame.maxY - (source.frame.maxY - location.y) * scale),
+            (.center, target.frame.midY + (location.y - source.frame.midY) * scale),
+            (.end, target.frame.minY + (location.y - source.frame.minY) * scale),
+            (.proportional, target.frame.maxY - crossing.ratio * target.frame.height)
+        ]
+        for (alignment, y) in expected {
+            let destination = MouseWarpGeometry.destinationPoint(
+                from: source, to: target, crossing: crossing, alignment: alignment, margin: 2
+            )
+            XCTAssertEqual(destination.y, y, "\(alignment)")
+        }
+    }
+
+    func testRealSizeAlignmentUsesPointsWhenADisplayReportsNoSize() throws {
+        let source = monitor(
+            1,
+            CGRect(x: 0, y: 0, width: 2048, height: 1024),
+            physical: CGSize(width: 512, height: 256)
+        )
+        let target = monitor(2, CGRect(x: 2048, y: -512, width: 1024, height: 2048), physical: nil)
+        let location = CGPoint(x: source.frame.maxX - 1, y: source.frame.minY + source.frame.height * 3 / 4)
+        let crossing = try XCTUnwrap(MouseWarpGeometry.crossing(location: location, frame: source.frame, margin: 2))
+        let destination = MouseWarpGeometry.destinationPoint(
+            from: source, to: target, crossing: crossing, alignment: .start, margin: 2
+        )
+        XCTAssertEqual(destination.y, target.frame.maxY - (source.frame.maxY - location.y))
+    }
+
+    func testRealSizeAlignmentLinesUpLeftEdgesForAVerticalCrossing() throws {
+        let source = monitor(1, CGRect(x: 0, y: 0, width: 1024, height: 512), physical: CGSize(width: 256, height: 128))
+        let target = monitor(
+            2, CGRect(x: -512, y: -1024, width: 2048, height: 1024), physical: CGSize(width: 1024, height: 512)
+        )
+        let sourceSize = try XCTUnwrap(source.physicalSize)
+        let targetSize = try XCTUnwrap(target.physicalSize)
+        let scale = (sourceSize.width / source.frame.width) / (targetSize.width / target.frame.width)
+        let location = CGPoint(x: source.frame.minX + source.frame.width / 4, y: source.frame.minY + 1)
+        let crossing = try XCTUnwrap(MouseWarpGeometry.crossing(location: location, frame: source.frame, margin: 2))
+        let destination = MouseWarpGeometry.destinationPoint(
+            from: source, to: target, crossing: crossing, alignment: .start, margin: 2
+        )
+        XCTAssertEqual(crossing.direction, .down)
+        XCTAssertEqual(destination.x, target.frame.minX + (location.x - source.frame.minX) * scale)
+    }
+
     func testProportionalPlacementPreservedOnSideBySideNeighbor() {
         let crossing = MouseWarpGeometry.crossing(location: CGPoint(x: 999, y: 700), frame: frame, margin: 2)
         let target = CGRect(x: 5000, y: 0, width: 1000, height: 1000)
@@ -147,5 +207,17 @@ final class MouseWarpGeometryTests: XCTestCase {
         )
 
         XCTAssertEqual(destination, CGPoint(x: 1, y: 500))
+    }
+
+    private func monitor(_ id: CGDirectDisplayID, _ frame: CGRect, physical: CGSize?) -> Monitor {
+        Monitor(
+            id: .init(displayId: id),
+            displayId: id,
+            frame: frame,
+            visibleFrame: frame,
+            hasNotch: false,
+            physicalSize: physical,
+            name: "Display \(id)"
+        )
     }
 }

@@ -85,15 +85,12 @@ enum MonitorArrangementGeometry {
         let origin: CGPoint
     }
 
-    static func displaySizeInMillimeters(reported: CGSize, logical: CGSize) -> CGSize {
-        guard reported.width.isFinite, reported.height.isFinite, reported.width > 0, reported.height > 0 else {
-            let millimetersPerPoint: CGFloat = 25.4 / 72
-            return CGSize(width: logical.width * millimetersPerPoint, height: logical.height * millimetersPerPoint)
+    static func routingTileSizes(for monitors: [Monitor], alignment: MouseWarpAlignment, cell: CGSize) -> [CGSize] {
+        let physicalSizes = monitors.compactMap(\.physicalSize)
+        guard alignment != .proportional, physicalSizes.count == monitors.count else {
+            return Array(repeating: cell, count: monitors.count)
         }
-        if logical.width != logical.height, (reported.width < reported.height) != (logical.width < logical.height) {
-            return CGSize(width: reported.height, height: reported.width)
-        }
-        return reported
+        return routingTileSizes(for: physicalSizes, cellSide: cell.width)
     }
 
     static func routingTileSizes(for displaySizes: [CGSize], cellSide: CGFloat) -> [CGSize] {

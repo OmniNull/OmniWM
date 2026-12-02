@@ -1,6 +1,21 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Line Up Displays" : {
+
+    },
+    "Proportionally" : {
+
+    },
+    "At Top or Left Edges" : {
+
+    },
+    "At Centers" : {
+
+    },
+    "At Bottom or Right Edges" : {
+
+    },
     "Menu Anywhere opens the active app’s menus at the pointer." : {
 
     },

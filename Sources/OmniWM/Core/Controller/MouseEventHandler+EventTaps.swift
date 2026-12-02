@@ -50,6 +50,7 @@ extension MouseEventHandler {
         controller?.settings.onPointerSettingsChanged = { [weak self] in
             self?.reconcileMouseMoveSubscription()
             self?.syncTapFilterSnapshot()
+            self?.controller?.publishPointerEdgeTopology()
         }
         reconcileMultitouchSource()
         syncTapFilterSnapshot()

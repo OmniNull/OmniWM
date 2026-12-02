@@ -86,7 +86,8 @@ extension SettingsExport.MouseWarp {
         Self(
             margin: 1,
             enabled: true,
-            constrainToArrangement: false
+            constrainToArrangement: false,
+            crossingAlignment: .proportional
         )
     }
 }

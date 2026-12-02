@@ -19,6 +19,51 @@ enum MouseWarpGeometry {
         let ratio: CGFloat
     }
 
+    struct Mapping: Equatable {
+        let alignment: MouseWarpAlignment
+        let sourceLength: CGFloat
+        let scale: CGFloat
+
+        init(alignment: MouseWarpAlignment, sourceLength: CGFloat, scale: CGFloat) {
+            self.alignment = alignment
+            self.sourceLength = sourceLength
+            self.scale = scale
+        }
+
+        init(
+            alignment: MouseWarpAlignment,
+            sourceFrame: CGRect,
+            sourceSize: CGSize?,
+            targetFrame: CGRect,
+            targetSize: CGSize?,
+            direction: Direction
+        ) {
+            let horizontal = direction == .left || direction == .right
+            let sourceLength = horizontal ? sourceFrame.height : sourceFrame.width
+            let targetLength = horizontal ? targetFrame.height : targetFrame.width
+            var scale: CGFloat = 1
+            if alignment != .proportional, let sourceSize, let targetSize {
+                let sourceMillimeters = horizontal ? sourceSize.height : sourceSize.width
+                let targetMillimeters = horizontal ? targetSize.height : targetSize.width
+                if sourceLength > 0, targetLength > 0, targetMillimeters > 0 {
+                    scale = (sourceMillimeters / sourceLength) / (targetMillimeters / targetLength)
+                }
+            }
+            self.init(alignment: alignment, sourceLength: sourceLength, scale: scale)
+        }
+
+        func targetRatio(_ ratio: CGFloat, targetLength: CGFloat) -> CGFloat {
+            guard targetLength > 0 else { return ratio }
+            let fromStart = ratio * sourceLength
+            switch alignment {
+            case .proportional: return ratio
+            case .start: return fromStart * scale / targetLength
+            case .center: return (targetLength / 2 + (fromStart - sourceLength / 2) * scale) / targetLength
+            case .end: return (targetLength - (sourceLength - fromStart) * scale) / targetLength
+            }
+        }
+    }
+
     static func crossing(location: CGPoint, frame: CGRect, margin: CGFloat) -> Crossing? {
         if location.x <= frame.minX + margin {
             return crossing(toward: .left, location: location, frame: frame)
@@ -42,6 +87,45 @@ enum MouseWarpGeometry {
         case .up: Crossing(direction: .up, entryEdge: .bottom, ratio: xRatio(location, frame))
         case .down: Crossing(direction: .down, entryEdge: .top, ratio: xRatio(location, frame))
         }
+    }
+
+    static func destinationPoint(
+        from source: Monitor,
+        to target: Monitor,
+        crossing: Crossing,
+        alignment: MouseWarpAlignment,
+        margin: CGFloat
+    ) -> CGPoint {
+        destinationPoint(
+            on: target.frame,
+            entryEdge: crossing.entryEdge,
+            ratio: crossing.ratio,
+            mapping: Mapping(
+                alignment: alignment,
+                sourceFrame: source.frame,
+                sourceSize: source.physicalSize,
+                targetFrame: target.frame,
+                targetSize: target.physicalSize,
+                direction: crossing.direction
+            ),
+            margin: margin
+        )
+    }
+
+    static func destinationPoint(
+        on frame: CGRect,
+        entryEdge: Edge,
+        ratio: CGFloat,
+        mapping: Mapping,
+        margin: CGFloat
+    ) -> CGPoint {
+        let targetLength = entryEdge == .left || entryEdge == .right ? frame.height : frame.width
+        return destinationPoint(
+            on: frame,
+            entryEdge: entryEdge,
+            ratio: mapping.targetRatio(ratio, targetLength: targetLength),
+            margin: margin
+        )
     }
 
     static func destinationPoint(on frame: CGRect, entryEdge: Edge, ratio: CGFloat, margin: CGFloat) -> CGPoint {

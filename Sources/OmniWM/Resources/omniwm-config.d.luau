@@ -321,6 +321,7 @@ export type OmniWMSettings = {
     }?,
     mouseWarp: {
         constrainToArrangement: boolean?,
+        crossingAlignment: ("proportional" | "start" | "center" | "end")?,
         enabled: boolean?,
         margin: number?,
     }?,

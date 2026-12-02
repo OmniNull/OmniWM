@@ -166,7 +166,8 @@ struct MonitorSetupGuide: View {
                     selectedMonitor: $selectedMonitor,
                     draftMonitors: draftMonitors,
                     liveMonitors: liveMonitors,
-                    identificationOverlayController: identificationOverlayController
+                    identificationOverlayController: identificationOverlayController,
+                    alignment: settings.pointer.crossingAlignment
                 )
             case .workspaceHomes:
                 MonitorSetupWorkspaceHomesStep(

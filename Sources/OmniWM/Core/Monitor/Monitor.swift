@@ -74,6 +74,7 @@ struct Monitor: Identifiable, Hashable {
     var notchRange: ClosedRange<CGFloat>?
     let notchHeight: CGFloat
     let backingScale: CGFloat
+    let physicalSize: CGSize?
 
     let name: String
     let displayUUID: String?
@@ -87,6 +88,7 @@ struct Monitor: Identifiable, Hashable {
         notchRange: ClosedRange<CGFloat>? = nil,
         notchHeight: CGFloat = 0,
         backingScale: CGFloat = 1,
+        physicalSize: CGSize? = nil,
         name: String,
         displayUUID: String? = nil,
         isMain: Bool? = nil
@@ -99,6 +101,7 @@ struct Monitor: Identifiable, Hashable {
         self.notchRange = notchRange
         self.notchHeight = notchHeight
         self.backingScale = backingScale
+        self.physicalSize = physicalSize
         self.name = name
         self.displayUUID = DisplayUUID.canonical(displayUUID)
         self.isMain = isMain ?? Self.isMain(displayId: displayId, frame: frame, mainDisplayId: Self.mainDisplayId())
@@ -122,12 +125,23 @@ struct Monitor: Identifiable, Hashable {
                 notchRange: notchRange(of: screen),
                 notchHeight: screen.safeAreaInsets.top,
                 backingScale: screen.backingScaleFactor,
+                physicalSize: physicalSize(reported: CGDisplayScreenSize(displayId), logical: screen.frame.size),
                 name: screen.localizedName,
                 displayUUID: SkyLight.displayUUID(for: displayId),
                 isMain: isMain(displayId: displayId, frame: screen.frame, mainDisplayId: mainDisplayId)
             )
         }
         return discardingAmbiguousDisplayUUIDs(in: monitors)
+    }
+
+    static func physicalSize(reported: CGSize, logical: CGSize) -> CGSize? {
+        guard reported.width.isFinite, reported.height.isFinite, reported.width > 0, reported.height > 0 else {
+            return nil
+        }
+        if logical.width != logical.height, (reported.width < reported.height) != (logical.width < logical.height) {
+            return CGSize(width: reported.height, height: reported.width)
+        }
+        return reported
     }
 
     static func mainDisplayId(
@@ -171,6 +185,7 @@ struct Monitor: Identifiable, Hashable {
                 notchRange: monitor.notchRange,
                 notchHeight: monitor.notchHeight,
                 backingScale: monitor.backingScale,
+                physicalSize: monitor.physicalSize,
                 name: monitor.name,
                 isMain: monitor.isMain
             )

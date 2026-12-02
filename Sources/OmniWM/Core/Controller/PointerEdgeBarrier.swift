@@ -76,7 +76,7 @@ struct LiveDragHold: Equatable, Sendable {
         let zone = MouseWarpGeometry.crossing(toward: direction, location: held, frame: frame)
         return .cross(
             destination: MouseWarpGeometry.destinationPoint(
-                on: target.frame, entryEdge: zone.entryEdge, ratio: zone.ratio, margin: topology.margin
+                from: source, to: target, crossing: zone, alignment: topology.alignment, margin: topology.margin
             ),
             target: target.id
         )

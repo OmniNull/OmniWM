@@ -148,6 +148,7 @@ enum SettingsFieldID: String, CaseIterable {
     case launcherTerminal = "launcher.terminal"
     case monitorsRanking = "monitors.ranking"
     case mouseWarpConstrainToArrangement = "mouseWarp.constrainToArrangement"
+    case mouseWarpCrossingAlignment = "mouseWarp.crossingAlignment"
     case mouseWarpEnabled = "mouseWarp.enabled"
     case mouseWarpMargin = "mouseWarp.margin"
     case niriAllowOverscroll = "niri.allowOverscroll"

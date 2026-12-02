@@ -55,6 +55,7 @@ extension WMController {
             return
         }
         topology.margin = CGFloat(settings.pointer.margin)
+        topology.alignment = settings.pointer.crossingAlignment
         topology.flipY = NSScreen.screens.first?.frame.maxY ?? 0
         topology.monitors = monitors
         if settings.pointer.constrainToArrangement, settings.monitors.routingMode == .custom {

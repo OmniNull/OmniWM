@@ -103,6 +103,7 @@ struct MonitorSetupPhysicalArrangementStep: View {
     let draftMonitors: [Monitor]
     let liveMonitors: [Monitor]
     let identificationOverlayController: MonitorIdentificationOverlayController
+    var alignment = MouseWarpAlignment.proportional
 
     private var draftDisplayLabels: [Monitor.ID: MonitorDisplayLabel] {
         MonitorSettingsTabModel.displayLabels(for: draftMonitors)
@@ -190,6 +191,7 @@ struct MonitorSetupPhysicalArrangementStep: View {
                     onPlace: { monitorID, column, row in
                         draft.place(monitorID, at: .init(column: column, row: row))
                     },
+                    alignment: alignment,
                     height: 230
                 )
                 .settingsField(.routingArrangements, row: draft.arrangementID?.uuidString, leaf: "monitors")
