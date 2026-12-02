@@ -906,14 +906,27 @@ extension MonitorSettingsIdentityTests {
         let monitor = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDA)
         var rows = [first, second]
         let choices = MonitorOverrideTarget.choices(monitors: [monitor], layers: [rows])
-        XCTAssertEqual(choices.count, 3)
+        XCTAssertEqual(choices.map(\.monitor), [Optional(monitor)] + rows.map { _ in nil })
         XCTAssertNil(choices[0].settings(in: rows))
         let selected = try XCTUnwrap(choices.first { $0.settings(in: rows) == first })
         selected.store(nil, in: &rows)
         XCTAssertEqual(rows, [second])
         let connected = MonitorOverrideTarget.choices(monitors: [monitor], layers: [rows])
-        XCTAssertEqual(connected.count, 1)
+        XCTAssertEqual(connected.map(\.monitor), [monitor])
         XCTAssertEqual(connected.first?.settings(in: rows), second)
+    }
+
+    func testNiriAndDwindleRowsWithoutOverridesAreEmpty() {
+        var niri = MonitorNiriSettings(monitorName: "Panel", monitorDisplayUUID: displayUUIDA, infiniteLoop: true)
+        var dwindle = MonitorDwindleSettings(monitorName: "Panel", monitorDisplayUUID: displayUUIDA, innerGap: 4)
+        XCTAssertTrue(niri.hasOverrides)
+        XCTAssertTrue(dwindle.hasOverrides)
+
+        niri.infiniteLoop = nil
+        dwindle.innerGap = nil
+
+        XCTAssertFalse(niri.hasOverrides)
+        XCTAssertFalse(dwindle.hasOverrides)
     }
 
     func testPickerUsesTheSameCaseInsensitiveLegacyMatchAsLayout() throws {

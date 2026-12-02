@@ -135,7 +135,7 @@ private struct MonitorDwindleSettingsSection: View {
         var ms = monitor
             .settings(in: settings.dwindle.monitorOverrides) ?? MonitorDwindleSettings(monitorName: monitor.name)
         update(&ms)
-        monitor.store(ms, in: &settings.dwindle.monitorOverrides)
+        monitor.store(ms.hasOverrides ? ms : nil, in: &settings.dwindle.monitorOverrides)
         controller.updateMonitorDwindleSettings()
     }
 

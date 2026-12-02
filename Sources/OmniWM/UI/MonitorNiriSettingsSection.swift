@@ -11,7 +11,7 @@ struct MonitorNiriSettingsSection: View {
     private func updateSetting(_ update: (inout MonitorNiriSettings) -> Void) {
         var ms = monitor.settings(in: settings.niri.monitorOverrides) ?? MonitorNiriSettings(monitorName: monitor.name)
         update(&ms)
-        monitor.store(ms, in: &settings.niri.monitorOverrides)
+        monitor.store(ms.hasOverrides ? ms : nil, in: &settings.niri.monitorOverrides)
         controller.updateMonitorNiriSettings()
     }
 
