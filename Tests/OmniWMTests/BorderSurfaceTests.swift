@@ -463,6 +463,34 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testFrameChangeOfAnOwnedFocusedWindowRedrawsTheBorder() throws {
+        let (controller, entry) = try reconcileFixture()
+        let surfaceId = "owned-border-frame-test"
+        controller.ownedWindowRegistry.registerWindowNumber(
+            surfaceId: surfaceId,
+            policy: SurfacePolicy(
+                kind: .utility, hitTestPolicy: .frontmostInteractive, capturePolicy: .included,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: entry.windowId, frameProvider: { self.frame }, visibilityProvider: { true }
+        )
+        defer {
+            controller.ownedWindowRegistry.unregister(surfaceId: surfaceId)
+            controller.hasStartedServices = false
+            controller.surfaceReconciler.cleanup()
+        }
+        XCTAssertTrue(controller.isOwnedWindow(windowNumber: entry.windowId))
+        controller.surfaceReconciler.reconcileNow()
+        XCTAssertFalse(controller.surfaceReconciler.reconcileScheduled)
+
+        controller.axEventHandler.handleFrameChanged(windowId: UInt32(entry.windowId) + 1)
+        XCTAssertFalse(controller.surfaceReconciler.reconcileScheduled)
+
+        controller.axEventHandler.handleFrameChanged(windowId: UInt32(entry.windowId))
+        XCTAssertTrue(controller.surfaceReconciler.reconcileScheduled)
+    }
+
+    @MainActor
     func testNativeOrderOutImmediatelyHidesOnlyTheMatchingBorder() throws {
         let (controller, entry) = try reconcileFixture()
         let recorder = BorderOperationsRecorder()
