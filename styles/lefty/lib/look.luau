@@ -3,7 +3,9 @@
 
 -- The accent is reserved for the focused workspace and the primary control, so hover stays neutral.
 local HOVER = "foreground/0.08"
-local RADIUS = { control = 10, group = 14, panel = 20 }
+local RADIUS = { control = 10, group = 14, panel = 20, cover = 9 }
+-- The cover floats this far inside the menu bar, so its rounded corners show.
+local COVER_INSET = 2
 local DURATION = 0.18
 local COVERS = { background = true, surface = true, elevatedSurface = true }
 local PANEL_GLOW = { 0.35, 0.7, 1.4, 0.35 }
@@ -147,7 +149,9 @@ local function workspaceGroup(ctx, pills, _, style, m)
     end
     local app = ctx.data.menuApp
     -- The row sizes itself and paints its own cover, so workspaces that outgrow the strip widen the bar.
-    local row = { h = style.height, gap = 8, align = "leading", fill = color, ui.box{ w = 4, h = 1 },
+    local h = math.max(m.item, style.height - COVER_INSET * 2)
+    local radius = math.min(RADIUS.cover, h / 2)
+    local row = { h = h, gap = 8, align = "leading", fill = color, radius = radius, ui.box{ w = 4, h = 1 },
         ui.stack{ w = m.item, h = m.item, radius = RADIUS.control, hover = HOVER, onClick = "menu apple",
             help = omniwm.l10n("Apple Menu"),
             ui.symbol{ name = "apple.logo", size = 15 * m.scale, color = "foreground" } } }
@@ -159,7 +163,7 @@ local function workspaceGroup(ctx, pills, _, style, m)
     row[#row + 1] = ui.row(pills)
     row[#row + 1] = ui.box{ w = 4, h = 1 }
     return ui.stack{ h = style.height,
-        ui.box{ w = width, h = style.height, align = "leading", fill = color }, ui.row(row) }
+        ui.box{ w = width, h = h, align = "leading", fill = color, radius = radius }, ui.row(row) }
 end
 
 return require("./skin")({
