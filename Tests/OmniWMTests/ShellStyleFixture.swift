@@ -100,6 +100,9 @@ enum ShellStyleFixture {
         try FileManager.default.createDirectory(
             at: shell.deletingLastPathComponent(), withIntermediateDirectories: true
         )
+        guard clonefile(template.path, shell.path, UInt32(CLONE_NOFOLLOW)) != 0 else { return }
+        let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+        guard code == .ENOTSUP || code == .EXDEV else { throw POSIXError(code) }
         try FileManager.default.copyItem(at: template, to: shell)
     }
 }
