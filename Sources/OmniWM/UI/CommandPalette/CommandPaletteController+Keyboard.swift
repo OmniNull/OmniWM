@@ -8,18 +8,32 @@ import Carbon
 extension CommandPaletteController {
     func handleKeyDown(_ event: NSEvent) -> Bool {
         guard sessionModesEnabled else { return true }
-        if [UInt16(36), 48, 49, 51, 53, 76, 123, 124, 125, 126].contains(event.keyCode),
+        let relevantModifiers = event.modifierFlags.intersection([.shift, .command, .control, .option])
+        let controlNavigation = relevantModifiers == .control ? PaletteShortcuts.controlNavigationStep(
+            keyCode: event.keyCode, charactersIgnoringModifiers: event.charactersIgnoringModifiers
+        ) : nil
+        if controlNavigation != nil || [UInt16(36), 48, 49, 51, 53, 76, 123, 124, 125, 126].contains(event.keyCode),
            let inputClient = presentation.panel?.firstResponder as? NSTextInputClient,
            inputClient.hasMarkedText()
         {
             return false
         }
-        let relevantModifiers = event.modifierFlags.intersection([.shift, .command, .control, .option])
+        if let controlNavigation {
+            if !isUnifiedSearch, isLauncherMode {
+                moveLauncherSelectionVertically(by: controlNavigation)
+            } else {
+                moveSelection(by: controlNavigation)
+            }
+            return true
+        }
 
         if isUnifiedSearch {
             return handleUnifiedKeyDown(event, relevantModifiers: relevantModifiers)
         }
+        return handleModeKeyDown(event, relevantModifiers: relevantModifiers)
+    }
 
+    private func handleModeKeyDown(_ event: NSEvent, relevantModifiers: NSEvent.ModifierFlags) -> Bool {
         if handleMarkKeyDown(event, relevantModifiers: relevantModifiers) { return true }
 
         if handleLauncherKeyDown(event, relevantModifiers: relevantModifiers) {

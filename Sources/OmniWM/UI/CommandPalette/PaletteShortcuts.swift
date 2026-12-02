@@ -7,6 +7,7 @@ enum PaletteShortcut: Equatable {
     case mode(CommandPaletteMode)
     case togglePreview
     case reveal
+    case moveSelection
     case setMark
     case removeMark
 }
@@ -34,6 +35,8 @@ struct PaletteShortcutChord: Equatable {
             String(
                 localized: "While the command palette is open, \(chord) is reserved for revealing the selected item in Finder in \(CommandPaletteMode.applications.localizedDisplayName) and \(CommandPaletteMode.files.localizedDisplayName) modes; in other modes it acts like Return."
             )
+        case .moveSelection:
+            String(localized: "While the command palette is open, \(chord) is reserved for moving through results.")
         case .setMark:
             String(
                 localized: "While the command palette is open, \(chord) is reserved for marking the selected window in \(CommandPaletteMode.windows.localizedDisplayName) mode."
@@ -57,14 +60,16 @@ struct PaletteShortcuts {
     ]
     private static let command = UInt32(cmdKey)
     private static let markModifiers = UInt32(controlKey | optionKey | shiftKey)
-    private static let letters: InlineArray<2, UniChar> = [
+    private static let letters: InlineArray<4, UniChar> = [
         KeyboardLayoutKeyCode.letter("y"),
-        KeyboardLayoutKeyCode.letter("r")
+        KeyboardLayoutKeyCode.letter("r"),
+        KeyboardLayoutKeyCode.letter("n"),
+        KeyboardLayoutKeyCode.letter("p")
     ]
 
     let chords: [PaletteShortcutChord]
 
-    init(previewKeyCode: UInt16?, revealKeyCode: UInt16?) {
+    init(previewKeyCode: UInt16?, revealKeyCode: UInt16?, nextKeyCode: UInt16? = nil, previousKeyCode: UInt16? = nil) {
         func chord(_ shortcut: PaletteShortcut, _ keyCode: UInt32, _ modifiers: UInt32) -> PaletteShortcutChord {
             PaletteShortcutChord(shortcut: shortcut, binding: KeyBinding(keyCode: keyCode, modifiers: modifiers))
         }
@@ -77,17 +82,32 @@ struct PaletteShortcuts {
             chord(.reveal, UInt32(kVK_Return), Self.command),
             chord(.reveal, UInt32(kVK_ANSI_KeypadEnter), Self.command),
             chord(.reveal, revealKey, Self.command),
+            chord(.moveSelection, nextKeyCode.map(UInt32.init) ?? UInt32(kVK_ANSI_N), UInt32(controlKey)),
+            chord(.moveSelection, previousKeyCode.map(UInt32.init) ?? UInt32(kVK_ANSI_P), UInt32(controlKey)),
             chord(.setMark, UInt32(kVK_ANSI_M), Self.markModifiers),
             chord(.removeMark, UInt32(kVK_ANSI_R), Self.markModifiers)
         ]
     }
 
     static func current(
-        layoutLookup: (InlineArray<2, UniChar>, UInt32) -> InlineArray<2, UInt16?> = KeyboardLayoutKeyCode
+        layoutLookup: (InlineArray<4, UniChar>, UInt32) -> InlineArray<4, UInt16?> = KeyboardLayoutKeyCode
             .keyCodes(typing:modifiers:)
     ) -> PaletteShortcuts {
         let keyCodes = layoutLookup(letters, 0)
-        return PaletteShortcuts(previewKeyCode: keyCodes[0], revealKeyCode: keyCodes[1])
+        return PaletteShortcuts(
+            previewKeyCode: keyCodes[0], revealKeyCode: keyCodes[1], nextKeyCode: keyCodes[2],
+            previousKeyCode: keyCodes[3]
+        )
+    }
+
+    static func controlNavigationStep(keyCode: UInt16, charactersIgnoringModifiers: String?) -> Int? {
+        if KeyEquivalent.matches(
+            "n", ansiKeyCode: kVK_ANSI_N, keyCode: keyCode, charactersIgnoringModifiers: charactersIgnoringModifiers
+        ) { return 1 }
+        if KeyEquivalent.matches(
+            "p", ansiKeyCode: kVK_ANSI_P, keyCode: keyCode, charactersIgnoringModifiers: charactersIgnoringModifiers
+        ) { return -1 }
+        return nil
     }
 
     func collisions(with trigger: HotkeyTrigger) -> [PaletteShortcutChord] {

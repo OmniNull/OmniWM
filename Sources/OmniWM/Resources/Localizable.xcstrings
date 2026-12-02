@@ -7,6 +7,9 @@
     "Available Modes" : {
 
     },
+    "While the command palette is open, %@ is reserved for moving through results." : {
+
+    },
     "Only configured workspaces can be renamed." : {
 
     },

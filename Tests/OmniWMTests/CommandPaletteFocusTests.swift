@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 import Combine
 @testable import OmniWM
 import OmniWMAutomation
@@ -320,6 +321,11 @@ final class CommandPaletteFocusTests: XCTestCase {
         try sendKey(keyCode: 126, characters: "\u{F700}", to: panel)
         XCTAssertEqual(fixture.palette.selectedItemID, .clipboard(first.id))
 
+        try sendKey(keyCode: UInt16(kVK_ANSI_N), characters: "n", modifiers: .control, to: panel)
+        XCTAssertEqual(fixture.palette.selectedItemID, .clipboard(last.id))
+        try sendKey(keyCode: UInt16(kVK_ANSI_P), characters: "p", modifiers: .control, to: panel)
+        XCTAssertEqual(fixture.palette.selectedItemID, .clipboard(first.id))
+
         try fixture.insertText("typed")
         XCTAssertEqual(fixture.palette.searchText, "typed")
     }
@@ -344,6 +350,9 @@ final class CommandPaletteFocusTests: XCTestCase {
         )
         XCTAssertTrue(editor.hasMarkedText())
         try sendKey(keyCode: 125, characters: "\u{F701}", to: panel)
+        XCTAssertEqual(fixture.palette.selectedItemID, selection)
+        XCTAssertTrue(editor.hasMarkedText())
+        try sendKey(keyCode: UInt16(kVK_ANSI_N), characters: "n", modifiers: .control, to: panel)
         XCTAssertEqual(fixture.palette.selectedItemID, selection)
 
         editor.setMarkedText(
@@ -1516,11 +1525,16 @@ final class CommandPaletteFocusTests: XCTestCase {
         observation.cancel()
     }
 
-    private func sendKey(keyCode: UInt16, characters: String, to panel: NSPanel) throws {
+    private func sendKey(
+        keyCode: UInt16,
+        characters: String,
+        modifiers: NSEvent.ModifierFlags = [],
+        to panel: NSPanel
+    ) throws {
         let event = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
-            modifierFlags: [],
+            modifierFlags: modifiers,
             timestamp: 0,
             windowNumber: panel.windowNumber,
             context: nil,
