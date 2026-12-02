@@ -39,6 +39,7 @@ actor ShellSettingsPreviewRenderer {
         var fontSets: [[URL]: ShellFontSet] = [:]
         return try inputs.compactMap { input in
             try Task.checkCancellation()
+            if popout, input.isBarComponent { return nil }
             let source = try ShellWidgetSourceLoader.build(input)
             let fonts = fontSets[source.fontFolders] ?? ShellFontLibrary.shared.fonts(in: source.fontFolders)
             fontSets[source.fontFolders] = fonts
@@ -134,7 +135,7 @@ actor ShellSettingsPreviewRenderer {
         try check(omni_vm_load(
             vm, source.chunk, main, main.utf8.count, ShellWidgetPackage.loadBudget, &error, error.count
         ))
-        if source.isIslandRoot {
+        if source.isIslandRoot || !source.components.isEmpty {
             let bytes = ShellComponentCatalog.configurationBytes(
                 instances: source.components, descriptors: source.componentDescriptors
             )

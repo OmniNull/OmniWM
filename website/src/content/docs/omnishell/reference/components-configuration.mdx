@@ -71,7 +71,9 @@ return {
 }
 ```
 
-The root uses `ctx.data.components` to discover configured instances, `omniwm.components.activity(id)` to read their activity, and `ui.component{ id = "tokyo", view = "expanded", w = 240, props = { density = "compact" } }` to compose a view. Views can have any name. The root chooses placement, navigation and promotion policy; native code does not assign meanings to those names.
+The root uses `ctx.data.components` to discover configured instances, `omniwm.components.activity(id)` to read their activity, and `ui.component{ id = "tokyo", view = "expanded", w = 240, props = { density = "compact" } }` to compose a view. The root chooses its view names, placement, navigation and promotion policy.
+
+**Unreleased.** A component can also declare and implement a `bar` view for [direct placement in a Workspace Bar lane](/omnishell/configuration/bars-drawers/#component-buttons).
 
 
 A widget’s `settings.luau` declares root/bar settings. A component’s `component.manifest.luau` declares metadata, views, and options. `component.luau` returns the component definition; it does not replace a root’s `init.luau`.

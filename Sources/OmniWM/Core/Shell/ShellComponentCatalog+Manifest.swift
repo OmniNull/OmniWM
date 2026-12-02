@@ -5,7 +5,7 @@ import Foundation
 
 extension ShellComponentCatalog {
     static func load(
-        _ widget: String, folder: URL, sourceFile: String = "component.luau"
+        _ widget: String, folder: URL, sourceFile: String = sourceName
     ) throws -> ShellComponentDescriptor {
         guard validName(widget) else { throw Failure("Invalid component name \(widget)") }
         let url = folder.appendingPathComponent(manifestName)

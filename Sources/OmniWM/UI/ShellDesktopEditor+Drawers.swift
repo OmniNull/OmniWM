@@ -51,7 +51,7 @@ extension ShellDesktopEditor {
 
     func drawerCandidates(_ id: String?) -> [String] {
         let members = id.map(drawerMembers) ?? []
-        return (layout?.widgets.map(\.name) ?? []).filter { !members.contains($0) }
+        return layout?.widgets.filter { !$0.isBarComponent && !members.contains($0.name) }.map(\.name) ?? []
     }
 
     func drawerNameProblem(_ name: String) -> String? {

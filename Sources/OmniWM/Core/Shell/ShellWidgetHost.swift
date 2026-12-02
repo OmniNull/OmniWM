@@ -274,6 +274,10 @@ final class ShellWidgetHost {
         var declaredHosts: Set<String> = []
         var componentDescriptors: [ShellComponentDescriptor] = []
 
+        var isBarComponent: Bool {
+            sourceURL.lastPathComponent == ShellComponentCatalog.sourceName
+        }
+
         init(name: String, sourceURL: URL) {
             self.name = name
             self.sourceURL = sourceURL
@@ -351,6 +355,7 @@ final class ShellWidgetHost {
     let latestData = ShellLatestWidgetData()
     var outbox: ShellWidgetOutbox?
     var bars: [ShellBarKey: ShellBarData] = [:]
+    var hasBarComponentPackages = false
     var barShaderViews: [ShellBarKey: ShellBarShaderView] = [:]
     var desiredIslands: [DesiredIslandSurface] = []
     var islandData: [ShellBarKey: ShellBarData] = [:]

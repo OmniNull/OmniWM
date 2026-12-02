@@ -33,6 +33,12 @@ return {
 
 Use the active profile’s name instead of `default`. In that profile folder’s own `shell.luau`, omit `profiles.<name>.`. Profile settings and precedence are explained in [Profiles and palettes](/omnishell/configuration/profiles-palettes/#profile-settings).
 
+### Component buttons
+
+**Unreleased.** A component package can expose a bar button by listing `"bar"` in `component.manifest.luau`'s `views` and implementing `views.bar(ctx)` in `component.luau`. Place its folder name in `leading`, `center` or `trailing`, or choose it in **Add Widget**. For example, `trailing = { "vpn", "tmux" }` hosts one instance of each component alongside any configured island root. Each instance uses its folder name as its `id` and uses the manifest's option defaults. An existing widget entry point (`init.luau`) takes precedence for the same name.
+
+All displays share the component instance and its optional [provider](/omnishell/reference/providers/). Removing the component from the lanes or disabling the last workspace bar retires the instance and stops its provider. Adding it back uses the existing approval for the same program.
+
 ## Widget options
 
 **Add Widget…** also offers `launcher`, `active-window`, `input-source`, `wifi`, `wifi-networks`, `bluetooth`, `battery-details`, `world-clock`, `privacy` and `control-center`. **Unreleased:** `wifi-networks` is available when building from `main`. It is `wifi` with a list of nearby networks in its popout: click a Known Network or an open network to join it. Long lists scroll. Unsaved secured and enterprise networks, and any network OmniWM cannot join directly, open Wi-Fi Settings, where OmniWM uses Accessibility to select the exact network and start Apple's join flow. It only does so when the row's security in Settings matches the network you clicked. Any password or identity is entered only in macOS; OmniWM does not read credential fields. If the network cannot be selected safely within eight seconds, Settings stays open for a manual join and the widget reports the failed handoff. The handoff continues if its popout closes.
