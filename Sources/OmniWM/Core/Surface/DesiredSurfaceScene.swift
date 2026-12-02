@@ -80,6 +80,7 @@ struct DesiredParkingEdgeMask: Equatable {
     let key: ParkingEdgeMaskKey
     let frame: CGRect
     var navigation: ParkingEdgeNavigation?
+    var drawsMask = true
 }
 
 struct ParkingEdgeNavigation: Equatable {

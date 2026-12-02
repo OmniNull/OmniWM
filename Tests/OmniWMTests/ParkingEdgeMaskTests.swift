@@ -234,6 +234,30 @@ final class ParkingEdgeMaskTests: XCTestCase {
     }
 
     @MainActor
+    func testSeeThroughMaskKeepsTheSameInputWindow() throws {
+        let manager = ParkingEdgeMaskManager()
+        defer { manager.removeAll() }
+        let key = ParkingEdgeMaskKey(monitorId: Monitor.ID(displayId: 95_002), side: .right)
+        let surfaceId = "parking-edge-mask-\(key.monitorId.displayId)-\(key.side.rawValue)"
+        let frame = CGRect(x: 93_000, y: 94_000, width: 1, height: 700)
+        func window() throws -> NSWindow {
+            try XCTUnwrap(SurfaceCoordinator.shared.visibleSurfaceInfos().first { $0.id == surfaceId }?.window)
+        }
+
+        manager.apply([DesiredParkingEdgeMask(key: key, frame: frame, drawsMask: false)])
+        let seeThrough = try window()
+        XCTAssertFalse(seeThrough.isOpaque)
+        XCTAssertEqual(seeThrough.backgroundColor, .clear)
+        XCTAssertFalse(seeThrough.ignoresMouseEvents)
+
+        manager.apply([DesiredParkingEdgeMask(key: key, frame: frame)])
+        let masking = try window()
+        XCTAssertTrue(masking === seeThrough)
+        XCTAssertTrue(masking.isOpaque)
+        XCTAssertEqual(masking.backgroundColor, .black)
+    }
+
+    @MainActor
     func testHidingAHiddenFinDoesNotOrderItOutAgain() {
         let key = ParkingEdgeMaskKey(monitorId: Monitor.ID(displayId: 95_004), side: .left)
         let fin = ParkingEdgeFinWindow(key: key, onHoverChange: {}, onActivate: {})

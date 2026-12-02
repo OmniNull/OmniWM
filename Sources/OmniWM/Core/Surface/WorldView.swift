@@ -165,7 +165,20 @@ struct WorldView {
     }
 
     func parkingEdgeMasks() -> [DesiredParkingEdgeMask] {
-        guard controller.settings.focus.parkingEdgeMasksEnabledUntracked else { return [] }
+        guard !controller.settings.focus.parkingEdgeMasksEnabledUntracked else { return navigableParkingEdgeMasks() }
+        guard controller.settings.focus.edgeNavigationEnabledUntracked else { return [] }
+        var masks = navigableParkingEdgeMasks()
+        var kept = 0
+        for index in masks.indices where masks[index].navigation != nil {
+            masks.swapAt(kept, index)
+            masks[kept].drawsMask = false
+            kept += 1
+        }
+        masks.removeSubrange(kept...)
+        return masks
+    }
+
+    private func navigableParkingEdgeMasks() -> [DesiredParkingEdgeMask] {
         var masks = SurfaceDerivation.deriveParkingEdgeMasks(monitors: monitors, spaceTopology: spaceTopology)
         guard controller.isEnabled, !controller.isOverviewOpen(),
               !controller.mouseEventHandler.isInputSuppressed,

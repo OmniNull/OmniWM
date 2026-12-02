@@ -164,6 +164,12 @@ final class ParkingEdgeMaskWindow: NSPanel {
     func apply(_ mask: DesiredParkingEdgeMask) {
         let previous = appliedMask
         appliedMask = mask
+        if previous?.drawsMask != mask.drawsMask {
+            let color: NSColor = mask.drawsMask ? .black : .clear
+            isOpaque = mask.drawsMask
+            backgroundColor = color
+            contentView?.layer?.backgroundColor = color.cgColor
+        }
         if previous?.frame != mask.frame || frame != mask.frame {
             endHover()
             setFrame(mask.frame, display: true)

@@ -149,7 +149,6 @@ struct MouseTrackpadSettingsTab: View {
             Toggle("Niri Edge Navigation", isOn: Bindable(focus).edgeNavigationEnabled)
                 .id("Niri Edge Navigation")
                 .settingsField(.focusEdgeNavigationEnabled)
-                .disabled(!focus.parkingEdgeMasksEnabled)
 
             SettingsSliderRow(
                 field: .init(.focusEdgeNavigationInterval),
@@ -162,10 +161,7 @@ struct MouseTrackpadSettingsTab: View {
                 )
             )
             .id("Edge navigation interval")
-            .disabled(
-                !focus.parkingEdgeMasksEnabled || !focus.edgeNavigationEnabled
-                    || !focus.followsMouse || focus.followsMouseOnlyFullyVisible
-            )
+            .disabled(!focus.edgeNavigationEnabled || !focus.followsMouse || focus.followsMouseOnlyFullyVisible)
 
             SettingsCaption(
                 localized: "Hover at a Niri screen edge to move one column after this interval, then repeat while the pointer stays on the edge or preview. Move away to stop."

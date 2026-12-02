@@ -375,20 +375,32 @@ extension ParkingEdgeNavigationTests {
         }
     }
 
-    func testParkingMasksCanBeRemovedAndRestoredFromSettings() throws {
+    func testHiddenParkingMasksKeepNavigationEdgesSeeThroughUntilNavigationIsOff() throws {
         for orientation in [Monitor.Orientation.horizontal, .vertical] {
             try withFixture(orientation: orientation) { fixture in
                 let controller = fixture.controller
                 let view = WorldView(controller: controller)
                 let original = view.parkingEdgeMasks()
-                XCTAssertFalse(original.isEmpty)
-                let config = try SettingsLuauFixture
+                var navigationEdges = original.filter { $0.navigation != nil }
+                XCTAssertFalse(navigationEdges.isEmpty)
+                for index in navigationEdges.indices {
+                    navigationEdges[index].drawsMask = false
+                }
+
+                let hidden = try SettingsLuauFixture
                     .decode(Data("return { focus = { parkingEdgeMasksEnabled = false } }".utf8))
-                controller.settings.focus.apply(config.focus)
-                XCTAssertTrue(view.parkingEdgeMasks().isEmpty)
+                controller.settings.focus.apply(hidden.focus)
+                XCTAssertEqual(view.parkingEdgeMasks(), navigationEdges)
                 XCTAssertFalse(controller.settings.toExport().focus.parkingEdgeMasksEnabled)
-                let legacy = try SettingsLuauFixture.decode(Data("return { focus = {} }".utf8))
-                controller.settings.focus.apply(legacy.focus)
+
+                let hiddenWithoutNavigation = try SettingsLuauFixture.decode(Data(
+                    "return { focus = { parkingEdgeMasksEnabled = false, edgeNavigationEnabled = false } }".utf8
+                ))
+                controller.settings.focus.apply(hiddenWithoutNavigation.focus)
+                XCTAssertTrue(view.parkingEdgeMasks().isEmpty)
+
+                let defaults = try SettingsLuauFixture.decode(Data("return { focus = {} }".utf8))
+                controller.settings.focus.apply(defaults.focus)
                 XCTAssertEqual(view.parkingEdgeMasks(), original)
             }
         }
