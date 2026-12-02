@@ -35,13 +35,13 @@ enum PersistedRestorePlanner {
     }
 
     static func plan(_ input: Input) -> Plan? {
-        let match = soleHydrationMatch(
+        let titledMatch = soleHydrationMatch(
             token: input.token,
             metadata: input.metadata,
             catalog: input.catalog,
             consumedEntries: input.consumedEntries
-        ) ?? input.firstSighting.flatMap { firstSightingMatch(input, $0) }
-        guard let persistedEntry = match,
+        )
+        guard let persistedEntry = titledMatch ?? input.firstSighting.flatMap({ firstSightingMatch(input, $0) }),
               let workspaceId = input.workspaceIdForName(persistedEntry.restoreIntent.workspaceName)
         else {
             return nil
@@ -72,7 +72,7 @@ enum PersistedRestorePlanner {
             floatingFrame: floatingFrame,
             niriPlacement: isIdentityMatch ? niriPlacement : niriPlacement?.withoutColumnPosition,
             detachedNiriContainerSizingState: persistedEntry.restoreIntent.detachedNiriContainerSizingState,
-            dwindlePlacement: persistedEntry.restoreIntent.dwindlePlacement,
+            dwindlePlacement: titledMatch == nil ? nil : persistedEntry.restoreIntent.dwindlePlacement,
             consumedKey: persistedEntry.key,
             consumedEntry: PersistedWindowRestoreConsumptionKey(entry: persistedEntry)
         )
