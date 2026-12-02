@@ -11,6 +11,7 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
     private enum Field: String {
         case display
         case neighbor
+        case fallbackNeighbor
         case of
         case fromEdge
         case column
@@ -19,6 +20,7 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
     init(fields: UnsafeBufferPointer<omni_config_field>) throws(ConfigScriptError) {
         var display: Monitor.ID?
         var neighbor: Direction?
+        var fallback: Direction?
         var source: Monitor.ID?
         var fromEdge: Bool?
         var column: Int?
@@ -27,11 +29,8 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
             switch Field(rawValue: name) {
             case .display: display = try Self.display(field, name)
             case .of: source = try Self.display(field, name)
-            case .neighbor:
-                guard let direction = Direction(rawValue: try Self.text(field, name)) else {
-                    throw Self.failure("neighbor must be \"left\", \"right\", \"up\" or \"down\".")
-                }
-                neighbor = direction
+            case .neighbor: neighbor = try Self.direction(field, name)
+            case .fallbackNeighbor: fallback = try Self.direction(field, name)
             case .fromEdge:
                 guard field.kind == OMNI_CONFIG_BOOLEAN else { throw Self.wrongType(name) }
                 fromEdge = field.bool_value
@@ -52,11 +51,13 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
         }
         switch (display, neighbor) {
         case let (display?, nil):
-            guard source == nil, fromEdge == nil else { throw Self.failure("of and fromEdge need neighbor.") }
+            guard source == nil, fromEdge == nil, fallback == nil else {
+                throw Self.failure("of, fromEdge and fallbackNeighbor need neighbor.")
+            }
             target = .display(display)
         case let (nil, neighbor?):
             guard fromEdge != true || source != nil else { throw Self.failure("fromEdge needs of.") }
-            target = .neighbor(neighbor, of: source)
+            target = .neighbor(neighbor, of: source, fallback: fallback)
         default:
             throw Self.failure("A window destination needs either display or neighbor.")
         }
@@ -79,6 +80,13 @@ struct ConfigScriptWindowDestination: Equatable, Sendable {
             throw failure("\(name) must be a display ID from monitors, such as \"69734208\".")
         }
         return Monitor.ID(displayId: id)
+    }
+
+    private static func direction(_ field: omni_config_field, _ name: String) throws(ConfigScriptError) -> Direction {
+        guard let direction = Direction(rawValue: try text(field, name)) else {
+            throw failure("\(name) must be \"left\", \"right\", \"up\" or \"down\".")
+        }
+        return direction
     }
 
     private static func wrongType(_ name: String) -> ConfigScriptError {

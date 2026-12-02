@@ -6,7 +6,7 @@ import OmniWMIPC
 
 enum WindowDisplayTarget: Equatable, Sendable {
     case display(Monitor.ID)
-    case neighbor(Direction, of: Monitor.ID?)
+    case neighbor(Direction, of: Monitor.ID?, fallback: Direction? = nil)
 }
 
 enum WindowAction: Equatable, Sendable {
@@ -212,12 +212,15 @@ extension WMController {
         case let .display(id):
             guard manager.monitor(byId: id) != nil else { return .notFound }
             display = id
-        case let .neighbor(direction, of):
+        case let .neighbor(direction, of, fallback):
             guard let source = of ?? manager.workspace(for: handle.id).flatMap(manager.monitorId(for:)) else {
                 return .notFound
             }
             if let anchor, !isWindow(handle.id, onEdge: direction, of: anchor, display: source) { return .noChange }
-            guard let neighbor = manager.adjacentMonitor(from: source, direction: direction) else { return .noChange }
+            let grid = manager.monitorRoutingGrid()
+            let neighbor = manager.adjacentMonitor(from: source, direction: direction, grid: grid)
+                ?? fallback.flatMap { manager.adjacentMonitor(from: source, direction: $0, grid: grid) }
+            guard let neighbor else { return .noChange }
             display = neighbor.id
         }
         guard let workspace = manager.activeWorkspaceOrFirst(on: display) else { return .noChange }

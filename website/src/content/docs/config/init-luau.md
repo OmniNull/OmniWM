@@ -385,9 +385,9 @@ A batch either updates all window memberships and columns together or leaves the
 
 `move-to-workspace` also takes a table that picks a display instead of a workspace. The window goes to the workspace that display shows when the move runs.
 - `{ display = id }` uses a monitor `id` from `monitors` or a row.
-- `{ neighbor = "left", of = id }` uses the next display in that direction from `of`. Without `of`, it starts from the window's display. With no display there, nothing moves.
+- `{ neighbor = "left", of = id }` uses the next display in that direction from `of`. Without `of`, it starts from the window's display. Set `fallbackNeighbor` to a second direction to look there when the first has no display. If neither direction has a display, the window stays in place.
 - `column = n` places the window as the `n`th column on a Niri workspace. A larger `n` puts it last. Without `column`, it becomes the last column. Dwindle workspaces ignore it.
-- `fromEdge = true` with `neighbor` and `of` moves the callback's own window only if it is still on the workspace it was on when the key was pressed, on display `of`, and in the outermost Niri column in that direction. Otherwise nothing moves, so a second queued press can't skip a display.
+- `fromEdge = true` with `neighbor` and `of` moves the callback's own window only if it is still on the workspace it was on when the key was pressed, on display `of`, and at the Niri edge in the `neighbor` direction. The same edge check applies when the destination uses `fallbackNeighbor`.
 
 ## Window marks
 
@@ -998,7 +998,7 @@ send("Control+Option+Shift+H", "left")
 send("Control+Option+Shift+L", "right")
 ```
 
-**Move a window along the strip, out of its group and onto the next display.** Control + Option + Shift + Right Bracket moves the focused window one column forward, and Left Bracket one column back. A window that shares its column with another visible window leaves it first. From the outermost column, it moves to the next display. On a Niri workspace there, it becomes the first column going forward and the last going back.
+**Move a window along the strip, out of its group and onto the next display.** Control + Option + Shift + Right Bracket moves the focused window one column forward, and Left Bracket one column back. A window that shares its column with another visible window leaves it first. At the strip's edge the shortcut looks for a display in the strip's direction. If no display is there, a horizontal strip looks down going forward and up going back. A vertical strip looks right going forward and left going back. On a Niri destination workspace, the window becomes the first column going forward and the last going back.
 
 ```lua
 local wm = omniwm
@@ -1011,8 +1011,15 @@ local function alongStrip(forward: boolean): ConfigFunction
         if #p.members > 1 then
             wm.dispatch("window", "place-in-own-column", id, if forward then p.column + 1 else p.column)
         elseif p.column == (if forward then p.columns else 1) then
-            wm.dispatch("window", "move-to-workspace", id,
-                { neighbor = direction, of = p.display, fromEdge = true, column = if forward then 1 else nil })
+            local fallback: "left" | "right" | "up" | "down" =
+                if p.vertical then (if forward then "right" else "left") else (if forward then "down" else "up")
+            wm.dispatch("window", "move-to-workspace", id, {
+                neighbor = direction,
+                fallbackNeighbor = fallback,
+                of = p.display,
+                fromEdge = true,
+                column = if forward then 1 else nil,
+            })
         else
             wm.dispatch("window", "move-column", id, direction)
         end
