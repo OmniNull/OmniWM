@@ -80,8 +80,9 @@ enum ShellStyleFixture {
     }
 
     static func discard(_ folder: URL) throws {
-        let trash = try trashRoot.get().appendingPathComponent(UUID().uuidString, isDirectory: true)
-        guard rename(folder.path, trash.path) == 0 else { return try FileManager.default.removeItem(at: folder) }
+        guard let trash = try? trashRoot.get().appendingPathComponent(UUID().uuidString, isDirectory: true),
+              rename(folder.path, trash.path) == 0
+        else { return try FileManager.default.removeItem(at: folder) }
         discards.async { try? FileManager.default.removeItem(at: trash) }
     }
 
