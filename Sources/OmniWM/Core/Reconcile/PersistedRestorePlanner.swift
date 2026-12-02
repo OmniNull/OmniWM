@@ -14,6 +14,7 @@ enum PersistedRestorePlanner {
         let monitors: [Monitor]
         let workspaceIdForName: (String) -> WorkspaceDescriptor.ID?
         var savedNiriColumnIsFree: (WorkspaceDescriptor.ID, Int) -> Bool = { _, _ in true }
+        var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     }
 
     struct FirstSighting {
@@ -33,6 +34,7 @@ enum PersistedRestorePlanner {
         let dwindlePlacement: PersistedDwindlePlacement?
         let consumedKey: PersistedWindowRestoreKey
         let consumedEntry: PersistedWindowRestoreConsumptionKey
+        let reservesEntryForItsTitle: Bool
     }
 
     static func plan(_ input: Input) -> Plan? {
@@ -78,7 +80,9 @@ enum PersistedRestorePlanner {
             detachedNiriContainerSizingState: persistedEntry.restoreIntent.detachedNiriContainerSizingState,
             dwindlePlacement: titledMatch == nil ? nil : persistedEntry.restoreIntent.dwindlePlacement,
             consumedKey: persistedEntry.key,
-            consumedEntry: PersistedWindowRestoreConsumptionKey(entry: persistedEntry)
+            consumedEntry: PersistedWindowRestoreConsumptionKey(entry: persistedEntry),
+            reservesEntryForItsTitle: titledMatch == nil && persistedEntry.key.title != nil
+                && persistedEntry.key.title != PersistedWindowRestoreKey.normalizeTitle(input.metadata.title)
         )
     }
 
@@ -139,8 +143,11 @@ enum PersistedRestorePlanner {
         if titleMatches.count == 1 {
             return titleMatches.first
         }
-        guard candidates.count == 1, !firstSighting.trackedSiblingBaseKeys.contains(baseKey) else { return nil }
-        return candidates.first
+        let unreserved = candidates.filter {
+            !input.titleReservedEntries.contains(PersistedWindowRestoreConsumptionKey(entry: $0))
+        }
+        guard unreserved.count == 1, !firstSighting.trackedSiblingBaseKeys.contains(baseKey) else { return nil }
+        return unreserved.first
     }
 
     private static func resolvePersistedPreferredMonitor(

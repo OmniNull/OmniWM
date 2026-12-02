@@ -57,6 +57,7 @@ enum StateReducer {
             monitors.first { $0.id == id }
         }
         let floatingState = entry.floatingState
+        let dwindlePlacement = dwindleRestorePlacement(for: entry)
         return RestoreIntent(
             topologyProfile: TopologyProfile(monitors: monitors),
             workspaceId: entry.workspaceId,
@@ -68,8 +69,8 @@ enum StateReducer {
             niriPlacement: niriRestorePlacement(for: entry),
             detachedNiriContainerSizingState: entry.restoreIntent?.detachedNiriContainerSizingState,
             detachedNiriSizingIsSavedWidth: entry.restoreIntent?.detachedNiriSizingIsSavedWidth == true,
-            dwindlePlacement: dwindleRestorePlacement(for: entry),
-            dwindlePlacementIsSavedPath: entry.restoreIntent?.dwindlePlacementIsSavedPath == true
+            dwindlePlacement: dwindlePlacement,
+            savedDwindlePath: dwindlePlacement == nil ? nil : entry.restoreIntent?.savedDwindlePath
         )
     }
 

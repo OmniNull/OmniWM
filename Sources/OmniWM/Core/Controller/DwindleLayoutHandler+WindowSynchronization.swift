@@ -70,7 +70,7 @@ extension DwindleLayoutHandler {
                   let placement = restoreIntent.dwindlePlacement
             else { continue }
             placements[token] = placement
-            if !restoreIntent.dwindlePlacementIsSavedPath {
+            if restoreIntent.isOffSavedDwindlePath {
                 tokensOffSavedPath.insert(token)
             }
         }

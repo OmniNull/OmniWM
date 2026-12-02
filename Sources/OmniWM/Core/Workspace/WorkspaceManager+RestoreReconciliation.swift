@@ -17,7 +17,8 @@ extension WorkspaceManager {
                 ?? hydrationPlan.niriPlacement?.column.containerSizingState,
             dwindlePlacement: hydrationPlan.dwindlePlacement,
             consumedKey: hydrationPlan.consumedKey,
-            consumedEntry: hydrationPlan.consumedEntry
+            consumedEntry: hydrationPlan.consumedEntry,
+            reservesEntryForItsTitle: hydrationPlan.reservesEntryForItsTitle
         )
     }
 
@@ -74,6 +75,6 @@ extension RestoreIntent {
         detachedNiriContainerSizingState = hydration.detachedNiriContainerSizingState
         detachedNiriSizingIsSavedWidth = hydration.detachedNiriContainerSizingState != nil
         dwindlePlacement = hydration.dwindlePlacement
-        dwindlePlacementIsSavedPath = hydration.dwindlePlacement != nil
+        savedDwindlePath = hydration.dwindlePlacement?.steps.map(\.childIndex)
     }
 }

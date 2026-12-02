@@ -122,6 +122,7 @@ final class PersistedRestoreCatalogStore {
     private var sightedTokens: Set<WindowToken> = []
     private var hydratedTokens: Set<WindowToken> = []
     private var restoredNiriColumns: [WindowToken: Int] = [:]
+    private(set) var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
 
     private var dirty = false
@@ -154,10 +155,16 @@ final class PersistedRestoreCatalogStore {
     func noteConsumed(
         _ key: PersistedWindowRestoreConsumptionKey,
         by token: WindowToken,
-        restoredNiriColumn: Int? = nil
+        restoredNiriColumn: Int? = nil,
+        reservingEntryForItsTitle: Bool = false
     ) {
         hydratedTokens.insert(token)
         restoredNiriColumns[token] = restoredNiriColumn
+        guard !reservingEntryForItsTitle else {
+            titleReservedEntries.insert(key)
+            return
+        }
+        titleReservedEntries.remove(key)
         guard let identity = key.identity, departedEntries[identity]?.isClaimable(at: now()) == true else {
             consumedBootEntries.insert(key)
             return
@@ -171,7 +178,8 @@ final class PersistedRestoreCatalogStore {
         noteConsumed(
             hydration.consumedEntry,
             by: token,
-            restoredNiriColumn: placement?.hasColumnPosition == true ? placement?.columnIndex : nil
+            restoredNiriColumn: placement?.hasColumnPosition == true ? placement?.columnIndex : nil,
+            reservingEntryForItsTitle: hydration.reservesEntryForItsTitle
         )
     }
 
@@ -227,7 +235,7 @@ final class PersistedRestoreCatalogStore {
                 quitKeys.append(key)
             }
         }
-        for entry in bootCatalog.entries where quitKeys.contains(where: { $0.replaces(entry.key) }) {
+        for entry in bootCatalog.entries where quitKeys.contains(entry.key) {
             consumedBootEntries.insert(PersistedWindowRestoreConsumptionKey(entry: entry))
         }
         scheduleSave()
@@ -306,11 +314,5 @@ final class PersistedRestoreCatalogStore {
         if dirty {
             enqueueSave()
         }
-    }
-}
-
-extension PersistedWindowRestoreKey {
-    fileprivate func replaces(_ saved: PersistedWindowRestoreKey) -> Bool {
-        saved.baseKey == baseKey && (saved.title == nil || saved.title == title)
     }
 }

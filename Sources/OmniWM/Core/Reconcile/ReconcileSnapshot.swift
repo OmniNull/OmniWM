@@ -146,7 +146,11 @@ struct RestoreIntent: Equatable {
     var detachedNiriContainerSizingState: NiriContainerSizingState?
     var detachedNiriSizingIsSavedWidth = false
     var dwindlePlacement: PersistedDwindlePlacement?
-    var dwindlePlacementIsSavedPath = false
+    var savedDwindlePath: [Int]?
+
+    var isOffSavedDwindlePath: Bool {
+        dwindlePlacement?.steps.map(\.childIndex) != savedDwindlePath
+    }
 }
 
 enum ReplacementCorrelation {

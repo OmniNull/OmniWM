@@ -242,23 +242,14 @@ final class DwindleAdmissionRestoreStateTests: XCTestCase {
 
     func testWindowOpenedBetweenRestoredArrivalsIsNotTabbedWithALaterArrival() throws {
         let root = makeRoot()
-        let first = try makeSession(root: root)
-        _ = (1 ... 3).map { admit(index: $0, pidBase: 477_000, session: first) }
-        runLayoutPass(first)
-        XCTAssertEqual(first.engine.tileCount(in: first.workspaceId), 3)
-        first.manager.flushPersistedWindowRestoreCatalogNow()
+        try saveThreeWindows(root: root, tabbingThirdWithFirst: false)
 
-        let newWindow = (index: 4, title: String?.none)
-        let retitledWindow = (index: 3, title: String?.some("Renamed since the restart"))
-        for between in [newWindow, retitledWindow] {
+        for between in [(index: 4, title: String?.none), (index: 3, title: "Renamed since the restart")] {
             for laterArrival in [1, 3] where laterArrival != between.index {
                 let second = try makeSession(root: root)
-                _ = admit(index: 2, pidBase: 478_000, session: second)
-                runLayoutPass(second)
-                _ = admit(index: between.index, pidBase: 478_000, session: second, title: between.title)
-                runLayoutPass(second)
-                _ = admit(index: laterArrival, pidBase: 478_000, session: second)
-                runLayoutPass(second)
+                _ = admitAndLayOut(index: 2, session: second)
+                _ = admitAndLayOut(index: between.index, session: second, title: between.title)
+                _ = admitAndLayOut(index: laterArrival, session: second)
 
                 XCTAssertEqual(
                     second.engine.tileCount(in: second.workspaceId), 3,
@@ -270,22 +261,13 @@ final class DwindleAdmissionRestoreStateTests: XCTestCase {
 
     func testTabbedWindowsRejoinTheirTileWhenTheyReopenOneAtATime() throws {
         let root = makeRoot()
-        let first = try makeSession(root: root)
-        let saved = (1 ... 3).map { admit(index: $0, pidBase: 479_000, session: first) }
-        runLayoutPass(first)
-        first.manager.withEngineMutationScope {
-            XCTAssertTrue(first.engine.groupWindow(saved[2], into: saved[0], in: first.workspaceId))
-        }
-        runLayoutPass(first)
-        XCTAssertEqual(first.engine.tileCount(in: first.workspaceId), 2)
-        first.manager.flushPersistedWindowRestoreCatalogNow()
+        try saveThreeWindows(root: root, tabbingThirdWithFirst: true)
 
         for order in [[1, 3, 2], [3, 1, 2], [3, 2, 1], [2, 3, 1]] {
             let second = try makeSession(root: root)
             var reopened: [Int: WindowToken] = [:]
             for index in order {
-                reopened[index] = admit(index: index, pidBase: 480_000, session: second)
-                runLayoutPass(second)
+                reopened[index] = admitAndLayOut(index: index, session: second)
             }
 
             let tile = try XCTUnwrap(second.engine.findNode(for: XCTUnwrap(reopened[1]), in: second.workspaceId))
@@ -297,35 +279,56 @@ final class DwindleAdmissionRestoreStateTests: XCTestCase {
         }
     }
 
-    func testTabbedWindowRejoinsItsTileAfterTheSplitBesideItWasResized() throws {
+    func testTabbedWindowRejoinsItsTileAfterTheTreeChangedAroundItsSavedPath() throws {
         let root = makeRoot()
-        let first = try makeSession(root: root)
-        let saved = (1 ... 3).map { admit(index: $0, pidBase: 481_000, session: first) }
-        runLayoutPass(first)
-        first.manager.withEngineMutationScope {
-            XCTAssertTrue(first.engine.groupWindow(saved[2], into: saved[0], in: first.workspaceId))
-        }
-        runLayoutPass(first)
-        first.manager.flushPersistedWindowRestoreCatalogNow()
+        try saveThreeWindows(root: root, tabbingThirdWithFirst: true)
 
-        let second = try makeSession(root: root)
-        let tabbed = admit(index: 1, pidBase: 482_000, session: second)
-        _ = admit(index: 2, pidBase: 482_000, session: second)
-        runLayoutPass(second)
-        let split = try XCTUnwrap(second.engine.root(for: second.workspaceId))
-        let orientation = try XCTUnwrap(split.splitOrientation)
-        second.manager.withEngineMutationScope {
-            split.kind = .split(orientation: orientation, ratio: 1.3)
+        let resize: (Session, WindowToken, WindowToken) throws -> Void = { session, _, _ in
+            let split = try XCTUnwrap(session.engine.root(for: session.workspaceId))
+            let orientation = try XCTUnwrap(split.splitOrientation)
+            session.manager.withEngineMutationScope {
+                split.kind = .split(orientation: orientation, ratio: 1.3)
+            }
+            self.runLayoutPass(session)
         }
-        runLayoutPass(second)
-        let partner = admit(index: 3, pidBase: 482_000, session: second)
-        runLayoutPass(second)
+        let swapAwayAndBack: (Session, WindowToken, WindowToken) throws -> Void = { session, tabbed, neighbour in
+            for _ in 0 ..< 2 {
+                session.manager.withEngineMutationScope {
+                    XCTAssertTrue(session.engine.swapLeafTiles(of: tabbed, and: neighbour, in: session.workspaceId))
+                }
+                self.runLayoutPass(session)
+            }
+        }
+        for (name, change) in [("resize", resize), ("swap away and back", swapAwayAndBack)] {
+            let second = try makeSession(root: root)
+            let tabbed = admit(index: 1, pidBase: 482_000, session: second)
+            let neighbour = admitAndLayOut(index: 2, session: second)
+            try change(second, tabbed, neighbour)
+            let partner = admitAndLayOut(index: 3, session: second)
 
-        XCTAssertTrue(
-            second.engine.findNode(for: tabbed, in: second.workspaceId)
-                === second.engine.findNode(for: partner, in: second.workspaceId)
-        )
-        XCTAssertEqual(second.engine.tileCount(in: second.workspaceId), 2)
+            let engine = second.engine, ws = second.workspaceId
+            XCTAssertIdentical(engine.findNode(for: tabbed, in: ws), engine.findNode(for: partner, in: ws), name)
+            XCTAssertEqual(engine.tileCount(in: ws), 2, name)
+        }
+    }
+
+    private func saveThreeWindows(root: URL, tabbingThirdWithFirst: Bool) throws {
+        let session = try makeSession(root: root)
+        let saved = (1 ... 3).map { admit(index: $0, pidBase: 481_000, session: session) }
+        runLayoutPass(session)
+        if tabbingThirdWithFirst {
+            session.manager.withEngineMutationScope {
+                XCTAssertTrue(session.engine.groupWindow(saved[2], into: saved[0], in: session.workspaceId))
+            }
+            runLayoutPass(session)
+        }
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+    }
+
+    private func admitAndLayOut(index: Int, session: Session, title: String? = nil) -> WindowToken {
+        let token = admit(index: index, pidBase: 482_000, session: session, title: title)
+        runLayoutPass(session)
+        return token
     }
 
     func testRestoredArrivalAfterFullscreenExitsFullscreen() throws {

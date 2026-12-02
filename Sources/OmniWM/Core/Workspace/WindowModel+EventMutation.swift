@@ -127,9 +127,6 @@ extension WindowModel {
         for (token, placement) in placements {
             guard let entry = self.entry(for: token), entry.mode == .tiling else { continue }
             var restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
-            if restoreIntent.dwindlePlacement?.steps.map(\.childIndex) != placement.steps.map(\.childIndex) {
-                restoreIntent.dwindlePlacementIsSavedPath = false
-            }
             restoreIntent.dwindlePlacement = placement
             guard entry.restoreIntent != restoreIntent else { continue }
             self.setRestoreIntent(restoreIntent, for: token)
