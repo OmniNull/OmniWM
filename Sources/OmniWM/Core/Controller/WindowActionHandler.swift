@@ -145,6 +145,10 @@ final class WindowActionHandler {
         overviewControllerStorage?.updateSettings()
     }
 
+    func refreshOverviewShortcutsIfActive() {
+        overviewControllerStorage?.refreshOverviewShortcutsIfActive()
+    }
+
     func invalidateOverviewDeferredActionsForServiceStop() {
         overviewControllerStorage?.invalidateDeferredActionsForServiceStop()
     }

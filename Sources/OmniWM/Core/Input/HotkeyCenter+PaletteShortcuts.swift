@@ -4,8 +4,27 @@
 extension HotkeyCenter {
     func setPaletteShortcutChords(_ chords: [KeyBinding]) {
         guard paletteShortcutChords != chords else { return }
-        applyShortcutYieldChange(from: paletteShortcutChords, to: chords, keeping: ruleShortcutChords)
         paletteShortcutChords = chords
+        updatePresentationShortcutYield()
+    }
+
+    func setOverviewShortcutChords(_ chords: [KeyBinding]) {
+        guard overviewShortcutChords != chords else { return }
+        overviewShortcutChords = chords
+        updatePresentationShortcutYield()
+    }
+
+    private func updatePresentationShortcutYield() {
+        let chords = if overviewShortcutChords.isEmpty {
+            paletteShortcutChords
+        } else if paletteShortcutChords.isEmpty {
+            overviewShortcutChords
+        } else {
+            paletteShortcutChords + overviewShortcutChords
+        }
+        guard presentationShortcutChords != chords else { return }
+        applyShortcutYieldChange(from: presentationShortcutChords, to: chords, keeping: ruleShortcutChords)
+        presentationShortcutChords = chords
     }
 
     func setRuleShortcutChords(_ chords: borrowing [KeyBinding]) {
@@ -16,7 +35,7 @@ extension HotkeyCenter {
             let next = chords.span
             for index in next.indices { previous.append(next[index]) }
         }
-        apply(&ruleShortcutChords, &paletteShortcutChords)
+        apply(&ruleShortcutChords, &presentationShortcutChords)
     }
 
     func reserveRuleShortcutChords(_ count: Int) {
@@ -28,7 +47,7 @@ extension HotkeyCenter {
     }
 
     func yieldsCommandShortcut(_ binding: KeyBinding) -> Bool {
-        yieldsToPalette(binding) || Self.yields(binding, to: ruleShortcutChords)
+        Self.yields(binding, to: presentationShortcutChords) || Self.yields(binding, to: ruleShortcutChords)
     }
 
     private static func sameChords(_ previous: borrowing [KeyBinding], _ next: borrowing [KeyBinding]) -> Bool {

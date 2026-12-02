@@ -299,6 +299,30 @@ final class SettingsFileModelTests: XCTestCase {
         }
     }
 
+    func testMissingLocalHotkeysUseDefaultsWhileClearedAndRecordedRowsRoundTrip() throws {
+        let defaults = HotkeyBindingRegistry.defaults()
+        let local = defaults.filter { $0.command.isPresentationLocal }
+        let older = defaults.filter { !$0.command.isPresentationLocal }
+            .map { PersistedHotkeyBinding(id: $0.id, trigger: $0.binding) }
+        XCTAssertFalse(local.isEmpty)
+        XCTAssertEqual(try HotkeyBindingRegistry.resolve(older).filter { $0.command.isPresentationLocal }, local)
+
+        let cleared = try XCTUnwrap(local.first)
+        let recorded = try XCTUnwrap(local.last)
+        let spec = try XCTUnwrap(ActionCatalog.spec(for: recorded.command))
+        let overrides = [
+            PersistedHotkeyBinding(id: cleared.id, trigger: .unassigned),
+            PersistedHotkeyBinding(id: recorded.id, binding: spec.defaultBinding)
+        ]
+        let encoded = try SettingsLuauValue.fields(of: SettingsExport.defaults())
+        let rebuilt = try SettingsFileModel(from: SettingsLuauDecoder(value: encoded))
+        XCTAssertEqual(rebuilt.hotkeys.filter { $0.command.isPresentationLocal }, local)
+        let resolved = try HotkeyBindingRegistry.resolve(older + overrides)
+        XCTAssertEqual(resolved.first { $0.id == cleared.id }?.binding, .unassigned)
+        XCTAssertEqual(resolved.first { $0.id == recorded.id }?.binding, .chord(spec.defaultBinding))
+        XCTAssertEqual(HotkeyBindingRegistry.defaultBinding(for: recorded.id), recorded)
+    }
+
     func testAConfigFromBeforeUndoGivesUndoAndRedoTheirKeys() throws {
         let defaults = HotkeyBindingRegistry.defaults()
         let older = defaults

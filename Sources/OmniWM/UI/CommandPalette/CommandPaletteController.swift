@@ -143,6 +143,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     @ObservationIgnored var shellImageCache: [CommandPaletteSelectionID: CommandPaletteShellImage] = [:]
     @ObservationIgnored var shellImageSequence = 0
     @ObservationIgnored var shellFileIconRequests: [CommandPaletteShellFileIconRequest] = []
+    @ObservationIgnored var shortcuts: PresentationShortcuts = .defaults
     @ObservationIgnored var shellHeaderCache: CommandPaletteShellHeader?
     @ObservationIgnored var shellLauncherRowCache: [CommandPaletteSelectionID: CommandPaletteShellLauncherRow] = [:]
     @ObservationIgnored var shellGridKeys: [String: String] = [:]
@@ -406,21 +407,12 @@ extension CommandPaletteController {
 
     private func claimPaletteInput(_ wmController: WMController) {
         wmController.focusPolicyEngine.beginLease(owner: .commandPalette, reason: "command_palette", duration: nil)
-        reservePaletteShortcuts(wmController)
-        environment.observeKeyboardLayout { [weak self] in
-            guard let self, self.isVisible, let wmController = self.wmController else { return }
-            self.reservePaletteShortcuts(wmController)
-        }
-    }
-
-    private func reservePaletteShortcuts(_ wmController: WMController) {
-        wmController.hotkeys.setPaletteShortcutChords(environment.paletteShortcuts().chords.map(\.binding))
+        updatePaletteShortcuts(for: wmController)
     }
 
     private func releasePaletteSession(_ wmController: WMController) {
         wmController.configScript?.onCommandsChanged = nil
         environment.observeClipboardItems(wmController, nil)
-        environment.observeKeyboardLayout(nil)
         wmController.focusPolicyEngine.endLease(owner: .commandPalette)
         wmController.hotkeys.setPaletteShortcutChords([])
     }

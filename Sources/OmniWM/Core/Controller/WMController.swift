@@ -30,6 +30,7 @@ final class WMController {
     @ObservationIgnored
     let windowMarkRegistry = WindowMarkRegistry()
     let hotkeys = HotkeyCenter()
+    let presentationShortcutCache: PresentationShortcutCache
     @ObservationIgnored
     var scriptSession = ConfigScriptSessionToken() {
         didSet { registeredEventInput?.session = scriptSession }
@@ -292,6 +293,7 @@ final class WMController {
         workspaceBarIconResolver: WorkspaceBarIconResolver? = nil
     ) {
         self.settings = settings
+        presentationShortcutCache = PresentationShortcutCache(bindings: settings.hotkeyBindings)
         appliedBorderLayoutConfig = BorderLayoutConfig(
             enabled: settings.borders.enabled,
             width: CGFloat(settings.borders.width)
@@ -328,10 +330,6 @@ final class WMController {
 }
 
 extension WMController {
-    var isHyperTriggerActive: Bool {
-        hotkeys.isHyperTriggerActive
-    }
-
     private struct BorderLayoutConfig: Equatable {
         let enabled: Bool
         let width: CGFloat

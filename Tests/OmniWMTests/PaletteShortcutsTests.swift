@@ -1,129 +1,130 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import Carbon
 @testable import OmniWM
 import XCTest
 
 final class PaletteShortcutsTests: XCTestCase {
-    private let command = UInt32(cmdKey)
-    private let controlOption = UInt32(controlKey | optionKey)
-    private let controlOptionShift = UInt32(controlKey | optionKey | shiftKey)
-    private let ansiLetters = PaletteShortcuts(previewKeyCode: nil, revealKeyCode: nil)
+    private let defaults = HotkeyBindingRegistry.defaults()
 
-    private func chord(_ keyCode: Int, _ modifiers: UInt32) -> HotkeyTrigger {
-        .chord(KeyBinding(keyCode: UInt32(keyCode), modifiers: modifiers))
+    private func spec(_ command: HotkeyCommand) throws -> ActionSpec {
+        try XCTUnwrap(ActionCatalog.spec(for: command))
     }
 
-    private func hits(_ shortcuts: PaletteShortcuts, _ trigger: HotkeyTrigger) -> [PaletteShortcut] {
-        shortcuts.collisions(with: trigger).map(\.shortcut)
+    private func action(
+        for chord: KeyBinding, in shortcuts: PresentationShortcuts = .defaults, mode: CommandPaletteMode?
+    ) -> PaletteShortcut? {
+        shortcuts.paletteAction(
+            keyCode: UInt16(chord.keyCode),
+            modifiers: NSEvent
+                .ModifierFlags(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: chord.modifiers))),
+            mode: mode
+        )
     }
 
-    private func notes(_ trigger: HotkeyTrigger) -> [String] {
-        ansiLetters.collisions(with: trigger).map(\.note)
-    }
-
-    func testCommandDigitChordsCollideWithModeShortcuts() {
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_1, command)), [.mode(.windows)])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_2, command)), [.mode(.menu)])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_Keypad6, command)), [.mode(.files)])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_7, command)), [])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_1, UInt32(optionKey))), [])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_1, command | UInt32(shiftKey))), [])
-    }
-
-    func testPreviewAndRevealChordsUseCommandOnly() {
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_Y, command)), [.togglePreview])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_R, command)), [.reveal])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_Return, command)), [.reveal])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_KeypadEnter, command)), [.reveal])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_Y, controlOption)), [])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_Return, controlOption)), [])
-    }
-
-    func testMarkChordsCollideOnlyWithControlOptionShift() {
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_M, controlOptionShift)), [.setMark])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_R, controlOptionShift)), [.removeMark])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_M, controlOption)), [])
-        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_M, command)), [])
-    }
-
-    func testSideSpecificGlobalShortcutsCollide() {
-        let rightCommandOne = KeyBinding(keyCode: UInt32(kVK_ANSI_1), modifiers: command).settingSide(.right)
-
-        XCTAssertEqual(hits(ansiLetters, .chord(rightCommandOne)), [.mode(.windows)])
-    }
-
-    func testLetterShortcutsUseTheKeyThatTypesTheLetterAndFallBackToANSI() {
-        let qwertz = PaletteShortcuts(previewKeyCode: UInt16(kVK_ANSI_Z), revealKeyCode: nil)
-
-        XCTAssertEqual(hits(qwertz, chord(kVK_ANSI_Z, command)), [.togglePreview])
-        XCTAssertEqual(hits(qwertz, chord(kVK_ANSI_Y, command)), [])
-        XCTAssertEqual(hits(qwertz, chord(kVK_ANSI_R, command)), [.reveal])
-    }
-
-    func testMouseButtonsAndUnassignedShortcutsNeverCollide() throws {
-        let button = try XCTUnwrap(MouseButtonBinding(
-            button: MouseButtonBinding.supportedButtons.lowerBound,
-            modifiers: command
-        ))
-
-        XCTAssertEqual(hits(ansiLetters, .mouseButton(button)), [])
-        XCTAssertEqual(hits(ansiLetters, .unassigned), [])
-    }
-
-    func testCurrentResolvesBothLettersWithoutModifiersInOneLookup() {
-        let typedBy: [UniChar: Int] = [
-            KeyboardLayoutKeyCode.letter("y"): kVK_ANSI_Z,
-            KeyboardLayoutKeyCode.letter("r"): kVK_ANSI_X
-        ]
-        var requestedModifiers: [UInt32] = []
-        let shortcuts = PaletteShortcuts.current { letters, modifiers in
-            requestedModifiers.append(modifiers)
-            var keyCodes = InlineArray<2, UInt16?>(repeating: nil)
-            for index in letters.indices {
-                keyCodes[index] = typedBy[letters[index]].map(UInt16.init)
-            }
-            return keyCodes
+    func testModeAndUnifiedTopHitDefaultsShareChordsAcrossContexts() throws {
+        let picker = PaletteShortcut.mode(try XCTUnwrap(CommandPaletteMode.allCases.first))
+        let hit = PaletteShortcut.topHit(try XCTUnwrap((0 ..< UnifiedSearch.topHitLimit).first))
+        let pickerChords = PresentationShortcuts.defaults.chords(for: .paletteShortcut(picker))
+        let hitChords = PresentationShortcuts.defaults.chords(for: .paletteShortcut(hit))
+        XCTAssertEqual(pickerChords, hitChords)
+        XCTAssertEqual(pickerChords.first, try spec(.paletteShortcut(picker)).defaultBinding)
+        XCTAssertTrue(pickerChords.contains { $0.keyCode == UInt32(kVK_ANSI_Keypad1) })
+        for chord in pickerChords {
+            XCTAssertEqual(action(for: chord, mode: .files), picker)
+            XCTAssertEqual(action(for: chord, mode: nil), hit)
         }
-
-        XCTAssertEqual(requestedModifiers, [0])
-        XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_Z, command)), [.togglePreview])
-        XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_X, command)), [.reveal])
-        XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_Y, command)), [])
-        XCTAssertEqual(hits(shortcuts, chord(kVK_ANSI_R, command)), [])
     }
 
-    func testCollisionNotesSayWhatThePaletteReservesTheChordFor() {
-        XCTAssertEqual(
-            notes(chord(kVK_ANSI_1, command)),
-            ["While the command palette is open, ⌘1 is reserved for switching to Windows mode."]
-        )
-        XCTAssertEqual(
-            notes(chord(kVK_ANSI_2, command)),
-            ["While the command palette is open, ⌘2 is reserved for switching to Menu mode when it is available."]
-        )
-        XCTAssertEqual(
-            notes(chord(kVK_ANSI_Y, command)),
-            ["While the command palette is open, ⌘Y is reserved for toggling the file preview in Files mode."]
-        )
-        XCTAssertEqual(
-            notes(chord(kVK_ANSI_R, command)),
-            [
-                "While the command palette is open, ⌘R is reserved for revealing the selected item in Finder "
-                    + "in Launcher and Files modes; in other modes it acts like Return."
+    func testShippedLetterShortcutsFollowTypedLettersButExplicitChordsStayPhysical() throws {
+        let typedBy: [(PaletteShortcut, Unicode.Scalar, Int, CommandPaletteMode)] = [
+            (.togglePreview, "y", kVK_ANSI_Z, .files), (.reveal, "r", kVK_ANSI_X, .applications),
+            (.nextResult, "n", kVK_ANSI_F, .windows), (.previousResult, "p", kVK_ANSI_G, .windows)
+        ]
+        for (shortcut, letter, movedKey, mode) in typedBy {
+            let command = HotkeyCommand.paletteShortcut(shortcut)
+            let definition = try spec(command)
+            let original = definition.defaultBinding
+            let moved = KeyBinding(keyCode: UInt32(movedKey), modifiers: original.modifiers)
+            let layout = [
+                UInt16(movedKey): KeyboardLayoutKeyCode.letter(letter),
+                UInt16(original.keyCode): KeyboardLayoutKeyCode.letter("a")
             ]
-        )
+            let resolved = PresentationShortcuts(bindings: defaults, layout: layout)
+            XCTAssertEqual(action(for: moved, in: resolved, mode: mode), shortcut)
+            XCTAssertNil(action(for: original, in: resolved, mode: mode))
+            XCTAssertTrue(resolved.paletteChords.contains(moved))
+            XCTAssertEqual(resolved.paletteLabel(for: shortcut), original.displayString)
+            XCTAssertEqual(action(for: original, mode: mode), shortcut)
+
+            let bindings = defaults.map { row in
+                row.command == command ? HotkeyBinding(id: row.id, command: command, binding: original) : row
+            }
+            let recorded = PresentationShortcuts(bindings: bindings, layout: layout)
+            XCTAssertEqual(action(for: original, in: recorded, mode: mode), shortcut)
+            XCTAssertNil(action(for: moved, in: recorded, mode: mode))
+        }
+    }
+
+    func testRebindingAndClearingRevealRemoveItsDefaultAliases() throws {
+        let command = HotkeyCommand.paletteShortcut(.reveal)
+        let definition = try spec(command)
+        let replacement = KeyBinding(keyCode: UInt32(kVK_F6), modifiers: definition.defaultBinding.modifiers)
+        let shipped = PresentationShortcuts.defaults.chords(for: command)
+        for alias in [kVK_Return, kVK_ANSI_KeypadEnter] {
+            XCTAssertTrue(shipped.contains { $0.keyCode == UInt32(alias) })
+        }
+        for trigger in [HotkeyTrigger.chord(replacement), .unassigned] {
+            let bindings = defaults.map { row in
+                row.command == command ? HotkeyBinding(id: row.id, command: command, trigger: trigger) : row
+            }
+            let shortcuts = PresentationShortcuts(bindings: bindings)
+            for chord in shipped {
+                XCTAssertNil(action(for: chord, in: shortcuts, mode: .applications))
+                XCTAssertFalse(shortcuts.paletteChords.contains(chord))
+            }
+            XCTAssertEqual(
+                action(for: replacement, in: shortcuts, mode: .applications),
+                trigger.isUnassigned ? nil : .reveal
+            )
+        }
+    }
+
+    func testAmbiguousLocalChordIsInactiveAndReportsTheConflict() throws {
+        let first = HotkeyCommand.paletteShortcut(.nextResult)
+        let second = HotkeyCommand.paletteShortcut(.previousResult)
+        let chord = try spec(first).defaultBinding
+        let bindings = defaults.map { row in
+            row.command == second ? HotkeyBinding(id: row.id, command: second, binding: chord) : row
+        }
+        let shortcuts = PresentationShortcuts(bindings: bindings)
+        XCTAssertNil(action(for: chord, in: shortcuts, mode: .files))
+        XCTAssertNil(action(for: chord, in: shortcuts, mode: nil))
+        XCTAssertFalse(shortcuts.paletteChords.contains(chord))
+        let other = try XCTUnwrap(bindings.first { $0.command == second })
+        XCTAssertFalse(shortcuts.notes(for: other, globalBindings: []).isEmpty)
         XCTAssertEqual(
-            notes(chord(kVK_ANSI_M, controlOptionShift)),
-            ["While the command palette is open, ⌃⌥⇧M is reserved for marking the selected window in Windows mode."]
+            PresentationShortcuts.overlappingLocals(
+                for: other.binding,
+                command: other.command,
+                in: bindings,
+                layout: [:]
+            ).map(\.command),
+            [first]
         )
-        XCTAssertEqual(
-            notes(chord(kVK_ANSI_R, controlOptionShift)),
-            [
-                "While the command palette is open, ⌃⌥⇧R is reserved for removing a mark from the selected window "
-                    + "in Windows mode."
-            ]
-        )
+    }
+
+    func testGlobalAndLocalOverlapWarnsButNeverRegistersTheLocalAction() throws {
+        let local = try spec(.paletteShortcut(.togglePreview))
+        let chord = local.defaultBinding.settingSide(.right)
+        let global = HotkeyBinding(id: "fixture.global", command: .focus(.right), binding: chord)
+        let bindings = defaults.filter { $0.id == local.id } + [global]
+        let plan = HotkeyCenter.registrationPlan(for: bindings)
+        XCTAssertEqual(plan.sideSpecificRegistrations.map(\.command), [global.command])
+        XCTAssertTrue(plan.registrations.isEmpty)
+        XCTAssertNil(local.ipcCommandName)
+        XCTAssertFalse(PresentationShortcuts.defaults.notes(for: global, globalBindings: []).isEmpty)
     }
 }

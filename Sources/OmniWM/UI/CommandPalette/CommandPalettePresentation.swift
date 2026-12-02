@@ -2,9 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import ApplicationServices
-import Carbon
-import Observation
 
 enum CommandPalettePresentation {
     static let unavailableMenuStatusText =
@@ -13,29 +10,6 @@ enum CommandPalettePresentation {
     struct InlineHint: Equatable {
         let title: String
         let shortcut: String
-    }
-
-    enum MarkAction: Equatable {
-        case set
-        case remove
-    }
-
-    static let setMarkShortcut = "⌃⌥⇧M"
-    static let removeMarkShortcut = "⌃⌥⇧R"
-
-    static func markAction(
-        forKeyCode keyCode: UInt16,
-        relevantModifiers: NSEvent.ModifierFlags
-    ) -> MarkAction? {
-        guard relevantModifiers == [.control, .option, .shift] else { return nil }
-        return switch keyCode {
-        case UInt16(kVK_ANSI_M):
-            .set
-        case UInt16(kVK_ANSI_R):
-            .remove
-        default:
-            nil
-        }
     }
 
     static func menuModeAvailable(hasMenuFocusTarget: Bool) -> Bool {
@@ -57,70 +31,20 @@ enum CommandPalettePresentation {
         String(localized: "Searching menus in \(appName ?? String(localized: "Current App"))")
     }
 
-    static func modeHint(for mode: CommandPaletteMode) -> InlineHint {
-        switch mode {
-        case .windows:
-            InlineHint(title: mode.localizedDisplayName, shortcut: "⌘1")
-        case .menu:
-            InlineHint(title: mode.localizedDisplayName, shortcut: "⌘2")
-        case .clipboard:
-            InlineHint(title: mode.localizedDisplayName, shortcut: "⌘3")
-        case .commands:
-            InlineHint(title: mode.localizedDisplayName, shortcut: "⌘4")
-        case .applications:
-            InlineHint(title: mode.localizedDisplayName, shortcut: "⌘5")
-        case .files:
-            InlineHint(title: mode.localizedDisplayName, shortcut: "⌘6")
-        }
-    }
-
-    private static let modeDigitByKeyCode: [UInt16: String] = [
-        UInt16(kVK_ANSI_1): "1", UInt16(kVK_ANSI_Keypad1): "1",
-        UInt16(kVK_ANSI_2): "2", UInt16(kVK_ANSI_Keypad2): "2",
-        UInt16(kVK_ANSI_3): "3", UInt16(kVK_ANSI_Keypad3): "3",
-        UInt16(kVK_ANSI_4): "4", UInt16(kVK_ANSI_Keypad4): "4",
-        UInt16(kVK_ANSI_5): "5", UInt16(kVK_ANSI_Keypad5): "5",
-        UInt16(kVK_ANSI_6): "6", UInt16(kVK_ANSI_Keypad6): "6"
-    ]
-
-    static func topHitIndex(
-        keyCode: UInt16,
-        relevantModifiers: NSEvent.ModifierFlags,
-        charactersIgnoringModifiers: @autoclosure () -> String?
-    ) -> Int? {
-        guard relevantModifiers == .command,
-              let digit = (modeDigitByKeyCode[keyCode] ?? charactersIgnoringModifiers())
-                  .flatMap({ $0.count == 1 ? Int($0) : nil }),
-              (1 ... UnifiedSearch.topHitLimit).contains(digit)
-        else { return nil }
-        return digit - 1
-    }
-
-    static func topHitShortcut(at index: Int) -> String {
-        "⌘\(index + 1)"
+    static func modeHint(for mode: CommandPaletteMode, shortcuts: PresentationShortcuts = .defaults) -> InlineHint {
+        InlineHint(title: mode.localizedDisplayName, shortcut: shortcuts.paletteLabel(for: .mode(mode)))
     }
 
     static func modeNavigationTarget(
+        for shortcut: PaletteShortcut,
         currentMode: CommandPaletteMode,
         isMenuModeAvailable: @autoclosure () -> Bool,
-        enabledModes: @autoclosure () -> [CommandPaletteMode] = CommandPaletteMode.allCases,
-        keyCode: UInt16,
-        relevantModifiers: NSEvent.ModifierFlags,
-        charactersIgnoringModifiers: @autoclosure () -> String?
+        enabledModes: @autoclosure () -> [CommandPaletteMode] = CommandPaletteMode.allCases
     ) -> CommandPaletteMode? {
-        if relevantModifiers == .command {
-            guard let digit = modeDigitByKeyCode[keyCode] ?? charactersIgnoringModifiers(),
-                  digit.count == 1, let number = Int(digit), CommandPaletteMode.allCases.indices.contains(number - 1)
-            else { return nil }
-            let mode = CommandPaletteMode.allCases[number - 1]
+        if case let .mode(mode) = shortcut {
             return (mode != .menu || isMenuModeAvailable()) && enabledModes().contains(mode) ? mode : nil
         }
-
-        guard keyCode == UInt16(kVK_Tab),
-              relevantModifiers.isEmpty || relevantModifiers == .shift
-        else {
-            return nil
-        }
+        guard shortcut == .nextGroup || shortcut == .previousGroup else { return nil }
 
         let modes = enabledModes()
         let menuAvailable = isMenuModeAvailable()
@@ -130,7 +54,7 @@ enum CommandPalettePresentation {
             return modes.first { $0 != .menu || menuAvailable }
         }
 
-        let offset = relevantModifiers == .shift ? -1 : 1
+        let offset = shortcut == .previousGroup ? -1 : 1
         let targetIndex = (currentIndex + offset + modes.count) % modes.count
         let target = modes[targetIndex]
         if target == .menu, !menuAvailable {
@@ -139,9 +63,13 @@ enum CommandPalettePresentation {
         return target
     }
 
-    static func selectedWindowHint(isSummonRightAvailable: Bool) -> InlineHint? {
+    static func selectedWindowHint(
+        isSummonRightAvailable: Bool, shortcuts: PresentationShortcuts = .defaults
+    ) -> InlineHint? {
         guard isSummonRightAvailable else { return nil }
-        return InlineHint(title: String(localized: "Summon Right"), shortcut: "⇧↩")
+        let shortcut = shortcuts.paletteLabel(for: .alternate)
+        guard !shortcut.isEmpty else { return nil }
+        return InlineHint(title: String(localized: "Summon Right"), shortcut: shortcut)
     }
 
     static func allowsSummonRight(

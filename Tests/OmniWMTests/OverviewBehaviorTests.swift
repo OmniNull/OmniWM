@@ -426,40 +426,37 @@ final class OverviewBehaviorTests: XCTestCase {
         assertViewportInvariant(layout, selectedHandle: selectedHandle)
     }
 
-    func testActivationAndDismissalDoNotRepeatWhileNavigationAndCyclingDo() {
+    func testActivationAndDismissalDoNotRepeatWhileNavigationAndCyclingDo() throws {
+        let forward = try defaultShortcut(.nextSelection)
+        let backward = try defaultShortcut(.previousSelection)
         let repeatedReturn = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_Return),
             modifierFlags: [],
             charactersIgnoringModifiers: "\r",
-            searchQuery: "",
             isRepeat: true
         )
         let repeatedEscape = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_Escape),
             modifierFlags: [],
             charactersIgnoringModifiers: nil,
-            searchQuery: "query",
             isRepeat: true
         )
         let repeatedArrow = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_DownArrow),
             modifierFlags: [],
             charactersIgnoringModifiers: nil,
-            searchQuery: "",
             isRepeat: true
         )
         let repeatedTab = OverviewInputHandler.keyHandlingResult(
-            keyCode: UInt16(kVK_Tab),
-            modifierFlags: .shift,
+            keyCode: UInt16(backward.keyCode),
+            modifierFlags: .init(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: backward.modifiers))),
             charactersIgnoringModifiers: "\t",
-            searchQuery: "",
             isRepeat: true
         )
         let forwardTab = OverviewInputHandler.keyHandlingResult(
-            keyCode: UInt16(kVK_Tab),
-            modifierFlags: [],
-            charactersIgnoringModifiers: "\t",
-            searchQuery: ""
+            keyCode: UInt16(forward.keyCode),
+            modifierFlags: .init(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: forward.modifiers))),
+            charactersIgnoringModifiers: "\t"
         )
 
         XCTAssertEqual(repeatedReturn.action, .consume)
@@ -471,19 +468,17 @@ final class OverviewBehaviorTests: XCTestCase {
         XCTAssertEqual(forwardTab.action, .cycleSelection(forward: true))
     }
 
-    func testEscapeDismissesSelectionEvenWithSearch() {
+    func testEscapeDismissesSelectionOnTheFirstPressOnly() {
         let firstEscape = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_Escape),
             modifierFlags: [],
             charactersIgnoringModifiers: nil,
-            searchQuery: "query",
             isRepeat: false
         )
         let repeatedEscape = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_Escape),
             modifierFlags: [],
             charactersIgnoringModifiers: nil,
-            searchQuery: "",
             isRepeat: true
         )
 
@@ -499,7 +494,7 @@ final class OverviewBehaviorTests: XCTestCase {
                     let code = character.lowercased() == "w" ? kVK_ANSI_W : kVK_ANSI_Q
                     let result = OverviewInputHandler.keyHandlingResult(
                         keyCode: UInt16(code), modifierFlags: character.isUppercase ? .shift : [],
-                        charactersIgnoringModifiers: String(character), searchQuery: query, isRepeat: repeats
+                        charactersIgnoringModifiers: String(character), isRepeat: repeats
                     )
                     XCTAssertEqual(result.action, .appendToSearch(String(character)))
                     if case let .appendToSearch(text) = result.action { query += text }
@@ -585,39 +580,62 @@ final class OverviewBehaviorTests: XCTestCase {
         XCTAssertEqual(fixture.controller.settings.overview.zoom, 1.1)
     }
 
-    func testCommandWClosesSelectionByTypedLetterOnNonQwertyLayouts() {
-        func action(_ keyCode: Int, _ characters: String) -> OverviewInputHandler.KeyHandlingResult {
-            OverviewInputHandler.keyHandlingResult(
-                keyCode: UInt16(keyCode),
-                modifierFlags: .command,
-                charactersIgnoringModifiers: characters,
-                searchQuery: ""
-            )
-        }
+    func testDefaultCloseSelectionFollowsTheKeyboardLayoutAndFallsBackToItsPhysicalKey() throws {
+        let binding = try defaultShortcut(.closeSelection)
+        let physicalDefault = UInt16(binding.keyCode)
+        let typedW = UInt16(kVK_ANSI_Z)
+        let closeLetter = KeyboardLayoutKeyCode.letter("w")
+        let swappedLetter = KeyboardLayoutKeyCode.letter("z")
+        let bindings = HotkeyBindingRegistry.defaults()
+        let switchLayout = PresentationShortcuts(
+            bindings: bindings, layout: [typedW: closeLetter, physicalDefault: swappedLetter]
+        )
+        let noLatinW = PresentationShortcuts(
+            bindings: bindings,
+            layout: [physicalDefault: KeyboardLayoutKeyCode.letter("ц")]
+        )
+        let modifiers = NSEvent
+            .ModifierFlags(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: binding.modifiers)))
 
-        XCTAssertEqual(action(kVK_ANSI_Z, "w").action, .closeSelection)
-        XCTAssertNotEqual(action(kVK_ANSI_W, "z").action, .closeSelection)
-        XCTAssertEqual(action(kVK_ANSI_W, "ц").action, .closeSelection)
+        XCTAssertEqual(OverviewInputHandler.keyHandlingResult(
+            keyCode: typedW, modifierFlags: modifiers, charactersIgnoringModifiers: "w", shortcuts: switchLayout
+        ).action, .closeSelection)
+        XCTAssertNotEqual(OverviewInputHandler.keyHandlingResult(
+            keyCode: physicalDefault, modifierFlags: modifiers, charactersIgnoringModifiers: "z",
+            shortcuts: switchLayout
+        ).action, .closeSelection)
+        XCTAssertEqual(OverviewInputHandler.keyHandlingResult(
+            keyCode: physicalDefault, modifierFlags: modifiers, charactersIgnoringModifiers: "ц", shortcuts: noLatinW
+        ).action, .closeSelection)
     }
 
-    func testCommandWClosesSelectionWithoutRepeating() {
-        let commandW = OverviewInputHandler.keyHandlingResult(
-            keyCode: UInt16(kVK_ANSI_W),
-            modifierFlags: .command,
-            charactersIgnoringModifiers: "w",
-            searchQuery: "",
-            isRepeat: false
-        )
-        let repeatedCommandW = OverviewInputHandler.keyHandlingResult(
-            keyCode: UInt16(kVK_ANSI_W),
-            modifierFlags: .command,
-            charactersIgnoringModifiers: "w",
-            searchQuery: "",
-            isRepeat: true
-        )
+    func testCloseSelectionHonorsRecordedBindingAndDoesNotRepeat() throws {
+        let command = HotkeyCommand.overviewShortcut(.closeSelection)
+        let binding = try defaultShortcut(.closeSelection)
+        let recorded = KeyBinding(keyCode: UInt32(kVK_ANSI_C), modifiers: binding.modifiers)
+        var bindings = HotkeyBindingRegistry.defaults()
+        let row = try XCTUnwrap(bindings.firstIndex { $0.command == command })
+        bindings[row].binding = .chord(recorded)
+        let shortcuts = PresentationShortcuts(bindings: bindings)
+        let modifiers = NSEvent
+            .ModifierFlags(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: recorded.modifiers)))
 
-        XCTAssertEqual(commandW.action, .closeSelection)
-        XCTAssertEqual(repeatedCommandW.action, .consume)
+        XCTAssertEqual(OverviewInputHandler.keyHandlingResult(
+            keyCode: UInt16(recorded.keyCode), modifierFlags: modifiers, charactersIgnoringModifiers: "c",
+            shortcuts: shortcuts
+        ).action, .closeSelection)
+        XCTAssertEqual(OverviewInputHandler.keyHandlingResult(
+            keyCode: UInt16(recorded.keyCode), modifierFlags: modifiers, charactersIgnoringModifiers: "c",
+            isRepeat: true, shortcuts: shortcuts
+        ).action, .consume)
+        XCTAssertNotEqual(OverviewInputHandler.keyHandlingResult(
+            keyCode: UInt16(binding.keyCode), modifierFlags: modifiers, charactersIgnoringModifiers: "w",
+            shortcuts: shortcuts
+        ).action, .closeSelection)
+    }
+
+    private func defaultShortcut(_ action: OverviewShortcut) throws -> KeyBinding {
+        try XCTUnwrap(ActionCatalog.spec(for: .overviewShortcut(action))?.defaultBinding)
     }
 
     func testRegisteredEscapeUsesPhysicalDismissalBeforeAssignedCommand() throws {
@@ -680,7 +698,77 @@ final class OverviewBehaviorTests: XCTestCase {
         XCTAssertFalse(overview.state.isOpen)
     }
 
-    func testRegisteredCommandWConsumesRepeatAndClosesOnce() throws {
+    func testOverviewKeepsKeyboardInputAndReservationsAcrossDisplayFocusChanges() throws {
+        let fixture = try makeRuntimeOverviewFixture(windowCount: 1)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let originalMonitor = try XCTUnwrap(manager.monitors.first)
+        let otherDisplayId = originalMonitor.displayId + 1
+        let adjacentFrame = originalMonitor.frame.offsetBy(dx: originalMonitor.frame.width, dy: 0)
+        let adjacentMonitor = Monitor(
+            id: .init(displayId: otherDisplayId), displayId: otherDisplayId,
+            frame: adjacentFrame, visibleFrame: adjacentFrame, hasNotch: false, name: "Adjacent"
+        )
+        manager.applyMonitorConfigurationChange([originalMonitor, adjacentMonitor])
+
+        let command = HotkeyCommand.fullscreen(.managed)
+        let chord = try defaultShortcut(.nextDisplay)
+        let hotkeys = controller.hotkeys
+        hotkeys.carbonRegistrations.syntheticRegistrationCounts = .init()
+        controller.updateHotkeyBindings([HotkeyBinding(id: "fixture.fullscreen", command: command, binding: chord)])
+        hotkeys.start()
+        defer { hotkeys.stop() }
+
+        let notifications = NotificationCenter()
+        let monitorToken = NSObject()
+        var handleLocalEvent: ((NSEvent) -> NSEvent?)?
+        var environment = fixture.environment
+        environment.frontmostApplicationPID = { nil }
+        environment.activateOmniWM = {}
+        environment.notificationCenter = notifications
+        environment.addLocalEventMonitor = { _, handler in
+            handleLocalEvent = handler
+            return monitorToken
+        }
+        environment.removeEventMonitor = { _ in handleLocalEvent = nil }
+        let overview = OverviewController(
+            wmController: controller, motionPolicy: controller.motionPolicy, environment: environment
+        )
+        defer { overview.dismiss(animated: false) }
+
+        let application = NSApplication.shared
+        let earlierWindows = Set(application.windows.map(ObjectIdentifier.init))
+        XCTAssertTrue(overview.beginOpening())
+        XCTAssertEqual(hotkeys.carbonRegistrations.registeredCommands, [command])
+        let primary = try XCTUnwrap(overview.windowSession.primaryOverviewWindow())
+        let secondary = try XCTUnwrap(application.windows.compactMap { $0 as? OverviewWindow }.first {
+            $0 !== primary && !earlierWindows.contains(ObjectIdentifier($0))
+        })
+        overview.activateForInteraction()
+        notifications.post(name: NSWindow.didBecomeKeyNotification, object: primary)
+        XCTAssertTrue(hotkeys.carbonRegistrations.registeredCommands.isEmpty)
+
+        notifications.post(name: NSWindow.didResignKeyNotification, object: primary)
+        notifications.post(name: NSWindow.didBecomeKeyNotification, object: secondary)
+        let typedCharacter = "w"
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: secondary.windowNumber, context: nil, characters: typedCharacter,
+            charactersIgnoringModifiers: typedCharacter, isARepeat: false, keyCode: UInt16(kVK_ANSI_W)
+        ))
+        XCTAssertTrue(event.window === secondary)
+        let monitorHandler = try XCTUnwrap(handleLocalEvent)
+        XCTAssertNil(monitorHandler(event))
+        XCTAssertEqual(overview.input.searchQuery, typedCharacter)
+        XCTAssertTrue(hotkeys.carbonRegistrations.registeredCommands.isEmpty)
+
+        notifications.post(name: NSApplication.didResignActiveNotification, object: nil)
+        XCTAssertFalse(overview.state.isOpen)
+        XCTAssertNil(handleLocalEvent)
+        XCTAssertEqual(hotkeys.carbonRegistrations.registeredCommands, [command])
+    }
+
+    func testCloseShortcutYieldsItsGlobalRegistrationAndClosesOnce() throws {
         let fixture = try makeRuntimeOverviewFixture(windowCount: 1)
         let overview = OverviewController(
             wmController: fixture.controller,
@@ -689,34 +777,39 @@ final class OverviewBehaviorTests: XCTestCase {
         )
         overview.prepareOpenState()
         overview.onAnimationComplete(state: .open)
-        var closeCount = 0
-        overview.onCloseWindow = { _ in
-            closeCount += 1
+        let selected = try XCTUnwrap(overview.selectedWindowHandle)
+        var closed: [WindowHandle] = []
+        overview.onCloseWindow = { handle in
+            closed.append(handle)
             return true
         }
+        let shortcut = HotkeyCommand.overviewShortcut(.closeSelection)
+        let chord = try XCTUnwrap(PresentationShortcuts.defaults.chords(for: shortcut).first)
+        let command = HotkeyCommand.fullscreen(.managed)
+        let hotkeys = fixture.controller.hotkeys
+        hotkeys.carbonRegistrations.syntheticRegistrationCounts = .init()
+        hotkeys.updateBindings([HotkeyBinding(id: "fixture.fullscreen", command: command, binding: chord)])
+        hotkeys.start()
+        defer { hotkeys.stop() }
+        XCTAssertEqual(hotkeys.carbonRegistrations.registeredCommands, [command])
+        hotkeys.setOverviewShortcutChords(PresentationShortcuts.defaults.overviewChords)
+        XCTAssertTrue(hotkeys.carbonRegistrations.registeredCommands.isEmpty)
 
-        let repeated = HotkeyInvocation(
-            command: .fullscreen(.managed),
-            trigger: PhysicalHotkeyTrigger(
-                keyCode: UInt32(kVK_ANSI_W),
-                modifiers: UInt32(cmdKey),
-                isRepeat: true
-            )
-        )
-        let initial = HotkeyInvocation(
-            command: .fullscreen(.managed),
-            trigger: PhysicalHotkeyTrigger(
-                keyCode: UInt32(kVK_ANSI_W),
-                modifiers: UInt32(cmdKey),
-                isRepeat: false
-            )
-        )
-
-        XCTAssertEqual(overview.input.handleHotkeyInvocation(repeated), .handled)
-        XCTAssertEqual(closeCount, 0)
-        XCTAssertEqual(overview.input.handleHotkeyInvocation(initial), .handled)
-        XCTAssertEqual(closeCount, 1)
+        let flags = NSEvent.ModifierFlags(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: chord.modifiers)))
+        func event(isRepeat: Bool) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: isRepeat, keyCode: UInt16(chord.keyCode)
+            ))
+        }
+        XCTAssertTrue(try overview.input.handleKeyDown(event(isRepeat: true)))
+        XCTAssertTrue(closed.isEmpty)
+        XCTAssertTrue(try overview.input.handleKeyDown(event(isRepeat: false)))
+        XCTAssertEqual(closed, [selected])
         XCTAssertTrue(overview.state.isOpen)
+        hotkeys.setOverviewShortcutChords([])
+        XCTAssertEqual(hotkeys.carbonRegistrations.registeredCommands, [command])
     }
 
     func testRepeatedRegisteredOverviewToggleIsConsumedWhileClosed() throws {

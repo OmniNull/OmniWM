@@ -190,18 +190,43 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         _ = try fixture.show()
 
         fixture.palette.searchText = "rep"
-        publishFiles(recorder, ["Report 1.pdf", "Report 2.pdf", "Report 3.pdf", "Report 4.pdf"])
-        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_ANSI_4, modifiers: .command)))
+        let limit = UnifiedSearch.topHitLimit
+        let names = (1 ... limit + 1).map { "Report \($0).pdf" }
+        publishFiles(recorder, names)
+        let modeOutsideTopHits = CommandPaletteMode.allCases[limit]
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.mode(modeOutsideTopHits))))
         XCTAssertTrue(recorder.openedFiles.isEmpty)
         XCTAssertTrue(fixture.palette.isUnifiedSearch)
 
-        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_ANSI_2, modifiers: .command)))
-        XCTAssertEqual(recorder.openedFiles, [URL(fileURLWithPath: "/tmp/Report 2.pdf")])
+        let index = try XCTUnwrap(names.indices.dropFirst().first)
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.topHit(index))))
+        XCTAssertEqual(recorder.openedFiles, [URL(fileURLWithPath: "/tmp/\(names[index])")])
         XCTAssertFalse(fixture.palette.isVisible)
     }
 
+    func testAReboundTopHitReplacesItsDefaultOnlyInUnifiedSearch() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.files])
+        defer { fixture.cleanup() }
+        let index = UnifiedSearch.topHitLimit - 1
+        let action = PaletteShortcut.topHit(index)
+        let spec = try XCTUnwrap(ActionCatalog.spec(for: .paletteShortcut(action)))
+        let replacement = KeyBinding(keyCode: UInt32(kVK_F8), modifiers: spec.defaultBinding.modifiers)
+        fixture.controller.settings.updateTrigger(for: spec.id, newTrigger: .chord(replacement))
+        _ = try fixture.show()
+        fixture.palette.searchText = "rep"
+        let names = (1 ... UnifiedSearch.topHitLimit).map { "Report \($0).pdf" }
+        publishFiles(recorder, names)
+
+        _ = fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(action))
+        XCTAssertTrue(recorder.openedFiles.isEmpty)
+        XCTAssertTrue(fixture.palette.isUnifiedSearch)
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(replacement)))
+        XCTAssertEqual(recorder.openedFiles, [URL(fileURLWithPath: "/tmp/\(names[index])")])
+    }
+
     func testTabJumpsBetweenTopHitsAndGroups() throws {
-        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        let searchedModes: [CommandPaletteMode] = [.applications, .files]
+        let (fixture, recorder) = makeFixture(searchedModes: searchedModes)
         defer { fixture.cleanup() }
         _ = try fixture.show()
 
@@ -210,16 +235,20 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         publishApplications(recorder, (1 ... topHitLimit + 1).map { ("Reporter \($0)", "com.example.r\($0)") })
         publishFiles(recorder, ["Report.pdf", "Reply.txt"])
         let sections = fixture.palette.unifiedResults.sections
-        XCTAssertEqual(sections.count, 3)
+        XCTAssertEqual(sections.count, searchedModes.count + 1)
         XCTAssertEqual(fixture.palette.selectedItemID, sections[0].first)
 
-        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Tab)))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.nextGroup)))
         XCTAssertEqual(fixture.palette.selectedItemID, sections[1].first)
-        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Tab)))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.nextGroup)))
         XCTAssertEqual(fixture.palette.selectedItemID, sections[2].first)
-        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Tab, modifiers: .shift)))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.previousGroup)))
         XCTAssertEqual(fixture.palette.selectedItemID, sections[1].first)
         XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_DownArrow)))
+        XCTAssertEqual(fixture.palette.selectedItemID, sections[2].first)
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.previousResult)))
+        XCTAssertEqual(fixture.palette.selectedItemID, sections[1].first)
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.nextResult)))
         XCTAssertEqual(fixture.palette.selectedItemID, sections[2].first)
     }
 
@@ -295,15 +324,17 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         _ = try fixture.show()
 
         fixture.palette.searchText = "rep"
-        publishFiles(recorder, ["Report.pdf", "Reply.txt"])
-        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_ANSI_2, modifiers: .command)))
+        let files = ["Report.pdf", "Reply.txt"]
+        let targetIndex = try XCTUnwrap(files.indices.last)
+        publishFiles(recorder, files)
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.topHit(targetIndex))))
         XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_DownArrow)))
 
         publishApplications(recorder, [("Reporter", "com.example.Reporter")])
         XCTAssertTrue(recorder.openedFiles.isEmpty)
         XCTAssertTrue(recorder.openedApplications.isEmpty)
         XCTAssertTrue(fixture.palette.isVisible)
-        XCTAssertEqual(fixture.palette.selectedItemID, .file(.results, "/tmp/Reply.txt"))
+        XCTAssertEqual(fixture.palette.selectedItemID, .file(.results, "/tmp/\(files[targetIndex])"))
     }
 
     func testHighlightReturnsToTheFirstRowWhenTheChosenRowDisappears() throws {

@@ -29,7 +29,7 @@ extension HotkeyCenter {
         let failures = registrationPlan(for: bindings).failures
         return bindings.compactMap { binding in
             let trigger = binding.binding
-            guard !trigger.isUnassigned else { return nil }
+            guard !binding.command.isPresentationLocal, !trigger.isUnassigned else { return nil }
             let route = failures[binding.command].map { "unregistered(\($0))" } ?? registeredRoute(for: trigger)
             return HotkeyBindingFact(command: binding.command.displayName, display: trigger.displayString, route: route)
         }
@@ -59,7 +59,7 @@ extension HotkeyCenter {
     }
 
     nonisolated static func registrationPlan(for bindings: [HotkeyBinding]) -> HotkeyRegistrationPlan {
-        let candidates = bindings.filter { !$0.binding.isUnassigned }
+        let candidates = bindings.filter { !$0.command.isPresentationLocal && !$0.binding.isUnassigned }
 
         var failures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
         for index in candidates.indices {
@@ -88,7 +88,8 @@ extension HotkeyCenter {
                 }
             case let .mouseButton(binding):
                 mouseButtons[binding] = candidate.command
-            case .unassigned:
+            case .unassigned,
+                 .presentationDefault:
                 break
             }
         }

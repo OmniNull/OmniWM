@@ -61,6 +61,8 @@ final class HotkeyCenter {
     var heldTapKeys = HeldTapKeys()
     var mouseButtonDispatch: [MouseButtonBinding: HotkeyCommand] = [:]
     var paletteShortcutChords: [KeyBinding] = []
+    var overviewShortcutChords: [KeyBinding] = []
+    var presentationShortcutChords: [KeyBinding] = []
     var ruleShortcutChords: [KeyBinding] = []
     var hyperTriggerTap: CFMachPort?
     var hyperTriggerRunLoopSource: CFRunLoopSource?

@@ -80,7 +80,6 @@ final class CommandPaletteShellFailureTests: XCTestCase {
         let app = NSRunningApplication.current
         var focusRequests: [pid_t] = []
         var clipboardObserved = false
-        var layoutObserved = false
         let fixture = CommandPaletteFocusFixture(initialMode: .clipboard) { environment in
             environment.frontmostApplication = { app }
             environment.ownBundleIdentifier = { app.bundleIdentifier }
@@ -89,16 +88,14 @@ final class CommandPaletteShellFailureTests: XCTestCase {
                 return nil
             }
             environment.observeClipboardItems = { _, callback in clipboardObserved = callback != nil }
-            environment.observeKeyboardLayout = { callback in layoutObserved = callback != nil }
         }
         defer { fixture.cleanup() }
         let panel = try fixture.show(mode: .clipboard)
         let failed = try XCTUnwrap(fixture.palette.presentation.shell)
         let target = try XCTUnwrap(fixture.palette.focusSession.restoreFocusTarget)
         XCTAssertTrue(clipboardObserved)
-        XCTAssertTrue(layoutObserved)
         XCTAssertEqual(fixture.controller.focusPolicyEngine.activeLease?.owner, .commandPalette)
-        let chord = try XCTUnwrap(fixture.palette.environment.paletteShortcuts().chords.first).binding
+        let chord = try CommandPaletteTestShortcuts.chord(.mode(.clipboard))
         XCTAssertTrue(fixture.controller.hotkeys.yieldsToPalette(chord))
         fixture.palette.prewarmShell(from: fixture.controller.workspaceBarManager)
         XCTAssertNotNil(fixture.palette.deferredShellSource)
@@ -111,7 +108,6 @@ final class CommandPaletteShellFailureTests: XCTestCase {
         XCTAssertNil(fixture.controller.focusPolicyEngine.activeLease)
         XCTAssertFalse(fixture.controller.hotkeys.yieldsToPalette(chord))
         XCTAssertFalse(clipboardObserved)
-        XCTAssertFalse(layoutObserved)
         XCTAssertEqual(focusRequests, [target.app.processIdentifier])
         XCTAssertNil(fixture.palette.focusSession.restoreFocusTarget)
         XCTAssertTrue(fixture.palette.searchText.isEmpty)

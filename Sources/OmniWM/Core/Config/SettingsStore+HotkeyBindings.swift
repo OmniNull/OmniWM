@@ -26,6 +26,7 @@ extension SettingsStore {
 
     func updateModeKey(for commandId: String, newModeKey: KeyBinding?) {
         guard let index = hotkeyBindings.firstIndex(where: { $0.id == commandId }) else { return }
+        guard !hotkeyBindings[index].command.isPresentationLocal else { return }
         hotkeyBindings[index].modeKey = HotkeyBindingRegistry.canonicalizeModeKey(newModeKey)
     }
 
@@ -41,8 +42,11 @@ extension SettingsStore {
     }
 
     func findConflicts(for trigger: HotkeyTrigger, excluding commandId: String) -> [HotkeyBinding] {
-        hotkeyBindings.filter { hotkeyBinding in
-            hotkeyBinding.id != commandId && hotkeyBinding.binding.conflicts(with: trigger)
+        if let command = HotkeyBindingRegistry.command(for: commandId), command.isPresentationLocal {
+            return PresentationShortcuts.overlappingLocals(for: trigger, command: command, in: hotkeyBindings)
+        }
+        return hotkeyBindings.filter { row in
+            row.id != commandId && !row.command.isPresentationLocal && row.binding.conflicts(with: trigger)
         }
     }
 }

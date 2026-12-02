@@ -13,6 +13,7 @@ final class OverviewInputHandler {
         case closeSelection
         case navigate(Direction)
         case cycleSelection(forward: Bool)
+        case cycleMonitor(forward: Bool)
         case deleteBackward
         case appendToSearch(String)
         case consume
@@ -31,9 +32,7 @@ final class OverviewInputHandler {
         static let rightArrow = UInt16(kVK_RightArrow)
         static let downArrow = UInt16(kVK_DownArrow)
         static let upArrow = UInt16(kVK_UpArrow)
-        static let tab = UInt16(kVK_Tab)
         static let delete = UInt16(kVK_Delete)
-        static let closeWindow = UInt16(kVK_ANSI_W)
     }
 
     private var gestureScrollGate = OverviewScrollInput.GestureScrollGate()
@@ -41,6 +40,7 @@ final class OverviewInputHandler {
     private let projection: OverviewViewportProjection
     private let windowSession: OverviewWindowSession
     private let overviewSnapshot: OverviewSnapshot
+    var shortcuts = PresentationShortcuts.defaults
     private var state: OverviewState {
         controller?.state ?? .closed
     }
@@ -83,8 +83,8 @@ final class OverviewInputHandler {
             keyCode: event.keyCode,
             modifierFlags: event.modifierFlags,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers,
-            searchQuery: searchQuery,
-            isRepeat: event.isARepeat
+            isRepeat: event.isARepeat,
+            shortcuts: shortcuts
         )
         guard result.shouldConsume else { return false }
 
@@ -102,6 +102,7 @@ final class OverviewInputHandler {
             case .closeSelection,
                  .navigate,
                  .cycleSelection,
+                 .cycleMonitor,
                  .deleteBackward,
                  .appendToSearch,
                  .consume:
@@ -128,6 +129,8 @@ final class OverviewInputHandler {
             navigateSelection(direction)
         case let .cycleSelection(forward):
             cycleSelection(forward: forward)
+        case let .cycleMonitor(forward):
+            cycleMonitor(forward: forward, controller: controller)
         case .deleteBackward:
             if !searchQuery.isEmpty {
                 searchQuery = String(searchQuery.dropLast())
@@ -144,24 +147,22 @@ final class OverviewInputHandler {
     static func keyHandlingResult(
         keyCode: UInt16,
         modifierFlags: NSEvent.ModifierFlags,
-        charactersIgnoringModifiers: String?,
-        searchQuery _: String,
-        isRepeat: Bool = false
+        charactersIgnoringModifiers: @autoclosure () -> String?,
+        isRepeat: Bool = false,
+        shortcuts: borrowing PresentationShortcuts = .defaults
     ) -> KeyHandlingResult {
-        let relevantModifiers = modifierFlags.intersection([.shift, .command, .control, .option])
-
-        if relevantModifiers == .command,
-           KeyEquivalent.matches(
-               "w",
-               ansiKeyCode: Int(KeyCode.closeWindow),
-               keyCode: keyCode,
-               charactersIgnoringModifiers: charactersIgnoringModifiers
-           )
-        {
-            guard !isRepeat else { return .init(action: .consume, shouldConsume: true) }
-            return .init(action: .closeSelection, shouldConsume: true)
+        if let shortcut = shortcuts.overviewAction(keyCode: keyCode, modifiers: modifierFlags) {
+            let action: KeyAction = switch shortcut {
+            case .nextDisplay: isRepeat ? .consume : .cycleMonitor(forward: true)
+            case .previousDisplay: isRepeat ? .consume : .cycleMonitor(forward: false)
+            case .nextSelection: .cycleSelection(forward: true)
+            case .previousSelection: .cycleSelection(forward: false)
+            case .closeSelection: isRepeat ? .consume : .closeSelection
+            }
+            return .init(action: action, shouldConsume: true)
         }
 
+        let relevantModifiers = modifierFlags.intersection([.shift, .command, .control, .option])
         switch keyCode {
         case KeyCode.escape:
             guard !isRepeat else { return .init(action: .consume, shouldConsume: true) }
@@ -177,12 +178,6 @@ final class OverviewInputHandler {
              KeyCode.upArrow:
             guard relevantModifiers.isEmpty, let direction = navigationDirection(for: keyCode) else { break }
             return .init(action: .navigate(direction), shouldConsume: true)
-        case KeyCode.tab:
-            guard relevantModifiers.isEmpty || relevantModifiers == .shift else { break }
-            return .init(
-                action: .cycleSelection(forward: !relevantModifiers.contains(.shift)),
-                shouldConsume: true
-            )
         case KeyCode.delete:
             guard relevantModifiers.isEmpty else { break }
             return .init(action: .deleteBackward, shouldConsume: true)
@@ -191,7 +186,7 @@ final class OverviewInputHandler {
         }
 
         if relevantModifiers.isDisjoint(with: [.command, .control, .option]),
-           let charactersIgnoringModifiers,
+           let charactersIgnoringModifiers = charactersIgnoringModifiers(),
            let character = charactersIgnoringModifiers.first,
            charactersIgnoringModifiers.count == 1,
            character.isLetter || character.isNumber || character == " "
@@ -226,9 +221,7 @@ extension OverviewInputHandler {
     func handleHotkeyInvocation(_ invocation: HotkeyInvocation) -> OverviewHotkeyDisposition {
         guard state.isOpen else { return .inactive }
         guard !windowSession.isTabPickerOpen else { return .blocked }
-        if let trigger = invocation.trigger,
-           let action = Self.physicalHotkeyAction(for: trigger)
-        {
+        if let trigger = invocation.trigger, let action = Self.physicalHotkeyAction(for: trigger) {
             guard !trigger.isRepeat else { return .handled }
             switch action {
             case .dismissSelection:
@@ -239,8 +232,6 @@ extension OverviewInputHandler {
                 } else {
                     activateSelectedWindow()
                 }
-            case .closeSelection:
-                closeSelectedWindow()
             }
             return .handled
         }
@@ -256,8 +247,6 @@ extension OverviewInputHandler {
         case UInt32(kVK_Return),
              UInt32(kVK_ANSI_KeypadEnter):
             return relevantModifiers == 0 ? .activateSelection : nil
-        case UInt32(kVK_ANSI_W):
-            return relevantModifiers == UInt32(cmdKey) ? .closeSelection : nil
         default:
             return nil
         }
@@ -353,6 +342,18 @@ extension OverviewInputHandler {
                 on: projection.activeInteractionMonitorId
             )
         }
+    }
+
+    private func cycleMonitor(forward: Bool, controller: OverviewController) {
+        guard let manager = controller.wmController?.workspaceManager,
+              let current = projection.activeInteractionMonitorId ?? manager.monitors.first?.id,
+              let monitor = forward ? manager.nextMonitor(from: current) : manager.previousMonitor(from: current),
+              let layout = projection.layoutsByMonitor[monitor.id]
+        else { return }
+        projection.activeInteractionMonitorId = monitor.id
+        projection.selection = OverviewNavigation.firstSelection(in: layout, searching: !searchQuery.isEmpty)
+        let revealed = projection.revealSelectedWindow(on: monitor.id)
+        updateWindowDisplays(update: revealed ? .viewport : .preserve, on: monitor.id)
     }
 
     func activateSelectedWindow() {

@@ -15,7 +15,6 @@ enum OverviewHotkeyDisposition: Equatable {
 enum OverviewPhysicalHotkeyAction: Equatable {
     case dismissSelection
     case activateSelection
-    case closeSelection
 }
 
 @MainActor

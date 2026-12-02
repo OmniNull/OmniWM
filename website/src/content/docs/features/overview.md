@@ -11,9 +11,12 @@ Turn Overview off in Settings. Its shortcut, mouse button, gesture, and commands
 
 ## Finding and focusing windows
 
+**Unreleased — available when building from `main`.** Change the display, selection and close-window shortcuts in **Settings > Keyboard Shortcuts > Overview**. The keys below are the defaults. If a local shortcut shares the Overview toggle’s chord, the toggle takes precedence. Settings shows which binding wins.
+
 - Type to filter by window title or app name, including inactive members of Niri tabbed columns and Dwindle groups; `Backspace` deletes search text.
 - Grouped windows share one preview card. Use its arrows or click the position indicator to choose a window by title. Small Dwindle cards use a compact count picker. Browsing changes the preview; the chosen window becomes active when you dismiss Overview to it.
 - `Arrow Keys` navigate spatially; `Left` / `Right` stay within the current workspace. `Tab` / `Shift + Tab` cycle forward or backward through matching windows, and keyboard navigation automatically scrolls the selected thumbnail into view.
+- `Control + Tab` / `Control + Shift + Tab` move keyboard navigation to the next or previous display in Overview. The current search stays in place and the destination display selects its first match.
 - `Enter` focuses the selected window; pressing and releasing a thumbnail without dragging it focuses that window. `Escape`, the configured Overview shortcut, and clicking the backdrop also dismiss Overview and focus the current selection; `Escape` does not clear search first.
 - With the pointer over a thumbnail, spread two fingers on the trackpad to zoom in. Lift at 1.5× or more with the pointer still over the same thumbnail to focus it. Lift below 1.5× to stay in Overview.
 - Mouse and trackpad scrolling follow the system Natural Scrolling setting. **Invert Scrolling Direction** under **Settings → Overview → Input** reverses it for both; **Mouse Wheel Speed** changes wheel scrolling without changing trackpad speed.

@@ -22,7 +22,8 @@ extension CommandPaletteController {
                 enabledModes: enabledModes,
                 menuAvailable: isMenuModeAvailable,
                 clearHistory: selectedMode == .clipboard && isClipboardHistoryEnabled
-                    && clipboardItems.contains(where: { !$0.isPinned })
+                    && clipboardItems.contains(where: { !$0.isPinned }),
+                shortcuts: shortcuts
             )
         }
         if target == Self.shellLauncherAddTarget {

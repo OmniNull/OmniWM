@@ -61,11 +61,14 @@ extension CommandPaletteLauncherTests {
         XCTAssertEqual(data.selected, grids[0].id)
         XCTAssertTrue(grids[0].selected && grids[0].cells[0].selected)
 
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_DownArrow, ""), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_DownArrow, "")))
         XCTAssertEqual(fixture.palette.selectedItemID, fixture.palette.shellSelection(for: grids[1].cells[0].id))
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_DownArrow, ""), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.nextResult)))
         XCTAssertEqual(fixture.palette.selectedItemID, fixture.palette.shellSelection(for: grids[2].cells[0].id))
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_RightArrow, ""), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.previousResult)))
+        XCTAssertEqual(fixture.palette.selectedItemID, fixture.palette.shellSelection(for: grids[1].cells[0].id))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_DownArrow, "")))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_RightArrow, "")))
         XCTAssertEqual(fixture.palette.selectedItemID, fixture.palette.shellSelection(for: grids[2].cells[1].id))
         XCTAssertEqual(wholeList(fixture.palette).selected, grids[2].id)
     }
@@ -247,8 +250,8 @@ extension CommandPaletteLauncherTests {
         )
         XCTAssertNil(wholeList(fixture.palette).preview)
 
-        let commandY = try key(kVK_ANSI_Y, "y", .command)
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(commandY, relevantModifiers: .command))
+        let commandY = try CommandPaletteTestShortcuts.event(.togglePreview)
+        XCTAssertTrue(fixture.palette.handleKeyDown(commandY))
         let data = wholeList(fixture.palette)
         let preview = try XCTUnwrap(data.preview)
         XCTAssertEqual(preview.state, "file")
@@ -271,7 +274,7 @@ extension CommandPaletteLauncherTests {
             )
         )
 
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_Escape, "\u{1b}"), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_Escape, "\u{1b}")))
         XCTAssertFalse(fixture.palette.isLauncherPreviewVisible)
         XCTAssertNil(wholeList(fixture.palette).preview)
         XCTAssertTrue(fixture.palette.isVisible)
@@ -306,15 +309,18 @@ extension CommandPaletteLauncherTests {
             fixture.palette.launcherRequestGeneration,
             [LauncherSection(id: .results, title: "", items: [file])]
         )
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_DownArrow, ""), relevantModifiers: []))
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_Space, " "), relevantModifiers: []))
+        let quickLook = try CommandPaletteTestShortcuts.event(.quickLook, characters: " ")
+        XCTAssertFalse(fixture.palette.handleKeyDown(quickLook))
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_DownArrow, "")))
+        XCTAssertTrue(fixture.palette.handleKeyDown(quickLook))
         XCTAssertEqual(opened, [[file.fileURL]])
         XCTAssertFalse(fixture.palette.isLauncherPreviewVisible)
         XCTAssertEqual(source?.isCurrent(), true)
 
         fixture.palette.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
         XCTAssertTrue(fixture.palette.isVisible)
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_Escape, "\u{1b}"), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_Escape, "\u{1b}")))
         XCTAssertEqual(cancels, 1)
         XCTAssertNil(fixture.palette.launcherQuickLook)
         XCTAssertTrue(fixture.palette.isVisible)
@@ -325,7 +331,7 @@ extension CommandPaletteLauncherTests {
         XCTAssertEqual(opened.count, 2)
         finish?(nil)
         XCTAssertNil(fixture.palette.launcherQuickLook)
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_Space, " "), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.quickLook, characters: " ")))
         XCTAssertEqual(opened.count, 3)
 
         fixture.palette.toggle(wmController: fixture.controller)
@@ -363,8 +369,8 @@ extension CommandPaletteLauncherTests {
             fixture.palette.launcherRequestGeneration,
             [LauncherSection(id: .results, title: "", items: [file])]
         )
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_DownArrow, ""), relevantModifiers: []))
-        XCTAssertTrue(fixture.palette.handleLauncherKeyDown(try key(kVK_Space, " "), relevantModifiers: []))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try key(kVK_DownArrow, "")))
+        XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.quickLook, characters: " ")))
         XCTAssertNotNil(fixture.palette.launcherQuickLook)
 
         fixture.palette.selectMode(.applications)

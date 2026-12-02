@@ -20,7 +20,7 @@ return {
 }
 ```
 
-- Rows in an explicit list must supply their required fields. A supplied `hotkeys` list can assign each action once. Omitted actions in that list are unassigned.
+- Rows in an explicit list must supply their required fields. A supplied `hotkeys` list can assign each action once. See [hotkeys](#hotkeys) for the behavior of omitted bindings.
 - **Colors** have `red`, `green`, `blue` and `alpha` values between `0` and `1`.
 - **`singleWindowFit`** accepts `"fill"`, a size such as `"1920x1080"`, and, in Niri, `"container_primary_span"`. The Settings window calls `"fill"` **Full Screen**. It follows `fullscreenUsesOuterGaps`.
 - Enums accept the strings shown. An unknown key, wrong type, invalid enum or conflicting trackpad finger-count assignment rejects the edit. See [Configuration](/config/configuration/#live-reload-and-recovery) for recovery.
@@ -637,16 +637,22 @@ return {
             binding = "Unassigned",
             id = "toggleScratchpad.1",
         },
+        {
+            binding = "Default",
+            id = "palette.nextResult",
+        },
     },
 }
 ```
 
 - `binding` is a human-readable chord: `+`-joined modifiers (`Control`, `Option`, `Shift`, `Command`, or the `Hyper` shorthand for the full [`hyperKeyModifiers`](#general) set) followed by a key name — or `"Unassigned"`. A `Left `/`Right ` prefix pins a modifier to one side (e.g. `"Left Option+H"`). A binding can instead be an extra mouse button, `MouseButton2`–`MouseButton31`, alone or after modifiers without side prefixes (e.g. `"Option+MouseButton3"`); a button used by `systemHyperTrigger` or Overview cannot also be a hotkey.
-- The array is validated strictly: each action may appear **only once**, and an action that is left out is unassigned. Workspace `10+` action IDs are optional and appear while those workspaces exist. An unknown, unassignable, or duplicate action id rejects the whole file, so rebind by editing `binding` values in place.
+- The array is validated strictly. Each action may appear **only once**. Omitted Command Palette and Overview local actions keep their default. Omitted global actions are unassigned, except Undo and Redo keep their default when the chord is free. Workspace `10+` action IDs are optional and appear while those workspaces exist. An unknown, unassignable, or duplicate action ID rejects the whole file, so rebind by editing `binding` values in place.
 - The numeric suffix is zero-based for `switchWorkspace.N`, `moveToWorkspace.N`, `focusColumn.N`, and `moveColumnToWorkspace.N` — `switchWorkspace.0` is *Switch to Workspace 1* (`Option + 1` by default) — and one-based for `switchWorkspaceSlot.N`, `moveToWorkspaceSlot.N`, `focusWindowInColumn.N`, `moveColumnToIndex.N`, `toggleScratchpad.N`, and `assignFocusedWindowToScratchpad.N`.
 - `toggleShellWidget.<name>` toggles the shell drawer, widget popout or island root named `<name>`. Settings lists one for every drawer, every widget with a popout, and the island's root widget when it has a `trigger` hook; a bound one stays while its drawer or widget is missing.
 - `modeKey` *(optional)* is the key that runs the action inside [Prefix or Window mode](/guides/keyboard-shortcuts/#keyboard-modes): a key name, optionally with `Shift` (for example `"H"` or `"Shift+H"`), never `Escape`. It is separate from `binding`, so an action can have both, either, or neither. Two actions with the same mode key, a mode key that is also a shortcut, or a mode key with other modifiers are reported and ignored without rejecting the file.
 - `openCommandPalette.<mode>` opens the command palette in `windows`, `menu`, `clipboard`, `commands`, `applications`, or `files` mode, switches to that mode if the palette is open in another one, and closes it if it is already open in that mode. These actions are unassigned by default.
+- **Unreleased — available when building from `main`.** IDs beginning with `palette.` or `overview.` are local to that surface. Use `"Default"` to restore its default and all built-in aliases, a chord to replace them, or `"Unassigned"` to clear the action. Local rows accept keyboard chords with either side of each modifier and have no `modeKey`. Bare text keys stay available for search, with `Space` allowed for Quick Look when file results have focus. Table key codes and chord strings record the physical key. The shipped letter defaults follow the active keyboard layout.
+- Palette local IDs are `palette.mode.<mode>`, `palette.topHit.1` through `palette.topHit.3`, `palette.nextGroup`, `palette.previousGroup`, `palette.nextResult`, `palette.previousResult`, `palette.togglePreview`, `palette.quickLook`, `palette.reveal`, `palette.alternate`, `palette.setMark` and `palette.removeMark`. Overview local IDs are `overview.nextDisplay`, `overview.previousDisplay`, `overview.nextSelection`, `overview.previousSelection` and `overview.closeSelection`.
 
 The default bindings are listed in the [keyboard shortcuts guide](/guides/keyboard-shortcuts/); assignable actions appear in **Settings > Keyboard Shortcuts**.
 

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 import Combine
 @testable import OmniWM
 import OmniWMAutomation
@@ -320,6 +321,15 @@ final class CommandPaletteFocusTests: XCTestCase {
         try sendKey(keyCode: 126, characters: "\u{F700}", to: panel)
         XCTAssertEqual(fixture.palette.selectedItemID, .clipboard(first.id))
 
+        for (action, expected) in [(PaletteShortcut.nextResult, last), (.previousResult, first)] {
+            let chord = try CommandPaletteTestShortcuts.chord(action)
+            try sendKey(
+                keyCode: UInt16(chord.keyCode), characters: "",
+                modifiers: CommandPaletteTestShortcuts.modifiers(chord), to: panel
+            )
+            XCTAssertEqual(fixture.palette.selectedItemID, .clipboard(expected.id))
+        }
+
         try fixture.insertText("typed")
         XCTAssertEqual(fixture.palette.searchText, "typed")
     }
@@ -337,6 +347,11 @@ final class CommandPaletteFocusTests: XCTestCase {
         let editor = try XCTUnwrap(panel.firstResponder as? NSTextView)
         let selection = fixture.palette.selectedItemID
 
+        let action = try XCTUnwrap(ActionCatalog.spec(for: .paletteShortcut(.nextResult)))
+        let chord = KeyBinding(keyCode: UInt32(kVK_ANSI_F), modifiers: action.defaultBinding.modifiers)
+        fixture.controller.settings.updateTrigger(for: action.id, newTrigger: .chord(chord))
+        fixture.palette.refreshPaletteShortcutsIfVisible()
+
         editor.setMarkedText(
             "候",
             selectedRange: NSRange(location: 1, length: 0),
@@ -344,6 +359,12 @@ final class CommandPaletteFocusTests: XCTestCase {
         )
         XCTAssertTrue(editor.hasMarkedText())
         try sendKey(keyCode: 125, characters: "\u{F701}", to: panel)
+        XCTAssertEqual(fixture.palette.selectedItemID, selection)
+        XCTAssertTrue(editor.hasMarkedText())
+        try sendKey(
+            keyCode: UInt16(chord.keyCode), characters: "f",
+            modifiers: CommandPaletteTestShortcuts.modifiers(chord), to: panel
+        )
         XCTAssertEqual(fixture.palette.selectedItemID, selection)
 
         editor.setMarkedText(
@@ -1529,11 +1550,16 @@ final class CommandPaletteFocusTests: XCTestCase {
         observation.cancel()
     }
 
-    private func sendKey(keyCode: UInt16, characters: String, to panel: NSPanel) throws {
+    private func sendKey(
+        keyCode: UInt16,
+        characters: String,
+        modifiers: NSEvent.ModifierFlags = [],
+        to panel: NSPanel
+    ) throws {
         let event = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
-            modifierFlags: [],
+            modifierFlags: modifiers,
             timestamp: 0,
             windowNumber: panel.windowNumber,
             context: nil,
@@ -1581,6 +1607,9 @@ final class CommandPaletteFocusFixture {
             )
         )
         var environment = CommandPaletteEnvironment()
+        environment.presentationShortcuts = { controller in
+            PresentationShortcuts(bindings: controller.settings.hotkeyBindings)
+        }
         environment.frontmostApplication = { nil }
         environment.runningApplication = { _ in nil }
         environment.isClipboardHistoryEnabled = { _ in true }
@@ -1681,5 +1710,29 @@ extension XCTestCase {
             onPopoutChange: {},
             onTitleDemandChange: { _ in }
         )
+    }
+}
+
+@MainActor
+enum CommandPaletteTestShortcuts {
+    static func chord(_ action: PaletteShortcut) throws -> KeyBinding {
+        try XCTUnwrap(ActionCatalog.spec(for: .paletteShortcut(action))?.defaultBinding)
+    }
+
+    static func modifiers(_ chord: KeyBinding) -> NSEvent.ModifierFlags {
+        NSEvent.ModifierFlags(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: chord.modifiers)))
+    }
+
+    static func event(_ action: PaletteShortcut, characters: String = "") throws -> NSEvent {
+        try event(chord(action), characters: characters)
+    }
+
+    static func event(_ chord: KeyBinding, characters: String = "") throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers(chord),
+            timestamp: 0, windowNumber: 0, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+            keyCode: UInt16(chord.keyCode)
+        ))
     }
 }

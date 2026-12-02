@@ -57,6 +57,8 @@ enum HotkeyCommand: Equatable, Hashable {
 
     case openCommandPalette
     case openCommandPaletteMode(IPCCommandPaletteMode)
+    case paletteShortcut(PaletteShortcut)
+    case overviewShortcut(OverviewShortcut)
     case windowSwitcher(direction: IPCWindowSwitcherDirection, scope: WindowSwitcherScope?)
 
     case raiseAllFloatingWindows
@@ -88,6 +90,14 @@ enum HotkeyCommand: Equatable, Hashable {
     case namedKeyMode(Int)
     case runProgram([String])
     case showNotice(String)
+
+    var isPresentationLocal: Bool {
+        switch self {
+        case .paletteShortcut,
+             .overviewShortcut: true
+        default: false
+        }
+    }
 
     var displayName: String {
         ActionCatalog.title(for: self) ?? String(describing: self)
