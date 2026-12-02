@@ -119,6 +119,7 @@ final class PersistedRestoreCatalogStore {
     let bootCatalog: PersistedWindowRestoreCatalog
     private(set) var consumedBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     private var departedEntries: [PersistedWindowRestoreIdentity: DepartedWindowRestoreEntry] = [:]
+    private var hasTerminatedDeparture = false
     private var sightedTokens: Set<WindowToken> = []
     private var hydratedTokens: Set<WindowToken> = []
     private var restoredNiriColumns: [WindowToken: Int] = [:]
@@ -149,8 +150,10 @@ final class PersistedRestoreCatalogStore {
     }
 
     var hasRestoreCandidates: Bool {
+        guard bootCatalog.entries.isEmpty else { return true }
+        guard hasTerminatedDeparture else { return false }
         let now = now()
-        return !bootCatalog.entries.isEmpty || departedEntries.values.contains { $0.isClaimable(at: now) }
+        return departedEntries.values.contains { $0.isClaimable(at: now) }
     }
 
     func noteConsumed(
@@ -240,6 +243,7 @@ final class PersistedRestoreCatalogStore {
                 quitKeys.append(key)
             }
         }
+        hasTerminatedDeparture = true
         for entry in bootCatalog.entries where quitKeys.contains(entry.key) {
             supersededBootEntries.insert(PersistedWindowRestoreConsumptionKey(entry: entry))
         }
@@ -251,6 +255,9 @@ final class PersistedRestoreCatalogStore {
             $0.value.ownerTerminatedAt == nil
                 ? now - $0.value.closedAt <= Self.departedWindowGracePeriod
                 : $0.value.isClaimable(at: now)
+        }
+        if hasTerminatedDeparture {
+            hasTerminatedDeparture = departedEntries.values.contains { $0.ownerTerminatedAt != nil }
         }
     }
 

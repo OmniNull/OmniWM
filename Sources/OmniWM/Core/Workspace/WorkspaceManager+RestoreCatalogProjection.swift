@@ -7,19 +7,17 @@ import QuartzCore
 
 extension WorkspaceManager {
     func plannedPersistedHydrationMutation(for token: WindowToken) -> PersistedHydrationMutation? {
-        guard let entry = windowQueries.entry(for: token),
-              entry.hiddenState == nil,
-              let metadata = persistedRestoreMetadata(for: entry)
+        guard let entry = windowQueries.entry(for: token), entry.hiddenState == nil else { return nil }
+        let store = persistedRestoreCatalogStore
+        let isFirstSighting = entry.managedReplacementMetadata != nil && store.noteSighted(token)
+        guard store.hasRestoreCandidates,
+              let metadata = persistedRestoreMetadata(for: entry),
+              let hydrationPlan = planPersistedHydration(
+                  for: token,
+                  metadata: metadata,
+                  isFirstSighting: isFirstSighting
+              )
         else {
-            return nil
-        }
-        let isFirstSighting = entry.managedReplacementMetadata != nil
-            && persistedRestoreCatalogStore.noteSighted(token)
-        guard let hydrationPlan = planPersistedHydration(
-            for: token,
-            metadata: metadata,
-            isFirstSighting: isFirstSighting
-        ) else {
             return nil
         }
 
@@ -56,12 +54,12 @@ extension WorkspaceManager {
                 workspaceIdForName: { [weak self] workspaceName in
                     self?.workspaceId(for: workspaceName, createIfMissing: false)
                 },
-                savedNiriColumnIsFree: { [weak self] workspaceId, columnIndex in
-                    self?.niriColumn(columnIndex, in: workspaceId, holdsOnlyWindowsRestoredInto: store) ?? false
-                },
                 titleReservedEntries: store.titleReservedEntries,
                 supersededEntries: store.supersededBootEntries
-            )
+            ),
+            savedNiriColumnIsFree: { workspaceId, columnIndex in
+                niriColumn(columnIndex, in: workspaceId, holdsOnlyWindowsRestoredInto: store)
+            }
         )
     }
 

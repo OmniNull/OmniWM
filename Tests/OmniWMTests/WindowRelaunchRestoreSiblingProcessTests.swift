@@ -96,4 +96,15 @@ final class WindowRelaunchRestoreSiblingProcessTests: XCTestCase {
 
         XCTAssertEqual(fixture.manager.workspace(for: foundLater), fixture.third)
     }
+
+    func testWindowSeenBeforeAnythingWasSavedStaysWhenItsTwinInstanceQuitsLater() throws {
+        let fixture = try RelaunchFixture()
+        let running = fixture.admit(pid: 941, windowId: 541, title: "Shell", to: fixture.first)
+        let twin = fixture.admit(pid: 942, windowId: 542, title: "Shell", to: fixture.second)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: twin.pid)
+
+        XCTAssertTrue(fixture.manager.updateManagedReplacementTitle("Shell 2", for: running))
+
+        XCTAssertEqual(fixture.manager.workspace(for: running), fixture.first)
+    }
 }

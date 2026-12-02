@@ -13,7 +13,6 @@ enum PersistedRestorePlanner {
         let firstSighting: FirstSighting?
         let monitors: [Monitor]
         let workspaceIdForName: (String) -> WorkspaceDescriptor.ID?
-        var savedNiriColumnIsFree: (WorkspaceDescriptor.ID, Int) -> Bool = { _, _ in true }
         var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
         var supersededEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     }
@@ -39,7 +38,10 @@ enum PersistedRestorePlanner {
         let isTitleClaim: Bool
     }
 
-    static func plan(_ input: Input) -> Plan? {
+    static func plan(
+        _ input: Input,
+        savedNiriColumnIsFree: (WorkspaceDescriptor.ID, Int) -> Bool = { _, _ in true }
+    ) -> Plan? {
         let titledMatch = soleHydrationMatch(
             token: input.token,
             metadata: input.metadata,
@@ -71,7 +73,7 @@ enum PersistedRestorePlanner {
         let title = PersistedWindowRestoreKey.normalizeTitle(input.metadata.title)
         let niriPlacement = persistedEntry.restoreIntent.niriPlacement
         let keepsNiriSlot = isIdentityMatch || titledMatch != nil && niriPlacement.map {
-            input.savedNiriColumnIsFree(workspaceId, $0.columnIndex)
+            savedNiriColumnIsFree(workspaceId, $0.columnIndex)
         } == true
 
         return Plan(
@@ -121,9 +123,9 @@ enum PersistedRestorePlanner {
             for index in span.indices
                 where span[index].key.baseKey == baseKey
                 && (span[index].key.title == nil || span[index].key.title == title)
-                && !consumedEntries.contains(PersistedWindowRestoreConsumptionKey(entry: span[index]))
-                && !supersededEntries.contains(PersistedWindowRestoreConsumptionKey(entry: span[index]))
             {
+                let key = PersistedWindowRestoreConsumptionKey(entry: span[index])
+                guard !consumedEntries.contains(key), !supersededEntries.contains(key) else { continue }
                 match = index
                 matchCount += 1
             }

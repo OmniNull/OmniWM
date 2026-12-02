@@ -146,10 +146,27 @@ struct RestoreIntent: Equatable {
     var detachedNiriContainerSizingState: NiriContainerSizingState?
     var detachedNiriSizingIsSavedWidth = false
     var dwindlePlacement: PersistedDwindlePlacement?
-    var savedDwindlePath: [Int]?
+    var savedDwindlePath: SavedDwindlePath?
 
     var isOffSavedDwindlePath: Bool {
-        dwindlePlacement?.steps.map(\.childIndex) != savedDwindlePath
+        guard let dwindlePlacement else { return savedDwindlePath != nil }
+        return savedDwindlePath == nil || SavedDwindlePath(dwindlePlacement.steps) != savedDwindlePath
+    }
+}
+
+struct SavedDwindlePath: Equatable {
+    private let depth: Int
+    private let turns: UInt64
+
+    init?(_ steps: [PersistedDwindleSplitStep]) {
+        guard steps.count <= UInt64.bitWidth else { return nil }
+        var turns: UInt64 = 0
+        for (level, step) in steps.enumerated() {
+            guard (0 ... 1).contains(step.childIndex) else { return nil }
+            turns |= UInt64(step.childIndex) << UInt64(level)
+        }
+        depth = steps.count
+        self.turns = turns
     }
 }
 
