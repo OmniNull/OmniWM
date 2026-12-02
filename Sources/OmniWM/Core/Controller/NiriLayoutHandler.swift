@@ -177,7 +177,8 @@ enum StructuralMutationOutcome: Equatable {
         in workspaceId: WorkspaceDescriptor.ID
     ) -> Bool {
         guard let controller,
-              let root = controller.niriEngine?.root(for: workspaceId),
+              let windows = controller.niriEngine?.root(for: workspaceId)?.allWindows,
+              selectedWindow.isFullscreen || windows.contains(where: \.isFullscreen),
               let monitor = controller.workspaceManager.monitor(for: workspaceId),
               let selectedFrame = selectedWindow.renderedFrame,
               let selectedEntry = controller.workspaceManager.entry(for: selectedWindow.token),
@@ -189,7 +190,7 @@ enum StructuralMutationOutcome: Equatable {
         let enteringViewport = selectedEntry.hiddenState != nil || visibleSelectedFrame.isEmpty
         let overlapArea = enteringViewport ? viewport : visibleSelectedFrame
 
-        return root.allWindows.contains { window in
+        return windows.contains { window in
             guard window !== selectedWindow,
                   window.isFullscreen || (selectedWindow.isFullscreen && !enteringViewport),
                   let entry = controller.workspaceManager.entry(for: window.token),

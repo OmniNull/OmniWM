@@ -356,7 +356,9 @@ final class NiriKeyboardFocusTests: XCTestCase {
             try withFixture { fixture in
                 try prepareFullscreenOverlap(fixture, fullscreenIndex: 3)
                 let target = fixture.windows[2]
-                target.renderedFrame = CGRect(x: -938, y: 16, width: 938, height: 1_408)
+                let shown = try XCTUnwrap(target.renderedFrame)
+                let monitor = try XCTUnwrap(fixture.controller.workspaceManager.monitor(for: fixture.workspaceId))
+                target.renderedFrame = shown.offsetBy(dx: monitor.frame.minX - shown.maxX, dy: 0)
                 if isParked {
                     fixture.controller.workspaceManager.setHiddenState(
                         HiddenState(

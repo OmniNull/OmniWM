@@ -69,7 +69,8 @@ final class FullscreenToggleRaiseTests: XCTestCase {
                 XCTAssertTrue(refresh.executeLayoutPlan(try XCTUnwrap(plans.first)))
             }
             try layout()
-            XCTAssertEqual(engine.columns(in: fixture.workspaceId).map(\.width), [.proportion(0.5), .proportion(0.5)])
+            let width = ProportionalSize.proportion(1 / CGFloat(controller.settings.niri.visibleContainerCount))
+            XCTAssertEqual(engine.columns(in: fixture.workspaceId).map(\.width), [width, width])
             let source = fixture.toggled
             let target = fixture.other
             fixture.recorder.operations.removeAll()
