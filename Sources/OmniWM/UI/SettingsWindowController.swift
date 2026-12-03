@@ -51,7 +51,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         presenter.present(
             title: String(localized: "OmniWM Settings"),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-            contentSize: NSSize(width: 1040, height: 760),
+            contentSize: NSSize(width: 1040, height: 792),
             minSize: NSSize(width: 760, height: 560),
             configure: { [weak self] window in
                 window.delegate = self
