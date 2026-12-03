@@ -51,7 +51,8 @@ extension NiriLayoutEngine {
         _ column: NiriContainer,
         target: NiriColumnMoveTarget,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        preservingViewport: Bool = false
     ) -> Bool {
         assertSanctionedMutation()
         guard let targetIdx = durableMoveTargetIndex(for: column, target: target, context: context) else {
@@ -61,7 +62,8 @@ extension NiriLayoutEngine {
             column,
             to: targetIdx,
             context: context,
-            state: &state
+            state: &state,
+            preservingViewport: preservingViewport
         )
     }
 
@@ -166,7 +168,8 @@ extension NiriLayoutEngine {
         _ column: NiriContainer,
         to targetIdx: Int,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        preservingViewport: Bool
     ) -> Bool {
         let cols = columns(in: context.workspaceId)
         guard let currentIdx = columnIndex(of: column, in: context.workspaceId),
@@ -185,16 +188,21 @@ extension NiriLayoutEngine {
         cancelInteractiveResizeForMovedColumn(column, in: context.workspaceId)
         root.insertChild(column, at: targetIdx)
 
-        animateColumnReorder(column, from: snapshot, to: targetIdx, context: context, state: &state)
-
-        ensureColumnVisible(
-            column,
-            context: context,
-            state: &state,
-            animationConfig: windowMovementAnimationConfig,
-            fromContainerIndex: currentIdx,
-            previousProjectedAnchor: snapshot.projectedAnchor
+        animateColumnReorder(
+            column, from: snapshot, to: targetIdx, context: context, state: &state,
+            preservingViewport: preservingViewport
         )
+
+        if !preservingViewport {
+            ensureColumnVisible(
+                column,
+                context: context,
+                state: &state,
+                animationConfig: windowMovementAnimationConfig,
+                fromContainerIndex: currentIdx,
+                previousProjectedAnchor: snapshot.projectedAnchor
+            )
+        }
 
         return true
     }
@@ -275,7 +283,8 @@ extension NiriLayoutEngine {
         from snapshot: ColumnReorderSnapshot,
         to targetIdx: Int,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        preservingViewport: Bool
     ) {
         if let previousGeometry = snapshot.geometry {
             let currentGeometry = projectedGeometrySnapshot(
@@ -286,8 +295,22 @@ extension NiriLayoutEngine {
                 from: previousGeometry, to: currentGeometry, in: context.workspaceId,
                 motion: context.motion, orientation: context.orientation
             )
+            if preservingViewport, let anchor = snapshot.projectedAnchor,
+               let destination = currentGeometry.column(containing: column)
+            {
+                state.rebaseOffset(by: anchor.primaryPosition - destination.primaryPosition)
+                state.activeColumnIndex = targetIdx
+                state.activatePrevColumnOnRemoval = nil
+                state.viewOffsetToRestore = nil
+            }
         } else {
             animateDurableColumnReorder(column, from: snapshot, to: targetIdx, context: context, state: &state)
+            if preservingViewport {
+                state.retargetColumn(
+                    to: targetIdx, columns: columns(in: context.workspaceId),
+                    gap: context.gaps, orientation: context.orientation
+                )
+            }
         }
     }
 

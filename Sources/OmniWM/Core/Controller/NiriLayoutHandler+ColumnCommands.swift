@@ -153,20 +153,41 @@ extension NiriLayoutHandler {
 
     func moveColumn(
         containing handle: WindowHandle,
-        target: NiriColumnMoveTarget
+        target: NiriColumnMoveTarget,
+        preservingViewport: Bool = false
     ) -> StructuralMutationOutcome {
-        performStructuralMutation(handle: handle) { ctx, state in
+        performStructuralMutation(handle: handle, preservesViewport: preservingViewport) { ctx, state in
             guard let column = ctx.engine.findColumn(containing: ctx.windowNode, in: ctx.wsId) else { return nil }
             let oldFrames = ctx.engine.captureWindowFrames(in: ctx.wsId)
             guard ctx.engine.moveColumn(
                 column,
                 target: target,
                 context: ctx.interactionContext(motion: ctx.motion),
-                state: &state
+                state: &state,
+                preservingViewport: preservingViewport
             ) else { return nil }
             ctx.prepareCapturedAnimation(oldFrames: oldFrames)
             return NiriStructuralMutation(operation: .columnMoved)
         }
+    }
+
+    func moveOverviewColumn(
+        containing handle: WindowHandle,
+        target: NiriColumnMoveTarget
+    ) -> StructuralMutationOutcome {
+        guard let controller, let engine = controller.niriEngine,
+              let workspaceId = controller.workspaceManager.workspace(for: handle.id),
+              let node = engine.findNode(for: handle, in: workspaceId),
+              let column = engine.column(of: node),
+              let columnIndex = engine.columnIndex(of: column, in: workspaceId)
+        else { return .unchanged }
+
+        let activeIndex = controller.workspaceManager.niriViewportState(for: workspaceId).activeColumnIndex
+        // Moving a background column selects it in Overview. Keep the desktop viewport fixed on later moves too.
+        return moveColumn(
+            containing: handle, target: target,
+            preservingViewport: activeIndex != columnIndex || preservedOverviewViewports.contains(workspaceId)
+        )
     }
 
     func moveColumnPreservingFocus(

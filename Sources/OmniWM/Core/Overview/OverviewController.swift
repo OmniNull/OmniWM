@@ -278,6 +278,7 @@ extension OverviewController {
             drag.cancelDrag()
         }
 
+        mutationSession.releaseViewportPreservation()
         commitOverviewPans()
         let resolvedTargetWindow = reason == .selection ? targetWindow : nil
         if let resolvedTargetWindow {

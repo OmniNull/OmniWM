@@ -1340,6 +1340,84 @@ final class OverviewStructuralCommandTests: XCTestCase {
         XCTAssertEqual(stationaryAfter.minX, stationaryBefore.minX)
     }
 
+    func testOverviewMovePastViewportKeepsDesktopCameraInPlace() async throws {
+        try await assertOverviewMovePastViewportKeepsDesktopCameraInPlace(excludingTrailingColumn: false)
+        try await assertOverviewMovePastViewportKeepsDesktopCameraInPlace(excludingTrailingColumn: true)
+    }
+
+    private func assertOverviewMovePastViewportKeepsDesktopCameraInPlace(excludingTrailingColumn: Bool) async throws {
+        let fixture = try makeFixture(layouts: [.niri])
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let workspaceId = fixture.workspaceIds[0]
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let handles = try (0 ..< 4).map {
+            try addManagedWindow(pid: 461_093, windowId: 150 + $0, to: workspaceId, fixture: fixture)
+        }
+        let excluded: WindowHandle? = if excludingTrailingColumn {
+            try addManagedWindow(pid: 461_093, windowId: 154, to: workspaceId, fixture: fixture)
+        } else {
+            nil
+        }
+        if let excluded {
+            XCTAssertTrue(manager.setWindowMinimized(true, token: excluded.id))
+        }
+        for column in engine.columns(in: workspaceId) {
+            column.width = .fixed(600)
+        }
+        let focused = handles[1]
+        let focusedNode = try XCTUnwrap(engine.findNode(for: focused, in: workspaceId))
+        XCTAssertTrue(manager.setManagedFocus(focused.id, in: workspaceId))
+        manager.withNiriViewportState(for: workspaceId) { state in
+            state.selectedNodeId = focusedNode.id
+            state.activeColumnIndex = 1
+            state.jumpOffset(to: -250)
+        }
+        let refresh = controller.layoutRefreshController
+        refresh.requestImmediateRelayout(reason: .overviewMutation, affectedWorkspaceIds: [workspaceId])
+        while let task = refresh.layoutState.activeRefreshTask { await task.value }
+        let excludedTokens = Set([excluded?.id].compactMap { $0 })
+        XCTAssertEqual(engine.projectionExclusions(in: workspaceId), excludedTokens)
+
+        let before = try XCTUnwrap(engine.captureWindowFrames(in: workspaceId)[focused.id])
+        let overview = try prepareDragOverview(fixture).overview
+        let moved = handles[2]
+        XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToIndex(4)), selectedHandle: moved)?
+            .didMutate == true)
+        while let task = refresh.layoutState.activeRefreshTask { await task.value }
+
+        let reordered = engine.projectedColumns(in: workspaceId).flatMap { $0.windows.map(\.token) }
+        XCTAssertEqual(reordered, [handles[0].id, focused.id, handles[3].id, moved.id])
+        let after = try XCTUnwrap(engine.captureWindowFrames(in: workspaceId)[focused.id])
+        XCTAssertEqual(after.minX, before.minX)
+        XCTAssertEqual(overview.selectedWindowHandle, moved)
+
+        XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToIndex(3)), selectedHandle: moved)?
+            .didMutate == true)
+        while let task = refresh.layoutState.activeRefreshTask { await task.value }
+        let afterSecondMove = try XCTUnwrap(engine.captureWindowFrames(in: workspaceId)[focused.id])
+        XCTAssertEqual(afterSecondMove.minX, before.minX)
+        XCTAssertEqual(fixture.focusRecorder.callCount, 0)
+
+        if excludingTrailingColumn {
+            XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToIndex(4)), selectedHandle: moved)?
+                .didMutate == true)
+            while let task = refresh.layoutState.activeRefreshTask { await task.value }
+            let workingFrame = controller.niriWorkingFrame(for: fixture.monitor)
+            let frameBeforeSelection = try XCTUnwrap(engine.captureWindowFrames(in: workspaceId)[moved.id])
+            XCTAssertGreaterThan(frameBeforeSelection.maxX, workingFrame.maxX)
+            overview.onPrepareActivation = controller.windowActionHandler.prepareOverviewSelection
+            overview.dismiss(reason: .selection, targetWindow: moved, animated: false)
+            while let task = refresh.layoutState.activeRefreshTask { await task.value }
+            let frameAfterSelection = try XCTUnwrap(engine.captureWindowFrames(in: workspaceId)[moved.id])
+            XCTAssertGreaterThanOrEqual(frameAfterSelection.minX, workingFrame.minX)
+            XCTAssertLessThanOrEqual(frameAfterSelection.maxX, workingFrame.maxX)
+        } else {
+            overview.dismiss(reason: .cancel, animated: false)
+        }
+        XCTAssertFalse(controller.niriLayoutHandler.preservedOverviewViewports.contains(workspaceId))
+    }
+
     func testConsumeAndExpelPreserveOverviewViewportInBothOrientations() async throws {
         for orientation in [Monitor.Orientation.horizontal, .vertical] {
             let fixture = try makeFixture(layouts: [.niri, .niri, .niri])

@@ -22,6 +22,7 @@ struct StructuralMutation: Equatable {
     let destinationWorkspaceId: WorkspaceDescriptor.ID
     let selectedHandle: WindowHandle
     let scrollWorkspaceId: WorkspaceDescriptor.ID?
+    var preservesViewport = false
 
     var affectedWorkspaceIds: Set<WorkspaceDescriptor.ID> {
         if sourceWorkspaceId == destinationWorkspaceId {
@@ -52,6 +53,7 @@ enum StructuralMutationOutcome: Equatable {
     var overflowReports: [WindowToken: TimeInterval] = [:]
     var isOverflowCheckScheduled = false
     var unshownOverflowMessage: UnshownOverflowMessage?
+    var preservedOverviewViewports: Set<WorkspaceDescriptor.ID> = []
 
     struct NiriLayoutPass {
         let motion: MotionSnapshot
