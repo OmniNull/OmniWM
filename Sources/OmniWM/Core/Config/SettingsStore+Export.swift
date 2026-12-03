@@ -3,7 +3,7 @@
 
 extension SettingsStore {
     func toExport() -> SettingsExport {
-        SettingsExport(
+        var export = SettingsExport(
             hotkeysEnabled: hotkeysEnabled,
             focus: focus.export(),
             mouseWarp: pointer.export(),
@@ -17,8 +17,6 @@ extension SettingsStore {
             overview: overview.export(),
             windowSwitcher: windowSwitcher.export(),
             keyboardModes: keyboardModes.export(),
-            workspaceAutoBackAndForth: workspaces.autoBackAndForth,
-            workspaceSwitchWrapAround: workspaces.switchWrapAround,
             hotkeyBindings: hotkeyBindings,
             systemHyperTrigger: systemHyperTrigger,
             hyperKeyModifiers: hyperKeyModifiers,
@@ -53,6 +51,8 @@ extension SettingsStore {
             tabRailAppIcons: tabRailAppIcons,
             shellPermissions: shellPermissions.export()
         )
+        workspaces.exportBehavior(into: &export)
+        return export
     }
 
     func applyServiceSettings(_ export: SettingsExport) {

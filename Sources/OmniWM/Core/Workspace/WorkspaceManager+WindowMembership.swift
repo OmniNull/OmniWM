@@ -46,7 +46,8 @@ extension WorkspaceManager {
         let workspaceName = scriptWindowCloseObserver == nil ? nil : workspaceCatalog.name(for: entry.workspaceId)
         let previousFocus = focusSessionSnapshot
         let removesNativeFullscreenFocusOwner = activeNativeFullscreenFocusOwnerToken == entry.token
-        let departedEntry = departingWindowRestoreEntry(for: entry)
+        let departedEntry = settings.workspaces.restoreReopenedAppWindowsUntracked
+            ? departingWindowRestoreEntry(for: entry) : nil
         recordReconcileEvent(
             .windowRemoved(
                 token: entry.token,

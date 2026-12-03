@@ -157,6 +157,7 @@ enum SettingsSearchIndex {
         setting("Default Layout", section: .workspaces, anchor: "Default Layout"),
         setting("Layout Algorithm", section: .workspaces, anchor: "Layout Algorithm"),
         setting("Wrap Around", section: .workspaces, anchor: "Wrap Around"),
+        setting("Restore Windows of Reopened Apps", section: .workspaces, anchor: "Restore Windows of Reopened Apps"),
         setting("Delete Workspace", section: .workspaces, anchor: "Delete Workspace"),
         setting("Cancel", section: .workspaces, anchor: "Cancel"),
         setting("Display Name (optional)", section: .workspaces, anchor: "Display Name (optional)"),

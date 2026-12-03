@@ -56,7 +56,7 @@ extension WorkspaceManager {
                 titleReservedEntries: store.titleReservedEntries,
                 supersededEntries: store.supersededBootEntries
             ),
-            isFirstSighting: isFirstSighting,
+            isFirstSighting: isFirstSighting && settings.workspaces.restoreReopenedAppWindowsUntracked,
             claimableDepartures: { store.claimableDepartedEntries },
             hasBlockingSibling: { baseKey, blocksSameProcess in
                 hasBlockingRestoreSibling(of: token, baseKey: baseKey, blocksSameProcess: blocksSameProcess)

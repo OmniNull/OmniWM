@@ -11,10 +11,11 @@ vertical orientation.
 Rule add, replace, remove, move, and config reload trigger automatic reevaluation. A valid workspace assignment applies as
 the initial default whenever the matching app currently has no tracked windows. Additional windows use the
 workspace active when creation began. Automatic reevaluation preserves existing managed windows' workspaces, while
-readmission, structural replacements, and unique persisted restore matches, including windows reopened by a
-relaunched app (**Unreleased:** available when building from `main`), preserve placement continuity.
-While OmniWM keeps running, it can use the departure for two minutes after the app quits.
-A departure saved during that period can still restore after OmniWM restarts, including after a reboot.
+readmission, structural replacements, and unique persisted restore matches preserve placement continuity.
+With **Restore Windows of Reopened Apps** on (**Unreleased:** available when building from `main`), that includes
+windows reopened by a relaunched app. While OmniWM keeps running, it can use the departure for two minutes after
+the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a
+reboot.
 `rule apply` is the explicit path that may move existing managed windows.
 With `--assign-to-workspace-for-all-windows`, the workspace assignment applies to every new matching window
 (**Unreleased:** available when building from `main`). `omniwmctl query rules --format json` shows the option

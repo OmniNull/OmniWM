@@ -55,6 +55,7 @@ struct SettingsFileModel: Codable, Equatable {
         var language: String?
         var workspaceAutoBackAndForth: Bool?
         var workspaceSwitchWrapAround: Bool?
+        var restoreReopenedAppWindows: Bool?
     }
 
     struct Monitors: Codable, Equatable {
@@ -83,8 +84,15 @@ extension SettingsFileModel.General {
             showSecureInputExplanation: export.showSecureInputExplanation,
             language: export.language,
             workspaceAutoBackAndForth: export.workspaceAutoBackAndForth,
-            workspaceSwitchWrapAround: export.workspaceSwitchWrapAround
+            workspaceSwitchWrapAround: export.workspaceSwitchWrapAround,
+            restoreReopenedAppWindows: export.restoreReopenedAppWindows
         )
+    }
+
+    func applyWorkspaceBehavior(to export: inout SettingsExport) {
+        export.workspaceAutoBackAndForth = workspaceAutoBackAndForth ?? false
+        export.workspaceSwitchWrapAround = workspaceSwitchWrapAround ?? true
+        export.restoreReopenedAppWindows = restoreReopenedAppWindows ?? false
     }
 }
 
@@ -190,7 +198,7 @@ extension SettingsFileModel {
     }
 
     func toSettingsExport() -> SettingsExport {
-        SettingsExport(
+        var export = SettingsExport(
             hotkeysEnabled: general.hotkeysEnabled,
             focus: focus,
             mouseWarp: mouseWarp,
@@ -204,8 +212,6 @@ extension SettingsFileModel {
             overview: overviewForExport(),
             windowSwitcher: windowSwitcher,
             keyboardModes: keyboardModes,
-            workspaceAutoBackAndForth: general.workspaceAutoBackAndForth ?? false,
-            workspaceSwitchWrapAround: general.workspaceSwitchWrapAround ?? true,
             hotkeyBindings: hotkeys,
             systemHyperTrigger: general.systemHyperTrigger,
             hyperKeyModifiers: general.hyperKeyModifiers,
@@ -240,6 +246,8 @@ extension SettingsFileModel {
             tabRailAppIcons: appearance.tabRailAppIcons,
             shellPermissions: shellPermissions
         )
+        general.applyWorkspaceBehavior(to: &export)
+        return export
     }
 
     private func overviewForExport() -> SettingsExport.Overview {

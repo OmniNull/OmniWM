@@ -37,6 +37,20 @@ final class WorkspaceSettings {
         _switchWrapAround
     }
 
+    var restoreReopenedAppWindows = WorkspaceSettings.defaults.restoreReopenedAppWindows {
+        didSet { onChange?(false) }
+    }
+
+    var restoreReopenedAppWindowsUntracked: Bool {
+        _restoreReopenedAppWindows
+    }
+
+    func exportBehavior(into export: inout SettingsExport) {
+        export.workspaceAutoBackAndForth = autoBackAndForth
+        export.workspaceSwitchWrapAround = switchWrapAround
+        export.restoreReopenedAppWindows = restoreReopenedAppWindows
+    }
+
     func configuredNames() -> [String] {
         configurations.map(\.name)
     }

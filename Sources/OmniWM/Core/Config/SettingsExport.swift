@@ -24,6 +24,7 @@ struct SettingsExport: Equatable {
     var keyboardModes = KeyboardModes()
     var workspaceAutoBackAndForth = false
     var workspaceSwitchWrapAround = true
+    var restoreReopenedAppWindows = false
 
     var hotkeyBindings: [HotkeyBinding]
     var systemHyperTrigger: SystemHyperTrigger

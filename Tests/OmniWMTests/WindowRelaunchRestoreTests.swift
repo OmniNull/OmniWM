@@ -210,7 +210,7 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         fixture.manager.flushPersistedWindowRestoreCatalogNow()
         let saved = fixture.controller.settings.loadPersistedWindowRestoreCatalog().entries
 
-        XCTAssertEqual(saved.map(\.restoreIntent.workspaceName), ["2"])
+        XCTAssertEqual(saved.map(\.restoreIntent.workspaceName), [try fixture.name(of: fixture.second)])
         XCTAssertEqual(saved.map(\.restoreIntent.dwindlePlacement), [nil])
     }
 
@@ -288,10 +288,10 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         _ = fixture.manager.removeWindow(pid: old.pid, windowId: old.windowId)
         fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
 
-        XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: old.pid), ["2"])
+        XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: old.pid), [try fixture.name(of: fixture.second)])
         let relaunched = fixture.admit(pid: 903, windowId: 503, title: "Launch", to: fixture.first)
         XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: old.pid), [])
-        XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: relaunched.pid), ["2"])
+        XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: relaunched.pid), [try fixture.name(of: fixture.second)])
     }
 
     func testSecondWindowOfARelaunchedAppDoesNotTakeTheOtherSavedPlacementWithoutATitleMatch() throws {
@@ -363,6 +363,7 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         let bundleId = "org.omniwm.fixture.relaunched"
         let fixture = try NiriInitialPlacementFixture()
         defer { fixture.stop() }
+        fixture.controller.settings.workspaces.restoreReopenedAppWindows = true
         let old = fixture.window(bundleId: bundleId)
         await fixture.admit(old)
         _ = try fixture.plan()
@@ -377,5 +378,38 @@ final class WindowRelaunchRestoreTests: XCTestCase {
 
         XCTAssertEqual(fixture.manager.workspace(for: relaunched.token), fixture.source)
         try fixture.assertOwnColumn(relaunched, displayMode: .normal)
+    }
+
+    func testAppStartedAgainWithinTheRelaunchClaimPeriodOpensWhereANewWindowWouldWhileTheSwitchIsOff() throws {
+        let fixture = try RelaunchFixture(restoresReopenedApps: false)
+        let relaunched = fixture.relaunch(after: PersistedRestoreCatalogStore.relaunchClaimPeriod)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.first)
+    }
+
+    func testQuitAppsWindowIsNotSavedWhileTheSwitchIsOff() throws {
+        let fixture = try RelaunchFixture(restoresReopenedApps: false)
+        let old = fixture.admit(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+
+        _ = fixture.manager.removeWindow(pid: old.pid, windowId: old.windowId)
+        fixture.controller.axEventHandler.handleAppTerminated(pid: old.pid)
+
+        XCTAssertEqual(fixture.savedWorkspaceNames(ofPid: old.pid), [])
+    }
+
+    func testRenamedWindowStaysButItsSavedTitleRestoresAfterARestartWhileTheSwitchIsOff() throws {
+        let session = try RelaunchFixture(restoresReopenedApps: false)
+        let saved = session.admit(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+        XCTAssertEqual(session.savedWorkspaceNames(ofPid: saved.pid), [try session.name(of: session.second)])
+
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings.loadPersistedWindowRestoreCatalog(),
+            restoresReopenedApps: false
+        )
+        let renamed = fixture.admit(pid: 911, windowId: 511, title: "T3 Code (Nightly)", to: fixture.first)
+        let titled = fixture.admit(pid: 911, windowId: 512, title: "Thread A", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: renamed), fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: titled), fixture.second)
     }
 }

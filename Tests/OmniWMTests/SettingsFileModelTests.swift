@@ -91,6 +91,29 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertTrue(settings.workspaces.switchWrapAround)
     }
 
+    @MainActor
+    func testRestoreReopenedAppWindowsDefaultsOffAndRoundTripsThroughStore() throws {
+        let settings = makeSettingsStore()
+        XCTAssertFalse(settings.workspaces.restoreReopenedAppWindows)
+        settings.workspaces.restoreReopenedAppWindows = true
+
+        let data = try SettingsLuauDocument.initialSource(settings.toExport())
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("restoreReopenedAppWindows = true"))
+
+        settings.workspaces.restoreReopenedAppWindows = false
+        settings.applyExport(try SettingsLuauDocument(data).export)
+        XCTAssertTrue(settings.workspaces.restoreReopenedAppWindows)
+        XCTAssertTrue(settings.toExport().restoreReopenedAppWindows)
+
+        let omitted = try canonicalDefaultLines { lines in
+            let index = try XCTUnwrap(lines
+                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("restoreReopenedAppWindows = ") })
+            lines.remove(at: index)
+        }
+        settings.applyExport(try SettingsLuauDocument(omitted).export)
+        XCTAssertFalse(settings.workspaces.restoreReopenedAppWindows)
+    }
+
     func testPausePalettePasteDuringSecureInputDefaultsOnAndRoundTrips() throws {
         var export = SettingsExport.defaults()
         XCTAssertTrue(export.pausePalettePasteDuringSecureInput)

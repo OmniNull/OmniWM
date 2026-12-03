@@ -96,6 +96,18 @@ struct WorkspacesSettingsTab: View {
                 )
             }
 
+            Section("Reopened Apps") {
+                Toggle(
+                    "Restore Windows of Reopened Apps",
+                    isOn: Bindable(settings.workspaces).restoreReopenedAppWindows
+                )
+                .id("Restore Windows of Reopened Apps")
+                .settingsField(.generalRestoreReopenedAppWindows)
+                SettingsCaption(localized:
+                    "When an app quits and opens again within two minutes, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. After OmniWM or your Mac restarts, an app’s only window also comes back when its title changed."
+                )
+            }
+
             Section {
                 if settings.workspaces.configurations.isEmpty {
                     Text("No workspaces configured")

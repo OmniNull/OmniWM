@@ -26,11 +26,12 @@ struct RelaunchFixture {
         controller.niriEngine
     }
 
-    init(bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil) throws {
+    init(bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil, restoresReopenedApps: Bool = true) throws {
         controller = WindowAdmissionTestSupport.controller(
             prefix: "OmniWMWindowRelaunchRestore",
             bootRestoreCatalog: bootRestoreCatalog
         )
+        controller.settings.workspaces.restoreReopenedAppWindows = restoresReopenedApps
         let manager = controller.workspaceManager
         first = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
         second = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
@@ -152,6 +153,10 @@ struct RelaunchFixture {
               let node = engine.findNode(for: token, in: workspaceId)
         else { return [] }
         return engine.column(of: node)?.windowNodes.map(\.token) ?? []
+    }
+
+    func name(of workspaceId: WorkspaceDescriptor.ID) throws -> String {
+        try XCTUnwrap(manager.workspaceCatalog.name(for: workspaceId))
     }
 
     func savedWorkspaceNames(ofPid pid: pid_t) -> [String] {

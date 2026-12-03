@@ -109,6 +109,7 @@ enum SettingsFieldID: String, CaseIterable {
     case generalLanguage = "general.language"
     case generalPausePalettePasteDuringSecureInput = "general.pausePalettePasteDuringSecureInput"
     case generalPreventSleepEnabled = "general.preventSleepEnabled"
+    case generalRestoreReopenedAppWindows = "general.restoreReopenedAppWindows"
     case generalShowSecureInputExplanation = "general.showSecureInputExplanation"
     case generalSlideWorkspaceSwitches = "general.slideWorkspaceSwitches"
     case generalSystemHyperTrigger = "general.systemHyperTrigger"

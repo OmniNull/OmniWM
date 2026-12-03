@@ -455,6 +455,7 @@ extension SettingsStore {
         workspaces.defaultLayoutType = export.defaultLayoutType
         workspaces.autoBackAndForth = export.workspaceAutoBackAndForth
         workspaces.switchWrapAround = export.workspaceSwitchWrapAround
+        workspaces.restoreReopenedAppWindows = export.restoreReopenedAppWindows
 
         borders.apply(export.borders)
 

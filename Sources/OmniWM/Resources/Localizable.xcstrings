@@ -1,6 +1,15 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Reopened Apps" : {
+
+    },
+    "Restore Windows of Reopened Apps" : {
+
+    },
+    "When an app quits and opens again within two minutes, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. After OmniWM or your Mac restarts, an app’s only window also comes back when its title changed." : {
+
+    },
     "Line Up Displays" : {
 
     },

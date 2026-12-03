@@ -161,6 +161,7 @@ export type OmniWMSettings = {
         language: string?,
         pausePalettePasteDuringSecureInput: boolean?,
         preventSleepEnabled: boolean?,
+        restoreReopenedAppWindows: boolean?,
         showSecureInputExplanation: boolean?,
         slideWorkspaceSwitches: boolean?,
         systemHyperTrigger: string?,
