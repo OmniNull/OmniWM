@@ -57,6 +57,18 @@ export type OmniWMSettings = {
             red: number,
         }?,
         enabled: boolean?,
+        floatingColor: {
+            alpha: number,
+            blue: number,
+            green: number,
+            red: number,
+        }?,
+        floatingDarkColor: {
+            alpha: number,
+            blue: number,
+            green: number,
+            red: number,
+        }?,
         glow: {
             color: {
                 alpha: number,

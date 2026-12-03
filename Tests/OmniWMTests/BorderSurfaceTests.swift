@@ -544,6 +544,57 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testFocusedFloatingWindowUsesTheFloatingBorderColor() throws {
+        let (controller, entry) = try reconcileFixture()
+        let floating = SettingsColor(red: 1, green: 0.7, blue: 0.25, alpha: 1)
+        controller.settings.borders.floatingColor = floating
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
+        let tiledColor = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.color
+        XCTAssertNotEqual(tiledColor, floating)
+
+        XCTAssertTrue(controller.workspaceManager.setWindowMode(.floating, for: entry.token))
+
+        XCTAssertEqual(try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.color, floating)
+
+        let changed = SettingsColor(red: 0.6, green: 0.3, blue: 1, alpha: 1)
+        controller.settings.borders.floatingColor = changed
+        XCTAssertEqual(try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.color, changed)
+
+        let dark = SettingsColor(red: 0.2, green: 0.8, blue: 0.9, alpha: 1)
+        controller.settings.borders.floatingDarkColor = dark
+        controller.borderUsesDarkAppearance = true
+        XCTAssertEqual(try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.color, dark)
+        controller.borderUsesDarkAppearance = false
+
+        XCTAssertTrue(controller.workspaceManager.setWindowMode(.tiling, for: entry.token))
+
+        XCTAssertEqual(try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.color, tiledColor)
+    }
+
+    @MainActor
+    func testFloatingColorFollowsAppearance() throws {
+        let (controller, _) = try reconcileFixture()
+        let borders = controller.settings.borders
+        let light = SettingsColor(red: 1, green: 0.7, blue: 0.25, alpha: 1)
+        let dark = SettingsColor(red: 0.2, green: 0.8, blue: 0.9, alpha: 1)
+        func resolved(isDark: Bool) -> SettingsColor? {
+            BorderConfig.from(settings: controller.settings, isDark: isDark).floatingColor
+        }
+
+        borders.floatingColor = light
+        XCTAssertEqual(resolved(isDark: false), light)
+        XCTAssertEqual(resolved(isDark: true), light)
+
+        borders.floatingDarkColor = dark
+        XCTAssertEqual(resolved(isDark: false), light)
+        XCTAssertEqual(resolved(isDark: true), dark)
+
+        borders.floatingColor = nil
+        XCTAssertNil(resolved(isDark: false))
+        XCTAssertEqual(resolved(isDark: true), dark)
+    }
+
+    @MainActor
     func testDesktopBorderHidesOnlyForFullscreenOnItsOwnDisplay() throws {
         let (controller, entry) = try reconcileFixture()
         let manager = controller.workspaceManager

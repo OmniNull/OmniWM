@@ -81,8 +81,8 @@ enum SurfaceDerivation {
         world: WorldView,
         framePolicy: BorderFramePolicy
     ) -> DesiredBorderSurface? {
-        let config = world.borderConfig
-        guard config.enabled else { return nil }
+        let sharedConfig = world.borderConfig
+        guard sharedConfig.enabled else { return nil }
         guard let token = world.borderFocusToken,
               let entry = world.entry(for: token),
               entry.target.hostedMetadata?.role.isSheet != true
@@ -114,7 +114,7 @@ enum SurfaceDerivation {
             return nil
         }
         return DesiredBorderSurface(
-            token: entry.token, frame: frame, config: config,
+            token: entry.token, frame: frame, config: sharedConfig.applying(entry.mode),
             presentation: picture.map {
                 BorderPresentation(
                     windowId: $0.windowId, displayFrame: $0.displayFrame, scale: $0.scale,

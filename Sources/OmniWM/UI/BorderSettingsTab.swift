@@ -44,6 +44,21 @@ struct BorderSettingsTab: View {
                         inheritance: String(localized: "Inherits Border Color")
                     )
                     .settingsField(.bordersDarkColor)
+                    BorderColorOverrideRow(
+                        title: String(localized: "Floating Window Border Color"),
+                        color: floatingColorBinding(\.floatingColor),
+                        initialColor: settings.borders.color,
+                        inheritance: floatingInheritance(isDark: false)
+                    )
+                    .settingsField(.bordersFloatingColor)
+                    BorderColorOverrideRow(
+                        title: String(localized: "Dark Mode Floating Window Border Color"),
+                        color: floatingColorBinding(\.floatingDarkColor),
+                        initialColor: settings.borders.floatingColor
+                            ?? settings.borders.darkColor ?? settings.borders.color,
+                        inheritance: floatingInheritance(isDark: true)
+                    )
+                    .settingsField(.bordersFloatingDarkColor)
 
                     Toggle("Gradient Border", isOn: gradientEnabledBinding)
                         .id("Gradient Border")
@@ -172,6 +187,18 @@ struct BorderSettingsTab: View {
         )
     }
 
+    private func floatingColorBinding(
+        _ keyPath: ReferenceWritableKeyPath<BorderSettings, SettingsColor?>
+    ) -> Binding<SettingsColor?> {
+        Binding(
+            get: { [settings] in settings.borders[keyPath: keyPath] },
+            set: { [settings, controller] color in
+                settings.borders[keyPath: keyPath] = color
+                controller.borderSettingsChanged()
+            }
+        )
+    }
+
     private var gradientEnabledBinding: Binding<Bool> {
         Binding(
             get: { [settings] in settings.borders.gradient?.enabled == true },
@@ -292,6 +319,17 @@ struct BorderSettingsTab: View {
         if isDark, settings.borders.glow?.color != nil {
             return String(localized: "Inherits Glow Color")
         }
+        return borderInheritance(isDark: isDark)
+    }
+
+    private func floatingInheritance(isDark: Bool) -> String {
+        if isDark, settings.borders.floatingColor != nil {
+            return String(localized: "Inherits Floating Window Border Color")
+        }
+        return borderInheritance(isDark: isDark)
+    }
+
+    private func borderInheritance(isDark: Bool) -> String {
         if settings.borders.gradient?.enabled == true {
             return isDark ? String(localized: "Inherits Dark Border Gradient") :
                 String(localized: "Inherits Border Gradient")

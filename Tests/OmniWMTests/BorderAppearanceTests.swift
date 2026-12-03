@@ -366,6 +366,81 @@ final class BorderAppearanceTests: XCTestCase {
         XCTAssertEqual(settings.darkColor?.alpha, 1)
     }
 
+    func testFloatingBorderColorIsAbsentByDefault() throws {
+        XCTAssertNil(SettingsExport.defaults().borders.floatingColor)
+        let data = try SettingsLuauDocument.initialSource(.defaults())
+        XCTAssertNil(try SettingsLuauFixture.fields(in: data)["borders"]?["floatingColor"])
+        XCTAssertNil(try SettingsLuauFixture.decode(data).borders.floatingColor)
+    }
+
+    func testFloatingBorderColorRoundTripsThroughLuau() throws {
+        var export = SettingsExport.defaults()
+        export.borders.floatingColor = solidRed
+
+        let data = try SettingsLuauDocument.initialSource(export)
+
+        XCTAssertNotNil(try SettingsLuauFixture.fields(in: data)["borders"]?["floatingColor"])
+        XCTAssertEqual(try SettingsLuauFixture.decode(data).borders.floatingColor, solidRed)
+    }
+
+    func testFloatingDarkBorderColorRoundTripsThroughLuau() throws {
+        var export = SettingsExport.defaults()
+        export.borders.floatingDarkColor = solidBlue
+
+        let data = try SettingsLuauDocument.initialSource(export)
+
+        XCTAssertNotNil(try SettingsLuauFixture.fields(in: data)["borders"]?["floatingDarkColor"])
+        XCTAssertEqual(try SettingsLuauFixture.decode(data).borders.floatingDarkColor, solidBlue)
+    }
+
+    func testFloatingColorClampsComponentsAndKeepsPreviousWhenInvalid() {
+        let settings = BorderSettings()
+        var export = SettingsExport.defaults().borders
+        export.floatingColor = SettingsColor(red: -0.5, green: 1.5, blue: 0.5, alpha: 2.0)
+        settings.apply(export)
+        XCTAssertEqual(settings.floatingColor, SettingsColor(red: 0, green: 1, blue: 0.5, alpha: 1))
+
+        export.floatingColor = SettingsColor(red: .nan, green: 0, blue: 0, alpha: 1)
+        settings.apply(export)
+        XCTAssertEqual(settings.floatingColor, SettingsColor(red: 0, green: 1, blue: 0.5, alpha: 1))
+
+        export.floatingColor = nil
+        settings.apply(export)
+        XCTAssertNil(settings.floatingColor)
+    }
+
+    func testFloatingColorReplacesColorGradientAndGlowOnlyForFloatingWindows() {
+        let config = BorderConfig(
+            enabled: true,
+            color: solidBlue,
+            gradient: .default,
+            glow: BorderGlow(enabled: true, radius: 8, opacity: 0.6, color: solidBlue),
+            floatingColor: solidRed
+        )
+
+        var tiled = config
+        tiled.floatingColor = nil
+        XCTAssertEqual(config.applying(.tiling), tiled)
+
+        let floating = config.applying(.floating)
+        XCTAssertEqual(floating.color, solidRed)
+        XCTAssertNil(floating.gradient)
+        XCTAssertEqual(floating.glow?.color, solidRed)
+    }
+
+    func testFloatingWindowsKeepTheBorderWithoutAFloatingColor() {
+        let config = BorderConfig(enabled: true, color: solidBlue)
+        XCTAssertEqual(config.applying(.floating), config)
+    }
+
+    func testKeyboardModeColorWinsOverFloatingColor() throws {
+        let config = BorderConfig(enabled: true, color: solidBlue, floatingColor: solidRed)
+        let paused = config.indicating(.paused)
+        let modeColor = try XCTUnwrap(BorderConfig.keyboardModeColor(.paused))
+
+        XCTAssertEqual(paused.applying(.floating).color, modeColor)
+    }
+
     func testInvalidColorFallsBackToPreviousValue() {
         let settings = BorderSettings()
         settings.color = solidRed

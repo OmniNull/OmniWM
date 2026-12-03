@@ -25,6 +25,15 @@
     "At Bottom or Right Edges" : {
 
     },
+    "Dark Mode Floating Window Border Color" : {
+
+    },
+    "Floating Window Border Color" : {
+
+    },
+    "Inherits Floating Window Border Color" : {
+
+    },
     "Menu Anywhere opens the active app’s menus at the pointer." : {
 
     },

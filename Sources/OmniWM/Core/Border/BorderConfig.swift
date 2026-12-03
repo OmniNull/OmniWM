@@ -30,19 +30,22 @@ struct BorderConfig: Equatable {
     var color: SettingsColor
     var gradient: BorderGradient?
     var glow: BorderGlow?
+    var floatingColor: SettingsColor?
 
     init(
         enabled: Bool = false,
         width: CGFloat = 4.0,
         color: SettingsColor = SettingsColor(red: 0, green: 0.478_431_372_5, blue: 1, alpha: 1),
         gradient: BorderGradient? = nil,
-        glow: BorderGlow? = nil
+        glow: BorderGlow? = nil,
+        floatingColor: SettingsColor? = nil
     ) {
         self.enabled = enabled
         self.width = width
         self.color = color
         self.gradient = gradient
         self.glow = glow
+        self.floatingColor = floatingColor
     }
 
     @MainActor static func from(settings: SettingsStore, isDark: Bool) -> BorderConfig {
@@ -51,7 +54,12 @@ struct BorderConfig: Equatable {
             width: CGFloat(settings.borders.width),
             color: resolvedColor(settings.borders.color, dark: settings.borders.darkColor, isDark: isDark),
             gradient: settings.borders.gradient.map { resolvedGradient($0, isDark: isDark) },
-            glow: settings.borders.glow.map { resolvedGlow($0, isDark: isDark) }
+            glow: settings.borders.glow.map { resolvedGlow($0, isDark: isDark) },
+            floatingColor: resolvedOptionalColor(
+                settings.borders.floatingColor,
+                dark: settings.borders.floatingDarkColor,
+                isDark: isDark
+            )
         )
     }
 
@@ -71,6 +79,17 @@ struct BorderConfig: Equatable {
         config.color = color
         config.gradient = nil
         config.glow?.color = color
+        config.floatingColor = nil
+        return config
+    }
+
+    func applying(_ mode: TrackedWindowMode) -> BorderConfig {
+        var config = self
+        config.floatingColor = nil
+        guard mode == .floating, let floatingColor else { return config }
+        config.color = floatingColor
+        config.gradient = nil
+        config.glow?.color = floatingColor
         return config
     }
 
