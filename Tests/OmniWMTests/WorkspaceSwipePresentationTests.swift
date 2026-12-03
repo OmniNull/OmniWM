@@ -108,11 +108,54 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             return (progress, target)
         }
 
+        let doubled = 2.0
         let standard = try release(sensitivity: 1)
-        let raised = try release(sensitivity: 2.5)
-        XCTAssertEqual(raised.progress, standard.progress * 2.5, accuracy: 0.001)
+        let raised = try release(sensitivity: doubled)
+        XCTAssertEqual(raised.progress, standard.progress * doubled)
         XCTAssertEqual(standard.target, 0)
         XCTAssertEqual(raised.target, 1)
+    }
+
+    func testCommittedSwipeKeepsItsProgressWhenSensitivityChangesWithoutTravel() throws {
+        let (controller, swipe, monitor, _) = try fixture()
+        defer { swipe.cancel(reason: "test-complete") }
+        let gestures = controller.settings.gestures
+        gestures.scrollEnabled = false
+        gestures.workspaceSwipeEnabled = true
+        gestures.workspaceSwipeSensitivity = SettingsExport.Gestures.defaultWorkspaceSwipeSensitivity
+
+        let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let start = CGPoint(x: 0.5, y: 0.25)
+        let recognitionY = start.y + TrackpadGestureIntent.recognitionThreshold * 2 / units
+        let trackingY = recognitionY + CGFloat(WorkspaceSwipeMotion.travelUnits) / 4 / units
+        let fingerCount = gestures.workspaceSwipeFingerCount.rawValue
+        var timestamp: TimeInterval = 1
+
+        func frame(_ phase: NSEvent.Phase, at y: CGFloat) {
+            let touch = MouseEventHandler.GestureTouchSample(
+                phase: .moved, normalizedPosition: CGPoint(x: start.x, y: y)
+            )
+            controller.mouseEventHandler.receiveTapGestureEvent(.init(
+                location: monitor.frame.center,
+                phaseRawValue: phase.rawValue,
+                timestamp: timestamp,
+                touches: Array(repeating: touch, count: fingerCount)
+            ))
+            timestamp += 1
+        }
+
+        frame(.began, at: start.y)
+        frame(.changed, at: recognitionY)
+        frame(.changed, at: trackingY)
+        let flight = try XCTUnwrap(swipe.flight)
+        let progress = flight.progress
+        XCTAssertGreaterThan(progress, 0)
+
+        gestures.workspaceSwipeSensitivity = GestureSettings.workspaceSwipeSensitivityRange.upperBound
+        frame(.changed, at: trackingY)
+
+        XCTAssertTrue(swipe.flight === flight)
+        XCTAssertEqual(flight.progress, progress)
     }
 
     func testAnimationFollowsInputAxisWithConfiguredDestinationDirection() throws {

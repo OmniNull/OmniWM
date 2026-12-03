@@ -9,11 +9,13 @@ struct SwipeEvent {
 }
 
 final class SwipeTracker {
+    static let defaultHistoryLimit: TimeInterval = 0.080
+
     private let historyLimit: TimeInterval
     private var history: [SwipeEvent] = []
     private(set) var position: Double = 0
 
-    init(historyLimit: TimeInterval = 0.080) {
+    init(historyLimit: TimeInterval = defaultHistoryLimit) {
         self.historyLimit = historyLimit
     }
 

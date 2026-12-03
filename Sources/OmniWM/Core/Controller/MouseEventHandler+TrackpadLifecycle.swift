@@ -47,19 +47,29 @@ extension MouseEventHandler {
         state.activeGestureMode = mode
         tapInputs.gesturePhase = .committed
         if case let .workspaceSwitch(axis) = mode {
-            if controller.layoutRefreshController.workspaceSwipe.begin(
-                axis: axis,
-                cumulative: workspaceSwipeTravel(axis, x: metrics.cumulativeX, y: metrics.cumulativeY),
-                timestamp: timestamp,
-                recognitionMovement: SwipeEvent(
-                    delta: workspaceSwipeTravel(axis, x: metrics.rawDeltaX, y: metrics.rawDeltaY),
-                    timestamp: metrics.previousTimestamp
-                )
-            ) { state.workspaceSwipeFired = true }
+            beginWorkspaceSwipe(axis: axis, metrics: metrics, timestamp: timestamp, controller: controller)
         } else {
             controller.layoutRefreshController.workspaceSwipe.otherGestureRecognized(on: lockedContext.monitorId)
         }
         return true
+    }
+
+    private func beginWorkspaceSwipe(
+        axis: WorkspaceSwipeAxis,
+        metrics: GestureFrameMetrics,
+        timestamp: TimeInterval,
+        controller: WMController
+    ) {
+        state.workspaceSwipeSensitivity = CGFloat(controller.settings.gestures.workspaceSwipeSensitivityUntracked)
+        if controller.layoutRefreshController.workspaceSwipe.begin(
+            axis: axis,
+            cumulative: workspaceSwipeTravel(axis, x: metrics.cumulativeX, y: metrics.cumulativeY),
+            timestamp: timestamp,
+            recognitionMovement: SwipeEvent(
+                delta: workspaceSwipeTravel(axis, x: metrics.rawDeltaX, y: metrics.rawDeltaY),
+                timestamp: metrics.previousTimestamp
+            )
+        ) { state.workspaceSwipeFired = true }
     }
 
     private func dropGestureUnlessDirectionMayResolve(
@@ -155,8 +165,7 @@ extension MouseEventHandler {
     }
 
     private func workspaceSwipeTravel(_ axis: WorkspaceSwipeAxis, x: CGFloat, y: CGFloat) -> CGFloat {
-        let sensitivity = controller?.settings.gestures.workspaceSwipeSensitivity ?? 1
-        return (axis == .horizontal ? x : y) * CGFloat(sensitivity)
+        (axis == .horizontal ? x : y) * state.workspaceSwipeSensitivity
     }
 
     private func handleOverviewSwipe(
@@ -283,7 +292,7 @@ extension MouseEventHandler {
         guard let displacement = TrackpadGestureIntent.releaseFlickDisplacement(
                   cumulativeAxisUnits: cumulative,
                   velocity: state.workspaceSwipeTracker.velocity(atRelease: timestamp)
-                      * controller.settings.gestures.workspaceSwipeSensitivity
+                      * Double(state.workspaceSwipeSensitivity)
               ),
               let isNext = TrackpadGestureIntent.isNextWorkspace(
                   axis: axis,
@@ -446,5 +455,6 @@ extension MouseEventHandler {
         state.gestureFingerCountMismatchSince = nil
         state.viewportGestureSessionID = nil
         state.workspaceSwipeFired = false
+        state.workspaceSwipeSensitivity = 1
     }
 }

@@ -116,6 +116,10 @@ final class GestureSettings {
         }
     }
 
+    var workspaceSwipeSensitivityUntracked: Double {
+        _workspaceSwipeSensitivity
+    }
+
     var overviewGestureEnabled = GestureSettings.defaults.overviewGestureEnabled ?? false {
         didSet {
             guard oldValue != overviewGestureEnabled else { return }

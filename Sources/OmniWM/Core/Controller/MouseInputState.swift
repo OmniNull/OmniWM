@@ -210,6 +210,7 @@ struct MouseInputState {
     var gestureFingerCountMismatchSince: TimeInterval?
     var viewportGestureSessionID: AnimationDriver.GestureSessionID?
     var workspaceSwipeFired = false
+    var workspaceSwipeSensitivity: CGFloat = 1
     let workspaceSwipeTracker = SwipeTracker()
     var suppressGestureStartUntilAllTouchesLift = false
     var contactSessions = MultitouchContactSessions()

@@ -1137,18 +1137,25 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
     }
 
     func testWorkspaceSwipeSensitivityScalesDiscreteSwipeTravel() throws {
-        for (sensitivity, switches) in [(1.0, false), (3.0, true)] {
+        let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let travel = TrackpadGestureIntent.workspaceSwipeTriggerUnits * 3 / 4 / units
+        let start: CGFloat = 0.2
+        let steps = 12
+        let stepTime: TimeInterval = 0.05
+        for (sensitivity, switches) in [(1.0, false), (2.0, true)] {
             let fixture = try makeFixture()
             fixture.controller.motionPolicy.animationsEnabled = false
             fixture.controller.settings.gestures.workspaceSwipeSensitivity = sensitivity
             var time: TimeInterval = 100
-            sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: time)
-            for step in 1 ... 12 {
-                time += 0.05
-                sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.2 + 0.01 * CGFloat(step), at: time)
+            sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: start, at: time)
+            for step in 1 ... steps {
+                time += stepTime
+                let y = start + travel * CGFloat(step) / CGFloat(steps)
+                sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: y, at: time)
             }
             XCTAssertEqual(activeWorkspace(fixture), switches ? fixture.ws2 : fixture.ws1, "\(sensitivity)")
-            sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: time + 0.5)
+            let settled = time + SwipeTracker.defaultHistoryLimit + stepTime
+            sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: settled)
             XCTAssertEqual(activeWorkspace(fixture), switches ? fixture.ws2 : fixture.ws1, "\(sensitivity)")
         }
     }
