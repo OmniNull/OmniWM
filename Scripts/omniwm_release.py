@@ -1104,7 +1104,7 @@ class ReleaseManager:
         self.write_website_version(version)
         self.runner.run(["make", "verify"], cwd=self.main, capture=False)
         self.runner.run(["swift", "test"], cwd=self.main, capture=False)
-        self.runner.run(["swift", "test", "--parallel"], cwd=self.main, capture=False)
+        self.runner.run(["make", "test-shards"], cwd=self.main, capture=False)
         release_files = ["Info.plist", "website/src/data/site.ts"]
         if ghostty_build is not None:
             release_files.extend(["Scripts/dev-tools.env", "Scripts/build-metadata.env"])
