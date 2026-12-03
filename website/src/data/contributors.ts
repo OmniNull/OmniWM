@@ -55,6 +55,7 @@ export const contributors: Contributor[] = [
   { name: 'millia ampora', handle: 'dappermint' },
   { name: 'mkdir700', handle: 'mkdir700' },
   { name: 'mm', handle: 'zwo-bot' },
+  { name: 'mojunzi', handle: 'mojunzi' },
   { name: 'Mokhtar', handle: 'Mokhtar25' },
   { name: 'Moritz Sanft', handle: 'msanft' },
   { name: 'mssxmt', handle: 'mssxmt' },
@@ -73,6 +74,7 @@ export const contributors: Contributor[] = [
   { name: 'Sachin Kharady', handle: '5achin' },
   { name: 'Steven Nance', handle: 'llwt' },
   { name: 'Taylor Bell', handle: 'tayiorbeii' },
+  { name: 'w0wl0lxd', handle: 'w0wl0lxd' },
   { name: 'Williamufo', handle: 'chenhaozhenss' },
   { name: 'Wladimir Krämer', handle: 'Wladimir17' },
   { name: 'Yang-Yiming', handle: 'Yang-Yiming' },
@@ -81,4 +83,5 @@ export const contributors: Contributor[] = [
   { name: 'Yuri Chukhlib', handle: 'YuriNachos' },
   { name: 'Zhizhen He', handle: 'hezhizhen' },
   { name: 'Zicochaos', handle: 'zicochaos' },
+  { name: 'Zoran Olujić', handle: 'olujicz' },
 ];

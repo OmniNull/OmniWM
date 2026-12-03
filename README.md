@@ -802,6 +802,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/zwo-bot" title="mm">
         <img src="https://github.com/zwo-bot.png?size=96" width="72" alt="mm">
       </a>
+      <a href="https://github.com/mojunzi" title="mojunzi">
+        <img src="https://github.com/mojunzi.png?size=96" width="72" alt="mojunzi">
+      </a>
       <a href="https://github.com/Mokhtar25" title="Mokhtar">
         <img src="https://github.com/Mokhtar25.png?size=96" width="72" alt="Mokhtar">
       </a>
@@ -856,6 +859,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/tayiorbeii" title="Taylor Bell">
         <img src="https://github.com/tayiorbeii.png?size=96" width="72" alt="Taylor Bell">
       </a>
+      <a href="https://github.com/w0wl0lxd" title="w0wl0lxd">
+        <img src="https://github.com/w0wl0lxd.png?size=96" width="72" alt="w0wl0lxd">
+      </a>
       <a href="https://github.com/chenhaozhenss" title="Williamufo">
         <img src="https://github.com/chenhaozhenss.png?size=96" width="72" alt="Williamufo">
       </a>
@@ -879,6 +885,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/zicochaos" title="Zicochaos">
         <img src="https://github.com/zicochaos.png?size=96" width="72" alt="Zicochaos">
+      </a>
+      <a href="https://github.com/olujicz" title="Zoran Olujić">
+        <img src="https://github.com/olujicz.png?size=96" width="72" alt="Zoran Olujić">
       </a>
     </td>
   </tr>
