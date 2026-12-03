@@ -120,12 +120,12 @@ struct MenuActionRow: View {
                 if showChevron {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                        .foregroundStyle(trailingColor)
                 }
                 if isExternal {
                     Image(systemName: "arrow.up.right")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                        .foregroundStyle(trailingColor)
                 }
             }
             .padding(.horizontal, 12)
@@ -189,6 +189,10 @@ struct MenuActionRow: View {
         if isDestructive, isHighlighted { return Color(nsColor: .systemRed) }
         return isHighlighted ? .white : Color(nsColor: .labelColor)
     }
+
+    private var trailingColor: Color {
+        isHighlighted && !isDestructive ? .white : Color(nsColor: .tertiaryLabelColor)
+    }
 }
 
 struct MenuToggleTile: View {
@@ -238,7 +242,7 @@ struct MenuToggleTile: View {
         .overlay {
             if isFocused {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3)
+                    .strokeBorder(Color.primary, lineWidth: 2)
                     .padding(-3)
             }
         }
