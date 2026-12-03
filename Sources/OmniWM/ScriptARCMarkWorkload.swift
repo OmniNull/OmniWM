@@ -2,9 +2,13 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
+import ScriptARCCounters
 
 @MainActor
 func measureWindowMarks(in directory: URL) async throws {
+    let refusalType: any Error.Type = ConfigScriptDispatchRefusal.self
+    withUnsafePointer(to: refusalType) { script_arc_sink($0) }
+
     for (route, insertsMark) in [("mark/set-changed", true), ("mark/set-unchanged", false)] {
         let fixture = try ScriptARCFixture(directory: directory.appendingPathComponent(route))
         defer { fixture.script.stop() }
@@ -12,7 +16,10 @@ func measureWindowMarks(in directory: URL) async throws {
     }
 
     let route = "mark/summon-refused"
-    let fixture = try ScriptARCFixture(directory: directory.appendingPathComponent(route))
+    let fixture = try ScriptARCFixture(
+        directory: directory.appendingPathComponent(route),
+        diagnosticFileURL: URL(fileURLWithPath: "/script-arc-audit/mark/summon-refused/init.luau")
+    )
     defer { fixture.script.stop() }
     try await fixture.refusedMarkSummon(route: route)
 }
