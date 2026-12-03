@@ -257,11 +257,9 @@ extension AXEventHandler {
         }
         guard !generations.isEmpty else { return }
         let describeWindows = windowInfoBatchProvider
-        Task { @MainActor [weak self] in
+        lifecycleQueries.exhaustedRetrySweep = Task { @MainActor [weak self] in
             guard let described = try? await describeWindows(Set(generations.keys)), let self else { return }
             for (windowId, generation) in generations where described[windowId] == nil {
-                // A create that arrived after the batch reuses the generation, so it shows only as work in progress.
-                // A queued destroy finishes the window itself.
                 guard let state = admissionRetryStateByWindowId[windowId],
                       state.exhausted, state.generation == generation, state.executionPhase == .waiting,
                       !hasQueuedCreateOrDestroy(windowId: windowId), !deferredCreatedWindowIds.contains(windowId)
@@ -281,7 +279,8 @@ extension AXEventHandler {
         }
     }
 
-    // The window server can still describe a window when its retries run out or its destroy event arrives.
+    static let exhaustedRetryRecheckDelay: Duration = .seconds(1)
+
     func recheckExhaustedRetryLater(windowId: UInt32) {
         guard admissionRetryStateByWindowId[windowId]?.exhausted == true else { return }
         guard lifecycleQueries.exhaustedRetryRecheck == nil else {
@@ -292,9 +291,9 @@ extension AXEventHandler {
     }
 
     private func scheduleExhaustedRetryRecheck() {
-        let delay = lifecycleQueries.exhaustedRetryRecheckDelay
+        let wait = lifecycleQueries.exhaustedRetryRecheckWait
         lifecycleQueries.exhaustedRetryRecheck = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: delay)
+            await wait()
             guard !Task.isCancelled, let self else { return }
             lifecycleQueries.exhaustedRetryRecheck = nil
             forgetExhaustedRetriesForVanishedWindows()

@@ -98,7 +98,10 @@ extension AXEventHandler {
         var borderSuppressions: [WindowToken: BorderSuppression] = [:]
         var exhaustedRetryRecheck: Task<Void, Never>?
         var exhaustedRetryRecheckIsStale = false
-        var exhaustedRetryRecheckDelay: Duration = .seconds(1)
+        var exhaustedRetrySweep: Task<Void, Never>?
+        var exhaustedRetryRecheckWait: @MainActor () async -> Void = {
+            try? await Task.sleep(for: AXEventHandler.exhaustedRetryRecheckDelay)
+        }
     }
 
     func enqueueLifecycleQuery(windowId: UInt32, kind: LifecycleQueryKind) {
@@ -209,6 +212,8 @@ extension AXEventHandler {
         lifecycleQueries.exhaustedRetryRecheck?.cancel()
         lifecycleQueries.exhaustedRetryRecheck = nil
         lifecycleQueries.exhaustedRetryRecheckIsStale = false
+        lifecycleQueries.exhaustedRetrySweep?.cancel()
+        lifecycleQueries.exhaustedRetrySweep = nil
     }
 
     func isBorderSuppressedByOrderOut(for token: WindowToken, admission: UInt64) -> Bool {
