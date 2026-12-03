@@ -8,6 +8,8 @@ import XCTest
 
 @MainActor
 final class TrackpadWorkspaceGestureTests: XCTestCase {
+    private static let recoveringDeviceSenderId: UInt64 = 0x637
+
     func testOverviewSwipesOpenAndCloseOncePerContactWithoutSwitchingWorkspace() throws {
         for fingerCount in [ThreeOrFourFingerCount.three, .four] {
             for invertDirection in [false, true] {
@@ -1160,6 +1162,30 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         }
     }
 
+    func testWorkspaceSwipeSensitivityScalesTheReleaseFlick() throws {
+        let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let samplesInHistory = 2
+        let interval = SwipeTracker.defaultHistoryLimit * 3 / 4
+        let velocity = TrackpadGestureIntent.workspaceSwipeReleaseVelocityFloor * 3 / 4
+        let stepUnits = velocity * interval * Double(samplesInHistory - 1) / Double(samplesInHistory)
+        let step = CGFloat(stepUnits) / units
+        let start: CGFloat = 0.2
+        for (sensitivity, switches) in [(1.0, false), (2.0, true)] {
+            let fixture = try makeFixture()
+            fixture.controller.motionPolicy.animationsEnabled = false
+            fixture.controller.settings.gestures.workspaceSwipeSensitivity = sensitivity
+            var time: TimeInterval = 100
+            sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: start, at: time)
+            for sample in 1 ... samplesInHistory {
+                time += interval
+                sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: start + step * CGFloat(sample), at: time)
+            }
+            XCTAssertEqual(activeWorkspace(fixture), fixture.ws1, "\(sensitivity)")
+            sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: time)
+            XCTAssertEqual(activeWorkspace(fixture), switches ? fixture.ws2 : fixture.ws1, "\(sensitivity)")
+        }
+    }
+
     func testFastFlickBelowDistanceThresholdSwitchesOnReleaseButNeverOnCancel() throws {
         let cases: [(label: String, phase: NSEvent.Phase, switches: Bool)] = [
             ("ended", .ended, true),
@@ -1460,10 +1486,15 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
                 surfaceAspectRatio: pad.height / pad.width
             )
             let generation = try XCTUnwrap(harness.source.diagnosticsSnapshot().activeGeneration)
-            let contact = MultitouchContactSession(generation: generation, slot: 0, session: 1, senderId: 0x637)
+            let contact = MultitouchContactSession(
+                generation: generation, slot: 0, session: 1, senderId: Self.recoveringDeviceSenderId
+            )
             let radians = degrees * .pi / 180
-            for step in 0 ... 4 {
-                let travel = 5 * Double(step)
+            let steps = 4
+            let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+            let fullTravel = Double(TrackpadGestureIntent.recognitionThreshold * 2 / units * pad.width)
+            for step in 0 ... steps {
+                let travel = fullTravel * Double(step) / Double(steps)
                 let touch = MultitouchGestureSource.RawTouch(
                     x: Float(0.3 + travel * cos(radians) / pad.width),
                     y: Float(0.3 + travel * sin(radians) / pad.height)
@@ -2852,7 +2883,7 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         let device = FakeMultitouchBackend.device(
             pointer: 0xC1,
             registryId: 303,
-            senderId: 0x637,
+            senderId: Self.recoveringDeviceSenderId,
             surfaceAspectRatio: surfaceAspectRatio
         )
         let backend = FakeMultitouchBackend()

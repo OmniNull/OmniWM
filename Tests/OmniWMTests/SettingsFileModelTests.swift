@@ -619,9 +619,10 @@ final class SettingsFileModelTests: XCTestCase {
     @MainActor
     func testWorkspaceSwipeSensitivityRoundTripsClampsAndDefaultsWhenOmitted() throws {
         let range = GestureSettings.workspaceSwipeSensitivityRange
+        let defaultSensitivity = SettingsExport.Gestures.defaultWorkspaceSwipeSensitivity
         for (value, expected) in [
             (2.5, 2.5), (0, range.lowerBound), (range.upperBound.nextUp, range.upperBound),
-            (.nan, 1.0), (.infinity, 1.0)
+            (.nan, defaultSensitivity), (.infinity, defaultSensitivity)
         ] {
             let settings = makeSettingsStore()
             settings.gestures.workspaceSwipeSensitivity = value
@@ -639,7 +640,7 @@ final class SettingsFileModelTests: XCTestCase {
         export.gestures.workspaceSwipeSensitivity = nil
         settings.gestures.workspaceSwipeSensitivity = 3
         settings.gestures.apply(export.gestures)
-        XCTAssertEqual(settings.gestures.workspaceSwipeSensitivity, 1)
+        XCTAssertEqual(settings.gestures.workspaceSwipeSensitivity, defaultSensitivity)
     }
 
     @MainActor

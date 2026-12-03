@@ -78,12 +78,20 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     }
 
     func testWorkspaceSwipeSensitivityScalesTheFingerTravelOfAnAnimatedSwipe() throws {
+        let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let step: CGFloat = 1.0 / 64
+        let start: CGFloat = 0.25
+        let movingFrames = 14
+        let stillFrames = 10
+        let recognitionFrames = (TrackpadGestureIntent.recognitionThreshold / (step * units)).rounded(.up)
+        let travelAfterRecognition = Double(step * units * (CGFloat(movingFrames) - recognitionFrames))
+        let heights = [start] + (1 ... movingFrames).map { start + step * CGFloat($0) }
+            + Array(repeating: start + step * CGFloat(movingFrames), count: stillFrames)
         func release(sensitivity: Double) throws -> (progress: Double, target: Double?) {
             let (controller, swipe, _, _) = try fixture()
             controller.settings.gestures.scrollEnabled = false
             controller.settings.gestures.workspaceSwipeEnabled = true
             controller.settings.gestures.workspaceSwipeSensitivity = sensitivity
-            let heights = [0.2] + (1 ... 10).map { 0.2 + 0.02 * Double($0) } + Array(repeating: 0.4, count: 10)
             for (index, height) in heights.enumerated() {
                 let touch = MouseEventHandler.GestureTouchSample(
                     phase: .moved, normalizedPosition: CGPoint(x: 0.5, y: height)
@@ -111,7 +119,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let doubled = 2.0
         let standard = try release(sensitivity: 1)
         let raised = try release(sensitivity: doubled)
-        XCTAssertEqual(raised.progress, standard.progress * doubled)
+        XCTAssertEqual(standard.progress, travelAfterRecognition / WorkspaceSwipeMotion.travelUnits)
+        XCTAssertEqual(raised.progress, doubled * travelAfterRecognition / WorkspaceSwipeMotion.travelUnits)
         XCTAssertEqual(standard.target, 0)
         XCTAssertEqual(raised.target, 1)
     }
