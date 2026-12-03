@@ -156,16 +156,18 @@ struct StatusMenuPanelView: View {
         .fixedSize(horizontal: false, vertical: true)
         .coordinateSpace(name: StatusMenuPage.root)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             if reduceTransparency {
                 shape.fill(Color(nsColor: .windowBackgroundColor))
             } else {
-                shape.fill(.regularMaterial)
+                Color.clear.glassEffect(.regular, in: shape)
             }
-            shape.strokeBorder(
-                Color.primary.opacity(colorSchemeContrast == .increased ? 0.45 : 0.16),
-                lineWidth: colorSchemeContrast == .increased ? 1 : 0.5
-            )
+            if reduceTransparency || colorSchemeContrast == .increased {
+                shape.strokeBorder(
+                    Color.primary.opacity(colorSchemeContrast == .increased ? 0.45 : 0.16),
+                    lineWidth: colorSchemeContrast == .increased ? 1 : 0.5
+                )
+            }
         }
         .environment(\.statusMenuFocus, $focusedItem)
         .environment(\.statusMenuControlHover, StatusMenuControlHoverAction { hovered in

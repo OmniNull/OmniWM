@@ -42,7 +42,7 @@ struct MenuSectionLabel: View {
         HStack {
             Text(text)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                .foregroundStyle(Color(nsColor: .secondaryLabelColor))
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
@@ -90,7 +90,6 @@ struct MenuActionRow: View {
     var iconTint: Color?
     let action: @MainActor () -> Void
 
-    @Environment(MotionPolicy.self) private var motionPolicy
     @Environment(\.statusMenuDismiss) private var dismissMenu
     @Environment(\.statusMenuFocus) private var focus
     @Environment(\.statusMenuControlHover) private var controlHover
@@ -160,7 +159,6 @@ struct MenuActionRow: View {
             isHovered = hovered
             controlHover(hovered)
         }
-        .animation(motionPolicy.animationsEnabled ? .easeOut(duration: 0.12) : nil, value: isHovered)
         .accessibilityValue(
             isExpanded == true ? String(localized: "Expanded") : String(localized: "Collapsed"),
             isEnabled: isExpanded != nil
@@ -179,7 +177,7 @@ struct MenuActionRow: View {
         guard isHighlighted else { return .clear }
         return isDestructive
             ? Color(nsColor: .systemRed).opacity(0.14)
-            : Color(nsColor: .controlAccentColor).opacity(0.32)
+            : Color(nsColor: .selectedContentBackgroundColor)
     }
 
     private var iconColor: Color {
@@ -239,8 +237,9 @@ struct MenuToggleTile: View {
         }
         .overlay {
             if isFocused {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.primary, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3)
+                    .padding(-3)
             }
         }
         .onKeyPress(keys: [.return, .space]) { press in
@@ -267,7 +266,7 @@ struct MenuToggleTile: View {
     private var fillColor: Color {
         isOn
             ? Color(nsColor: .controlAccentColor).opacity(isHovered ? 1.0 : 0.9)
-            : Color(nsColor: .secondaryLabelColor).opacity(isHovered ? 0.20 : 0.12)
+            : Color.primary.opacity(isHovered ? 0.14 : 0.08)
     }
 
     private var iconColor: Color {
@@ -327,11 +326,7 @@ struct StatusMenuControlHelpCard: View {
         .frame(height: 100)
         .background {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(Color(nsColor: .separatorColor).opacity(0.7), lineWidth: 0.5)
-                }
+                .fill(Color.primary.opacity(0.05))
         }
         .animation(motionPolicy.animationsEnabled ? .easeOut(duration: 0.12) : nil, value: control?.id)
     }
@@ -377,7 +372,7 @@ struct MenuToggleRow: View {
         .modifier(StatusMenuFocusModifier(item: .action(label)))
         .background {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isHovered ? Color(nsColor: .controlAccentColor).opacity(0.34) : .clear)
+                .fill(isHovered ? Color(nsColor: .selectedContentBackgroundColor) : .clear)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
         }
@@ -398,7 +393,6 @@ struct MenuToggleRow: View {
             isHovered = hovered
             controlHover(hovered)
         }
-        .animation(motionPolicy.animationsEnabled ? .easeOut(duration: 0.12) : nil, value: isHovered)
         .accessibilityLabel(label)
         .accessibilityValue(isOn ? String(localized: "on") : String(localized: "off"))
         .accessibilityAddTraits(.isToggle)
@@ -410,7 +404,7 @@ struct MenuToggleRow: View {
                 .fill(
                     isOn
                         ? Color(nsColor: .systemGreen).opacity(isHovered ? 1.0 : 0.95)
-                        : Color(white: isHovered ? 0.32 : 0.26)
+                        : Color.primary.opacity(isHovered ? 0.30 : 0.22)
                 )
             Circle()
                 .fill(.white)
