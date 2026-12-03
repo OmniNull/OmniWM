@@ -344,11 +344,11 @@ final class InputTapThreadTests: XCTestCase {
     func testChangingMouseHotkeysRefreshesTheTapFilter() throws {
         let controller = makeController()
         let handler = controller.mouseEventHandler
-        handler.setup()
-        defer { handler.cleanup() }
-        let unclaimedButton = try XCTUnwrap(MouseButtonBinding.supportedButtons.first {
-            handler.inputTapThread.filterSnapshot.claimedOtherButtonMask & (UInt32(1) << $0) == 0
-        })
+        handler.syncTapFilterSnapshot()
+        let settings = controller.settings
+        var boundButtons = Set(settings.hotkeyBindings.compactMap { $0.binding.mouseButtonBinding?.button })
+        if let overviewButton = settings.overview.mouseButton { boundButtons.insert(overviewButton) }
+        let unclaimedButton = try XCTUnwrap(MouseButtonBinding.supportedButtons.first { !boundButtons.contains($0) })
         let mask = UInt32(1) << unclaimedButton
         let trigger = try XCTUnwrap(HotkeyTrigger.fromHumanReadable("MouseButton\(unclaimedButton)"))
         let action = "switchWorkspace.next"
