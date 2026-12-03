@@ -7,6 +7,13 @@ import Dispatch
 import Foundation
 
 extension AXWindowService {
+    static let finderBundleId = "com.apple.finder"
+    static let finderQuickLookSubrole = "Quick Look"
+
+    static func isFinderQuickLook(bundleId: String?, role: String?, subrole: String?) -> Bool {
+        bundleId == finderBundleId && role == kAXWindowRole as String && subrole == finderQuickLookSubrole
+    }
+
     private enum WindowTypeAttributeIndex: Int {
         case role
         case subrole
