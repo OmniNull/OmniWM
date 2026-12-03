@@ -233,6 +233,204 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         XCTAssertEqual(activeWorkspace(fixture), fixture.ws2)
     }
 
+    func testLateFourthFingerStartsTheFourFingerGesture() throws {
+        let landings: [(label: String, travel: [CGPoint])] = [
+            ("no travel", []),
+            ("upward travel", [CGPoint(x: 0.5, y: 0.22), CGPoint(x: 0.5, y: 0.26)]),
+            ("horizontal travel", [CGPoint(x: 0.52, y: 0.2), CGPoint(x: 0.56, y: 0.2)])
+        ]
+        for (label, travel) in landings {
+            let fixture = try makeThreeFingerOverviewFixture()
+            defer { fixture.controller.windowActionHandler.dismissOverview() }
+            var time: TimeInterval = 100
+            sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: time)
+            for point in travel {
+                time += 0.008
+                sendFrame(fixture, phase: .changed, fingers: 3, x: point.x, y: point.y, at: time)
+            }
+            sendFourFingerSwipe(fixture, from: travel.last ?? CGPoint(x: 0.5, y: 0.2), after: time)
+            XCTAssertEqual(activeWorkspace(fixture), fixture.ws2, label)
+            XCTAssertFalse(fixture.controller.isOverviewOpen(), label)
+        }
+    }
+
+    func testFourthFingerAfterAHorizontalDropStartsTheFourFingerGesture() throws {
+        let fixture = try makeThreeFingerOverviewFixture()
+        let handler = fixture.controller.mouseEventHandler
+        sendFrame(fixture, phase: .began, fingers: 3, x: 0.3, y: 0.2, at: 100)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.36, y: 0.2, at: 100.1)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.36, y: 0.4, at: 100.2)
+        sendFrame(fixture, phase: .changed, fingers: 2, x: 0.36, y: 0.4, at: 100.3)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.36, y: 0.4, at: 100.4)
+        XCTAssertEqual(handler.tapInputs.gesturePhase, .idle)
+        XCTAssertTrue(handler.state.suppressGestureStartUntilAllTouchesLift)
+        XCTAssertFalse(fixture.controller.isOverviewOpen())
+        sendFourFingerSwipe(fixture, from: CGPoint(x: 0.36, y: 0.4), after: 100.5)
+        XCTAssertEqual(activeWorkspace(fixture), fixture.ws2)
+    }
+
+    func testThirdFingerDuringADroppedTwoFingerScrollStaysDropped() throws {
+        let fixture = try makeFixture(workspaceFingers: .two, enableNiri: false)
+        fixture.controller.setAnimationsEnabled(false)
+        fixture.controller.settings.gestures.overviewGestureEnabled = true
+        fixture.controller.settings.gestures.overviewGestureFingerCount = .three
+        sendFrame(fixture, phase: .began, fingers: 2, x: 0.3, y: 0.2, at: 100)
+        sendFrame(fixture, phase: .changed, fingers: 2, x: 0.36, y: 0.2, at: 100.1)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.36, y: 0.2, at: 100.2)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.36, y: 0.6, at: 100.3)
+        XCTAssertFalse(fixture.controller.isOverviewOpen())
+        XCTAssertTrue(fixture.controller.mouseEventHandler.state.suppressGestureStartUntilAllTouchesLift)
+    }
+
+    func testStaggeredOverviewLandingStillLatchesWhenAFingerLifts() throws {
+        let fixture = try makeFixture()
+        let handler = fixture.controller.mouseEventHandler
+        fixture.controller.settings.gestures.overviewGestureEnabled = true
+        sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: 100)
+        sendFrame(fixture, phase: .changed, fingers: 4, x: 0.5, y: 0.2, at: 100.008)
+        XCTAssertEqual(handler.state.lockedGestureContext?.overviewAction, .open)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.2, at: 100.016)
+        XCTAssertTrue(handler.state.suppressGestureStartUntilAllTouchesLift)
+        sendFrame(fixture, phase: .changed, fingers: 4, x: 0.5, y: 0.2, at: 100.1)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.3, at: 100.2)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.8, at: 100.3)
+        XCTAssertEqual(activeWorkspace(fixture), fixture.ws1)
+        XCTAssertEqual(handler.tapInputs.gesturePhase, .idle)
+    }
+
+    func testFourthFingerOnACaughtOverviewFlightLatchesUntilLift() throws {
+        let fixture = try makeFixture(workspaceFingers: .four)
+        let handler = fixture.controller.mouseEventHandler
+        fixture.controller.setAnimationsEnabled(true)
+        fixture.controller.settings.gestures.overviewGestureEnabled = true
+        fixture.controller.settings.gestures.overviewGestureFingerCount = .three
+        defer { dismissInteractiveOverview(fixture) }
+        fixture.controller.windowActionHandler.toggleOverview()
+        sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: 100)
+        XCTAssertEqual(handler.state.lockedGestureContext?.overviewAction, .resume)
+        sendFrame(fixture, phase: .changed, fingers: 4, x: 0.5, y: 0.2, at: 100.008)
+        XCTAssertEqual(handler.tapInputs.gesturePhase, .idle)
+        XCTAssertTrue(handler.state.suppressGestureStartUntilAllTouchesLift)
+        sendFourFingerSwipe(fixture, from: CGPoint(x: 0.5, y: 0.2), after: 100.008)
+        XCTAssertEqual(activeWorkspace(fixture), fixture.ws1)
+    }
+
+    func testFlickShorterThanTheLandingSettleCommitsWhenFingersLift() throws {
+        struct Case {
+            let label: String
+            let phase: NSEvent.Phase
+            let fingers: Int
+            let switches: Bool
+        }
+        let cases = [
+            Case(label: "full lift", phase: .ended, fingers: 0, switches: true),
+            Case(label: "partial lift", phase: .changed, fingers: 2, switches: true),
+            Case(label: "cancelled", phase: .cancelled, fingers: 0, switches: false)
+        ]
+        for testCase in cases {
+            let fixture = try makeFixture()
+            fixture.controller.motionPolicy.animationsEnabled = false
+            fixture.controller.settings.gestures.overviewGestureEnabled = true
+            sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: 100)
+            sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.24, at: 100.008)
+            sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.3, at: 100.016)
+            XCTAssertEqual(activeWorkspace(fixture), fixture.ws1, testCase.label)
+            sendFrame(fixture, phase: testCase.phase, fingers: testCase.fingers, x: 0.5, y: 0.3, at: 100.024)
+            XCTAssertEqual(activeWorkspace(fixture), testCase.switches ? fixture.ws2 : fixture.ws1, testCase.label)
+            XCTAssertEqual(fixture.controller.mouseEventHandler.tapInputs.gesturePhase, .idle, testCase.label)
+        }
+    }
+
+    func testOverviewFlickShorterThanTheLandingSettleOpens() throws {
+        let fixture = try makeThreeFingerOverviewFixture()
+        let actions = fixture.controller.windowActionHandler
+        fixture.controller.setAnimationsEnabled(true)
+        defer { dismissInteractiveOverview(fixture) }
+        sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: 100)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.24, at: 100.008)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.56, at: 100.02)
+        sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: 100.03)
+        XCTAssertFalse(actions.isOverviewGestureActive)
+        guard case .opening = actions.overviewState else { return XCTFail("Expected the held flick to open") }
+    }
+
+    func testLandingSettleAppliesOnlyWhileMoreFingersAreBound() throws {
+        struct Case {
+            let label: String
+            let overview: Bool
+            let fourFingerColumns: Bool
+            let niri: Bool
+            let holds: Bool
+        }
+        let cases = [
+            Case(label: "nothing bound", overview: false, fourFingerColumns: false, niri: true, holds: false),
+            Case(label: "overview", overview: true, fourFingerColumns: false, niri: true, holds: true),
+            Case(label: "columns", overview: false, fourFingerColumns: true, niri: true, holds: true),
+            Case(
+                label: "columns without a column layout",
+                overview: false,
+                fourFingerColumns: true,
+                niri: false,
+                holds: false
+            )
+        ]
+        for testCase in cases {
+            let fixture = try makeFixture(
+                scrollGestureEnabled: testCase.fourFingerColumns,
+                columnFingers: .four,
+                enableNiri: testCase.niri
+            )
+            let handler = fixture.controller.mouseEventHandler
+            fixture.controller.settings.gestures.overviewGestureEnabled = testCase.overview
+            sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: 100)
+            sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.24, at: 100.008)
+            XCTAssertEqual(handler.tapInputs.gesturePhase, testCase.holds ? .armed : .committed, testCase.label)
+            sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.26, at: 100.04)
+            XCTAssertEqual(handler.tapInputs.gesturePhase, .committed, testCase.label)
+            sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: 100.5)
+        }
+    }
+
+    func testHeldColumnFlickKeepsTheMovementOfEveryHeldFrame() throws {
+        func liveOffset(fourFingerSwipeBound: Bool) throws -> (offset: CGFloat, semantic: CGFloat) {
+            let fixture = try makeFixture(
+                workspaceSwipeEnabled: fourFingerSwipeBound, workspaceFingers: .four, scrollGestureEnabled: true
+            )
+            try addColumnGestureWindows(to: fixture)
+            let manager = fixture.controller.workspaceManager
+            let semanticOffset = manager.niriViewportState(for: fixture.ws1).viewOffset
+            let frames: [(x: CGFloat, time: TimeInterval)] = [
+                (0.8, 100), (0.76, 100.008), (0.74, 100.016), (0.736, 100.024), (0.736, 100.04)
+            ]
+            for (index, frame) in frames.enumerated() {
+                sendFrame(
+                    fixture,
+                    phase: index == 0 ? .began : .changed,
+                    fingers: 3,
+                    x: frame.x,
+                    y: 0.5,
+                    at: frame.time
+                )
+                if index == 1 {
+                    XCTAssertEqual(
+                        fixture.controller.mouseEventHandler.tapInputs.gesturePhase,
+                        fourFingerSwipeBound ? .armed : .committed
+                    )
+                }
+            }
+            XCTAssertEqual(fixture.controller.mouseEventHandler.state.activeGestureMode, .columnScroll)
+            let offset = try XCTUnwrap(manager.animationDriver.liveViewOffset(
+                in: fixture.ws1, semanticOffset: semanticOffset, at: 100.04
+            ))
+            return (offset, semanticOffset)
+        }
+
+        let immediate = try liveOffset(fourFingerSwipeBound: false)
+        let held = try liveOffset(fourFingerSwipeBound: true)
+        XCTAssertNotEqual(immediate.offset, immediate.semantic)
+        XCTAssertEqual(held.offset - held.semantic, immediate.offset - immediate.semantic, accuracy: 0.001)
+    }
+
     func testOverviewSwipeConsumesTailThenAllowsFreshScrolling() throws {
         for closing in [false, true] {
             let fixture = try makeFixture(workspaceSwipeEnabled: false)
@@ -528,6 +726,26 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         XCTAssertFalse(scrollVerdict(fixture, momentumPhase: 0, phase: 0))
         XCTAssertFalse(scrollVerdict(fixture, momentumPhase: 0, phase: CGScrollPhase.began.rawValue))
         XCTAssertFalse(handler.tapInputs.suppressTrackpadMomentumScroll)
+    }
+
+    private func makeThreeFingerOverviewFixture() throws -> Fixture {
+        let fixture = try makeFixture(workspaceFingers: .four)
+        fixture.controller.setAnimationsEnabled(false)
+        fixture.controller.settings.gestures.overviewGestureEnabled = true
+        fixture.controller.settings.gestures.overviewGestureFingerCount = .three
+        return fixture
+    }
+
+    private func sendFourFingerSwipe(_ fixture: Fixture, from start: CGPoint, after startTime: TimeInterval) {
+        var time = startTime
+        for step in 0 ... 8 {
+            time += 0.008
+            sendFrame(
+                fixture, phase: .changed, fingers: 4,
+                x: start.x, y: start.y + 0.055 * CGFloat(step), at: time
+            )
+        }
+        sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: time + 0.008)
     }
 
     private func makeInteractiveOverviewFixture() throws -> Fixture {
