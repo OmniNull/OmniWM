@@ -330,6 +330,7 @@ final class ShellWidgetHost {
     let onTitleDemandChange: @MainActor (Bool) -> Void
     var demandsWindowTitles = false
     var demandsBarWindowLayout = false
+    var demandsVisibleContainers = false
     var layoutGeneration: UInt64 = 0
     var widgets: [String: WidgetState] = [:]
     var trips: [String: Trip] = [:]
@@ -380,6 +381,7 @@ final class ShellWidgetHost {
     var drawerKeys: [String: ShellBarKey] = [:]
     var onBadgesDemandChange: (@MainActor (Bool) -> Void)?
     var onBarWindowLayoutDemandChange: (@MainActor (Bool) -> Void)?
+    var onVisibleContainersDemandChange: (@MainActor (Bool) -> Void)?
     var onConfigChange: (@MainActor (ShellConfig) -> Void)?
     var onPaletteChange: (@MainActor (ShellTheme) -> Void)?
     var onWidgetMenu: (@MainActor (ShellWidgetMenuRequest) -> Void)?

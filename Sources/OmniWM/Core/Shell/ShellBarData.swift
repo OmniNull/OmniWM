@@ -153,6 +153,7 @@ struct ShellBarData: Equatable, Sendable {
     var surface: ShellIslandData?
     var workspacesRoom: Double?
     var layoutWindowTargets = false
+    var visibleContainers: Int?
 
     func write(to writer: inout ShellValueWriter) {
         writer.map(8 + (layout == nil ? 0 : 1) + (workspacesRoom == nil ? 0 : 1))

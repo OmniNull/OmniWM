@@ -124,8 +124,7 @@ extension ShellWidgetHost {
         desiredIslands = []
         islandData = [:]
         widgets.removeAll()
-        publishTitleDemand(false)
-        publishBarWindowLayoutDemand(false)
+        publishHostDemands(0)
         publishToggleNames()
         bars = [:]
         hasBarComponentPackages = false

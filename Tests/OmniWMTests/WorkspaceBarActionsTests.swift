@@ -6,6 +6,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 @testable import OmniWM
+import OmniWMAutomation
 import OmniWMIPC
 import OmniWMScriptHost
 import OmniWMShellCore
@@ -574,6 +575,93 @@ final class WorkspaceBarActionsTests: XCTestCase {
         let restoredApp = try XCTUnwrap(disabled.workspaces.first { $0.id == workspaceName }?
             .windows.first { $0.count == appWindowIds.count })
         XCTAssertEqual(Set(restoredApp.windows.map(\.id)), Set(appWindowIds))
+    }
+
+    func testVisibleContainersReachEachBarOnlyWhileAWidgetReadsThem() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let bars = controller.workspaceBarManager
+        let settings = controller.settings
+        let reconciler = controller.surfaceReconciler
+        settings.workspaceBar.enabled = true
+        settings.workspaceBar.hoverPreviewsEnabled = false
+        reconciler.controller = nil
+        defer {
+            bars.cleanup()
+            controller.layoutRefreshController.resetState()
+        }
+        let counts = IPCVisibleContainerCounts.range
+        let overrideCount = counts.upperBound
+        func sideOverride(fits: Bool) -> MonitorNiriSettings {
+            MonitorNiriSettings(
+                monitorName: fixture.sideMonitor.name,
+                monitorDisplayId: fixture.sideMonitor.displayId,
+                visibleContainerCount: overrideCount,
+                fitToVisibleContainerCount: fits
+            )
+        }
+        settings.niri.update(sideOverride(fits: true), for: fixture.sideMonitor)
+
+        func startBars(until loaded: (ShellWidgetHost) -> Bool) async throws -> ShellWidgetHost {
+            bars.setup(controller: controller, settings: settings)
+            try await bars.shellConfiguration.ensureLoaded()
+            bars.prepareShell(for: WorldView(controller: controller).barSurfaces(), settings: settings)
+            let host = try XCTUnwrap(bars.shellHost)
+            await waitForWidgetReport(of: host, "the bar widgets load") { loaded(host) }
+            return host
+        }
+
+        func barData() throws -> (main: ShellBarData, side: ShellBarData) {
+            bars.prepareShell(for: WorldView(controller: controller).barSurfaces(), settings: settings)
+            let host = try XCTUnwrap(bars.shellHost)
+            return try (
+                XCTUnwrap(host.bars.first { $0.key.monitor == fixture.mainMonitor.id }?.value),
+                XCTUnwrap(host.bars.first { $0.key.monitor == fixture.sideMonitor.id }?.value)
+            )
+        }
+
+        let defaultHost = try await startBars { !$0.slots(for: fixture.mainMonitor.id).isEmpty }
+        XCTAssertFalse(defaultHost.demandsVisibleContainers)
+        XCTAssertTrue(controller.setVisibleContainerCount(counts.upperBound - 1))
+        var data = try barData()
+        XCTAssertNil(data.main.visibleContainers)
+        XCTAssertNil(data.side.visibleContainers)
+        bars.cleanup()
+
+        let source = try ShellContextDataExample.visibleContainersWidget()
+        let shell = ShellWidgetHost.shellDirectory(in: settings.settingsFileURL.deletingLastPathComponent())
+        let widgetDirectory = shell.appendingPathComponent("widgets/visible-containers", isDirectory: true)
+        try FileManager.default.createDirectory(at: widgetDirectory, withIntermediateDirectories: true)
+        try Data(source.utf8).write(to: widgetDirectory.appendingPathComponent("init.luau"))
+        let profile = "return { profiles = { default = { trailing = { \"visible-containers\" } } } }\n"
+        try Data(profile.utf8).write(to: shell.appendingPathComponent("shell.luau"))
+        _ = try await startBars { $0.demandsVisibleContainers }
+        XCTAssertTrue(controller.visibleContainersDemanded)
+        reconciler.reconcileNow()
+
+        let widget = try ShellRenderedWidget(name: "visible-containers", source: source)
+        for count in counts.reversed() {
+            if controller.setVisibleContainerCount(count) {
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(reconciler.pendingReconcileScope), .bordersAndBars)
+                reconciler.reconcileNow()
+            }
+            data = try barData()
+            XCTAssertEqual(data.main.visibleContainers, count)
+            XCTAssertEqual(data.side.visibleContainers, overrideCount)
+            let delivered = try XCTUnwrap(data.main.visibleContainers)
+            widget.set("visibleContainers") { $0.number(Double(delivered)) }
+            widget.render(data.main)
+            XCTAssertEqual(widget.strings(), [ShellContextDataExample.visibleContainersLabel(count)])
+        }
+
+        settings.niri.update(sideOverride(fits: false), for: fixture.sideMonitor)
+        controller.updateMonitorNiriSettings()
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(reconciler.pendingReconcileScope), .bordersAndBars)
+        reconciler.reconcileNow()
+        XCTAssertEqual(try barData().side.visibleContainers, counts.lowerBound)
+
+        bars.cleanup()
+        XCTAssertFalse(controller.visibleContainersDemanded)
     }
 
     private func renderedBarData(_ fixture: Fixture) throws -> ShellBarData {

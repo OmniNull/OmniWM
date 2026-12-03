@@ -5,6 +5,7 @@ import AppKit
 import Carbon
 import Observation
 @testable import OmniWM
+import OmniWMAutomation
 import OmniWMIPC
 import OmniWMScriptHost
 import XCTest
@@ -1315,6 +1316,45 @@ final class ShellWidgetClickTests: XCTestCase {
         harness.sink.vars.removeAll()
         host.updateVars()
         await changes.wait("the last reader releases layout window targets") { !host.demandsBarWindowLayout }
+    }
+
+    func testVisibleContainersDemandAndValueFollowTheDocumentedWidget() async throws {
+        let counts = IPCVisibleContainerCounts.range
+        let harness = try harness(
+            ShellContextDataExample.visibleContainersWidget(),
+            bars: [Harness.bar: ShellBarData(visibleContainers: counts.upperBound)]
+        )
+        defer { harness.close() }
+        let host = harness.host
+        let (changes, changed) = boundedChanges()
+        host.onVisibleContainersDemandChange = { _ in changed.yield() }
+        await changes.wait("the documented widget requests the visible containers") { host.demandsVisibleContainers }
+        await harness.layoutChanges.wait("the documented widget takes its slot") { harness.slot != nil }
+        let surface = try harness.barSurface()
+
+        func labels() -> [String] {
+            var found: [String] = []
+            _ = surface.layout.core.elements { content in
+                if content.text != 0, let label = surface.text?.string(content.text) { found.append(label) }
+                return false
+            }
+            return found
+        }
+
+        for count in counts.reversed() {
+            harness.sink.bars[Harness.bar]?.visibleContainers = count
+            host.updateBars()
+            let label = ShellContextDataExample.visibleContainersLabel(count)
+            await waitForApply(to: [surface]) { labels() == [label] }
+        }
+
+        harness.sink.bars[Harness.bar]?.visibleContainers = nil
+        host.updateBars()
+        await waitForApply(to: [surface]) { labels().isEmpty }
+        XCTAssertTrue(host.demandsVisibleContainers)
+
+        host.stop()
+        XCTAssertFalse(host.demandsVisibleContainers)
     }
 
     func testFinishedNotificationBatchSurvivesHostPopoutAndDrawerReopening() async throws {

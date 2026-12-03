@@ -57,7 +57,8 @@ extension ShellWidgetHost {
                 scratchpads: bar?.scratchpads ?? [],
                 drag: bar?.drag,
                 surface: data,
-                layoutWindowTargets: bar?.layoutWindowTargets == true
+                layoutWindowTargets: bar?.layoutWindowTargets == true,
+                visibleContainers: bar?.visibleContainers
             )
         }
         return result

@@ -183,6 +183,12 @@ extension WMController {
         if settings.niri.fitToVisibleContainerCount {
             rebalanceNiriSizesForVisibleContainerCountChange()
         }
+        noteVisibleContainersChanged()
+    }
+
+    func noteVisibleContainersChanged() {
+        guard visibleContainersDemanded else { return }
+        surfaceReconciler.noteBordersAndBarsChanged()
     }
 
     private func applyPersistedLayoutSettings(_ settings: SettingsStore) {

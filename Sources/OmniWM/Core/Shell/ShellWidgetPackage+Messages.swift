@@ -342,6 +342,7 @@ extension ShellWidgetPackage {
                     available: bar.layoutWindowTargets,
                     previous: previous?.layoutWindowTargets
                 )
+                | updateVisibleContainers(instance, bar.visibleContainers, previous: previous?.visibleContainers)
             setValue(instance, .island) { writer in
                 if let surface = bar.surface { surface.write(to: &writer) } else { writer.null() }
             }
@@ -370,6 +371,14 @@ extension ShellWidgetPackage {
             if available { writer.bool(true) } else { writer.null() }
         }
         return ShellDataKey.barWindowLayout.bit
+    }
+
+    private func updateVisibleContainers(_ instance: OpaquePointer, _ count: Int?, previous: Int?) -> UInt64 {
+        guard count != previous else { return 0 }
+        setValue(instance, .visibleContainers) { writer in
+            if let count { writer.number(Double(count)) } else { writer.null() }
+        }
+        return ShellDataKey.visibleContainers.bit
     }
 
     private func removeWindow(_ id: UUID, in script: ShellScript) {

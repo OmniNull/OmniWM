@@ -3,6 +3,7 @@
 
 import Foundation
 @testable import OmniWM
+import OmniWMAutomation
 import OmniWMScriptHost
 import QuartzCore
 import XCTest
@@ -38,6 +39,27 @@ func recipeStored<T: BinaryFloatingPoint>(_ value: T) -> T {
 
 func pathNumber(_ value: Double) -> Double {
     Double(String(format: "%.3f", value)) ?? .nan
+}
+
+enum ShellContextDataExample {
+    static let visibleContainersMarker = "`ctx.data.visibleContainers` is"
+
+    static func visibleContainersWidget() throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let page = try String(
+            contentsOf: root.appendingPathComponent("website/src/content/docs/omnishell/reference/context-data.mdx"),
+            encoding: .utf8
+        )
+        let marker = try XCTUnwrap(page.range(of: visibleContainersMarker))
+        let start = try XCTUnwrap(page.range(of: "```lua\n", range: marker.upperBound ..< page.endIndex))
+        let end = try XCTUnwrap(page.range(of: "\n```", range: start.upperBound ..< page.endIndex))
+        return String(page[start.upperBound ..< end.lowerBound])
+    }
+
+    static func visibleContainersLabel(_ count: Int) -> String {
+        count == IPCVisibleContainerCounts.range.lowerBound ? "VC Off" : "VC \(count)"
+    }
 }
 
 struct MissingTestPrerequisite: Error, CustomStringConvertible {
