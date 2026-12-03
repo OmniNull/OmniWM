@@ -12,6 +12,10 @@ final class BorderSettings {
         didSet { onChange?() }
     }
 
+    var enabledUntracked: Bool {
+        _enabled
+    }
+
     var width = BorderSettings.defaults.width {
         didSet { onChange?() }
     }

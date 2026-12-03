@@ -465,29 +465,57 @@ final class BorderSurfaceTests: XCTestCase {
     @MainActor
     func testFrameChangeOfAnOwnedFocusedWindowRedrawsTheBorder() throws {
         let (controller, entry) = try reconcileFixture()
-        let surfaceId = "owned-border-frame-test"
-        controller.ownedWindowRegistry.registerWindowNumber(
-            surfaceId: surfaceId,
-            policy: SurfacePolicy(
-                kind: .utility, hitTestPolicy: .frontmostInteractive, capturePolicy: .included,
-                suppressesManagedFocusRecovery: false
-            ),
-            windowNumber: entry.windowId, frameProvider: { self.frame }, visibilityProvider: { true }
-        )
-        defer {
-            controller.ownedWindowRegistry.unregister(surfaceId: surfaceId)
-            controller.hasStartedServices = false
-            controller.surfaceReconciler.cleanup()
-        }
-        XCTAssertTrue(controller.isOwnedWindow(windowNumber: entry.windowId))
+        let unrelatedWindowId = entry.windowId + 1
+        let surfaceIds = registerOwnedWindows([entry.windowId, unrelatedWindowId], in: controller)
+        defer { unregisterOwnedWindows(surfaceIds, in: controller) }
         controller.surfaceReconciler.reconcileNow()
         XCTAssertFalse(controller.surfaceReconciler.reconcileScheduled)
 
-        controller.axEventHandler.handleFrameChanged(windowId: UInt32(entry.windowId) + 1)
+        controller.axEventHandler.handleFrameChanged(windowId: UInt32(unrelatedWindowId))
         XCTAssertFalse(controller.surfaceReconciler.reconcileScheduled)
 
         controller.axEventHandler.handleFrameChanged(windowId: UInt32(entry.windowId))
         XCTAssertTrue(controller.surfaceReconciler.reconcileScheduled)
+    }
+
+    @MainActor
+    func testFrameChangeOfAnOwnedFocusedWindowLeavesDisabledBordersAlone() throws {
+        let (controller, entry) = try reconcileFixture()
+        let surfaceIds = registerOwnedWindows([entry.windowId], in: controller)
+        defer { unregisterOwnedWindows(surfaceIds, in: controller) }
+        controller.settings.borders.enabled = false
+        controller.borderSettingsChanged()
+        controller.surfaceReconciler.reconcileNow()
+        XCTAssertFalse(controller.surfaceReconciler.reconcileScheduled)
+
+        controller.axEventHandler.handleFrameChanged(windowId: UInt32(entry.windowId))
+        XCTAssertFalse(controller.surfaceReconciler.reconcileScheduled)
+    }
+
+    @MainActor
+    private func registerOwnedWindows(_ windowIds: [Int], in controller: WMController) -> [String] {
+        windowIds.map { windowId in
+            let surfaceId = "owned-border-frame-\(windowId)"
+            controller.ownedWindowRegistry.registerWindowNumber(
+                surfaceId: surfaceId,
+                policy: SurfacePolicy(
+                    kind: .utility, hitTestPolicy: .frontmostInteractive, capturePolicy: .included,
+                    suppressesManagedFocusRecovery: false
+                ),
+                windowNumber: windowId, frameProvider: { self.frame }, visibilityProvider: { true }
+            )
+            XCTAssertTrue(controller.isOwnedWindow(windowNumber: windowId))
+            return surfaceId
+        }
+    }
+
+    @MainActor
+    private func unregisterOwnedWindows(_ surfaceIds: [String], in controller: WMController) {
+        for surfaceId in surfaceIds {
+            controller.ownedWindowRegistry.unregister(surfaceId: surfaceId)
+        }
+        controller.hasStartedServices = false
+        controller.surfaceReconciler.cleanup()
     }
 
     @MainActor

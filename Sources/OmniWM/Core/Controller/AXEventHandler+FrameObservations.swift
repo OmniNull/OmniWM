@@ -117,9 +117,10 @@ extension AXEventHandler {
     }
 
     private func noteOwnedBorderFrameChanged(windowId: UInt32, controller: WMController) {
-        guard let token = controller.workspaceManager.borderFocusToken,
+        guard controller.settings.borders.enabledUntracked,
+              let token = controller.workspaceManager.borderFocusToken,
               token.windowId == Int(windowId),
-              isWindowDisplayable(token: token)
+              controller.workspaceManager.withEntry(token, { controller.isManagedWindowDisplayable($0) }) == true
         else { return }
         controller.surfaceReconciler.noteBorderChanged()
     }
