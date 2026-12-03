@@ -112,8 +112,7 @@ final class WMController {
         }
     }
 
-    @ObservationIgnored
-    private(set) lazy var eventInterpreter = EventInterpreter(controller: self)
+    @ObservationIgnored private(set) lazy var eventInterpreter = EventInterpreter(controller: self)
     let focusPolicyEngine: FocusPolicyEngine
     let windowRuleEngine = WindowRuleEngine()
 

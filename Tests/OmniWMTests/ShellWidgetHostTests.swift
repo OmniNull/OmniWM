@@ -1278,6 +1278,31 @@ final class ShellWidgetClickTests: XCTestCase {
         surface.release(at: point)
     }
 
+    func testAVisibleContainersOnlyChangeLeavesBarReadersUnrendered() async throws {
+        let unit: CGFloat = 10
+        let renamedBadges = "renamed"
+        let harness = try harness("""
+        local renders = 0
+        function render(ctx)
+            renders += 1
+            local renamed = if ctx.data.bar.badges == "\(renamedBadges)" then 1 else 0
+            return ui.box{ w = \(unit) * renders + renamed, h = \(unit) }
+        end
+        """)
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait { harness.slot?.size.width == unit }
+
+        harness.sink.bars[Harness.bar]?.visibleContainers = IPCVisibleContainerCounts.range.upperBound
+        host.updateBars()
+        harness.sink.bars[Harness.bar]?.badges = renamedBadges
+        host.updateBars()
+        await harness.layoutChanges.wait {
+            harness.slot.map { $0.size.width.truncatingRemainder(dividingBy: unit) == 1 } == true
+        }
+        XCTAssertEqual(harness.slot?.size.width, unit * 2 + 1)
+    }
+
     func testLayoutWindowDemandAndMarkerFollowTheWidgetRead() async throws {
         let awaitingWidth: CGFloat = 18
         let readyWidth = awaitingWidth * 2

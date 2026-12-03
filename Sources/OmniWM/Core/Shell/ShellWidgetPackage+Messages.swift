@@ -335,17 +335,13 @@ extension ShellWidgetPackage {
             let previous = states[key]?.bar
             let revealed = previous?.surface?.visible == false && bar.surface?.visible != false
             guard let instance = script.instances[key] ?? create(key, in: script) else { continue }
-            setValue(instance, .bar) { bar.write(to: &$0) }
-            let changed = ShellDataKey.bar.bit | ShellDataKey.island.bit
+            let changed = updateBarView(instance, bar, previous: created ? nil : previous)
                 | updateBarWindowLayout(
                     instance,
                     available: bar.layoutWindowTargets,
                     previous: previous?.layoutWindowTargets
                 )
                 | updateVisibleContainers(instance, bar.visibleContainers, previous: previous?.visibleContainers)
-            setValue(instance, .island) { writer in
-                if let surface = bar.surface { surface.write(to: &writer) } else { writer.null() }
-            }
             states[key]?.bar = bar
             if declaration.hasTrigger, created || bar.displayChanged(from: previous) {
                 await trigger(
@@ -363,6 +359,15 @@ extension ShellWidgetPackage {
                 changed: revealed ? nil : changed
             )
         }
+    }
+
+    private func updateBarView(_ instance: OpaquePointer, _ bar: ShellBarData, previous: ShellBarData?) -> UInt64 {
+        guard bar.viewDiffers(from: previous) else { return 0 }
+        setValue(instance, .bar) { bar.write(to: &$0) }
+        setValue(instance, .island) { writer in
+            if let surface = bar.surface { surface.write(to: &writer) } else { writer.null() }
+        }
+        return ShellDataKey.bar.bit | ShellDataKey.island.bit
     }
 
     private func updateBarWindowLayout(_ instance: OpaquePointer, available: Bool, previous: Bool?) -> UInt64 {

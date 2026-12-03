@@ -155,6 +155,16 @@ struct ShellBarData: Equatable, Sendable {
     var layoutWindowTargets = false
     var visibleContainers: Int?
 
+    func viewDiffers(from previous: ShellBarData?) -> Bool {
+        guard let previous,
+              previous.layoutWindowTargets != layoutWindowTargets || previous.visibleContainers != visibleContainers
+        else { return true }
+        var view = previous
+        view.layoutWindowTargets = layoutWindowTargets
+        view.visibleContainers = visibleContainers
+        return view != self
+    }
+
     func write(to writer: inout ShellValueWriter) {
         writer.map(8 + (layout == nil ? 0 : 1) + (workspacesRoom == nil ? 0 : 1))
         writer.key("drag")
