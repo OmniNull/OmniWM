@@ -27,7 +27,7 @@ extension MouseEventHandler {
             columnContextAvailable: lockedContext.columnScrollCandidate && controller.niriEngine != nil,
             windowContextAvailable: lockedContext.windowGestureTarget != nil
         ) else {
-            dropGestureUnlessDirectionMayResolve(config, lockedContext: lockedContext, translation: translation)
+            dropGestureUnlessDirectionMayResolve(config, lockedContext: lockedContext, metrics: metrics)
             return false
         }
         if case .overview = mode, overviewGestureInteractive,
@@ -64,13 +64,14 @@ extension MouseEventHandler {
     private func dropGestureUnlessDirectionMayResolve(
         _ config: TrackpadGestureIntent.Config,
         lockedContext: MouseInputState.LockedGestureContext,
-        translation: CGVector
+        metrics: GestureFrameMetrics
     ) {
         if lockedContext.windowGestureTarget == nil,
            TrackpadGestureIntent.directionMayStillResolve(
                config,
                fingerCount: lockedContext.fingerCount,
-               cumulativeTranslation: translation
+               cumulativeTranslation: CGVector(dx: metrics.cumulativeX, dy: metrics.cumulativeY),
+               surfaceAspectRatio: state.gestureSurfaceAspectRatio
            )
         {
             return

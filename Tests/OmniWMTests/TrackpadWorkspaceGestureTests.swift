@@ -1392,6 +1392,41 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         XCTAssertEqual(activeWorkspace(fixture), fixture.ws1)
     }
 
+    func testPhysicalAxisKeepsTheUndecidedTravelLimitInRawUnits() throws {
+        let fixture = try makeFixture(workspaceSwipeEnabled: false)
+        let controller = fixture.controller
+        controller.setAnimationsEnabled(false)
+        controller.settings.gestures.overviewGestureEnabled = true
+        controller.settings.gestures.overviewGestureFingerCount = .three
+        let handler = controller.mouseEventHandler
+        let pad = CGSize(width: 156, height: 96)
+        let gestureUnits = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let oneUnit = 1 / gestureUnits
+        let normalizedY = TrackpadGestureIntent.undecidedDirectionTravelLimit * 3 / 4 * oneUnit
+        let normalizedX = normalizedY + oneUnit
+        let center = CGPoint(x: 0.5, y: 0.5)
+        let location = fixture.monitor.frame.center
+        let contactCount = controller.settings.gestures.overviewGestureFingerCount.rawValue
+        let beganTime: TimeInterval = 1
+        func send(_ phase: NSEvent.Phase, point: CGPoint, timestamp: TimeInterval) {
+            var frame = MouseEventHandler.GestureEventSnapshot(
+                location: location, phaseRawValue: phase.rawValue, timestamp: timestamp,
+                touches: Array(repeating: .init(phase: .moved, normalizedPosition: point), count: contactCount)
+            )
+            frame.surfaceAspectRatio = pad.height / pad.width
+            handler.receiveTapGestureEvent(frame)
+        }
+        send(.began, point: center, timestamp: beganTime)
+        XCTAssertEqual(handler.tapInputs.gesturePhase, .armed)
+
+        send(
+            .changed,
+            point: CGPoint(x: center.x + normalizedX, y: center.y + normalizedY),
+            timestamp: beganTime.nextUp
+        )
+        XCTAssertEqual(handler.tapInputs.gesturePhase, .idle)
+    }
+
     func testSwipeAxisFollowsThePhysicalDirectionOnTheSurface() async throws {
         for (degrees, expectsColumnScroll) in [(40.0, true), (50.0, false)] {
             let fixture = try makeFixture(scrollGestureEnabled: true)

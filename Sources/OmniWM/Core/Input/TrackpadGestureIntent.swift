@@ -219,14 +219,16 @@ enum TrackpadGestureIntent {
     static func directionMayStillResolve(
         _ config: Config,
         fingerCount: Int,
-        cumulativeTranslation: CGVector
+        cumulativeTranslation: CGVector,
+        surfaceAspectRatio: CGFloat = 1
     ) -> Bool {
         guard fingerCount != appScrollFingerCount else { return false }
         let horizontal = abs(cumulativeTranslation.dx)
         let vertical = abs(cumulativeTranslation.dy)
         let travelSquared = horizontal * horizontal + vertical * vertical
+        let physicalVertical = vertical * surfaceAspectRatio
         guard travelSquared < undecidedDirectionTravelLimit * undecidedDirectionTravelLimit,
-              min(horizontal, vertical) * undecidedDirectionAxisRatio >= max(horizontal, vertical)
+              min(horizontal, physicalVertical) * undecidedDirectionAxisRatio >= max(horizontal, physicalVertical)
         else { return false }
         return (config.workspaceSwipeEnabled && fingerCount == config.workspaceSwipeFingerCount)
             || (config.overviewAction != nil && fingerCount == config.overviewFingerCount)
