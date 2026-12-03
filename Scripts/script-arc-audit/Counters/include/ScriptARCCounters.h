@@ -14,6 +14,7 @@ void script_arc_follow(const void *task, bool has_seed);
 void script_arc_follow_main_task(const void *task);
 void script_arc_finish(void);
 void script_arc_follow_timer(void);
+void script_arc_validate_sample(unsigned callbacks);
 void script_arc_report(const char *route, const char *control, unsigned callbacks);
 void script_arc_save_native_key(void);
 void script_arc_check_native_key(void);
