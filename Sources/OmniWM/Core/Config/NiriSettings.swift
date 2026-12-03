@@ -158,7 +158,7 @@ final class NiriSettings {
             singleWindowFit: singleWindowFit,
             containerPrimarySpanPresets: containerPrimarySpanPresets,
             defaultContainerPrimarySpan: defaultContainerPrimarySpan.map { .custom($0) }
-                ?? (opensNewWindowsAtAppWidth ? .app : nil),
+                ?? (opensNewWindowsAtAppWidth ? .app : .auto),
             edgeGaps: edgeGaps,
             resizeStepPercent: resizeStepPercent,
             moveWindowStacksIntoColumn: moveWindowStacksIntoColumn,
