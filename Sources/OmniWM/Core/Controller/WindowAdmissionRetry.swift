@@ -413,6 +413,7 @@ extension AXEventHandler {
         if let source = schedule.identityRebindSource {
             resumeQueuedIdentityRebind(for: source.handle)
         }
+        recheckExhaustedRetryLater(windowId: windowId)
     }
 
     private func scheduleAdmissionRetryTask(

@@ -246,6 +246,64 @@ extension AXEventHandler {
         cancelCreatedWindowRetry(windowId: windowId)
     }
 
+    func forgetExhaustedRetriesForVanishedWindows() {
+        guard let controller else { return }
+        var generations: [UInt32: UInt64] = [:]
+        for (windowId, state) in admissionRetryStateByWindowId
+            where state.exhausted && state.executionPhase == .waiting
+            && controller.workspaceManager.entry(forWindowId: Int(windowId)) == nil
+        {
+            generations[windowId] = state.generation
+        }
+        guard !generations.isEmpty else { return }
+        let describeWindows = windowInfoBatchProvider
+        Task { @MainActor [weak self] in
+            guard let described = try? await describeWindows(Set(generations.keys)), let self else { return }
+            for (windowId, generation) in generations where described[windowId] == nil {
+                // A create that arrived after the batch reuses the generation, so it shows only as work in progress.
+                // A queued destroy finishes the window itself.
+                guard let state = admissionRetryStateByWindowId[windowId],
+                      state.exhausted, state.generation == generation, state.executionPhase == .waiting,
+                      !hasQueuedCreateOrDestroy(windowId: windowId), !deferredCreatedWindowIds.contains(windowId)
+                else { continue }
+                WindowAdmissionTrace.record(
+                    .init(
+                        action: .admissionDisappeared,
+                        pid: state.expectedToken?.pid,
+                        windowId: Int(windowId),
+                        reason: "exhausted_retry_window_vanished",
+                        attempt: state.attempt,
+                        retryGeneration: generation
+                    )
+                )
+                cancelCGSWindowAdmission(windowId: windowId)
+            }
+        }
+    }
+
+    // The window server can still describe a window when its retries run out or its destroy event arrives.
+    func recheckExhaustedRetryLater(windowId: UInt32) {
+        guard admissionRetryStateByWindowId[windowId]?.exhausted == true else { return }
+        guard lifecycleQueries.exhaustedRetryRecheck == nil else {
+            lifecycleQueries.exhaustedRetryRecheckIsStale = true
+            return
+        }
+        scheduleExhaustedRetryRecheck()
+    }
+
+    private func scheduleExhaustedRetryRecheck() {
+        let delay = lifecycleQueries.exhaustedRetryRecheckDelay
+        lifecycleQueries.exhaustedRetryRecheck = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            lifecycleQueries.exhaustedRetryRecheck = nil
+            forgetExhaustedRetriesForVanishedWindows()
+            guard lifecycleQueries.exhaustedRetryRecheckIsStale else { return }
+            lifecycleQueries.exhaustedRetryRecheckIsStale = false
+            scheduleExhaustedRetryRecheck()
+        }
+    }
+
     func resetCreatedWindowRetryState() {
         for (windowId, state) in admissionRetryStateByWindowId {
             state.task?.cancel()
