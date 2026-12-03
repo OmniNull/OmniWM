@@ -617,6 +617,50 @@ final class SettingsFileModelTests: XCTestCase {
     }
 
     @MainActor
+    func testWorkspaceSwipeSensitivityRoundTripsClampsAndDefaultsWhenOmitted() throws {
+        let range = GestureSettings.workspaceSwipeSensitivityRange
+        for (value, expected) in [
+            (2.5, 2.5), (0, range.lowerBound), (range.upperBound.nextUp, range.upperBound),
+            (.nan, 1.0), (.infinity, 1.0)
+        ] {
+            let settings = makeSettingsStore()
+            settings.gestures.workspaceSwipeSensitivity = value
+            XCTAssertEqual(settings.gestures.workspaceSwipeSensitivity, expected)
+            let data = try SettingsLuauDocument.initialSource(settings.toExport())
+            let decoded = try SettingsLuauFixture.decode(data)
+            XCTAssertEqual(decoded.gestures.workspaceSwipeSensitivity, expected)
+            settings.gestures.workspaceSwipeSensitivity = 3
+            settings.gestures.apply(decoded.gestures)
+            XCTAssertEqual(settings.gestures.workspaceSwipeSensitivity, expected)
+        }
+
+        let settings = makeSettingsStore()
+        var export = SettingsExport.defaults()
+        export.gestures.workspaceSwipeSensitivity = nil
+        settings.gestures.workspaceSwipeSensitivity = 3
+        settings.gestures.apply(export.gestures)
+        XCTAssertEqual(settings.gestures.workspaceSwipeSensitivity, 1)
+    }
+
+    @MainActor
+    func testWorkspaceSwipeSensitivityFromTheFileIsClamped() throws {
+        var export = SettingsExport.defaults()
+        export.gestures.workspaceSwipeSensitivity = 2.5
+        let encoded = try String(decoding: SettingsLuauDocument.initialSource(export), as: UTF8.self)
+        XCTAssertTrue(encoded.contains("workspaceSwipeSensitivity = 2.5,\n"))
+        let range = GestureSettings.workspaceSwipeSensitivityRange
+        for (text, expected) in [("99", range.upperBound), ("0.1", range.lowerBound)] {
+            let edited = encoded.replacingOccurrences(
+                of: "workspaceSwipeSensitivity = 2.5,\n", with: "workspaceSwipeSensitivity = \(text),\n"
+            )
+            let decoded = try SettingsLuauFixture.decode(Data(edited.utf8))
+            let settings = makeSettingsStore()
+            settings.gestures.apply(decoded.gestures)
+            XCTAssertEqual(settings.gestures.workspaceSwipeSensitivity, expected, text)
+        }
+    }
+
+    @MainActor
     func testHorizontalWorkspaceSwipeSelectionSurvivesFingerCountCollision() {
         var export = SettingsExport.defaults()
         export.gestures.scrollEnabled = true

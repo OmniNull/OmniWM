@@ -301,6 +301,8 @@ extension SettingsFileModel {
     private func gesturesForExport() -> SettingsExport.Gestures {
         var gestures = gestures
         gestures.workspaceSwipeEdgeBehavior = gestures.workspaceSwipeEdgeBehavior ?? .cycle
+        gestures.workspaceSwipeSensitivity = gestures.workspaceSwipeSensitivity ?? SettingsExport.Gestures
+            .defaultWorkspaceSwipeSensitivity
         gestures.overviewGestureEnabled = gestures.overviewGestureEnabled ?? false
         gestures.overviewGestureFingerCount = gestures.overviewGestureFingerCount ?? .four
         gestures.windowMoveEnabled = gestures.windowMoveEnabled ?? false
