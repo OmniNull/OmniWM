@@ -119,8 +119,7 @@ final class WMController {
 
     @ObservationIgnored
     private(set) lazy var tabRailManager = TabRailManager(motionPolicy: motionPolicy, appInfoCache: appInfoCache)
-    @ObservationIgnored
-    var deferredNativeFullscreenFocus: DeferredNativeFullscreenFocus?
+    @ObservationIgnored var deferredNativeFullscreenFocus: DeferredNativeFullscreenFocus?
     @ObservationIgnored
     lazy var nativeFullscreenPlaceholderManager: NativeFullscreenPlaceholderManager = {
         let manager = NativeFullscreenPlaceholderManager()

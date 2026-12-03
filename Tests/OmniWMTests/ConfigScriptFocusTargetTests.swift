@@ -7,6 +7,7 @@ import XCTest
 
 @MainActor
 final class ConfigScriptFocusTargetTests: XCTestCase {
+    private static let boundaryStep: Duration = .nanoseconds(1)
     private let display = NiriGatherFixture.monitor(displayId: 1)
     private let windows = ["1": [1], "2": [2, 3], "3": [4, 5], "4": []]
 
@@ -325,19 +326,23 @@ final class ConfigScriptFocusTargetTests: XCTestCase {
         if resumeFromSpaceInventory {
             let desktopSample = try XCTUnwrap(NativeSpaceTopologySample(topology: topology))
             let inventory = controller.serviceLifecycleManager.topologyInventory
-            let settled = expectation(description: "Two stable desktop Space samples")
+            let expected = activation(of: 2, in: base)
+            let fronted = expectation(description: "The deferred fullscreen window is fronted")
+            base.focusRecorder.onChange = {
+                if Array(base.focusRecorder.operations.dropFirst(before)) == expected { fronted.fulfill() }
+            }
+            defer { base.focusRecorder.onChange = nil }
             var reads = 0
             inventory.sleeper = { _ in }
             inventory.sampleProvider = {
                 reads += 1
-                if reads == 3 { settled.fulfill() }
                 return reads == 1 ? fullscreenSample : desktopSample
             }
             defer { inventory.cancel() }
             inventory.schedule(reason: .activeSpaceChanged, baseline: topology)
-            await fulfillment(of: [settled], timeout: failureBound)
+            await fulfillment(of: [fronted], timeout: failureBound)
         } else {
-            now += .seconds(3)
+            now += IntentLedger.lateEchoWindow + Self.boundaryStep
             base.manager.commitSpaceTopology(topology)
             let sourceAX = try XCTUnwrap(base.manager.entry(for: source)?.axRef)
             controller.hasStartedServices = true

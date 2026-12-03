@@ -104,6 +104,7 @@ extension AXEventHandler {
         let origin = facts.origin
         let appFullscreen = observation.focusedWindow.isFullscreen
         if source == .focusedWindowChanged, origin == .external, !appFullscreen,
+           controller.deferredNativeFullscreenFocus != nil,
            !observation.focusedWindow.isSystemModalSurface,
            !hasRecentMouseFocusIntent(for: entry.token),
            controller.deferFullscreenDepartureEcho(entry.token)

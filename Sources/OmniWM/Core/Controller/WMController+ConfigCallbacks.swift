@@ -123,39 +123,45 @@ extension WMController {
         case let .dwindleReplace(replace):
             return performConfigScriptDwindleReplace(replace, target: target).externalResult
         case let .window(window):
-            guard target.sessionID == scriptSession.identity else { return .staleWindowId }
-            if window.action == .summonRight {
-                guard matchesConfigScriptFocus(target), workspaceManager.selectedManagedToken == target.token else {
-                    return .staleWindowId
-                }
+            return performConfigScriptWindow(window, target: target)
+        }
+    }
+
+    private func performConfigScriptWindow(
+        _ window: borrowing ConfigScriptWindowRequest, target: ConfigScriptTarget
+    ) -> ExternalCommandResult {
+        guard target.sessionID == scriptSession.identity else { return .staleWindowId }
+        if window.action == .summonRight {
+            guard matchesConfigScriptFocus(target), workspaceManager.selectedManagedToken == target.token else {
+                return .staleWindowId
             }
-            if let automationRefusal { return automationRefusal }
-            guard window.session == scriptSession.identity else { return .staleWindowId }
-            switch window.check {
-            case nil:
-                return performWindowAction(window.action, on: window.token)
-            case .fromEdge:
-                guard window.token == target.token, let anchor = target.workspaceId else { return .invalidArguments }
-                return performWindowAction(window.action, on: window.token, edgeOf: anchor)
-            case let .focus(targetOf, nativeFullscreen):
-                let manager = workspaceManager
-                if let workspaceId = targetOf?.id,
-                   activeWorkspace()?.id != workspaceId
-                   || !target.focus.unchanged(in: manager.configScriptFocusBaseline, apartFrom: window.token)
-                   || manager.resolveWorkspaceFocusToken(in: workspaceId) != window.token
-                {
-                    return .noChange
-                }
-                guard !nativeFullscreen || manager.showsNativeFullscreenPlaceholder(for: window.token) else {
-                    return .noChange
-                }
-                if nativeFullscreen, targetOf != nil, let source = target.focus.owner.managedToken,
-                   deferNativeFullscreenFocus(window.token, leaving: source)
-                {
-                    return .executed
-                }
-                return performWindowAction(window.action, on: window.token)
+        }
+        if let automationRefusal { return automationRefusal }
+        guard window.session == scriptSession.identity else { return .staleWindowId }
+        switch window.check {
+        case nil:
+            return performWindowAction(window.action, on: window.token)
+        case .fromEdge:
+            guard window.token == target.token, let anchor = target.workspaceId else { return .invalidArguments }
+            return performWindowAction(window.action, on: window.token, edgeOf: anchor)
+        case let .focus(targetOf, nativeFullscreen):
+            let manager = workspaceManager
+            if let workspaceId = targetOf?.id,
+               activeWorkspace()?.id != workspaceId
+               || !target.focus.unchanged(in: manager.configScriptFocusBaseline, apartFrom: window.token)
+               || manager.resolveWorkspaceFocusToken(in: workspaceId) != window.token
+            {
+                return .noChange
             }
+            guard !nativeFullscreen || manager.showsNativeFullscreenPlaceholder(for: window.token) else {
+                return .noChange
+            }
+            if nativeFullscreen, targetOf != nil, let source = target.focus.owner.managedToken,
+               deferNativeFullscreenFocus(window.token, leaving: source)
+            {
+                return .executed
+            }
+            return performWindowAction(window.action, on: window.token)
         }
     }
 

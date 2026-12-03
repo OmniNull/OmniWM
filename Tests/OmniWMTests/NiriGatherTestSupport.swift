@@ -8,7 +8,11 @@ import XCTest
 
 @MainActor
 final class NiriGatherFocusOperationRecorder {
-    var operations: [String] = []
+    var operations: [String] = [] {
+        didSet { onChange?() }
+    }
+
+    var onChange: (() -> Void)?
 
     var windowFocusOperations: WindowFocusOperations {
         WindowFocusOperations(

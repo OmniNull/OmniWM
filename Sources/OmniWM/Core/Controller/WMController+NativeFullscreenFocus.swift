@@ -34,7 +34,6 @@ extension WMController {
               intentLedger.newestFocusIntentId() == intent.id
         else { return false }
 
-        // WindowServer can still be leaving this Space after the desktop window has received focus.
         selectNativeFullscreenPlaceholder(entry)
         deferredNativeFullscreenFocus = DeferredNativeFullscreenFocus(
             record: record, source: source, sourceIntent: intent.id, space: space

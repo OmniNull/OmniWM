@@ -32,7 +32,7 @@ extension IntentLedger {
         return matches
     }
 
-    private static let lateEchoWindow: Duration = .seconds(1)
+    static let lateEchoWindow: Duration = .seconds(1)
     func classifyFocusObservation(token: WindowToken) -> EchoClassification {
         if let intent = openFocusIntent(token: token) {
             return .echoOf(intent)
