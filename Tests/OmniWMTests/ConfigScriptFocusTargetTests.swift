@@ -260,6 +260,103 @@ final class ConfigScriptFocusTargetTests: XCTestCase {
         try await fixture.run(named: "Dispatched 1")
     }
 
+    func testCheckedFullscreenFocusWaitsForTheSpaceItJustLeft() async throws {
+        try await checkDeferredFullscreenFocus(resumeFromSpaceInventory: false)
+    }
+
+    func testCheckedFullscreenFocusResumesWhenTheInventoryReturnsToItsBaseline() async throws {
+        try await checkDeferredFullscreenFocus(resumeFromSpaceInventory: true)
+    }
+
+    func testCheckedFullscreenFocusDoesNotResumeAfterSwitchingAwayAndBack() async throws {
+        try await checkDeferredFullscreenFocus(resumeFromSpaceInventory: false, switchAwayAndBack: true)
+    }
+
+    private func checkDeferredFullscreenFocus(
+        resumeFromSpaceInventory: Bool, switchAwayAndBack: Bool = false
+    ) async throws {
+        let fixture = try await scene()
+        let base = fixture.base
+        let controller = base.controller
+        let (desktop, fullscreen) = (base.workspace("1"), base.workspace("2"))
+        let (source, target) = (base.token(1), base.token(2))
+        var topology = SpaceTopology(
+            displays: [.init(displayIdentifier: display.id.scriptIdentifier, spaceIds: [1, 2], currentSpaceId: 2)],
+            activeSpaceId: 2,
+            fullscreenSpaceIds: [2],
+            windowSpace: [source.windowId: 1, target.windowId: 2]
+        )
+        base.manager.commitSpaceTopology(topology)
+        let fullscreenSample = try XCTUnwrap(NativeSpaceTopologySample(topology: topology))
+        let request = try await staged(
+            2,
+            "{ targetOf = '\(fullscreen.uuidString)', nativeFullscreen = true }",
+            in: fixture
+        )
+        var now = controller.intentLedger.clock()
+        controller.intentLedger.clock = { now }
+        _ = controller.intentLedger.beginManagedRequest(token: source, workspaceId: desktop)
+        XCTAssertNotNil(controller.intentLedger.confirmManagedRequest(token: source, source: .focusedWindowChanged))
+        XCTAssertTrue(controller.workspaceNavigationHandler.switchWorkspace(rawWorkspaceID: "2"))
+
+        let before = base.focusRecorder.operations.count
+        XCTAssertEqual(perform(request, in: fixture), .executed)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(Array(base.focusRecorder.operations.dropFirst(before)), [])
+        XCTAssertEqual(controller.activeWorkspace()?.id, fullscreen)
+
+        topology.displays[0].currentSpaceId = 1
+        topology.activeSpaceId = 1
+        if switchAwayAndBack {
+            let intent = controller.intentLedger.newestFocusIntentId()
+            XCTAssertTrue(controller.workspaceNavigationHandler.switchWorkspace(rawWorkspaceID: "4"))
+            XCTAssertEqual(controller.activeWorkspace()?.id, base.workspace("4"))
+            XCTAssertTrue(controller.workspaceNavigationHandler.switchWorkspace(rawWorkspaceID: "2"))
+            XCTAssertEqual(controller.activeWorkspace()?.id, fullscreen)
+            XCTAssertEqual(controller.intentLedger.newestFocusIntentId(), intent)
+            XCTAssertEqual(base.manager.selectedManagedToken, target)
+            XCTAssertEqual(base.manager.externalFocusToken, target)
+
+            base.manager.commitSpaceTopology(topology)
+            controller.resumeDeferredNativeFullscreenFocus()
+            XCTAssertEqual(Array(base.focusRecorder.operations.dropFirst(before)), [])
+            return
+        }
+        if resumeFromSpaceInventory {
+            let desktopSample = try XCTUnwrap(NativeSpaceTopologySample(topology: topology))
+            let inventory = controller.serviceLifecycleManager.topologyInventory
+            let settled = expectation(description: "Two stable desktop Space samples")
+            var reads = 0
+            inventory.sleeper = { _ in }
+            inventory.sampleProvider = {
+                reads += 1
+                if reads == 3 { settled.fulfill() }
+                return reads == 1 ? fullscreenSample : desktopSample
+            }
+            defer { inventory.cancel() }
+            inventory.schedule(reason: .activeSpaceChanged, baseline: topology)
+            await fulfillment(of: [settled], timeout: failureBound)
+        } else {
+            now += .seconds(3)
+            base.manager.commitSpaceTopology(topology)
+            let sourceAX = try XCTUnwrap(base.manager.entry(for: source)?.axRef)
+            controller.hasStartedServices = true
+            defer { controller.hasStartedServices = false }
+            controller.axEventHandler.handleActivationFactsResolved(
+                ActivationFacts(
+                    pid: source.pid,
+                    source: .focusedWindowChanged,
+                    origin: .external,
+                    observationGeneration: 0,
+                    requestedAtSeq: base.manager.worldSeq,
+                    focusedWindow: .init(axRef: sourceAX, isFullscreen: false, isSystemModalSurface: false)
+                )
+            )
+        }
+        XCTAssertEqual(controller.activeWorkspace()?.id, fullscreen)
+        XCTAssertEqual(Array(base.focusRecorder.operations.dropFirst(before)), activation(of: 2, in: base))
+    }
+
     func testTheSwitchHandoffKeepsAFullscreenActivationInEitherOrder() async throws {
         for activationFirst in [true, false] {
             let base = try await scene().base

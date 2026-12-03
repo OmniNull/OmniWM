@@ -149,6 +149,11 @@ extension WMController {
                 guard !nativeFullscreen || manager.showsNativeFullscreenPlaceholder(for: window.token) else {
                     return .noChange
                 }
+                if nativeFullscreen, targetOf != nil, let source = target.focus.owner.managedToken,
+                   deferNativeFullscreenFocus(window.token, leaving: source)
+                {
+                    return .executed
+                }
                 return performWindowAction(window.action, on: window.token)
             }
         }
