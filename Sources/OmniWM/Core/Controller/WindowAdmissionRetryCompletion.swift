@@ -257,8 +257,10 @@ extension AXEventHandler {
         }
         guard !generations.isEmpty else { return }
         let describeWindows = windowInfoBatchProvider
+        lifecycleQueries.exhaustedRetrySweep?.cancel()
         lifecycleQueries.exhaustedRetrySweep = Task { @MainActor [weak self] in
-            guard let described = try? await describeWindows(Set(generations.keys)), let self else { return }
+            guard let described = try? await describeWindows(Set(generations.keys)), !Task.isCancelled, let self
+            else { return }
             for (windowId, generation) in generations where described[windowId] == nil {
                 guard let state = admissionRetryStateByWindowId[windowId],
                       state.exhausted, state.generation == generation, state.executionPhase == .waiting,
@@ -291,9 +293,9 @@ extension AXEventHandler {
     }
 
     private func scheduleExhaustedRetryRecheck() {
-        let wait = lifecycleQueries.exhaustedRetryRecheckWait
+        let sleep = lifecycleQueries.exhaustedRetryRecheckSleeper
         lifecycleQueries.exhaustedRetryRecheck = Task { @MainActor [weak self] in
-            await wait()
+            try? await sleep(Self.exhaustedRetryRecheckDelay)
             guard !Task.isCancelled, let self else { return }
             lifecycleQueries.exhaustedRetryRecheck = nil
             forgetExhaustedRetriesForVanishedWindows()

@@ -17,46 +17,31 @@ final class WindowAdmissionVanishedWindowTests: XCTestCase {
         }
     }
 
-    @MainActor
-    private final class RecheckGate {
-        private var permits = 0
-        private var waiters: [CheckedContinuation<Void, Never>] = []
-
-        func wait() async {
-            guard permits == 0 else {
-                permits -= 1
-                return
-            }
-            await withCheckedContinuation { waiters.append($0) }
-        }
-
-        func release() {
-            guard waiters.isEmpty else {
-                waiters.removeFirst().resume()
-                return
-            }
-            permits += 1
-        }
-    }
-
     private let pid: pid_t = 490_301
 
     func testExhaustedRetriesAreForgottenOnceTheServerDropsTheirWindow() async throws {
         let controller = WindowAdmissionTestSupport.controller()
         let handler = controller.axEventHandler
         defer { handler.cleanup() }
-        let gate = installRecheckGate(handler)
+        let sleeper = installRecheckSleeper(handler)
         let survivor: UInt32 = 490_303
         let vanished: UInt32 = 490_304
         seedExhausted(handler, windowId: survivor)
-        seedExhausted(handler, windowId: vanished)
+        seedFinalRetry(handler, windowId: vanished)
         handler.windowInfoBatchProvider = { [survivorInfo = self.info(survivor)] ids in
             ids.contains(survivor) ? [survivor: survivorInfo] : [:]
         }
 
-        handler.recheckExhaustedRetryLater(windowId: vanished)
-        try await runPendingRecheck(handler, gate: gate)
+        XCTAssertFalse(handler.scheduleAdmissionRetry(
+            windowId: vanished,
+            expectedToken: WindowToken(pid: pid, windowId: Int(vanished)),
+            reason: .axWindowMissing,
+            trigger: .create
+        ))
+        XCTAssertEqual(handler.admissionRetryStateByWindowId[vanished]?.exhausted, true)
+        try await runPendingRecheck(handler, sleeper: sleeper)
 
+        XCTAssertEqual(sleeper.requestedDurations, [AXEventHandler.exhaustedRetryRecheckDelay])
         XCTAssertEqual(Array(handler.admissionRetryStateByWindowId.keys), [survivor])
         XCTAssertEqual(handler.admissionRetryStateByWindowId[survivor]?.exhausted, true)
     }
@@ -65,7 +50,7 @@ final class WindowAdmissionVanishedWindowTests: XCTestCase {
         let controller = WindowAdmissionTestSupport.controller()
         let handler = controller.axEventHandler
         defer { handler.cleanup() }
-        let gate = installRecheckGate(handler)
+        let sleeper = installRecheckSleeper(handler)
         let windowId: UInt32 = 490_402
         let server = WindowServerStub(info: info(windowId))
         handler.lifecycleQueries.query = { _ in server.info }
@@ -76,7 +61,7 @@ final class WindowAdmissionVanishedWindowTests: XCTestCase {
         await handler.lifecycleQueries.task?.value
         XCTAssertNotNil(handler.admissionRetryStateByWindowId[windowId])
         server.info = nil
-        try await runPendingRecheck(handler, gate: gate)
+        try await runPendingRecheck(handler, sleeper: sleeper)
 
         XCTAssertNil(handler.admissionRetryStateByWindowId[windowId])
     }
@@ -85,7 +70,7 @@ final class WindowAdmissionVanishedWindowTests: XCTestCase {
         let controller = WindowAdmissionTestSupport.controller()
         let handler = controller.axEventHandler
         defer { handler.cleanup() }
-        let gate = installRecheckGate(handler)
+        let sleeper = installRecheckSleeper(handler)
         let windowId: UInt32 = 490_502
         let server = WindowServerStub(info: info(windowId))
         handler.lifecycleQueries.query = { _ in server.info }
@@ -97,7 +82,7 @@ final class WindowAdmissionVanishedWindowTests: XCTestCase {
 
         handler.handleCGSEvent(.destroyed(windowId: windowId, spaceId: 0))
         await handler.lifecycleQueries.task?.value
-        try await runPendingRecheck(handler, gate: gate)
+        try await runPendingRecheck(handler, sleeper: sleeper)
 
         XCTAssertEqual(server.batches, 1)
         XCTAssertNil(handler.lifecycleQueries.exhaustedRetryRecheck)
@@ -108,7 +93,7 @@ final class WindowAdmissionVanishedWindowTests: XCTestCase {
         let controller = WindowAdmissionTestSupport.controller()
         let handler = controller.axEventHandler
         defer { handler.cleanup() }
-        let gate = installRecheckGate(handler)
+        let sleeper = installRecheckSleeper(handler)
         let first: UInt32 = 490_702
         let second: UInt32 = 490_703
         let firstInfo = info(first)
@@ -127,12 +112,12 @@ final class WindowAdmissionVanishedWindowTests: XCTestCase {
         await handler.lifecycleQueries.task?.value
         handler.handleCGSEvent(.destroyed(windowId: second, spaceId: 0))
         await handler.lifecycleQueries.task?.value
-        try await runPendingRecheck(handler, gate: gate)
+        try await runPendingRecheck(handler, sleeper: sleeper)
         XCTAssertEqual(server.batches, 1)
         XCTAssertNotNil(handler.admissionRetryStateByWindowId[second])
 
         server.info = nil
-        try await runPendingRecheck(handler, gate: gate)
+        try await runPendingRecheck(handler, sleeper: sleeper)
 
         XCTAssertNil(handler.admissionRetryStateByWindowId[second])
         XCTAssertEqual(handler.admissionRetryStateByWindowId[first]?.exhausted, true)
@@ -274,17 +259,25 @@ final class WindowAdmissionVanishedWindowTests: XCTestCase {
         await lookupTask.value
     }
 
-    private func installRecheckGate(_ handler: AXEventHandler) -> RecheckGate {
-        let gate = RecheckGate()
-        handler.lifecycleQueries.exhaustedRetryRecheckWait = { await gate.wait() }
-        return gate
+    private func installRecheckSleeper(_ handler: AXEventHandler) -> ManualSleeper {
+        let sleeper = ManualSleeper()
+        handler.lifecycleQueries.exhaustedRetryRecheckSleeper = { try await sleeper.sleep(for: $0) }
+        return sleeper
     }
 
-    private func runPendingRecheck(_ handler: AXEventHandler, gate: RecheckGate) async throws {
+    private func runPendingRecheck(_ handler: AXEventHandler, sleeper: ManualSleeper) async throws {
         let recheck = try XCTUnwrap(handler.lifecycleQueries.exhaustedRetryRecheck)
-        gate.release()
+        sleeper.resumeNext()
         await recheck.value
         await handler.lifecycleQueries.exhaustedRetrySweep?.value
+    }
+
+    private func seedFinalRetry(_ handler: AXEventHandler, windowId: UInt32) {
+        handler.admissionRetryStateByWindowId[windowId] = AdmissionRetryState(
+            expectedToken: WindowToken(pid: pid, windowId: Int(windowId)), axRef: nil,
+            reason: .axWindowMissing, attempt: AXEventHandler.createdWindowRetryLimit,
+            generation: UInt64(windowId), trigger: .create, exhausted: false, task: nil
+        )
     }
 
     private func seedExhausted(_ handler: AXEventHandler, windowId: UInt32) {

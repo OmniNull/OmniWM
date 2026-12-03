@@ -99,8 +99,8 @@ extension AXEventHandler {
         var exhaustedRetryRecheck: Task<Void, Never>?
         var exhaustedRetryRecheckIsStale = false
         var exhaustedRetrySweep: Task<Void, Never>?
-        var exhaustedRetryRecheckWait: @MainActor () async -> Void = {
-            try? await Task.sleep(for: AXEventHandler.exhaustedRetryRecheckDelay)
+        var exhaustedRetryRecheckSleeper: @MainActor (Duration) async throws -> Void = {
+            try await Task.sleep(for: $0)
         }
     }
 
