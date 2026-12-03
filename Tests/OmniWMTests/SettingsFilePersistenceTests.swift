@@ -47,7 +47,8 @@ final class SettingsFilePersistenceTests: XCTestCase {
             runtimeState: RuntimeStateStore(directory: fixture.root.appendingPathComponent("state"), deferSaves: false),
             autosaveEnabled: true
         )
-        XCTAssertEqual(settings.niri.defaultContainerPrimarySpan, 0.5)
+        let declaredSpan = SettingsExport.Niri.defaults().defaultContainerPrimarySpan?.customSpan
+        XCTAssertEqual(settings.niri.defaultContainerPrimarySpan, declaredSpan)
 
         settings.niri.defaultContainerPrimarySpan = nil
         settings.flushNow()
