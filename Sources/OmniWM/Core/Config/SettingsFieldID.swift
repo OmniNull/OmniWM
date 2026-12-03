@@ -135,6 +135,7 @@ enum SettingsFieldID: String, CaseIterable {
     case gesturesWorkspaceSwipeEdgeBehavior = "gestures.workspaceSwipeEdgeBehavior"
     case gesturesWorkspaceSwipeEnabled = "gestures.workspaceSwipeEnabled"
     case gesturesWorkspaceSwipeFingerCount = "gestures.workspaceSwipeFingerCount"
+    case gesturesWorkspaceSwipeSensitivity = "gestures.workspaceSwipeSensitivity"
     case hiddenBarEnabled = "hiddenBar.enabled"
     case hiddenBarHiddenBundleIDs = "hiddenBar.hiddenBundleIDs"
     case hiddenBarRehideIntervalSeconds = "hiddenBar.rehideIntervalSeconds"

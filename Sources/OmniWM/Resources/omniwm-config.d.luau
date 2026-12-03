@@ -189,6 +189,7 @@ export type OmniWMSettings = {
         workspaceSwipeEdgeBehavior: ("cycle" | "none" | "onePast")?,
         workspaceSwipeEnabled: boolean?,
         workspaceSwipeFingerCount: number?,
+        workspaceSwipeSensitivity: number?,
     }?,
     hiddenBar: {
         enabled: boolean?,

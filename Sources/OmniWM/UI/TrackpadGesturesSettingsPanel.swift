@@ -177,6 +177,7 @@ struct TrackpadGesturesSettingsPanel: View {
                 localized: "When sharing fingers with column scrolling in Niri, workspace swipes use the perpendicular direction on each display. The selected axis applies without column scrolling."
             )
             SettingsSliderRow(
+                field: .init(.gesturesWorkspaceSwipeSensitivity),
                 label: String(localized: "Swipe sensitivity"),
                 value: Bindable(settings.gestures).workspaceSwipeSensitivity,
                 range: GestureSettings.workspaceSwipeSensitivityRange,
