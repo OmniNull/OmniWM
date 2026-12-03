@@ -47,6 +47,18 @@ enum SettingsSearchIndex {
         setting("Enable Borders", section: .appearance, tab: "borders", anchor: "Enable Borders"),
         setting("Border Width", section: .appearance, tab: "borders", anchor: "Border Width"),
         setting("Border Color", section: .appearance, tab: "borders", anchor: "Border Color"),
+        setting(
+            "Floating Window Border Color",
+            section: .appearance,
+            tab: "borders",
+            anchor: "Floating Window Border Color"
+        ),
+        setting(
+            "Dark Mode Floating Window Border Color",
+            section: .appearance,
+            tab: "borders",
+            anchor: "Dark Mode Floating Window Border Color"
+        ),
         setting("Gradient Border", section: .appearance, tab: "borders", anchor: "Gradient Border"),
         setting("Gradient Direction", section: .appearance, tab: "borders", anchor: "Gradient Direction"),
         setting("Gradient Start", section: .appearance, tab: "borders", anchor: "Gradient Start"),

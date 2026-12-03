@@ -187,18 +187,6 @@ struct BorderSettingsTab: View {
         )
     }
 
-    private func floatingColorBinding(
-        _ keyPath: ReferenceWritableKeyPath<BorderSettings, SettingsColor?>
-    ) -> Binding<SettingsColor?> {
-        Binding(
-            get: { [settings] in settings.borders[keyPath: keyPath] },
-            set: { [settings, controller] color in
-                settings.borders[keyPath: keyPath] = color
-                controller.borderSettingsChanged()
-            }
-        )
-    }
-
     private var gradientEnabledBinding: Binding<Bool> {
         Binding(
             get: { [settings] in settings.borders.gradient?.enabled == true },
@@ -322,19 +310,33 @@ struct BorderSettingsTab: View {
         return borderInheritance(isDark: isDark)
     }
 
-    private func floatingInheritance(isDark: Bool) -> String {
-        if isDark, settings.borders.floatingColor != nil {
-            return String(localized: "Inherits Floating Window Border Color")
-        }
-        return borderInheritance(isDark: isDark)
-    }
-
     private func borderInheritance(isDark: Bool) -> String {
         if settings.borders.gradient?.enabled == true {
             return isDark ? String(localized: "Inherits Dark Border Gradient") :
                 String(localized: "Inherits Border Gradient")
         }
         return isDark ? String(localized: "Inherits Dark Border Color") : String(localized: "Inherits Border Color")
+    }
+}
+
+extension BorderSettingsTab {
+    private func floatingColorBinding(
+        _ keyPath: ReferenceWritableKeyPath<BorderSettings, SettingsColor?>
+    ) -> Binding<SettingsColor?> {
+        Binding(
+            get: { [settings] in settings.borders[keyPath: keyPath] },
+            set: { [settings, controller] color in
+                settings.borders[keyPath: keyPath] = color
+                controller.borderSettingsChanged()
+            }
+        )
+    }
+
+    private func floatingInheritance(isDark: Bool) -> String {
+        if isDark, settings.borders.floatingColor != nil {
+            return String(localized: "Inherits Floating Window Border Color")
+        }
+        return borderInheritance(isDark: isDark)
     }
 }
 
@@ -358,6 +360,7 @@ private struct BorderColorOverrideRow: View {
     var body: some View {
         HStack {
             Text(title)
+                .id(title)
             Spacer()
             if color != nil {
                 ColorPicker(title, selection: colorBinding, supportsOpacity: true)

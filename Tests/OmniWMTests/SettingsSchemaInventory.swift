@@ -25,6 +25,15 @@ indirect enum SettingsSchemaShape: Equatable {
 
     var fieldIDSource: String {
         let allPaths = paths(includeGroups: true).sorted()
+        let pathSet = Set(allPaths)
+        let colorChannels = ["red", "green", "blue", "alpha"]
+        func isColorChannel(_ path: String) -> Bool {
+            guard let dot = path.lastIndex(of: "."),
+                  colorChannels.contains(String(path[path.index(after: dot)...]))
+            else { return false }
+            let parent = path[..<dot]
+            return colorChannels.allSatisfy { pathSet.contains(parent + "." + $0) }
+        }
         let roots = allPaths.filter { !$0.contains(".") }
         var cases = ["    case " + roots.prefix(1).joined()]
         for name in roots.dropFirst() {
@@ -32,7 +41,7 @@ indirect enum SettingsSchemaShape: Equatable {
             if cases[index].count + name.count + 2 <= 120 { cases[index] += ", " + name }
             else { cases.append("    case " + name) }
         }
-        cases += allPaths.filter { $0.contains(".") }.map { path in
+        cases += allPaths.filter { $0.contains(".") && !isColorChannel($0) }.map { path in
             let words = path.split(separator: ".")
             let name = words.prefix(1).joined() + words.dropFirst().map { $0.prefix(1).uppercased() + $0.dropFirst() }
                 .joined()

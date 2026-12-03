@@ -546,11 +546,12 @@ final class BorderSurfaceTests: XCTestCase {
     @MainActor
     func testFocusedFloatingWindowUsesTheFloatingBorderColor() throws {
         let (controller, entry) = try reconcileFixture()
+        let tiledColor = SettingsColor(red: 0.1, green: 0.4, blue: 0.9, alpha: 1)
         let floating = SettingsColor(red: 1, green: 0.7, blue: 0.25, alpha: 1)
+        controller.settings.borders.color = tiledColor
         controller.settings.borders.floatingColor = floating
         let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
-        let tiledColor = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.color
-        XCTAssertNotEqual(tiledColor, floating)
+        XCTAssertEqual(try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.color, tiledColor)
 
         XCTAssertTrue(controller.workspaceManager.setWindowMode(.floating, for: entry.token))
 
