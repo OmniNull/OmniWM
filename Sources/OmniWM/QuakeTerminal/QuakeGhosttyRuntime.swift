@@ -108,6 +108,14 @@ final class QuakeGhosttyRuntime {
         )
     }
 
+    var closesTabsTowardLeft: Bool {
+        guard let ghosttyConfig else { return false }
+        var value: UnsafePointer<CChar>?
+        let key = "window-close-tab-focus"
+        guard ghostty_config_get(ghosttyConfig, &value, key, UInt(key.utf8.count)), let value else { return false }
+        return strcmp(value, "left") == 0
+    }
+
     func reloadConfiguration(for controller: QuakeTerminalController) {
         guard let ghosttyApp else { return }
         guard let newConfig = makeGhosttyConfig() else { return }

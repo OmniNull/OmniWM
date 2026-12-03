@@ -8,6 +8,15 @@ import XCTest
 
 @MainActor
 final class QuakeTerminalKeyMappingTests: XCTestCase {
+    func testOnlyTheMiddleButtonReachesGhosttyAsMiddleClick() {
+        let middleButton = Int(CGMouseButton.center.rawValue)
+        let backButton = middleButton + 1
+        let forwardButton = middleButton + 2
+        XCTAssertEqual(GhosttySurfaceView.ghosttyButton(forOtherMouseButton: middleButton), GHOSTTY_MOUSE_MIDDLE)
+        XCTAssertNil(GhosttySurfaceView.ghosttyButton(forOtherMouseButton: backButton))
+        XCTAssertNil(GhosttySurfaceView.ghosttyButton(forOtherMouseButton: forwardButton))
+    }
+
     func testWindowForwardsFormerHardcodedShortcutsToContent() throws {
         let window = QuakeTerminalWindow()
         let view = KeyEquivalentView()

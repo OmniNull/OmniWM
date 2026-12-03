@@ -64,7 +64,8 @@ final class QuakeTerminalController: NSObject {
             onLastTabClosed: { [weak self] in
                 guard let self, self.visible else { return }
                 self.animateOut()
-            }
+            },
+            closesTabsTowardLeft: { [weak self] in self?.ghosttyRuntime.closesTabsTowardLeft ?? false }
         )
         clipboardPrompts.attach(to: self)
     }

@@ -17,10 +17,28 @@ final class QuakeTerminalTabs: QuakeTerminalTabBarDelegate {
     private var tabBar: QuakeTerminalTabBar?
     private var makeSurfaceView: (() -> GhosttySurfaceView?)?
     private var onLastTabClosed: (() -> Void)?
+    private var closesTabsTowardLeft: () -> Bool = { false }
 
-    func connect(makeSurfaceView: @escaping () -> GhosttySurfaceView?, onLastTabClosed: @escaping () -> Void) {
+    func connect(
+        makeSurfaceView: @escaping () -> GhosttySurfaceView?,
+        onLastTabClosed: @escaping () -> Void,
+        closesTabsTowardLeft: @escaping () -> Bool = { false }
+    ) {
         self.makeSurfaceView = makeSurfaceView
         self.onLastTabClosed = onLastTabClosed
+        self.closesTabsTowardLeft = closesTabsTowardLeft
+    }
+
+    nonisolated static func activeIndex(
+        afterClosing closed: Int,
+        active: Int,
+        remaining: Int,
+        towardLeft: Bool
+    ) -> Int {
+        if active > closed || (active == closed && towardLeft && closed > 0) {
+            return active - 1
+        }
+        return min(active, remaining - 1)
     }
 
     private var tabs: [QuakeTerminalTab] = []
@@ -213,14 +231,9 @@ final class QuakeTerminalTabs: QuakeTerminalTabBarDelegate {
             return
         }
 
-        if activeTabIndex >= tabs.count {
-            activeTabIndex = tabs.count - 1
-        } else if activeTabIndex > index {
-            activeTabIndex -= 1
-        } else if activeTabIndex == index {
-            activeTabIndex = min(activeTabIndex, tabs.count - 1)
-        }
-
+        activeTabIndex = Self.activeIndex(
+            afterClosing: index, active: activeTabIndex, remaining: tabs.count, towardLeft: closesTabsTowardLeft()
+        )
         switchToTab(at: activeTabIndex)
     }
 

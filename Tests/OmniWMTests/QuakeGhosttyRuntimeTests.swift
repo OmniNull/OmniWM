@@ -99,17 +99,36 @@ final class QuakeGhosttyRuntimeTests: XCTestCase {
         }
     }
 
-    private func checkConfiguration(
-        _ content: String,
-        check: @escaping @Sendable (ghostty_config_t) -> Void
-    ) throws {
+    func testTabCloseFocusFollowsGhosttyConfiguration() throws {
+        for (content, closesTowardLeft) in [
+            ("window-close-tab-focus = left", true), ("window-close-tab-focus = right", false), ("", false)
+        ] {
+            let controller =
+                try makeController(
+                    configBuilder: QuakeGhosttyConfigBuilder(operations: configOperations(loading: content))
+                )
+            defer { controller.cleanup() }
+            XCTAssertTrue(controller.ghosttyRuntime.startIfNeeded(for: controller))
+            XCTAssertEqual(controller.ghosttyRuntime.closesTabsTowardLeft, closesTowardLeft, content)
+        }
+    }
+
+    private func configOperations(loading content: String) throws -> QuakeGhosttyConfigOperations {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try content.write(to: file, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: file) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         var operations = QuakeGhosttyConfigOperations.live
         operations.loadDefaultFiles = { config in
             file.path.withCString { ghostty_config_load_file(config, $0) }
         }
+        return operations
+    }
+
+    private func checkConfiguration(
+        _ content: String,
+        check: @escaping @Sendable (ghostty_config_t) -> Void
+    ) throws {
+        var operations = try configOperations(loading: content)
         let checked = OSAllocatedUnfairLock(initialState: false)
         operations.finalize = { config in
             ghostty_config_finalize(config)
