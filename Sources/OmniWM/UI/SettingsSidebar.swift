@@ -6,17 +6,9 @@ import SwiftUI
 struct SettingsSidebar: View {
     @Bindable var navigation: SettingsNavigationModel
     var diagnosticsIssueCount = 0
+    @FocusState private var isSearchFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            SettingsSearchField(text: $navigation.searchText)
-                .frame(height: 28)
-                .padding(10)
-            sidebarList
-        }
-    }
-
-    private var sidebarList: some View {
         List(selection: Binding(
             get: { navigation.section },
             set: { navigation.section = $0 }
@@ -50,6 +42,9 @@ struct SettingsSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .searchable(text: $navigation.searchText, placement: .sidebar, prompt: Text("Search settings"))
+        .searchFocused($isSearchFocused)
+        .onAppear { isSearchFocused = true }
     }
 
     private func badge(for section: SettingsSection) -> Text? {
