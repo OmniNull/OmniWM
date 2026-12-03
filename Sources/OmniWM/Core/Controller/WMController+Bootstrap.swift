@@ -252,6 +252,7 @@ extension WMController {
             namedModes: resolved?.namedModes,
             force: force
         )
+        mouseEventHandler.syncTapFilterSnapshot()
         if scriptResolution == nil {
             configScript?.publishDiagnostics(overrides: resolved?.overrides)
         }
