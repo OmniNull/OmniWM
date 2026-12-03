@@ -9,6 +9,18 @@ import QuartzCore
 extension SkyLight {
     private static let windowTitleKey = "kCGSWindowTitle" as CFString
 
+    @concurrent
+    nonisolated static func visibleWindowAlpha(_ token: WindowToken) async -> Double? {
+        guard let windowId = CGWindowID(exactly: token.windowId), windowId != kCGNullWindowID,
+              let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowId) as? [[String: Any]],
+              let window = windows.first,
+              window[kCGWindowNumber as String] as? CGWindowID == windowId,
+              window[kCGWindowOwnerPID as String] as? pid_t == token.pid,
+              window[kCGWindowIsOnscreen as String] as? Bool == true
+        else { return nil }
+        return window[kCGWindowAlpha as String] as? Double
+    }
+
     func getWindowTitle(_ windowId: UInt32) -> String? {
         Self.windowTitle(windowId, connectionID: getMainConnectionID(), copyProperty: surfaces.copyWindowProperty) {
             let options: CGWindowListOption = [.optionIncludingWindow]

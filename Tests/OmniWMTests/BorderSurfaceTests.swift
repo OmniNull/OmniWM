@@ -519,6 +519,70 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testQuickLookBorderHidesDuringFadeAndReturnsWhenOpaque() async throws {
+        let recorder = BorderOperationsRecorder()
+        let previewToken = token()
+        let targetAlphas: [Double?] = [1, 0.8, 1, nil, nil]
+        let expectedBorderAlphas: [Double] = [0, 1, 0, 1, 0]
+        let sampled = expectation(description: "Sampled the fading and returning preview")
+        sampled.expectedFulfillmentCount = targetAlphas.count
+        var sampleIndex = 0
+        var operations = recorder.operations()
+        operations.targetWindowAlpha = { token in
+            XCTAssertEqual(token, previewToken)
+            guard sampleIndex < targetAlphas.count else { return nil }
+            let borderAlpha = recorder.layerPanels.first.map { Double($0.alphaValue) }
+            XCTAssertEqual(borderAlpha, expectedBorderAlphas[sampleIndex])
+            let alpha = targetAlphas[sampleIndex]
+            sampleIndex += 1
+            sampled.fulfill()
+            return alpha
+        }
+        let applier = BorderSurfaceApplier(borderWindowOperations: operations, cornerSampleProvider: { _ in nil })
+        defer { applier.cleanup() }
+
+        var preview = desired(configRed)
+        preview.requiresOpaqueTarget = true
+        let fadeInDuration = FocusBorderFadeDuration.range.upperBound
+        XCTAssertTrue(applier.apply(preview, forceOrdering: false, fadeInDuration: fadeInDuration).didApply)
+        let panel = try XCTUnwrap(recorder.layerPanels.first)
+        let root = try XCTUnwrap(panel.gradientStrokeLayer.superlayer)
+        root.speed = .zero
+        let fadeKey = try XCTUnwrap(root.animationKeys()?.first)
+        XCTAssertEqual(panel.alphaValue, 0)
+        let orderCount = recorder.orderCalls.count
+        await fulfillment(of: [sampled], timeout: failureBound)
+        XCTAssertEqual(recorder.orderCalls.count, orderCount)
+        XCTAssertNotNil(root.animation(forKey: fadeKey))
+
+        _ = applier.apply(nil, forceOrdering: false)
+        XCTAssertEqual(recorder.orderCalls.last?.order, .out)
+        XCTAssertNil(root.animation(forKey: fadeKey))
+        _ = applier.apply(desired(configRed, token: token(windowId: 78)), forceOrdering: false)
+        XCTAssertEqual(panel.alphaValue, 1)
+        XCTAssertEqual(recorder.layerPanels.count, 1)
+    }
+
+    @MainActor
+    func testOnlyFinderQuickLookRequiresAnOpaqueBorderTarget() throws {
+        let (controller, entry) = try reconcileFixture()
+        defer { controller.hasStartedServices = false }
+        let world = WorldView(controller: controller)
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.requiresOpaqueTarget, false)
+
+        var metadata = ManagedReplacementMetadata(
+            bundleId: "com.apple.finder", workspaceId: entry.workspaceId, mode: entry.mode,
+            role: "AXWindow", subrole: "Quick Look"
+        )
+        XCTAssertTrue(controller.workspaceManager.setManagedReplacementMetadata(metadata, for: entry.token))
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.requiresOpaqueTarget, true)
+
+        metadata.subrole = "AXStandardWindow"
+        XCTAssertTrue(controller.workspaceManager.setManagedReplacementMetadata(metadata, for: entry.token))
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.requiresOpaqueTarget, false)
+    }
+
+    @MainActor
     func testNativeOrderOutImmediatelyHidesOnlyTheMatchingBorder() throws {
         let (controller, entry) = try reconcileFixture()
         let recorder = BorderOperationsRecorder()

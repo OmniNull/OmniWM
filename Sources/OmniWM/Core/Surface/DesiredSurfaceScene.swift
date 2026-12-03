@@ -26,6 +26,7 @@ struct DesiredBorderSurface: Equatable {
     var config: BorderConfig
     var presentation: BorderPresentation?
     var isMoving = false
+    var requiresOpaqueTarget = false
 
     var windowId: Int {
         token.windowId

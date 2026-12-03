@@ -137,6 +137,7 @@ enum SurfaceDerivation {
         else {
             return nil
         }
+        let metadata = entry.managedReplacementMetadata
         return DesiredBorderSurface(
             token: entry.token, frame: frame, config: sharedConfig.applying(entry.mode),
             presentation: picture.map {
@@ -146,7 +147,10 @@ enum SurfaceDerivation {
                     clipsToSourceDisplay: $0.clipsToSourceDisplay
                 )
             },
-            isMoving: world.hasMotion(in: entry.workspaceId)
+            isMoving: world.hasMotion(in: entry.workspaceId),
+            requiresOpaqueTarget: picture == nil && AXWindowService.isFinderQuickLook(
+                bundleId: metadata?.bundleId, role: metadata?.role, subrole: metadata?.subrole
+            )
         )
     }
 

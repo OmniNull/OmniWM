@@ -16,6 +16,7 @@ final class BorderWindow {
         var createLayerPanel: @MainActor (CGRect) -> BorderLayerPanel?
         var excludeFromScreencaptureSelection: @MainActor (UInt32) -> Void
         var queryWindowInfoDeferred: @MainActor (UInt32) async throws -> WindowServerInfo?
+        var targetWindowAlpha: @MainActor (WindowToken) async -> Double? = { _ in nil }
         var backingScaleForFrame: @MainActor (CGRect) -> Display
         var orderWindow: @MainActor (UInt32, UInt32, SkyLightWindowOrder) -> Void
         var orderPanel: @MainActor (BorderLayerPanel, NSWindow.OrderingMode, UInt32) -> Void
@@ -26,6 +27,7 @@ final class BorderWindow {
             queryWindowInfoDeferred: {
                 try await SkyLight.shared.queryWindowInfoDeferred(windowIds: [$0])?[$0]
             },
+            targetWindowAlpha: { await SkyLight.visibleWindowAlpha($0) },
             backingScaleForFrame: { targetFrame in
                 let targetScreen = NSScreen.screens.first(where: {
                     $0.frame.contains(targetFrame.center)
@@ -46,6 +48,10 @@ final class BorderWindow {
     private var didInstallWorkspaceFade = false
     private var config: BorderConfig
     private let operations: Operations
+    private static let targetOpacitySampleInterval = Duration.milliseconds(33)
+    private static let minimumTargetAlpha = 0.99
+    private var opacityTarget: WindowToken?
+    private var targetOpacityTask: Task<Void, Never>?
 
     private struct CachedTargetLevel {
         let token: WindowToken
@@ -106,6 +112,7 @@ final class BorderWindow {
             layerPanel = nil
             wid = 0
         }
+        updateOpacityTarget(nil)
         isVisible = false
         orderedAboveWindowId = nil
         lastOrderedTargetToken = nil
@@ -129,6 +136,7 @@ final class BorderWindow {
         cornerContour: WindowCornerContour? = nil,
         forceOrdering: Bool = false,
         ordersAboveTarget: Bool = false,
+        requiresOpaqueTarget: Bool = false,
         fadeInDuration: TimeInterval? = nil
     ) -> Bool {
         BorderOpMetricsRecorder.shared.noteUpdate()
@@ -152,10 +160,13 @@ final class BorderWindow {
         appliedPresentation = presentation
         appliedIsMoving = presentation?.isMoving ?? isMoving
 
+        let newOpacityTarget = requiresOpaqueTarget ? targetToken : nil
         let createdWindow = wid == 0
         if createdWindow {
-            createWindow(scale: scale)
+            createWindow(scale: scale, opacityTarget: newOpacityTarget)
             guard wid != 0 else { return false }
+        } else {
+            updateOpacityTarget(newOpacityTarget)
         }
         updateLayerGeometry(localGeometry, scale: scale, cornerRadii: resolvedCornerRadii, cornerContour: cornerContour)
         if let fadeInDuration { fadeInAfterWorkspaceSwitch(duration: fadeInDuration) }
@@ -178,16 +189,17 @@ final class BorderWindow {
         return true
     }
 
-    private func createWindow(scale: CGFloat) {
+    private func createWindow(scale: CGFloat, opacityTarget: WindowToken?) {
         guard let panel = operations.createLayerPanel(visibleSurfaceFrame) else { return }
         guard let windowId = UInt32(exactly: panel.windowNumber), windowId != 0 else {
             panel.close()
             return
         }
-        panel.orderFront(nil)
-        CATransaction.flush()
         layerPanel = panel
         wid = windowId
+        updateOpacityTarget(opacityTarget)
+        panel.orderFront(nil)
+        CATransaction.flush()
         isOrderedOutInWindowServer = false
         needsRedraw = true
         lastConfiguredScale = scale
@@ -267,6 +279,7 @@ final class BorderWindow {
         cancelWorkspaceFade()
         BorderOpMetricsRecorder.shared.noteHide()
         operations.orderWindow(wid, 0, .out)
+        updateOpacityTarget(nil)
         orderedAboveWindowId = nil
         isOrderedOutInWindowServer = true
         isVisible = false
@@ -311,6 +324,30 @@ final class BorderWindow {
 }
 
 extension BorderWindow {
+    private func updateOpacityTarget(_ target: WindowToken?) {
+        guard opacityTarget != target else { return }
+        opacityTarget = target
+        targetOpacityTask?.cancel()
+        targetOpacityTask = nil
+        setPanelAlpha(target == nil ? 1 : 0)
+        guard let target else { return }
+        let query = operations.targetWindowAlpha
+        targetOpacityTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                let alpha = await query(target) ?? 0
+                guard !Task.isCancelled else { return }
+                self?.setPanelAlpha(alpha >= Self.minimumTargetAlpha ? 1 : 0)
+                try? await Task.sleep(for: Self.targetOpacitySampleInterval)
+            }
+        }
+    }
+
+    private func setPanelAlpha(_ alpha: CGFloat) {
+        if let layerPanel, layerPanel.alphaValue != alpha {
+            layerPanel.alphaValue = alpha
+        }
+    }
+
     private var visibleSurfaceFrame: CGRect {
         appliedPresentation?.displayClip(for: appliedSurfaceFrame).map {
             appliedSurfaceFrame.integral.intersection($0)
