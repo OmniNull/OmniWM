@@ -39,6 +39,25 @@ final class SettingsFilePersistenceTests: XCTestCase {
     }
 
     @MainActor
+    func testGlobalNiriAutoSpanSurvivesSavingAndReloading() throws {
+        let fixture = try makeFixture()
+        defer { fixture.remove() }
+        let settings = SettingsStore(
+            persistence: makePersistence(in: fixture),
+            runtimeState: RuntimeStateStore(directory: fixture.root.appendingPathComponent("state"), deferSaves: false),
+            autosaveEnabled: true
+        )
+        XCTAssertEqual(settings.niri.defaultContainerPrimarySpan, 0.5)
+
+        settings.niri.defaultContainerPrimarySpan = nil
+        settings.flushNow()
+
+        let reloaded = makePersistence(in: fixture).loadOutcome()
+        XCTAssertNil(reloaded.notice)
+        XCTAssertEqual(reloaded.export?.niri.defaultContainerPrimarySpan, .auto)
+    }
+
+    @MainActor
     func testSaveThroughAbsoluteSymlinkPreservesLinkTargetAndPermissions() throws {
         let fixture = try makeFixture()
         defer { fixture.remove() }
