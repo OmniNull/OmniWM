@@ -43,7 +43,11 @@ extension AXEventHandler {
     }
 
     func handleFrameChanged(windowId: UInt32) {
-        guard let controller, !ownsFrameObservationWindow(Int(windowId), controller: controller) else { return }
+        guard let controller else { return }
+        guard !ownsFrameObservationWindow(Int(windowId), controller: controller) else {
+            noteOwnedBorderFrameChanged(windowId: windowId, controller: controller)
+            return
+        }
         controller.layoutRefreshController.workspaceSwipe.windowFrameChanged(windowId)
         let tracked = controller.workspaceManager.withEntry(forWindowId: Int(windowId)) {
             (mode: $0.mode, hiddenState: $0.hiddenState, workspaceId: $0.workspaceId)
@@ -110,6 +114,14 @@ extension AXEventHandler {
             if let ownsWindow = frameObservations.ownsWindow { return ownsWindow(windowId) }
         #endif
         return controller.isOwnedWindow(windowNumber: windowId)
+    }
+
+    private func noteOwnedBorderFrameChanged(windowId: UInt32, controller: WMController) {
+        guard let token = controller.workspaceManager.borderFocusToken,
+              token.windowId == Int(windowId),
+              isWindowDisplayable(token: token)
+        else { return }
+        controller.surfaceReconciler.noteBorderChanged()
     }
 
     private func startFrameObservation(windowId: UInt32, hiddenState: HiddenState?) {
