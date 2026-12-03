@@ -243,6 +243,18 @@ IDs are host-issued identities. Use a current snapshot for actions; titles and l
 
 **Unreleased — available when building from `main`.** `bar.layout` is the layout of the workspace active on the bar's display, `"niri"` or `"dwindle"`, while **Show Layout** (`statusBar.showLayout`) is on, and `nil` otherwise. The bundled OmniWM button shows it as a glyph beside the logo.
 
+**Unreleased — available when building from `main`.** `ctx.data.visibleContainers` is the Niri **Visible Containers** setting for the bar's display, display override included: `1` to `5`, or `0` when it is Off, the same values as `set-visible-containers`. OmniWM resolves it only while a widget reads it. It is `nil` outside bar and island placements, and on an island whose display has no bar. A widget that shows it:
+
+```lua
+function render(ctx)
+    local count = ctx.data.visibleContainers
+    if count == nil then
+        return ui.box{ w = 0, h = 0 }
+    end
+    return ui.row{ pad = 8, ui.text{ text = if count == 0 then "VC Off" else `VC {count}` } }
+end
+```
+
 **Unreleased — available when building from `main`.** `bar.workspacesRoom` is the length in points left for the `workspaces` widget along a horizontal full-width or Fill Left of Notch bar once its neighbours have their space. It is `nil` on bars that grow with their content and when no widget named `workspaces` has a place on the bar. The bundled widget tightens its padding when its regular length exceeds it.
 
 <LuauDeclaration name="Workspace" />

@@ -705,6 +705,7 @@ export type Data = {
     nightShift: NightShift?,
     wifiNetworks: WiFiNetworks?,
     barWindowLayout: boolean?,
+    visibleContainers: number?,
 }
 
 export type Format = {

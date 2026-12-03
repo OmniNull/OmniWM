@@ -152,6 +152,11 @@ extension WorkspaceBarManager {
             controller.barWindowLayoutDemanded = demanded
             controller.surfaceReconciler.noteBordersAndBarsChanged()
         }
+        host.onVisibleContainersDemandChange = { [weak self] demanded in
+            guard let controller = self?.controller else { return }
+            controller.visibleContainersDemanded = demanded
+            controller.surfaceReconciler.noteBordersAndBarsChanged()
+        }
         notificationBadges.onLabelsChange = { [weak self] in
             guard let self else { return }
             if notificationBadges.mode != .off { shellHost?.updateBars() }
@@ -323,6 +328,10 @@ extension WorkspaceBarManager {
             data.drag = ShellBarDrag(shellDrag, snapshot: bar.snapshot, sessionToken: shellSessionToken)
             if showsLayout, let workspaceId = controller.workspaceManager.visibleWorkspaceId(on: bar.monitor.id) {
                 data.layout = controller.workspaceManager.activeLayoutKind(for: workspaceId)
+            }
+            if controller.visibleContainersDemanded {
+                let niri = controller.settings.niri.resolved(for: bar.monitor)
+                data.visibleContainers = niri.fitsVisibleContainerCount ? niri.visibleContainerCount : 0
             }
             let geometry = WorkspaceBarGeometry.resolve(monitor: bar.monitor, resolved: resolved, isVisible: true)
             let islands: [WorkspaceBarIslandSlice] = WorkspaceBarInstance.splits(

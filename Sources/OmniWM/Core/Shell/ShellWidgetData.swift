@@ -59,6 +59,7 @@ enum ShellDataKey: String, CaseIterable, Sendable {
     case nightShift
     case wifiNetworks
     case barWindowLayout
+    case visibleContainers
 
     private static let order = allCases
     static let table = order.map(\.rawValue).joined(separator: "\n")
