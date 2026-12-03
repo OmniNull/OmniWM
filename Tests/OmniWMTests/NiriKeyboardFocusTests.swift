@@ -11,6 +11,8 @@ final class NiriKeyboardFocusTests: XCTestCase {
         case activate(pid_t)
         case focus(WindowToken)
         case submittedFocus(WindowToken)
+        case deactivate(WindowToken)
+        case activateSameApp(WindowToken)
         case raise
     }
 
@@ -18,6 +20,7 @@ final class NiriKeyboardFocusTests: XCTestCase {
         var operations: [FocusOperation] = []
         var queuedRaises: [(job: RunLoopJob, completion: @MainActor @Sendable () -> Void)] = []
         var allowsLayoutHiddenRaises: [Bool] = []
+        var coveredByFloat: ((UInt32, Set<UInt32>) -> Bool?)?
         var onFocus: (() -> Void)?
         var heldFocusCompletions: [@MainActor () -> Void]?
     }
@@ -193,6 +196,79 @@ final class NiriKeyboardFocusTests: XCTestCase {
 
             XCTAssertEqual(fixture.recorder.queuedRaises.count, 1)
             XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, target)
+        }
+    }
+
+    func testPrimaryNavigationKeepsAnOverlappingFloatInFrontAcrossAppBoundaries() throws {
+        for sharedPid in [false, true] {
+            try withFixture(sharedPid: sharedPid) { fixture in
+                let controller = fixture.controller
+                controller.setFocusFollowsMouse(false)
+                let source = fixture.windows[3].token
+                let target = fixture.windows[2].token
+                let floating = WindowToken(pid: 980_950, windowId: 981_050)
+                _ = controller.workspaceManager.addWindow(
+                    WindowAdmissionTestSupport.axRef(for: floating), pid: floating.pid, windowId: floating.windowId,
+                    to: fixture.workspaceId, mode: .floating
+                )
+                var coverageQueries = 0
+                fixture.recorder.coveredByFloat = { window, candidates in
+                    XCTAssertEqual(window, UInt32(target.windowId))
+                    XCTAssertTrue(candidates.contains(UInt32(floating.windowId)))
+                    coverageQueries += 1
+                    return true
+                }
+                XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+                    source, in: fixture.workspaceId, activateWorkspaceOnMonitor: false
+                ))
+                fixture.recorder.operations.removeAll()
+
+                XCTAssertTrue(controller.niriLayoutHandler.focusNeighbor(direction: .left))
+                let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+                XCTAssertEqual(request.token, target)
+                XCTAssertEqual(fixture.recorder.operations, sharedPid ? [.deactivate(source)] : [.focus(target)])
+                XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
+                XCTAssertEqual(coverageQueries, 1)
+
+                controller.axEventHandler.handleIntentExpired(request.requestId)
+                XCTAssertEqual(
+                    fixture.recorder.operations,
+                    sharedPid ? [.deactivate(source), .activateSameApp(target)] : [.focus(target), .focus(target)]
+                )
+                XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
+                XCTAssertEqual(coverageQueries, 2)
+            }
+        }
+    }
+
+    func testPrimaryNavigationRetryUsesOneCoverageSampleForFocusAndWorkerRaise() throws {
+        try withFixture { fixture in
+            let controller = fixture.controller
+            let source = fixture.windows[3].token
+            let target = fixture.windows[2].token
+            let floating = WindowToken(pid: 980_950, windowId: 981_050)
+            _ = controller.workspaceManager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: floating), pid: floating.pid, windowId: floating.windowId,
+                to: fixture.workspaceId, mode: .floating
+            )
+            var coverageQueries = 0
+            fixture.recorder.coveredByFloat = { _, _ in
+                coverageQueries += 1
+                return coverageQueries > 2
+            }
+            XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+                source, in: fixture.workspaceId, activateWorkspaceOnMonitor: false
+            ))
+            fixture.recorder.operations.removeAll()
+
+            XCTAssertTrue(controller.niriLayoutHandler.focusNeighbor(direction: .left))
+            let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+            XCTAssertEqual(coverageQueries, 1)
+
+            controller.axEventHandler.handleIntentExpired(request.requestId)
+            XCTAssertEqual(coverageQueries, 2)
+            XCTAssertEqual(fixture.recorder.operations, [.submittedFocus(target), .submittedFocus(target)])
+            XCTAssertEqual(fixture.recorder.queuedRaises.count, 1)
         }
     }
 
@@ -539,7 +615,16 @@ final class NiriKeyboardFocusTests: XCTestCase {
                         work()
                     }
                 },
+                deactivateSameAppWindow: { pid, windowId in
+                    recorder.operations.append(.deactivate(WindowToken(pid: pid, windowId: Int(windowId))))
+                    return true
+                },
+                activateAndFocusSameAppWindow: { pid, windowId, _ in
+                    recorder.operations.append(.activateSameApp(WindowToken(pid: pid, windowId: Int(windowId))))
+                    return true
+                },
                 raiseWindow: { _ in recorder.operations.append(.raise) },
+                hasOverlappingWindowsAbove: { recorder.coveredByFloat?($0, $1) },
                 enqueueRetryRaise: { _, _, job, allowsLayoutHiddenWindow, completion in
                     recorder.allowsLayoutHiddenRaises.append(allowsLayoutHiddenWindow)
                     recorder.queuedRaises.append((job, completion))

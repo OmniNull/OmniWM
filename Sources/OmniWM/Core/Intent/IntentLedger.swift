@@ -320,7 +320,7 @@ extension IntentLedger {
             cancelDeferredRetryRaise(rearmingRequest: true)
             intentIssuanceGeneration &+= 1
             entries[index].origin = entries[index].origin.merged(with: origin)
-            if entries[index].origin != .focusFollowsMouse,
+            if !entries[index].origin.allowsSameAppHandoff,
                case .focusWindow(token, workspaceId, .awaitingSameAppActivation) = entries[index].kind
             {
                 entries[index].kind = .focusWindow(
@@ -379,7 +379,7 @@ extension IntentLedger {
               case let .focusWindow(token, workspaceId, requestPhase) = entries[index].kind,
               token.pid == sourceToken.pid,
               token != sourceToken,
-              entries[index].origin == .focusFollowsMouse
+              entries[index].origin.allowsSameAppHandoff
         else {
             return nil
         }
