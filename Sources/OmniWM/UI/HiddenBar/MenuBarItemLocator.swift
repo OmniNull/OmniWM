@@ -224,6 +224,28 @@ enum MenuBarItemLocator {
         return .unavailable
     }
 
+    static func isHitTarget(_ target: ResolvedMenuBarItem, job: RunLoopJob) -> Bool {
+        let hosted = HostedItemIndex(expired: { job.isCancelled })
+        guard !job.isCancelled,
+              let owner = NSRunningApplication(processIdentifier: target.pid),
+              owner.bundleIdentifier == target.key.bundleID,
+              let items = itemElements(pid: target.pid, agent: hosted, job: job),
+              items.indices.contains(target.key.ordinal)
+        else { return false }
+        let item = items[target.key.ordinal]
+        guard item.frame == target.bounds, !job.isCancelled else { return false }
+        let element = bounded(item.element)
+        let identity = semanticIdentity(includesHelp: items.count > 1) {
+            job.isCancelled ? nil : stringAttribute($0, of: element)
+        }
+        guard identity == target.semanticIdentity, !job.isCancelled else { return false }
+        var hit: AXUIElement?
+        let point = item.frame.center
+        return AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) ==
+            .success
+            && hit.map { CFEqual($0, item.element) } == true
+    }
+
     private static func itemSample(
         candidates: [MenuBarAppCandidate],
         bundleID: String,
@@ -252,7 +274,12 @@ enum MenuBarItemLocator {
         var hosted = false
     }
 
-    private static func itemElements(pid: pid_t, agent: HostedItemIndex) -> [MenuBarItemElement]? {
+    private static func itemElements(
+        pid: pid_t,
+        agent: HostedItemIndex,
+        job: RunLoopJob? = nil
+    ) -> [MenuBarItemElement]? {
+        guard job?.isCancelled != true else { return nil }
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, messagingTimeoutSeconds)
         defer { AXUIElementSetMessagingTimeout(appElement, 0) }
@@ -260,20 +287,23 @@ enum MenuBarItemLocator {
         var extrasRef: CFTypeRef?
         let extrasResult = AXUIElementCopyAttributeValue(appElement, "AXExtrasMenuBar" as CFString, &extrasRef)
         if extrasResult == .noValue { return agent.items(for: pid) }
-        guard extrasResult == .success,
+        guard extrasResult == .success, job?.isCancelled != true,
               let extras = extrasRef, CFGetTypeID(extras) == AXUIElementGetTypeID()
         else { return nil }
 
         let extrasElement = unsafeDowncast(extras as AnyObject, to: AXUIElement.self)
         var childrenRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(extrasElement, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+        let extrasForRead = job == nil ? extrasElement : bounded(extrasElement)
+        guard AXUIElementCopyAttributeValue(extrasForRead, kAXChildrenAttribute as CFString, &childrenRef) == .success,
               let children = childrenRef as? [AXUIElement]
         else { return nil }
 
         var items: [MenuBarItemElement] = []
         items.reserveCapacity(children.count)
         for child in children {
-            guard let frame = frame(of: child), !frame.isEmpty else { return nil }
+            guard job?.isCancelled != true,
+                  let frame = frame(of: job == nil ? child : bounded(child)), !frame.isEmpty
+            else { return nil }
             items.append(MenuBarItemElement(
                 element: child,
                 frame: frame

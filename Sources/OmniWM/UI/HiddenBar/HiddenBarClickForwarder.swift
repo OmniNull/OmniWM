@@ -3,6 +3,7 @@
 
 import AppKit
 import ApplicationServices
+import QuartzCore
 
 @MainActor
 final class HiddenBarClickForwarder {
@@ -20,11 +21,15 @@ final class HiddenBarClickForwarder {
         self.itemService = itemService
     }
 
-    func forward(to target: ResolvedMenuBarItem) async {
+    func forward(to target: ResolvedMenuBarItem, button: CGMouseButton = .left) async {
         diagnosticTask?.cancel()
         diagnosticTask = nil
         diagnosticGeneration += 1
-        await run(target)
+        if button == .right {
+            await postRightClick(to: target)
+        } else {
+            await run(target)
+        }
     }
 
     func cancel() {
@@ -99,6 +104,12 @@ final class HiddenBarClickForwarder {
         return FileManager.default.fileExists(atPath: framework.path)
     }
 
+    static func pointerMotionCounts(
+        readCounter: (CGEventType) -> UInt32 = { CGEventSource.counterForEventType(.hidSystemState, eventType: $0) }
+    ) -> [UInt32] {
+        [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].map(readCounter)
+    }
+
     private func postClick(at frame: CGRect) async {
         guard let source = CGEventSource(stateID: .hidSystemState) else {
             FallbackFiringRecorder.shared.note(.input, "hiddenBarClickSourceFailed")
@@ -139,6 +150,54 @@ final class HiddenBarClickForwarder {
         }
     }
 
+    private func postRightClick(to target: ResolvedMenuBarItem) async {
+        let point = target.bounds.center
+        guard point.x.isFinite, point.y.isFinite, target.bounds.size.hasFinitePositiveDimensions(),
+              itemService.isRunning, CGPreflightPostEventAccess(),
+              let source = CGEventSource(stateID: .hidSystemState),
+              let down = CGEvent(
+                  mouseEventSource: source,
+                  mouseType: .rightMouseDown,
+                  mouseCursorPosition: point,
+                  mouseButton: .right
+              ),
+              let up = CGEvent(
+                  mouseEventSource: source,
+                  mouseType: .rightMouseUp,
+                  mouseCursorPosition: point,
+                  mouseButton: .right
+              )
+        else { return }
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(250))
+        let panels = ShellFocusPanel.beginMousePassThrough(at: point)
+        defer { panels.forEach { $0.endMousePassThrough() } }
+        if !panels.isEmpty {
+            let appKitPoint = ScreenCoordinateSpace.toAppKit(point: point)
+            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(appKitPoint) }),
+                  await HiddenBarPanelDisplayWait().wait(on: screen, until: deadline)
+            else { return }
+        }
+        guard await itemService.isHitTarget(target, before: deadline), !Task.isCancelled,
+              itemService.isRunning, !CGEventSource.buttonState(.combinedSessionState, button: .left),
+              !CGEventSource.buttonState(.combinedSessionState, button: .right) else { return }
+        let previous = CGEvent(source: nil)?.location
+        let motionCounts = Self.pointerMotionCounts()
+        source.localEventsSuppressionInterval = 0
+        for event in [down, up] {
+            event.flags = []
+            event.setIntegerValueField(.mouseEventClickState, value: 1)
+            event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(CGMouseButton.right.rawValue))
+            event.post(tap: .cghidEventTap)
+        }
+        try? await Task.sleep(for: Self.cursorRestoreDelay)
+        if let previous, let cursor = CGEvent(source: nil)?.location, cursor.distanceSquared(to: point) <= 2,
+           Self.pointerMotionCounts() == motionCounts, NSEvent.pressedMouseButtons == 0
+        {
+            CGWarpMouseCursorPosition(previous)
+            onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: previous))
+        }
+    }
+
     private func scheduleMenuOpenDiagnostic(bundleID: String) {
         diagnosticTask?.cancel()
         diagnosticGeneration += 1
@@ -160,5 +219,37 @@ final class HiddenBarClickForwarder {
                 diagnosticTask = nil
             }
         }
+    }
+}
+
+@MainActor
+private final class HiddenBarPanelDisplayWait: NSObject {
+    private let displayed = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    private let requestedAt = CACurrentMediaTime()
+    private var sawFirstFrame = false
+
+    func wait(on screen: NSScreen, until deadline: ContinuousClock.Instant) async -> Bool {
+        let link = screen.displayLink(target: self, selector: #selector(displayFrame(_:)))
+        let timeout = Task { [continuation = displayed.continuation] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            continuation.finish()
+        }
+        defer {
+            timeout.cancel()
+            link.invalidate()
+        }
+        link.add(to: .main, forMode: .common)
+        var frames = displayed.stream.makeAsyncIterator()
+        return await frames.next() != nil && !Task.isCancelled
+    }
+
+    @objc private func displayFrame(_ link: CADisplayLink) {
+        guard link.timestamp >= requestedAt else { return }
+        // The first frame may already be queued when AppKit changes mouse routing.
+        if sawFirstFrame {
+            displayed.continuation.yield(())
+            displayed.continuation.finish()
+        }
+        sawFirstFrame = true
     }
 }
