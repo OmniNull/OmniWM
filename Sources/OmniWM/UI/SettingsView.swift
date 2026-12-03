@@ -13,10 +13,10 @@ struct SettingsView: View {
     @State private var refreshError: String?
 
     var body: some View {
-        HStack(spacing: 0) {
+        NavigationSplitView {
             SettingsSidebar(navigation: navigation, diagnosticsIssueCount: controller.diagnosticsIssues.count)
-                .frame(width: 220)
-            Divider()
+                .navigationSplitViewColumnWidth(220)
+        } detail: {
             SettingsDetailView(
                 settings: settings, controller: controller,
                 windowCornerPreferences: windowCornerPreferences,

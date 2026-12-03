@@ -32,8 +32,9 @@ struct SettingsDetailView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .navigationTitle(navigation.section.displayName)
+        .toolbar(removing: .title)
     }
 
     @ViewBuilder
