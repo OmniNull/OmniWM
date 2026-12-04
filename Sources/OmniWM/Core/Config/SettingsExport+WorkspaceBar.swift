@@ -15,6 +15,7 @@ extension SettingsExport {
         var position: WorkspaceBarPosition
         var notchMode: WorkspaceBarNotchMode
         var notchActiveZoneWidth: Double
+        var fillLeftOfNotchWidth: WorkspaceBarFillWidth?
         var fullWidth: Bool = false
         var fullWidthNotchMode: WorkspaceBarFullWidthNotchMode = .rightOfNotch
         var fullWidthIgnoresDock = false
@@ -62,6 +63,7 @@ extension SettingsExport.WorkspaceBar {
         position = try container.decode(WorkspaceBarPosition.self, forKey: .position)
         notchMode = try container.decode(WorkspaceBarNotchMode.self, forKey: .notchMode)
         notchActiveZoneWidth = try container.decode(Double.self, forKey: .notchActiveZoneWidth)
+        fillLeftOfNotchWidth = try container.decodeIfPresent(WorkspaceBarFillWidth.self, forKey: .fillLeftOfNotchWidth)
         fullWidth = try container.decode(.fullWidth, or: defaults.fullWidth)
         fullWidthNotchMode = try container.decode(.fullWidthNotchMode, or: defaults.fullWidthNotchMode)
         fullWidthIgnoresDock = try container.decode(.fullWidthIgnoresDock, or: defaults.fullWidthIgnoresDock)

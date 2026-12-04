@@ -137,9 +137,35 @@ struct ShellDesktopBarInspector: View {
                     )
                     .help("Width of the zone next to the notch that the focused workspace stays centered in")
                 }
+                if fillsLeftOfNotch {
+                    FillLeftOfNotchWidthRows(
+                        width: binding(
+                            "fillLeftOfNotchWidth",
+                            value: style?.settings.fillLeftOfNotchWidth ?? bar.fillLeftOfNotchWidth ?? .auto
+                        ),
+                        automaticWidth: automaticFillWidth
+                    )
+                    .id(editor.barTarget("fillLeftOfNotchWidth"))
+                }
             }
             SettingsCaption(localized: "Notch modes apply to the top edge only.")
         }
+    }
+
+    private var fillsLeftOfNotch: Bool {
+        let settings = style?.settings
+        return WorkspaceBarNotchMode.effective(
+            settings?.notchMode ?? bar.notchMode,
+            position: settings?.position ?? bar.position,
+            fullWidth: settings?.fullWidth ?? bar.fullWidth,
+            fullWidthNotchMode: settings?.fullWidthNotchMode ?? bar.fullWidthNotchMode
+        ) == .fillLeftOfNotch
+    }
+
+    private var automaticFillWidth: Double {
+        let main = editor.monitors.first(where: \.isMain) ?? editor.monitors.first
+        return Double(main.map(WorkspaceBarGeometry.automaticFillLeftOfNotchWidth) ?? WorkspaceBarGeometry
+            .minimumIslandWidth)
     }
 
     private func offset(_ label: String, key: String, value: Double) -> some View {

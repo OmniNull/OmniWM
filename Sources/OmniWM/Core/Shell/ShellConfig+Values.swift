@@ -115,6 +115,11 @@ extension ShellConfig {
         )
     }
 
+    static func fillWidth(_ node: SettingsLuauValue) -> WorkspaceBarFillWidth? {
+        if case .string("auto") = node { return .auto }
+        return number(node).flatMap { WorkspaceBarFillWidth(width: $0) }
+    }
+
     static func number(_ node: SettingsLuauValue?) -> Double? {
         switch node {
         case let .number(value)?: value

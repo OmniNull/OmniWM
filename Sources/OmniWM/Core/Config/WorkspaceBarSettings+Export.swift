@@ -16,6 +16,7 @@ extension WorkspaceBarSettings {
             position: position,
             notchMode: notchMode,
             notchActiveZoneWidth: notchActiveZoneWidth,
+            fillLeftOfNotchWidth: fillLeftOfNotchWidth,
             fullWidth: fullWidth,
             fullWidthNotchMode: fullWidthNotchMode,
             fullWidthIgnoresDock: fullWidthIgnoresDock,

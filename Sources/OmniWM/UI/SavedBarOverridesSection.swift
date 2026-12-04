@@ -18,6 +18,7 @@ struct SavedBarOverridesSection: View {
                 setting(entry.key, entry.path) { $0.formatted() }
             }
             setting("notchMode", \.notchMode) { $0.displayName }
+            setting("fillLeftOfNotchWidth", \.fillLeftOfNotchWidth) { $0.displayName }
             setting("fullWidthNotchMode", \.fullWidthNotchMode) { $0.displayName }
             setting("position", \.position) { $0.displayName }
             setting("windowLevel", \.windowLevel) { $0.displayName }

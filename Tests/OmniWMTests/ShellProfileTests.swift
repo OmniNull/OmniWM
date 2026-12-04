@@ -562,6 +562,23 @@ final class ShellProfileTests: XCTestCase {
     }
 
     @MainActor
+    func testProfilesSetFillWidthAsAutoOrPointsAndDropInvalidValues() throws {
+        let width = 616.0
+        let cases: [(value: String, expected: WorkspaceBarFillWidth?)] = [
+            ("\(Int(width))", .points(width)),
+            ("\"auto\"", .auto),
+            ("0", nil),
+            ("\"wide\"", nil)
+        ]
+        for (value, expected) in cases {
+            try write("return { workspaceBar = { fillLeftOfNotchWidth = \(value) } }\n", to: "default/shell.luau")
+            let override = try XCTUnwrap(ShellConfig.load(shellDirectory: root)?.barOverride, value)
+            XCTAssertEqual(override.settings.fillLeftOfNotchWidth, expected, value)
+            XCTAssertEqual(override.overriddenKeys.contains("fillLeftOfNotchWidth"), expected != nil, value)
+        }
+    }
+
+    @MainActor
     func testProfilesOverrideWorkspaceBarSettingsAboveMonitorOverrides() throws {
         try write("""
         return {

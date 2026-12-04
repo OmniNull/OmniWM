@@ -93,7 +93,7 @@ struct WorkspaceBarGeometry: Equatable {
         resolved: ResolvedBarSettings
     ) -> CGRect {
         if resolved.notchMode == .fillLeftOfNotch {
-            return fillLeftOfNotchFrame(for: monitor)
+            return fillLeftOfNotchFrame(for: monitor, requestedWidth: resolved.fillLeftOfNotchWidth?.points)
         }
         if resolved.fullWidth {
             return fullWidthFrame(monitor: monitor, resolved: resolved)
@@ -191,19 +191,6 @@ struct WorkspaceBarGeometry: Equatable {
             retention = CGRect(x: frame.minX, y: monitor.frame.minY, width: frame.width, height: monitor.frame.height)
         }
         return (activation.intersection(monitor.frame), retention.intersection(monitor.frame))
-    }
-
-    private func fillLeftOfNotchFrame(for monitor: Monitor) -> CGRect {
-        let frame = monitor.frame
-        let virtualNotch = frame.midX ... frame.midX
-        let notch = monitor.hasNotch ? (monitor.notchRange ?? virtualNotch) : virtualNotch
-        let maxX = notch.lowerBound - Self.notchGap
-        return CGRect(
-            x: frame.minX,
-            y: frame.maxY - menuBarHeight,
-            width: max(0, maxX - frame.minX),
-            height: menuBarHeight
-        )
     }
 
     func availableWidth(monitor: Monitor, resolved: ResolvedBarSettings) -> CGFloat {
@@ -354,5 +341,26 @@ struct WorkspaceBarGeometry: Equatable {
 
     private static func mirrored(_ rect: CGRect, in frame: CGRect) -> CGRect {
         CGRect(x: mirroredX(rect.maxX, in: frame), y: rect.minY, width: rect.width, height: rect.height)
+    }
+}
+
+extension WorkspaceBarGeometry {
+    static func automaticFillLeftOfNotchWidth(on monitor: Monitor) -> CGFloat {
+        let frame = monitor.frame
+        let virtualNotch = frame.midX ... frame.midX
+        let notch = monitor.hasNotch ? (monitor.notchRange ?? virtualNotch) : virtualNotch
+        return max(0, notch.lowerBound - notchGap - frame.minX)
+    }
+
+    private func fillLeftOfNotchFrame(for monitor: Monitor, requestedWidth: Double?) -> CGRect {
+        let frame = monitor.frame
+        let available = Self.automaticFillLeftOfNotchWidth(on: monitor)
+        let width = requestedWidth.map { min(available, max(CGFloat($0), Self.minimumIslandWidth)) } ?? available
+        return CGRect(
+            x: frame.minX,
+            y: frame.maxY - menuBarHeight,
+            width: width,
+            height: menuBarHeight
+        )
     }
 }

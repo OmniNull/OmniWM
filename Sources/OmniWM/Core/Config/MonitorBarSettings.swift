@@ -19,6 +19,7 @@ struct MonitorBarSettings: MonitorSettingsType {
     var autoHide: Bool?
     var notchMode: WorkspaceBarNotchMode?
     var notchActiveZoneWidth: Double?
+    var fillLeftOfNotchWidth: WorkspaceBarFillWidth?
     var fullWidth: Bool?
     var fullWidthNotchMode: WorkspaceBarFullWidthNotchMode?
     var fullWidthIgnoresDock: Bool?
@@ -48,6 +49,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         autoHide: Bool? = nil,
         notchMode: WorkspaceBarNotchMode? = nil,
         notchActiveZoneWidth: Double? = nil,
+        fillLeftOfNotchWidth: WorkspaceBarFillWidth? = nil,
         fullWidth: Bool? = nil,
         fullWidthNotchMode: WorkspaceBarFullWidthNotchMode? = nil,
         fullWidthIgnoresDock: Bool? = nil,
@@ -76,6 +78,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         self.autoHide = autoHide
         self.notchMode = notchMode
         self.notchActiveZoneWidth = notchActiveZoneWidth
+        self.fillLeftOfNotchWidth = fillLeftOfNotchWidth
         self.fullWidth = fullWidth
         self.fullWidthNotchMode = fullWidthNotchMode
         self.fullWidthIgnoresDock = fullWidthIgnoresDock
@@ -96,7 +99,8 @@ struct MonitorBarSettings: MonitorSettingsType {
         case id, monitorName, monitorDisplayUUID, monitorDisplayId
         case enabled, showLabels, showFloatingWindows, deduplicateAppIcons
         case autoHide
-        case hideEmptyWorkspaces, reserveLayoutSpace, notchMode, notchActiveZoneWidth, position, windowLevel
+        case hideEmptyWorkspaces, reserveLayoutSpace, notchMode, notchActiveZoneWidth, fillLeftOfNotchWidth, position
+        case windowLevel
         case fullWidth, fullWidthNotchMode, fullWidthIgnoresDock
         case height, backgroundOpacity, inactiveIconOpacity, transparentBackground, solidBlackBackground,
              showItemBackgrounds, showAccentHighlights, xOffset, yOffset
@@ -117,6 +121,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         autoHide = try container.decodeIfPresent(Bool.self, forKey: .autoHide)
         notchMode = try container.decodeIfPresent(WorkspaceBarNotchMode.self, forKey: .notchMode)
         notchActiveZoneWidth = try container.decodeIfPresent(Double.self, forKey: .notchActiveZoneWidth)
+        fillLeftOfNotchWidth = try container.decodeIfPresent(WorkspaceBarFillWidth.self, forKey: .fillLeftOfNotchWidth)
         fullWidth = try container.decodeIfPresent(Bool.self, forKey: .fullWidth)
         fullWidthNotchMode = try container.decodeIfPresent(
             WorkspaceBarFullWidthNotchMode.self,
@@ -156,6 +161,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         try container.encodeIfPresent(autoHide, forKey: .autoHide)
         try container.encodeIfPresent(notchMode, forKey: .notchMode)
         try container.encodeIfPresent(notchActiveZoneWidth, forKey: .notchActiveZoneWidth)
+        try container.encodeIfPresent(fillLeftOfNotchWidth, forKey: .fillLeftOfNotchWidth)
         try container.encodeIfPresent(fullWidth, forKey: .fullWidth)
         try container.encodeIfPresent(fullWidthNotchMode, forKey: .fullWidthNotchMode)
         try container.encodeIfPresent(fullWidthIgnoresDock, forKey: .fullWidthIgnoresDock)
@@ -185,6 +191,7 @@ struct ResolvedBarSettings: Equatable {
     var edgeReveal = true
     let notchMode: WorkspaceBarNotchMode
     let notchActiveZoneWidth: Double
+    var fillLeftOfNotchWidth: WorkspaceBarFillWidth?
     var fullWidth = false
     var fullWidthNotchMode = WorkspaceBarFullWidthNotchMode.rightOfNotch
     var fullWidthIgnoresDock = false
@@ -344,6 +351,7 @@ extension MonitorBarSettings {
             + Self.numberKeys.filter { self[keyPath: $0.path] != nil }.map(\.key)
         for (key, isSet) in [
             ("notchMode", notchMode != nil),
+            ("fillLeftOfNotchWidth", fillLeftOfNotchWidth != nil),
             ("fullWidthNotchMode", fullWidthNotchMode != nil),
             ("position", position != nil),
             ("windowLevel", windowLevel != nil)
@@ -364,6 +372,7 @@ extension MonitorBarSettings {
             result[keyPath: entry.path] = top[keyPath: entry.path]
         }
         result.notchMode = top.notchMode ?? notchMode
+        result.fillLeftOfNotchWidth = top.fillLeftOfNotchWidth ?? fillLeftOfNotchWidth
         result.fullWidthNotchMode = top.fullWidthNotchMode ?? fullWidthNotchMode
         result.position = top.position ?? position
         result.windowLevel = top.windowLevel ?? windowLevel

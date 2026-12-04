@@ -35,7 +35,8 @@ final class WorkspaceBarFillLeftGeometryTests: XCTestCase {
         height: Double = 24,
         reserveLayoutSpace: Bool = false,
         xOffset: Double = 0,
-        yOffset: Double = 0
+        yOffset: Double = 0,
+        fillLeftOfNotchWidth: WorkspaceBarFillWidth? = nil
     ) -> ResolvedBarSettings {
         ResolvedBarSettings(
             enabled: true,
@@ -47,6 +48,7 @@ final class WorkspaceBarFillLeftGeometryTests: XCTestCase {
             reserveLayoutSpace: reserveLayoutSpace,
             notchMode: notchMode,
             notchActiveZoneWidth: 180,
+            fillLeftOfNotchWidth: fillLeftOfNotchWidth,
             systemStatsButton: false,
             position: position,
             windowLevel: .popup,
@@ -62,6 +64,85 @@ final class WorkspaceBarFillLeftGeometryTests: XCTestCase {
             accentColor: nil,
             textColor: nil
         )
+    }
+
+    private func fillFrame(_ monitor: Monitor, width: WorkspaceBarFillWidth?) -> CGRect {
+        let resolved = makeResolved(fillLeftOfNotchWidth: width)
+        let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
+        return geometry.frame(fittingLength: 0, monitor: monitor, resolved: resolved)
+    }
+
+    private func expectedLimit(_ monitor: Monitor) -> CGFloat {
+        let notchStart = monitor.hasNotch ? monitor.notchRange?.lowerBound ?? monitor.frame.midX : monitor.frame.midX
+        return notchStart - WorkspaceBarGeometry.notchGap - monitor.frame.minX
+    }
+
+    private var fillMonitors: [Monitor] {
+        let notchless = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        return [
+            makeMonitor(),
+            makeMonitor(frame: notchless, visibleTop: notchless.maxY, hasNotch: false, notchRange: nil),
+            makeMonitor(
+                frame: notchless.offsetBy(dx: notchless.width, dy: 0),
+                visibleTop: notchless.maxY,
+                hasNotch: false,
+                notchRange: nil
+            )
+        ]
+    }
+
+    func testFillWidthAutomaticKeepsTheNotchAndMidpointLimits() {
+        for monitor in fillMonitors {
+            XCTAssertEqual(fillFrame(monitor, width: nil).width, expectedLimit(monitor))
+            XCTAssertEqual(fillFrame(monitor, width: .auto).width, expectedLimit(monitor))
+        }
+    }
+
+    func testFillWidthCustomNarrowsTheBarFromTheLeftEdge() {
+        for monitor in fillMonitors {
+            let request = expectedLimit(monitor) / 2
+            let frame = fillFrame(monitor, width: .points(Double(request)))
+            XCTAssertEqual(frame.width, request)
+            XCTAssertEqual(frame.minX, monitor.frame.minX)
+        }
+    }
+
+    func testFillWidthWiderThanTheLimitStopsAtTheNotchOrMidpoint() {
+        for monitor in fillMonitors {
+            let request = expectedLimit(monitor) * 2
+            XCTAssertEqual(fillFrame(monitor, width: .points(Double(request))).width, expectedLimit(monitor))
+        }
+    }
+
+    func testFillWidthBelowTheMinimumRisesToTheMinimumIslandWidth() {
+        let request = WorkspaceBarGeometry.minimumIslandWidth / 2
+        for monitor in fillMonitors {
+            XCTAssertEqual(
+                fillFrame(monitor, width: .points(Double(request))).width,
+                WorkspaceBarGeometry.minimumIslandWidth
+            )
+        }
+    }
+
+    func testFillWidthLimitBelowTheMinimumIslandWidthWins() {
+        let room = WorkspaceBarGeometry.minimumIslandWidth / 2
+        let frame = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let notchStart = frame.minX + WorkspaceBarGeometry.notchGap + room
+        let monitor = makeMonitor(frame: frame, notchRange: notchStart ... notchStart + room)
+        let request = WorkspaceBarGeometry.minimumIslandWidth * 2
+
+        XCTAssertEqual(fillFrame(monitor, width: .points(Double(request))).width, room)
+    }
+
+    func testFillWidthLeavesOtherNotchModesAlone() {
+        let monitor = makeMonitor()
+        let fittingLength = expectedLimit(monitor)
+        let narrowed = makeResolved(notchMode: .off, fillLeftOfNotchWidth: .points(Double(fittingLength / 2)))
+        let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: narrowed, isVisible: true)
+        let frame = geometry.frame(fittingLength: fittingLength, monitor: monitor, resolved: narrowed)
+
+        XCTAssertEqual(frame.width, fittingLength)
+        XCTAssertEqual(frame.midX, monitor.frame.midX)
     }
 
     func testFillLeftOfNotchLaysContentOutAcrossTheWholeFrame() throws {

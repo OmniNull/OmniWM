@@ -89,6 +89,24 @@ struct ShellDesktopBarDisplayInspector: View {
                     format: { String(localized: "\(Int($0)) px") }
                 )
                 .help("Width of the zone next to the notch that the focused workspace stays centered in")
+                if editor.barSettings.resolved(for: monitor).notchMode == .fillLeftOfNotch {
+                    FillLeftOfNotchWidthRows(
+                        width: binding(
+                            "fillLeftOfNotchWidth",
+                            path: \.fillLeftOfNotchWidth,
+                            fallback: inherited.fillLeftOfNotchWidth ?? .auto
+                        ),
+                        automaticWidth: Double(WorkspaceBarGeometry.automaticFillLeftOfNotchWidth(on: monitor))
+                    )
+                    .id(editor.displayTarget(monitor, key: "fillLeftOfNotchWidth"))
+                    LabeledContent(String(localized: "Fill Width Override")) {
+                        status(
+                            String(localized: "Fill Width"),
+                            key: "fillLeftOfNotchWidth",
+                            path: \.fillLeftOfNotchWidth
+                        )
+                    }
+                }
             }
             SettingsCaption(localized: "Notch modes apply to the top edge only.")
         }

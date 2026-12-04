@@ -64,6 +64,7 @@ enum ShellDesktopWriteTitle {
         case "backgroundOpacity": String(localized: "Background Opacity")
         case "inactiveIconOpacity": String(localized: "Inactive Icon Opacity")
         case "notchActiveZoneWidth": String(localized: "Active Zone Width")
+        case "fillLeftOfNotchWidth": String(localized: "Fill Width")
         case "notificationBadgeRefreshIntervalSeconds": String(localized: "Refresh Interval")
         case "autoHideRevealDelayMilliseconds": String(localized: "Auto-Hide Reveal Delay")
         case "edgeReveal": String(localized: "Reveal at Screen Edge")

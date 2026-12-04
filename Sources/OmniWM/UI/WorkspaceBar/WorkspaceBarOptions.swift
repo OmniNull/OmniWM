@@ -95,6 +95,18 @@ enum WorkspaceBarNotchMode: String, CaseIterable, Codable, Identifiable {
         self == .splitActiveLeft || self == .splitActiveRight
     }
 
+    static func effective(
+        _ selected: @autoclosure () -> Self,
+        position: WorkspaceBarPosition,
+        fullWidth: Bool,
+        fullWidthNotchMode: WorkspaceBarFullWidthNotchMode
+    ) -> Self {
+        if !position.usesNotch { return .off }
+        if fullWidth { return fullWidthNotchMode == .moveBelowMenuBar ? .moveBelowMenuBar : .off }
+        let mode = selected()
+        return position == .belowMenuBar && mode == .fillLeftOfNotch ? .off : mode
+    }
+
     var displayName: String {
         switch self {
         case .off: String(localized: "Off")
@@ -126,5 +138,54 @@ enum WorkspaceBarFullWidthNotchMode: String, CaseIterable, Codable, Identifiable
         case .leftOfNotch: String(localized: "Left of Notch")
         case .splitAroundNotch: String(localized: "Split Around Notch")
         }
+    }
+}
+
+enum WorkspaceBarFillWidth: Codable, Equatable {
+    case auto
+    case points(Double)
+
+    static let expectedValues = "Expected auto or a width in points greater than 0."
+
+    var points: Double? {
+        if case let .points(width) = self { return width }
+        return nil
+    }
+
+    var displayName: String {
+        points.map { String(localized: "\($0.formatted()) pt") } ?? String(localized: "Automatic")
+    }
+
+    init?(width: Double) {
+        guard width.isFinite, width > 0 else { return nil }
+        self = .points(width)
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let width = try? container.decode(Double.self) {
+            guard let value = Self(width: width) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: Self.expectedValues)
+            }
+            self = value
+        } else if try container.decode(String.self) == "auto" {
+            self = .auto
+        } else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: Self.expectedValues)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .auto: try container.encode("auto")
+        case let .points(width): try container.encode(width)
+        }
+    }
+}
+
+extension WorkspaceBarFillWidth: SettingsWireVariants {
+    static var settingsWireVariants: [SettingsWireVariant] {
+        [.named("auto"), .sample(.number(1))]
     }
 }

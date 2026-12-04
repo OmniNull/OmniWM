@@ -116,6 +116,28 @@ final class WorkspaceBarManagerTests: XCTestCase {
         XCTAssertEqual(appearance(on: external), .aqua)
     }
 
+    func testFillBarWithACustomWidthStepsAsideOnlyForItemsOverThatWidth() {
+        controller.settings.workspaceBar.notchMode = .fillLeftOfNotch
+        let watcher = NativeMenuBarOverflowWatcher()
+        controller.workspaceBarManager.menuBarOverflow = watcher
+        let bar = ScreenCoordinateSpace.toWindowServer(rect: automaticFillFrame)
+        let custom = bar.width / 2
+        let itemWidth = (bar.width - custom) / 4
+        func item(at offset: CGFloat) -> CGRect {
+            CGRect(x: bar.minX + offset, y: bar.minY, width: itemWidth, height: bar.height)
+        }
+        controller.settings.workspaceBar.fillLeftOfNotchWidth = .points(Double(custom))
+
+        watcher.overflow = NativeMenuBarOverflow(itemFrames: [item(at: custom + itemWidth)])
+        XCTAssertTrue(controller.isWorkspaceBarVisible(on: monitor))
+        controller.settings.workspaceBar.fillLeftOfNotchWidth = .auto
+        XCTAssertFalse(controller.isWorkspaceBarVisible(on: monitor))
+
+        controller.settings.workspaceBar.fillLeftOfNotchWidth = .points(Double(custom))
+        watcher.overflow = NativeMenuBarOverflow(itemFrames: [item(at: custom - 2 * itemWidth)])
+        XCTAssertFalse(controller.isWorkspaceBarVisible(on: monitor))
+    }
+
     func testFillBarStepsAsideWhileNativeMenuBarItemsExpandOverIt() {
         controller.settings.workspaceBar.notchMode = .fillLeftOfNotch
         let watcher = NativeMenuBarOverflowWatcher()
@@ -259,6 +281,44 @@ final class WorkspaceBarManagerTests: XCTestCase {
         XCTAssertEqual(instance.primary.lastAppliedFrame, original)
         XCTAssertEqual(panel.frame, original)
         XCTAssertGreaterThan(panel.level.rawValue, NSWindow.Level.statusBar.rawValue)
+    }
+
+    func testSavingAFillWidthDisplayRowReframesTheExistingPanelOnce() async throws {
+        let manager = makeManager()
+        var writes: [NSRect] = []
+        manager.frameApplier = { panel, frame in
+            writes.append(frame)
+            panel.setFrame(frame, display: false)
+        }
+        defer { manager.cleanup() }
+        try await manager.shellConfiguration.set(false, key: "fullWidth")
+        try await manager.shellConfiguration.set(WorkspaceBarNotchMode.fillLeftOfNotch, key: "notchMode")
+        let bar = barSurface(itemCount: 1)
+        manager.apply([bar])
+        let instance = try XCTUnwrap(manager.barsByMonitor[monitor.id])
+        let panel = instance.primary.panel
+        let automatic = automaticFillFrame
+        XCTAssertEqual(panel.frame, automatic)
+        var narrowed = automatic
+        narrowed.size.width /= 2
+        let custom = WorkspaceBarFillWidth.points(Double(narrowed.width))
+
+        try await manager.shellConfiguration.updateMonitor(monitor) { $0.fillLeftOfNotchWidth = custom }
+        XCTAssertEqual(controller.settings.workspaceBar.resolved(for: monitor).fillLeftOfNotchWidth, custom)
+        writes.removeAll()
+        manager.apply([bar])
+        manager.apply([bar])
+        XCTAssertTrue(manager.barsByMonitor[monitor.id] === instance)
+        XCTAssertTrue(instance.primary.panel === panel)
+        XCTAssertEqual(writes, [narrowed])
+        XCTAssertEqual(panel.frame, narrowed)
+
+        try await manager.shellConfiguration.updateMonitor(monitor) { $0.fillLeftOfNotchWidth = nil }
+        XCTAssertNil(controller.settings.workspaceBar.resolved(for: monitor).fillLeftOfNotchWidth)
+        manager.apply([bar])
+        XCTAssertTrue(instance.primary.panel === panel)
+        XCTAssertEqual(writes, [narrowed, automatic])
+        XCTAssertEqual(panel.frame, automatic)
     }
 
     func testSavingBelowWithVisibleMenusRepairsActualPanelDriftInBothWidthModes() async throws {
@@ -1233,6 +1293,17 @@ final class WorkspaceBarManagerTests: XCTestCase {
             monitor: monitor,
             visible: true,
             snapshot: snapshot(itemCount: itemCount, orientation: orientation)
+        )
+    }
+
+    private var automaticFillFrame: CGRect {
+        XCTAssertEqual(monitor.visibleFrame.maxY, monitor.frame.maxY, "The fixture's menu bar is hidden")
+        let height = WorkspaceBarGeometry.hiddenMenuBarHeight
+        return CGRect(
+            x: monitor.frame.minX,
+            y: monitor.frame.maxY - height,
+            width: monitor.frame.midX - WorkspaceBarGeometry.notchGap - monitor.frame.minX,
+            height: height
         )
     }
 

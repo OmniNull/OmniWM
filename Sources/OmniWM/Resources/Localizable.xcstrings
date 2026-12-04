@@ -1,6 +1,15 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Fill Width" : {
+
+    },
+    "Fill Width Override" : {
+
+    },
+    "Automatic fills up to the notch, or half the menu bar without one" : {
+
+    },
     "Reopened Apps" : {
 
     },
