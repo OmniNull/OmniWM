@@ -21,6 +21,7 @@ OmniShell is OmniWM’s editable Luau desktop shell. It draws the [workspace bar
 | Guide | What you will build |
 |---|---|
 | [Build your first widget](/omnishell/guides/first-widget/) | A clock with a declared setting and a place on the bar. |
+| [Build your first style](/omnishell/guides/first-style/) | A local style with its own palette and bar appearance. |
 | [Build a menu](/omnishell/guides/menus/) | A button, action rows, a submenu and an optional edge drawer. |
 | [Build a Dynamic Island](/omnishell/guides/dynamic-island/) | A separate profile, expanding root and reusable clock component. |
 | [Luau API reference](/omnishell/reference/) | Browse every shipped type and function by topic or name. |

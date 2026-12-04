@@ -12,7 +12,7 @@ sidebar:
 | `settings.luau` | Window-manager settings shared with the Settings window | [Settings Reference](/config/settings-reference/) |
 | `init.luau` | Your own shortcuts, palette commands, event handlers, timers and window rules | [Your first shortcut](/config/init-luau/#your-first-shortcut) |
 | `shell/widgets/<name>/` | An OmniShell widget for the bar or an island | [Build your first widget](/omnishell/guides/first-widget/) |
-| `shell/<style>/` | An OmniShell style: its palette, bar look and widgets | [Profiles and palettes](/omnishell/configuration/profiles-palettes/) |
+| `shell/<style>/` | An OmniShell style: its palette, bar look and widgets | [Build your first style](/omnishell/guides/first-style/) |
 | `apps/<id>/` | An OmniShell app that opens in its own window | [Build an app](/omnishell/guides/apps/) |
 
 ## settings.luau
