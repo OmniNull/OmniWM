@@ -34,6 +34,7 @@ private final class LockedRunLoopJobSet: @unchecked Sendable {
 final class MenuBarItemService {
     private var itemThread: Thread?
     private var activationThread: Thread?
+    private var hitTestThread: Thread?
     private var stopped = true
     private var epoch = 0
     private let inFlightJobs = LockedRunLoopJobSet()
@@ -88,6 +89,21 @@ final class MenuBarItemService {
         return activation
     }
 
+    func isHitTarget(_ target: ResolvedMenuBarItem, before deadline: ContinuousClock.Instant) async -> Bool {
+        let timeout = ContinuousClock.now.duration(to: deadline)
+        guard !stopped, timeout > .zero else { return false }
+        let epoch = self.epoch
+        nonisolated(unsafe) let worker = hitTestThread ?? makeThread(name: "OmniWM-MenuBarHitTest")
+        hitTestThread = worker
+        let jobs = inFlightJobs
+        let matches = (try? await worker.runInLoop(timeout: timeout) { job in
+            jobs.insert(job)
+            defer { jobs.remove(job) }
+            return MenuBarItemLocator.isHitTarget(target, job: job)
+        }) ?? false
+        return matches && ContinuousClock.now < deadline && !Task.isCancelled && isCurrent(epoch)
+    }
+
     func isMenuOpen(ownerPIDs: Set<pid_t>) async -> Bool? {
         guard !stopped else { return nil }
         let epoch = self.epoch
@@ -115,9 +131,10 @@ final class MenuBarItemService {
         guard !stopped else { return }
         stopped = true
         inFlightJobs.cancelAll()
-        let threads = [itemThread, activationThread].compactMap { $0 }
+        let threads = [itemThread, activationThread, hitTestThread].compactMap { $0 }
         itemThread = nil
         activationThread = nil
+        hitTestThread = nil
         for thread in threads {
             thread.runInLoopAsync { _ in
                 CFRunLoopStop(CFRunLoopGetCurrent())

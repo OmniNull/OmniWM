@@ -9,6 +9,7 @@ final class HiddenBarController {
         let bundleID: String
         let pid: pid_t
         let generation: Int
+        let button: CGMouseButton
     }
 
     let statusItems: HiddenBarStatusItems
@@ -162,8 +163,8 @@ final class HiddenBarController {
         shellDrawer.show(currentGlyphs(), monitorId, placement)
     }
 
-    func activate(_ key: MenuBarItemKey) {
-        activateHiddenItem(key)
+    func activate(_ key: MenuBarItemKey, button: CGMouseButton = .left) {
+        activateHiddenItem(key, button: button)
     }
 
     func openMenu(
@@ -288,7 +289,7 @@ final class HiddenBarController {
 }
 
 extension HiddenBarController {
-    private func activateHiddenItem(_ key: MenuBarItemKey) {
+    private func activateHiddenItem(_ key: MenuBarItemKey, button: CGMouseButton) {
         guard settings.effectiveHiddenBarEnabled, hider.available,
               Set(settings.hiddenBar.hiddenBundleIDs).contains(key.bundleID)
         else { return }
@@ -302,7 +303,7 @@ extension HiddenBarController {
             runningCandidates: HiddenBarRunningAppsSnapshot.current().candidates
         ) else { return }
         reconcealment.cancel(reason: .cancelled)
-        guard temporarilyReveal(key.bundleID, ownerPID: owner.pid) else {
+        guard temporarilyReveal(key.bundleID, ownerPID: owner.pid, withMenuAccess: button == .right) else {
             cancelActivationIfInvalid(
                 configured: Set(settings.hiddenBar.hiddenBundleIDs),
                 snapshot: HiddenBarRunningAppsSnapshot.current()
@@ -318,7 +319,12 @@ extension HiddenBarController {
         activationTask?.cancel()
         activationGeneration += 1
         let generation = activationGeneration
-        let activation = ActiveActivation(bundleID: key.bundleID, pid: owner.pid, generation: generation)
+        let activation = ActiveActivation(
+            bundleID: key.bundleID,
+            pid: owner.pid,
+            generation: generation,
+            button: button
+        )
         activeActivation = activation
         activationTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -380,7 +386,7 @@ extension HiddenBarController {
             return
         }
         if let target {
-            await forwarder.forward(to: target)
+            await forwarder.forward(to: target, button: activation.button)
         }
         finishActivation(activation)
     }

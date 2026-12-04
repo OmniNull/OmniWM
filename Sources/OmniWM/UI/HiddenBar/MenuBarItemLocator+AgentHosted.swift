@@ -130,7 +130,7 @@ extension MenuBarItemLocator {
         return children
     }
 
-    private static func bounded(_ element: AXUIElement) -> AXUIElement {
+    static func bounded(_ element: AXUIElement) -> AXUIElement {
         AXUIElementSetMessagingTimeout(element, messagingTimeoutSeconds)
         return element
     }

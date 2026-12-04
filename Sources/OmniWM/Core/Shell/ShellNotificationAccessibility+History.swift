@@ -78,11 +78,11 @@ extension ShellNotificationAccessibility.Session {
         else { throw ShellNotificationAccessibility.ActionFailure(outcome: .unavailable) }
         let point = frame.center
         let coveringPanels = DispatchQueue.main.sync {
-            Self.allowClockClicks(throughShellPanelsAt: point)
+            ShellFocusPanel.beginMousePassThrough(at: point)
         }
         defer {
             if !coveringPanels.isEmpty {
-                DispatchQueue.main.sync { coveringPanels.forEach { $0.setClockClickPassThrough(false) } }
+                DispatchQueue.main.sync { coveringPanels.forEach { $0.endMousePassThrough() } }
             }
         }
         let clockReady = try waitForClock(clock, at: point, within: coveringPanels.isEmpty ? 0 : 0.25)
@@ -160,15 +160,5 @@ extension ShellNotificationAccessibility.Session {
             == .success, let hit
         else { return false }
         return CFEqual(hit, clock)
-    }
-
-    @MainActor
-    private static func allowClockClicks(throughShellPanelsAt quartzPoint: CGPoint) -> [ShellFocusPanel] {
-        let point = ScreenCoordinateSpace.toAppKit(point: quartzPoint)
-        let panels = (NSApp?.windows ?? []).compactMap { $0 as? ShellFocusPanel }.filter {
-            $0.isVisible && $0.frame.contains(point)
-        }
-        panels.forEach { $0.setClockClickPassThrough(true) }
-        return panels
     }
 }

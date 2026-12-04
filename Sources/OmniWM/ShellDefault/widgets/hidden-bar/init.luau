@@ -59,6 +59,7 @@ function popout(ctx: Context)
             local width = vertical and column or widths[index]
             line[#line + 1] = ui.stack{ key = item.id, w = width, h = cell, help = item.name,
                 onClick = "hidden-bar activate " .. item.id,
+                onRightClick = "hidden-bar activate " .. item.id,
                 ui.box{ w = width - 4, h = cell - 4, radius = look.radius(6),
                     hover = look.hiddenBarHover or look.hover },
                 glyph(item) }

@@ -58,7 +58,11 @@ extension WorkspaceBarManager {
             moveFocusedWindow(to: target, on: origin.monitor, controller: controller)
             return
         case let .hiddenBarActivate(item):
-            if let key = MenuBarItemKey(shellID: item) {
+            guard let key = MenuBarItemKey(shellID: item) else { return }
+            if origin.event.button == .right {
+                shellHost?.closeHiddenBarMenu()
+                controller.hiddenBarController.activate(key, button: .right)
+            } else {
                 showHiddenBarMenu(key, origin: origin)
             }
             return

@@ -750,8 +750,12 @@ final class ShellBundledWidgetTests: XCTestCase {
     func testHiddenBarStripLeavesItsSurfaceToTheNativeDrawer() throws {
         let data = try fullData { $0.style.height = 32 }
         for style in [ShellDefaults.profile] + (try ShellStyleFixture.names()) {
-            try renderStyle(style, widget: "hidden-bar", data: data, inspect: { view, nodes, _ in
+            try renderStyle(style, widget: "hidden-bar", data: data, inspect: { view, nodes, text in
                 guard view == OMNI_VIEW_POPOUT else { return }
+                let actions = ["hidden-bar activate com.example.a#0", "hidden-bar activate com.example.b#0"]
+                let icons = nodes.filter { actions.contains(text.string($0.action)) }
+                XCTAssertEqual(icons.map { text.string($0.action) }, actions, style)
+                XCTAssertEqual(icons.map { text.string($0.secondary_action) }, actions, style)
                 let root = try XCTUnwrap(nodes.first, style)
                 XCTAssertEqual(root.fill, 0, style)
                 XCTAssertEqual(root.fill_role, 0, style)

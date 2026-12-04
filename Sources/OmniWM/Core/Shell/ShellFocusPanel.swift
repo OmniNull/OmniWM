@@ -5,7 +5,7 @@ import AppKit
 
 @MainActor
 class ShellFocusPanel: NSPanel {
-    private var temporarilyPassesMouseEvents = false
+    private var mousePassThroughCount = 0
     private var ignoresMouseEventsWhenInteractive = false
     var acceptsDeclaredFocus = false
     private(set) var isResigningKey = false
@@ -16,7 +16,7 @@ class ShellFocusPanel: NSPanel {
         get { super.ignoresMouseEvents }
         set {
             ignoresMouseEventsWhenInteractive = newValue
-            super.ignoresMouseEvents = newValue || temporarilyPassesMouseEvents
+            super.ignoresMouseEvents = newValue || mousePassThroughCount > 0
         }
     }
 
@@ -28,9 +28,27 @@ class ShellFocusPanel: NSPanel {
         false
     }
 
-    func setClockClickPassThrough(_ enabled: Bool) {
-        temporarilyPassesMouseEvents = enabled
-        super.ignoresMouseEvents = ignoresMouseEventsWhenInteractive || enabled
+    static func beginMousePassThrough(at quartzPoint: CGPoint) -> [ShellFocusPanel] {
+        let point = ScreenCoordinateSpace.toAppKit(point: quartzPoint)
+        let panels = (NSApp?.windows ?? []).compactMap { $0 as? ShellFocusPanel }.filter {
+            $0.isVisible && $0.frame.contains(point)
+        }
+        panels.forEach { $0.beginMousePassThrough() }
+        return panels
+    }
+
+    func beginMousePassThrough() {
+        mousePassThroughCount += 1
+        updateMousePassThrough()
+    }
+
+    func endMousePassThrough() {
+        mousePassThroughCount -= 1
+        updateMousePassThrough()
+    }
+
+    private func updateMousePassThrough() {
+        super.ignoresMouseEvents = ignoresMouseEventsWhenInteractive || mousePassThroughCount > 0
     }
 
     override func resignKey() {
