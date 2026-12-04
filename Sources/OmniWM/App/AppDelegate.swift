@@ -204,9 +204,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.commandHandler.openWelcome = { [weak self, weak controller] in
             if let controller { self?.presentWelcome(settings: settings, controller: controller, reason: .reopened) }
         }
-        controller
-            .startConfigScript(at: settings.settingsFileURL.deletingLastPathComponent()
-                .appendingPathComponent(ConfigScriptController.fileName))
+        let configDirectory = settings.settingsFileURL.deletingLastPathComponent()
+        ConfigAuthoringFiles.install(in: configDirectory)
+        controller.startConfigScript(at: configDirectory.appendingPathComponent(ConfigScriptController.fileName))
         settings.onIPCEnabledChanged = { [weak self, weak controller] isEnabled in
             guard let self, let controller else { return }
             do {
