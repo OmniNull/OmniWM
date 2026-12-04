@@ -183,10 +183,10 @@ extension NiriLayoutHandler {
         else { return .unchanged }
 
         let activeIndex = controller.workspaceManager.niriViewportState(for: workspaceId).activeColumnIndex
-        // Moving a background column selects it in Overview. Keep the desktop viewport fixed on later moves too.
+        let movesBackgroundColumn = activeIndex != columnIndex
         return moveColumn(
             containing: handle, target: target,
-            preservingViewport: activeIndex != columnIndex || preservedOverviewViewports.contains(workspaceId)
+            preservingViewport: movesBackgroundColumn || preservedOverviewViewports.contains(workspaceId)
         )
     }
 

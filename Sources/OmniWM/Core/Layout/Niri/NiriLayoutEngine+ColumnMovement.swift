@@ -188,12 +188,11 @@ extension NiriLayoutEngine {
         cancelInteractiveResizeForMovedColumn(column, in: context.workspaceId)
         root.insertChild(column, at: targetIdx)
 
-        animateColumnReorder(
-            column, from: snapshot, to: targetIdx, context: context, state: &state,
-            preservingViewport: preservingViewport
+        let projectedGeometry = animateColumnReorder(
+            column, from: snapshot, to: targetIdx, context: context, state: &state
         )
 
-        if !preservingViewport {
+        guard preservingViewport else {
             ensureColumnVisible(
                 column,
                 context: context,
@@ -202,8 +201,21 @@ extension NiriLayoutEngine {
                 fromContainerIndex: currentIdx,
                 previousProjectedAnchor: snapshot.projectedAnchor
             )
+            return true
         }
-
+        if let projectedGeometry {
+            if let anchor = snapshot.projectedAnchor, let destination = projectedGeometry.column(containing: column) {
+                state.rebaseOffset(by: anchor.primaryPosition - destination.primaryPosition)
+                state.activeColumnIndex = targetIdx
+                state.activatePrevColumnOnRemoval = nil
+                state.viewOffsetToRestore = nil
+            }
+        } else {
+            state.retargetColumn(
+                to: targetIdx, columns: columns(in: context.workspaceId),
+                gap: context.gaps, orientation: context.orientation
+            )
+        }
         return true
     }
 
@@ -283,35 +295,21 @@ extension NiriLayoutEngine {
         from snapshot: ColumnReorderSnapshot,
         to targetIdx: Int,
         context: NiriInteractionContext,
-        state: inout ViewportState,
-        preservingViewport: Bool
-    ) {
-        if let previousGeometry = snapshot.geometry {
-            let currentGeometry = projectedGeometrySnapshot(
-                in: context.workspaceId, workingFrame: context.workingFrame,
-                gaps: context.gaps, orientation: context.orientation
-            )
-            animateProjectedColumns(
-                from: previousGeometry, to: currentGeometry, in: context.workspaceId,
-                motion: context.motion, orientation: context.orientation
-            )
-            if preservingViewport, let anchor = snapshot.projectedAnchor,
-               let destination = currentGeometry.column(containing: column)
-            {
-                state.rebaseOffset(by: anchor.primaryPosition - destination.primaryPosition)
-                state.activeColumnIndex = targetIdx
-                state.activatePrevColumnOnRemoval = nil
-                state.viewOffsetToRestore = nil
-            }
-        } else {
+        state: inout ViewportState
+    ) -> NiriProjectedGeometrySnapshot? {
+        guard let previousGeometry = snapshot.geometry else {
             animateDurableColumnReorder(column, from: snapshot, to: targetIdx, context: context, state: &state)
-            if preservingViewport {
-                state.retargetColumn(
-                    to: targetIdx, columns: columns(in: context.workspaceId),
-                    gap: context.gaps, orientation: context.orientation
-                )
-            }
+            return nil
         }
+        let currentGeometry = projectedGeometrySnapshot(
+            in: context.workspaceId, workingFrame: context.workingFrame,
+            gaps: context.gaps, orientation: context.orientation
+        )
+        animateProjectedColumns(
+            from: previousGeometry, to: currentGeometry, in: context.workspaceId,
+            motion: context.motion, orientation: context.orientation
+        )
+        return currentGeometry
     }
 
     private func animateDurableColumnReorder(

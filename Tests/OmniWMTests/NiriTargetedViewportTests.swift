@@ -253,7 +253,7 @@ final class NiriTargetedViewportTests: XCTestCase {
             state: &fixture.state, preservingViewport: true
         ))
         XCTAssertEqual(fixture.columnOrder(), [0, 1, 2, 4, 5, 3].map { fixture.tokens[$0] })
-        XCTAssertEqual(fixture.state.activeColumnIndex, 5)
+        XCTAssertEqual(fixture.state.activeColumnIndex, fixture.tokens.count - 1)
         XCTAssertEqual(try XCTUnwrap(fixture.focusedFrame()), before)
     }
 
