@@ -11,7 +11,7 @@ Turn Overview off in Settings. Its shortcut, mouse button, gesture, and commands
 
 ## Finding and focusing windows
 
-**Unreleased — available when building from `main`.** Change the display, selection and close-window shortcuts in **Settings > Keyboard Shortcuts > Overview**. The keys below are the defaults. If a local shortcut shares the Overview toggle’s chord, the toggle takes precedence. Settings shows which binding wins.
+Change the display, selection and close-window shortcuts in **Settings > Keyboard Shortcuts > Overview**. The keys below are the defaults. If a local shortcut shares the Overview toggle’s chord, the toggle takes precedence. Settings shows which binding wins.
 
 - Type to filter by window title or app name, including inactive members of Niri tabbed columns and Dwindle groups; `Backspace` deletes search text.
 - Grouped windows share one preview card. Use its arrows or click the position indicator to choose a window by title. Small Dwindle cards use a compact count picker. Browsing changes the preview; the chosen window becomes active when you dismiss Overview to it.

@@ -22,7 +22,7 @@ The palette has six modes with these default shortcuts.
 
 ## Unified search
 
-**Unreleased — available when building from `main`.** Unified search runs one query across several modes at once, the way Alfred and Spotlight do. Turn on **Enable Unified Search** in **Settings > Command Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Open Command Palette (`Control + Option + Space`) then shows unified search, with no mode tabs. The per-mode actions, **Command Palette: Windows** through **Command Palette: Files**, still open one mode with its previews, chips and pin and delete actions. That is true whether they come from a shortcut, IPC, an OmniShell launcher widget, or Commands mode.
+Unified search runs one query across several modes at once, the way Alfred and Spotlight do. Turn on **Enable Unified Search** in **Settings > Command Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Open Command Palette (`Control + Option + Space`) then shows unified search, with no mode tabs. The per-mode actions, **Command Palette: Windows** through **Command Palette: Files**, still open one mode with its previews, chips and pin and delete actions. That is true whether they come from a shortcut, IPC, an OmniShell launcher widget, or Commands mode.
 
 - **Searched modes** decide which modes unified search covers and the order of their groups. The defaults are Windows, Launcher, Commands, and Files. Menu reads the frontmost app's menus each time the palette opens. Clipboard needs clipboard history turned on.
 - Before you type, unified search lists windows in focus-history order, as Windows mode does. When Windows is not a searched mode, the palette stays collapsed until you type, even with **Show Results on Open** on.
@@ -33,13 +33,13 @@ The palette has six modes with these default shortcuts.
 
 ## Palette shortcuts
 
-**Unreleased — available when building from `main`.** Edit or clear these shortcuts in **Settings > Keyboard Shortcuts > Command Palette**. The keys shown here are the defaults. These rows control the open palette. Its global opening shortcuts have separate rows.
+Edit or clear these shortcuts in **Settings > Keyboard Shortcuts > Command Palette**. The keys shown here are the defaults. These rows control the open palette. Its global opening shortcuts have separate rows.
 
 The palette reserves its configured chords while open. If a global shortcut shares a chord, Settings shows a note and the global shortcut resumes when the palette closes. Mode selection and Unified Search top hits can share chords because they apply in different views. Recording a new chord replaces the action’s default and its aliases. Reset restores both.
 
 ## Navigating results
 
-The palette opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show Results on Open** in **Settings > Command Palette**, or set `commandPalette.openExpanded = true` in `settings.luau` (**Unreleased:** available when building from `main`).
+The palette opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show Results on Open** in **Settings > Command Palette**, or set `commandPalette.openExpanded = true` in `settings.luau`.
 
 - `Up` / `Down` move the selection. `Control + P` / `Control + N` do the same in every mode, including unified search. In Launcher and Files grids they move between rows, and `Left` / `Right` move within a row once results are focused.
 - `Enter` activates the selected result.
@@ -59,7 +59,7 @@ In Windows mode, **Mark selected window** (`Control + Option + Shift + M`) names
 
 Commands mode lists OmniWM actions by category, including actions without a shortcut. Each row shows the layout it supports and its current shortcut, or **Unassigned** / **No shortcut** when none is available. Type to search across command names, related terms, and shortcuts; results then appear in relevance order without category headings.
 
-**Unreleased — available when building from `main`.** **Rename Workspace** renames the active workspace when it's one of your configured workspaces: it opens the workspace bar's rename field, or a small dialog when no bar is shown. Workspaces Overview creates on the fly can't be renamed.
+**Rename Workspace** renames the active workspace when it's one of your configured workspaces: it opens the workspace bar's rename field, or a small dialog when no bar is shown. Workspaces Overview creates on the fly can't be renamed.
 
 Select a compatible command and press `Enter` to run it. Commands that require a different layout remain visible with a dimmed row and cannot be run until that layout is active.
 

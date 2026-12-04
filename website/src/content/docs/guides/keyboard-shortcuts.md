@@ -120,11 +120,11 @@ These are the defaults for marking a selected window in the Command Palette. The
 
 ### Command Palette
 
-**Unreleased — available when building from `main`.** The **Command Palette** section in **Settings > Keyboard Shortcuts** edits the keys used inside the palette. Its configured chords take precedence over global shortcuts while the palette is open. See the [palette defaults](/features/command-palette/#palette-shortcuts) for mode selection, Unified Search top hits, navigation, previews, revealing in Finder and window marks.
+The **Command Palette** section in **Settings > Keyboard Shortcuts** edits the keys used inside the palette. Its configured chords take precedence over global shortcuts while the palette is open. See the [palette defaults](/features/command-palette/#palette-shortcuts) for mode selection, Unified Search top hits, navigation, previews, revealing in Finder and window marks.
 
 ### Overview shortcuts
 
-**Unreleased — available when building from `main`.** The **Overview** section edits the keys used inside Overview. The defaults are `Control + Tab` and `Control + Shift + Tab` to switch displays, `Tab` and `Shift + Tab` to cycle selections, and `Command + W` to close the selected window. The Overview toggle takes precedence if its global chord is also assigned to one of these actions. See [Overview](/features/overview/#finding-and-focusing-windows).
+The **Overview** section edits the keys used inside Overview. The defaults are `Control + Tab` and `Control + Shift + Tab` to switch displays, `Tab` and `Shift + Tab` to cycle selections, and `Command + W` to close the selected window. The Overview toggle takes precedence if its global chord is also assigned to one of these actions. See [Overview](/features/overview/#finding-and-focusing-windows).
 
 ## Move Window
 
@@ -159,7 +159,7 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Toggle OmniWM Fullscreen | `Option + Return` | `Shared` |
 | Toggle Native Fullscreen | `Unassigned` | `Shared` |
 | Balance Sizes | `Option + Shift + B` | `Shared` |
-| Set Visible Containers to Off / 1-5 (**Unreleased**) | `Unassigned` | `Shared` |
+| Set Visible Containers to Off / 1-5 | `Unassigned` | `Shared` |
 | Cycle Size Forward | `Option + .` | `Shared` |
 | Cycle Size Backward | `Option + ,` | `Shared` |
 | Move to Root | `Unassigned` | `Dwindle` |

@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-Open **App Rules** from OmniWM's status-bar menu to configure window-matching behavior. Rules can match by bundle ID, app-name substring, title substring or regex, and AX role/subrole. When several rules match a window, each setting (layout, destination (workspace or, **Unreleased:** when building from `main`, scratchpad), minimum width, minimum height, and initial container span) comes from the most specific matching rule that sets it; ties follow list order. A setting left on Automatic or turned off adds nothing, so it never erases another rule's value.
+Open **App Rules** from OmniWM's status-bar menu to configure window-matching behavior. Rules can match by bundle ID, app-name substring, title substring or regex, and AX role/subrole. When several rules match a window, each setting (layout, destination (workspace or scratchpad), minimum width, minimum height, and initial container span) comes from the most specific matching rule that sets it; ties follow list order. A setting left on Automatic or turned off adds nothing, so it never erases another rule's value.
 
 ## Create a rule from a window
 
@@ -71,17 +71,16 @@ the match.
 ## Rule actions
 
 - **Layout (Automatic / Tile / Float)** — leave classification automatic, or request tiling or floating.
-  **Unreleased**. In builds from `main`, when admitting a window or promoting it from Float to Tile, OmniWM uses Float
+  When admitting a window or promoting it from Float to Tile, OmniWM uses Float
   if the window has a usable frame and its `AXSize` is read-only or unsupported. A tiling request can wait for another
   read when writability is unknown.
-- **Assign to Workspace** — use a valid workspace assignment as the initial default whenever the matching app currently has no tracked windows. Additional windows open on the workspace active when creation began. Automatic rule reevaluation leaves managed windows in place, while explicit rule application can move them. Readmission, structural replacements, and unique persisted restore matches preserve their existing placement continuity. With **Restore Windows of Reopened Apps** on (Settings > Workspaces > Reopened Apps, off by default), a window reopened by a relaunched app returns to its saved workspace and Niri column width if its title matches or it is the only saved window of its kind, and no other running process of the app already has a window of that kind. While OmniWM keeps running, it can use the departure for two minutes after the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a reboot. This restore takes precedence over the workspace assignment, and the saved width over **App's Own Width** and **Keep Existing Window Sizes**. **Unreleased — available when building from `main`.**
-  **Unreleased:** when building from `main`, enable **Apply to Every New Matching Window** to route later
+- **Assign to Workspace** — use a valid workspace assignment as the initial default whenever the matching app currently has no tracked windows. Additional windows open on the workspace active when creation began. Automatic rule reevaluation leaves managed windows in place, while explicit rule application can move them. Readmission, structural replacements, and unique persisted restore matches preserve their existing placement continuity. With **Restore Windows of Reopened Apps** on (Settings > Workspaces > Reopened Apps, off by default), a window reopened by a relaunched app returns to its saved workspace and Niri column width if its title matches or it is the only saved window of its kind, and no other running process of the app already has a window of that kind. While OmniWM keeps running, it can use the departure for two minutes after the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a reboot. This restore takes precedence over the workspace assignment, and the saved width over **App's Own Width** and **Keep Existing Window Sizes**. Enable **Apply to Every New Matching Window** to route later
   matching windows to the same workspace when OmniWM starts managing them. Child windows eligible to inherit
   placement from a tracked parent still open on the parent's workspace.
-- **Assign to Scratchpad** — **Unreleased — available when building from `main`.** Add each matching window to a [scratchpad](/features/scratchpads/#joining-by-app-rule) slot, 1–10, when OmniWM starts managing it. The picker shows slot labels, but the rule stores the slot number. See [Rule destination](#rule-destination).
+- **Assign to Scratchpad** — Add each matching window to a [scratchpad](/features/scratchpads/#joining-by-app-rule) slot, 1–10, when OmniWM starts managing it. The picker shows slot labels, but the rule stores the slot number. See [Rule destination](#rule-destination).
 - **Initial Container Primary Span (Niri)** — start matching resizable windows at 5–100% when they create or claim a new container; the container remains freely resizable afterward.
 - **Minimum Size** — prevent the layout engine from sizing windows below a threshold.
-- **Pass Through Shortcuts** — **Unreleased — available when building from `main`.** Record global keyboard shortcuts that go to the app while a matching window has focus. For example, add Option+H to a terminal rule and save it. When several rules match, the app receives the shortcuts from all of them.
+- **Pass Through Shortcuts** — Record global keyboard shortcuts that go to the app while a matching window has focus. For example, add Option+H to a terminal rule and save it. When several rules match, the app receives the shortcuts from all of them.
 
 :::note
 Initial container primary span is a one-time seed. It controls width in horizontal orientation and height in vertical orientation. Niri's Single Window Fit still takes visual precedence for a lone window, and physical minimum-size constraints can clamp the resolved pixel size without changing the stored initial proportion.
@@ -89,7 +88,7 @@ Initial container primary span is a one-time seed. It controls width in horizont
 
 ## Rule destination
 
-**Unreleased — available when building from `main`.** Assign to Workspace and Assign to Scratchpad are one setting, the rule's destination. A rule sets one or the other, never both. When several matching rules set a destination, the most specific one wins and ties follow list order, so a more specific workspace rule beats a less specific scratchpad rule, and the other way round. If the winning workspace doesn't exist, or the app already has tracked windows and **Apply to Every New Matching Window** is off for the winning rule, the window gets default placement. It doesn't fall back to a scratchpad rule that lost.
+Assign to Workspace and Assign to Scratchpad are one setting, the rule's destination. A rule sets one or the other, never both. When several matching rules set a destination, the most specific one wins and ties follow list order, so a more specific workspace rule beats a less specific scratchpad rule, and the other way round. If the winning workspace doesn't exist, or the app already has tracked windows and **Apply to Every New Matching Window** is off for the winning rule, the window gets default placement. It doesn't fall back to a scratchpad rule that lost.
 
 A scratchpad destination works differently from a workspace destination:
 
@@ -109,8 +108,7 @@ When a workspace destination now wins for a scratchpad member, the window leaves
 ## Luau
 
 Rules can also be written in `settings.luau` (see [Configuration](/config/configuration/)). To send every new
-matching VS Code window to a configured workspace named `32`, use this rule (**Unreleased:** available when
-building from `main`).
+matching VS Code window to a configured workspace named `32`, use this rule.
 
 ```lua
 return {

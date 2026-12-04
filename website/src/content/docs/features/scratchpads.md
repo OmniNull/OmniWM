@@ -18,13 +18,13 @@ Hotkey and CLI toggles leave macOS-hidden apps hidden and skip windows suspended
 
 A revealed scratchpad follows you across workspace switches and stays up until you toggle it off. If it is showing on another monitor, its shortcut summons it to the one you are on. Parked windows slide off the screen edge, leaving a 1-pixel sliver on-screen.
 
-**Unreleased:** available when building from `main`. When a slot holds several windows, the one you used last comes back on top with focus and the others stack below it in the order you last used them, both when you reveal the slot and when it follows you to another workspace.
+When a slot holds several windows, the one you used last comes back on top with focus and the others stack below it in the order you last used them, both when you reveal the slot and when it follows you to another workspace.
 
 Revealed windows are ordinary floating windows: whether clicking something underneath pushes them behind it is governed by the usual focus and raise behaviour, including **Raise Window When Focus Follows Mouse**.
 
 ## Joining by App Rule
 
-**Unreleased — available when building from `main`.** An [App Rule](/features/app-rules/#rule-destination) with a **Scratchpad** destination adds each matching window to that slot when OmniWM starts managing it. The rule names the slot by number, not by label:
+An [App Rule](/features/app-rules/#rule-destination) with a **Scratchpad** destination adds each matching window to that slot when OmniWM starts managing it. The rule names the slot by number, not by label:
 
 ```lua
 return {
@@ -76,5 +76,5 @@ omniwmctl query windows --scratchpad
 `scratchpad assign` and `scratchpad toggle` take a slot number from 1 to 10; the `--scratchpad` flag limits the window query to windows assigned to a scratchpad.
 
 :::note
-Scratchpad membership lasts for the lifetime of the OmniWM process; only the labels are persisted. **Unreleased:** available when building from `main`. App Rules with a scratchpad destination put matching windows back in their slots at startup.
+Scratchpad membership lasts for the lifetime of the OmniWM process; only the labels are persisted. App Rules with a scratchpad destination put matching windows back in their slots at startup.
 :::

@@ -27,7 +27,7 @@ These guides follow current `main`. Features newer than the latest [GitHub relea
 4. Optionally grant **Screen Recording** for capture-derived visuals such as Overview thumbnails.
 5. Return to OmniWM’s permissions window and click **Start OmniWM** or **Continue Without Screen Recording**. If a required permission still appears missing, click **Check Again**.
 
-**Unreleased.** On first launch, Welcome checks your Mac and offers mouse-first tiling, keyboard-first tiling or scrolling. Choose **Apply Setup** to try the preset live. **Undo Setup** restores your previous choices for the settings Welcome changed. **Skip Setup** keeps your current settings. On a fresh install, that means Niri and the standard keyboard shortcuts.
+On first launch, Welcome checks your Mac and offers mouse-first tiling, keyboard-first tiling or scrolling. Choose **Apply Setup** to try the preset live. **Undo Setup** restores your previous choices for the settings Welcome changed. **Skip Setup** keeps your current settings. On a fresh install, that means Niri and the standard keyboard shortcuts.
 
 If you are coming from Rectangle or Magnet, start with mouse-first tiling. Dwindle tiles windows automatically and uses click-to-focus and the macOS menu bar.
 
