@@ -9,6 +9,19 @@ sidebar:
 
 Saving `init.luau`, or any file it loads with `require("./name")`, reloads it. For editor completion and type checking, register `omniwm-config.d.luau` as described in [Configuration](/config/configuration/). It also lists every typed form of each call on this page.
 
+## Your first shortcut
+
+1. Add this line to `init.luau` beside your `settings.luau`, creating the file if needed:
+
+   ```lua
+   omniwm.keymap.set("Control+Option+2", omniwm.cmd.switchWorkspace(2))
+   ```
+
+2. Save it. OmniWM loads the file right away.
+3. Press Control + Option + 2. With the default settings, OmniWM switches to workspace 2.
+
+If the file fails to load, the notice identifies the file and error, with a line number when available; fix it and save again. The [recipes](#recipes) further down are ready to copy.
+
 ## When a load fails
 
 - **The last script keeps running.** OmniWM keeps the last version that loaded, with every shortcut, command, event handler, timer, rule and placement policy. At startup, nothing from a broken file runs.
@@ -56,7 +69,7 @@ Shortcuts, commands, event listeners, rules and placement policies are declared 
 | `omniwm.store.get(key)`, `omniwm.store.set(key, value)`, `omniwm.store.clear(key?)` | Reads, saves or removes a [saved value](#saved-values) from a callback. |
 | `omniwm.log(…)` | Writes to the system log. |
 
-`launch` and `openApp` were `run` and `open` before, so `wm.act.run({ "/usr/bin/say", "Done" })` is now `wm.act.launch({ "/usr/bin/say", "Done" })` and `wm.open("com.apple.TextEdit")` is now `wm.openApp("com.apple.TextEdit")`. OmniShell widgets keep their own `omniwm.run` and `omniwm.open`, which mean something else there; see [widget services](/omnishell/reference/services/).
+OmniShell widgets have their own `omniwm.run` and `omniwm.open`, which mean something else there; see [widget services](/omnishell/reference/services/).
 
 `argv` is a list such as `{ "/usr/bin/open", "-a", "TextEdit" }`. OmniWM runs the program directly, not through a shell.
 
@@ -898,7 +911,7 @@ wm.keymap.set("Control+Option+Shift+M", function(ctx: ConfigContext)
 end, { reads = { "workspaceWindows", "monitors" } })
 ```
 
-**Move a window and follow it, for some keys only.** **Settings → Displays → Behavior → Follow Window to Monitor** does this for every move. Leave that setting off and these keys follow only for themselves, with a brief second focus change.
+**Move a window and follow it, for some keys only.** **Settings → Displays → Behavior → Follow Window to Monitor** does this for every move. Leave that setting off and these keys follow only for themselves, with a brief second focus change. **Cycle the focused window through your displays** below picks the next display instead of a workspace number.
 
 ```lua
 local wm = omniwm
@@ -962,7 +975,7 @@ wm.on("window.close", function(e: ConfigWindowEdge)
 end, { reads = { "windows", "workspaces", "details" } })
 ```
 
-**Cycle the focused window through your displays.** Control + Option + Shift + N moves it to the next display, left to right and then top first, wrapping at the end. Adding P instead of N goes the other way.
+**Cycle the focused window through your displays.** Control + Option + Shift + N moves it to the next display, left to right and then top first, wrapping at the end. Adding P instead of N goes the other way. **Move a window and follow it** above shows how a key can also move focus with the window.
 
 ```lua
 local wm = omniwm

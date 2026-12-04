@@ -31,7 +31,7 @@ Top-level `shell/widgets/` overrides apply to every profile. `shell init` writes
 
 ## Modules and editor types
 
-`omniwm.d.luau` in the shell folder provides the shipped type declarations for your Luau editor. With [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp), such as the Luau Language Server extension for VS Code, load it as a definitions file and turn off the default Roblox platform in your editor settings:
+`omniwm.d.luau` in the shell folder provides the shipped type declarations for your Luau editor. It covers widget, component and app scripts; `settings.luau` and `init.luau` use `omniwm-config.d.luau` instead ([Configuration](/config/configuration/)). The version on `main` is [on GitHub](https://github.com/OmniNull/OmniWM/blob/main/Sources/OmniWM/Resources/omniwm.d.luau). With [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp), such as the Luau Language Server extension for VS Code, load it as a definitions file and turn off the default Roblox platform in your editor settings:
 
 ```json
 {

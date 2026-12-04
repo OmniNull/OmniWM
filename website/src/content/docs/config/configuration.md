@@ -5,7 +5,19 @@ sidebar:
   order: 1
 ---
 
-OmniWM keeps settings in `~/.config/omniwm/settings.luau`. If `XDG_CONFIG_HOME` is an absolute path, it uses `$XDG_CONFIG_HOME/omniwm/settings.luau` instead. The first launch creates a file containing the default values. The Settings window and your editor work on that same file.
+**OmniFlex** is how you configure OmniWM in Luau. Your files live in `~/.config/omniwm/`, or in `$XDG_CONFIG_HOME/omniwm/` when `XDG_CONFIG_HOME` is an absolute path. OmniWM reloads both files when you save.
+
+| File or folder | What it's for | Start here |
+| --- | --- | --- |
+| `settings.luau` | Window-manager settings shared with the Settings window | [Settings Reference](/config/settings-reference/) |
+| `init.luau` | Your own shortcuts, palette commands, event handlers, timers and window rules | [Your first shortcut](/config/init-luau/#your-first-shortcut) |
+| `shell/widgets/<name>/` | An OmniShell widget for the bar or an island | [Build your first widget](/omnishell/guides/first-widget/) |
+| `shell/<style>/` | An OmniShell style: its palette, bar look and widgets | [Profiles and palettes](/omnishell/configuration/profiles-palettes/) |
+| `apps/<id>/` | An OmniShell app that opens in its own window | [Build an app](/omnishell/guides/apps/) |
+
+## settings.luau
+
+The first launch creates `settings.luau` with the default values. The Settings window and your editor work on that same file.
 
 The file returns one Luau table. This small example uses an eight-point inner gap and takes the default values for the other settings:
 
@@ -19,7 +31,7 @@ return settings
 
 You can use local variables, functions and `require("./sizes")` or `require("../shared/sizes")` to load nearby `.luau` files. Each path starts at the folder of the file that calls `require`. Changes to the main file or any loaded helper reload your settings. Shortcuts, events and timers belong in the separate, optional `init.luau`.
 
-To enable editor completion and type checking, open the config folder in luau-lsp, select the standard platform, enable the new solver, and register the bundled `omniwm-config.d.luau` as a definitions file. For an app installed in Applications, it lives at `/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/omniwm-config.d.luau`. Keep the `--!strict` and `OmniWMSettings` annotation shown above. See the [settings reference](/config/settings-reference/) for keys, defaults and examples.
+To enable editor completion and type checking, open the config folder in luau-lsp, select the standard platform, enable the new solver, and register the bundled `omniwm-config.d.luau` as a definitions file. It covers `settings.luau` and `init.luau`; OmniShell widgets and apps use [`omniwm.d.luau`](/omnishell/configuration/development/#modules-and-editor-types) instead. For an app installed in Applications, the bundled `omniwm-config.d.luau` lives at `/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/omniwm-config.d.luau`. The version on `main` is [on GitHub](https://github.com/OmniNull/OmniWM/blob/main/Sources/OmniWM/Resources/omniwm-config.d.luau). Keep the `--!strict` and `OmniWMSettings` annotation shown above. See the [settings reference](/config/settings-reference/) for keys, defaults and examples.
 
 ## init.luau
 

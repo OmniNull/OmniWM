@@ -48,7 +48,7 @@ export default defineConfig({
             { label: 'Luau API Reference', collapsed: true, items: [{ autogenerate: { directory: 'omnishell/reference' } }] },
           ],
         },
-        { label: 'Configuration', items: [{ autogenerate: { directory: 'config' } }] },
+        { label: 'OmniFlex', items: [{ autogenerate: { directory: 'config' } }] },
         { label: 'CLI & IPC', items: [{ autogenerate: { directory: 'reference/cli' } }] },
         { label: 'Help', items: [{ autogenerate: { directory: 'help' } }] },
         { label: 'Developers', items: [{ autogenerate: { directory: 'developers' } }] },

@@ -24,7 +24,7 @@ omniwmctl window assign-to-scratchpad <opaque-id> <number>
 
 | Action | Description |
 |--------|-------------|
-| `focus` | Focus a managed window by opaque ID |
+| `focus` | Focus a managed window by opaque ID, switching to its workspace if needed |
 | `navigate` | Navigate to a managed window (switches workspace if needed) |
 | `summon-right` | Summon a window to the right of the currently focused window. Floating targets return `window_action_failed` |
 | `close` | Close a managed window through its close button; returns `window_action_failed` when the window has no close button or refuses the press. The window leaves the managed set only when macOS reports it destroyed |

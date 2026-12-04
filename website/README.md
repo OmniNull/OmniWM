@@ -24,7 +24,7 @@ Every docs page is a Markdown (`.md`) or MDX (`.mdx`) file under `src/content/do
 | `guides/` | Getting Started |
 | `features/` | Features |
 | `omnishell/` | OmniShell (Guides, Configuration, Luau API Reference) |
-| `config/` | Configuration |
+| `config/` | OmniFlex |
 | `reference/cli/` | CLI & IPC |
 | `help/` | Help |
 | `developers/` | Developers |
