@@ -8,7 +8,6 @@ import ScriptARCCounters
 func measureWindowGeometryEvents(in directory: URL, dormantOnly: Bool = false) async throws {
     for route in WindowGeometryAudit.Route.allCases where !dormantOnly || route.dormant {
         if route == .dormantTiled {
-            // Warm the native release and correction paths with a separate fixture.
             let warmupLocation = directory.appendingPathComponent("geometry-dormant-tiled-warmup")
             let warmup = try WindowGeometryAudit(in: warmupLocation, route: route, reportsCounters: false)
             defer { warmup.close() }
