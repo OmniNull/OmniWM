@@ -1,0 +1,27 @@
+# OmniWM
+
+> OmniWM is a macOS tiling window manager with Luau configuration and a scriptable desktop shell.
+
+## Guides and reference
+
+- [First shortcut](https://omniwm.app/config/init-luau/#your-first-shortcut): Write a binding in init.luau.
+- [Settings reference](https://omniwm.app/config/settings-reference/): Look up settings.luau keys and defaults.
+- [First widget](https://omniwm.app/omnishell/guides/first-widget/): Put a clock with an option on the bar.
+- [First style](https://omniwm.app/omnishell/guides/first-style/): Build a local profile, palette and bar.
+- [Apps](https://omniwm.app/omnishell/guides/apps/): Open a Luau app in its own window.
+- [CLI](https://omniwm.app/reference/cli/overview/): Set up and use omniwmctl.
+
+## Editor definitions
+
+- [OmniFlex definitions](https://raw.githubusercontent.com/OmniNull/OmniWM/main/Sources/OmniWM/Resources/omniwm-config.d.luau): Types for settings.luau and init.luau on main.
+- [OmniShell definitions](https://raw.githubusercontent.com/OmniNull/OmniWM/main/Sources/OmniWM/Resources/omniwm.d.luau): Types for widgets, components and apps on main.
+
+## Example files
+
+- [Clock widget source](https://omniwm.app/examples/omnishell/widgets/hello-clock/init.luau)
+- [Clock widget option](https://omniwm.app/examples/omnishell/widgets/hello-clock/settings.luau)
+- [Moss style profile](https://omniwm.app/examples/omnishell/tutorial-moss/shell.luau)
+- [Moss style palette](https://omniwm.app/examples/omnishell/tutorial-moss/themes/tutorial-moss.luau)
+- [Provider Review app manifest](https://omniwm.app/examples/omnishell/apps/provider-review/component.manifest.luau)
+- [Provider Review app views](https://omniwm.app/examples/omnishell/apps/provider-review/init.luau)
+- [Provider Review app provider](https://omniwm.app/examples/omnishell/apps/provider-review/provider.swift)
