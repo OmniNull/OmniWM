@@ -11,6 +11,8 @@ final class WorkspaceBarIslandPanel {
     var slice: WorkspaceBarIslandSlice
     var lastAppliedFrame: NSRect?
     private var lastObservedFrame: NSRect?
+    private var configuredLevel = NSWindow.Level.normal
+    private var banners: [NativeNotificationBanner] = []
 
     init(
         panel: WorkspaceBarPanel,
@@ -37,13 +39,30 @@ final class WorkspaceBarIslandPanel {
             ? [.canJoinAllSpaces, .stationary]
             : [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let level = resolved.windowLevel.nsWindowLevel
-        panel.level = if fillsMenuBar {
+        configuredLevel = if fillsMenuBar {
             NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         } else if WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved) == .overlappingMenuBar {
             NSWindow.Level(rawValue: max(level.rawValue, NSWindow.Level.statusBar.rawValue + 1))
         } else {
             level
         }
+        updateLevel()
+    }
+
+    func applyNotificationBanners(_ banners: [NativeNotificationBanner]) {
+        self.banners = banners
+        updateLevel()
+    }
+
+    private func updateLevel() {
+        var level = configuredLevel.rawValue
+        if !banners.isEmpty {
+            let frame = ScreenCoordinateSpace.toWindowServer(rect: panel.frame)
+            for banner in banners where frame.intersects(banner.affectedBand) {
+                level = min(level, banner.level - 1)
+            }
+        }
+        if panel.level.rawValue != level { panel.level = NSWindow.Level(rawValue: level) }
     }
 
     func applyFrame(
@@ -55,5 +74,6 @@ final class WorkspaceBarIslandPanel {
         panel.layoutIfNeeded()
         lastAppliedFrame = frame
         lastObservedFrame = panel.frame
+        updateLevel()
     }
 }
