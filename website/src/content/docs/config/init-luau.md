@@ -823,6 +823,23 @@ local wm = omniwm
 wm.keymap.set("Control+Option+K", wm.cmd.setContainerPrimarySpan("+12%"))
 ```
 
+**Grow and shrink with the same keys on Niri and Dwindle.** A shortcut in Settings runs one action, but a script can check `ctx.layout`. Option + Equal and Option + Minus grow and shrink the focused Niri column by 5 percentage points, the default Resize Increment, and grow and shrink the focused window on Dwindle. With the default shortcuts, they take over the built-in Niri resize keys while the script is loaded.
+
+```lua
+local wm = omniwm
+local function resize(chord: string, change: string, operation: "grow" | "shrink")
+    wm.keymap.set(chord, function(ctx: ConfigContext)
+        if ctx.layout == "dwindle" then
+            wm.dispatch(wm.cmd.resizeFocused(operation))
+        else
+            wm.dispatch(wm.cmd.setContainerPrimarySpan(change))
+        end
+    end)
+end
+resize("Option+Equal", "+5%", "grow")
+resize("Option+Minus", "-5%", "shrink")
+```
+
 **Float an app's windows.** This rule floats new TextEdit documents. Substitute another app's bundle ID to float its windows.
 
 ```lua
