@@ -7,6 +7,13 @@ import ScriptARCCounters
 @MainActor
 func measureWindowGeometryEvents(in directory: URL, dormantOnly: Bool = false) async throws {
     for route in WindowGeometryAudit.Route.allCases where !dormantOnly || route.dormant {
+        if route == .dormantTiled {
+            // Warm the native release and correction paths with a separate fixture.
+            let warmupLocation = directory.appendingPathComponent("geometry-dormant-tiled-warmup")
+            let warmup = try WindowGeometryAudit(in: warmupLocation, route: route, reportsCounters: false)
+            defer { warmup.close() }
+            try await warmup.measure(in: warmupLocation)
+        }
         let location = directory.appendingPathComponent(route.name)
         let audit = try WindowGeometryAudit(in: location, route: route)
         defer { audit.close() }
@@ -62,6 +69,7 @@ private final class WindowGeometryAudit {
 
     private let fixture: ScriptARCFixture
     private let route: Route
+    private let reportsCounters: Bool
     private let token: WindowToken
     private let initialFrame: CGRect
     private let motion: CGFloat
@@ -88,11 +96,12 @@ private final class WindowGeometryAudit {
         UInt32(token.windowId)
     }
 
-    init(in directory: URL, route: Route) throws {
+    init(in directory: URL, route: Route, reportsCounters: Bool = true) throws {
         let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
         let fixture = try ScriptARCFixture(directory: directory, snapshotRows: 4, ownedWindowRegistry: registry)
         self.fixture = fixture
         self.route = route
+        self.reportsCounters = reportsCounters
         token = fixture.snapshotCachedTitleToken
         let controller = fixture.controller
         let manager = controller.workspaceManager
@@ -274,7 +283,11 @@ private final class WindowGeometryAudit {
         withExtendedLifetime(task) { script_arc_finish() }
         if let diagnostic = fixture.script.diagnostic { throw ScriptARCError(diagnostic) }
         assertQuiet()
-        script_arc_report(route.name, route.control, route.callbacks)
+        if reportsCounters {
+            script_arc_report(route.name, route.control, route.callbacks)
+        } else {
+            script_arc_validate_sample(route.callbacks)
+        }
     }
 
     private func report(
@@ -288,7 +301,9 @@ private final class WindowGeometryAudit {
         let deferred = queries.observations - queriesBefore.observations
         let drags = queries.nativeDrag - queriesBefore.nativeDrag
         let frames = queries.nativeFrame - queriesBefore.nativeFrame
-        print("queries/\(route.name) tasks=\(tasks) deferred=\(deferred) drag=\(drags) terminal=\(frames)")
+        if reportsCounters {
+            print("queries/\(route.name) tasks=\(tasks) deferred=\(deferred) drag=\(drags) terminal=\(frames)")
+        }
         precondition(tasks == observations && deferred == observations)
         precondition(drags == nativeDrags && frames == nativeFrames)
     }

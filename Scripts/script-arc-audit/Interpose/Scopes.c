@@ -443,10 +443,19 @@ void script_arc_placement_report(const char *route) {
            placement.warmups, placement.frame_targets, placement.park_targets, placement.positions);
 }
 
-void script_arc_report(const char *route, const char *control, unsigned callbacks) {
+void script_arc_validate_sample(unsigned callbacks) {
     require(samples[producer].vm == 0 && samples[dequeue].vm == 0 && samples[completion].vm == 0,
             "main entered the config VM");
     require(samples[config].vm == callbacks, "delivered callback count differs from accepted work");
+    if (followed || callbacks) return;
+    struct sample empty = {0};
+    for (enum phase p = dequeue; p < phase_count; p++) {
+        require(memcmp(&empty, &samples[p], sizeof(empty)) == 0, "native control scheduled script work");
+    }
+}
+
+void script_arc_report(const char *route, const char *control, unsigned callbacks) {
+    script_arc_validate_sample(callbacks);
     if (!strcmp(route, "key/idle") || !strcmp(route, "key/busy"))
         printf("wake/%s resumes=%u retains=%" PRIu64 " releases=%" PRIu64 "\n", route, wake_count, wake_retains, wake_releases);
     bool filter_probe = !strncmp(route, "filter/", sizeof("filter/") - 1);
@@ -458,10 +467,6 @@ void script_arc_report(const char *route, const char *control, unsigned callback
         if (filter_probe)
             require((p == producer || !s->filter_masks_stored) && (p == dequeue || !s->filter_masks_taken),
                     "sample filter mask transferred outside producer or dequeue");
-        if (!followed && !callbacks && p != producer) {
-            struct sample empty = {0};
-            require(memcmp(&empty, s, sizeof(empty)) == 0, "native control scheduled script work");
-        }
         printf("%-20s %-17s %-10s %5" PRIu64 " %5" PRIu64 " %3" PRIu64 " %4" PRIu64,
                route, control, phase_names[p], s->swift.retains, s->swift.releases, s->swift.allocations, s->swift.mallocs);
         for (unsigned i = 0; i < foreign_count; i++) printf(" %3" PRIu64, s->foreign[i]);
