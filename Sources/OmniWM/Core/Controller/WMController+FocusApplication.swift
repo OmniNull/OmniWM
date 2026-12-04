@@ -6,8 +6,8 @@ import Foundation
 
 extension WMController {
     func shouldRaiseManagedFocus(origin: ManagedFocusOrigin, entry: borrowing WindowState) -> Bool {
-        guard origin == .focusFollowsMouse else { return true }
-        guard settings.focus.raiseOnMouseFocus else { return false }
+        guard origin.allowsSameAppHandoff else { return true }
+        if origin == .focusFollowsMouse, !settings.focus.raiseOnMouseFocus { return false }
         guard entry.mode == .tiling, let windowId = UInt32(exactly: entry.windowId) else { return true }
         var candidates: Set<UInt32> = []
         for workspaceId in workspaceManager.visibleWorkspaceIds() {
@@ -28,6 +28,7 @@ extension WMController {
         _ request: ManagedFocusRequest,
         entry: WindowState,
         validatesPointer: Bool,
+        allowsRaise: Bool? = nil,
         isRetry: Bool = false,
         preferredSameAppSourceToken: WindowToken? = nil,
         raisesWindow: Bool = true
@@ -46,11 +47,11 @@ extension WMController {
 
         guard validateMouseFocusRequest(liveRequest, validatesPointer: validatesPointer) else { return false }
 
-        let focusesWithoutRaise = !shouldRaiseManagedFocus(origin: liveRequest.origin, entry: entry)
+        let allowsRaise = allowsRaise ?? shouldRaiseManagedFocus(origin: liveRequest.origin, entry: entry)
         guard let axRef = entry.axRef else {
-            return focusHostedWindow(entry, request: liveRequest, raisesWindow: !focusesWithoutRaise)
+            return focusHostedWindow(entry, request: liveRequest, raisesWindow: allowsRaise)
         }
-        guard focusesWithoutRaise else {
+        if allowsRaise {
             return frontManagedFocusRequest(liveRequest, entry: entry, raisesWindow: raisesWindow)
         }
         guard canFocusWindow(pid: entry.pid, windowId: entry.windowId) else {
@@ -110,9 +111,9 @@ extension WMController {
         else {
             return
         }
-        guard focusFollowsMouseEnabled,
-              focusFollowsMouseAllowsFocus(on: liveRequest.token, validatesPointer: true),
-              canFocusWindow(pid: entry.pid, windowId: entry.windowId)
+        guard liveRequest.origin != .focusFollowsMouse ||
+            (focusFollowsMouseEnabled && focusFollowsMouseAllowsFocus(on: liveRequest.token, validatesPointer: true)),
+            canFocusWindow(pid: entry.pid, windowId: entry.windowId)
         else {
             cancelManagedFocusRequestAndRestoreSource(
                 liveRequest,

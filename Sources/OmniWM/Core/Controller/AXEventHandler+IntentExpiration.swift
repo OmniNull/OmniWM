@@ -62,8 +62,7 @@ extension AXEventHandler {
         case .awaitingSameAppActivation:
             controller.completeSameAppFocusHandoff(liveRequest)
         case .awaitingConfirmation:
-            if controller.deferManagedFocusRetry(liveRequest) { return }
-            controller.retryManagedFocusFronting(liveRequest)
+            if controller.retryManagedFocusFronting(liveRequest) { return }
             guard controller.intentLedger.activeManagedRequest(
                 requestId: liveRequest.requestId
             )?.phase == .awaitingConfirmation else {
