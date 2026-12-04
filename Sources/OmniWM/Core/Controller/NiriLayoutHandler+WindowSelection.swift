@@ -179,7 +179,11 @@ extension NiriLayoutHandler {
             resetViewportForSingleWindowFit(state: &state)
         }
 
-        let viewportNeedsRecalc = controller?.mouseEventHandler.holdsSelectionScroll(in: pass.wsId) == true
+        let preservesOverviewViewport = !preservedOverviewViewports.isEmpty
+            && preservedOverviewViewports.contains(pass.wsId)
+            && removal.removalResult.removedTokens.isEmpty
+        let viewportNeedsRecalc = preservesOverviewViewport
+            || controller?.mouseEventHandler.holdsSelectionScroll(in: pass.wsId) == true
             ? removal.removalResult.viewportNeedsRecalc
             : reconcileSelectionVisibility(
                 pass: pass, state: &state, removal: removal, snapshot: snapshot,

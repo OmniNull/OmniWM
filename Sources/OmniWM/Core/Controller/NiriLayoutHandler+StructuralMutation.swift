@@ -24,6 +24,7 @@ extension NiriLayoutHandler {
 
     func performStructuralMutation(
         handle: WindowHandle,
+        preservesViewport: Bool = false,
         operation: (NiriOperationContext, inout ViewportState) -> NiriStructuralMutation?
     ) -> StructuralMutationOutcome {
         guard let context = structuralMutationContext(for: handle) else { return .unchanged }
@@ -37,14 +38,14 @@ extension NiriLayoutHandler {
 
         controller.workspaceManager.withNiriViewportState(for: workspaceId) { state in
             let originalState = state
-            state.selectedNodeId = windowNode.id
+            if !preservesViewport { state.selectedNodeId = windowNode.id }
             guard let mutation = operation(context, &state) else {
                 state = originalState
                 return
             }
 
             let predictedState = state
-            restoreStructuralSelection(context: context, state: &state)
+            restoreStructuralSelection(context: context, state: &state, preservesViewport: preservesViewport)
             if let swap = mutation.stackSwap {
                 context.preparePredictedAnimation(
                     state: predictedState, oldFrames: swap.oldFrames, yContainmentFrame: swap.yContainmentFrame,
@@ -77,7 +78,8 @@ extension NiriLayoutHandler {
                 sourceWorkspaceId: workspaceId,
                 destinationWorkspaceId: workspaceId,
                 selectedHandle: handle,
-                scrollWorkspaceId: scrollWorkspaceId
+                scrollWorkspaceId: scrollWorkspaceId,
+                preservesViewport: preservesViewport
             )
         )
     }
@@ -127,12 +129,15 @@ extension NiriLayoutHandler {
         )
     }
 
-    private func restoreStructuralSelection(context: NiriOperationContext, state: inout ViewportState) {
+    private func restoreStructuralSelection(
+        context: NiriOperationContext, state: inout ViewportState, preservesViewport: Bool
+    ) {
         let engine = context.engine
         let workspaceId = context.wsId
         let windowNode = context.windowNode
         engine.activateWindow(windowNode.id, in: workspaceId)
         state.selectedNodeId = windowNode.id
+        guard !preservesViewport else { return }
         if engine.projectionExclusions(in: workspaceId).isEmpty {
             engine.ensureSelectionVisible(
                 node: windowNode,

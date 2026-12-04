@@ -239,6 +239,24 @@ final class NiriTargetedViewportTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(fixture.focusedFrame()), before)
     }
 
+    func testReorderingAnExcludedStripCanKeepTheViewport() throws {
+        var fixture = makeFixture(columnCount: 6, focusedIndex: 2)
+        fixture.engine.setProjectionExclusions([fixture.tokens[1]], in: fixture.workspaceId)
+        let focused = try XCTUnwrap(fixture.engine.findNode(for: fixture.focusedToken, in: fixture.workspaceId))
+        fixture.engine.ensureProjectedSelectionVisible(
+            node: focused, context: fixture.context, state: &fixture.state,
+            animationConfig: nil, fromContainerIndex: nil
+        )
+        let before = try XCTUnwrap(fixture.focusedFrame())
+        XCTAssertTrue(fixture.engine.moveColumn(
+            fixture.columns[3], target: .last, context: fixture.context,
+            state: &fixture.state, preservingViewport: true
+        ))
+        XCTAssertEqual(fixture.columnOrder(), [0, 1, 2, 4, 5, 3].map { fixture.tokens[$0] })
+        XCTAssertEqual(fixture.state.activeColumnIndex, 5)
+        XCTAssertEqual(try XCTUnwrap(fixture.focusedFrame()), before)
+    }
+
     func testPlacingABackgroundGroupMemberInItsOwnColumnKeepsTheFocusedFrame() throws {
         let cases: [(position: Int, excluded: Int?, order: [[Int]])] = [
             (0, nil, [[4], [0], [1], [2], [3]]),

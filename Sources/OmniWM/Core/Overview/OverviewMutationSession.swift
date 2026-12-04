@@ -43,9 +43,14 @@ final class OverviewMutationSession {
     }
 
     func reset() {
+        releaseViewportPreservation()
         activeStructuralTransferGeneration = nil
         projectionMutationGeneration &+= 1
         pendingProjectionWorkspaceIds.removeAll(keepingCapacity: true)
+    }
+
+    func releaseViewportPreservation() {
+        wmController?.niriLayoutHandler.preservedOverviewViewports.removeAll()
     }
 
     func completeStructuralMutation(_ mutation: StructuralMutation, floatingPlacement: CGRect? = nil) {
@@ -132,6 +137,11 @@ final class OverviewMutationSession {
             return false
         }
         _ = wmController.workspaceManager.setInteractionMonitor(monitor.id)
+        if mutation.preservesViewport {
+            wmController.niriLayoutHandler.preservedOverviewViewports.insert(mutation.destinationWorkspaceId)
+        } else {
+            wmController.niriLayoutHandler.preservedOverviewViewports.subtract(mutation.affectedWorkspaceIds)
+        }
         synchronizeStructuralSelection(mutation)
         projection.activeInteractionMonitorId = monitor.id
         projection.setSelectedWindowHandle(mutation.selectedHandle)
