@@ -37,10 +37,10 @@ actor ShellConfigurationCatalogLoader {
     func settings(widgets: [String], directories: [URL]) throws -> [String: ShellRootSettings] {
         var result: [String: ShellRootSettings] = [:]
         for widget in Set(widgets) {
-            let source = directories.first {
+            let hasSource = directories.contains {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent("widgets/\(widget)/init.luau").path)
             }
-            if let source { result[widget] = try ShellRootSettings.load(widget, directories: [source]) }
+            if hasSource { result[widget] = try ShellRootSettings.load(widget, directories: directories) }
         }
         return result
     }
