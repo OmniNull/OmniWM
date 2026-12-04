@@ -14,11 +14,11 @@ Saving `init.luau`, or any file it loads with `require("./name")`, reloads it. F
 1. Add this line to `init.luau` beside your `settings.luau`, creating the file if needed:
 
    ```lua
-   omniwm.keymap.set("Control+Option+2", omniwm.cmd.switchWorkspace(2))
+   omniwm.keymap.set("Control+Option+T", omniwm.cmd.switchWorkspace(2))
    ```
 
 2. Save it. OmniWM loads the file right away.
-3. Press Control + Option + 2. With the default settings, OmniWM switches to workspace 2.
+3. Press Control + Option + T. With the default settings, OmniWM switches to workspace 2.
 
 If the file fails to load, the notice identifies the file and error, with a line number when available; fix it and save again. The [recipes](#recipes) further down are ready to copy.
 
@@ -75,12 +75,7 @@ OmniShell widgets have their own `omniwm.run` and `omniwm.open`, which mean some
 
 ## Built-in commands
 
-Use the first word of an [`omniwmctl` command](/reference/cli/commands/) as the camelCase member of `omniwm.cmd`. Pass workspace numbers, column and window indices, and slots as positive safe integers (at most 2⁵³ − 1) or their existing strings. Keep literal words and sizes as strings. For example, `switch-workspace slot 2` becomes `omniwm.cmd.switchWorkspace("slot", 2)`. The generated `omniwm-config.d.luau` definition lists the members and their accepted arguments.
-
-```lua
-local wm = omniwm
-wm.keymap.set("Control+Option+2", wm.cmd.switchWorkspace(2))
-```
+Use the first word of an [`omniwmctl` command](/reference/cli/commands/) as the camelCase member of `omniwm.cmd`. Pass workspace numbers, column and window indices, and slots as positive safe integers (at most 2⁵³ − 1) or their existing strings. Keep literal words and sizes as strings. For example, `switch-workspace slot 2` becomes `omniwm.cmd.switchWorkspace("slot", 2)`. The generated `omniwm-config.d.luau` definition lists the members and their accepted arguments. [Your first shortcut](#your-first-shortcut) binds one to a key.
 
 ## Commands from widgets
 
