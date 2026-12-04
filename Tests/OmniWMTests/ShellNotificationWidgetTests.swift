@@ -887,14 +887,14 @@ final class ShellNotificationWidgetTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: shell) }
         XCTAssertEqual(try ShellStyleFixture.prepare(into: shell), [])
         let profiles = ShellProfiles.names(in: shell)
-        XCTAssertEqual(profiles.count, 9)
+        XCTAssertEqual(Set(profiles), Set(try ShellStyleFixture.names() + [ShellDefaults.profile]))
         let counts = (0 ..< 256).map { item("item-\($0)") }
         for profile in profiles {
             var problems: [String] = []
             let config = try XCTUnwrap(ShellConfig.load(profile: profile, shellDirectory: shell, problems: &problems))
             XCTAssertEqual(problems, [], profile)
             guard (config.leading + config.center + config.trailing).contains("notifications") else {
-                XCTAssertTrue(profile == "vitreus" || ShellStyleFixture.nativeMenuBarStyles.contains(profile), profile)
+                XCTAssertTrue(["vitreus", "lefty"].contains(profile), profile)
                 continue
             }
             let base = config.barOverride?.settings.height ?? ShellBarData().style.height

@@ -4,39 +4,16 @@ Workspaces on the left, your macOS menu bar on the right.
 
 ## Previews
 
-![Workspaces on the left, with the cover matched to the wallpaper](previews/left.png)
-
-Shown with the cover matched to the wallpaper and the native palette. By default the cover is the palette's surface colour.
+![Lefty's bar over the left part of the menu bar](previews/left.png)
 
 ## What it changes
 
-A half-width bar in the menu bar's left corner. Workspaces are numbered circles, and the focused one becomes a filled blue pill. The macOS menu bar items on the right stay as they are. The bar hides the current app's menus and adds an Apple button and an app button that open them. Popouts have rounded panels with a faint glow along the bottom edge. The palette follows the system's light and dark appearance.
+A bar over the left part of the menu bar, placed by **Fill Left of Notch**. It holds the Apple, app and OmniWM menus, then the workspaces: numbered circles, with the focused one a filled blue pill. The macOS menu bar items on the right stay as they are. The bar is opaque in the palette's surface colour, so the current app's menus don't show through it. Popouts have rounded panels with a faint glow along the bottom edge. The palette follows the system's light and dark appearance.
 
 ## Controls and commands
 
-Change these under **Settings > Styles & Widgets > Bar** by selecting the workspaces widget, or in `shell.luau` under your profile:
-
-```lua
-return {
-    profile = "lefty",
-    profiles = {
-        lefty = {
-            widgets = {
-                workspaces = {
-                    cover = "#0C1733", -- surface, background, elevatedSurface or a #RRGGBB colour
-                    coverWidth = 616, -- the bar's width in points, minus 8
-                    displays = { "SAMSUNG=#364996 700" }, -- per display: name=colour, width or both
-                },
-            },
-        },
-    },
-}
-```
-
-- A transparent bar would show the app menus through the workspaces, so the cover is opaque. Set it to the colour beside it: with **Show menu bar background** on in **System Settings > Menu Bar**, that is the menu bar's tinted background; otherwise, your wallpaper's top edge. macOS derives that tint from the wallpaper, and on some versions it is translucent, so a fixed cover is a close match rather than an exact one. It works best with a still wallpaper.
-- `coverWidth` hides app menus up to that width, and the bar grows past it when the workspaces need more room. The default clears the notch at a MacBook's default resolution. At a larger text size, set it to about 0.44 of the display's width minus 60. macOS may move menu bar icons to the left of the notch, and they need that gap to stay visible and clickable.
-- The bar is 30 pt tall and stays in the top left corner. With a shorter menu bar, windows move down to make room.
-- Keep workspaces as the bar's only widget. Others would not be covered.
+- The bar stops before the notch, or about halfway across a display without one. For a narrower bar, set **Fill Width** to **Custom** under **Settings > Styles & Widgets > Bar > Screen Placement**, for all displays or for one. App menus wider than the bar stay visible to its right.
+- On a crowded bar, the OmniWM menu keeps its place longest, then the Apple and app menus, then the workspaces.
 
 ## Credits and licences
 

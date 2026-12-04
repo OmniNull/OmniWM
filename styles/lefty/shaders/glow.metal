@@ -1,5 +1,3 @@
-// values: intensity 0-1, motion speed 0-4, spark radius in points 0-3, glow height 0.1-1
-
 uint glowHash(uint value) {
     value ^= value >> 16;
     value *= 0x7feb352du;
@@ -23,7 +21,6 @@ float4 shade(float2 uv, constant OmniShader& shader) {
     float3 tint = shader.colors[omni_accent].rgb;
     float3 color = base;
     if (strength > 0.0) {
-        // Distance from the bottom edge relative to the bar, so tall panels keep a thin bed below their text.
         float extent = min(size.y, 60.0);
         float rise = (1.0 - uv.y) * size.y / extent;
         float heat = glowDrift(float2(point.x / 150.0 + time * 0.05, point.y / 90.0 + time * 0.09));

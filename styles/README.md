@@ -10,7 +10,7 @@ Contributors can try a checkout style as described in [Trying a Style](../websit
 ├── README.md           Summary, previews, behaviour, controls and credits
 ├── previews/           Gallery images or GIFs, when available
 ├── strings/            Widget and option translations in <locale>.luau
-├── widgets/            Luau widgets and components, or settings.luau alone to add options to a bundled widget
+├── widgets/            Luau widgets and components
 ├── lib/                Shared Luau modules for this style
 ├── themes/             Style-owned palettes
 ├── shaders/            Metal effects

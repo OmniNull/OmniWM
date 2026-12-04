@@ -185,10 +185,6 @@ final class ShellDefaultsTests: XCTestCase {
             XCTAssertEqual(problems, [], profile)
             let layout = ShellBarLayout(config: config, shellDirectory: shell)
             XCTAssertFalse(layout.widgets.contains { $0.name == "focus-ribbon" }, profile)
-            if ShellStyleFixture.nativeMenuBarStyles.contains(profile) {
-                XCTAssertEqual(config.leading + config.center + config.trailing, ["workspaces"], profile)
-                continue
-            }
             if profile == "vitreus" {
                 XCTAssertEqual(config.leading + config.center + config.trailing, [], profile)
                 continue
@@ -201,6 +197,41 @@ final class ShellDefaultsTests: XCTestCase {
                 XCTAssertFalse(config.trailing.contains(name), profile)
             }
         }
+    }
+
+    func testLeftyKeepsTheOmniWMMenuLongestOnACrowdedBar() throws {
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        XCTAssertEqual(try ShellStyleFixture.prepare(into: shell), [])
+        var problems: [String] = []
+        let config = try XCTUnwrap(ShellConfig.load(profile: "lefty", shellDirectory: shell, problems: &problems))
+        XCTAssertEqual(problems, [])
+        let menu: CGFloat = 28
+        let spacing: CGFloat = 8
+        let inset: CGFloat = 4
+        let ranks = config.priorityRanks()
+        let names = config.leading + config.center + config.trailing
+        let items = names.map { name in
+            WorkspaceBarZoneLayout.Item(
+                lane: config.lane(of: name).lane,
+                length: name == "workspaces" ? menu * 10 : menu,
+                priority: ranks[name] ?? .max,
+                stops: name == "workspaces" ? nil : [menu]
+            )
+        }
+        let tight = min(spacing, WorkspaceBarZoneLayout.tightSpacing)
+        let room = menu + tight + menu / 2
+        let spans = WorkspaceBarZoneLayout.spans(
+            of: items,
+            length: room + inset * 2,
+            zones: WorkspaceBarZones(notch: nil, mode: .off),
+            spacing: spacing,
+            inset: inset
+        )
+        let lengths = Dictionary(uniqueKeysWithValues: zip(names, spans.map(\.length)))
+        XCTAssertEqual(lengths["omniwm"], menu)
+        XCTAssertEqual(lengths["apple-menu"], 0)
+        XCTAssertEqual(lengths["app-menu"], 0)
+        XCTAssertEqual(lengths["workspaces"], 0)
     }
 
     func testScratchpadIconCountComesFromTheResolvedProfileAndIsClamped() throws {

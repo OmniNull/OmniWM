@@ -24,7 +24,7 @@ final class ShellMenuWidgetTests: XCTestCase {
             _ = try ShellProfiles.select(profile, in: shell)
             let config = ShellConfig.resolve(shellDirectory: shell)
             guard config.leading.contains("apple-menu") else {
-                XCTAssertTrue(profile == "vitreus" || ShellStyleFixture.nativeMenuBarStyles.contains(profile), profile)
+                XCTAssertEqual(profile, "vitreus")
                 continue
             }
             let height = config.barOverride?.settings.height ?? 24

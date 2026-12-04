@@ -80,7 +80,7 @@ The query shows widget state and errors, plus mistakes in `shell.luau` and theme
 | Widget does not appear | Confirm its name is in a bar lane or the active island configuration, the owning surface is enabled, and the effective source is the file you edited. |
 | An edit reports a compile or load error | Read the query diagnostic and correct the indicated source or manifest. A bad reload can leave the previous accepted widget running. |
 | Widget stops after repeated errors | Correct the reported runtime error and save its source; repeated failures cut off that package. |
-| Options are absent | Put `settings.luau` beside the effective `init.luau`; declare the keys that source actually reads. A folder holding only `settings.luau` adds options to the widget below it. User replacements do not inherit an ignored schema. |
+| Options are absent | Put `settings.luau` beside the effective `init.luau`; declare the keys that source actually reads. User replacements do not inherit an ignored schema. |
 | State disappears after reload | Save durable values with `omniwm.store`; ordinary view state is not persisted. |
 | Data is unavailable | Check the permission below, then the data or service error. Reading data alone does not grant access. |
 | Provider does not run | Declare its manifest capability, enable its instance, and approve its trust prompt in **Settings > Network & Permissions**; check for a changed executable or an organization block. See [Providers](/omnishell/reference/providers/). |

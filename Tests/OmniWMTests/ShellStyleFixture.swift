@@ -9,10 +9,6 @@ enum ShellStyleFixture {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("styles", isDirectory: true)
 
-    // Lefty keeps the native macOS menu bar items and draws its own Apple and app buttons inside its cover, so its bar
-    // holds only workspaces instead of the shared Apple, app and OmniWM menus.
-    static let nativeMenuBarStyles: Set<String> = ["lefty"]
-
     static let defaults = directory.deletingLastPathComponent()
         .appendingPathComponent("Sources/OmniWM/ShellDefault", isDirectory: true)
 

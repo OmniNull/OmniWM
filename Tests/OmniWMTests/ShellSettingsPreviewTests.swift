@@ -30,10 +30,8 @@ final class ShellSettingsPreviewTests: XCTestCase {
         let settings = WorkspaceBarSettings()
         for profile in ShellProfiles.names(in: directory) where profile != "vitreus" {
             let config = try config(profile, in: directory)
-            if !ShellStyleFixture.nativeMenuBarStyles.contains(profile) {
-                XCTAssertTrue(config.leading.contains("apple-menu"), profile)
-                XCTAssertTrue(config.leading.contains("app-menu"), profile)
-            }
+            XCTAssertTrue(config.leading.contains("apple-menu"), profile)
+            XCTAssertTrue(config.leading.contains("app-menu"), profile)
             let request = ShellSettingsPreview.Request(
                 config: config, surface: .bar, style: ShellSettingsPreview.style(settings: settings, config: config),
                 scale: 2, dark: false, fullWidth: config.barOverride?.settings.fullWidth ?? settings.fullWidth,

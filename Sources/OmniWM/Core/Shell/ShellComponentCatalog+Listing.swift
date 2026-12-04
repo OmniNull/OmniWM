@@ -13,54 +13,14 @@ struct ShellRootSettings: Equatable, Sendable {
     let folder: URL
     let source: String
 
-    // The schema of the widget OmniWM runs, plus the options of settings-only folders above it. A settings-only
-    // folder has `settings.luau` but no widget of its own, so a style can add options to a widget it borrows. The
-    // folder holding the effective `init.luau` owns the schema: layers below it are not inherited, and a component
-    // folder above it does not replace it. Without any `init.luau`, the first full schema applies.
     static func load(_ widget: String, directories: [URL]) throws -> ShellRootSettings? {
         guard ShellComponentCatalog.validName(widget) else {
             throw ShellComponentCatalog.Failure("Invalid root widget name \(widget)")
         }
-        let folders = directories.map { $0.appendingPathComponent("widgets/\(widget)") }
-        let source = folders.firstIndex { contains($0, "init.luau") }
-        let candidates = source.map { Array(folders[...$0]) } ?? folders
-        let declared = candidates.filter { contains($0, fileName) }
-        let base = source.map { candidates[$0] }.map { contains($0, fileName) ? $0 : nil }
-            ?? declared.first { !isOptionsOnly($0) }
-        return try declared.filter(isOptionsOnly)
-            .reduce(base.map { try load(widget, folder: $0) }) { settings, folder in
-                try adding(load(widget, folder: folder), to: settings)
-            }
-    }
-
-    private static func contains(_ folder: URL, _ file: String) -> Bool {
-        FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path)
-    }
-
-    static func isOptionsOnly(_ folder: URL) -> Bool {
-        ["init.luau", "component.luau"].allSatisfy {
-            !FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
-        }
-    }
-
-    // Options already declared keep their meaning, and only the widget's own folder may declare capabilities.
-    private static func adding(_ addition: ShellRootSettings, to settings: ShellRootSettings?) throws
-        -> ShellRootSettings
-    {
-        guard addition.network.isEmpty, addition.purpose == nil else {
-            throw ShellComponentCatalog.Failure(
-                "\(addition.widget)/\(fileName) without init.luau can declare only options"
-            )
-        }
-        guard let settings else { return addition }
-        return ShellRootSettings(
-            widget: settings.widget,
-            options: settings.options.merging(addition.options) { own, _ in own },
-            network: settings.network,
-            purpose: settings.purpose,
-            folder: settings.folder,
-            source: settings.source
-        )
+        guard let folder = directories.lazy.map({ $0.appendingPathComponent("widgets/\(widget)") }).first(where: {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent(fileName).path)
+        }) else { return nil }
+        return try load(widget, folder: folder)
     }
 
     static func load(_ widget: String, folder: URL) throws -> ShellRootSettings {
