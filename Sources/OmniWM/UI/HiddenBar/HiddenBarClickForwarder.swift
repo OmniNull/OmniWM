@@ -3,7 +3,6 @@
 
 import AppKit
 import ApplicationServices
-import QuartzCore
 
 @MainActor
 final class HiddenBarClickForwarder {
@@ -171,13 +170,7 @@ final class HiddenBarClickForwarder {
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(250))
         let panels = ShellFocusPanel.beginMousePassThrough(at: point)
         defer { panels.forEach { $0.endMousePassThrough() } }
-        if !panels.isEmpty {
-            let appKitPoint = ScreenCoordinateSpace.toAppKit(point: point)
-            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(appKitPoint) }),
-                  await HiddenBarPanelDisplayWait().wait(on: screen, until: deadline)
-            else { return }
-        }
-        guard await itemService.isHitTarget(target, before: deadline), !Task.isCancelled,
+        guard await itemService.isHitTarget(target, before: deadline, retrying: !panels.isEmpty), !Task.isCancelled,
               itemService.isRunning, !CGEventSource.buttonState(.combinedSessionState, button: .left),
               !CGEventSource.buttonState(.combinedSessionState, button: .right) else { return }
         let previous = CGEvent(source: nil)?.location
@@ -219,37 +212,5 @@ final class HiddenBarClickForwarder {
                 diagnosticTask = nil
             }
         }
-    }
-}
-
-@MainActor
-private final class HiddenBarPanelDisplayWait: NSObject {
-    private let displayed = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-    private let requestedAt = CACurrentMediaTime()
-    private var sawFirstFrame = false
-
-    func wait(on screen: NSScreen, until deadline: ContinuousClock.Instant) async -> Bool {
-        let link = screen.displayLink(target: self, selector: #selector(displayFrame(_:)))
-        let timeout = Task { [continuation = displayed.continuation] in
-            try? await Task.sleep(until: deadline, clock: .continuous)
-            continuation.finish()
-        }
-        defer {
-            timeout.cancel()
-            link.invalidate()
-        }
-        link.add(to: .main, forMode: .common)
-        var frames = displayed.stream.makeAsyncIterator()
-        return await frames.next() != nil && !Task.isCancelled
-    }
-
-    @objc private func displayFrame(_ link: CADisplayLink) {
-        guard link.timestamp >= requestedAt else { return }
-        // The first frame may already be queued when AppKit changes mouse routing.
-        if sawFirstFrame {
-            displayed.continuation.yield(())
-            displayed.continuation.finish()
-        }
-        sawFirstFrame = true
     }
 }

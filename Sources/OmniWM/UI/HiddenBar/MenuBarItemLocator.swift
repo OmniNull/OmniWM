@@ -224,7 +224,13 @@ enum MenuBarItemLocator {
         return .unavailable
     }
 
-    static func isHitTarget(_ target: ResolvedMenuBarItem, job: RunLoopJob) -> Bool {
+    private static let hitTargetRetryInterval: TimeInterval = 0.05
+
+    static func isHitTarget(
+        _ target: ResolvedMenuBarItem,
+        retryingUntil deadline: ContinuousClock.Instant?,
+        job: RunLoopJob
+    ) -> Bool {
         let hosted = HostedItemIndex(expired: { job.isCancelled })
         guard !job.isCancelled,
               let owner = NSRunningApplication(processIdentifier: target.pid),
@@ -239,11 +245,19 @@ enum MenuBarItemLocator {
             job.isCancelled ? nil : stringAttribute($0, of: element)
         }
         guard identity == target.semanticIdentity, !job.isCancelled else { return false }
-        var hit: AXUIElement?
+        let systemWide = AXUIElementCreateSystemWide()
         let point = item.frame.center
-        return AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) ==
-            .success
-            && hit.map { CFEqual($0, item.element) } == true
+        func isHit() -> Bool {
+            var hit: AXUIElement?
+            return AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &hit) == .success
+                && hit.map { CFEqual($0, item.element) } == true
+        }
+        guard let deadline else { return isHit() }
+        while !job.isCancelled, ContinuousClock.now < deadline {
+            if isHit() { return true }
+            Thread.sleep(forTimeInterval: hitTargetRetryInterval)
+        }
+        return false
     }
 
     private static func itemSample(
