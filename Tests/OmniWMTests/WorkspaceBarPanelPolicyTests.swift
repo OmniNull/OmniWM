@@ -38,7 +38,8 @@ final class WorkspaceBarPanelPolicyTests: XCTestCase {
         XCTAssertEqual(island.panel.collectionBehavior, [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary])
     }
 
-    func testPartialNotificationSubscriptionsRetryOnlyTheMissingEvent() {
+    func testPartialNotificationSubscriptionsRetryOnlyTheMissingEvent() throws {
+        let visible = try [visibleBanner()]
         var subscriptions = NativeNotificationBannerSubscriptions()
         subscriptions.register { name in
             switch name {
@@ -48,10 +49,13 @@ final class WorkspaceBarPanelPolicyTests: XCTestCase {
             }
         }
         XCTAssertEqual(subscriptions.pending, [kAXUIElementDestroyedNotification])
-        XCTAssertNil(subscriptions.pollInterval(hasVisibleBanner: false))
+        XCTAssertNil(subscriptions.pollInterval(after: []))
         for _ in 0 ..< 6 {
             subscriptions.register { _ in .cannotComplete }
-            XCTAssertEqual(subscriptions.pollInterval(hasVisibleBanner: true), .seconds(1))
+            XCTAssertEqual(
+                subscriptions.pollInterval(after: visible),
+                NativeNotificationBannerSubscriptions.fallbackPollInterval
+            )
         }
         var retried: [String] = []
         subscriptions.register { name in
@@ -60,8 +64,28 @@ final class WorkspaceBarPanelPolicyTests: XCTestCase {
         }
         XCTAssertEqual(retried, [kAXUIElementDestroyedNotification])
         XCTAssertTrue(subscriptions.pending.isEmpty)
-        XCTAssertNil(subscriptions.pollInterval(hasVisibleBanner: true))
-        XCTAssertNil(subscriptions.pollInterval(hasVisibleBanner: false))
+        XCTAssertNil(subscriptions.pollInterval(after: visible))
+        XCTAssertNil(subscriptions.pollInterval(after: []))
+    }
+
+    func testAFailedBannerReadKeepsPollingUntilAReadSucceeds() {
+        var subscriptions = NativeNotificationBannerSubscriptions()
+        subscriptions.register { _ in .success }
+        XCTAssertTrue(subscriptions.pending.isEmpty)
+        XCTAssertEqual(
+            subscriptions.pollInterval(after: nil),
+            NativeNotificationBannerSubscriptions.fallbackPollInterval
+        )
+        XCTAssertNil(subscriptions.pollInterval(after: []))
+    }
+
+    private func visibleBanner() throws -> NativeNotificationBanner {
+        let host = CGRect(x: 0, y: 0, width: 800, height: 600)
+        return try XCTUnwrap(NativeNotificationBanner(
+            axFrame: CGRect(x: host.midX, y: host.minY, width: host.width / 2, height: host.height / 10),
+            hostFrame: host,
+            level: 23
+        ))
     }
 
     func testAnUnreachableNotificationAgentCannotConfirmBannerDismissal() {
@@ -85,15 +109,15 @@ final class WorkspaceBarPanelPolicyTests: XCTestCase {
         ))
 
         island.applyNotificationBanners([banner])
-        XCTAssertEqual(island.panel.level.rawValue, 22)
+        XCTAssertEqual(island.panel.level.rawValue, banner.level - 1)
         island.applySettings(resolved: popup, monitor: monitor)
-        XCTAssertEqual(island.panel.level.rawValue, 22)
+        XCTAssertEqual(island.panel.level.rawValue, banner.level - 1)
         island.applyFrame(bar.offsetBy(dx: -1_000, dy: 0), using: move)
         XCTAssertEqual(island.panel.level, .popUpMenu)
         island.applyFrame(bar.offsetBy(dx: 0, dy: -140), using: move)
         XCTAssertEqual(island.panel.level, .popUpMenu)
         island.applyFrame(bar, using: move)
-        XCTAssertEqual(island.panel.level.rawValue, 22)
+        XCTAssertEqual(island.panel.level.rawValue, banner.level - 1)
         island.applySettings(
             resolved: makeResolved(notchMode: .off, windowLevel: .floating, position: .belowMenuBar),
             monitor: monitor

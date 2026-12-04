@@ -9,7 +9,6 @@ struct NativeNotificationBanner: Equatable, Sendable {
     let level: Int
 
     init?(axFrame: CGRect, hostFrame: CGRect, level: Int) {
-        // AX layout events can stop before the banner reaches its final horizontal position.
         let band = CGRect(x: hostFrame.minX, y: axFrame.minY, width: hostFrame.width, height: axFrame.height)
             .intersection(hostFrame)
         guard !axFrame.isEmpty, !band.isEmpty else { return nil }
@@ -86,6 +85,8 @@ struct NativeNotificationBanner: Equatable, Sendable {
 }
 
 struct NativeNotificationBannerSubscriptions {
+    static let fallbackPollInterval: Duration = .seconds(1)
+
     private(set) var pending = [
         kAXWindowCreatedNotification,
         kAXLayoutChangedNotification,
@@ -106,10 +107,11 @@ struct NativeNotificationBannerSubscriptions {
         }
     }
 
-    func pollInterval(hasVisibleBanner: Bool) -> Duration? {
-        let lifecycleEvent = hasVisibleBanner ? kAXUIElementDestroyedNotification : kAXWindowCreatedNotification
+    func pollInterval(after snapshot: [NativeNotificationBanner]?) -> Duration? {
+        guard let snapshot else { return Self.fallbackPollInterval }
+        let lifecycleEvent = snapshot.isEmpty ? kAXWindowCreatedNotification : kAXUIElementDestroyedNotification
         if installed.contains(kAXLayoutChangedNotification) || installed.contains(lifecycleEvent) { return nil }
-        return .seconds(1)
+        return Self.fallbackPollInterval
     }
 }
 
@@ -181,12 +183,12 @@ final class NativeNotificationBannerWatcher {
         readTask = Task { [weak self] in
             while let self, needsRead, !Task.isCancelled {
                 needsRead = false
-                let banners = await Task
+                let snapshot = await Task
                     .detached(priority: .utility) { try? NativeNotificationBanner.visible(for: pid) }
                     .value
                 guard !Task.isCancelled else { return }
-                if let banners { self.banners = banners }
-                updatePolling()
+                if let snapshot { banners = snapshot }
+                updatePolling(after: snapshot)
             }
             if !Task.isCancelled { self?.readTask = nil }
         }
@@ -205,8 +207,8 @@ final class NativeNotificationBannerWatcher {
         }
     }
 
-    private func updatePolling() {
-        guard agent != nil, let interval = subscriptions.pollInterval(hasVisibleBanner: !banners.isEmpty) else {
+    private func updatePolling(after snapshot: [NativeNotificationBanner]?) {
+        guard agent != nil, let interval = subscriptions.pollInterval(after: snapshot) else {
             pollTask?.cancel()
             pollTask = nil
             return
