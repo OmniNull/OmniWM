@@ -37,6 +37,10 @@ end
 - `omniwm.run(command)` runs an [action](#actions), and `omniwm.log(...)` writes to the macOS log under the `shell` category.
 - `spanIslands = true` shows the widget on both islands of a bar split around the notch, instead of only its group's island.
 
+<LuauDeclaration name="interval" />
+
+<LuauDeclaration name="spanIslands" />
+
 A widget only receives the data it reads, and OmniWM only gathers what some widget reads.
 
 `ctx.data.bar.monitorId` identifies the current display in both bar and island placements, using the same ID as `omniwmctl query displays` (for example `display:1`). Use it to target a display; `bar.monitor` and `island.display` are human-readable names and can be shared by multiple displays. `bar.style` is `nil` when the current display has no enabled native bar. Display IDs identify connected displays in the current session and can change after reconnecting them.

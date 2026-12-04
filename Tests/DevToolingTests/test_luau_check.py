@@ -24,6 +24,23 @@ sys.exit(1 if failed else 0)
 """
 
 
+SHELL_STUB = """
+import sys
+from pathlib import Path
+if sys.argv[1] != {definitions!r}:
+    print(f"unexpected definitions {{sys.argv[1]}}")
+    sys.exit(2)
+flagged = {flagged!r}
+failed = False
+for name in sys.argv[2:]:
+    path = Path(name)
+    if path.name in flagged:
+        print(f"{{name}}:1:1: TypeError: {{flagged[path.name]}}")
+        failed = True
+sys.exit(1 if failed else 0)
+"""
+
+
 class LuauCheckGateTests(unittest.TestCase):
     def setUp(self):
         raw = tempfile.TemporaryDirectory()
@@ -96,6 +113,42 @@ class LuauCheckGateTests(unittest.TestCase):
         noisy.write_text("import runpy, sys\nprint('note', file=sys.stderr)\nsys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name='__main__')\n")
         _, _, problems = gate.check([sys.executable, str(noisy), command[1]], self.guide, self.root, self.rejections)
         self.assertTrue(any("clean files reported diagnostics" in problem for problem in problems))
+
+    def examples(self):
+        folder = self.root / "examples"
+        (folder / "widget").mkdir(parents=True)
+        (folder / "widget/init.luau").write_text("function render(ctx)\n    return ui.box{ w = 0, h = 0 }\nend\n")
+        (folder / "shell.luau").write_text("return { theme = \"native\" }\n")
+        (folder / "provider.swift").write_text("let ignored = 1\n")
+        return folder
+
+    def shell_stub(self, flagged, definitions):
+        path = self.root / "shell_stub.py"
+        path.write_text(SHELL_STUB.format(flagged=flagged, definitions=str(definitions)))
+        return [sys.executable, str(path)]
+
+    def test_clean_examples_pass_against_the_shell_definitions(self):
+        examples = self.examples()
+        count, problems = gate.check_examples(self.shell_stub({}, gate.SHELL_DEFINITIONS), examples)
+        self.assertEqual(problems, [])
+        self.assertEqual(count, len(list(examples.rglob("*.luau"))))
+
+    def test_examples_are_not_checked_against_the_settings_definitions(self):
+        _, problems = gate.check_examples(self.shell_stub({}, gate.DEFINITIONS), self.examples())
+        self.assertEqual(len(problems), 1)
+        self.assertIn("unexpected definitions", problems[0])
+
+    def test_a_diagnostic_in_an_example_is_reported(self):
+        definitions = self.root / "shell.d.luau"
+        count, problems = gate.check_examples(self.shell_stub({"init.luau": "unexpected"}, definitions), self.examples(), definitions)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("OmniShell examples reported diagnostics", problems[0])
+        self.assertIn("init.luau", problems[0])
+
+    def test_a_missing_example_folder_is_reported(self):
+        count, problems = gate.check_examples(self.shell_stub({}, gate.SHELL_DEFINITIONS), self.root / "absent")
+        self.assertEqual(count, 0)
+        self.assertEqual(len(problems), 1)
 
     def test_a_missing_expectation_for_a_fixture_is_reported(self):
         _, _, problems = gate.check(self.stub(self.rejections), self.guide, self.root, {})

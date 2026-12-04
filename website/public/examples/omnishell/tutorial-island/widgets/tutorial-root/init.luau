@@ -10,7 +10,7 @@ function render(ctx)
     local expanded = ctx.state.expanded == true
     local width = math.min(if expanded then 340 else 220, island.size.w)
     local padding = if expanded then 12 else 8
-    local top = math.max(island.menuBar, island.notch and island.notch.h or 0) + 8
+    local top = math.max(island.menuBar, if island.notch then island.notch.h else 0) + 8
     return ui.box{ w = island.size.w, h = island.size.h, align = "top",
         ui.box{ key = "capsule", w = width, h = if expanded then 164 else 36,
             dy = top, align = "top", pad = padding, radius = if expanded then 24 else 18,

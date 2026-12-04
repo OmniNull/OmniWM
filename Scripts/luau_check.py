@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFINITIONS = ROOT / "Sources/OmniWM/Resources/omniwm-config.d.luau"
 GUIDE = ROOT / "website/src/content/docs/config/init-luau.md"
 FIXTURES = ROOT / "Tests/DevToolingTests/Fixtures/luau-check"
+SHELL_DEFINITIONS = ROOT / "Sources/OmniWM/Resources/omniwm.d.luau"
+SHELL_EXAMPLES = ROOT / "website/public/examples/omnishell"
 STRICT = "--!strict"
 LUA = {"lua", "luau"}
 OPENING_FENCE = re.compile(r"^(?P<indent> {0,3})(?:(?P<fence>`{3,})(?P<info>[^`]*)|(?P<tilde>~{3,})(?P<tildeinfo>.*))$")
@@ -50,8 +52,18 @@ def recipes(markdown):
     return blocks
 
 
-def run(command, files):
-    return subprocess.run([*command, str(DEFINITIONS), *map(str, files)], capture_output=True, text=True)
+def run(command, files, definitions=DEFINITIONS):
+    return subprocess.run([*command, str(definitions), *map(str, files)], capture_output=True, text=True)
+
+
+def check_examples(command, examples=SHELL_EXAMPLES, definitions=SHELL_DEFINITIONS):
+    files = sorted(examples.rglob("*.luau"))
+    if not files:
+        return 0, [f"{examples} has no Luau example files"]
+    result = run(command, files, definitions)
+    if result.returncode != 0 or result.stdout or result.stderr:
+        return len(files), [f"OmniShell examples reported diagnostics (exit {result.returncode}):\n{result.stdout}{result.stderr}"]
+    return len(files), []
 
 
 def check(command, guide=GUIDE, fixtures=FIXTURES, rejections=REJECTIONS):
@@ -87,11 +99,13 @@ def main(argv):
         print(f"{checker} is missing; run make setup-tools", file=sys.stderr)
         return 1
     clean, rejected, problems = check([str(checker)])
+    examples, example_problems = check_examples([str(checker)])
+    problems += example_problems
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:
         return 1
-    print(f"luau-check: {clean} files clean, {rejected} mistakes rejected")
+    print(f"luau-check: {clean} files clean, {rejected} mistakes rejected, {examples} OmniShell example files clean")
     return 0
 
 

@@ -3,7 +3,7 @@ return {
         compact = function(ctx)
             return ui.row{ gap = 8,
                 ui.symbol{ name = "clock", size = 13, color = "#ffffff" },
-                ui.text{ text = ctx.instance.options.label .. ": " .. ctx.data.clock, size = 12, color = "#ffffff" } }
+                ui.text{ text = tostring(ctx.instance.options.label) .. ": " .. tostring(ctx.data.clock), size = 12, color = "#ffffff" } }
         end,
         expanded = function(ctx)
             return ui.column{ gap = 8,
