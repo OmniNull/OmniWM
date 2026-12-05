@@ -25,6 +25,18 @@ enum EncodingCheck {
         (["query", "windows", "--visible", "--floating"], {
             Requests.query(.windows, IPCQuerySelectors(visible: true, floating: true), id: $0)
         }),
+        (["query", "windows", "--window", window, "--fields", QueryFields.focus.joined(separator: ",")], {
+            Requests.query(.windows, IPCQuerySelectors(window: window), fields: QueryFields.focus, id: $0)
+        }),
+        (["query", "windows", "--window", window, "--fields", QueryFields.placement.joined(separator: ",")], {
+            Requests.query(.windows, IPCQuerySelectors(window: window), fields: QueryFields.placement, id: $0)
+        }),
+        (["query", "windows", "--workspace", workspace, "--fields", QueryFields.scene.joined(separator: ",")], {
+            Requests.query(.windows, IPCQuerySelectors(workspace: workspace), fields: QueryFields.scene, id: $0)
+        }),
+        (["query", "windows", "--floating", "--fields", QueryFields.floats.joined(separator: ",")], {
+            Requests.query(.windows, IPCQuerySelectors(floating: true), fields: QueryFields.floats, id: $0)
+        }),
         (["query", "workspaces"], { Requests.query(.workspaces, id: $0) }),
         (["query", "metrics"], { Requests.query(.metrics, id: $0) }),
         (["command", "focus", "left"], { try Requests.command("focus", "left", id: $0) }),
@@ -42,8 +54,11 @@ enum EncodingCheck {
         (["workspace", "focus-name", workspace], { Requests.focusWorkspace(workspace, id: $0) }),
         (["capture", "start", "trace"], { Requests.capture(.start(.trace), id: $0) }),
         (["capture", "stop"], { Requests.capture(.stop, id: $0) }),
-        (["subscribe", "focus,active-workspace,windows-changed", "--no-send-initial"], {
-            Requests.subscribe([.focus, .activeWorkspace, .windowsChanged], id: $0)
+        (["subscribe", Session.attemptChannels.map(\.rawValue).joined(separator: ","), "--no-send-initial"], {
+            Requests.subscribe(Session.attemptChannels, id: $0)
+        }),
+        (["subscribe", Session.sceneChannels.map(\.rawValue).joined(separator: ","), "--no-send-initial"], {
+            Requests.subscribe(Session.sceneChannels, id: $0)
         })
     ]
 

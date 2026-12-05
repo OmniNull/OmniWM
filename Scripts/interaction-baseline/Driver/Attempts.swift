@@ -143,7 +143,9 @@ extension Session {
             try focus(target)
             return
         }
-        let snapshots = try windows(IPCQuerySelectors(workspace: scene.workspaces[0].rawName ?? ""))
+        let snapshots = try windows(
+            IPCQuerySelectors(workspace: scene.workspaces[0].rawName ?? ""), fields: QueryFields.scene
+        )
         let from = snapshots.first { $0.id == source.id }
         let to = snapshots.first { $0.id == target.id }
         guard let fromColumn = from?.columnIndex, let toColumn = to?.columnIndex, fromColumn != toColumn else {
@@ -172,10 +174,10 @@ extension Session {
 
     private func floatSceneProblem(_ scene: Scene, _ snapshots: [IPCWindowQuerySnapshot]) -> String? {
         guard let float = scene.float else { return nil }
-        guard let floatSnapshot = snapshots.first(where: { $0.id == float.id }), floatSnapshot.mode == .floating,
-              let floatFrame = floatSnapshot.frame?.rect
+        guard snapshots.first(where: { $0.id == float.id })?.mode == .floating,
+              let floatFrame = reportedFrame(of: float)
         else { return "scene: \(float.label) is no longer floating" }
-        let tileFrames = scene.tiles.compactMap { tile in snapshots.first { $0.id == tile.id }?.frame?.rect }
+        let tileFrames = scene.tiles.compactMap(reportedFrame(of:))
         guard tileFrames.count == scene.tiles.count,
               SceneGeometry.holds(scene.placement, float: floatFrame, tiles: tileFrames)
         else { return "scene: \(float.label) no longer has the \(scene.placement.rawValue) overlap" }
@@ -193,9 +195,7 @@ extension Session {
             trial.reason = "the command would also raise: " + intruders.joined(separator: ", ")
             return
         }
-        let snapshots = try windows(IPCQuerySelectors(workspace: scene.workspaces[0].rawName ?? ""))
-        guard let tileFrame = snapshots.first(where: { $0.id == tile.id })?.frame?.rect,
-              let floatFrame = snapshots.first(where: { $0.id == float.id })?.frame?.rect,
+        guard let tileFrame = reportedFrame(of: tile), let floatFrame = reportedFrame(of: float),
               tileFrame.contains(floatFrame)
         else {
             trial.reason = "scene: \(float.label) is not within \(tile.label)"
@@ -242,7 +242,7 @@ extension Session {
         let destination = scene.workspaces[forward ? 1 : 0]
         trial.source = Trial.Endpoint(source)
         trial.target = Trial.Endpoint(target)
-        let current = try windows(IPCQuerySelectors(window: source.id)).first
+        let current = try windows(IPCQuerySelectors(window: source.id), fields: QueryFields.placement).first
         guard current?.isVisible == true, current?.workspace?.id == origin.id else {
             trial.reason = "scene: \(source.label)'s workspace is not the visible one"
             try focusWorkspace(destination.rawName ?? "")

@@ -18,11 +18,26 @@ extension IPCRect {
     }
 }
 
+enum QueryFields {
+    static let focus = ["is-focused"]
+    static let scene = ["id", "column-index", "mode"]
+    static let placement = ["is-visible", "workspace"]
+    static let floats = ["window-id", "workspace", "app"]
+}
+
+struct SceneEventsUnavailable: Error, CustomStringConvertible {
+    let description: String
+}
+
 final class Session {
+    static let attemptChannels: [IPCSubscriptionChannel] = [.focus, .activeWorkspace]
+    static let sceneChannels: [IPCSubscriptionChannel] = [.windowsChanged]
+
     let link: IPCLink
     let hub: EventHub
     let apps: [FixtureApp]
     let benchPID: pid_t
+    private let socket: String
     private let events: IPCLink
     private var openWindows: [FixtureWindow] = []
     private var opened = 0
@@ -30,18 +45,45 @@ final class Session {
     init(socket: String, apps: [FixtureApp], benchPID: pid_t, hub: EventHub) throws {
         link = try IPCLink(socketPath: socket)
         events = try IPCLink(socketPath: socket)
+        self.socket = socket
         self.apps = apps
         self.benchPID = benchPID
         self.hub = hub
-        let subscribe = Requests.subscribe([.focus, .activeWorkspace, .windowsChanged])
+        try subscribe(events, to: Self.attemptChannels)
+    }
+
+    func withSceneEvents<Value>(_ body: () throws -> Value) throws -> Value {
+        let scene: IPCLink
+        let reader: DispatchSemaphore
+        do {
+            scene = try IPCLink(socketPath: socket)
+            reader = try subscribe(scene, to: Self.sceneChannels)
+        } catch {
+            throw SceneEventsUnavailable(description: "the windows-changed subscription failed: \(error)")
+        }
+        defer {
+            shutdown(scene.fileDescriptor, SHUT_RDWR)
+            reader.wait()
+        }
+        return try body()
+    }
+
+    @discardableResult
+    private func subscribe(_ connection: IPCLink, to channels: [IPCSubscriptionChannel]) throws -> DispatchSemaphore {
+        let subscribe = Requests.subscribe(channels)
         let mark = hub.mark
-        _ = try events.send(subscribe)
-        hub.startIPCReader(fileDescriptor: events.fileDescriptor)
+        _ = try connection.send(subscribe)
+        let reader = hub.startIPCReader(fileDescriptor: connection.fileDescriptor)
         let subscribed = hub.first(after: mark, until: Deadline.after(Deadline.setupNs)) { stamped -> Bool? in
             if case let .response(id, ok) = stamped.observation, id == subscribe.id { return ok }
             return nil
         }
-        guard subscribed == true else { throw DriverError("OmniWM refused or ignored the event subscription") }
+        guard subscribed == true else {
+            shutdown(connection.fileDescriptor, SHUT_RDWR)
+            reader.wait()
+            throw DriverError("OmniWM refused or ignored the event subscription")
+        }
+        return reader
     }
 
     func perform(_ request: IPCRequest, _ action: String) throws {
@@ -51,8 +93,11 @@ final class Session {
         }
     }
 
-    func windows(_ selectors: IPCQuerySelectors = IPCQuerySelectors()) throws -> [IPCWindowQuerySnapshot] {
-        guard case let .windows(result) = try link.result(Requests.query(.windows, selectors)) else {
+    func windows(
+        _ selectors: IPCQuerySelectors = IPCQuerySelectors(),
+        fields: [String] = []
+    ) throws -> [IPCWindowQuerySnapshot] {
+        guard case let .windows(result) = try link.result(Requests.query(.windows, selectors, fields: fields)) else {
             throw DriverError("windows query returned another payload")
         }
         return result.windows
@@ -82,7 +127,7 @@ final class Session {
     func foreignFloats(_ fixtures: [FixtureWindow]) throws -> [String] {
         let ours = Set(fixtures.map(\.number))
         let visibleWorkspaces = try Set(workspaces().filter { $0.isVisible == true }.compactMap(\.id))
-        return try windows(IPCQuerySelectors(floating: true))
+        return try windows(IPCQuerySelectors(floating: true), fields: QueryFields.floats)
             .filter { !ours.contains($0.windowId ?? 0) && visibleWorkspaces.contains($0.workspace?.id ?? "") }
             .map { "floating window of \($0.app?.name ?? "unknown app")" }
     }
@@ -235,7 +280,8 @@ final class Session {
         let deadline = Deadline.after(Deadline.setupNs)
         while true {
             let mark = hub.mark
-            let focused = try windows(IPCQuerySelectors(window: source.id)).first?.isFocused == true
+            let focused = try windows(IPCQuerySelectors(window: source.id), fields: QueryFields.focus).first?
+                .isFocused == true
             let targetKey = latest(["key", "resign-key"], pid: target.app.pid, window: target.number) == "key"
             let targetActive = crossApp && latest(["active", "inactive"], pid: target.app.pid) == "active"
             if focused, !targetKey, !targetActive { return true }
@@ -273,7 +319,9 @@ final class Session {
         let deadline = Deadline.after(Deadline.setupNs)
         while true {
             let mark = hub.mark
-            if try windows(IPCQuerySelectors(window: window.id)).first?.isFocused == true { return }
+            if try windows(IPCQuerySelectors(window: window.id), fields: QueryFields.focus).first?.isFocused == true {
+                return
+            }
             let changed = hub.first(after: mark, until: deadline) { stamped -> Bool? in
                 if case .focus = stamped.observation { return true }
                 return nil

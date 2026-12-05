@@ -81,8 +81,11 @@ final class EventHub: Sendable {
         }
     }
 
-    func startIPCReader(fileDescriptor: Int32) {
+    @discardableResult
+    func startIPCReader(fileDescriptor: Int32) -> DispatchSemaphore {
+        let finished = DispatchSemaphore(value: 0)
         Thread.detachNewThread { [self] in
+            defer { finished.signal() }
             var reader = LineReader(fileDescriptor: fileDescriptor)
             while let line = try? reader.next() {
                 let arrivedAt = uptimeNs()
@@ -94,6 +97,7 @@ final class EventHub: Sendable {
                 }
             }
         }
+        return finished
     }
 
     func startFixtureReader(fileDescriptor: Int32) {

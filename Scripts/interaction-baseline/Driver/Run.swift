@@ -92,12 +92,24 @@ final class Runner {
     }
 
     private func runBlock(_ testCase: Case, block: Int, session: Session) throws {
+        let outcome = Result { try runScene(testCase, block: block, session: session) }
+        do {
+            try session.withSceneEvents { try session.closeAll() }
+        } catch let unavailable as SceneEventsUnavailable {
+            if case let .failure(error) = outcome { report { throw error } }
+            throw unavailable
+        } catch {
+            report { throw error }
+        }
+        try outcome.get()
+    }
+
+    private func runScene(_ testCase: Case, block: Int, session: Session) throws {
         let label = "\(testCase.name)-b\(block)"
         var setup = Trial(case: testCase.name, pass: options.pass, block: block, attempt: 0)
-        defer { report { try session.closeAll() } }
         let scene: Scene
         do {
-            scene = try session.build(testCase)
+            scene = try session.withSceneEvents { try session.build(testCase) }
         } catch let skipped as SceneSkipped {
             setup.outcome = "skipped"
             setup.reason = "setup: \(skipped)"
