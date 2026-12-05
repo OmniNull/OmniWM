@@ -147,7 +147,17 @@ extension NiriLayoutEngine {
             orientation: context.orientation
         ) ? $0 : nil }
             ?? startCentreCycle(column, centre: (before.lowerBound + before.upperBound) / 2, index: index, context)
-        let next = cycle.nextPresetStop(forwards: forwards, presetCount: presetContainerPrimarySpans.count)
+        let horizontal = context.orientation == .horizontal
+        let stop = cycle.nextPresetStop(forwards: forwards, presetCount: presetContainerPrimarySpans.count)
+        let next = horizontal
+            ? firstDistinctPresetIndex(
+                startingAt: stop,
+                forwards: forwards,
+                for: column,
+                differingFrom: before.upperBound - before.lowerBound,
+                context: context
+            ) ?? stop
+            : stop
         setContainerPrimarySpan(
             column,
             to: presetSpec(next, for: column, context: context),
@@ -156,7 +166,6 @@ extension NiriLayoutEngine {
             state: &state
         )
         cycle.presetStop = next
-        let horizontal = context.orientation == .horizontal
         cycle.spec = horizontal ? column.width : column.height
         cycle.presetIndex = horizontal ? column.presetWidthIdx : nil
         cycle.isFullSpan = horizontal ? column.isFullWidth : column.isFullHeight
@@ -247,5 +256,27 @@ extension NiriLayoutEngine {
             gaps: context.gaps,
             contentInset: context.orientation == .horizontal ? tabContentInset(for: column) : 0
         )
+    }
+
+    func firstDistinctPresetIndex(
+        startingAt start: Int,
+        forwards: Bool,
+        for column: NiriContainer,
+        differingFrom currentSpan: CGFloat,
+        context: NiriInteractionContext
+    ) -> Int? {
+        guard column.liveSlotSpan?.orientation != context.orientation,
+              !column.isTabbed || column.windowNodes.count > 1,
+              !column.windowNodes.contains(where: { isExcludedFromProjection($0.token, in: context.workspaceId) })
+        else { return nil }
+        let presetCount = presetContainerPrimarySpans.count
+        let step = forwards ? 1 : presetCount - 1
+        var candidate = start
+        for _ in 0 ..< presetCount {
+            let span = spanPixels(presetSpec(candidate, for: column, context: context), for: column, context: context)
+            if abs(span - currentSpan) > 1 { return candidate }
+            candidate = (candidate + step) % presetCount
+        }
+        return nil
     }
 }

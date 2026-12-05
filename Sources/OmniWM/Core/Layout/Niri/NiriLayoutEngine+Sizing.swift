@@ -293,47 +293,45 @@ extension NiriLayoutEngine {
         context: NiriInteractionContext
     ) -> Int {
         let presetCount = presetContainerPrimarySpans.count
+        let contentInset = tabContentInset(for: column)
+        func resolvedWidth(_ width: ProportionalSize) -> CGFloat {
+            column.resolvedWidthPixels(
+                width,
+                availableSpan: context.workingFrame.width,
+                gaps: context.gaps,
+                contentInset: contentInset
+            )
+        }
+        let currentTile: CGFloat
+        if let singleWindowContext = singleWindowLayoutContext(in: context.workspaceId),
+           singleWindowContext.container === column,
+           !column.hasManualSingleWindowWidthOverride
+        {
+            currentTile = resolvedWidth(column.width)
+        } else {
+            currentTile = currentPixels
+        }
 
         let nextIdx: Int
-        if !column.isFullWidth, let currentIdx = column.presetWidthIdx {
-            if forwards {
-                nextIdx = (currentIdx + 1) % presetCount
-            } else {
-                nextIdx = (currentIdx - 1 + presetCount) % presetCount
-            }
+        if !column.isFullWidth, let currentIdx = column.presetWidthIdx,
+           presetContainerPrimarySpans.indices.contains(currentIdx)
+        {
+            let nextStop = (currentIdx + (forwards ? 1 : presetCount - 1)) % presetCount
+            nextIdx = firstDistinctPresetIndex(
+                startingAt: nextStop,
+                forwards: forwards,
+                for: column,
+                differingFrom: column.targetWidth ?? currentTile,
+                context: context
+            ) ?? nextStop
         } else {
-            let currentTile: CGFloat
-            if let singleWindowContext = singleWindowLayoutContext(in: context.workspaceId),
-               singleWindowContext.container === column,
-               !column.hasManualSingleWindowWidthOverride
-            {
-                currentTile = column.resolvedWidthPixels(
-                    column.width,
-                    availableSpan: context.workingFrame.width,
-                    gaps: context.gaps,
-                    contentInset: tabContentInset(for: column)
-                )
-            } else {
-                currentTile = currentPixels
-            }
-
             if forwards {
                 nextIdx = presetContainerPrimarySpans.firstIndex { preset in
-                    currentTile + 1 < column.resolvedWidthPixels(
-                        preset.asProportionalSize,
-                        availableSpan: context.workingFrame.width,
-                        gaps: context.gaps,
-                        contentInset: tabContentInset(for: column)
-                    )
+                    currentTile + 1 < resolvedWidth(preset.asProportionalSize)
                 } ?? 0
             } else {
                 let matchingIndex = presetContainerPrimarySpans.lastIndex { preset in
-                    column.resolvedWidthPixels(
-                        preset.asProportionalSize,
-                        availableSpan: context.workingFrame.width,
-                        gaps: context.gaps,
-                        contentInset: tabContentInset(for: column)
-                    ) + 1 < currentTile
+                    resolvedWidth(preset.asProportionalSize) + 1 < currentTile
                 }
                 nextIdx = matchingIndex ?? (presetCount - 1)
             }

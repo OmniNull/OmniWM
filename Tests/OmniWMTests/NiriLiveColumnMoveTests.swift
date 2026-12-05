@@ -1752,6 +1752,36 @@ final class NiriLiveColumnMoveTests: XCTestCase {
         }
     }
 
+    func testAPresetCycleWhileTheHomeSlotNarrowsStepsFromTheStoredPreset() throws {
+        var fixture = makeFixture(activeIndex: 2)
+        let column = fixture.column(2)
+        let homeWidth = fixture.stripColumn(holding: 2).width
+        let distance = homeWidth / 4
+        let presets: [PresetSize] = [.fixed(homeWidth - 2 * distance), .fixed(homeWidth - distance), .fixed(homeWidth)]
+        let middleIndex = 1
+        let widestIndex = 2
+        fixture.engine.presetContainerPrimarySpans = presets
+        column.width = presets[widestIndex].asProportionalSize
+        column.presetWidthIdx = widestIndex
+        XCTAssertTrue(fixture.begin(2))
+        let home = fixture.stripColumn(holding: 2)
+        XCTAssertEqual(
+            fixture.move(to: fixture.context.point(primary: home.midX, secondary: fixture.secondaryMiddle)),
+            .unchanged
+        )
+        XCTAssertEqual(
+            fixture.move(to: fixture.context.point(primary: home.midX + distance, secondary: fixture.secondaryMiddle)),
+            .changed
+        )
+        XCTAssertEqual(column.liveSlotSpan?.span, homeWidth - distance)
+
+        fixture.engine.toggleContainerPrimarySpan(
+            column, forwards: false, context: fixture.context, state: &fixture.state
+        )
+
+        XCTAssertEqual(column.presetWidthIdx, middleIndex)
+    }
+
     func testBothAxesKeepNeighboursStillWhileTheHomeSlotNarrowsAndRestores() throws {
         for (orientation, frame) in axisFrames {
             for cancels in [false, true] {

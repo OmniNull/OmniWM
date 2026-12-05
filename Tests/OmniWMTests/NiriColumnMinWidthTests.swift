@@ -74,6 +74,174 @@ final class NiriColumnMinWidthTests: XCTestCase {
         XCTAssertEqual(column.cachedWidth, 800)
     }
 
+    private let quarterIndex = 0
+    private let thirdIndex = 1
+    private let halfIndex = 2
+
+    private func makeColumnWithMinimumAboveTwoPresets() throws -> (
+        engine: NiriLayoutEngine, workspaceId: WorkspaceDescriptor.ID, column: NiriContainer,
+        presetWidths: [CGFloat], minWidth: CGFloat
+    ) {
+        let engine = NiriLayoutEngine()
+        let workspaceId = WorkspaceDescriptor.ID()
+        let token = WindowToken(pid: 1, windowId: 1)
+        _ = engine.addWindow(token: token, to: workspaceId, afterSelection: nil)
+        _ = engine.addWindow(token: WindowToken(pid: 1, windowId: 2), to: workspaceId, afterSelection: nil)
+        let column = try XCTUnwrap(engine.columns(in: workspaceId).first)
+        let presets: [PresetSize] = [.proportion(0.25), .proportion(1.0 / 3.0), .proportion(0.5)]
+        engine.presetContainerPrimarySpans = presets
+        let presetWidths = presets.map {
+            column.resolvedWidthPixels(
+                $0.asProportionalSize, availableSpan: workingFrame.width, gaps: gaps, contentInset: 0
+            )
+        }
+        let minWidth = (presetWidths[thirdIndex] + presetWidths[halfIndex]) / 2
+        engine.updateWindowConstraints(
+            for: token, constraints: minConstraints(width: minWidth), in: workspaceId, motion: .disabled
+        )
+        column.width = presets[quarterIndex].asProportionalSize
+        column.presetWidthIdx = quarterIndex
+        column.cachedWidth = 0
+        return (engine, workspaceId, column, presetWidths, minWidth)
+    }
+
+    private func horizontalContext(
+        _ workspaceId: WorkspaceDescriptor.ID,
+        motion: MotionSnapshot = .disabled
+    ) -> NiriInteractionContext {
+        NiriInteractionContext(
+            workspaceId: workspaceId, motion: motion, workingFrame: workingFrame, gaps: gaps, orientation: .horizontal
+        )
+    }
+
+    func testPresetCycleSkipsPresetsThatResolveToTheCurrentWidth() throws {
+        let (engine, workspaceId, column, presetWidths, minWidth) = try makeColumnWithMinimumAboveTwoPresets()
+        let context = horizontalContext(workspaceId)
+        var state = ViewportState()
+
+        engine.toggleContainerPrimarySpan(column, forwards: true, context: context, state: &state)
+        XCTAssertEqual(column.presetWidthIdx, halfIndex)
+        XCTAssertEqual(column.cachedWidth, presetWidths[halfIndex])
+
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+        XCTAssertEqual(column.presetWidthIdx, thirdIndex)
+        XCTAssertEqual(column.cachedWidth, minWidth)
+
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+        XCTAssertEqual(column.presetWidthIdx, halfIndex)
+        XCTAssertEqual(column.cachedWidth, presetWidths[halfIndex])
+    }
+
+    func testCentreCycleSkipsPresetsThatResolveToTheCurrentWidth() throws {
+        let (engine, workspaceId, column, presetWidths, _) = try makeColumnWithMinimumAboveTwoPresets()
+        var state = ViewportState()
+
+        engine.cycleColumnSpanAroundCentre(
+            column, forwards: true, context: horizontalContext(workspaceId), state: &state
+        )
+
+        XCTAssertNotNil(column.centreCycle)
+        XCTAssertEqual(column.presetWidthIdx, halfIndex)
+        XCTAssertEqual(column.cachedWidth, presetWidths[halfIndex])
+    }
+
+    func testPresetReversalBeforeAWidthTickComparesWithTheTarget() throws {
+        let (engine, workspaceId, column, presetWidths, minWidth) = try makeColumnWithMinimumAboveTwoPresets()
+        let context = horizontalContext(workspaceId, motion: .enabled)
+        var state = ViewportState()
+
+        engine.toggleContainerPrimarySpan(column, forwards: true, context: context, state: &state)
+        XCTAssertEqual(column.targetWidth, presetWidths[halfIndex])
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+
+        XCTAssertEqual(column.presetWidthIdx, thirdIndex)
+        XCTAssertEqual(column.targetWidth, minWidth)
+    }
+
+    func testStalePresetIndexCyclesFromTheRestoredWidth() throws {
+        let engine = NiriLayoutEngine()
+        let workspaceId = WorkspaceDescriptor.ID()
+        _ = engine.addWindow(token: WindowToken(pid: 1, windowId: 1), to: workspaceId, afterSelection: nil)
+        _ = engine.addWindow(token: WindowToken(pid: 1, windowId: 2), to: workspaceId, afterSelection: nil)
+        let column = try XCTUnwrap(engine.columns(in: workspaceId).first)
+        let savedPresetCount = 3
+        let presets: [PresetSize] = [.proportion(0.25), .proportion(0.5)]
+        let restoredWidthAboveBothPresets = ProportionalSize.proportion(0.75)
+        engine.presetContainerPrimarySpans = presets
+        column.width = restoredWidthAboveBothPresets
+        column.presetWidthIdx = savedPresetCount - 1
+        column.cachedWidth = 0
+        var state = ViewportState()
+
+        engine.toggleContainerPrimarySpan(
+            column, forwards: true, context: horizontalContext(workspaceId), state: &state
+        )
+
+        XCTAssertEqual(column.presetWidthIdx, presets.startIndex)
+        XCTAssertEqual(column.width, presets[presets.startIndex].asProportionalSize)
+    }
+
+    private func makeColumnWithAnExcludedWideMember() throws -> (
+        engine: NiriLayoutEngine, workspaceId: WorkspaceDescriptor.ID, column: NiriContainer,
+        presetWidths: [CGFloat]
+    ) {
+        let engine = NiriLayoutEngine()
+        let workspaceId = WorkspaceDescriptor.ID()
+        let shown = engine.addWindow(token: WindowToken(pid: 1, windowId: 1), to: workspaceId, afterSelection: nil)
+        let excluded = engine.addWindow(token: WindowToken(pid: 1, windowId: 2), to: workspaceId, afterSelection: nil)
+        _ = engine.addWindow(token: WindowToken(pid: 2, windowId: 3), to: workspaceId, afterSelection: nil)
+        let column = try XCTUnwrap(engine.findColumn(containing: shown, in: workspaceId))
+        var state = ViewportState()
+        XCTAssertTrue(engine.consumeWindow(
+            excluded, into: column, enteringFrom: .right, context: horizontalContext(workspaceId), state: &state
+        ))
+        let presets: [PresetSize] = [.proportion(0.25), .proportion(1.0 / 3.0), .proportion(0.5)]
+        engine.presetContainerPrimarySpans = presets
+        let presetWidths = presets.map {
+            column.resolvedWidthPixels(
+                $0.asProportionalSize, availableSpan: workingFrame.width, gaps: gaps, contentInset: 0
+            )
+        }
+        engine.updateWindowConstraints(
+            for: excluded.token,
+            constraints: minConstraints(width: presetWidths[thirdIndex]),
+            in: workspaceId,
+            motion: .disabled
+        )
+        engine.setProjectionExclusions([excluded.token], in: workspaceId)
+        column.width = presets[halfIndex].asProportionalSize
+        column.presetWidthIdx = halfIndex
+        column.cachedWidth = 0
+        return (engine, workspaceId, column, presetWidths)
+    }
+
+    func testPresetCycleKeepsItsNextStopWhileAWiderMemberIsExcludedFromProjection() throws {
+        let (engine, workspaceId, column, presetWidths) = try makeColumnWithAnExcludedWideMember()
+        let context = horizontalContext(workspaceId)
+        var state = ViewportState()
+
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+
+        XCTAssertEqual(column.presetWidthIdx, quarterIndex)
+        let span = try XCTUnwrap(engine.columnScreenSpan(column, context: context, state: state))
+        XCTAssertEqual(span.upperBound - span.lowerBound, presetWidths[quarterIndex])
+    }
+
+    func testCentreCycleKeepsItsNextStopWhileAWiderMemberIsExcludedFromProjection() throws {
+        let (engine, workspaceId, column, presetWidths) = try makeColumnWithAnExcludedWideMember()
+        let context = horizontalContext(workspaceId)
+        var state = ViewportState()
+
+        engine.cycleColumnSpanAroundCentre(column, forwards: false, context: context, state: &state)
+        engine.cycleColumnSpanAroundCentre(column, forwards: false, context: context, state: &state)
+
+        XCTAssertNotNil(column.centreCycle)
+        XCTAssertEqual(column.presetWidthIdx, quarterIndex)
+        let span = try XCTUnwrap(engine.columnScreenSpan(column, context: context, state: state))
+        XCTAssertEqual(span.upperBound - span.lowerBound, presetWidths[quarterIndex])
+    }
+
     func testTabbedFixedPrimarySpanUsesOuterContainerPixels() throws {
         let (engine, workspaceId, token, column) = makeSingleWindowEngine()
         let second = engine.addWindow(
