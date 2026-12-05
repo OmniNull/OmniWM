@@ -87,6 +87,7 @@ struct MenuActionRow: View {
     var isDestructive = false
     var dismissesMenu = true
     var isExpanded: Bool?
+    var isBranchHighlighted = false
     var iconTint: Color?
     let action: @MainActor () -> Void
 
@@ -101,7 +102,7 @@ struct MenuActionRow: View {
     }
 
     private var isHighlighted: Bool {
-        isHovered || isExpanded == true
+        isHovered || isBranchHighlighted
     }
 
     var body: some View {

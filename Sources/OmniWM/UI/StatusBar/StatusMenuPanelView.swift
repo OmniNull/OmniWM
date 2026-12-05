@@ -48,8 +48,13 @@ enum StatusMenuPage: CaseIterable, Hashable, Sendable {
 @Observable
 final class StatusMenuPresentation {
     var expandedPage: StatusMenuPage?
+    var pendingHoverPage: StatusMenuPage?
     var rootFocusRequest: StatusMenuPage?
     var rootFocusGeneration = 0
+
+    func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
+        expandedPage == page && pendingHoverPage == nil
+    }
 }
 
 enum StatusMenuFocusItem: Hashable, Sendable {
@@ -130,7 +135,8 @@ struct StatusMenuPanelView: View {
                             label: destination.title,
                             showChevron: true,
                             dismissesMenu: false,
-                            isExpanded: presentation.expandedPage == destination
+                            isExpanded: presentation.expandedPage == destination,
+                            isBranchHighlighted: presentation.showsBranchHighlight(destination)
                         ) {
                             onOpenSubmenu(destination, true)
                         }

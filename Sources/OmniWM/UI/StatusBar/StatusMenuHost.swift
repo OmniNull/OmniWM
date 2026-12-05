@@ -43,7 +43,6 @@ final class StatusMenuHost {
     private var placement: (attachment: PopupAttachment, visibleFrame: CGRect)?
     private var rowFrames: [StatusMenuPage: CGRect] = [:]
     private(set) var hoverTask: Task<Void, Never>?
-    private var hoverCandidate: StatusMenuPage?
     private var scrollObserver: NSObjectProtocol?
     private var rootScrollOrigin = CGPoint.zero
     private(set) var isVisible = false
@@ -171,13 +170,14 @@ final class StatusMenuHost {
     }
 
     func hoverSubmenu(_ page: StatusMenuPage?, hovered: Bool) {
+        let target = page ?? .root
         if !hovered {
-            if hoverCandidate == page { cancelHover() }
+            if presentation.pendingHoverPage == target { cancelHover() }
             return
         }
         cancelHover()
         guard isVisible, page != presentation.expandedPage else { return }
-        hoverCandidate = page
+        presentation.pendingHoverPage = target
         let sleep = sleep
         hoverTask = Task { @MainActor [weak self] in
             do {
@@ -209,7 +209,7 @@ final class StatusMenuHost {
     private func cancelHover() {
         hoverTask?.cancel()
         hoverTask = nil
-        hoverCandidate = nil
+        if presentation.pendingHoverPage != nil { presentation.pendingHoverPage = nil }
     }
 
     private func makePanel() -> HostedPanel {
