@@ -51,9 +51,14 @@ final class StatusMenuPresentation {
     var pendingHoverPage: StatusMenuPage?
     var rootFocusRequest: StatusMenuPage?
     var rootFocusGeneration = 0
+    var showsFocusRing = false
 
     func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
         expandedPage == page && pendingHoverPage == nil
+    }
+
+    func noteKeyboardUse() {
+        if !showsFocusRing { showsFocusRing = true }
     }
 }
 
@@ -71,9 +76,20 @@ struct StatusMenuControlHoverAction: Sendable {
     }
 }
 
+struct StatusMenuKeyboardUseAction: Sendable {
+    let handler: @MainActor () -> Void
+
+    @MainActor
+    func callAsFunction() {
+        handler()
+    }
+}
+
 extension EnvironmentValues {
     @Entry var statusMenuFocus: FocusState<StatusMenuFocusItem?>.Binding?
     @Entry var statusMenuControlHover = StatusMenuControlHoverAction(handler: { _ in })
+    @Entry var statusMenuShowsFocusRing = false
+    @Entry var statusMenuKeyboardUse = StatusMenuKeyboardUseAction(handler: {})
 }
 
 struct StatusMenuFocusOrder: PreferenceKey {
@@ -176,6 +192,10 @@ struct StatusMenuPanelView: View {
             }
         }
         .environment(\.statusMenuFocus, $focusedItem)
+        .environment(\.statusMenuShowsFocusRing, presentation.showsFocusRing)
+        .environment(\.statusMenuKeyboardUse, StatusMenuKeyboardUseAction { [presentation] in
+            presentation.noteKeyboardUse()
+        })
         .environment(\.statusMenuControlHover, StatusMenuControlHoverAction { hovered in
             if page == .root {
                 onHoverSubmenu(nil, hovered)
@@ -206,6 +226,7 @@ struct StatusMenuPanelView: View {
         .onKeyPress(keys: [.tab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
             guard StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers, allowingShift: press.key == .tab)
             else { return .ignored }
+            presentation.noteKeyboardUse()
             if press.key == .leftArrow {
                 guard page != .root else { return .ignored }
                 onCloseSubmenu()

@@ -93,6 +93,8 @@ struct MenuActionRow: View {
 
     @Environment(\.statusMenuDismiss) private var dismissMenu
     @Environment(\.statusMenuFocus) private var focus
+    @Environment(\.statusMenuShowsFocusRing) private var showsFocusRing
+    @Environment(\.statusMenuKeyboardUse) private var noteKeyboardUse
     @Environment(\.statusMenuControlHover) private var controlHover
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -144,7 +146,7 @@ struct MenuActionRow: View {
                 .padding(.vertical, 2)
         }
         .overlay {
-            if isFocused {
+            if isFocused, showsFocusRing {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: 2)
                     .padding(.horizontal, 4)
@@ -153,6 +155,7 @@ struct MenuActionRow: View {
         }
         .onKeyPress(keys: [.return, .space]) { press in
             guard isEnabled, StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers) else { return .ignored }
+            noteKeyboardUse()
             activate()
             return .handled
         }
@@ -204,6 +207,8 @@ struct MenuToggleTile: View {
 
     @Environment(MotionPolicy.self) private var motionPolicy
     @Environment(\.statusMenuFocus) private var focus
+    @Environment(\.statusMenuShowsFocusRing) private var showsFocusRing
+    @Environment(\.statusMenuKeyboardUse) private var noteKeyboardUse
     @Environment(\.statusMenuControlHover) private var controlHover
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -241,7 +246,7 @@ struct MenuToggleTile: View {
                 .fill(fillColor)
         }
         .overlay {
-            if isFocused {
+            if isFocused, showsFocusRing {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(Color.primary, lineWidth: 2)
                     .padding(-3)
@@ -249,6 +254,7 @@ struct MenuToggleTile: View {
         }
         .onKeyPress(keys: [.return, .space]) { press in
             guard isEnabled, StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers) else { return .ignored }
+            noteKeyboardUse()
             isOn.toggle()
             return .handled
         }
@@ -344,6 +350,8 @@ struct MenuToggleRow: View {
 
     @Environment(MotionPolicy.self) private var motionPolicy
     @Environment(\.statusMenuFocus) private var focus
+    @Environment(\.statusMenuShowsFocusRing) private var showsFocusRing
+    @Environment(\.statusMenuKeyboardUse) private var noteKeyboardUse
     @Environment(\.statusMenuControlHover) private var controlHover
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -382,7 +390,7 @@ struct MenuToggleRow: View {
                 .padding(.vertical, 2)
         }
         .overlay {
-            if isFocused {
+            if isFocused, showsFocusRing {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: 2)
                     .padding(.horizontal, 4)
@@ -391,6 +399,7 @@ struct MenuToggleRow: View {
         }
         .onKeyPress(keys: [.return, .space]) { press in
             guard isEnabled, StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers) else { return .ignored }
+            noteKeyboardUse()
             isOn.toggle()
             return .handled
         }

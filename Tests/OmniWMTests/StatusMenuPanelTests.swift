@@ -350,6 +350,39 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(fixture.sleeper.pendingCount, 0)
     }
 
+    func testFocusRingWaitsForKeyboardUseAndResetsOnReopen() {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let presentation = fixture.host.presentation
+        fixture.show()
+        XCTAssertFalse(presentation.showsFocusRing)
+
+        presentation.noteKeyboardUse()
+        XCTAssertTrue(presentation.showsFocusRing)
+        fixture.host.dismiss()
+        fixture.show()
+
+        XCTAssertFalse(presentation.showsFocusRing)
+    }
+
+    func testEscapeFromAClickedSubmenuShowsTheFocusRing() throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let presentation = fixture.host.presentation
+        fixture.show()
+        fixture.seedSubmenuRows()
+        fixture.host.openSubmenu(.advanced, enterKeyboard: true)
+        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        XCTAssertTrue(submenu.isKeyWindow)
+        XCTAssertFalse(presentation.showsFocusRing)
+
+        fixture.host.handleEscape()
+
+        XCTAssertFalse(submenu.isVisible)
+        XCTAssertNil(presentation.expandedPage)
+        XCTAssertTrue(presentation.showsFocusRing)
+    }
+
     func testEscapeClosesChildFirstWithoutReclaimingLostKeyFocus() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
@@ -368,6 +401,7 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertFalse(submenu.isVisible)
         XCTAssertNil(fixture.host.presentation.expandedPage)
         XCTAssertEqual(fixture.host.presentation.rootFocusGeneration, focusGeneration)
+        XCTAssertFalse(fixture.host.presentation.showsFocusRing)
         XCTAssertFalse(root.isKeyWindow)
         XCTAssertFalse(fixture.controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange)
         fixture.host.handleEscape()

@@ -85,6 +85,7 @@ final class StatusMenuHost {
         guard !isVisible else { return }
         placement = (attachment, visibleFrame)
         presentation.expandedPage = nil
+        presentation.showsFocusRing = false
         presentation.rootFocusRequest = nil
         model.menuWillOpen()
         let root = self.root ?? makePanel()
@@ -163,6 +164,7 @@ final class StatusMenuHost {
 
     func handleEscape() {
         if presentation.expandedPage != nil {
+            if panel?.isKeyWindow == true || submenuPanel?.isKeyWindow == true { presentation.noteKeyboardUse() }
             closeSubmenu()
         } else {
             dismiss()
