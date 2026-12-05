@@ -205,8 +205,6 @@ struct MouseInputState {
     var gestureLastAverageX: CGFloat = 0.0
     var gestureLastAverageY: CGFloat = 0.0
     var gestureLastTimestamp: TimeInterval = 0
-    var gestureArmedTimestamp: TimeInterval = 0
-    var heldGestureFrames: [(metrics: MouseEventHandler.GestureFrameMetrics, timestamp: TimeInterval)] = []
     var lockedGestureContext: LockedGestureContext?
     var activeGestureMode: TrackpadGestureMode?
     var gestureFingerCountMismatchSince: TimeInterval?

@@ -182,21 +182,6 @@ enum TrackpadGestureIntent {
         }
     }
 
-    static func awaitsMoreFingers(
-        _ config: Config,
-        fingerCount: Int,
-        overviewAction: OverviewGestureAction?,
-        columnContextAvailable: Bool
-    ) -> Bool {
-        GestureFingerCount.allCases.contains {
-            allowsRearm(config, from: fingerCount, overviewAction: overviewAction, to: $0.rawValue)
-                && hasCandidateMode(
-                    config, fingerCount: $0.rawValue,
-                    columnContextAvailable: columnContextAvailable, windowContextAvailable: true
-                )
-        }
-    }
-
     static func hasCandidateMode(
         _ config: Config,
         fingerCount: Int,
@@ -244,7 +229,6 @@ enum TrackpadGestureIntent {
     }
 
     static let recognitionThreshold: CGFloat = 16
-    static let fingerLandingSettleInterval: TimeInterval = 0.032
     static let undecidedDirectionTravelLimit = recognitionThreshold * 4
     static let undecidedDirectionAxisRatio: CGFloat = 2
     static let appScrollFingerCount = GestureFingerCount.two.rawValue

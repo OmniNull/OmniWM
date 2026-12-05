@@ -420,20 +420,22 @@ extension MouseEventHandler {
             tapInputs.consumeTrackpadScrollUntilAllTouchesLift = false
             return true
         }
-        if state.suppressGestureStartUntilAllTouchesLift, !releaseDroppedGesture(to: activeTouchCount) { return false }
+        if state.suppressGestureStartUntilAllTouchesLift { return canRearmDroppedGesture(to: activeTouchCount) }
         guard let config = trackpadGestureConfig else { return false }
         return TrackpadGestureIntent.allowsGestureStart(config, fingerCount: activeTouchCount)
     }
 
-    private func releaseDroppedGesture(to activeTouchCount: Int) -> Bool {
-        guard let dropped = state.droppedGestureContext,
-              let config = trackpadGestureConfig,
-              TrackpadGestureIntent.allowsRearm(
-                  config, from: dropped.fingerCount, overviewAction: dropped.overviewAction, to: activeTouchCount
-              )
+    private func canRearmDroppedGesture(to activeTouchCount: Int) -> Bool {
+        guard let droppedFingerCount = state.droppedGestureContext?.fingerCount,
+              activeTouchCount > droppedFingerCount,
+              let config = trackpadGestureConfig
         else { return false }
-        state.suppressGestureStartUntilAllTouchesLift = false
-        return true
+        return TrackpadGestureIntent.allowsRearm(
+            config,
+            from: droppedFingerCount,
+            overviewAction: state.droppedGestureContext?.overviewAction,
+            to: activeTouchCount
+        )
     }
 
     nonisolated static func activeTouchCount(in touches: [GestureTouchSample]) -> Int {

@@ -16,11 +16,6 @@ extension MouseEventHandler {
             CGVector(dx: cumulativeX, dy: cumulativeY * surfaceAspectRatio)
         }
 
-        var reachesRecognitionThreshold: Bool {
-            let threshold = TrackpadGestureIntent.recognitionThreshold
-            return cumulativeX * cumulativeX + cumulativeY * cumulativeY >= threshold * threshold
-        }
-
         func traceRecognition(_ mode: TrackpadGestureMode, timestamp: TimeInterval) {
             TrackpadScrollTrace.record(.recognition(
                 mode: mode, x: Double(cumulativeX), y: Double(cumulativeY),
@@ -42,7 +37,6 @@ extension MouseEventHandler {
                 resetGestureState()
             }
             guard gestureFramePreconditionsSatisfied(at: location) else { return }
-            if phase == .ended { commitHeldGesture() }
             if tapInputs.gesturePhase == .committed {
                 finishCommittedGestureOnRelease(timestamp: snapshot.timestamp, allowFlick: phase == .ended)
             }
@@ -92,7 +86,6 @@ extension MouseEventHandler {
         requiredFingers: Int,
         snapshot: GestureEventSnapshot
     ) {
-        if activeTouchCount < requiredFingers { commitHeldGesture() }
         let wasOverviewCandidate = state.lockedGestureContext?.overviewAction != nil
         if tapInputs.gesturePhase == .committed {
             let since = state.gestureFingerCountMismatchSince ?? snapshot.timestamp
@@ -110,6 +103,7 @@ extension MouseEventHandler {
                 return
             }
         } else if tapInputs.gesturePhase == .armed,
+                  activeTouchCount > requiredFingers,
                   let config = trackpadGestureConfig,
                   TrackpadGestureIntent.allowsRearm(
                       config,
@@ -188,6 +182,10 @@ extension MouseEventHandler {
         timestamp: TimeInterval
     ) {
         guard let context = resolveGestureArmContext(at: location, fingerCount: activeTouchCount) else {
+            if state.droppedGestureContext != nil {
+                state.droppedGestureContext = nil
+                return
+            }
             if let config = trackpadGestureConfig,
                TrackpadGestureIntent.windowGestureMode(config, fingerCount: activeTouchCount) != nil
             {
@@ -195,6 +193,7 @@ extension MouseEventHandler {
             }
             return
         }
+        if state.droppedGestureContext != nil { state.suppressGestureStartUntilAllTouchesLift = false }
         MouseTrace.record("gesture: armed \(activeTouchCount) fingers at \(TraceFormat.point(location))")
         controller?.noteUserAction()
         state.lockedGestureContext = context
@@ -207,7 +206,6 @@ extension MouseEventHandler {
         state.gestureLastAverageX = average.x
         state.gestureLastAverageY = average.y
         state.gestureLastTimestamp = timestamp
-        state.gestureArmedTimestamp = timestamp
         tapInputs.gesturePhase = .armed
         if context.overviewAction == .resume {
             _ = controller?.windowActionHandler.beginOverviewGesture()
@@ -301,17 +299,14 @@ extension MouseEventHandler {
         }
 
         if tapInputs.gesturePhase == .armed {
-            guard metrics.reachesRecognitionThreshold || !state.heldGestureFrames.isEmpty,
-                  !holdGestureForMoreFingers(metrics: metrics, lockedContext: lockedContext, timestamp: timestamp)
-            else {
+            let distanceSquared = metrics.cumulativeX * metrics.cumulativeX
+                + metrics.cumulativeY * metrics.cumulativeY
+            let threshold = TrackpadGestureIntent.recognitionThreshold
+            guard distanceSquared >= threshold * threshold else {
                 rememberGestureSample(average, at: timestamp)
                 return
             }
-            commitHeldGesture()
-            guard tapInputs.gesturePhase == .committed
-                || (tapInputs.gesturePhase == .armed && metrics.reachesRecognitionThreshold
-                    && commitGestureMode(metrics: metrics, lockedContext: lockedContext, timestamp: timestamp))
-            else {
+            guard commitGestureMode(metrics: metrics, lockedContext: lockedContext, timestamp: timestamp) else {
                 if tapInputs.gesturePhase == .armed { rememberGestureSample(average, at: timestamp) }
                 return
             }
