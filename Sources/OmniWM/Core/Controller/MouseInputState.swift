@@ -205,6 +205,8 @@ struct MouseInputState {
     var gestureLastAverageX: CGFloat = 0.0
     var gestureLastAverageY: CGFloat = 0.0
     var gestureLastTimestamp: TimeInterval = 0
+    var gestureArmedTimestamp: TimeInterval = 0
+    var heldGestureFrames: [(metrics: MouseEventHandler.GestureFrameMetrics, timestamp: TimeInterval)] = []
     var lockedGestureContext: LockedGestureContext?
     var activeGestureMode: TrackpadGestureMode?
     var gestureFingerCountMismatchSince: TimeInterval?
@@ -212,7 +214,11 @@ struct MouseInputState {
     var workspaceSwipeFired = false
     var workspaceSwipeSensitivity: CGFloat = 1
     let workspaceSwipeTracker = SwipeTracker()
-    var suppressGestureStartUntilAllTouchesLift = false
+    var suppressGestureStartUntilAllTouchesLift = false {
+        didSet { droppedGestureContext = nil }
+    }
+
+    var droppedGestureContext: LockedGestureContext?
     var contactSessions = MultitouchContactSessions()
     var consumedTrackpadSessions: [UInt64: MultitouchContactSession] = [:]
     var horizontalWheelTracker = NiriScrollTracker(tick: niriWheelScrollTickAmount)
