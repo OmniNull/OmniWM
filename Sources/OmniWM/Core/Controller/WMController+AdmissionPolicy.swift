@@ -15,8 +15,6 @@ struct WindowAdmission {
 }
 
 extension WMController {
-    private static let finderQuickLookSubrole = "Quick Look"
-    private static let finderBundleId = "com.apple.finder"
     func shouldInheritTrackedParentWorkspace(for evaluation: WindowDecisionEvaluation) -> Bool {
         let facts = evaluation.facts
         guard let windowServer = facts.windowServer,
@@ -44,9 +42,7 @@ extension WMController {
         let ax = evaluation.facts.ax
         return mode == .floating
             && ax.attributeFetchSucceeded
-            && ax.bundleId == Self.finderBundleId
-            && ax.role == kAXWindowRole as String
-            && ax.subrole == Self.finderQuickLookSubrole
+            && AXWindowService.isFinderQuickLook(bundleId: ax.bundleId, role: ax.role, subrole: ax.subrole)
     }
 
     func trackedModeForLifecycle(

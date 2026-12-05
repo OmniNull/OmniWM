@@ -130,7 +130,8 @@ final class BorderSurfaceApplier {
             cornerRadii: cornerSample?.radii ?? defaultCornerRadii,
             cornerContour: cornerSample?.contour,
             forceOrdering: forceOrdering,
-            ordersAboveTarget: ordersAboveTarget
+            ordersAboveTarget: ordersAboveTarget,
+            requiresOpaqueTarget: desired.requiresOpaqueTarget
         ) == true else {
             applied = nil
             appliedCornerSample = nil
@@ -174,6 +175,7 @@ final class BorderSurfaceApplier {
             && applied.config == desired.config
             && applied.presentation == desired.presentation
             && applied.isMoving == desired.isMoving
+            && applied.requiresOpaqueTarget == desired.requiresOpaqueTarget
             && appliedCornerSample == cornerSample
             && desired.frame.approximatelyEqual(to: applied.frame, tolerance: FrameTolerance.frameWrite)
     }

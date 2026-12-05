@@ -106,8 +106,6 @@ struct CompiledWindowRule {
         return value
     }
 
-    private static let finderQuickLookSubrole = "Quick Look"
-
     static func compile(
         rule: AppRule,
         source: Source,
@@ -172,9 +170,9 @@ struct CompiledWindowRule {
         rules.append(
             CompiledWindowRule(
                 rule: AppRule(
-                    bundleId: "com.apple.finder",
+                    bundleId: AXWindowService.finderBundleId,
                     axRole: kAXWindowRole as String,
-                    axSubrole: finderQuickLookSubrole,
+                    axSubrole: AXWindowService.finderQuickLookSubrole,
                     layout: .float
                 ),
                 source: .builtIn("finderQuickLook"),
