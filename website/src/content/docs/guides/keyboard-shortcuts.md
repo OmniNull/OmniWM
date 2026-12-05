@@ -88,7 +88,7 @@ Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`worksp
 | Focus Window 1-9 in Column | `Unassigned` | `Niri` |
 | Toggle Command Palette | `Control + Option + Space` | `Shared` |
 | Open Menu Anywhere | `Control + Option + M` | `Shared` |
-| Open Settings | `Hyper + Comma` | `Shared` |
+| Open Settings | `Control + Command + Comma` | `Shared` |
 | Set Mark on Focused Window | `Unassigned` | `Shared` |
 | Remove Mark from Focused Window | `Unassigned` | `Shared` |
 | Close Focused Window | `Unassigned` | `Shared` |
