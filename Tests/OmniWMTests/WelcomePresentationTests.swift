@@ -287,7 +287,7 @@ final class WelcomePresentationTests: XCTestCase {
         let initial = fixture.settings.hyperKeyModifiers
         let updated = try XCTUnwrap(initial.setting(UInt32(shiftKey), included: false))
         XCTAssertNotEqual(updated, initial)
-        let factory = try XCTUnwrap(HotkeyBindingRegistry.defaultBinding(for: "openSettings"))
+        let factory = try XCTUnwrap(HotkeyBindingRegistry.defaultBinding(for: "openCommandPalette"))
         let customKey = UInt32(kVK_ANSI_Period)
         let custom = HotkeyTrigger.chord(KeyBinding(keyCode: customKey, modifiers: initial.carbonMask))
         fixture.settings.updateTrigger(for: factory.id, newTrigger: custom)

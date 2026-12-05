@@ -20,11 +20,8 @@ final class OpenSettingsCommandTests: XCTestCase {
         let spec = try XCTUnwrap(ActionCatalog.allSpecs().first { $0.command == .openSettings })
         XCTAssertEqual(spec.ipcCommandName, .openSettings)
         XCTAssertEqual(spec.layoutCompatibility, .shared)
-        let controlCommandComma = KeyBinding(keyCode: UInt32(kVK_ANSI_Comma), modifiers: UInt32(controlKey | cmdKey))
-        XCTAssertEqual(spec.defaultBinding, controlCommandComma)
-        for other in ActionCatalog.defaultHotkeyBindings() where other.id != spec.id {
-            XCTAssertFalse(other.binding.conflicts(with: .chord(controlCommandComma)), other.id)
-        }
+        XCTAssertEqual(spec.defaultBinding, .unassigned)
+        XCTAssertEqual(HotkeyBindingRegistry.defaultBinding(for: spec.id)?.binding, .unassigned)
         let hyperComma = KeyBinding(keyCode: UInt32(kVK_ANSI_Comma), modifiers: HyperKeyModifiers.default.carbonMask)
         let savedBindings = try HotkeyBindingRegistry.resolve([.init(id: spec.id, binding: hyperComma)])
         XCTAssertEqual(savedBindings.first { $0.id == spec.id }?.binding, .chord(hyperComma))

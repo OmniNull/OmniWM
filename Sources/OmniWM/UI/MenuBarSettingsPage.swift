@@ -33,7 +33,7 @@ struct MenuBarSettingsPage: View {
                             .id("Show OmniWM in Menu Bar")
                             .settingsField(.statusBarEnabled)
                             .help(
-                                "When off, open Settings from the command palette, with its shortcut or omniwmctl, or by opening OmniWM again"
+                                "When off, open Settings from the command palette, with a shortcut you assign or omniwmctl, or by opening OmniWM again"
                             )
                             .onChange(of: settings.statusBar.enabled) { _, _ in
                                 controller.statusBarController?.applyStatusItemVisibility()

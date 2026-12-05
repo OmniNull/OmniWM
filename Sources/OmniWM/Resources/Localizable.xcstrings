@@ -232,7 +232,7 @@
     "Show OmniWM in Menu Bar" : {
 
     },
-    "When off, open Settings from the command palette, with its shortcut or omniwmctl, or by opening OmniWM again" : {
+    "When off, open Settings from the command palette, with a shortcut you assign or omniwmctl, or by opening OmniWM again" : {
 
     },
     "Ignore Side Dock" : {

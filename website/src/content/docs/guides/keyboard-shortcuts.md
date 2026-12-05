@@ -15,6 +15,8 @@ Settings > Keyboard Shortcuts lists all actions that can be assigned a shortcut,
 
 An overlapping [`init.luau` shortcut](/config/init-luau/#rules-and-shortcuts-two-homes) takes precedence over a saved global shortcut or mode key. The saved chord or mode key stays visible with a note that `init.luau` overrides it. Assignments without an overlap, including mouse buttons, keep working.
 
+Saved shortcuts keep their keys when OmniWM updates. If **Open Settings** still uses Control + Option + Shift + Command + Comma (**Hyper + Comma** with the default Hyper), reset that row or give it another key: macOS also starts a diagnostic capture on that chord.
+
 ## Keyboard modes
 
 Keyboard modes help when OmniWM shortcuts clash with app shortcuts. Their actions — **Pause or Resume Shortcuts**, **Begin Prefix**, **Enter or Leave Window Mode**, and **Leave Keyboard Mode** — are unassigned by default; assign them in Settings > Keyboard Shortcuts.
@@ -88,7 +90,7 @@ Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`worksp
 | Focus Window 1-9 in Column | `Unassigned` | `Niri` |
 | Toggle Command Palette | `Control + Option + Space` | `Shared` |
 | Open Menu Anywhere | `Control + Option + M` | `Shared` |
-| Open Settings | `Control + Command + Comma` | `Shared` |
+| Open Settings | `Unassigned` | `Shared` |
 | Set Mark on Focused Window | `Unassigned` | `Shared` |
 | Remove Mark from Focused Window | `Unassigned` | `Shared` |
 | Close Focused Window | `Unassigned` | `Shared` |
