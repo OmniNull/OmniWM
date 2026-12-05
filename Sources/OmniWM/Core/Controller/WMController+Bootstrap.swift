@@ -57,9 +57,14 @@ extension WMController {
         settings.onSlideWorkspaceSwitchesChanged = { [weak self] in
             self?.layoutRefreshController.workspaceSwipe.syncAvailability()
         }
+        settings.workspaces.onFocusBorderFadeDisabled = { [weak self] in
+            self?.surfaceReconciler.cancelWorkspaceBorderFade()
+        }
         motionPolicy.onAnimationsEnabledChange = { [weak self] in
-            self?.layoutRefreshController.workspaceSwipe.syncAvailability()
-            self?.workspaceBarManager.refreshShellShaders()
+            guard let self else { return }
+            if !motionPolicy.animationsEnabled { surfaceReconciler.cancelWorkspaceBorderFade() }
+            layoutRefreshController.workspaceSwipe.syncAvailability()
+            workspaceBarManager.refreshShellShaders()
         }
     }
 

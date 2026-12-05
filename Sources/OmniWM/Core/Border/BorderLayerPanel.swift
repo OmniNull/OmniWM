@@ -17,6 +17,7 @@ class BorderLayerPanel: NSPanel {
     private var layerContext: NSObject?
     private var appliedColorSpace: CGColorSpace?
     private let containerLayer = CALayer()
+    private static let workspaceFadeKey = "workspaceFocusBorderFade"
     private let effects = BorderEffectLayers()
     var glowColorLayer: CAGradientLayer {
         effects.glowColorLayer
@@ -97,6 +98,28 @@ class BorderLayerPanel: NSPanel {
     }
 
     override func setFrame(_: NSRect, display _: Bool, animate _: Bool) {}
+
+    func fadeInAfterWorkspaceSwitch() {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0
+        animation.toValue = 1
+        animation.duration = 0.12
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        effects.root.add(animation, forKey: Self.workspaceFadeKey)
+        if usesNativeRim {
+            animation.keyPath = "rimOpacity"
+            animation.isAdditive = true
+            animation.fromValue = -1
+            animation.toValue = 0
+            borderLayer.add(animation, forKey: Self.workspaceFadeKey)
+        }
+        CATransaction.flush()
+    }
+
+    func cancelWorkspaceFade() {
+        effects.root.removeAnimation(forKey: Self.workspaceFadeKey)
+        if usesNativeRim { borderLayer.removeAnimation(forKey: Self.workspaceFadeKey) }
+    }
 
     override func sendEvent(_ event: NSEvent) {
         guard event.isWindowServerMove else {

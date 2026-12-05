@@ -457,6 +457,61 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, next.id)
     }
 
+    func testConfirmedSwipeAndKeyboardSlideFadeAfterThePreviewFinishes() throws {
+        for keyboard in [false, true] {
+            let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { 1.4 })
+            let manager = controller.workspaceManager
+            let destination = try XCTUnwrap(manager.nextWorkspaceInOrder(
+                on: monitor.id,
+                from: source,
+                wrapAround: true
+            ))
+            controller.settings.borders.enabled = true
+            controller.settings.workspaceBar.enabled = false
+            controller.settings.workspaces.focusBorderFadeIn = true
+            let token = WindowToken(pid: 764_945, windowId: 764_946)
+            _ = WindowAdmissionTestSupport.track(token, in: destination.id, controller: controller)
+            controller.axManager.confirmFrameWrite(for: token.windowId, frame: Self.sourceFrame)
+            let oldPanels = NSApp.windows.compactMap { $0 as? BorderLayerPanel }.map(\.windowNumber)
+            defer {
+                controller.hasStartedServices = false
+                swipe.cancelAll(reason: "test")
+                controller.surfaceReconciler.cleanup()
+            }
+            if keyboard {
+                XCTAssertTrue(swipe.animateSwitch(to: destination.id, on: monitor.id, isNext: true))
+            } else {
+                _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
+                XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01))
+                XCTAssertTrue(swipe.update(cumulative: 260, timestamp: 1.11))
+                XCTAssertTrue(swipe.release(timestamp: 1.4, allowFlick: true))
+                swipe.tick(displayId: monitor.displayId, timestamp: 3)
+            }
+            let flight = try XCTUnwrap(swipe.flights[monitor.id])
+            XCTAssertEqual(flight.destination.id, destination.id)
+            XCTAssertTrue(swipe.previews[monitor.id]?.isVisible == true)
+            XCTAssertTrue(manager.setManagedFocus(token, in: destination.id))
+            controller.hasStartedServices = true
+            controller.surfaceReconciler.reconcileNow()
+            let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? BorderLayerPanel }.first {
+                !oldPanels.contains($0.windowNumber)
+            })
+            let root = try XCTUnwrap(panel.gradientStrokeLayer.superlayer)
+            XCTAssertNil(root.animationKeys())
+
+            swipe.didSubmitPlacement(flight)
+            if keyboard {
+                XCTAssertTrue(swipe.hasPresentation)
+                XCTAssertNil(root.animationKeys())
+                swipe.finishHandoff(flight, confirmed: false)
+                swipe.tick(displayId: monitor.displayId, timestamp: 3)
+            }
+            XCTAssertFalse(swipe.hasPresentation)
+            XCTAssertEqual(controller.surfaceReconciler.appliedScene.border?.token, token)
+            XCTAssertEqual(root.animationKeys()?.count, 1)
+        }
+    }
+
     func testKeyboardSwitchDuringSlideChainsFromTheDestination() throws {
         var mediaTime = 0.0
         let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
