@@ -409,6 +409,15 @@
     "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording." : {
 
     },
+    "Fade In Focus Border" : {
+
+    },
+    "After an animated workspace switch or swipe, the focused window’s border fades in. Requires borders and animations." : {
+
+    },
+    "Fade Duration" : {
+
+    },
     "Choose how the palette searches windows, apps, commands, and files." : {
 
     },

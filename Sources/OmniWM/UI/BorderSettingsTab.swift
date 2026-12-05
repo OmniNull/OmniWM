@@ -137,6 +137,12 @@ struct BorderSettingsTab: View {
                         .settingsField(.bordersGlowDarkColor)
                     }
                 }
+
+                WorkspaceBorderFadeRows(
+                    workspaces: settings.workspaces,
+                    animationsEnabled: controller.motionPolicy.animationsEnabled
+                )
+                .disabled(!settings.borders.enabled)
             }
             .id("Window Borders")
 
@@ -389,5 +395,35 @@ private struct BorderColorOverrideRow: View {
                 color = converted
             }
         )
+    }
+}
+
+private struct WorkspaceBorderFadeRows: View {
+    @Bindable var workspaces: WorkspaceSettings
+    let animationsEnabled: Bool
+
+    var body: some View {
+        Toggle("Fade In Focus Border", isOn: $workspaces.focusBorderFadeIn)
+            .id("Fade In Focus Border")
+            .disabled(!animationsEnabled)
+            .settingsField(.generalFocusBorderFadeIn)
+        SettingsCaption(
+            localized: "After an animated workspace switch or swipe, the focused window’s border fades in. Requires borders and animations."
+        )
+        if workspaces.focusBorderFadeIn {
+            SettingsSliderRow(
+                field: .init(.generalFocusBorderFadeInDuration),
+                label: String(localized: "Fade Duration"),
+                value: $workspaces.focusBorderFadeInDuration,
+                range: FocusBorderFadeDuration.range,
+                step: 0.01,
+                valueText: String(
+                    localized: "\(workspaces.focusBorderFadeInDuration.formatted(.number.precision(.fractionLength(2))))s"
+                ),
+                resetAction: { workspaces.focusBorderFadeInDuration = FocusBorderFadeDuration.defaultValue }
+            )
+            .id("Fade Duration")
+            .disabled(!animationsEnabled)
+        }
     }
 }

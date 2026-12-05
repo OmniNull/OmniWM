@@ -189,6 +189,38 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertFalse(settings.workspaces.focusBorderFadeIn)
     }
 
+    @MainActor
+    func testWorkspaceFocusBorderFadeDurationDefaultsRoundTripsAndClamps() throws {
+        let settings = makeSettingsStore()
+        XCTAssertEqual(settings.workspaces.focusBorderFadeInDuration, FocusBorderFadeDuration.defaultValue)
+        let chosen = FocusBorderFadeDuration.range.upperBound
+        settings.workspaces.focusBorderFadeInDuration = chosen
+        let data = try SettingsLuauDocument.initialSource(settings.toExport())
+        settings.workspaces.focusBorderFadeInDuration = FocusBorderFadeDuration.defaultValue
+        settings.applyExport(try SettingsLuauDocument(data).export)
+        XCTAssertEqual(settings.workspaces.focusBorderFadeInDuration, chosen)
+
+        func durationLine(_ lines: [String]) throws -> Int {
+            try XCTUnwrap(lines
+                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("focusBorderFadeInDuration = ") })
+        }
+        let beyondRange = FocusBorderFadeDuration.range.upperBound * 2
+        let tooLong = try canonicalDefaultLines { lines in
+            lines[try durationLine(lines)] = "focusBorderFadeInDuration = \(beyondRange),"
+        }
+        XCTAssertEqual(
+            try SettingsLuauDocument(tooLong).export.focusBorderFadeInDuration,
+            FocusBorderFadeDuration.range.upperBound
+        )
+        let omitted = try canonicalDefaultLines { lines in
+            lines.remove(at: try durationLine(lines))
+        }
+        XCTAssertEqual(
+            try SettingsLuauDocument(omitted).export.focusBorderFadeInDuration,
+            FocusBorderFadeDuration.defaultValue
+        )
+    }
+
     func testTabRailAppIconsDefaultsAndRoundTrips() throws {
         var export = SettingsExport.defaults()
         XCTAssertFalse(export.tabRailAppIcons)

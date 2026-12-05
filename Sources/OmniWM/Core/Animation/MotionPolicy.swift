@@ -11,6 +11,15 @@ enum AnimationSpeed {
     }
 }
 
+enum FocusBorderFadeDuration {
+    static let range = 0.1 ... 1.0
+    static let defaultValue = 0.12
+
+    static func normalized(_ value: Double) -> Double {
+        value.isFinite ? value.clamped(to: range) : defaultValue
+    }
+}
+
 struct MotionSnapshot: Equatable, Sendable {
     let animationsEnabled: Bool
     let animationSpeed: Double

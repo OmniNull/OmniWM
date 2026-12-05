@@ -841,17 +841,21 @@ final class BorderSurfaceTests: XCTestCase {
         XCTAssertNil(root.animationKeys())
 
         controller.motionPolicy.systemReducesMotion = false
+        let chosenDuration = FocusBorderFadeDuration.range.upperBound
+        controller.settings.workspaces.focusBorderFadeInDuration = chosenDuration
         reconciler.fadeFocusBorder(afterSwitchTo: entry.workspaceId)
         let key = try XCTUnwrap(root.animationKeys()?.first)
         let fade = try XCTUnwrap(root.animation(forKey: key) as? CABasicAnimation)
         let hiddenOpacity = 0.0
         let visibleOpacity = 1.0
+        XCTAssertEqual(fade.duration, chosenDuration)
         XCTAssertEqual(fade.keyPath, "opacity")
         XCTAssertEqual(fade.fromValue as? Double, hiddenOpacity)
         XCTAssertEqual(fade.toValue as? Double, visibleOpacity)
         XCTAssertEqual(root.opacity, Float(visibleOpacity))
         if panel.usesNativeRim {
             let rimFade = try XCTUnwrap(panel.borderLayer.animation(forKey: key) as? CABasicAnimation)
+            XCTAssertEqual(rimFade.duration, chosenDuration)
             XCTAssertEqual(rimFade.keyPath, "rimOpacity")
             XCTAssertTrue(rimFade.isAdditive)
             XCTAssertEqual(rimFade.fromValue as? Double, hiddenOpacity - visibleOpacity)

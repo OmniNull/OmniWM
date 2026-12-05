@@ -99,11 +99,11 @@ class BorderLayerPanel: NSPanel {
 
     override func setFrame(_: NSRect, display _: Bool, animate _: Bool) {}
 
-    func fadeInAfterWorkspaceSwitch() {
+    func fadeInAfterWorkspaceSwitch(duration: TimeInterval) {
         let animation = CABasicAnimation(keyPath: "opacity")
         animation.fromValue = 0
         animation.toValue = 1
-        animation.duration = 0.12
+        animation.duration = duration
         animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
         effects.root.add(animation, forKey: Self.workspaceFadeKey)
         if usesNativeRim {

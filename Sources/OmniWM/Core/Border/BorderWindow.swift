@@ -129,7 +129,7 @@ final class BorderWindow {
         cornerContour: WindowCornerContour? = nil,
         forceOrdering: Bool = false,
         ordersAboveTarget: Bool = false,
-        fadeIn: Bool = false
+        fadeInDuration: TimeInterval? = nil
     ) -> Bool {
         BorderOpMetricsRecorder.shared.noteUpdate()
         needsWindowLevelRetry = false
@@ -158,7 +158,7 @@ final class BorderWindow {
             guard wid != 0 else { return false }
         }
         updateLayerGeometry(localGeometry, scale: scale, cornerRadii: resolvedCornerRadii, cornerContour: cornerContour)
-        if fadeIn { fadeInAfterWorkspaceSwitch() }
+        if let fadeInDuration { fadeInAfterWorkspaceSwitch(duration: fadeInDuration) }
 
         let retryingTargetLevel = pendingTargetLevelRetryToken == targetToken
         let orderingChanged = forceOrdering || createdWindow || !isVisible
@@ -275,10 +275,10 @@ final class BorderWindow {
         needsWindowLevelRetry = false
     }
 
-    func fadeInAfterWorkspaceSwitch() {
+    func fadeInAfterWorkspaceSwitch(duration: TimeInterval) {
         guard let layerPanel else { return }
         didInstallWorkspaceFade = true
-        layerPanel.fadeInAfterWorkspaceSwitch()
+        layerPanel.fadeInAfterWorkspaceSwitch(duration: duration)
     }
 
     func cancelWorkspaceFade() {

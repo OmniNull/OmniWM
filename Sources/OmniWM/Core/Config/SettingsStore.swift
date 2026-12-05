@@ -453,10 +453,7 @@ extension SettingsStore {
 
         workspaces.configurations = WorkspaceSettings.normalizedConfigurations(export.workspaceConfigurations)
         workspaces.defaultLayoutType = export.defaultLayoutType
-        workspaces.autoBackAndForth = export.workspaceAutoBackAndForth
-        workspaces.switchWrapAround = export.workspaceSwitchWrapAround
-        workspaces.restoreReopenedAppWindows = export.restoreReopenedAppWindows
-        workspaces.focusBorderFadeIn = export.focusBorderFadeIn
+        workspaces.applyBehavior(from: export)
 
         borders.apply(export.borders)
 

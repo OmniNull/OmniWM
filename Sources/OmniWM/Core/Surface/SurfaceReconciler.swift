@@ -394,33 +394,37 @@ extension SurfaceReconciler {
         refreshCornerRadii: Bool,
         beforePreviewUncover: Bool = false
     ) -> BorderSurfaceApplyResult {
-        let fadeIn = pendingWorkspaceBorderFadeToken != nil
-            && consumeWorkspaceBorderFade(for: desired, beforePreviewUncover: beforePreviewUncover)
+        let fadeInDuration = pendingWorkspaceBorderFadeToken == nil
+            ? nil : consumeWorkspaceBorderFade(for: desired, beforePreviewUncover: beforePreviewUncover)
         return borderApplier.apply(
-            desired, forceOrdering: forceOrdering, refreshCornerRadii: refreshCornerRadii, fadeIn: fadeIn
+            desired,
+            forceOrdering: forceOrdering,
+            refreshCornerRadii: refreshCornerRadii,
+            fadeInDuration: fadeInDuration
         )
     }
 
     private func consumeWorkspaceBorderFade(
         for desired: DesiredBorderSurface?,
         beforePreviewUncover: Bool
-    ) -> Bool {
+    ) -> TimeInterval? {
         guard let token = pendingWorkspaceBorderFadeToken,
               let workspaceId = pendingWorkspaceBorderFadeWorkspaceId, let controller
-        else { return false }
+        else { return nil }
         let manager = controller.workspaceManager
         let pendingFocus = manager.pendingFocusedToken
         if controller.activeWorkspace()?.id != workspaceId || manager.workspace(for: token) != workspaceId {
             clearPendingWorkspaceBorderFade()
         } else if desired?.token == token, pendingFocus == nil || pendingFocus == token {
             clearPendingWorkspaceBorderFade()
-            return desired?.presentation == nil && (
-                beforePreviewUncover || appliedScene.border?.token != token || appliedScene.border?.presentation != nil
-            )
+            guard desired?.presentation == nil, beforePreviewUncover || appliedScene.border?.token != token
+                || appliedScene.border?.presentation != nil
+            else { return nil }
+            return controller.settings.workspaces.focusBorderFadeInDuration
         } else if pendingFocus != token {
             clearPendingWorkspaceBorderFade()
         }
-        return false
+        return nil
     }
 
     func hideNativeBorder(for token: WindowToken) {

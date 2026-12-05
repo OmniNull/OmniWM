@@ -55,6 +55,7 @@ struct SettingsExport: Equatable {
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
     var focusBorderFadeIn = false
+    var focusBorderFadeInDuration = FocusBorderFadeDuration.defaultValue
     var pausePalettePasteDuringSecureInput = true
     var showSecureInputExplanation = true
     var language: String?

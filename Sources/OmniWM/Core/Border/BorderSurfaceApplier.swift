@@ -91,7 +91,7 @@ final class BorderSurfaceApplier {
         _ desired: DesiredBorderSurface?,
         forceOrdering: Bool,
         refreshCornerRadii: Bool = true,
-        fadeIn: Bool = false
+        fadeInDuration: TimeInterval? = nil
     ) -> BorderSurfaceApplyResult {
         guard let desired else {
             hide()
@@ -113,7 +113,7 @@ final class BorderSurfaceApplier {
             && (cornerSample != nil || retryIsExhausted(for: desired.token, desiredSize: desired.frame.size))
         if appliedOrdersAboveTarget == ordersAboveTarget, canReuseAppliedBorder(desired, cornerSample: cornerSample) {
             BorderOpMetricsRecorder.shared.noteShortCircuit()
-            if fadeIn { borderWindow?.fadeInAfterWorkspaceSwitch() }
+            if let fadeInDuration { borderWindow?.fadeInAfterWorkspaceSwitch(duration: fadeInDuration) }
             if forceOrdering {
                 borderWindow?.reorder(
                     relativeTo: desired.token,
@@ -133,7 +133,7 @@ final class BorderSurfaceApplier {
             cornerContour: cornerSample?.contour,
             forceOrdering: forceOrdering,
             ordersAboveTarget: ordersAboveTarget,
-            fadeIn: fadeIn
+            fadeInDuration: fadeInDuration
         ) == true else {
             applied = nil
             appliedCornerSample = nil

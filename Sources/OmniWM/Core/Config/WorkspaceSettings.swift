@@ -54,11 +54,24 @@ final class WorkspaceSettings {
         }
     }
 
+    var focusBorderFadeInDuration = WorkspaceSettings.defaults.focusBorderFadeInDuration {
+        didSet { onChange?(false) }
+    }
+
     func exportBehavior(into export: inout SettingsExport) {
         export.workspaceAutoBackAndForth = autoBackAndForth
         export.workspaceSwitchWrapAround = switchWrapAround
         export.restoreReopenedAppWindows = restoreReopenedAppWindows
         export.focusBorderFadeIn = focusBorderFadeIn
+        export.focusBorderFadeInDuration = focusBorderFadeInDuration
+    }
+
+    func applyBehavior(from export: SettingsExport) {
+        autoBackAndForth = export.workspaceAutoBackAndForth
+        switchWrapAround = export.workspaceSwitchWrapAround
+        restoreReopenedAppWindows = export.restoreReopenedAppWindows
+        focusBorderFadeIn = export.focusBorderFadeIn
+        focusBorderFadeInDuration = export.focusBorderFadeInDuration
     }
 
     func configuredNames() -> [String] {

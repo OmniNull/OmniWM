@@ -66,6 +66,8 @@ enum SettingsSearchIndex {
         setting("Glow", section: .appearance, tab: "borders", anchor: "Glow"),
         setting("Glow Radius", section: .appearance, tab: "borders", anchor: "Glow Radius"),
         setting("Glow Opacity", section: .appearance, tab: "borders", anchor: "Glow Opacity"),
+        setting("Fade In Focus Border", section: .appearance, tab: "borders", anchor: "Fade In Focus Border"),
+        setting("Fade Duration", section: .appearance, tab: "borders", anchor: "Fade In Focus Border"),
         setting("About", section: .appearance, tab: "borders", anchor: "About"),
         setting("Reset", section: .appearance, tab: "borders", anchor: "Reset"),
         setting("Customize", section: .appearance, tab: "borders", anchor: "Customize"),
