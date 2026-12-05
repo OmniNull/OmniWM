@@ -7,7 +7,8 @@ import Foundation
 extension NiriLayoutEngine {
     func liveColumnStrip(
         context: NiriInteractionContext,
-        state: ViewportState
+        state: ViewportState,
+        pixelAlignedAt scale: CGFloat? = nil
     ) -> [LiveColumnMove.StripColumn] {
         resolvePrimaryContainerSpans(
             in: context.workspaceId,
@@ -28,13 +29,28 @@ extension NiriLayoutEngine {
             return LiveColumnMove.StripColumn(column: column.column, minX: 0, maxX: span)
         }
         let viewPosition = anchorPosition + state.viewOffset
+        let pixelArea = scale.map {
+            WorkingAreaContext(workingFrame: context.workingFrame, viewFrame: context.workingFrame, scale: $0)
+        }
         var primaryPosition: CGFloat = 0
         var intervals = strip.mutableSpan
         for index in intervals.indices {
             let span = intervals[index].width
-            let minX = context.primaryOrigin + primaryPosition - viewPosition
-            intervals[index].minX = minX
-            intervals[index].maxX = minX + span
+            if let pixelArea {
+                let canonical = pixelArea.canonicalContainerRect(
+                    position: primaryPosition, span: span, orientation: context.orientation
+                )
+                let rendered = pixelArea.visibleRenderedContainerRect(
+                    canonicalRect: canonical, viewPosition: viewPosition,
+                    workspaceOffset: 0, renderOffset: .zero, orientation: context.orientation
+                )
+                intervals[index].minX = context.primaryStart(of: rendered)
+                intervals[index].maxX = context.primaryEnd(of: rendered)
+            } else {
+                let minX = context.primaryOrigin + primaryPosition - viewPosition
+                intervals[index].minX = minX
+                intervals[index].maxX = minX + span
+            }
             primaryPosition += span + context.gaps
         }
         return strip
