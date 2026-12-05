@@ -1,0 +1,54 @@
+# Interaction baseline
+
+Development tooling for OmniWM's performance work. It times a fixed set of interactions against an optimized build, so every optimization gets a before and an after. It is not part of the app.
+
+## Build
+
+```bash
+Scripts/interaction-baseline/build.sh
+```
+
+This builds every product optimized into `.build/interaction-baseline/products` (never into `.build/out`, which a running development OmniWM launches from), then the driver and the two fixture apps into `.build/interaction-baseline/bin`. It ends by checking that every request the driver sends matches what `omniwmctl` sends, byte for byte.
+
+## Run
+
+Timing needs an idle machine. Pause other work first.
+
+```bash
+.build/interaction-baseline/bin/interaction-baseline run --quit-running-omniwm
+```
+
+- Without `--quit-running-omniwm` the tool refuses to start while an OmniWM runs. With it, OmniWM is asked to quit normally, never by a signal.
+- The benchmark OmniWM uses its own settings, state and IPC socket inside a fresh run folder, so your settings and saved state are not touched. Its settings turn on IPC, workspace slides and floating windows in the workspace bar; without the last one OmniWM publishes no `windows-changed` event when a floating window appears or closes. It does manage your open windows while it runs. Start your own OmniWM again afterwards.
+- macOS attributes Accessibility and Input Monitoring to the app that launches the tool, such as your terminal, so that app needs both. Keep "Displays have separate Spaces" as your own OmniWM expects it.
+- Fixture windows open on empty workspaces of the main display. Focus and raise cases are skipped while a floating window that is not a fixture sits on any visible workspace, since it would change the scene. Before each raise block the tool also asks OmniWM for its own visible windows, through a short trace capture, and skips the block if one of them is a utility window the command would raise.
+- The default latency pass runs three blocks of 40 attempts per case. `--pass attribution` repeats the blocks with OmniWM's trace capture on, and keeps one trace per block. `--cases`, `--blocks`, `--attempts` and `--seed` narrow a run.
+
+## Read the results
+
+```bash
+python3 Scripts/interaction-baseline/summarize.py .build/interaction-baseline/runs/<run>
+python3 Scripts/interaction-baseline/summarize.py compare <run A> <run B>
+```
+
+Each run folder holds `manifest.json` (revision, toolchain, displays, settings), `trials.ndjson` (one record per attempt), `events.ndjson` (every IPC event and fixture callback), `metrics/` (OmniWM's metrics before and after each block), `traces/` (attribution pass) and `logs/`.
+
+## Cases
+
+| Case | Command | Verified when |
+|---|---|---|
+| `focus-same-app-{none,beside,cover}` | `focus left/right` between two windows of one app | OmniWM's focus event names the target and the target window becomes key |
+| `focus-cross-app-{none,beside,cover}` | the same, between two apps | as above, and the target app becomes active |
+| `raise-all-floating` | `raise-all-floating-windows` after the tile is brought in front of the float, hiding it | the float reports itself visible again, and a window list read within the attempt's deadline has it above the tile; that read is the completion |
+| `workspace-slide` | `switch-workspace next/prev` | the active-workspace event names the destination and its window lies wholly on the display or reports itself visible |
+
+Attempts run back to back: each command is sent once the previous one is verified. A workspace switch is verified when the destination's window lies wholly on the display, which can come before OmniWM's keyboard preview finishes. Before the next switch the tool waits only until the window it will bring in no longer lies wholly on the display, so that window may still be partly visible and the switch may start while the previous preview runs. The attribution pass shows which route each switch took.
+
+`none`, `beside` and `cover` mean no floating window, one beside the tiles, and one filling the main display's visible area. Before each `cover` attempt the tool brings the float in front of the target tile until the tile reports itself hidden and the window list has the float above it. OmniWM's keyboard navigation leaves a tile below an overlapping floating window, so the target stays covered.
+
+## Limits
+
+- Times run from the command being sent over the socket. A key press also goes through the shortcut path, which this skips.
+- The evidence is OmniWM's own and the fixtures' callbacks. It does not observe the screen, so it cannot say when a change became visible.
+- OmniWM records several window server calls only from 1 ms, so their counts in the trace are lower bounds.
+- Blocked time on the main thread needs Instruments and is not measured here.
