@@ -119,7 +119,7 @@ extension ActionCatalog {
             id: "openSettings",
             command: .openSettings,
             category: .focus,
-            binding: KeyBinding(keyCode: UInt32(kVK_ANSI_Comma), modifiers: HyperKeyModifiers.default.carbonMask),
+            binding: KeyBinding(keyCode: UInt32(kVK_ANSI_Comma), modifiers: UInt32(controlKey | cmdKey)),
             keywords: ["settings", "preferences", "options"]
         )
     }
