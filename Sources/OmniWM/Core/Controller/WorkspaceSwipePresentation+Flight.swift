@@ -43,7 +43,7 @@ extension WorkspaceSwipePresentation {
         var serial = 0
         var isKeyboard = false
         var motionFinished = false
-        var deferredFinishReason: String?
+        var deferredHandoffConfirmation: Bool?
 
         init(
             preparation: Preparation,

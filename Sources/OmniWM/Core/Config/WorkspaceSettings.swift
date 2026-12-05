@@ -10,6 +10,7 @@ final class WorkspaceSettings {
     private nonisolated static let defaults = SettingsExport.defaults()
     @ObservationIgnored var scriptFullscreenObserver: ConfigScriptEventObservers?
     @ObservationIgnored var onChange: ((_ configuredNamesChanged: Bool) -> Void)?
+    @ObservationIgnored var onFocusBorderFadeDisabled: (() -> Void)?
 
     var configurations = WorkspaceSettings.defaults.workspaceConfigurations {
         didSet {
@@ -45,10 +46,19 @@ final class WorkspaceSettings {
         _restoreReopenedAppWindows
     }
 
+    var focusBorderFadeIn = WorkspaceSettings.defaults.focusBorderFadeIn {
+        didSet {
+            guard oldValue != focusBorderFadeIn else { return }
+            onChange?(false)
+            if !focusBorderFadeIn { onFocusBorderFadeDisabled?() }
+        }
+    }
+
     func exportBehavior(into export: inout SettingsExport) {
         export.workspaceAutoBackAndForth = autoBackAndForth
         export.workspaceSwitchWrapAround = switchWrapAround
         export.restoreReopenedAppWindows = restoreReopenedAppWindows
+        export.focusBorderFadeIn = focusBorderFadeIn
     }
 
     func configuredNames() -> [String] {

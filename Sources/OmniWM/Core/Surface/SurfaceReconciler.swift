@@ -25,6 +25,7 @@ final class SurfaceReconciler {
     private(set) var forceOrderingOnNextReconcile = false
     private(set) var pendingReconcileScope: ReconcileScope?
     private(set) var borderOrderCheckTask: Task<Void, Never>?
+    private var pendingWorkspaceBorderFade: (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)?
     fileprivate let borderApplier: BorderSurfaceApplier
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
     private let applyTabRails: TabRailApply
@@ -265,7 +266,7 @@ final class SurfaceReconciler {
         let desiredBorder = world.hasStartedServices
             ? SurfaceDerivation.deriveBorder(world: world)
             : nil
-        let outcome = borderApplier.apply(
+        let outcome = applyReconciledBorder(
             desiredBorder,
             forceOrdering: forceOrdering,
             refreshCornerRadii: shouldRefreshCornerRadii(for: desiredBorder, controller: controller)
@@ -305,7 +306,7 @@ final class SurfaceReconciler {
             )
         }
         controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
-        let borderOutcome = borderApplier.apply(
+        let borderOutcome = applyReconciledBorder(
             desired.border,
             forceOrdering: forceOrdering,
             refreshCornerRadii: refreshCornerRadii
@@ -355,6 +356,47 @@ extension SurfaceReconciler {
 }
 
 extension SurfaceReconciler {
+    func fadeFocusBorder(afterSwitchTo workspaceId: WorkspaceDescriptor.ID) {
+        guard let controller, controller.settings.workspaces.focusBorderFadeIn,
+              controller.motionPolicy.animationsEnabled,
+              controller.settings.borders.enabled, controller.activeWorkspace()?.id == workspaceId
+        else { return }
+        let manager = controller.workspaceManager
+        guard let token = manager.pendingFocusedToken ?? manager.borderFocusToken,
+              manager.workspace(for: token) == workspaceId
+        else { return }
+        pendingWorkspaceBorderFade = (token, workspaceId)
+        runBorderReconcile(forceOrdering: false)
+    }
+
+    func cancelWorkspaceBorderFade() {
+        pendingWorkspaceBorderFade = nil
+        borderApplier.cancelWorkspaceFade()
+    }
+
+    private func applyReconciledBorder(
+        _ desired: DesiredBorderSurface?,
+        forceOrdering: Bool,
+        refreshCornerRadii: Bool
+    ) -> BorderSurfaceApplyResult {
+        var fadeIn = false
+        if let (token, workspaceId) = pendingWorkspaceBorderFade, let controller {
+            let manager = controller.workspaceManager
+            let pendingFocus = manager.pendingFocusedToken
+            if controller.activeWorkspace()?.id != workspaceId || manager.workspace(for: token) != workspaceId {
+                pendingWorkspaceBorderFade = nil
+            } else if desired?.token == token, pendingFocus == nil || pendingFocus == token {
+                pendingWorkspaceBorderFade = nil
+                fadeIn = desired?.presentation == nil
+            } else if pendingFocus != token {
+                pendingWorkspaceBorderFade = nil
+            }
+        }
+        return borderApplier.apply(
+            desired, forceOrdering: forceOrdering, refreshCornerRadii: refreshCornerRadii, fadeIn: fadeIn
+        )
+    }
+
     func hideNativeBorder(for token: WindowToken) {
         guard let border = appliedScene.border, border.token == token, border.presentation == nil else { return }
         borderApplier.apply(nil, forceOrdering: false)
@@ -364,6 +406,7 @@ extension SurfaceReconciler {
     func cleanupBorder() {
         borderOrderCheckTask?.cancel()
         borderOrderCheckTask = nil
+        pendingWorkspaceBorderFade = nil
         borderApplier.cleanup()
         appliedScene.border = nil
     }

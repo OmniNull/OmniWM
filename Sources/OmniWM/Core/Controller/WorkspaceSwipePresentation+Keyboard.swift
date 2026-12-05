@@ -101,8 +101,8 @@ extension WorkspaceSwipePresentation {
 
     func finishKeyboardMotion(_ flight: Flight) {
         flight.motionFinished = true
-        if let reason = flight.deferredFinishReason {
-            cancel(flight, reason: reason)
+        if let confirmed = flight.deferredHandoffConfirmation {
+            finishHandoff(flight, confirmed: confirmed)
         } else {
             refreshController?.stopDisplayLinkIfIdle(for: flight.preparation.monitor.displayId)
         }

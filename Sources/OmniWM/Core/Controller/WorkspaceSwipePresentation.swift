@@ -278,6 +278,9 @@ extension WorkspaceSwipePresentation {
 
     func install(_ flight: Flight, after predecessor: Flight?, tracksGesture: Bool = true) {
         let monitor = flight.preparation.monitor
+        if let controller, controller.settings.workspaces.focusBorderFadeIn {
+            controller.surfaceReconciler.cancelWorkspaceBorderFade()
+        }
         refreshController?.stopScrollAnimation(for: monitor.displayId)
         refreshController?.stopDwindleAnimation(for: monitor.displayId)
         if let predecessor {

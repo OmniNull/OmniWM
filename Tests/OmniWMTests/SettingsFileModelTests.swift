@@ -171,6 +171,20 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertFalse(result.export.slideWorkspaceSwitches)
     }
 
+    @MainActor
+    func testWorkspaceFocusBorderFadeDefaultsOffAndRoundTrips() throws {
+        let settings = makeSettingsStore()
+        XCTAssertFalse(settings.workspaces.focusBorderFadeIn)
+        settings.workspaces.focusBorderFadeIn = true
+        let data = try SettingsLuauDocument.initialSource(settings.toExport())
+        settings.workspaces.focusBorderFadeIn = false
+        settings.applyExport(try SettingsLuauDocument(data).export)
+        XCTAssertTrue(settings.workspaces.focusBorderFadeIn)
+        let omitted = try SettingsLuauDocument(Data("return {}".utf8))
+        settings.applyExport(omitted.export)
+        XCTAssertFalse(settings.workspaces.focusBorderFadeIn)
+    }
+
     func testTabRailAppIconsDefaultsAndRoundTrips() throws {
         var export = SettingsExport.defaults()
         XCTAssertFalse(export.tabRailAppIcons)

@@ -54,6 +54,7 @@ struct SettingsExport: Equatable {
     var animationsEnabled: Bool
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
+    var focusBorderFadeIn = false
     var pausePalettePasteDuringSecureInput = true
     var showSecureInputExplanation = true
     var language: String?

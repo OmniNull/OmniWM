@@ -456,6 +456,7 @@ extension SettingsStore {
         workspaces.autoBackAndForth = export.workspaceAutoBackAndForth
         workspaces.switchWrapAround = export.workspaceSwitchWrapAround
         workspaces.restoreReopenedAppWindows = export.restoreReopenedAppWindows
+        workspaces.focusBorderFadeIn = export.focusBorderFadeIn
 
         borders.apply(export.borders)
 
