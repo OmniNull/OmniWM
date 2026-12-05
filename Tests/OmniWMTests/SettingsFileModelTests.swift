@@ -180,8 +180,12 @@ final class SettingsFileModelTests: XCTestCase {
         settings.workspaces.focusBorderFadeIn = false
         settings.applyExport(try SettingsLuauDocument(data).export)
         XCTAssertTrue(settings.workspaces.focusBorderFadeIn)
-        let omitted = try SettingsLuauDocument(Data("return {}".utf8))
-        settings.applyExport(omitted.export)
+        let omitted = try canonicalDefaultLines { lines in
+            let index = try XCTUnwrap(lines
+                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("focusBorderFadeIn = ") })
+            lines.remove(at: index)
+        }
+        settings.applyExport(try SettingsLuauDocument(omitted).export)
         XCTAssertFalse(settings.workspaces.focusBorderFadeIn)
     }
 

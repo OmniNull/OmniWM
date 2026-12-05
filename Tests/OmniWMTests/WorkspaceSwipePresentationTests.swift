@@ -459,7 +459,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     func testConfirmedSwipeAndKeyboardSlideFadeAfterThePreviewFinishes() throws {
         for keyboard in [false, true] {
-            let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { 1.4 })
+            let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { .zero })
+            let duration = slideDuration(controller)
             let manager = controller.workspaceManager
             let destination = try XCTUnwrap(manager.nextWorkspaceInOrder(
                 on: monitor.id,
@@ -481,11 +482,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             if keyboard {
                 XCTAssertTrue(swipe.animateSwitch(to: destination.id, on: monitor.id, isNext: true))
             } else {
-                _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
-                XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01))
-                XCTAssertTrue(swipe.update(cumulative: 260, timestamp: 1.11))
-                XCTAssertTrue(swipe.release(timestamp: 1.4, allowFlick: true))
-                swipe.tick(displayId: monitor.displayId, timestamp: 3)
+                _ = try settleForwardSwipe(swipe, on: monitor)
+                swipe.tick(displayId: monitor.displayId, timestamp: duration)
             }
             let flight = try XCTUnwrap(swipe.flights[monitor.id])
             XCTAssertEqual(flight.destination.id, destination.id)
@@ -497,6 +495,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
                 !oldPanels.contains($0.windowNumber)
             })
             let root = try XCTUnwrap(panel.gradientStrokeLayer.superlayer)
+            root.speed = .zero
             XCTAssertNil(root.animationKeys())
 
             swipe.didSubmitPlacement(flight)
@@ -504,7 +503,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
                 XCTAssertTrue(swipe.hasPresentation)
                 XCTAssertNil(root.animationKeys())
                 swipe.finishHandoff(flight, confirmed: false)
-                swipe.tick(displayId: monitor.displayId, timestamp: 3)
+                swipe.tick(displayId: monitor.displayId, timestamp: duration)
             }
             XCTAssertFalse(swipe.hasPresentation)
             XCTAssertEqual(controller.surfaceReconciler.appliedScene.border?.token, token)

@@ -831,6 +831,8 @@ final class BorderSurfaceTests: XCTestCase {
         reconciler.reconcileNow()
         let panel = try XCTUnwrap(recorder.layerPanels.first)
         let root = try XCTUnwrap(panel.gradientStrokeLayer.superlayer)
+        root.speed = .zero
+        panel.borderLayer.speed = .zero
         reconciler.fadeFocusBorder(afterSwitchTo: entry.workspaceId)
         XCTAssertNil(root.animationKeys())
         controller.settings.workspaces.focusBorderFadeIn = true
@@ -842,16 +844,18 @@ final class BorderSurfaceTests: XCTestCase {
         reconciler.fadeFocusBorder(afterSwitchTo: entry.workspaceId)
         let key = try XCTUnwrap(root.animationKeys()?.first)
         let fade = try XCTUnwrap(root.animation(forKey: key) as? CABasicAnimation)
+        let hiddenOpacity = 0.0
+        let visibleOpacity = 1.0
         XCTAssertEqual(fade.keyPath, "opacity")
-        XCTAssertEqual(fade.fromValue as? Double, 0)
-        XCTAssertEqual(fade.toValue as? Double, 1)
-        XCTAssertEqual(root.opacity, 1)
+        XCTAssertEqual(fade.fromValue as? Double, hiddenOpacity)
+        XCTAssertEqual(fade.toValue as? Double, visibleOpacity)
+        XCTAssertEqual(root.opacity, Float(visibleOpacity))
         if panel.usesNativeRim {
             let rimFade = try XCTUnwrap(panel.borderLayer.animation(forKey: key) as? CABasicAnimation)
             XCTAssertEqual(rimFade.keyPath, "rimOpacity")
             XCTAssertTrue(rimFade.isAdditive)
-            XCTAssertEqual(rimFade.fromValue as? Double, -1)
-            XCTAssertEqual(rimFade.toValue as? Double, 0)
+            XCTAssertEqual(rimFade.fromValue as? Double, hiddenOpacity - visibleOpacity)
+            XCTAssertEqual(rimFade.toValue as? Double, .zero)
         }
         reconciler.noteBorderChanged()
         reconciler.reconcileNow()
@@ -859,7 +863,7 @@ final class BorderSurfaceTests: XCTestCase {
 
         let other = token(windowId: entry.windowId + 1, pid: entry.pid)
         _ = WindowAdmissionTestSupport.track(other, in: entry.workspaceId, controller: controller)
-        controller.axManager.confirmFrameWrite(for: other.windowId, frame: frame.offsetBy(dx: 230, dy: 0))
+        controller.axManager.confirmFrameWrite(for: other.windowId, frame: frame.offsetBy(dx: frame.width, dy: .zero))
         XCTAssertTrue(controller.workspaceManager.setManagedFocus(other, in: entry.workspaceId))
         reconciler.noteBorderChanged()
         reconciler.reconcileNow()
@@ -880,34 +884,55 @@ final class BorderSurfaceTests: XCTestCase {
             controller.hasStartedServices = false
             reconciler.cleanup()
         }
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        let panel = try XCTUnwrap(recorder.layerPanels.first)
+        let root = try XCTUnwrap(panel.gradientStrokeLayer.superlayer)
+        root.speed = .zero
+        panel.borderLayer.speed = .zero
+
         let manager = controller.workspaceManager
+        let firstRequest: UInt64 = 1
+        let returnRequest = firstRequest + 1
+        let tickRequest = returnRequest + 1
         let other = token(windowId: entry.windowId + 1, pid: entry.pid)
         _ = WindowAdmissionTestSupport.track(other, in: entry.workspaceId, controller: controller)
-        controller.axManager.confirmFrameWrite(for: other.windowId, frame: frame.offsetBy(dx: 230, dy: 0))
+        controller.axManager.confirmFrameWrite(for: other.windowId, frame: frame.offsetBy(dx: frame.width, dy: .zero))
         controller.settings.workspaces.focusBorderFadeIn = true
-        XCTAssertTrue(manager.beginManagedFocusRequest(other, in: entry.workspaceId, requestId: 1))
+        XCTAssertTrue(manager.beginManagedFocusRequest(other, in: entry.workspaceId, requestId: firstRequest))
         reconciler.fadeFocusBorder(afterSwitchTo: entry.workspaceId)
         XCTAssertNotEqual(reconciler.appliedScene.border?.token, other)
 
         XCTAssertTrue(manager.confirmManagedFocus(
-            other, in: entry.workspaceId, activateWorkspaceOnMonitor: false, requestId: 1
+            other, in: entry.workspaceId, activateWorkspaceOnMonitor: false, requestId: firstRequest
         ))
         reconciler.noteBorderChanged()
         reconciler.reconcileNow()
         XCTAssertEqual(reconciler.appliedScene.border?.token, other)
-        let panel = try XCTUnwrap(recorder.layerPanels.first)
-        let root = try XCTUnwrap(panel.gradientStrokeLayer.superlayer)
         XCTAssertNotNil(root.animationKeys()?.first)
 
-        XCTAssertTrue(manager.beginManagedFocusRequest(entry.token, in: entry.workspaceId, requestId: 2))
+        XCTAssertTrue(manager.beginManagedFocusRequest(entry.token, in: entry.workspaceId, requestId: returnRequest))
         reconciler.fadeFocusBorder(afterSwitchTo: entry.workspaceId)
         reconciler.cancelWorkspaceBorderFade()
         XCTAssertTrue(manager.confirmManagedFocus(
-            entry.token, in: entry.workspaceId, activateWorkspaceOnMonitor: false, requestId: 2
+            entry.token, in: entry.workspaceId, activateWorkspaceOnMonitor: false, requestId: returnRequest
         ))
         reconciler.noteBorderChanged()
         reconciler.reconcileNow()
         XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+        XCTAssertNil(root.animationKeys())
+
+        XCTAssertTrue(manager.beginManagedFocusRequest(other, in: entry.workspaceId, requestId: tickRequest))
+        reconciler.fadeFocusBorder(afterSwitchTo: entry.workspaceId)
+        XCTAssertTrue(manager.confirmManagedFocus(
+            other, in: entry.workspaceId, activateWorkspaceOnMonitor: false, requestId: tickRequest
+        ))
+        reconciler.reconcileAnimationTick()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, other)
+        XCTAssertNil(root.animationKeys())
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, other)
         XCTAssertNil(root.animationKeys())
     }
 

@@ -43,6 +43,7 @@ final class BorderWindow {
 
     private var wid: UInt32 = 0
     private var layerPanel: BorderLayerPanel?
+    private var didInstallWorkspaceFade = false
     private var config: BorderConfig
     private let operations: Operations
 
@@ -99,6 +100,7 @@ final class BorderWindow {
 
     func destroy() {
         invalidateDeferredLevel(target: nil)
+        didInstallWorkspaceFade = false
         if wid != 0 {
             layerPanel?.close()
             layerPanel = nil
@@ -235,7 +237,9 @@ final class BorderWindow {
               let targetWid = UInt32(exactly: targetToken.windowId),
               targetWid != 0
         else { return }
-        if appliedTargetToken != targetToken || appliedPresentation?.windowId != presentation?.windowId {
+        if didInstallWorkspaceFade,
+           appliedTargetToken != targetToken || appliedPresentation?.windowId != presentation?.windowId
+        {
             cancelWorkspaceFade()
         }
         appliedPresentation = presentation
@@ -272,10 +276,14 @@ final class BorderWindow {
     }
 
     func fadeInAfterWorkspaceSwitch() {
-        layerPanel?.fadeInAfterWorkspaceSwitch()
+        guard let layerPanel else { return }
+        didInstallWorkspaceFade = true
+        layerPanel.fadeInAfterWorkspaceSwitch()
     }
 
     func cancelWorkspaceFade() {
+        guard didInstallWorkspaceFade else { return }
+        didInstallWorkspaceFade = false
         layerPanel?.cancelWorkspaceFade()
     }
 
