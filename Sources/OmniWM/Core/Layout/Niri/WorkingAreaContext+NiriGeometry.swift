@@ -51,18 +51,18 @@ extension WorkingAreaContext {
         return switch orientation {
         case .horizontal:
             CGRect(
-                x: workingFrame.origin.x + start,
-                y: workingFrame.origin.y,
+                x: roundedStripPosition(workingFrame.origin.x) + start,
+                y: workingFrame.origin.y.roundedToPhysicalPixel(scale: scale),
                 width: end - start,
-                height: workingFrame.height
-            ).roundedToPhysicalPixels(scale: scale)
+                height: workingFrame.height.roundedToPhysicalPixel(scale: scale)
+            )
         case .vertical:
             CGRect(
-                x: workingFrame.origin.x,
-                y: workingFrame.origin.y + start,
-                width: workingFrame.width,
+                x: workingFrame.origin.x.roundedToPhysicalPixel(scale: scale),
+                y: roundedStripPosition(workingFrame.origin.y) + start,
+                width: workingFrame.width.roundedToPhysicalPixel(scale: scale),
                 height: end - start
-            ).roundedToPhysicalPixels(scale: scale)
+            )
         }
     }
 

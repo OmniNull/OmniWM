@@ -32,6 +32,11 @@ extension NiriLayoutEngine {
         let pixelArea = scale.map {
             WorkingAreaContext(workingFrame: context.workingFrame, viewFrame: context.workingFrame, scale: $0)
         }
+        let origin = context.workingFrame.origin
+        let size = context.workingFrame.size
+        let unalignedOrigin = context.orientation == .horizontal
+            ? origin.x + min(.zero, size.width)
+            : origin.y + min(.zero, size.height)
         var primaryPosition: CGFloat = 0
         var intervals = strip.mutableSpan
         for index in intervals.indices {
@@ -47,7 +52,7 @@ extension NiriLayoutEngine {
                 intervals[index].minX = context.primaryStart(of: rendered)
                 intervals[index].maxX = context.primaryEnd(of: rendered)
             } else {
-                let minX = context.primaryOrigin + primaryPosition - viewPosition
+                let minX = unalignedOrigin + primaryPosition - viewPosition
                 intervals[index].minX = minX
                 intervals[index].maxX = minX + span
             }
