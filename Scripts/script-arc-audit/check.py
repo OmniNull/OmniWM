@@ -91,7 +91,7 @@ MARK_COST_FIELDS = ("R", "L", "obj", "heap", "bR", "bL")
 MARK_COSTS = {
     "mark/set-changed": ((4, 6, 3, 5, 5, 10), (37, 43, 2, 2, 21, 24)),
     "mark/set-unchanged": ((4, 6, 3, 5, 5, 10), (35, 42, 1, 1, 19, 24)),
-    "mark/summon-refused": ((4, 6, 3, 6, 5, 10), (121, 157, 21, 25, 56, 108)),
+    "mark/summon-refused": ((4, 6, 3, 6, 5, 10), (121, 158, 21, 25, 56, 108)),
 }
 ROUTES.update(MARK_COSTS)
 WORKSPACE_ACTION_COST_FIELDS = MARK_COST_FIELDS
