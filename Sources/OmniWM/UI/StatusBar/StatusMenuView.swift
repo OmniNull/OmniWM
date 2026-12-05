@@ -348,6 +348,7 @@ struct StatusMenuDiagnosticsView: View {
                 model.openSettings(section: .diagnostics)
             }
         }
+        .padding(.top, statusMenuVerticalInset)
     }
 
     private var traceIcon: String {
@@ -399,6 +400,7 @@ struct StatusMenuHelpLinksView: View {
                 open("https://github.com/sponsors/BarutSRB")
             }
         }
+        .padding(.top, statusMenuVerticalInset)
     }
 
     private func open(_ urlString: String) {

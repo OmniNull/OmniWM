@@ -5,6 +5,7 @@ import Foundation
 
 let statusMenuWidth: CGFloat = 280
 let statusMenuScrollGutter: CGFloat = 12
+let statusMenuVerticalInset: CGFloat = 6
 
 enum StatusMenuGeometry {
     static func panelSize(contentSize: CGSize, visibleFrame: CGRect) -> CGSize {

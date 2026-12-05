@@ -156,7 +156,7 @@ struct StatusMenuPanelView: View {
                 pageContent
             }
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, statusMenuVerticalInset)
         .padding(.horizontal, statusMenuScrollGutter)
         .frame(width: statusMenuWidth)
         .fixedSize(horizontal: false, vertical: true)
