@@ -28,13 +28,33 @@ final class NiriViewportPrecisionTests: XCTestCase {
                 orientation: .horizontal
             )
         }
+
+        func renderedFrames(scale: CGFloat) throws -> [CGRect] {
+            let frames = engine.calculateLayout(
+                state: state,
+                workspaceId: workspaceId,
+                monitorFrame: workingFrame,
+                gaps: (gap, gap),
+                scale: scale,
+                orientation: .horizontal,
+                isSettled: true
+            )
+            return try windows.map { try XCTUnwrap(frames[$0.token]) }.sorted { $0.minX < $1.minX }
+        }
+
+        mutating func focusColumn(_ index: Int, scale: CGFloat) {
+            state.selectedNodeId = windows[index].id
+            state.transitionToColumn(
+                index, columns: columns, context: context, animate: false, centerMode: .never, scale: scale
+            )
+        }
     }
 
-    private func makeFixture(width: CGFloat, gap: CGFloat, visibleCount: Int = 3) -> Fixture {
+    private func makeFixture(width: CGFloat, gap: CGFloat, visibleCount: Int = 3, columnCount: Int = 2) -> Fixture {
         let engine = NiriLayoutEngine(visibleContainerCount: visibleCount)
         engine.defaultContainerPrimarySpan = nil
         let workspaceId = WorkspaceDescriptor.ID()
-        let windows = (1 ... 2).map {
+        let windows = (1 ... columnCount).map {
             engine.addWindow(token: WindowToken(pid: 615, windowId: $0), to: workspaceId, afterSelection: nil)
         }
         let workingFrame = CGRect(x: 0, y: 0, width: width, height: 900)
@@ -51,6 +71,37 @@ final class NiriViewportPrecisionTests: XCTestCase {
             engine: engine, workspaceId: workspaceId, windows: windows,
             workingFrame: workingFrame, gap: gap, state: state
         )
+    }
+
+    func testFractionalThirdsKeepBothGapsAtOneScale() throws {
+        let fixture = makeFixture(width: 3_856, gap: 8, columnCount: 3)
+
+        let frames = try fixture.renderedFrames(scale: 1)
+
+        XCTAssertEqual(frames.map(\.width), [1_275, 1_274, 1_275])
+        XCTAssertEqual(frames[1].minX - frames[0].maxX, 8)
+        XCTAssertEqual(frames[2].minX - frames[1].maxX, 8)
+        XCTAssertEqual(frames[2].maxX, 3_848)
+    }
+
+    func testScrolledFractionalPairKeepsGapsAndFitsAtOneScale() throws {
+        var fixture = makeFixture(width: 2_578, gap: 9, visibleCount: 2, columnCount: 3)
+        let firstPair = try fixture.renderedFrames(scale: 1).prefix(2)
+
+        fixture.focusColumn(1, scale: 1)
+        XCTAssertEqual(try fixture.renderedFrames(scale: 1).prefix(2), firstPair)
+
+        fixture.focusColumn(2, scale: 1)
+        let secondPair = try fixture.renderedFrames(scale: 1).suffix(2)
+        let leading = try XCTUnwrap(secondPair.first)
+        let trailing = try XCTUnwrap(secondPair.last)
+        XCTAssertEqual(leading.minX, 9)
+        XCTAssertEqual(trailing.minX - leading.maxX, 9)
+        XCTAssertEqual(trailing.maxX, 2_569)
+        XCTAssertEqual(leading.width, firstPair.last?.width)
+
+        fixture.focusColumn(1, scale: 1)
+        XCTAssertEqual(try fixture.renderedFrames(scale: 1).suffix(2), secondPair)
     }
 
     func testFittedPairDoesNotCenterForFloatingOverflow() {

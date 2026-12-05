@@ -46,24 +46,28 @@ extension WorkingAreaContext {
         span: CGFloat,
         orientation: Monitor.Orientation
     ) -> CGRect {
-        switch orientation {
+        let start = roundedStripPosition(position)
+        let end = roundedStripPosition(position + span)
+        return switch orientation {
         case .horizontal:
-            let width = span.roundedToPhysicalPixel(scale: scale)
-            return CGRect(
-                x: workingFrame.origin.x + position,
+            CGRect(
+                x: workingFrame.origin.x + start,
                 y: workingFrame.origin.y,
-                width: width,
+                width: end - start,
                 height: workingFrame.height
             ).roundedToPhysicalPixels(scale: scale)
         case .vertical:
-            let height = span.roundedToPhysicalPixel(scale: scale)
-            return CGRect(
+            CGRect(
                 x: workingFrame.origin.x,
-                y: workingFrame.origin.y + position,
+                y: workingFrame.origin.y + start,
                 width: workingFrame.width,
-                height: height
+                height: end - start
             ).roundedToPhysicalPixels(scale: scale)
         }
+    }
+
+    private func roundedStripPosition(_ position: CGFloat) -> CGFloat {
+        floor(position * scale + 0.5) / scale
     }
 
     func visibleRenderedContainerRect(
@@ -76,13 +80,13 @@ extension WorkingAreaContext {
         let translation: CGPoint = switch orientation {
         case .horizontal:
             CGPoint(
-                x: -viewPosition + workspaceOffset + renderOffset.x,
+                x: -roundedStripPosition(viewPosition - workspaceOffset - renderOffset.x),
                 y: renderOffset.y
             )
         case .vertical:
             CGPoint(
                 x: workspaceOffset + renderOffset.x,
-                y: -viewPosition + renderOffset.y
+                y: -roundedStripPosition(viewPosition - renderOffset.y)
             )
         }
         return canonicalRect.offsetBy(dx: translation.x, dy: translation.y)

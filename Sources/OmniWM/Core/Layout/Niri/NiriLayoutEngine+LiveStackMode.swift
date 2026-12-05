@@ -394,13 +394,15 @@ extension NiriLayoutEngine {
         context: NiriInteractionContext,
         state: ViewportState
     ) -> CGRect? {
-        guard let placed = liveColumnStrip(context: context, state: state).first(where: { $0.column === column }),
+        let scale = displayScale(in: context.workspaceId)
+        let strip = liveColumnStrip(context: context, state: state, pixelAlignedAt: scale)
+        guard let placed = strip.first(where: { $0.column === column }),
               let place = liveWindowPlaces(in: [column], context: context)[window.id]
         else { return nil }
         let frame = context.orientation == .horizontal
             ? CGRect(x: placed.minX + place.minX, y: place.minY, width: placed.width - place.minX, height: place.height)
             : CGRect(x: place.minX, y: placed.minX, width: place.width, height: placed.width)
-        return frame.roundedToPhysicalPixels(scale: displayScale(in: context.workspaceId))
+        return frame.roundedToPhysicalPixels(scale: scale)
     }
 
     func animateLiveViewShift(_ shift: CGFloat, context: NiriInteractionContext, state: inout ViewportState) {
