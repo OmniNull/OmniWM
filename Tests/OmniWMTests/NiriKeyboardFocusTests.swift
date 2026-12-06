@@ -226,19 +226,77 @@ final class NiriKeyboardFocusTests: XCTestCase {
                 XCTAssertTrue(controller.niriLayoutHandler.focusNeighbor(direction: .left))
                 let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
                 XCTAssertEqual(request.token, target)
-                XCTAssertEqual(fixture.recorder.operations, sharedPid ? [.deactivate(source)] : [.focus(target)])
+                XCTAssertEqual(
+                    fixture.recorder.operations,
+                    sharedPid ? [.deactivate(source)] : [.submittedFocus(target)]
+                )
                 XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
                 XCTAssertEqual(coverageQueries, 1)
 
                 controller.axEventHandler.handleIntentExpired(request.requestId)
                 XCTAssertEqual(
                     fixture.recorder.operations,
-                    sharedPid ? [.deactivate(source), .activateSameApp(target)] : [.focus(target), .focus(target)]
+                    sharedPid
+                        ? [.deactivate(source), .activateSameApp(target)]
+                        : [.submittedFocus(target), .focus(target)]
                 )
                 XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
                 XCTAssertEqual(coverageQueries, 2)
             }
         }
+    }
+
+    func testPrimaryNavigationWithoutTheDirectionalCommandKeepsCoveredCrossAppFocusOnTheMainThread() throws {
+        try withFixture { fixture in
+            let controller = fixture.controller
+            controller.setFocusFollowsMouse(false)
+            let source = fixture.windows[3].token
+            let target = fixture.windows[2].token
+            addCoveringFloat(to: fixture)
+            XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+                source, in: fixture.workspaceId, activateWorkspaceOnMonitor: false
+            ))
+            var state = fixture.state
+            state.selectedNodeId = fixture.windows[2].id
+            controller.workspaceManager.updateNiriViewportState(state, for: fixture.workspaceId)
+            fixture.recorder.operations.removeAll()
+
+            controller.niriLayoutHandler.focusSelectedWindowAndRequestRelayout(
+                in: fixture.workspaceId, raisesWindow: false, defersRetryRaise: true
+            )
+
+            let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+            XCTAssertEqual(request.token, target)
+            XCTAssertEqual(request.origin, .primaryNavigation)
+            XCTAssertEqual(fixture.recorder.operations, [.focus(target)])
+        }
+    }
+
+    func testDirectionalNavigationWithoutAKnownSourceKeepsCoveredFocusOnTheMainThread() throws {
+        try withFixture { fixture in
+            let controller = fixture.controller
+            controller.setFocusFollowsMouse(false)
+            let target = fixture.windows[2].token
+            addCoveringFloat(to: fixture)
+            XCTAssertNil(controller.workspaceManager.renderableFocusToken)
+            fixture.recorder.operations.removeAll()
+
+            XCTAssertTrue(controller.niriLayoutHandler.focusNeighbor(direction: .left))
+
+            let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+            XCTAssertEqual(request.token, target)
+            XCTAssertEqual(request.origin, .primaryNavigation)
+            XCTAssertEqual(fixture.recorder.operations, [.focus(target)])
+        }
+    }
+
+    private func addCoveringFloat(to fixture: Fixture) {
+        let floating = WindowToken(pid: 980_950, windowId: 981_050)
+        _ = fixture.controller.workspaceManager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: floating), pid: floating.pid, windowId: floating.windowId,
+            to: fixture.workspaceId, mode: .floating
+        )
+        fixture.recorder.coveredByFloat = { _, candidates in candidates.contains(UInt32(floating.windowId)) }
     }
 
     func testPrimaryNavigationRetryUsesOneCoverageSampleForFocusAndWorkerRaise() throws {

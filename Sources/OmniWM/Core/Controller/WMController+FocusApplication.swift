@@ -31,7 +31,8 @@ extension WMController {
         allowsRaise: Bool? = nil,
         isRetry: Bool = false,
         preferredSameAppSourceToken: WindowToken? = nil,
-        raisesWindow: Bool = true
+        raisesWindow: Bool = true,
+        queuesCoveredFocus: Bool = false
     ) -> Bool {
         guard let liveRequest = intentLedger.activeManagedRequest(requestId: request.requestId),
               liveRequest.token == entry.token,
@@ -61,7 +62,8 @@ extension WMController {
         if case .awaitingSameAppActivation = liveRequest.phase {
             return false
         }
-        if let sourceToken = preferredSameAppSourceToken ?? workspaceManager.renderableFocusToken,
+        let sourceToken = preferredSameAppSourceToken ?? workspaceManager.renderableFocusToken
+        if let sourceToken,
            sourceToken != liveRequest.token,
            sourceToken.pid == liveRequest.token.pid,
            let sourceEntry = workspaceManager.entry(for: sourceToken),
@@ -81,6 +83,9 @@ extension WMController {
                 return false
             }
             return false
+        }
+        if queuesCoveredFocus, let sourceToken, sourceToken.pid != entry.pid {
+            return submitWindowFocus(pid: entry.pid, windowId: entry.windowId, axRef: axRef)
         }
         return performWindowFocusOnly(pid: entry.pid, windowId: entry.windowId, axRef: axRef)
     }
