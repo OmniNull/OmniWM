@@ -32,7 +32,7 @@ struct FixtureEvent: Codable, Sendable {
 }
 
 enum Observation: Sendable {
-    case focus(IPCFocusedWindowSnapshot?)
+    case focus(IPCFocusedWindowSnapshot?, eventId: String)
     case activeWorkspace(IPCActiveWorkspaceQueryResult)
     case windowsChanged
     case response(id: String, ok: Bool)
@@ -115,7 +115,7 @@ final class EventHub: Sendable {
     private static func observation(_ event: IPCEventEnvelope) -> Observation {
         switch event.result.payload {
         case let .focusedWindow(result):
-            .focus(result.window)
+            .focus(result.window, eventId: event.id)
         case let .activeWorkspace(result):
             .activeWorkspace(result)
         default:

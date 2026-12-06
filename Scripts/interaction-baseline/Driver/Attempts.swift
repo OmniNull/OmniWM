@@ -98,7 +98,7 @@ struct Expectation {
 
     func witness(_ observation: Observation) -> Witness? {
         switch observation {
-        case let .focus(snapshot):
+        case let .focus(snapshot, _):
             return snapshot?.id == target.id ? .focusEvent : nil
         case let .activeWorkspace(result):
             return workspaceId != nil && result.workspace?.id == workspaceId ? .activeWorkspaceEvent : nil

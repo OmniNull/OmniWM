@@ -293,7 +293,8 @@ extension AXEventHandler {
             origin: activation.origin,
             activeRequestId: activation.request.requestId,
             bindCurrentPidRequest: bindCurrentPidRequest,
-            callbackGeneration: activation.callbackGeneration
+            callbackGeneration: activation.callbackGeneration,
+            observationGeneration: activation.observationGeneration
         )
         return true
     }
@@ -322,7 +323,8 @@ extension AXEventHandler {
                 origin: activation.origin,
                 activeRequestId: nil,
                 bindCurrentPidRequest: false,
-                callbackGeneration: activation.callbackGeneration
+                callbackGeneration: activation.callbackGeneration,
+                observationGeneration: activation.observationGeneration
             )
             return
         }

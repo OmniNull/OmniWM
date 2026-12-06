@@ -15,6 +15,7 @@ struct TraceCaptureResources {
         MainThreadAXSpanTrace.shared,
         WindowFocusDispatchTrace.shared,
         WindowFocusDispatchTrace.retryRaise,
+        FocusPipelineTrace.Resource(),
         MainRunLoopActivityTrace.shared,
         RawAXNotificationTrace.shared,
         FrameApplyTrace.shared,

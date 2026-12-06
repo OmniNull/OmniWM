@@ -136,7 +136,8 @@ extension AXEventHandler {
             source: source,
             confirmRequest: true,
             origin: origin,
-            callbackGeneration: facts.callbackGeneration
+            callbackGeneration: facts.callbackGeneration,
+            observationGeneration: facts.observationGeneration
         )
     }
 

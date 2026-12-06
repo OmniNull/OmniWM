@@ -35,7 +35,8 @@ extension AXEventHandler {
         origin: ActivationCallOrigin = .external,
         activeRequestId: UInt64? = nil,
         bindCurrentPidRequest: Bool = true,
-        callbackGeneration: UInt64? = nil
+        callbackGeneration: UInt64? = nil,
+        observationGeneration: UInt64? = nil
     ) {
         guard let controller else { return }
         let request = ManagedActivationRequest(
@@ -57,6 +58,11 @@ extension AXEventHandler {
         guard applyManagedActivationFocus(
             observation,
             controller: controller,
+            trace: FocusPipelineTrace.activation(
+                source: source,
+                origin: origin,
+                observationGeneration: observationGeneration
+            ),
             confirmedRequest: &confirmedManagedRequest
         ) else { return }
 
@@ -144,6 +150,7 @@ extension AXEventHandler {
     private func applyManagedActivationFocus(
         _ observation: ManagedActivationObservation,
         controller: WMController,
+        trace: FocusPipelineTrace.Activation?,
         confirmedRequest: inout ManagedFocusRequest?
     ) -> Bool {
         let entry = observation.entry
@@ -151,7 +158,8 @@ extension AXEventHandler {
             _ = controller.workspaceManager.setManagedFocus(
                 entry.token,
                 in: entry.workspaceId,
-                onMonitor: observation.monitorId
+                onMonitor: observation.monitorId,
+                trace: trace
             )
             return true
         }
@@ -176,7 +184,8 @@ extension AXEventHandler {
             in: entry.workspaceId,
             onMonitor: observation.monitorId,
             activateWorkspaceOnMonitor: observation.shouldActivateWorkspace,
-            requestId: confirmationRequestId
+            requestId: confirmationRequestId,
+            trace: trace
         )
         confirmedRequest = confirmManagedActivationRequest(observation, controller: controller)
         recordNiriCreateFocusTrace(

@@ -269,9 +269,10 @@ final class Runner {
         for stamped in hub.snapshot() {
             var entry: [String: Any] = ["t_ns": stamped.time, "arrival_ns": stamped.arrival]
             switch stamped.observation {
-            case let .focus(snapshot):
+            case let .focus(snapshot, eventId):
                 entry["channel"] = "focus"
                 entry["window"] = snapshot?.id ?? NSNull()
+                entry["id"] = eventId
             case let .activeWorkspace(result):
                 entry["channel"] = "active-workspace"
                 entry["workspace"] = result.workspace?.id ?? NSNull()

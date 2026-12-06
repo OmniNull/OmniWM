@@ -129,6 +129,12 @@ final class SessionTraceRecorder<Record: Sendable>: RuntimeTraceRecording, @unch
         })
     }
 
+    func record(_ value: Record, while condition: @Sendable () -> Bool) {
+        buffer.append(value, while: {
+            active.load(ordering: .relaxed) && condition()
+        })
+    }
+
     func beginCapture() {
         active.store(false, ordering: .relaxed)
         buffer.removeAll()
