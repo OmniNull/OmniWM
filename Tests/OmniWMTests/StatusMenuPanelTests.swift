@@ -312,7 +312,7 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 1)
     }
 
-    func testOpenBranchYieldsItsHighlightWhileAnotherRootControlHoldsTheDwell() async throws {
+    func testOpenBranchHighlightFollowsThePointerAcrossControls() async throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
         let presentation = fixture.host.presentation
@@ -332,6 +332,14 @@ final class StatusMenuPanelTests: XCTestCase {
         await crossedDwell.value
 
         XCTAssertTrue(presentation.showsBranchHighlight(.advanced))
+        fixture.host.hoverSubmenu(.help, hovered: true)
+        let helpDwell = try XCTUnwrap(fixture.host.hoverTask)
+        await fixture.sleeper.waitForPendingSleeps(1)
+        fixture.host.hoverSubmenu(.help, hovered: false)
+        await helpDwell.value
+
+        XCTAssertEqual(presentation.expandedPage, .advanced)
+        XCTAssertFalse(presentation.showsBranchHighlight(.advanced))
         fixture.host.hoverSubmenu(nil, hovered: true)
         let closeDwell = try XCTUnwrap(fixture.host.hoverTask)
         await fixture.sleeper.waitForPendingSleeps(1)
@@ -340,7 +348,10 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.host.hoverSubmenu(nil, hovered: false)
         await closeDwell.value
 
+        XCTAssertFalse(presentation.showsBranchHighlight(.advanced))
+        fixture.host.hoverSubmenu(.advanced, hovered: true)
         XCTAssertTrue(presentation.showsBranchHighlight(.advanced))
+        XCTAssertNil(fixture.host.hoverTask)
         fixture.host.hoverSubmenu(.diagnostics, hovered: true)
         try await fixture.elapseHoverDwell()
 

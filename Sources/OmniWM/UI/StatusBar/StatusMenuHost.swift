@@ -43,6 +43,7 @@ final class StatusMenuHost {
     private var placement: (attachment: PopupAttachment, visibleFrame: CGRect)?
     private var rowFrames: [StatusMenuPage: CGRect] = [:]
     private(set) var hoverTask: Task<Void, Never>?
+    private var pendingHoverPage: StatusMenuPage?
     private var scrollObserver: NSObjectProtocol?
     private var rootScrollOrigin = CGPoint.zero
     private(set) var isVisible = false
@@ -129,6 +130,7 @@ final class StatusMenuHost {
         guard isVisible, page != .root, let root, rowFrames[page] != nil else { return }
         let submenu = self.submenu ?? makePanel()
         self.submenu = submenu
+        presentation.highlightedBranch = page
         if presentation.expandedPage == page {
             if enterKeyboard { submenu.window.makeKeyAndOrderFront(nil) }
             return
@@ -149,6 +151,7 @@ final class StatusMenuHost {
         guard let page = presentation.expandedPage else { return }
         let restoreKeyboard = returnKeyboard && submenu?.window.isKeyWindow == true
         presentation.expandedPage = nil
+        presentation.highlightedBranch = nil
         submenu?.window.orderOut(nil)
         ownedWindowRegistry.unregister(surfaceId: Self.submenuSurfaceId)
         submenu?.view.rootView = AnyView(EmptyView())
@@ -174,12 +177,15 @@ final class StatusMenuHost {
     func hoverSubmenu(_ page: StatusMenuPage?, hovered: Bool) {
         let target = page ?? .root
         if !hovered {
-            if presentation.pendingHoverPage == target { cancelHover() }
+            if pendingHoverPage == target { cancelHover() }
             return
         }
         cancelHover()
-        guard isVisible, page != presentation.expandedPage else { return }
-        presentation.pendingHoverPage = target
+        guard isVisible else { return }
+        let expandedPage = presentation.expandedPage
+        presentation.highlightedBranch = page == expandedPage ? page : nil
+        guard page != expandedPage else { return }
+        pendingHoverPage = target
         let sleep = sleep
         hoverTask = Task { @MainActor [weak self] in
             do {
@@ -198,6 +204,7 @@ final class StatusMenuHost {
 
     func submenuEntered() {
         cancelHover()
+        presentation.highlightedBranch = presentation.expandedPage
     }
 
     func updateSubmenuRowFrame(_ page: StatusMenuPage, frame: CGRect) {
@@ -211,7 +218,7 @@ final class StatusMenuHost {
     private func cancelHover() {
         hoverTask?.cancel()
         hoverTask = nil
-        if presentation.pendingHoverPage != nil { presentation.pendingHoverPage = nil }
+        pendingHoverPage = nil
     }
 
     private func makePanel() -> HostedPanel {
@@ -322,7 +329,9 @@ final class StatusMenuHost {
             )
         )
     }
+}
 
+extension StatusMenuHost {
     private func observeRootScroll() {
         guard let scrollView = root?.window.contentView as? NSScrollView else { return }
         let clipView = scrollView.contentView
