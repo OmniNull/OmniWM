@@ -130,13 +130,17 @@ extension NiriLayoutEngine {
         _ column: NiriContainer,
         forwards: Bool = true,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        willApplyWidthPreset: (CGFloat) -> Void = { _ in }
     ) {
         guard !presetContainerPrimarySpans.isEmpty,
               let before = settledScreenSpan(of: column, context: context, state: state)
         else {
             column.centreCycle = nil
-            toggleContainerPrimarySpan(column, forwards: forwards, context: context, state: &state)
+            toggleContainerPrimarySpan(
+                column, forwards: forwards, context: context, state: &state,
+                willApplyWidthPreset: willApplyWidthPreset
+            )
             return
         }
         let index = columnIndex(of: column, in: context.workspaceId)
@@ -158,9 +162,13 @@ extension NiriLayoutEngine {
                 context: context
             ) ?? stop
             : stop
+        let nextSpan = presetSpec(next, for: column, context: context)
+        if horizontal {
+            willApplyWidthPreset(nextSpan.rawPixels(availableSpan: context.workingFrame.width, gaps: context.gaps))
+        }
         setContainerPrimarySpan(
             column,
-            to: presetSpec(next, for: column, context: context),
+            to: nextSpan,
             presetIndex: next,
             context: context,
             state: &state

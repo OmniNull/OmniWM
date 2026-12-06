@@ -96,12 +96,7 @@ class NiriContainer: NiriNode {
             return size
         }
         let bounds = orientation == .horizontal ? widthBounds(contentInset: contentInset) : heightBounds()
-        var result: CGFloat = switch spec {
-        case let .proportion(proportion):
-            (availableSpace - gaps) * proportion - gaps
-        case let .fixed(size):
-            size
-        }
+        var result = spec.rawPixels(availableSpan: availableSpace, gaps: gaps)
         let effectiveMaxConstraint = bounds.max.map { max($0, bounds.min) }
         let packedWindows = applyingPackingHints ? windowNodes : []
         func packedWithinMaximum(_ span: CGFloat) -> CGFloat {

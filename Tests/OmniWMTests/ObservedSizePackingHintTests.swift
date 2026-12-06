@@ -182,6 +182,71 @@ final class ObservedSizePackingHintTests: XCTestCase {
         XCTAssertEqual(controller.niriLayoutHandler.moveWindow(direction: .left), .movedWithinWorkspace)
     }
 
+    func testNarrowerNiriPresetCanRecheckLearnedWidth() throws {
+        for centred in [false, true] {
+            let fixture = try makeFixture()
+            defer { cleanup(fixture) }
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let token = try XCTUnwrap(fixture.tokens.last)
+            engine.presetContainerPrimarySpans = [.fixed(418), .fixed(559), .fixed(830)]
+            XCTAssertTrue(manager.setObservedSizeEvidence(
+                ObservedSizeEvidence(minSize: CGSize(width: 701, height: 340)),
+                for: token
+            ))
+            XCTAssertTrue(controller.niriLayoutHandler.setContainerPrimarySpan(.setFixed(830)))
+            XCTAssertEqual(try rebuild(fixture)[token]?.width, 830)
+
+            if centred {
+                controller.niriLayoutHandler.cycleSize(forward: false)
+            } else {
+                XCTAssertTrue(controller.niriLayoutHandler.cycleContainerPrimarySpan(forward: false))
+            }
+            let requested = try XCTUnwrap(rebuild(fixture)[token])
+            XCTAssertEqual(requested.width, 559)
+            try confirmFullWrite(for: token, in: fixture, frame: requested)
+
+            XCTAssertEqual(controller.axManager.lastAppliedFrame(for: token.windowId)?.width, 559)
+            XCTAssertEqual(manager.observedSizeEvidence(for: token)?.minSize, CGSize(width: 1, height: 340))
+            XCTAssertEqual(try rebuild(fixture)[token]?.width, 559)
+        }
+    }
+
+    func testNiriPresetRelearnsClampedWidthAndStillSkipsDuplicateStops() throws {
+        for appMinimum: CGFloat in [630, 701] {
+            let fixture = try makeFixture()
+            defer { cleanup(fixture) }
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let token = try XCTUnwrap(fixture.tokens.last)
+            let handle = try XCTUnwrap(manager.handle(for: token))
+            engine.presetContainerPrimarySpans = [.fixed(418), .fixed(559), .fixed(830)]
+            manager.setCachedConstraints(
+                WindowSizeConstraints(minSize: CGSize(width: 600, height: 100), maxSize: .zero, isFixed: false),
+                for: token
+            )
+            XCTAssertTrue(manager.setObservedSizeEvidence(
+                ObservedSizeEvidence(minSize: CGSize(width: 701, height: 1)),
+                for: token
+            ))
+            XCTAssertTrue(controller.niriLayoutHandler.setContainerPrimarySpan(.setFixed(830)))
+            XCTAssertEqual(try rebuild(fixture)[token]?.width, 830)
+
+            XCTAssertTrue(controller.niriLayoutHandler.cycleWindowPrimarySpan(forward: false, target: .window(handle)))
+            let requested = try XCTUnwrap(rebuild(fixture)[token])
+            XCTAssertEqual(requested.width, 600)
+            let observed = CGRect(origin: requested.origin, size: CGSize(width: appMinimum, height: requested.height))
+            try applyStableClamp(of: requested, to: observed, for: token, in: fixture)
+
+            XCTAssertEqual(manager.observedSizeEvidence(for: token)?.minSize.width, appMinimum)
+            XCTAssertEqual(try rebuild(fixture)[token]?.width, appMinimum)
+            XCTAssertTrue(controller.niriLayoutHandler.cycleWindowPrimarySpan(forward: false, target: .window(handle)))
+            XCTAssertEqual(try rebuild(fixture)[token]?.width, 830)
+        }
+    }
+
     func testPositionOnlyUnverifiedAndStaleIdentityWritesDoNotRelax() throws {
         let fixture = try makeFixture()
         defer { cleanup(fixture) }
@@ -289,11 +354,22 @@ final class ObservedSizePackingHintTests: XCTestCase {
     }
 
     private func learnBoundedHeightGrowth(for token: WindowToken, in fixture: Fixture) throws {
+        let target = try XCTUnwrap(fixture.frames[token])
+        let observed = CGRect(x: target.minX, y: target.minY - 6, width: target.width, height: target.height + 6)
+        try applyStableClamp(of: target, to: observed, for: token, in: fixture)
+        XCTAssertEqual(fixture.controller.axManager.lastAppliedFrame(for: token.windowId), observed)
+    }
+
+    private func applyStableClamp(
+        of target: CGRect,
+        to observed: CGRect,
+        for token: WindowToken,
+        in fixture: Fixture
+    ) throws {
         let controller = fixture.controller
         let axManager = controller.axManager
         let window = try XCTUnwrap(controller.workspaceManager.entry(for: token)?.axRef)
-        let target = try XCTUnwrap(fixture.frames[token])
-        let observed = CGRect(x: target.minX, y: target.minY - 6, width: target.width, height: target.height + 6)
+        let priorEvidence = controller.workspaceManager.observedSizeEvidence(for: token)
         let first = try XCTUnwrap(WindowAdmissionTestSupport.frameRequest(
             axManager.frameLedger, pid: token.pid, window: window, frame: target
         ))
@@ -301,20 +377,19 @@ final class ObservedSizePackingHintTests: XCTestCase {
             WindowAdmissionTestSupport.verificationMismatchFrameResult(request: first, observed: observed)
         ])
         XCTAssertNotNil(axManager.cancelPendingFrameRetry(for: token.windowId))
-        XCTAssertNil(controller.workspaceManager.observedSizeEvidence(for: token))
+        XCTAssertEqual(controller.workspaceManager.observedSizeEvidence(for: token), priorEvidence)
         let retry = try XCTUnwrap(WindowAdmissionTestSupport.frameRequest(
             axManager.frameLedger, pid: token.pid, window: window, frame: target, isRetry: true
         ))
         axManager.handleFrameApplyResults([
             WindowAdmissionTestSupport.verificationMismatchFrameResult(request: retry, observed: observed)
         ])
-        XCTAssertEqual(axManager.lastAppliedFrame(for: token.windowId), observed)
     }
 
-    private func confirmFullWrite(for token: WindowToken, in fixture: Fixture) throws {
+    private func confirmFullWrite(for token: WindowToken, in fixture: Fixture, frame: CGRect? = nil) throws {
         let axManager = fixture.controller.axManager
         let window = try XCTUnwrap(fixture.controller.workspaceManager.entry(for: token)?.axRef)
-        let target = try XCTUnwrap(fixture.frames[token])
+        let target = try XCTUnwrap(frame ?? fixture.frames[token])
         axManager.forceApplyNextFrame(for: token.windowId)
         let request = try XCTUnwrap(WindowAdmissionTestSupport.frameRequest(
             axManager.frameLedger, pid: token.pid, window: window, frame: target
