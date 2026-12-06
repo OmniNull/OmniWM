@@ -131,6 +131,7 @@ final class WMController {
 
     @ObservationIgnored
     private(set) lazy var surfaceReconciler = SurfaceReconciler(controller: self)
+    @ObservationIgnored var borderLiveBoundsProviderForTesting: ((Int) -> CGRect?)?
     @ObservationIgnored
     private(set) lazy var workspaceBarManager: WorkspaceBarManager = .init(
         configDirectory: settings.settingsFileURL.deletingLastPathComponent(),
@@ -332,6 +333,10 @@ final class WMController {
 }
 
 extension WMController {
+    func setSurfaceReconcilerForTesting(_ reconciler: SurfaceReconciler) {
+        surfaceReconciler = reconciler
+    }
+
     private struct BorderLayoutConfig: Equatable {
         let enabled: Bool
         let width: CGFloat
@@ -450,12 +455,6 @@ extension WMController {
         defer { runtimeFrameJobCancellationSuppressionDepth -= 1 }
         return try body()
     }
-
-    #if DEBUG
-        func testFloatingSpawnMonitorId(pid: pid_t) -> Monitor.ID? {
-            placementResolver.floatingSpawnMonitorId(pid: pid)
-        }
-    #endif
 
     func clipboardHistoryConfiguration() -> ClipboardHistoryConfiguration {
         ClipboardHistoryConfiguration(

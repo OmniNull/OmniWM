@@ -43,6 +43,7 @@ extension AXEventHandler {
     }
 
     func handleFrameChanged(windowId: UInt32) {
+        borderBoundsObservation.windowChanged(Int(windowId))
         guard let controller else { return }
         guard !ownsFrameObservationWindow(Int(windowId), controller: controller) else {
             noteOwnedBorderFrameChanged(windowId: windowId, controller: controller)
@@ -103,6 +104,7 @@ extension AXEventHandler {
     }
 
     func cancelFrameObservations() {
+        borderBoundsObservation.invalidate()
         for observation in frameObservations.byWindowId.values {
             observation.task.cancel()
         }

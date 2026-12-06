@@ -163,7 +163,7 @@ final class SkyLight {
         return result
     }
 
-    private var isTransactionScopeActive = false
+    private(set) var isTransactionScopeActive = false
     private(set) var scopedTransaction: CFTypeRef?
 
     func withTransactionScope(_ body: () -> Void) {

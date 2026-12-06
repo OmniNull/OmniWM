@@ -8,7 +8,6 @@ import Foundation
 final class AXEventHandler {
     static let stabilizationRetryDelay: Duration = .milliseconds(100)
     static let createdWindowRetryLimit = 5
-    static let createPlacementContextTTL: TimeInterval = 15
     static let activationRetryLimit = 5
     private static let windowCloseFocusRecoveryDuration: TimeInterval = 0.6
     static let sameAppCloseProbeDelay: Duration = .milliseconds(80)
@@ -46,6 +45,7 @@ final class AXEventHandler {
     var windowInfoBatchProvider: (Set<UInt32>) async throws -> [UInt32: WindowServerInfo]?
     var createdWindowIdentityProvider: (WindowToken) async throws -> CreatedWindowIdentity = lookupCreatedWindowIdentity
     var frameObservations = FrameObservations()
+    var borderBoundsObservation = BorderBoundsObservation()
     var lifecycleQueries = LifecycleQueries()
     var windowSubscriptionProvider: ([UInt32]) -> Bool
     var preparedWindowSubscriptionRetainCounts: [UInt32: Int] = [:]

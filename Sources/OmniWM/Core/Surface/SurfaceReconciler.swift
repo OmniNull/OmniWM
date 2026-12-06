@@ -27,6 +27,8 @@ final class SurfaceReconciler {
     private(set) var borderOrderCheckTask: Task<Void, Never>?
     private var pendingWorkspaceBorderFadeToken: WindowToken?
     private var pendingWorkspaceBorderFadeWorkspaceId: WorkspaceDescriptor.ID?
+    var settledBorderBounds: SettledBorderBounds?
+    var frameRegistrationsAvailableForTesting: Bool?
     fileprivate let borderApplier: BorderSurfaceApplier
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
     private let applyTabRails: TabRailApply
@@ -70,7 +72,9 @@ final class SurfaceReconciler {
             self?.noteBorderChanged()
         }
         borderApplier.onDisplayScaleInvalidated = { [weak self] in
-            self?.noteBorderChanged()
+            guard let self else { return }
+            invalidateBorderBounds()
+            noteBorderChanged()
         }
         borderApplier.onCornerSampleResolved = { [weak self] in
             self?.noteBorderChanged()
@@ -204,17 +208,6 @@ final class SurfaceReconciler {
         controller.tabRailManager.applyAnimationGeometry(commands, in: workspaceId)
     }
 
-    func cleanup() {
-        reconcileScheduled = false
-        forceOrderingOnNextReconcile = false
-        pendingReconcileScope = nil
-        cleanupBorder()
-        parkingEdgeMaskManager.removeAll()
-        nativeFullscreenState.cleanup()
-        appliedScene = .empty
-        controller?.scriptLayoutObserver?.layoutBaseline = .waitingForServices
-    }
-
     private func flushScheduledReconcile() {
         guard reconcileScheduled else { return }
         reconcileNow()
@@ -223,12 +216,12 @@ final class SurfaceReconciler {
     private func runFullReconcile(forceOrdering: Bool) {
         BorderOpMetricsRecorder.shared.noteFullScenePass()
         guard let controller else { return }
-        let world = WorldView(controller: controller)
+        let world = makeBorderWorldView(controller)
         nativeFullscreenState.prepareForReconcile(
             servicesStarted: world.hasStartedServices,
             workspaceManager: controller.workspaceManager
         )
-        var desired = SurfaceDerivation.derive(world: world)
+        var desired = SurfaceDerivation.derive(world: world, retainedBounds: &settledBorderBounds)
         nativeFullscreenState.replaceDescriptors(desired.placeholders)
         desired.placeholders = desired.placeholders.map { descriptor in
             let previous = appliedScene.placeholders.first {
@@ -263,9 +256,9 @@ final class SurfaceReconciler {
     private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {
         BorderOpMetricsRecorder.shared.noteBorderOnlyPass()
         guard let controller else { return }
-        let world = WorldView(controller: controller)
+        let world = makeBorderWorldView(controller)
         let desiredBorder = world.hasStartedServices
-            ? SurfaceDerivation.deriveBorder(world: world)
+            ? SurfaceDerivation.deriveBorder(world: world, retainedBounds: &settledBorderBounds)
             : nil
         let outcome = applyReconciledBorder(
             desiredBorder, forceOrdering: forceOrdering,
@@ -428,17 +421,30 @@ extension SurfaceReconciler {
     }
 
     func hideNativeBorder(for token: WindowToken) {
+        invalidateBorderBounds(for: token.windowId)
         guard let border = appliedScene.border, border.token == token, border.presentation == nil else { return }
         borderApplier.apply(nil, forceOrdering: false)
         appliedScene.border = nil
     }
 
     func cleanupBorder() {
+        invalidateBorderBounds()
         borderOrderCheckTask?.cancel()
         borderOrderCheckTask = nil
         clearPendingWorkspaceBorderFade()
         borderApplier.cleanup()
         appliedScene.border = nil
+    }
+
+    func cleanup() {
+        reconcileScheduled = false
+        forceOrderingOnNextReconcile = false
+        pendingReconcileScope = nil
+        cleanupBorder()
+        parkingEdgeMaskManager.removeAll()
+        nativeFullscreenState.cleanup()
+        appliedScene = .empty
+        controller?.scriptLayoutObserver?.layoutBaseline = .waitingForServices
     }
 
     func ringWindowId(orderedAbove target: UInt32) -> UInt32? {
@@ -469,13 +475,6 @@ extension SurfaceReconciler {
                 if isWindowBelow(ring, target) { noteRestackOccurred() }
             }
         }
-    }
-
-    func handleVerifiedFrameApplySuccess(_ result: AXFrameApplyResult) {
-        guard let controller else { return }
-        let token = WindowToken(pid: result.pid, windowId: result.windowId)
-        guard controller.workspaceManager.borderFocusToken == token else { return }
-        noteBorderChanged()
     }
 
     func noteInvalidation(_ scope: SessionSurfaceInvalidationScope) {

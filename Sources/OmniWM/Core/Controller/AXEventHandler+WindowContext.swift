@@ -29,6 +29,8 @@ enum WindowServerIdentityResolution {
 
 @MainActor
 extension AXEventHandler {
+    static let createPlacementContextTTL: TimeInterval = 15
+
     func setup() {
         CGSEventObserver.shared.start()
     }

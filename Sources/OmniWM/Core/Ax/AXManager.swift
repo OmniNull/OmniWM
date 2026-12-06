@@ -18,6 +18,7 @@ final class AXManager {
     var onTerminalFrameRefusal: ((AXFrameTerminalRefusal) -> Void)?
     var onFrameApplyTerminated: ((AXFrameApplyResult) -> Void)?
     var onFrameApplySucceeded: ((AXFrameApplyResult) -> Void)?
+    var borderBoundsObservation = BorderBoundsObservation()
     var onStableSizeClamp: ((AXFrameApplyResult) -> Void)?
     var onParkFrameApplyFailed: ((AXFrameApplyResult) -> Void)?
     var onManagedWindowBindingFailed: ((pid_t) -> Void)? {
@@ -196,18 +197,6 @@ final class AXManager {
         nativeTitleBarDrag?.token == token
     }
 
-    func recordSkyLightMove(windowId: Int, origin: CGPoint) {
-        skyLightLivePositionByWindowId[windowId] = origin
-    }
-
-    func skyLightLivePosition(for windowId: Int) -> CGPoint? {
-        skyLightLivePositionByWindowId[windowId]
-    }
-
-    func clearSkyLightLivePosition(for windowId: Int) {
-        skyLightLivePositionByWindowId.removeValue(forKey: windowId)
-    }
-
     func frameStateDump() -> String {
         var sections = ["Ledger:\n\(frameLedger.stateDump())"]
         let inactive = inactiveWorkspaceWindowIds.sorted()
@@ -353,6 +342,18 @@ final class AXManager {
 }
 
 extension AXManager {
+    func recordSkyLightMove(windowId: Int, origin: CGPoint) {
+        skyLightLivePositionByWindowId[windowId] = origin
+    }
+
+    func skyLightLivePosition(for windowId: Int) -> CGPoint? {
+        skyLightLivePositionByWindowId[windowId]
+    }
+
+    func clearSkyLightLivePosition(for windowId: Int) {
+        skyLightLivePositionByWindowId.removeValue(forKey: windowId)
+    }
+
     func isAwaitingFrameWrite(_ windowId: Int) -> Bool {
         frameLedger.hasPendingFrameWrite(for: windowId) || pendingFrameRetryRequestsByWindowId[windowId] != nil
     }

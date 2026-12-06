@@ -6,6 +6,12 @@ import Foundation
 import OmniWMIPC
 
 extension WMController {
+    #if DEBUG
+        func testFloatingSpawnMonitorId(pid: pid_t) -> Monitor.ID? {
+            placementResolver.floatingSpawnMonitorId(pid: pid)
+        }
+    #endif
+
     func resolveWorkspaceForNewWindow(
         workspaceName: String? = nil,
         assignToWorkspaceForAllWindows: Bool = false,

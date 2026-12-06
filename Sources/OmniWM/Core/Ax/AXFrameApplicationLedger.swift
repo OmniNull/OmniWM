@@ -61,7 +61,7 @@ final class AXFrameApplicationLedger {
     }
 
     func hasPendingFrameWrite(for windowId: Int) -> Bool {
-        pendingFrameWrites[windowId] != nil
+        pendingFrameWrites.index(forKey: windowId) != nil
     }
 
     func pendingFrameWrite(for windowId: Int) -> CGRect? {

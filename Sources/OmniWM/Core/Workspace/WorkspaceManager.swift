@@ -43,6 +43,7 @@ final class WorkspaceManager {
     var onSessionStateChanged: ((SessionSurfaceInvalidationScope) -> Void)?
     var onRuntimeInvalidation:
         ((WorkspaceDescriptor.ID?, InvalidationDomain, SessionSurfaceInvalidationScope) -> Void)?
+    var borderBoundsObservation = BorderBoundsObservation()
     var scriptWindowOpenObserver: ConfigScriptEventObservers?
     var scriptWindowCloseObserver: ConfigScriptEventObservers?
     var scriptGeometryObserver: ConfigScriptEventObservers?

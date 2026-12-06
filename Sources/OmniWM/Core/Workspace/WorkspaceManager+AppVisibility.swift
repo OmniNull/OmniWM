@@ -30,6 +30,9 @@ extension WorkspaceManager {
     ) -> Set<WorkspaceDescriptor.ID> {
         let changedPIDs = hiddenAppPIDs.symmetricDifference(pids)
         guard !changedPIDs.isEmpty else { return [] }
+        if let pid = borderBoundsObservation.token?.pid, changedPIDs.contains(pid) {
+            borderBoundsObservation.invalidate()
+        }
         let entries = allEntries()
         if scriptGeometryObserver != nil {
             for entry in entries where changedPIDs.contains(entry.pid) {

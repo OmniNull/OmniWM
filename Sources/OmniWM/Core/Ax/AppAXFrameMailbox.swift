@@ -108,6 +108,16 @@ final class AppAXFrameMailbox {
         activeDrain?.items.first { $0.request.windowId == windowId }?.request
     }
 
+    func hasOutstandingFrameWrite(for windowId: Int) -> Bool {
+        if pendingByWindowId.index(forKey: windowId) != nil { return true }
+        guard let activeDrain else { return false }
+        let items = activeDrain.items.span
+        for index in items.indices where items[index].request.windowId == windowId {
+            return true
+        }
+        return false
+    }
+
     var runtimeDepths: AppAXMailboxDepths {
         switch lane {
         case .ordinary:

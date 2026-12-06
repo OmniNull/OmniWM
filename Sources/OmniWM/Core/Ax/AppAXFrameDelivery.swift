@@ -36,6 +36,11 @@ final class AppAXFrameDelivery {
         frameMailbox.inFlightFrameWrite(for: windowId)
     }
 
+    func hasOutstandingFrameWrite(for windowId: Int) -> Bool {
+        frameMailbox.hasOutstandingFrameWrite(for: windowId)
+            || parkFrameMailbox.hasOutstandingFrameWrite(for: windowId)
+    }
+
     func cancelFrameJob(for windowId: Int) {
         _ = frameWriteGenerations.nextGeneration(for: windowId)
     }

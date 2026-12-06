@@ -8,13 +8,16 @@ import Foundation
 struct WorldView {
     private let controller: WMController
     private let liveBoundsProvider: ((Int) -> CGRect?)?
+    private let frameRegistrationsAvailableForTesting: Bool?
 
     init(
         controller: WMController,
-        liveBoundsProvider: ((Int) -> CGRect?)? = nil
+        liveBoundsProvider: ((Int) -> CGRect?)? = nil,
+        frameRegistrationsAvailableForTesting: Bool? = nil
     ) {
         self.controller = controller
         self.liveBoundsProvider = liveBoundsProvider
+        self.frameRegistrationsAvailableForTesting = frameRegistrationsAvailableForTesting
     }
 
     var hasStartedServices: Bool {
@@ -81,6 +84,10 @@ struct WorldView {
     @MainActor
     struct BorderLifecycle {
         fileprivate let handler: AXEventHandler
+
+        func isSubscribed(_ windowId: UInt32) -> Bool {
+            handler.lastSuccessfulWindowSubscriptionIds.contains(windowId)
+        }
 
         func hasPendingClose(for entry: borrowing WindowState) -> Bool {
             handler.hasPendingWindowClose(entry.token, workspaceId: entry.workspaceId)
@@ -281,11 +288,60 @@ struct WorldView {
         else { return false }
         return true
     }
+}
 
-    func borderFrame(for entry: WindowState) -> CGRect? {
+extension WorldView {
+    func borderFrame(for entry: borrowing WindowState) -> CGRect? {
         if let observed = observedWindowBounds(windowId: entry.windowId) {
             return observed
         }
+        return borderFrameFallback(for: entry)
+    }
+
+    func settledBorderFrame(
+        for entry: borrowing WindowState,
+        lifecycle: borrowing BorderLifecycle,
+        retainedBounds: inout SettledBorderBounds?
+    ) -> CGRect? {
+        let axManager = controller.axManager
+        guard case .external = entry.target,
+              frameRegistrationsAvailableForTesting ?? CGSEventObserver.shared.hasFrameNotificationRegistrations,
+              let revision = lifecycle.handler.currentWindowSubscriptionRevision,
+              !SkyLight.shared.isTransactionScopeActive,
+              !axManager.hasOutstandingFrameWrite(for: entry.token)
+        else {
+            retainedBounds = nil
+            return borderFrame(for: entry)
+        }
+        let workspaceManager = controller.workspaceManager
+        if let retainedBounds,
+           retainedBounds.token == entry.token,
+           retainedBounds.admission == entry.admission,
+           retainedBounds.subscriptionRevision == revision,
+           retainedBounds.geometry.observed == lifecycle.handler.borderBoundsObservation.revision,
+           retainedBounds.geometry.written == axManager.borderBoundsObservation.revision,
+           retainedBounds.geometry.model == workspaceManager.borderBoundsObservation.revision
+        {
+            return retainedBounds.frame
+        }
+        retainedBounds = nil
+        guard let windowId = UInt32(exactly: entry.windowId), lifecycle.isSubscribed(windowId) else {
+            return borderFrame(for: entry)
+        }
+        let geometry = BorderBoundsRevisions(
+            watching: entry.token, events: lifecycle.handler, writes: axManager, model: workspaceManager
+        )
+        guard let observed = observedWindowBounds(windowId: entry.windowId) else {
+            return borderFrameFallback(for: entry)
+        }
+        retainedBounds = SettledBorderBounds(
+            token: entry.token, admission: entry.admission, subscriptionRevision: revision,
+            geometry: geometry, frame: observed
+        )
+        return observed
+    }
+
+    private func borderFrameFallback(for entry: borrowing WindowState) -> CGRect? {
         BorderOpMetricsRecorder.shared.noteBoundsQueryFallback()
         if let pending = controller.axManager.pendingFrameWrite(for: entry.windowId) {
             return pending
@@ -297,7 +353,7 @@ struct WorldView {
         controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
     }
 
-    func cachedBorderFrame(for entry: WindowState) -> CGRect? {
+    func cachedBorderFrame(for entry: borrowing WindowState) -> CGRect? {
         if let pending = controller.axManager.pendingFrameWrite(for: entry.windowId) {
             return pending
         }
@@ -320,6 +376,9 @@ struct WorldView {
     func observedWindowBounds(windowId: Int) -> CGRect? {
         if let liveBoundsProvider {
             return liveBoundsProvider(windowId)
+        }
+        if let testProvider = controller.borderLiveBoundsProviderForTesting {
+            return testProvider(windowId)
         }
         guard windowId > 0,
               let bounds = MainThreadAXSpanTrace.measure(.borderLiveBounds, windowId: windowId, {
