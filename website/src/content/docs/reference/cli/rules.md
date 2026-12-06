@@ -130,9 +130,10 @@ and any other window joins the slot. When a workspace destination wins for a scr
 its slot for that workspace.
 A manual Tile/Float override still wins over the rule's layout, and `rule apply` reports success without removing it.
 `omniwmctl query windows` shows the override as `manualOverride`; `omniwmctl window toggle-floating <opaque-id>`
-removes it, and the window takes its layout from the rules again. Two scratchpad cases are exceptions: a window that
-joins a scratchpad slot is floated and its `forceTile` override becomes `forceFloat`, and a scratchpad member that
-leaves for an assigned workspace can have its override cleared before the rules are re-evaluated.
+removes it, and the window takes its layout from the rules again. Two cases around scratchpad membership are
+exceptions: joining a scratchpad slot floats the window and turns a `forceTile` override into `forceFloat`, and when
+a workspace destination wins, a scratchpad member's override is cleared during release before the rules are
+re-evaluated.
 
 | Target | Description |
 |--------|-------------|
