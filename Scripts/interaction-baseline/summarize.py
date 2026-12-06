@@ -403,6 +403,7 @@ def print_manifest(manifest):
         "settings hash": manifest.get("settings_sha256"),
         "displays": manifest.get("displays"),
         "pass": manifest.get("pass"),
+        "pacing": f"{manifest['cadence_ms']} ms cadence" if "cadence_ms" in manifest else "back to back",
     })
     for label, value in facts.items():
         if value is None:
@@ -468,7 +469,7 @@ def summarize(directory):
 
 
 def comparable_environment(manifest):
-    names = ("displays", "os", "hardware", "pass", "blocks", "attempts", "case_order", "seed",
+    names = ("displays", "os", "hardware", "pass", "blocks", "attempts", "case_order", "seed", "cadence_ms",
              "onscreen_normal_windows_at_start", "clock")
     environment = {key: manifest.get(key) for key in names}
     environment["settings"] = manifest.get("settings_sha256"), manifest.get("settings")

@@ -26,6 +26,8 @@ struct Trial: Encodable {
     var source: Endpoint?
     var target: Endpoint?
     var requestId: String?
+    var tSlotDueNs: UInt64?
+    var tAttemptStartNs: UInt64?
     var tSendNs: UInt64?
     var tReplyNs: UInt64?
     var replyStatus: String?
@@ -45,6 +47,8 @@ struct Trial: Encodable {
     enum CodingKeys: String, CodingKey {
         case `case`, pass, block, attempt, direction, source, target, outcome, reason
         case requestId = "request_id"
+        case tSlotDueNs = "t_slot_due_ns"
+        case tAttemptStartNs = "t_attempt_start_ns"
         case tSendNs = "t_send_ns"
         case tReplyNs = "t_reply_ns"
         case replyStatus = "reply_status"

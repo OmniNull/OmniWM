@@ -13,8 +13,45 @@ struct RunOptions {
     var blocks = 3
     var attempts = 40
     var seed: UInt64 = 1
+    var cadenceMs: Int?
+    var bordersEnabled = true
     var cases = Case.all
     var quitRunningOmniWM = false
+}
+
+struct Cadence {
+    private static let timers = DispatchQueue(label: "com.omniwm.interaction-baseline.cadence", qos: .userInteractive)
+
+    let start: UInt64
+    let interval: UInt64
+
+    init(milliseconds: Int, attempts: Int, from start: UInt64) throws {
+        let (interval, intervalOverflow) = UInt64(milliseconds)
+            .multipliedReportingOverflow(by: Deadline.nanosecondsPerMillisecond)
+        let (span, spanOverflow) = interval.multipliedReportingOverflow(by: UInt64(attempts))
+        let (last, lastOverflow) = start.addingReportingOverflow(span)
+        guard !intervalOverflow, !spanOverflow, !lastOverflow,
+              DispatchTime(uptimeNanoseconds: last) != .distantFuture
+        else { throw DriverError("\(attempts) attempts \(milliseconds) ms apart cannot be scheduled") }
+        self.start = start
+        self.interval = interval
+    }
+
+    func due(_ index: Int) -> UInt64 {
+        start + UInt64(index + 1) * interval
+    }
+
+    static func release(at due: UInt64) -> Bool {
+        guard uptimeNs() < due else { return false }
+        let released = DispatchSemaphore(value: 0)
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: timers)
+        timer.schedule(deadline: DispatchTime(uptimeNanoseconds: due), leeway: .nanoseconds(0))
+        timer.setEventHandler { released.signal() }
+        timer.activate()
+        released.wait()
+        timer.cancel()
+        return true
+    }
 }
 
 struct SeededGenerator: RandomNumberGenerator {
@@ -39,6 +76,9 @@ final class Runner {
         guard !FileManager.default.fileExists(atPath: options.output.path) else {
             throw DriverError("\(options.output.path) already exists; every run needs a fresh folder")
         }
+        if let cadence = options.cadenceMs {
+            _ = try Cadence(milliseconds: cadence, attempts: options.attempts, from: uptimeNs())
+        }
         for folder in ["metrics", "traces", "logs"] {
             try FileManager.default.createDirectory(
                 at: options.output.appending(path: folder), withIntermediateDirectories: true
@@ -59,7 +99,11 @@ final class Runner {
         }
         let paths = BenchPaths(run: options.output)
         _ = try UnixSocket.address(paths.socket)
-        let bench = try BenchOmniWM(products: options.products, paths: paths)
+        let bench = try BenchOmniWM(
+            products: options.products,
+            paths: paths,
+            settings: BenchSeed.settings(bordersEnabled: options.bordersEnabled)
+        )
         var apps: [FixtureApp] = []
         defer {
             apps.forEach { $0.quit() }
@@ -128,8 +172,22 @@ final class Runner {
             if tracePending { report { try session.perform(Requests.capture(.stop), "stop the block trace capture") } }
         }
         try session.metricsLine().write(to: options.output.appending(path: "metrics/\(label)-before.json"))
+        let cadence = try options.cadenceMs.map {
+            try Cadence(milliseconds: $0, attempts: options.attempts, from: uptimeNs())
+        }
         for index in 0 ..< options.attempts {
             var trial = Trial(case: testCase.name, pass: options.pass, block: block, attempt: index + 1)
+            if let cadence {
+                let due = cadence.due(index)
+                trial.tSlotDueNs = due
+                let released = Cadence.release(at: due)
+                trial.tAttemptStartNs = uptimeNs()
+                guard released else {
+                    trial.reason = "block ended: the previous attempt ran past this attempt's slot"
+                    try write(trial)
+                    break
+                }
+            }
             do {
                 try session.attempt(testCase, scene: scene, index: index, into: &trial)
             } catch {
@@ -189,6 +247,9 @@ final class Runner {
         manifest["blocks"] = options.blocks
         manifest["attempts"] = options.attempts
         manifest["seed"] = options.seed
+        if let cadence = options.cadenceMs {
+            manifest["cadence_ms"] = cadence
+        }
         manifest["os"] = ProcessInfo.processInfo.operatingSystemVersionString
         manifest["hardware"] = Self.sysctlString("hw.model")
         manifest["displays"] = Screen.displays()
