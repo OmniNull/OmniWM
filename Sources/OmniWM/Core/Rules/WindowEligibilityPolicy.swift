@@ -33,6 +33,14 @@ struct WindowEligibilityPolicy {
             return true
         }
         if facts.ax.attributeFetchSucceeded,
+           facts.ax.bundleId == "com.apple.automator.xpc.runner",
+           facts.ax.role == (kAXWindowRole as String),
+           facts.ax.subrole == (kAXDialogSubrole as String),
+           facts.ax.isModal == true
+        {
+            return true
+        }
+        if facts.ax.attributeFetchSucceeded,
            facts.ax.role == (kAXWindowRole as String),
            let titleRegex = Self.pictureInPictureTitleRegex(for: facts.ax.bundleId),
            let title = facts.ax.title,
