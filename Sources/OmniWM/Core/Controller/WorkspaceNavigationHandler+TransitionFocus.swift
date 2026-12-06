@@ -50,7 +50,8 @@ extension WorkspaceNavigationHandler {
         startScrollAnimation: Bool,
         affectedWorkspaces: Set<WorkspaceDescriptor.ID> = [],
         placementSubmitted: LayoutRefreshController.PostLayoutAction? = nil,
-        placementInvalidated: LayoutRefreshController.PostLayoutAction? = nil
+        placementInvalidated: LayoutRefreshController.PostLayoutAction? = nil,
+        tracePreview: WorkspacePostLayoutTrace.Preview? = nil
     ) {
         guard let controller else { return }
         let handoff = resolveWorkspaceTransitionFocusHandoff(for: targetWorkspaceId)
@@ -70,6 +71,28 @@ extension WorkspaceNavigationHandler {
                 controller.layoutRefreshController.startScrollAnimation(for: targetWorkspaceId)
             }
         }
+        let invalidated: LayoutRefreshController.PostLayoutAction = { [weak controller] in
+            placementInvalidated?()
+            guard let controller,
+                  controller.intentLedger.newestFocusIntentId() == newestFocusIntentId,
+                  controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
+            else { return }
+            WorkspacePostLayoutTrace.recordFallback()
+            handoffAction()
+        }
+        let generation = FrameEffectTraceContext.captureSessionGeneration
+        let invalidatedAction = if generation == 0 {
+            consume invalidated
+        } else {
+            WorkspacePostLayoutTrace.observeInvalidation(
+                consume invalidated,
+                transition: .init(
+                    destination: targetWorkspaceId, target: handoff.focusToken, preview: tracePreview,
+                    hasPlacementCallback: placementInvalidated != nil
+                ),
+                generation: generation
+            )
+        }
         controller.layoutRefreshController.commitWorkspaceTransition(
             affectedWorkspaces: affectedWorkspaces,
             reason: .workspaceTransition,
@@ -77,14 +100,7 @@ extension WorkspaceNavigationHandler {
                 handoffAction()
                 placementSubmitted?()
             },
-            postLayoutInvalidated: { [weak controller] in
-                placementInvalidated?()
-                guard let controller,
-                      controller.intentLedger.newestFocusIntentId() == newestFocusIntentId,
-                      controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
-                else { return }
-                handoffAction()
-            }
+            postLayoutInvalidated: invalidatedAction
         )
     }
 }

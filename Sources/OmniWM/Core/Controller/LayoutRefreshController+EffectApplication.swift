@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Dispatch
 import Foundation
 import QuartzCore
 
@@ -74,10 +75,20 @@ extension LayoutRefreshController {
             where activeWorkspaceIdsForFocusValidation.contains(workspaceId)
         {
             let preferredRecoveryToken = plan.effects.focusValidationPreferredTokens[workspaceId]
+            let generation = FrameEffectTraceContext.captureSessionGeneration
+            let start = generation == 0 ? 0 : DispatchTime.now().uptimeNanoseconds
+            let before = generation == 0 ? 0 : controller.workspaceManager.worldSeq
             controller.ensureFocusedTokenValid(
                 in: workspaceId,
                 preferredRecoveryToken: preferredRecoveryToken
             )
+            if generation != 0, generation == FrameEffectTraceContext.captureSessionGeneration {
+                WorkspacePostLayoutTrace.shared.record(.focusValidation(
+                    generation: generation, start: start, end: DispatchTime.now().uptimeNanoseconds,
+                    workspace: workspaceId, preferred: preferredRecoveryToken,
+                    before: before, after: controller.workspaceManager.worldSeq
+                ))
+            }
         }
 
         for postLayoutAction in forwardedPostLayoutActions(acceptedSeqs) {

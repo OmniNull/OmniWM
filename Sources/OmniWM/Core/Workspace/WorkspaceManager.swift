@@ -190,13 +190,12 @@ final class WorkspaceManager {
         world.isSeqEpochCurrent(plannedSeq, domains: domains)
     }
 
-    func isSeqCurrent(
-        _ plannedSeq: UInt64,
-        for workspaceId: WorkspaceDescriptor.ID,
-        domains: InvalidationDomain
-    ) -> Bool {
-        guard workspaceCatalog.descriptor(for: workspaceId) != nil else { return false }
-        return world.isSeqCurrent(plannedSeq, for: workspaceId, domains: domains)
+    func isSeqCurrent(_ plannedSeq: UInt64, for id: WorkspaceDescriptor.ID, domains: InvalidationDomain) -> Bool {
+        workspaceCatalog.descriptor(for: id) != nil && world.isSeqCurrent(plannedSeq, for: id, domains: domains)
+    }
+
+    func workspaceInvalidationMarks(_ id: WorkspaceDescriptor.ID) -> InvalidationMarks {
+        world.invalidationMarks(for: id)
     }
 }
 

@@ -365,7 +365,15 @@ struct RefreshPostLayoutAction {
     @MainActor
     func runIfCurrent(using workspaceManager: WorkspaceManager) {
         guard isCurrent(using: workspaceManager) else {
-            invalidatedAction?()
+            let generation = FrameEffectTraceContext.captureSessionGeneration
+            if generation == 0 {
+                invalidatedAction?()
+            } else {
+                WorkspacePostLayoutTrace.runRejection(
+                    generation: generation, workspaceSeqs: workspaceSeqs, domains: domains,
+                    manager: workspaceManager, invalidatedAction: invalidatedAction
+                )
+            }
             return
         }
         action()

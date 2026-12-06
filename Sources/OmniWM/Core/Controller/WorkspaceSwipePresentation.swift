@@ -292,7 +292,7 @@ extension WorkspaceSwipePresentation {
         flight.serial = latestSerial
         flights[monitor.id] = flight
         if tracksGesture { gestureFlight = flight }
-        trace(predecessor == nil ? "began" : "chained")
+        trace(predecessor == nil ? "began" : "chained", flightSerial: flight.serial)
     }
 
     func cancel(reason: String) {
@@ -320,7 +320,7 @@ extension WorkspaceSwipePresentation {
         controller?.axManager.workspaceFrameSettlements.removeAll { $0 === flight.settlement }
         if !keepingPreview { previews[monitorId]?.stop() }
         if preparation?.monitor.id == monitorId { preparation = nil }
-        trace(reason, progress: flight.progress)
+        trace(reason, progress: flight.progress, flightSerial: flight.serial)
         controller?.surfaceReconciler.noteWorldChanged()
         refreshController?.stopDisplayLinkIfIdle(for: flight.preparation.monitor.displayId)
         if settlingFocus, flight.serial == latestSerial, !flight.committing, reason != "chained",
@@ -357,8 +357,7 @@ extension WorkspaceSwipePresentation {
     func commit(_ flight: Flight) {
         let monitor = flight.preparation.monitor
         guard let controller, let refreshController,
-              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id
-              == flight.preparation.source.id
+              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == flight.preparation.source.id
         else {
             cancel(flight, reason: "superseded")
             return
@@ -379,7 +378,7 @@ extension WorkspaceSwipePresentation {
             cancel(flight, reason: "commit-failed")
             return
         }
-        trace(takesFocus ? "committed" : "committed-background", progress: flight.progress)
+        trace(takesFocus ? "committed" : "committed-background", progress: flight.progress, flightSerial: flight.serial)
         let placementSubmitted: LayoutRefreshController.PostLayoutAction = { [weak self, weak flight] in
             guard let self, let flight else { return }
             didSubmitPlacement(flight)
@@ -392,18 +391,42 @@ extension WorkspaceSwipePresentation {
             focusOwed = false
             controller.workspaceNavigationHandler.commitWorkspaceTransitionFocusHandoff(
                 targetWorkspaceId: flight.destination.id, monitor: monitor, startScrollAnimation: false,
-                placementSubmitted: placementSubmitted, placementInvalidated: placementInvalidated
+                placementSubmitted: placementSubmitted, placementInvalidated: placementInvalidated,
+                tracePreview: postLayoutTracePreview(for: flight)
             )
         } else {
             focusOwed = flights.values.contains { $0.serial > flight.serial }
             refreshController.stopScrollAnimation(for: monitor.displayId)
             refreshController.commitWorkspaceTransition(
-                postLayout: placementSubmitted, postLayoutInvalidated: placementInvalidated
+                postLayout: placementSubmitted,
+                postLayoutInvalidated: backgroundInvalidation(consume placementInvalidated, for: flight)
             )
             if !focusOwed { keepFocusOffHiddenWorkspace(flight.preparation.source.id) }
         }
         flight.phase = .waitingForPlacement
         refreshController.stopDisplayLinkIfIdle(for: monitor.displayId)
+    }
+
+    private func postLayoutTracePreview(for flight: Flight) -> WorkspacePostLayoutTrace.Preview? {
+        guard FrameEffectTraceContext.captureSessionGeneration != 0 else { return nil }
+        return .init(serial: flight.serial, route: flight.isKeyboard ? .keyboardPreview : .gesturePreview)
+    }
+
+    private func backgroundInvalidation(
+        _ action: consuming @escaping LayoutRefreshController.PostLayoutAction,
+        for flight: Flight
+    ) -> LayoutRefreshController.PostLayoutAction {
+        guard let preview = postLayoutTracePreview(for: flight) else { return consume action }
+        return WorkspacePostLayoutTrace.observeInvalidation(
+            consume action,
+            transition: .init(
+                destination: flight.destination.id,
+                target: nil,
+                preview: preview,
+                hasPlacementCallback: true
+            ),
+            generation: FrameEffectTraceContext.captureSessionGeneration
+        )
     }
 
     private func keepFocusOffHiddenWorkspace(_ workspaceId: WorkspaceDescriptor.ID) {

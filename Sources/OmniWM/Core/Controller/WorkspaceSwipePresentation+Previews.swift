@@ -59,14 +59,15 @@ extension WorkspaceSwipePresentation {
         )
     }
 
-    func trace(_ action: String, progress: Double = 0) {
+    func trace(_ action: String, progress: Double = 0, flightSerial: Int? = nil) {
         guard TrackpadScrollTrace.shared.isActive else { return }
         TrackpadScrollTrace.record(.workspacePresentation(
             renderer: "preview",
             action: action,
             progress: progress,
             velocity: flight?.motion.velocity(at: mediaTimeProvider()),
-            target: flight?.motion.target
+            target: flight?.motion.target,
+            flightSerial: flightSerial
         ))
     }
 }
