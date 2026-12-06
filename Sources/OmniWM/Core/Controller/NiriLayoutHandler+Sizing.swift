@@ -19,9 +19,7 @@ extension NiriLayoutHandler {
     func cycleSize(forward: Bool) {
         performWindowSizing(on: .focused) { engine, windowNode, context, state in
             guard let column = engine.findColumn(containing: windowNode, in: context.workspaceId) else { return nil }
-            fittingVisibleColumns(around: column, engine: engine, context: context, state: &state) { state in
-                engine.cycleColumnSpanAroundCentre(column, forwards: forward, context: context, state: &state)
-            }
+            cycleColumnPreset(column, forward: forward, centred: true, engine: engine, context: context, state: &state)
             return .containerPrimarySpanChanged
         }
     }
@@ -30,9 +28,7 @@ extension NiriLayoutHandler {
     func cycleContainerPrimarySpan(forward: Bool, target: WindowTarget = .focused) -> Bool {
         performWindowSizing(on: target) { engine, windowNode, context, state in
             guard let column = engine.findColumn(containing: windowNode, in: context.workspaceId) else { return nil }
-            fittingVisibleColumns(around: column, engine: engine, context: context, state: &state) { state in
-                engine.toggleContainerPrimarySpan(column, forwards: forward, context: context, state: &state)
-            }
+            cycleColumnPreset(column, forward: forward, centred: false, engine: engine, context: context, state: &state)
             return .containerPrimarySpanChanged
         }
     }
@@ -40,15 +36,84 @@ extension NiriLayoutHandler {
     @discardableResult
     func cycleWindowPrimarySpan(forward: Bool, target: WindowTarget = .focused) -> Bool {
         performWindowSizing(on: target) { engine, windowNode, context, state in
-            fittingVisibleColumns(
-                around: engine.findColumn(containing: windowNode, in: context.workspaceId),
-                engine: engine,
-                context: context,
-                state: &state
-            ) { state in
-                engine.toggleWindowPrimarySpan(windowNode, forwards: forward, context: context, state: &state)
+            if let column = engine.findColumn(containing: windowNode, in: context.workspaceId) {
+                cycleColumnPreset(
+                    column, forward: forward, centred: false, engine: engine, context: context, state: &state
+                )
             }
             return .windowSizeChanged(token: windowNode.token)
+        }
+    }
+
+    private func cycleColumnPreset(
+        _ column: NiriContainer,
+        forward: Bool,
+        centred: Bool,
+        engine: NiriLayoutEngine,
+        context: NiriInteractionContext,
+        state: inout ViewportState
+    ) {
+        fittingVisibleColumns(around: column, engine: engine, context: context, state: &state) { state in
+            let recheck = { (width: CGFloat) in
+                self.recheckLearnedWidthForPreset(width, column: column, engine: engine, context: context)
+            }
+            if centred {
+                engine.cycleColumnSpanAroundCentre(
+                    column, forwards: forward, context: context, state: &state, willApplyWidthPreset: recheck
+                )
+            } else {
+                engine.toggleContainerPrimarySpan(
+                    column, forwards: forward, context: context, state: &state, willApplyWidthPreset: recheck
+                )
+            }
+        }
+    }
+
+    private func recheckLearnedWidthForPreset(
+        _ width: CGFloat,
+        column: NiriContainer,
+        engine: NiriLayoutEngine,
+        context: NiriInteractionContext
+    ) {
+        guard let controller, isShownOnADisplay(context.workspaceId),
+              column.liveSlotSpan == nil,
+              let monitor = controller.workspaceManager.monitor(for: context.workspaceId)
+        else { return }
+
+        let manager = controller.workspaceManager
+        let contentWidth = width - engine.tabContentInset(for: column)
+        let bounds = (
+            workArea: controller.insetWorkingFrame(for: monitor).size,
+            cappedAxes: monitor.neighborAxes(among: manager.monitors)
+        )
+        for window in engine.projectedWindows(in: column, workspaceId: context.workspaceId)
+            where !window.isHiddenInTabbedMode && window.sizingMode == .normal && window
+            .deferredMinimumOrientation == nil
+        {
+            let token = window.token
+            guard let entry = manager.entry(for: token), entry.axRef != nil,
+                  entry.layoutReason == .standard, entry.hiddenState == nil,
+                  !manager.isWindowSuppressedByMacOS(entry),
+                  var evidence = manager.observedSizeEvidence(for: token),
+                  contentWidth + FrameTolerance.frameWrite < min(
+                      evidence.minSize.width,
+                      window.constraints.minSize.width
+                  )
+            else { continue }
+            let constraints = controller.layoutRefreshController.cachedLayoutConstraints(
+                for: token, bounds: bounds, includesObservedMinimumWidth: false
+            )
+            guard !constraints.isFixed,
+                  constraints.minSize.width + FrameTolerance.frameWrite < window.constraints.minSize.width
+            else { continue }
+
+            evidence.minSize.width = 1
+            guard manager.setObservedSizeEvidence(evidence, for: token) else { continue }
+            engine.updateWindowConstraints(
+                for: token, constraints: constraints, packingHints: evidence.hints, in: context.workspaceId,
+                motion: context.motion
+            )
+            controller.axManager.invalidateAppliedFrame(for: token.windowId)
         }
     }
 

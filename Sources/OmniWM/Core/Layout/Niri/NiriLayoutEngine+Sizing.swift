@@ -225,7 +225,8 @@ extension NiriLayoutEngine {
         _ column: NiriContainer,
         forwards: Bool,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        willApplyWidthPreset: (CGFloat) -> Void = { _ in }
     ) {
         assertSanctionedMutation()
         guard !presetContainerPrimarySpans.isEmpty else { return }
@@ -260,6 +261,7 @@ extension NiriLayoutEngine {
             gaps: context.gaps
         )
 
+        willApplyWidthPreset(newWidth.rawPixels(availableSpan: context.workingFrame.width, gaps: context.gaps))
         applyColumnWidth(
             column,
             width: newWidth,
