@@ -175,6 +175,7 @@ struct LayoutFrameChange {
     let forceApply: Bool
     let allowsTerminalRecovery: Bool
     let allowsPostConfirmationReversion: Bool
+    let rechecksObservedWidth: Bool
 
     init(
         token: WindowToken,
@@ -182,7 +183,8 @@ struct LayoutFrameChange {
         components: FrameMutationComponents = .all,
         forceApply: Bool,
         allowsTerminalRecovery: Bool = false,
-        allowsPostConfirmationReversion: Bool = false
+        allowsPostConfirmationReversion: Bool = false,
+        rechecksObservedWidth: Bool = false
     ) {
         self.token = token
         self.frame = frame
@@ -190,6 +192,7 @@ struct LayoutFrameChange {
         self.forceApply = forceApply
         self.allowsTerminalRecovery = allowsTerminalRecovery
         self.allowsPostConfirmationReversion = allowsPostConfirmationReversion
+        self.rechecksObservedWidth = rechecksObservedWidth
     }
 
     func writing(_ frame: CGRect, components: FrameMutationComponents) -> Self {
@@ -199,7 +202,8 @@ struct LayoutFrameChange {
             components: components,
             forceApply: forceApply,
             allowsTerminalRecovery: allowsTerminalRecovery,
-            allowsPostConfirmationReversion: allowsPostConfirmationReversion && components == .all
+            allowsPostConfirmationReversion: allowsPostConfirmationReversion && components == .all,
+            rechecksObservedWidth: rechecksObservedWidth
         )
     }
 }

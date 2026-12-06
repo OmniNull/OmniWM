@@ -16,6 +16,7 @@ struct ColumnCentreCycle {
     var presetIndex: Int?
     var isFullSpan: Bool
     var span: ClosedRange<CGFloat>?
+    var widthRecheckMidpoint: CGFloat?
 
     func continues(
         _ column: NiriContainer, at index: Int?, span current: ClosedRange<CGFloat>, orientation: Monitor.Orientation
@@ -158,21 +159,60 @@ extension NiriLayoutEngine {
                 context: context
             ) ?? stop
             : stop
+        let nextSpan = presetSpec(next, for: column, context: context)
         setContainerPrimarySpan(
             column,
-            to: presetSpec(next, for: column, context: context),
+            to: nextSpan,
             presetIndex: next,
             context: context,
-            state: &state
+            state: &state,
+            rechecksObservedWidth: true
         )
         cycle.presetStop = next
         cycle.spec = horizontal ? column.width : column.height
         cycle.presetIndex = horizontal ? column.presetWidthIdx : nil
         cycle.isFullSpan = horizontal ? column.isFullWidth : column.isFullHeight
+        cycle.widthRecheckMidpoint = nil
         if !(isViewportAnchor(column, in: context.workspaceId, state: state)
             && centresFocusedColumn(in: context.workspaceId))
         {
             centreColumn(column, on: cycle.centre, animated: true, context: context, state: &state)
+        }
+        cycle.span = settledScreenSpan(of: column, context: context, state: state)
+        column.centreCycle = cycle
+    }
+
+    func selectedColumnAwaitingCentredWidthRecheck(
+        context: NiriInteractionContext, state: ViewportState
+    ) -> NodeId? {
+        guard context.orientation == .horizontal, interactiveMove == nil, interactiveResize == nil,
+              let selected = state.selectedNodeId,
+              let window = findNode(by: selected, in: context.workspaceId),
+              let column = window.parent as? NiriContainer,
+              let cycle = column.centreCycle, cycle.widthRecheckMidpoint != nil,
+              let span = settledScreenSpan(of: column, context: context, state: state),
+              cycle.continues(
+                  column, at: columnIndex(of: column, in: context.workspaceId),
+                  span: span, orientation: context.orientation
+              )
+        else { return nil }
+        return column.id
+    }
+
+    func centreColumnAfterWidthRecheck(
+        _ columnId: NodeId, context: NiriInteractionContext, state: inout ViewportState
+    ) {
+        guard let column = findNode(by: columnId, in: context.workspaceId) as? NiriContainer,
+              var cycle = column.centreCycle, let previous = cycle.span, let midpoint = cycle.widthRecheckMidpoint,
+              column.settledWidth + FrameTolerance.frameWrite < previous.upperBound - previous.lowerBound
+        else { return }
+        cycle.widthRecheckMidpoint = nil
+        guard let selected = state.selectedNodeId, column.windowNodes.contains(where: { $0.id == selected }) else {
+            column.centreCycle = nil
+            return
+        }
+        if !centresFocusedColumn(in: context.workspaceId) {
+            centreColumn(column, on: midpoint, animated: false, context: context, state: &state)
         }
         cycle.span = settledScreenSpan(of: column, context: context, state: state)
         column.centreCycle = cycle

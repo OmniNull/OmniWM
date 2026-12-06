@@ -9,6 +9,7 @@ struct AXPendingFrameWrite {
     var components: AXFrameComponents
     var verify: Bool
     let allowsPostConfirmationReversion: Bool
+    let rechecksObservedWidth: Bool
     var expectedWindow: AXWindowRef
     var requestId: AXFrameRequestId
     var traceRequestId: UInt64
@@ -22,6 +23,7 @@ struct AXPendingFrameWrite {
             && sameAXWindowIdentity(expectedWindow, target.expectedWindow)
             && self.components == components
             && self.verify == verify
+            && rechecksObservedWidth == target.rechecksObservedWidth
             && frame.approximatelyEqual(to: target.frame, tolerance: FrameTolerance.frameWrite)
     }
 

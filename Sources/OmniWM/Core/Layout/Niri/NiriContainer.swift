@@ -6,17 +6,34 @@ import Foundation
 import QuartzCore
 
 class NiriContainer: NiriNode {
-    var displayMode: ColumnDisplay = .normal
+    struct WidthPresetRecheck {
+        let workspaceId: WorkspaceDescriptor.ID
+        var plannedWindows: Set<WindowToken> = []
+    }
 
-    private(set) var activeTileIdx: Int = 0
+    var displayMode: ColumnDisplay = .normal {
+        didSet { if oldValue != displayMode { widthPresetRecheck = nil } }
+    }
 
-    var width: ProportionalSize = .default
+    private(set) var activeTileIdx: Int = 0 {
+        didSet { if isTabbed, oldValue != activeTileIdx { widthPresetRecheck = nil } }
+    }
+
+    var width: ProportionalSize = .default {
+        didSet { if oldValue != width { widthPresetRecheck = nil } }
+    }
 
     var cachedWidth: CGFloat = 0
 
-    var presetWidthIdx: Int?
+    var presetWidthIdx: Int? {
+        didSet { if oldValue != presetWidthIdx { widthPresetRecheck = nil } }
+    }
 
-    var isFullWidth: Bool = false
+    var isFullWidth: Bool = false {
+        didSet { if isFullWidth { widthPresetRecheck = nil } }
+    }
+
+    var widthPresetRecheck: WidthPresetRecheck?
 
     var savedWidth: ProportionalSize?
 
@@ -77,6 +94,7 @@ class NiriContainer: NiriNode {
     override func invalidateChildrenCache() {
         axisSolveRevision &+= 1
         _cachedWindowNodes = nil
+        widthPresetRecheck = nil
         super.invalidateChildrenCache()
     }
 
@@ -96,12 +114,7 @@ class NiriContainer: NiriNode {
             return size
         }
         let bounds = orientation == .horizontal ? widthBounds(contentInset: contentInset) : heightBounds()
-        var result: CGFloat = switch spec {
-        case let .proportion(proportion):
-            (availableSpace - gaps) * proportion - gaps
-        case let .fixed(size):
-            size
-        }
+        var result = spec.rawPixels(availableSpan: availableSpace, gaps: gaps)
         let effectiveMaxConstraint = bounds.max.map { max($0, bounds.min) }
         let packedWindows = applyingPackingHints ? windowNodes : []
         func packedWithinMaximum(_ span: CGFloat) -> CGFloat {
@@ -249,19 +262,6 @@ class NiriContainer: NiriNode {
             availableSpan: workingAreaHeight,
             gaps: gaps
         )
-    }
-
-    func invalidateCachedPrimarySpan(orientation: Monitor.Orientation) {
-        switch orientation {
-        case .horizontal:
-            cachedWidth = 0
-            widthAnimation = nil
-            targetWidth = nil
-        case .vertical:
-            cachedHeight = 0
-            heightAnimation = nil
-            targetHeight = nil
-        }
     }
 
     override var size: CGFloat {

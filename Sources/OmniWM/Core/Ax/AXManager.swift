@@ -358,6 +358,11 @@ extension AXManager {
         frameLedger.hasPendingFrameWrite(for: windowId) || pendingFrameRetryRequestsByWindowId[windowId] != nil
     }
 
+    func isAwaitingWidthRecheck(_ windowId: Int) -> Bool {
+        frameLedger.hasPendingWidthRecheck(for: windowId)
+            || pendingFrameRetryRequestsByWindowId[windowId]?.rechecksObservedWidth == true
+    }
+
     func awaitedFrameWrite(for windowId: Int) -> CGRect? {
         frameLedger.pendingFrameWrite(for: windowId) ?? pendingFrameRetryRequestsByWindowId[windowId]?.frame
     }
@@ -374,10 +379,7 @@ extension AXManager {
     }
 
     func scheduleFrameRetry(_ retry: AXFrameRetryRequest) {
-        let pid = retry.pid
         let windowId = retry.windowId
-        let expectedWindow = retry.expectedWindow
-        let frame = retry.frame
         cancelPendingFrameRetry(for: windowId)
         let generation = nextFrameRetryGeneration
         nextFrameRetryGeneration &+= 1
@@ -392,21 +394,15 @@ extension AXManager {
             self.pendingFrameRetryTasksByWindowId.removeValue(forKey: currentWindowId)
             self.pendingFrameRetryRequestsByWindowId.removeValue(forKey: currentWindowId)
             self.enqueueFrameApplications(
-                [
-                    AXFrameApplicationTarget(
-                        pid: pid,
-                        window: AXWindowRef(
-                            element: expectedWindow.element,
-                            windowId: currentWindowId
-                        ),
-                        frame: frame,
-                        components: retry.components
-                    )
-                ],
+                [retry.applicationTarget(windowId: currentWindowId)],
                 isRetry: true,
                 parentTraceRequestId: retry.traceRequestId
             )
         }
+    }
+
+    func pendingFrameRetry(for windowId: Int) -> AXFrameRetryRequest? {
+        pendingFrameRetryRequestsByWindowId[windowId]
     }
 
     @discardableResult

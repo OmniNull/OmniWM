@@ -286,7 +286,10 @@ extension LayoutVisibilityApplication {
             }
             if let transactionId = pendingRevealTransactionIdsByToken[change.token] {
                 revealFrameUpdates.append((
-                    target: AXFrameApplicationTarget(pid: entry.pid, window: axRef, frame: change.frame),
+                    target: AXFrameApplicationTarget(
+                        pid: entry.pid, window: axRef, frame: change.frame,
+                        rechecksObservedWidth: change.rechecksObservedWidth
+                    ),
                     transactionId: transactionId
                 ))
             } else {
@@ -336,7 +339,8 @@ extension LayoutVisibilityApplication {
             window: axRef,
             frame: change.frame,
             components: change.components,
-            allowsPostConfirmationReversion: change.allowsPostConfirmationReversion
+            allowsPostConfirmationReversion: change.allowsPostConfirmationReversion,
+            rechecksObservedWidth: change.rechecksObservedWidth
         )
         if change.allowsTerminalRecovery {
             terminalRecoveryFrameUpdates.append(frameUpdate)

@@ -65,6 +65,10 @@ final class AXFrameApplicationLedger {
         pendingFrameWrites.index(forKey: windowId) != nil
     }
 
+    func hasPendingWidthRecheck(for windowId: Int) -> Bool {
+        pendingFrameWrites[windowId]?.rechecksObservedWidth == true
+    }
+
     func pendingFrameWrite(for windowId: Int) -> CGRect? {
         pendingFrameWrites[windowId]?.frame
     }
@@ -262,11 +266,7 @@ extension AXFrameApplicationLedger {
         let existingObserverRequestId = observers.requestId(for: target.windowId)
         let request = preparation.request(id: makeNextFrameApplicationRequestId())
         publishPendingFrameWrite(
-            request,
-            cachedState: preparation.cachedState,
-            isRetry: isRetry,
-            shouldForceApply: shouldForceApply,
-            allowsPostConfirmationReversion: target.allowsPostConfirmationReversion
+            request, preparation: preparation, shouldForceApply: shouldForceApply
         )
         observers.register(for: request, replacing: existingObserverRequestId, terminalObserver: terminalObserver)
         if !isRetry {
@@ -293,12 +293,10 @@ extension AXFrameApplicationLedger {
 
     private func publishPendingFrameWrite(
         _ request: AXFrameApplicationRequest,
-        cachedState: AXAppliedFrameState?,
-        isRetry: Bool,
-        shouldForceApply: Bool,
-        allowsPostConfirmationReversion: Bool
+        preparation: borrowing AXFramePreparation,
+        shouldForceApply: Bool
     ) {
-        if let cachedState, cachedState.convergedTargetFrame != nil {
+        if let cachedState = preparation.cachedState, cachedState.convergedTargetFrame != nil {
             appliedFrameStates[request.windowId] = AXAppliedFrameState(
                 frame: cachedState.frame,
                 verifiedComponents: cachedState.verifiedComponents,
@@ -309,12 +307,13 @@ extension AXFrameApplicationLedger {
             frame: request.frame,
             components: request.components,
             verify: request.verify,
-            allowsPostConfirmationReversion: allowsPostConfirmationReversion,
+            allowsPostConfirmationReversion: preparation.target.allowsPostConfirmationReversion,
+            rechecksObservedWidth: preparation.target.rechecksObservedWidth,
             expectedWindow: request.expectedWindow,
             requestId: request.requestId,
             traceRequestId: request.traceRequestId
         )
-        if !isRetry,
+        if !preparation.options.isRetry,
            recentFrameWriteFailures[request.windowId]?.retainsTerminalSizeRefusal(
                components: request.components,
                enforcedSizeTarget: shouldForceApply ? nil : request.frame
@@ -333,14 +332,15 @@ extension AXFrameApplicationLedger {
         for result in results {
             let resolvedWindowId = rekeyedWindowIds.resolve(for: result.windowId)
             let resultResolvedThroughRekey = resolvedWindowId != result.windowId
-            let resolvedResult = resolvedWindowId == result.windowId ? result : result.rekeyed(to: resolvedWindowId)
-            guard pendingFrameWrites[resolvedWindowId]?.matchesResult(resolvedResult) == true else {
+            var resolvedResult = resultResolvedThroughRekey ? result.rekeyed(to: resolvedWindowId) : result
+            guard let pending = pendingFrameWrites[resolvedWindowId], pending.matchesResult(resolvedResult) else {
                 onDiscardedResult(result)
                 continue
             }
 
             let allowsReversion =
                 pendingFrameWrites.removeValue(forKey: resolvedWindowId)?.allowsPostConfirmationReversion == true
+            resolvedResult.rechecksObservedWidth = pending.rechecksObservedWidth
 
             if let confirmedFrame = resolvedResult.confirmedFrame {
                 settleConfirmedFrame(
@@ -357,7 +357,7 @@ extension AXFrameApplicationLedger {
             let priorFailure = recordFrameWriteFailure(resolvedResult)
             if prepareFrameRetry(
                 after: resolvedResult,
-                resultResolvedThroughRekey: resultResolvedThroughRekey,
+                resultResolvedThroughRekey: resolvedWindowId != result.windowId,
                 outcome: &outcome
             ) {
                 continue
@@ -424,7 +424,8 @@ extension AXFrameApplicationLedger {
                 frame: result.targetFrame,
                 currentFrameHint: result.currentFrameHint,
                 components: result.writeResult.components,
-                traceRequestId: result.traceRequestId
+                traceRequestId: result.traceRequestId,
+                rechecksObservedWidth: result.rechecksObservedWidth
             )
         )
         return true

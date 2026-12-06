@@ -40,6 +40,13 @@ enum ProportionalSize: Codable, Equatable, Sendable {
         return false
     }
 
+    func rawPixels(availableSpan: CGFloat, gaps: CGFloat) -> CGFloat {
+        switch self {
+        case let .proportion(proportion): (availableSpan - gaps) * proportion - gaps
+        case let .fixed(pixels): pixels
+        }
+    }
+
     static let `default` = ProportionalSize.proportion(1.0)
 }
 
