@@ -42,9 +42,7 @@ extension WMController {
                   workspaceId: liveRequest.workspaceId,
                   requestId: liveRequest.requestId
               )
-        else {
-            return false
-        }
+        else { return false }
 
         guard validateMouseFocusRequest(liveRequest, validatesPointer: validatesPointer) else { return false }
 
