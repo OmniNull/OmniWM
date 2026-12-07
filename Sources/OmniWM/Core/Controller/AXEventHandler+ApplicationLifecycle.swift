@@ -15,8 +15,8 @@ extension AXEventHandler {
         {
             return
         }
-        let leavesFocusToMacOS = controller.settings.focus.macOSHandlesFocusAfterClose
-        let focusRecovery = leavesFocusToMacOS ? nil : controller.axEventHandler.beginAppTerminationFocusRecovery(
+        let usesTopmostFocus = controller.settings.focus.topmostFocusAfterClose
+        let focusRecovery = controller.axEventHandler.beginAppTerminationFocusRecovery(
             pid: pid,
             fallbackPID: frontmostPID
         )
@@ -46,7 +46,17 @@ extension AXEventHandler {
             wasHidden: wasHidden,
             controller: controller
         )
-        if !leavesFocusToMacOS {
+        if lastWindowlessClose?.token.pid == pid {
+            lastWindowlessClose = nil
+        }
+        if usesTopmostFocus {
+            if let token = focusRecovery?.preferredToken,
+               controller.intentLedger.activeManagedRequest == nil,
+               isEligibleTopmostFocusWindow(token, controller: controller)
+            {
+                controller.focusWindow(token)
+            }
+        } else {
             validateFocusAfterAppTermination(
                 affectedWorkspaces: affectedWorkspaces,
                 focusRecovery: focusRecovery,
@@ -79,7 +89,7 @@ extension AXEventHandler {
             controller.layoutRefreshController.requestRelayout(
                 reason: .appTerminated,
                 affectedWorkspaceIds: affectedWorkspaces,
-                suppressWindowActivation: controller.settings.focus.macOSHandlesFocusAfterClose
+                suppressWindowActivation: controller.settings.focus.topmostFocusAfterClose
             )
         }
     }

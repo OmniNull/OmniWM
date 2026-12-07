@@ -21,7 +21,7 @@ final class FocusSettings {
         return (clamped / edgeNavigationIntervalStep).rounded() * edgeNavigationIntervalStep
     }
 
-    var macOSHandlesFocusAfterClose = FocusSettings.defaults.macOSHandlesFocusAfterClose {
+    var topmostFocusAfterClose = FocusSettings.defaults.topmostFocusAfterClose {
         didSet { onChange?() }
     }
 
@@ -99,7 +99,7 @@ final class FocusSettings {
     func export() -> SettingsExport.Focus {
         SettingsExport.Focus(
             followsMouse: followsMouse,
-            macOSHandlesFocusAfterClose: macOSHandlesFocusAfterClose,
+            topmostFocusAfterClose: topmostFocusAfterClose,
             followsMouseOnlyFullyVisible: followsMouseOnlyFullyVisible,
             clickFocusWithoutScrolling: clickFocusWithoutScrolling,
             parkingEdgeMasksEnabled: parkingEdgeMasksEnabled,
@@ -115,7 +115,7 @@ final class FocusSettings {
     }
 
     func apply(_ focus: SettingsExport.Focus) {
-        macOSHandlesFocusAfterClose = focus.macOSHandlesFocusAfterClose
+        topmostFocusAfterClose = focus.topmostFocusAfterClose
         followsMouse = focus.followsMouse
         followsMouseOnlyFullyVisible = focus.followsMouseOnlyFullyVisible
         clickFocusWithoutScrolling = focus.clickFocusWithoutScrolling

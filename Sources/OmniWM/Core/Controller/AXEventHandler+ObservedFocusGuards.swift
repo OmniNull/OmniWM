@@ -26,13 +26,14 @@ extension AXEventHandler {
         guard case .unrelatedNoRequest = requestDisposition else { return false }
         guard let controller else { return false }
         guard !hasRecentMouseFocusIntent(for: observedEntry.token) else { return false }
-        guard isTiledInActiveLayout(observedEntry) else { return false }
+        let usesTopmostFocus = controller.settings.focus.topmostFocusAfterClose
+        guard usesTopmostFocus || isTiledInActiveLayout(observedEntry) else { return false }
 
         guard let focusedToken = controller.workspaceManager.selectedManagedToken,
               focusedToken != observedEntry.token,
               focusedToken.pid == observedEntry.pid,
               let focusedEntry = controller.workspaceManager.entry(for: focusedToken),
-              isTiledInActiveLayout(focusedEntry)
+              usesTopmostFocus || isTiledInActiveLayout(focusedEntry)
         else {
             return false
         }

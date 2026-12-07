@@ -59,7 +59,7 @@ enum AppTerminationFocusRecoveryPhase: Equatable, Sendable {
 struct AppTerminationFocusRecoveryPayload: Equatable, Sendable {
     var departingToken: WindowToken
     let workspaceId: WorkspaceDescriptor.ID
-    var preferredTiledToken: WindowToken
+    var preferredToken: WindowToken
     var phase: AppTerminationFocusRecoveryPhase
     var terminationHandled = false
 
@@ -67,8 +67,8 @@ struct AppTerminationFocusRecoveryPayload: Equatable, Sendable {
         if departingToken == oldToken {
             departingToken = newToken
         }
-        if preferredTiledToken == oldToken {
-            preferredTiledToken = newToken
+        if preferredToken == oldToken {
+            preferredToken = newToken
         }
     }
 }

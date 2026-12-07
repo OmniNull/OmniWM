@@ -56,7 +56,7 @@ Window-close focus, pointer-driven focus, and monitor-edge focus and movement.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `macOSHandlesFocusAfterClose` *(optional)* | boolean | `false` | Lets macOS choose focus after a window closes or an app quits. Find it under Settings > Mouse & Trackpad > Mouse & Focus. |
+| `topmostFocusAfterClose` *(optional)* | boolean | `false` | Keeps a frontmost app active when its last window closes. When another window should take focus, OmniWM picks the topmost eligible managed window on any active workspace. Find it under Settings > Mouse & Trackpad > Mouse & Focus. |
 | `followsMouse` | boolean | `false` | Focuses a managed window when the pointer enters it, no click needed. |
 | `followsMouseOnlyFullyVisible` (optional) | boolean | `false` | Restricts Niri hover focus to tiled windows whose current WindowServer bounds fit inside their assigned monitor's screen bounds and contain the pointer. If those bounds are unavailable, hover leaves focus unchanged. Also disables hover navigation at Niri screen edges. Clicks, keyboard navigation, Dwindle, and floating windows are unaffected. Requires `followsMouse`. |
 | `clickFocusWithoutScrolling` (optional) | boolean | `false` | A left click without modifiers on a partially visible Niri window focuses it and leaves the viewport where it is. Keyboard navigation, gestures, Cmd-Tab, the Dock, and other activations still scroll the window into view. With `followsMouse`, hovering focuses and scrolls the window before you click. Enable `followsMouseOnlyFullyVisible` as well to avoid that. Has no effect when `centerFocusedColumn` is `always`. Dwindle and floating windows are unaffected. |

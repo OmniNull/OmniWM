@@ -233,10 +233,10 @@ enum SettingsSearchIndex {
             anchor: "Dwindle Group Across Displays"
         ),
         setting(
-            "Let macOS Handle Focus After Close",
+            "Focus Topmost Window After Close",
             section: .mouseTrackpad,
             tab: "mouse",
-            anchor: "Let macOS Handle Focus After Close"
+            anchor: "Focus Topmost Window After Close"
         ),
         setting("Focus Follows Mouse", section: .mouseTrackpad, tab: "mouse", anchor: "Focus Follows Mouse"),
         setting(

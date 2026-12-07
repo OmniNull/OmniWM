@@ -146,7 +146,7 @@ export type OmniWMSettings = {
         edgeNavigationInterval: number?,
         followsMouse: boolean?,
         followsMouseOnlyFullyVisible: boolean?,
-        macOSHandlesFocusAfterClose: boolean?,
+        topmostFocusAfterClose: boolean?,
         followsWindowToMonitor: boolean?,
         lockModifier: ("off" | "option" | "leftOption" | "rightOption" | "command" | "leftCommand" | "rightCommand" | "control" | "leftControl" | "rightControl" | "shift" | "leftShift" | "rightShift")?,
         moveCrossesMonitorAtEdge: boolean?,

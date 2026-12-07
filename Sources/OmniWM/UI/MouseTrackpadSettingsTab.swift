@@ -104,9 +104,9 @@ struct MouseTrackpadSettingsTab: View {
 
     private var focusAfterCloseSection: some View {
         Section("Window Focus") {
-            Toggle("Let macOS Handle Focus After Close", isOn: Bindable(settings.focus).macOSHandlesFocusAfterClose)
-                .id("Let macOS Handle Focus After Close")
-                .settingsField(.focusMacOSHandlesFocusAfterClose)
+            Toggle("Focus Topmost Window After Close", isOn: Bindable(settings.focus).topmostFocusAfterClose)
+                .id("Focus Topmost Window After Close")
+                .settingsField(.focusTopmostFocusAfterClose)
         }
     }
 

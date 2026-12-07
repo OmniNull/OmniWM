@@ -59,6 +59,19 @@ final class AXEventHandler {
     var managedWindowIdentityRebindFinalizationProvider:
         ((AXManagedWindowIdentity, AXManagedWindowIdentity) async -> Bool)?
     var managedWindowIdentityRebindTargetIsAliveProvider: ((pid_t) -> Bool)?
+    var lastWindowlessClose: (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)?
+    var frontToBackWindowProvider: () -> [(token: WindowToken, layer: Int)]? = {
+        guard let windows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+        ) as? [[String: Any]] else { return nil }
+        return windows.compactMap { window in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let windowId = window[kCGWindowNumber as String] as? Int,
+                  let layer = window[kCGWindowLayer as String] as? Int
+            else { return nil }
+            return (WindowToken(pid: pid, windowId: windowId), layer)
+        }
+    }
     var frontmostApplicationPIDProvider: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
     var applicationIsHiddenProvider: @MainActor (pid_t) -> Bool = AXEventHandler.nativeApplicationIsHidden
@@ -101,6 +114,7 @@ final class AXEventHandler {
         resetCreatePlacementContextState()
         resetManagedReplacementState()
         endWindowCloseFocusRecovery(reason: "cleanup")
+        lastWindowlessClose = nil
         cancelSameAppCloseProbe(reason: "cleanup")
         resetCreatedWindowRetryState()
         terminalFrameFailureStateByWindowId.removeAll()

@@ -138,7 +138,7 @@ extension AXEventHandler {
             return
         }
 
-        let leavesFocusToMacOS = controller.settings.focus.macOSHandlesFocusAfterClose
+        let usesTopmostFocus = controller.settings.focus.topmostFocusAfterClose
         let wasFocused = controller.workspaceManager.nativeManagedFocusToken == token
         let recovery = prepareManagedWindowRemoval(entry)
         retireManagedWindow(
@@ -147,15 +147,52 @@ extension AXEventHandler {
                 shouldRecoverFocus: recovery.shouldRecoverFocus,
                 allowsPreferredRecoveryToken: recovery.prefersLayoutFocus
             ),
-            suppressWindowActivation: leavesFocusToMacOS
+            suppressWindowActivation: usesTopmostFocus
         )
-        if leavesFocusToMacOS, wasFocused,
-           frontmostApplicationPIDProvider() == token.pid,
-           controller.intentLedger.activeManagedRequest == nil
-        {
-            controller.workspaceManager.recordExternalFocus(pid: token.pid)
+        if usesTopmostFocus, wasFocused {
+            recoverTopmostFocusAfterClose(entry, controller: controller)
         }
         scheduleWindowRuleReevaluationIfNeeded(targets: [.pid(token.pid)])
+    }
+
+    private func recoverTopmostFocusAfterClose(_ entry: WindowState, controller: WMController) {
+        guard controller.intentLedger.activeManagedRequest == nil,
+              !controller.shouldSuppressManagedFocusRecovery,
+              isWorkspaceActive(entry.workspaceId),
+              !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: entry.workspaceId)
+        else { return }
+
+        let windows = frontToBackWindowProvider()
+        let frontmostPID = frontmostApplicationPIDProvider()
+        if frontmostPID == entry.pid,
+           windows?.contains(where: { window in
+               guard window.token != entry.token, window.token.pid == entry.pid else { return false }
+               if controller.workspaceManager.entry(for: window.token) != nil {
+                   return isEligibleTopmostFocusWindow(window.token, controller: controller)
+               }
+               return window.layer == 0
+           }) != true
+        {
+            lastWindowlessClose = (entry.token, entry.workspaceId)
+            controller.workspaceManager.recordExternalFocus(pid: entry.pid)
+            return
+        }
+
+        guard !hasRecentMouseFocusIntent(forPID: frontmostPID ?? entry.pid),
+              let next = windows?.first(where: {
+                  $0.token != entry.token && isEligibleTopmostFocusWindow($0.token, controller: controller)
+              })?.token
+        else { return }
+        controller.focusWindow(next)
+    }
+
+    func isEligibleTopmostFocusWindow(_ token: WindowToken, controller: WMController) -> Bool {
+        guard let entry = controller.workspaceManager.entry(for: token) else { return false }
+        return isWorkspaceActive(entry.workspaceId)
+            && controller.isManagedWindowDisplayable(entry)
+            && !controller.isManagedWindowSuspendedForNativeFullscreen(token)
+            && !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: entry.workspaceId)
+            && controller.canFocusWindow(pid: token.pid, windowId: token.windowId)
     }
 
     private func discardRemovedWindowRuntimeState(_ token: WindowToken) {
@@ -178,10 +215,10 @@ extension AXEventHandler {
     ) -> (shouldRecoverFocus: Bool, prefersLayoutFocus: Bool) {
         guard let controller else { return (false, false) }
         let manager = controller.workspaceManager
-        let usesLayoutFocus = !controller.settings.focus.macOSHandlesFocusAfterClose
+        let usesLayoutFocus = !controller.settings.focus.topmostFocusAfterClose
         let shouldRecoverFocus = usesLayoutFocus && manager.nativeManagedFocusToken == entry.token
         if !usesLayoutFocus {
-            endWindowCloseFocusRecovery(reason: "native_focus_after_close")
+            endWindowCloseFocusRecovery(reason: "topmost_focus_after_close")
         }
         let closeRecoveryArmed: Bool
         if shouldRecoverFocus {

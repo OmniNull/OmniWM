@@ -54311,6 +54311,12 @@
         }
       }
     },
+    "Focus Topmost Window After Close" : {
+
+    },
+    "Window Focus" : {
+
+    },
     "Focus Follows Mouse" : {
       "localizations" : {
         "ja" : {

@@ -41,40 +41,26 @@ extension AXEventHandler {
         callbackGeneration: UInt64?
     ) -> Bool {
         guard origin == .external, let controller else { return false }
-        if controller.settings.focus.macOSHandlesFocusAfterClose {
-            if let open = controller.intentLedger.openAppTerminationFocusRecovery() {
-                cancelAppTerminationFocusRecovery(open.intent.id)
-            }
-            return false
-        }
-
         if let open = controller.intentLedger.openAppTerminationFocusRecovery() {
             return handleExistingAppTerminationFocusActivation(pid: pid, open: open, controller: controller)
         }
 
-        guard let departingToken = controller.workspaceManager.nativeManagedFocusToken,
-              departingToken.pid != pid,
-              let departingEntry = controller.workspaceManager.entry(for: departingToken),
-              departingEntry.mode == .floating,
-              let monitorId = controller.workspaceManager.monitorId(for: departingEntry.workspaceId),
-              controller.workspaceManager.activeWorkspace(on: monitorId)?.id == departingEntry.workspaceId,
-              let preferredTiledToken = controller.workspaceManager.preferredFocusToken(
-                  in: departingEntry.workspaceId
-              ),
-              preferredTiledToken != departingToken,
-              preferredTiledToken.pid != departingToken.pid,
-              preferredTiledToken.pid != pid,
+        guard let departure = appTerminationFocusDeparture(controller: controller),
+              departure.token.pid != pid,
+              isWorkspaceActive(departure.workspaceId),
               controller.intentLedger.activeManagedRequest == nil,
-              !hasRecentMouseFocusIntent(forPID: pid)
+              !hasRecentMouseFocusIntent(forPID: pid),
+              let preferredToken = appTerminationFocusCandidate(for: departure, controller: controller),
+              controller.settings.focus.topmostFocusAfterClose || preferredToken.pid != pid
         else {
             return false
         }
 
         let intent = controller.intentLedger.registerAppTerminationFocusRecovery(
             AppTerminationFocusRecoveryPayload(
-                departingToken: departingToken,
-                workspaceId: departingEntry.workspaceId,
-                preferredTiledToken: preferredTiledToken,
+                departingToken: departure.token,
+                workspaceId: departure.workspaceId,
+                preferredToken: preferredToken,
                 phase: .verifying(
                     candidatePID: pid,
                     source: source,
@@ -98,28 +84,24 @@ extension AXEventHandler {
             return resumeAppTerminationFocusRecovery(open.payload, fallbackPID: fallbackPID, controller: controller)
         }
 
-        guard let departingToken = controller.workspaceManager.nativeManagedFocusToken,
-              departingToken.pid == pid,
-              let departingEntry = controller.workspaceManager.entry(for: departingToken),
-              departingEntry.mode == .floating,
-              let preferredTiledToken = controller.workspaceManager.preferredFocusToken(
-                  in: departingEntry.workspaceId
-              ),
-              preferredTiledToken != departingToken,
-              preferredTiledToken.pid != departingToken.pid
+        guard let departure = appTerminationFocusDeparture(controller: controller),
+              departure.token.pid == pid,
+              !controller.settings.focus.topmostFocusAfterClose
+                  || controller.intentLedger.activeManagedRequest.map({ $0.token.pid == pid }) != false,
+              let preferredToken = appTerminationFocusCandidate(for: departure, controller: controller)
         else {
             return nil
         }
 
         let payload = AppTerminationFocusRecoveryPayload(
-            departingToken: departingToken,
-            workspaceId: departingEntry.workspaceId,
-            preferredTiledToken: preferredTiledToken,
+            departingToken: departure.token,
+            workspaceId: departure.workspaceId,
+            preferredToken: preferredToken,
             phase: .recovering(
                 fallbackPID: appTerminationFallbackPID(
                     fallbackPID,
-                    departingToken: departingToken,
-                    preferredTiledToken: preferredTiledToken
+                    departingToken: departure.token,
+                    preferredToken: preferredToken
                 )
             ),
             terminationHandled: true
@@ -129,7 +111,45 @@ extension AXEventHandler {
             intentId: intent.id,
             after: Self.appTerminationFocusRecoveryTimeout
         )
-        return (payload.workspaceId, payload.preferredTiledToken)
+        return (payload.workspaceId, payload.preferredToken)
+    }
+
+    private func appTerminationFocusDeparture(
+        controller: WMController
+    ) -> (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)? {
+        let manager = controller.workspaceManager
+        if let token = manager.nativeManagedFocusToken, let entry = manager.entry(for: token),
+           entry.mode == .floating || controller.settings.focus.topmostFocusAfterClose
+        {
+            return (token, entry.workspaceId)
+        }
+        guard controller.settings.focus.topmostFocusAfterClose,
+              let departure = lastWindowlessClose,
+              let external = manager.nativeFocusOwner.externalIdentity,
+              external.pid == departure.token.pid, external.windowId == nil
+        else { return nil }
+        return departure
+    }
+
+    private func appTerminationFocusCandidate(
+        for departure: (token: WindowToken, workspaceId: WorkspaceDescriptor.ID),
+        controller: WMController
+    ) -> WindowToken? {
+        if controller.settings.focus.topmostFocusAfterClose {
+            guard isWorkspaceActive(departure.workspaceId),
+                  !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: departure.workspaceId),
+                  controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange,
+                  !controller.isSystemModalFocusActive
+            else { return nil }
+            return frontToBackWindowProvider()?.first {
+                $0.token.pid != departure.token.pid
+                    && isEligibleTopmostFocusWindow($0.token, controller: controller)
+            }?.token
+        }
+        guard let token = controller.workspaceManager.preferredFocusToken(in: departure.workspaceId),
+              token.pid != departure.token.pid
+        else { return nil }
+        return token
     }
 
     func handleAppTerminationFocusRecoveryDeadline(
@@ -154,7 +174,7 @@ extension AXEventHandler {
                 return
             }
             if let activeRequest = controller.intentLedger.activeManagedRequest,
-               activeRequest.token != payload.preferredTiledToken,
+               activeRequest.token != payload.preferredToken,
                activeRequest.token.pid != fallbackPID
             {
                 return
@@ -173,7 +193,7 @@ extension AXEventHandler {
     func completeAppTerminationFocusRecoveryIfNeeded(_ token: WindowToken) {
         guard let controller,
               let open = controller.intentLedger.openAppTerminationFocusRecovery(),
-              open.payload.preferredTiledToken == token
+              open.payload.preferredToken == token
         else {
             return
         }
@@ -185,7 +205,8 @@ extension AXEventHandler {
     }
 
     func preservesAppTerminationRecoveryViewport(for token: WindowToken) -> Bool {
-        controller?.intentLedger.openAppTerminationFocusRecovery()?.payload.preferredTiledToken == token
+        guard let controller, !controller.settings.focus.topmostFocusAfterClose else { return false }
+        return controller.intentLedger.openAppTerminationFocusRecovery()?.payload.preferredToken == token
     }
 
     private func hasExplicitFocusIntent(forPID pid: pid_t) -> Bool {
@@ -200,18 +221,18 @@ extension AXEventHandler {
         appTerminationFallbackPID(
             pid,
             departingToken: payload.departingToken,
-            preferredTiledToken: payload.preferredTiledToken
+            preferredToken: payload.preferredToken
         )
     }
 
     private func appTerminationFallbackPID(
         _ pid: pid_t?,
         departingToken: WindowToken,
-        preferredTiledToken: WindowToken
+        preferredToken: WindowToken
     ) -> pid_t? {
         guard let pid,
               pid != departingToken.pid,
-              pid != preferredTiledToken.pid
+              pid != preferredToken.pid
         else {
             return nil
         }
@@ -248,7 +269,9 @@ extension AXEventHandler {
         open: (intent: Intent, payload: AppTerminationFocusRecoveryPayload),
         controller: WMController
     ) -> Bool {
-        if pid == open.payload.preferredTiledToken.pid {
+        if pid == open.payload.preferredToken.pid,
+           !controller.settings.focus.topmostFocusAfterClose || open.payload.phase.candidatePID == nil
+        {
             return false
         }
         if hasExplicitFocusIntent(forPID: pid) {
@@ -305,7 +328,7 @@ extension AXEventHandler {
         let payload = AppTerminationFocusRecoveryPayload(
             departingToken: pending.departingToken,
             workspaceId: pending.workspaceId,
-            preferredTiledToken: pending.preferredTiledToken,
+            preferredToken: pending.preferredToken,
             phase: .recovering(fallbackPID: resolvedFallbackPID),
             terminationHandled: true
         )
@@ -314,7 +337,7 @@ extension AXEventHandler {
             intentId: intent.id,
             after: Self.appTerminationFocusRecoveryTimeout
         )
-        return (payload.workspaceId, payload.preferredTiledToken)
+        return (payload.workspaceId, payload.preferredToken)
     }
 
     private func verifyAppTerminationRecovery(
@@ -337,7 +360,7 @@ extension AXEventHandler {
             let recoveryPayload = AppTerminationFocusRecoveryPayload(
                 departingToken: payload.departingToken,
                 workspaceId: payload.workspaceId,
-                preferredTiledToken: payload.preferredTiledToken,
+                preferredToken: payload.preferredToken,
                 phase: .recovering(fallbackPID: candidatePID)
             )
             let recoveryIntent = controller.intentLedger.registerAppTerminationFocusRecovery(
