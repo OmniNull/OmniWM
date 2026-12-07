@@ -8,6 +8,7 @@ struct AXPendingFrameWrite {
     var frame: CGRect
     var components: AXFrameComponents
     var verify: Bool
+    let allowsPostConfirmationReversion: Bool
     var expectedWindow: AXWindowRef
     var requestId: AXFrameRequestId
     var traceRequestId: UInt64
@@ -17,7 +18,8 @@ struct AXPendingFrameWrite {
         components: AXFrameComponents,
         verify: Bool
     ) -> Bool {
-        sameAXWindowIdentity(expectedWindow, target.expectedWindow)
+        allowsPostConfirmationReversion == target.allowsPostConfirmationReversion
+            && sameAXWindowIdentity(expectedWindow, target.expectedWindow)
             && self.components == components
             && self.verify == verify
             && frame.approximatelyEqual(to: target.frame, tolerance: FrameTolerance.frameWrite)

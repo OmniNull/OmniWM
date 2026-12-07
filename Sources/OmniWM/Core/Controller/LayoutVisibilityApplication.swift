@@ -335,7 +335,8 @@ extension LayoutVisibilityApplication {
             pid: entry.pid,
             window: axRef,
             frame: change.frame,
-            components: change.components
+            components: change.components,
+            allowsPostConfirmationReversion: change.allowsPostConfirmationReversion
         )
         if change.allowsTerminalRecovery {
             terminalRecoveryFrameUpdates.append(frameUpdate)

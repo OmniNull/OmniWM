@@ -5,14 +5,46 @@ import CoreGraphics
 import Foundation
 
 struct AXAppliedFrameState {
+    enum Target {
+        case confirmedWrite(CGRect)
+        case converged(CGRect)
+        case repeatedReversion(CGRect)
+    }
+
     let frame: CGRect
     let verifiedComponents: AXFrameComponents
-    let convergedTargetFrame: CGRect?
+    let target: Target?
+
+    var convergedTargetFrame: CGRect? {
+        switch target {
+        case let .converged(frame),
+             let .repeatedReversion(frame): frame
+        case .confirmedWrite,
+             nil: nil
+        }
+    }
+
+    var didConvergeAfterWriteFailure: Bool {
+        if case .converged = target { return true }
+        return false
+    }
+
+    func clearingPostConfirmationReversion() -> Self {
+        switch target {
+        case .confirmedWrite,
+             .repeatedReversion:
+            Self(frame: frame, verifiedComponents: verifiedComponents, target: nil)
+        case .converged,
+             nil:
+            self
+        }
+    }
 
     static func accepting(
         _ confirmedFrame: CGRect,
         writeResult: AXFrameWriteResult,
-        priorState: Self?
+        priorState: Self?,
+        target: Target?
     ) -> Self {
         let verifiedComponents: AXFrameComponents
         let appliedFrame: CGRect
@@ -35,7 +67,7 @@ struct AXAppliedFrameState {
         return Self(
             frame: appliedFrame,
             verifiedComponents: verifiedComponents,
-            convergedTargetFrame: nil
+            target: target
         )
     }
 
@@ -44,12 +76,17 @@ struct AXAppliedFrameState {
     }
 
     func matches(target: CGRect, components: AXFrameComponents) -> Bool {
-        axFrameMatches(frame, target: target, components: components)
-            || (components == .all
-                && convergedTargetFrame?.approximatelyEqual(
-                    to: target,
-                    tolerance: FrameTolerance.frameWrite
-                ) == true)
+        if axFrameMatches(frame, target: target, components: components) { return true }
+        guard components == .all else { return false }
+        switch self.target {
+        case let .converged(frame):
+            return frame.approximatelyEqual(to: target, tolerance: FrameTolerance.frameWrite)
+        case let .repeatedReversion(frame):
+            return frame == target
+        case .confirmedWrite,
+             nil:
+            return false
+        }
     }
 
     func appendStateDescription(to parts: inout [String]) {

@@ -13,4 +13,5 @@ struct DwindleLayoutDiffContext {
     let reassertHidden: Bool
     let pendingParkWindowIds: Set<Int>
     let animationTime: TimeInterval?
+    var allowsPostConfirmationReversion = false
 }

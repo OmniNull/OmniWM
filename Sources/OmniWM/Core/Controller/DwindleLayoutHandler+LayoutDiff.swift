@@ -20,7 +20,8 @@ extension DwindleLayoutHandler {
             scale: snapshot.monitor.scale,
             reassertHidden: reassertHidden,
             pendingParkWindowIds: controller?.axManager.pendingParks(includingMoved: animationTime == nil) ?? [],
-            animationTime: animationTime
+            animationTime: animationTime,
+            allowsPostConfirmationReversion: snapshot.settings.singleWindowFit.mode == .fill
         )
     }
 
@@ -38,6 +39,8 @@ extension DwindleLayoutHandler {
         let move = context.engine.interactiveMove
         let floatingFrame = liveFloatingFrame ?? (move?.workspaceId == context.workspaceId ? move?.floatingFrame : nil)
         let floatingToken = liveFloatingFrame != nil ? context.engine.liveTabMoveToken : move?.token
+        let allowsReversion = context.allowsPostConfirmationReversion && frames.count == 1
+            && context.animationTime == nil && floatingFrame == nil
         func frame(for token: WindowToken) -> CGRect? {
             guard let target = frames[token] else { return nil }
             guard let time = context.animationTime else { return target }
@@ -70,7 +73,8 @@ extension DwindleLayoutHandler {
                 continue
             }
             appendVisibleFrame(
-                frame(for: token), for: window, context: context, scale: effectiveScale, diff: &diff
+                frame(for: token)?.roundedToPhysicalPixels(scale: effectiveScale), for: window, context: context,
+                allowsReversion: allowsReversion, diff: &diff
             )
         }
         return diff
@@ -80,7 +84,7 @@ extension DwindleLayoutHandler {
         _ frame: CGRect?,
         for window: borrowing LayoutWindowSnapshot,
         context: borrowing DwindleLayoutDiffContext,
-        scale: CGFloat,
+        allowsReversion: Bool,
         diff: inout WorkspaceLayoutDiff
     ) {
         let token = window.token
@@ -93,10 +97,13 @@ extension DwindleLayoutHandler {
         {
             diff.restoreChanges.append(.init(token: token, hiddenState: hiddenState))
         }
-        guard let frame = frame?.roundedToPhysicalPixels(scale: scale) else { return }
+        guard let frame else { return }
+        let fullscreen = context.engine.isWindowFullscreen(token, in: context.workspaceId)
+        let isStandard = window.layoutReason == .standard
         diff.frameChanges.append(LayoutFrameChange(
             token: token, frame: frame,
-            forceApply: context.engine.isWindowFullscreen(token, in: context.workspaceId)
+            forceApply: fullscreen,
+            allowsPostConfirmationReversion: allowsReversion && !fullscreen && isStandard
         ))
     }
 

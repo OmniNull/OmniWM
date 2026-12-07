@@ -6,7 +6,7 @@ import Foundation
 
 @MainActor
 final class AXFrameApplicationLedger {
-    private var appliedFrameStates: [Int: AXAppliedFrameState] = [:]
+    private var appliedFrameStates = AXAppliedFrameHistory()
     private var pendingFrameWrites: [Int: AXPendingFrameWrite] = [:]
     private var recentFrameWriteFailures: [Int: AXRecentFrameWriteFailure] = [:]
     private var retryBudgetByWindowId: [Int: Int] = [:]
@@ -16,6 +16,7 @@ final class AXFrameApplicationLedger {
     private var nextFrameApplicationRequestId: AXFrameRequestId = 1
 
     func forceApplyNextFrame(for windowId: Int) {
+        appliedFrameStates.clearReversion(for: windowId)
         forceApplyWindowIds.insert(windowId)
     }
 
@@ -87,35 +88,22 @@ final class AXFrameApplicationLedger {
     }
 
     func shouldSuppressFrameChangeRelayout(for windowId: Int, observedFrame: CGRect?) -> Bool {
-        if pendingFrameWrites[windowId] != nil { return true }
-        let disposition = appliedFrameDisposition(for: windowId, observedFrame: observedFrame)
-        if disposition == .invalidatesAppliedFrame { appliedFrameStates.removeValue(forKey: windowId) }
-        return disposition == .matchesOwnFrame
+        if hasPendingFrameWrite(for: windowId) { return true }
+        return appliedFrameStates.shouldSuppressRelayout(for: windowId, observedFrame: observedFrame)
     }
 
     func frameObservationDisposition(for windowId: Int, observedFrame: CGRect) -> AXFrameObservationDisposition {
         if let pending = pendingFrameWrites[windowId]?.frame {
             return AXFrameObservationDisposition.matches(observedFrame, pending) ? .matchesOwnFrame : .pendingWrite
         }
-        return appliedFrameDisposition(for: windowId, observedFrame: observedFrame)
-    }
-
-    private func appliedFrameDisposition(for windowId: Int, observedFrame: CGRect?) -> AXFrameObservationDisposition {
-        guard let appliedState = appliedFrameStates[windowId] else { return .external }
-        guard let observedFrame else {
-            return appliedState.convergedTargetFrame == nil ? .external : .invalidatesAppliedFrame
-        }
-        return AXFrameObservationDisposition
-            .matches(observedFrame, appliedState.frame) ? .matchesOwnFrame : .invalidatesAppliedFrame
+        return appliedFrameStates.disposition(for: windowId, observedFrame: observedFrame)
     }
 
     func rekeyWindowState(oldWindowId: Int, newWindowId: Int) {
         guard oldWindowId != newWindowId else { return }
         rekeyedWindowIds.record(oldWindowId: oldWindowId, newWindowId: newWindowId)
 
-        if let state = appliedFrameStates.removeValue(forKey: oldWindowId) {
-            appliedFrameStates[newWindowId] = state
-        }
+        appliedFrameStates.rekey(from: oldWindowId, to: newWindowId)
 
         if var pending = pendingFrameWrites.removeValue(forKey: oldWindowId) {
             pending.expectedWindow = AXWindowRef(
@@ -146,11 +134,7 @@ final class AXFrameApplicationLedger {
     }
 
     func confirmFrameWrite(for windowId: Int, frame: CGRect) {
-        appliedFrameStates[windowId] = AXAppliedFrameState(
-            frame: frame,
-            verifiedComponents: .all,
-            convergedTargetFrame: nil
-        )
+        appliedFrameStates.adopt(frame, for: windowId)
         recentFrameWriteFailures.removeValue(forKey: windowId)
         retryBudgetByWindowId.removeValue(forKey: windowId)
         clearSettledRekeyMappings(to: windowId)
@@ -176,6 +160,7 @@ final class AXFrameApplicationLedger {
     }
 
     private func cancelFrameJob(pid: pid_t?, windowId: Int) -> AXFrameJobCancellationOutcome {
+        appliedFrameStates.clearReversion(for: windowId)
         let pending = pendingFrameWrites[windowId]
         let currentFrameHint = appliedFrameStates[windowId]?.frame
         let deliveries = cancelObserver(for: windowId)
@@ -209,6 +194,7 @@ final class AXFrameApplicationLedger {
     }
 
     func cancelAllPendingFrameState() -> [AXFrameTerminalDelivery] {
+        appliedFrameStates.clearAllReversions()
         let deliveries = observers.cancelAll { windowId in
             pendingFrameWrites[windowId]?.frame ?? appliedFrameStates[windowId]?.frame
         }
@@ -262,7 +248,7 @@ extension AXFrameApplicationLedger {
                 traceOrigin: traceOrigin,
                 parentTraceRequestId: parentTraceRequestId
             ),
-            cachedState: appliedFrameStates[target.windowId],
+            cachedState: appliedFrameStates.prepareTarget(target),
             pendingWrite: pendingFrameWrites[target.windowId]
         )
         let shouldForceApply = forceApplyWindowIds.remove(target.windowId) != nil
@@ -279,7 +265,8 @@ extension AXFrameApplicationLedger {
             request,
             cachedState: preparation.cachedState,
             isRetry: isRetry,
-            shouldForceApply: shouldForceApply
+            shouldForceApply: shouldForceApply,
+            allowsPostConfirmationReversion: target.allowsPostConfirmationReversion
         )
         observers.register(for: request, replacing: existingObserverRequestId, terminalObserver: terminalObserver)
         if !isRetry {
@@ -308,19 +295,21 @@ extension AXFrameApplicationLedger {
         _ request: AXFrameApplicationRequest,
         cachedState: AXAppliedFrameState?,
         isRetry: Bool,
-        shouldForceApply: Bool
+        shouldForceApply: Bool,
+        allowsPostConfirmationReversion: Bool
     ) {
         if let cachedState, cachedState.convergedTargetFrame != nil {
             appliedFrameStates[request.windowId] = AXAppliedFrameState(
                 frame: cachedState.frame,
                 verifiedComponents: cachedState.verifiedComponents,
-                convergedTargetFrame: nil
+                target: nil
             )
         }
         pendingFrameWrites[request.windowId] = AXPendingFrameWrite(
             frame: request.frame,
             components: request.components,
             verify: request.verify,
+            allowsPostConfirmationReversion: allowsPostConfirmationReversion,
             expectedWindow: request.expectedWindow,
             requestId: request.requestId,
             traceRequestId: request.traceRequestId
@@ -350,18 +339,21 @@ extension AXFrameApplicationLedger {
                 continue
             }
 
-            pendingFrameWrites.removeValue(forKey: resolvedWindowId)
+            let allowsReversion =
+                pendingFrameWrites.removeValue(forKey: resolvedWindowId)?.allowsPostConfirmationReversion == true
 
             if let confirmedFrame = resolvedResult.confirmedFrame {
                 settleConfirmedFrame(
                     resolvedResult,
                     confirmedFrame: confirmedFrame,
+                    allowsReversion: allowsReversion && !resultResolvedThroughRekey,
                     outcome: &outcome,
                     onAcceptedSuccess: onAcceptedSuccess
                 )
                 continue
             }
 
+            appliedFrameStates.clearReversion(for: resolvedWindowId)
             let priorFailure = recordFrameWriteFailure(resolvedResult)
             if prepareFrameRetry(
                 after: resolvedResult,
@@ -383,16 +375,12 @@ extension AXFrameApplicationLedger {
     private func settleConfirmedFrame(
         _ result: AXFrameApplyResult,
         confirmedFrame: CGRect,
+        allowsReversion: Bool,
         outcome: inout AXFrameApplyOutcome,
         onAcceptedSuccess: (AXFrameApplyResult) -> Void
     ) {
         let windowId = result.windowId
-        let priorState = appliedFrameStates[windowId]
-        appliedFrameStates[windowId] = AXAppliedFrameState.accepting(
-            confirmedFrame,
-            writeResult: result.writeResult,
-            priorState: priorState
-        )
+        appliedFrameStates.confirm(result, frame: confirmedFrame, allowsReversion: allowsReversion)
         let observedRefusedSize = recentFrameWriteFailures[windowId]?
             .observedFrameShowsRefusedSize(result) == true
         if observedRefusedSize || recentFrameWriteFailures[windowId]?.retainsTerminalSizeRefusal(
@@ -483,7 +471,7 @@ extension AXFrameApplicationLedger {
         appliedFrameStates[windowId] = AXAppliedFrameState(
             frame: observedFrame,
             verifiedComponents: .all,
-            convergedTargetFrame: result.targetFrame
+            target: .converged(result.targetFrame)
         )
         let acceptedResult = AXFrameApplyResult.acceptedSizeConvergenceResult(
             result,
