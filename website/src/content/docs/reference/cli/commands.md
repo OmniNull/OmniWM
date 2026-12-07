@@ -174,10 +174,10 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 
 `<size-change>` accepts fixed pixels (`100`), proportions (`50%`), fixed deltas (`+10`), or proportional deltas (`-10%`).
 
-`command align-column left` and `right` place the focused column one inner gap from that edge of the working area and keep a neighbour's edge peek visible. They change the view once and leave focus, widths and settings alone. They need **Center Focused Column** set to **Never** or **On Overflow**, where the column stays at the edge until a focus move or a scroll needs to show another column. With **Always** they do nothing, because the column would be centered again at once. The command has more limits:
+`command align-column left` and `right` place the focused column one inner gap from that edge of the working area. With edge peeks on, the column sits one inner gap from the neighbour's peek instead. They change the view once and leave focus, widths and settings alone. They need **Center Focused Column** set to **Never** or **On Overflow**, where the column stays at the edge until a focus move or a scroll needs to show another column. With **Always** they do nothing, because the column would be centered again at once. The command has more limits:
 
 - At the ends of the strip the view goes back so that no empty space shows past the end: `left` on the last column and `right` on the first, and the same for any column close enough to an end.
-- A lone window does not move, and neither does a strip that fits on screen while **Always Center Single Column** is on.
+- A lone window that `singleWindowFit` sizes (`fill` or a fixed size) does not move, and neither does a strip that fits on screen while **Always Center Single Column** is on.
 - It does nothing on a Dwindle workspace.
 
 `command set-center-focused-column` changes the same value as the **Center Focused Column** picker in Niri settings and saves it to `settings.luau`. It works from any workspace and changes the global value only, so a display with its own **Center Focused Column** override keeps that override.
