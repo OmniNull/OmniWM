@@ -358,6 +358,6 @@ extension StatusMenuHost {
               let window = (page == .root ? root : submenu)?.window,
               window.isVisible, !window.isKeyWindow
         else { return }
-        window.makeKeyAndOrderFront(nil)
+        window.makeKey()
     }
 }

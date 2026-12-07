@@ -411,6 +411,10 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertTrue(root.isKeyWindow)
         XCTAssertFalse(submenu.isKeyWindow)
         XCTAssertTrue(submenu.isVisible)
+        let frontToBack = try XCTUnwrap(NSWindow.windowNumbers(options: []))
+        let submenuRank = try XCTUnwrap(frontToBack.firstIndex(of: NSNumber(value: submenu.windowNumber)))
+        let rootRank = try XCTUnwrap(frontToBack.firstIndex(of: NSNumber(value: root.windowNumber)))
+        XCTAssertLessThan(submenuRank, rootRank)
         XCTAssertEqual(fixture.host.presentation.expandedPage, .advanced)
     }
 
