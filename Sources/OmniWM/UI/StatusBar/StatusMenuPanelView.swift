@@ -48,13 +48,13 @@ enum StatusMenuPage: CaseIterable, Hashable, Sendable {
 @Observable
 final class StatusMenuPresentation {
     var expandedPage: StatusMenuPage?
-    var pendingHoverPage: StatusMenuPage?
+    var highlightedBranch: StatusMenuPage?
     var rootFocusRequest: StatusMenuPage?
     var rootFocusGeneration = 0
     var showsFocusRing = false
 
     func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
-        expandedPage == page && pendingHoverPage == nil
+        highlightedBranch == page
     }
 
     func noteKeyboardUse() {
