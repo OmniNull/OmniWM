@@ -26,6 +26,42 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let recorder: OperationRecorder
     }
 
+    func testMacOSFocusAfterCloseKeepsFrontmostAppActive() throws {
+        let fixture = try makeFixture(suffix: 41)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        controller.settings.focus.macOSHandlesFocusAfterClose = true
+        let departingPID = fixture.departingToken.pid
+        controller.axEventHandler.frontmostApplicationPIDProvider = { departingPID }
+
+        controller.axEventHandler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
+
+        XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
+        XCTAssertEqual(
+            controller.workspaceManager.nativeFocusOwner,
+            .external(pid: fixture.departingToken.pid, windowId: nil, verifiedManagedParentToken: nil)
+        )
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+    }
+
+    func testMacOSFocusAfterQuitDoesNotRequestTiledFocus() throws {
+        let fixture = try makeFixture(suffix: 42)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        controller.settings.focus.macOSHandlesFocusAfterClose = true
+
+        controller.axEventHandler.handleAppTerminated(
+            pid: fixture.departingToken.pid,
+            frontmostPID: fixture.finderToken.pid
+        )
+
+        XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
+        XCTAssertNil(controller.intentLedger.openAppTerminationFocusRecovery())
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+    }
+
     func testTerminationFirstSuppressesNativeFallbackAndPreservesNiriViewport() throws {
         let fixture = try makeFixture(suffix: 1)
         defer { stop(fixture) }

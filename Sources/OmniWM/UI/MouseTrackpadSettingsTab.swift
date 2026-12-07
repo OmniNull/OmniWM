@@ -32,6 +32,7 @@ struct MouseTrackpadSettingsTab: View {
             if tab == "mouse" {
                 Form {
                     mouseMoveAndResizeSection
+                    focusAfterCloseSection
                     focusFollowsMouseSection
                     niriEdgeNavigationSection
                 }
@@ -99,6 +100,14 @@ struct MouseTrackpadSettingsTab: View {
             )
         }
         .id("Mouse Move & Resize")
+    }
+
+    private var focusAfterCloseSection: some View {
+        Section("Window Focus") {
+            Toggle("Let macOS Handle Focus After Close", isOn: Bindable(settings.focus).macOSHandlesFocusAfterClose)
+                .id("Let macOS Handle Focus After Close")
+                .settingsField(.focusMacOSHandlesFocusAfterClose)
+        }
     }
 
     private var focusFollowsMouseSection: some View {

@@ -41,6 +41,12 @@ extension AXEventHandler {
         callbackGeneration: UInt64?
     ) -> Bool {
         guard origin == .external, let controller else { return false }
+        if controller.settings.focus.macOSHandlesFocusAfterClose {
+            if let open = controller.intentLedger.openAppTerminationFocusRecovery() {
+                cancelAppTerminationFocusRecovery(open.intent.id)
+            }
+            return false
+        }
 
         if let open = controller.intentLedger.openAppTerminationFocusRecovery() {
             return handleExistingAppTerminationFocusActivation(pid: pid, open: open, controller: controller)

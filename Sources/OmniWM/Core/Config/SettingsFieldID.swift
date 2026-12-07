@@ -55,6 +55,7 @@ enum SettingsFieldID: String, CaseIterable {
     case focusCrossesMonitorAtEdge = "focus.crossesMonitorAtEdge"
     case focusEdgeNavigationEnabled = "focus.edgeNavigationEnabled"
     case focusEdgeNavigationInterval = "focus.edgeNavigationInterval"
+    case focusMacOSHandlesFocusAfterClose = "focus.macOSHandlesFocusAfterClose"
     case focusFollowsMouse = "focus.followsMouse"
     case focusFollowsMouseOnlyFullyVisible = "focus.followsMouseOnlyFullyVisible"
     case focusFollowsWindowToMonitor = "focus.followsWindowToMonitor"

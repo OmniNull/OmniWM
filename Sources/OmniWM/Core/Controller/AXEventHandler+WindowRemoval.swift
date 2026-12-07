@@ -138,14 +138,23 @@ extension AXEventHandler {
             return
         }
 
+        let leavesFocusToMacOS = controller.settings.focus.macOSHandlesFocusAfterClose
+        let wasFocused = controller.workspaceManager.nativeManagedFocusToken == token
         let recovery = prepareManagedWindowRemoval(entry)
         retireManagedWindow(
             entry,
             reason: .destroyed(
                 shouldRecoverFocus: recovery.shouldRecoverFocus,
                 allowsPreferredRecoveryToken: recovery.prefersLayoutFocus
-            )
+            ),
+            suppressWindowActivation: leavesFocusToMacOS
         )
+        if leavesFocusToMacOS, wasFocused,
+           frontmostApplicationPIDProvider() == token.pid,
+           controller.intentLedger.activeManagedRequest == nil
+        {
+            controller.workspaceManager.recordExternalFocus(pid: token.pid)
+        }
         scheduleWindowRuleReevaluationIfNeeded(targets: [.pid(token.pid)])
     }
 
@@ -169,7 +178,11 @@ extension AXEventHandler {
     ) -> (shouldRecoverFocus: Bool, prefersLayoutFocus: Bool) {
         guard let controller else { return (false, false) }
         let manager = controller.workspaceManager
-        let shouldRecoverFocus = manager.nativeManagedFocusToken == entry.token
+        let usesLayoutFocus = !controller.settings.focus.macOSHandlesFocusAfterClose
+        let shouldRecoverFocus = usesLayoutFocus && manager.nativeManagedFocusToken == entry.token
+        if !usesLayoutFocus {
+            endWindowCloseFocusRecovery(reason: "native_focus_after_close")
+        }
         let closeRecoveryArmed: Bool
         if shouldRecoverFocus {
             closeRecoveryArmed = beginWindowCloseFocusRecovery(

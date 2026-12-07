@@ -232,6 +232,12 @@ enum SettingsSearchIndex {
             tab: "mouse",
             anchor: "Dwindle Group Across Displays"
         ),
+        setting(
+            "Let macOS Handle Focus After Close",
+            section: .mouseTrackpad,
+            tab: "mouse",
+            anchor: "Let macOS Handle Focus After Close"
+        ),
         setting("Focus Follows Mouse", section: .mouseTrackpad, tab: "mouse", anchor: "Focus Follows Mouse"),
         setting(
             "Enable Focus Follows Mouse",
