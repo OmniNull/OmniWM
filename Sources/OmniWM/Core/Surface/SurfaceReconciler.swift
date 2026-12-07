@@ -14,12 +14,6 @@ final class SurfaceReconciler {
         Bool
     ) -> Void
 
-    enum ReconcileScope: Int {
-        case borderOnly
-        case bordersAndBars
-        case fullScene
-    }
-
     weak var controller: WMController?
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
@@ -87,7 +81,8 @@ final class SurfaceReconciler {
     }
 
     fileprivate func scheduleReconcile(_ scope: ReconcileScope) {
-        pendingReconcileScope = max(pendingReconcileScope ?? scope, scope)
+        let pending = pendingReconcileScope ?? scope
+        pendingReconcileScope = pending.coalesced(with: scope)
         guard !reconcileScheduled else { return }
         reconcileScheduled = true
         let mainRunLoop = CFRunLoopGetMain()
@@ -104,6 +99,11 @@ final class SurfaceReconciler {
         noteBorderChanged()
     }
 
+    func reconcileWorkspacePresentationNow() {
+        if pendingReconcileScope == .barsOnly { pendingReconcileScope = .fullScene }
+        reconcileNow()
+    }
+
     func reconcileNow() {
         let scope = pendingReconcileScope ?? .fullScene
         let forceOrdering = forceOrderingOnNextReconcile
@@ -111,6 +111,8 @@ final class SurfaceReconciler {
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
         switch scope {
+        case .barsOnly:
+            runBarsReconcile()
         case .borderOnly:
             runBorderReconcile(forceOrdering: forceOrdering)
         case .bordersAndBars:
@@ -323,12 +325,6 @@ final class SurfaceReconciler {
     }
 }
 
-extension SurfaceReconciler.ReconcileScope: Comparable {
-    static func < (lhs: Self, rhs: Self) -> Bool {
-        lhs.rawValue < rhs.rawValue
-    }
-}
-
 extension SurfaceReconciler {
     func noteWorldChanged() {
         scheduleReconcile(.fullScene)
@@ -341,11 +337,10 @@ extension SurfaceReconciler {
     fileprivate func runBarsReconcile() {
         guard let controller else { return }
         let world = WorldView(controller: controller)
-        var desired = appliedScene
-        desired.bars = world.hasStartedServices ? world.barSurfaces() : []
-        controller.workspaceBarManager.apply(desired.bars)
-        controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
-        appliedScene.bars = desired.bars
+        let bars = world.hasStartedServices ? world.barSurfaces() : []
+        controller.workspaceBarManager.apply(bars)
+        controller.publishWorkspaceBarDataChanges(from: appliedScene.bars, to: bars)
+        appliedScene.bars = bars
     }
 }
 
@@ -481,6 +476,8 @@ extension SurfaceReconciler {
         switch scope {
         case .full:
             noteWorldChanged()
+        case .bars:
+            scheduleReconcile(.barsOnly)
         case .border:
             noteBorderChanged()
         case .layoutEdge:

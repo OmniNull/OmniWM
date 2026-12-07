@@ -47,7 +47,8 @@ extension WorkspaceManager {
     @discardableResult
     func setManagedReplacementMetadata(
         _ metadata: ManagedReplacementMetadata?,
-        for token: WindowToken
+        for token: WindowToken,
+        barsOnly: Bool = false
     ) -> Bool {
         guard let workspaceId = windowQueries.workspace(for: token) else {
             return false
@@ -65,6 +66,7 @@ extension WorkspaceManager {
                 workspaceId: workspaceId,
                 monitorId: monitorId(for: workspaceId),
                 metadata: metadata,
+                barsOnly: barsOnly,
                 source: .workspaceManager
             )
         )
@@ -82,7 +84,8 @@ extension WorkspaceManager {
     @discardableResult
     func updateManagedReplacementTitle(
         _ title: String,
-        for token: WindowToken
+        for token: WindowToken,
+        barsOnly: Bool = false
     ) -> Bool {
         guard var metadata = windowQueries.managedReplacementMetadata(for: token) else {
             return false
@@ -91,7 +94,7 @@ extension WorkspaceManager {
             return false
         }
         metadata.title = title
-        return setManagedReplacementMetadata(metadata, for: token)
+        return setManagedReplacementMetadata(metadata, for: token, barsOnly: barsOnly)
     }
 
     @discardableResult

@@ -22,6 +22,8 @@ extension WMController {
         case .border,
              .layoutEdge:
             surfaceReconciler.noteBorderChanged()
+        case .bars:
+            surfaceReconciler.noteInvalidation(.bars)
         }
         let changeSet = focusNotificationDispatcher.notifyFocusChangesIfNeeded()
         let selectionChanged = changeSet.workspaceChanged || changeSet.monitorChanged

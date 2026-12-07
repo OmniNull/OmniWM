@@ -260,12 +260,26 @@ extension WMController {
     }
 
     func publishWorkspaceDataChanges(from previous: DesiredSurfaceScene, to desired: DesiredSurfaceScene) {
-        let channels = Self.workspaceDataChannels(from: previous, to: desired)
+        publishWorkspaceDataChanges(Self.workspaceDataChannels(from: previous, to: desired))
+    }
+
+    func publishWorkspaceBarDataChanges(
+        from previous: borrowing [DesiredBarSurface], to desired: borrowing [DesiredBarSurface]
+    ) {
+        guard desired != previous else { return }
+        publishWorkspaceDataChanges(Self.workspaceBarDataChannels)
+    }
+
+    private static let workspaceBarDataChannels: [IPCSubscriptionChannel] = [
+        .workspaceBar, .windowsChanged, .layoutChanged
+    ]
+
+    private func publishWorkspaceDataChanges(_ channels: consuming [IPCSubscriptionChannel]) {
         if channels.contains(.workspaceBar), statusBarRefreshIsEnabled {
             refreshStatusBar()
         }
         guard !channels.isEmpty, let ipcApplicationBridge else { return }
-        Task {
+        Task { [channels = consume channels] in
             for channel in channels {
                 await ipcApplicationBridge.publishEvent(channel)
             }
@@ -277,7 +291,7 @@ extension WMController {
         to desired: DesiredSurfaceScene
     ) -> [IPCSubscriptionChannel] {
         if desired.bars != previous.bars {
-            return [.workspaceBar, .windowsChanged, .layoutChanged]
+            return workspaceBarDataChannels
         }
         let hasPreviousColumns = !previous.niriColumnsAreFlexOnly && !previous.niriColumns.isEmpty
         let hasDesiredColumns = !desired.niriColumnsAreFlexOnly && !desired.niriColumns.isEmpty

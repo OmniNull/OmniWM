@@ -36,10 +36,15 @@ extension WorkspaceManager {
 
     private func noteReplacementInvalidation(
         in workspaceId: WorkspaceDescriptor.ID,
-        restoredTo restoredWorkspaceId: WorkspaceDescriptor.ID?
+        restoredTo restoredWorkspaceId: WorkspaceDescriptor.ID?,
+        barsOnly: Bool
     ) {
         let domains: InvalidationDomain = restoredWorkspaceId == nil ? .focus : [.layout, .focus]
-        noteInvalidation(workspaceId: workspaceId, domains: domains)
+        noteInvalidation(
+            workspaceId: workspaceId,
+            domains: domains,
+            surfaceScope: barsOnly && restoredWorkspaceId == nil ? .bars : .full
+        )
         if let restoredWorkspaceId, restoredWorkspaceId != workspaceId {
             noteInvalidation(workspaceId: restoredWorkspaceId, domains: domains)
         }
@@ -56,8 +61,10 @@ extension WorkspaceManager {
              let .windowRekeyed(token, _, workspaceId, _, _, _, _, _):
             noteGeometryTransition(for: token, in: workspaceId, domains: [.workspace, .layout, .focus])
 
-        case let .managedReplacementMetadataChanged(_, workspaceId, _, _, _):
-            noteReplacementInvalidation(in: workspaceId, restoredTo: plan.persistedHydration?.workspaceId)
+        case let .managedReplacementMetadataChanged(_, workspaceId, _, _, barsOnly, _):
+            noteReplacementInvalidation(
+                in: workspaceId, restoredTo: plan.persistedHydration?.workspaceId, barsOnly: barsOnly
+            )
 
         case let .hiddenStateChanged(token, workspaceId, _, hiddenState, _):
             noteHiddenStateInvalidation(hiddenState, of: token, in: workspaceId)

@@ -40,6 +40,17 @@ extension WorkspaceManager {
         projections.monitorIdShowingWorkspace(workspaceId)
     }
 
+    func isWorkspaceOutsideVisibleSessions(_ workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        let sessions = monitorSessionSnapshots
+        let currentMonitors = monitors.span
+        for index in currentMonitors.indices {
+            guard let visible = sessions[currentMonitors[index].id]?.visibleWorkspaceId,
+                  visible != workspaceId, workspaceCatalog.contains(visible)
+            else { return false }
+        }
+        return !currentMonitors.isEmpty
+    }
+
     func visibleWorkspaceIds() -> Set<WorkspaceDescriptor.ID> {
         projections.visibleWorkspaceIds()
     }

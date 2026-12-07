@@ -7,6 +7,7 @@ enum SessionSurfaceInvalidationScope: Equatable, Sendable {
     case full
     case border
     case layoutEdge
+    case bars
 }
 
 extension WorkspaceManager {

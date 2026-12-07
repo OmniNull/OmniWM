@@ -91,7 +91,7 @@ extension WorkspaceSwipePresentation {
             cancel(flight, reason: "display-link-unavailable")
             return false
         }
-        controller.surfaceReconciler.reconcileNow()
+        controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: now)
         commit(flight)
         guard isCurrent(flight), flight.committing else { return false }

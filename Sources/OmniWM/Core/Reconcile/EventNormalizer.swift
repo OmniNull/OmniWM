@@ -150,12 +150,13 @@ enum EventNormalizer {
                 change: change,
                 source: source
             )
-        case let .managedReplacementMetadataChanged(token, workspaceId, monitorId, metadata, source):
+        case let .managedReplacementMetadataChanged(token, workspaceId, monitorId, metadata, barsOnly, source):
             return .managedReplacementMetadataChanged(
                 token: token,
                 workspaceId: workspaceId,
                 monitorId: monitorId ?? existingEntry?.observedState.monitorId ?? existingEntry?.desiredState.monitorId,
                 metadata: metadata,
+                barsOnly: barsOnly,
                 source: source
             )
         default:

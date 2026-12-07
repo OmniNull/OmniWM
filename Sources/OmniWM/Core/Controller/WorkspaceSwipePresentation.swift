@@ -149,7 +149,7 @@ final class WorkspaceSwipePresentation {
             return false
         }
         install(flight, after: predecessor)
-        controller.surfaceReconciler.reconcileNow()
+        controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: mediaTimeProvider())
         return true
     }
