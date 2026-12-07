@@ -40,6 +40,7 @@ extension AXEventHandler {
         #endif
         var byWindowId: [UInt32: FrameObservation] = [:]
         var nextGeneration: UInt64 = 1
+        var parkedWindowGeometryRevision: UInt64 = 0
     }
 
     func handleFrameChanged(windowId: UInt32) {
@@ -52,6 +53,9 @@ extension AXEventHandler {
         controller.layoutRefreshController.workspaceSwipe.windowFrameChanged(windowId)
         let tracked = controller.workspaceManager.withEntry(forWindowId: Int(windowId)) {
             (mode: $0.mode, hiddenState: $0.hiddenState, workspaceId: $0.workspaceId)
+        }
+        if tracked?.hiddenState?.workspaceInactive == true {
+            frameObservations.parkedWindowGeometryRevision &+= 1
         }
         if let tracked, tracked.mode == .tiling, tracked.hiddenState == nil,
            controller.niriLayoutHandler.hasScrollAnimation(for: tracked.workspaceId)

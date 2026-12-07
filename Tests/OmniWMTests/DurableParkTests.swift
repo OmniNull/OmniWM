@@ -1295,6 +1295,118 @@ final class DurableParkTests: XCTestCase {
         }
     }
 
+    func testSettledInactiveHideOmitsBatchAndSingleFrameReads() throws {
+        let (controller, frames) = try Self.verifiedInactiveParks(count: 2)
+        let refresh = controller.layoutRefreshController
+        let windowIds = Set(frames.keys.map { UInt32($0.windowId) })
+        let windowServerBounds = Dictionary(uniqueKeysWithValues: frames.map { token, frame in
+            (UInt32(token.windowId), ScreenCoordinateSpace.toWindowServer(rect: frame))
+        })
+        var batchReads: [Set<UInt32>] = []
+        var singleReads: [WindowToken] = []
+        refresh.windowBoundsProvider = { windowIds in
+            batchReads.append(Set(windowIds))
+            return windowServerBounds
+        }
+        refresh.fastFrameProvider = { token, _ in
+            singleReads.append(token)
+            return frames[token]
+        }
+        var plan = EffectPlan()
+        plan.effects.visibility = .init()
+
+        XCTAssertTrue(refresh.executeEffectPlan(plan, generation: refresh.layoutState.refreshGeneration))
+        XCTAssertEqual(batchReads, [windowIds])
+        XCTAssertTrue(singleReads.isEmpty)
+
+        XCTAssertTrue(refresh.executeEffectPlan(plan, generation: refresh.layoutState.refreshGeneration))
+        refresh.hideInactiveWorkspacesSync()
+
+        XCTAssertEqual(batchReads, [windowIds])
+        XCTAssertTrue(singleReads.isEmpty)
+        for (token, frame) in frames {
+            XCTAssertEqual(controller.axManager.verifiedParkFrame(for: token.windowId), frame)
+            XCTAssertEqual(controller.workspaceManager.hiddenState(for: token)?.reason, .workspaceInactive)
+        }
+    }
+
+    func testSubToleranceDriftInvalidatesSettledInactiveHideReuse() async throws {
+        let (controller, frames) = try Self.verifiedInactiveParks(count: 1)
+        let (token, parkFrame) = try XCTUnwrap(frames.first)
+        let refresh = controller.layoutRefreshController
+        var liveFrame = parkFrame
+        var reads: [WindowToken] = []
+        refresh.fastFrameProvider = { token, _ in
+            reads.append(token)
+            return liveFrame
+        }
+
+        refresh.hideInactiveWorkspacesSync()
+        refresh.hideInactiveWorkspacesSync()
+        XCTAssertEqual(reads, [token])
+
+        let drift = parkFrame.offsetBy(dx: -FrameTolerance.frameWrite / 2, dy: 0)
+        liveFrame = await Self.deliverFrameChange(drift, token: token, controller: controller)
+        XCTAssertEqual(controller.axManager.verifiedParkFrame(for: token.windowId), parkFrame)
+
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        refresh.hideInactiveWorkspacesSync()
+
+        XCTAssertEqual(reads, [token, token])
+        XCTAssertNil(controller.axManager.verifiedParkFrame(for: token.windowId))
+        XCTAssertEqual(Self.settledParkEventCount(windowId: token.windowId, target: parkFrame), 1)
+    }
+
+    func testInactiveHideReadsAgainWhenTheSubscriptionRevisionIsLost() throws {
+        let (controller, frames) = try Self.verifiedInactiveParks(count: 1)
+        let token = try XCTUnwrap(frames.first?.key)
+        let refresh = controller.layoutRefreshController
+        let handler = controller.axEventHandler
+        var reads: [WindowToken] = []
+        refresh.fastFrameProvider = { token, _ in
+            reads.append(token)
+            return frames[token]
+        }
+
+        refresh.hideInactiveWorkspacesSync()
+        refresh.hideInactiveWorkspacesSync()
+        XCTAssertEqual(reads, [token])
+
+        handler.beginWindowSubscriptionIdentityTransition()
+        handler.windowSubscriptionProvider = { _ in false }
+        handler.refreshWindowSubscriptions()
+        XCTAssertNil(handler.currentWindowSubscriptionRevision)
+        refresh.hideInactiveWorkspacesSync()
+
+        handler.beginWindowSubscriptionIdentityTransition()
+        handler.windowSubscriptionProvider = { _ in true }
+        handler.refreshWindowSubscriptions()
+        XCTAssertNotNil(handler.currentWindowSubscriptionRevision)
+        refresh.hideInactiveWorkspacesSync()
+        refresh.hideInactiveWorkspacesSync()
+        XCTAssertEqual(reads, [token, token, token])
+    }
+
+    func testInactiveHideDoesNotReuseAReopenedPark() throws {
+        let (controller, frames) = try Self.verifiedInactiveParks(count: 1)
+        let token = try XCTUnwrap(frames.first?.key)
+        let refresh = controller.layoutRefreshController
+        var reads: [WindowToken] = []
+        refresh.fastFrameProvider = { token, _ in
+            reads.append(token)
+            return frames[token]
+        }
+
+        refresh.hideInactiveWorkspacesSync()
+        refresh.hideInactiveWorkspacesSync()
+        XCTAssertEqual(reads, [token])
+
+        controller.axManager.markParkPending(for: token.windowId, pid: token.pid)
+        refresh.hideInactiveWorkspacesSync()
+        XCTAssertEqual(reads, [token, token])
+    }
+
     func testWorkspaceInactiveAndScratchpadFloatingHidesRemainPendingWithoutAXConfirmation() throws {
         let controller = Self.controller()
         let monitor = Self.monitor()
@@ -2219,6 +2331,48 @@ final class DurableParkTests: XCTestCase {
                 )
             }
         }
+    }
+
+    private static func verifiedInactiveParks(count: Int) throws -> (WMController, [WindowToken: CGRect]) {
+        let controller = controller()
+        let monitor = monitor()
+        let manager = controller.workspaceManager
+        let axManager = controller.axManager
+        let handler = controller.axEventHandler
+        let refresh = controller.layoutRefreshController
+        refresh.parkFrameRegistrationsAvailableForTesting = true
+        handler.windowSubscriptionProvider = { _ in true }
+        manager.applyMonitorConfigurationChange([monitor])
+        let activeName = "1", inactiveName = "2"
+        _ = try XCTUnwrap(manager.workspaceId(for: activeName, createIfMissing: true))
+        let inactiveId = try XCTUnwrap(manager.workspaceId(for: inactiveName, createIfMissing: true))
+        _ = manager.focusWorkspace(named: activeName)
+        let visibleFrame = CGRect(x: 100, y: 16, width: 800, height: 600)
+        let side = refresh.preferredHideSide(for: monitor)
+        let origin = try XCTUnwrap(refresh.liveFrameHideOrigin(
+            for: visibleFrame, monitor: monitor, side: side, reason: .workspaceInactive
+        ))
+        let parkedFrame = CGRect(origin: origin, size: visibleFrame.size)
+        let pid: pid_t = 963_010
+        var frames: [WindowToken: CGRect] = [:]
+        for index in 0 ..< count {
+            let windowId = 963_110 + index
+            let axRef = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId)
+            let token = manager.addWindow(axRef, pid: pid, windowId: windowId, to: inactiveId)
+            manager.setHiddenState(HiddenState(
+                proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .workspaceInactive
+            ), for: token)
+            axManager.markWindowInactive(windowId)
+            axManager.suppressFrameWrites([(pid: pid, windowId: windowId)])
+            let target = AXFrameApplicationTarget(pid: pid, window: axRef, frame: parkedFrame)
+            let request = try XCTUnwrap(axManager.prepareParkFrameApplications([target]).first)
+            let result = WindowAdmissionTestSupport.successfulFrameResult(request: request)
+            XCTAssertTrue(axManager.processParkFrameApplyResults([result]).isEmpty)
+            frames[token] = parkedFrame
+        }
+        handler.refreshWindowSubscriptions()
+        XCTAssertNotNil(handler.currentWindowSubscriptionRevision)
+        return (controller, frames)
     }
 
     private struct ParkDriftFixture {

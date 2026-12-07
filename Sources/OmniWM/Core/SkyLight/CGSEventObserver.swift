@@ -35,6 +35,7 @@ final class CGSEventObserver {
     private var isRegistered = false
     private var isWindowClosedNotifyRegistered = false
     private(set) var hasFrameNotificationRegistrations = false
+    private(set) var hasParkObservationRegistrations = false
     private(set) var lastRegistrationSummary = "not started"
     private(set) var lastWindowSubscriptionSummary = "not requested"
 
@@ -46,6 +47,8 @@ final class CGSEventObserver {
         var successCount = 0
         var registeredMove = false
         var registeredResize = false
+        var registeredOrderIn = false
+        var registeredOrderOut = false
         for event in Self.eventsViaConnectionNotify {
             let success = SkyLight.shared.registerForNotification(
                 event: event,
@@ -56,6 +59,8 @@ final class CGSEventObserver {
                 successCount += 1
                 if event == .windowMoved { registeredMove = true }
                 if event == .windowResized { registeredResize = true }
+                if event == .windowOrderedIn { registeredOrderIn = true }
+                if event == .windowOrderedOut { registeredOrderOut = true }
             } else {
                 FallbackFiringRecorder.shared.note(.skylight, "eventRegistrationFailed")
             }
@@ -84,11 +89,13 @@ final class CGSEventObserver {
         let registered = successCount > 0
         isRegistered = registered
         hasFrameNotificationRegistrations = registeredMove && registeredResize
+        hasParkObservationRegistrations = hasFrameNotificationRegistrations && registeredOrderIn && registeredOrderOut
         cgsTransportEnabled.withLock { $0 = registered }
     }
 
     func stop() {
         hasFrameNotificationRegistrations = false
+        hasParkObservationRegistrations = false
         if isRegistered {
             for event in Self.eventsViaConnectionNotify {
                 _ = SkyLight.shared.unregisterForNotification(

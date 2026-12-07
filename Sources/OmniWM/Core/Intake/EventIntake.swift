@@ -145,6 +145,7 @@ final class EventIntake {
     private nonisolated let buffer = OSAllocatedUnfairLock(initialState: Buffer())
     nonisolated let scriptApplicationRegistration = Atomic<UInt64>(0)
     private weak var sink: EventIntakeSink?
+    private(set) var isDeliveringEvents = false
 
     nonisolated var lastSeq: UInt64 {
         buffer.withLock { $0.nextSeq - 1 }
@@ -382,6 +383,9 @@ final class EventIntake {
             recycleDrainedEvents(events)
         }
         guard let sink else { return }
+        let wasDeliveringEvents = isDeliveringEvents
+        isDeliveringEvents = true
+        defer { isDeliveringEvents = wasDeliveringEvents }
         for stamped in events {
             EventIntakeTrace.measure(stamped) {
                 sink.handleIntakeEvent(stamped)

@@ -74,8 +74,9 @@ import QuartzCore
     }
 
     var windowBoundsProvider: ([UInt32]) -> [UInt32: CGRect] = { SkyLight.shared.getWindowBounds($0) }
+    var parkFrameRegistrationsAvailableForTesting: Bool?
 
-    func primeFrames(for targets: [HideTarget], skipping isKnown: (WindowState) -> Bool) {
+    func primeFrames(for targets: [HideTarget], skipping isKnown: (HideTarget) -> Bool) {
         activeFrameContext?.prime(targets, skipping: isKnown, using: windowBoundsProvider)
     }
 

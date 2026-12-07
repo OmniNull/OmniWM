@@ -45,7 +45,8 @@ extension AXEventHandler {
             handleAppActivation(pid: pid, source: .cgsFrontAppChanged)
 
         case let .orderChanged(windowId):
-            handleWindowOrderChanged(windowId: windowId)
+            noteHostedWindowRestack(windowId: windowId)
+            enqueueLifecycleQuery(windowId: windowId, kind: .orderChanged)
 
         case let .visibilityChanged(windowId, orderedIn):
             handleWindowVisibilityChanged(windowId: windowId, orderedIn: orderedIn)
@@ -107,16 +108,14 @@ extension AXEventHandler {
         refreshWindowSubscriptions()
     }
 
-    private func handleWindowOrderChanged(windowId: UInt32) {
-        noteHostedWindowRestack(windowId: windowId)
-        enqueueLifecycleQuery(windowId: windowId, kind: .orderChanged)
-    }
-
     private func handleWindowVisibilityChanged(windowId: UInt32, orderedIn: Bool) {
         borderBoundsObservation.windowChanged(Int(windowId))
         guard let controller else { return }
         if orderedIn { noteHostedWindowRestack(windowId: windowId) }
         let entry = controller.workspaceManager.entry(forWindowId: Int(windowId))
+        if entry?.hiddenState?.workspaceInactive == true {
+            frameObservations.parkedWindowGeometryRevision &+= 1
+        }
         let cause: VisibilityQueryCause
         if orderedIn {
             var steamToken: WindowToken?

@@ -79,6 +79,7 @@ struct MonitorConfigurationHandler {
         let topologyChanged = controller.workspaceManager.monitors != currentMonitors
         if topologyChanged {
             controller.workspaceManager.borderBoundsObservation.invalidate()
+            controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
         }
         controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
         controller.resetMouseWarpTransientState()

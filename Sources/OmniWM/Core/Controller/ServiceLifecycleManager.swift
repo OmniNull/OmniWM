@@ -251,6 +251,7 @@ final class ServiceLifecycleManager {
     func handleActiveSpaceDidChange() {
         guard let controller else { return }
         controller.workspaceManager.borderBoundsObservation.invalidate()
+        controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
         topologyInventory.schedule(
             reason: .activeSpaceChanged,
             baseline: controller.workspaceManager.spaceTopology

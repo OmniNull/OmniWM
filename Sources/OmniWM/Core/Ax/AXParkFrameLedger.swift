@@ -6,11 +6,25 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
+struct ParkBoundsObservation: Equatable {
+    let admission: UInt64
+    let monitorId: Monitor.ID
+    let side: HideSide
+    let epoch: ParkBoundsObservationEpoch
+    let appVisibilityGeneration: UInt64
+}
+
+struct ParkBoundsObservationEpoch: Equatable {
+    let subscriptionRevision: UInt64
+    let geometryRevision: UInt64
+}
+
 @MainActor
 final class AXParkFrameLedger {
     private struct ParkFrameTargetState {
         let target: AXFrameApplicationTarget
         var isVerified: Bool
+        var observation: ParkBoundsObservation?
     }
 
     private(set) var pendingParkWindowIds: Set<Int> = []
@@ -97,6 +111,34 @@ final class AXParkFrameLedger {
             return nil
         }
         return state.target.frame
+    }
+
+    @inline(__always)
+    func observedParkBounds(for windowId: Int, matching observation: ParkBoundsObservation) -> CGRect? {
+        guard let state = parkFrameTargetStatesByWindowId[windowId], state.observation == observation else {
+            return nil
+        }
+        return state.target.frame
+    }
+
+    func noteObservedParkBounds(
+        _ frame: CGRect,
+        entry: borrowing WindowState,
+        observation: ParkBoundsObservation
+    ) {
+        guard let state = parkFrameTargetStatesByWindowId[entry.windowId],
+              state.isVerified, state.target.pid == entry.pid, state.target.frame == frame,
+              let axRef = entry.axRef
+        else { return }
+        let expected = state.target.expectedWindow
+        guard expected.windowId == axRef.windowId,
+              expected.element === axRef.element || CFEqual(expected.element, axRef.element)
+        else { return }
+        parkFrameTargetStatesByWindowId[entry.windowId]?.observation = observation
+    }
+
+    func hasParkTarget(for windowId: Int) -> Bool {
+        parkFrameTargetStatesByWindowId.index(forKey: windowId) != nil
     }
 
     func parkTargetFrame(for windowId: Int) -> CGRect? {

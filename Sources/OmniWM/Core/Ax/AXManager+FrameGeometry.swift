@@ -78,10 +78,12 @@ extension AXManager {
     }
 
     func hasOutstandingFrameWrite(for token: WindowToken) -> Bool {
-        isAwaitingFrameWrite(token.windowId)
-            || parkLedger.pendingParkWindowIds.contains(token.windowId)
-            || AppAXContextRegistry.contexts[token.pid]?.frameDelivery
-            .hasOutstandingFrameWrite(for: token.windowId) == true
+        hasLedgerFrameWrite(for: token.windowId) || AppAXContextRegistry.hasOutstandingFrameWrite(for: token)
+    }
+
+    @inline(__always)
+    func hasLedgerFrameWrite(for windowId: Int) -> Bool {
+        isAwaitingFrameWrite(windowId) || parkLedger.pendingParkWindowIds.contains(windowId)
     }
 
     func hasInFlightFrameWrite(for token: WindowToken) -> Bool {
