@@ -3,6 +3,7 @@
 
 import Carbon
 import Foundation
+import IOKit
 
 private func secureInputNotifyCallback(
     event _: UInt32,
@@ -80,6 +81,25 @@ final class SecureInputMonitor {
         isSecureInputActive = state
         DiagnosticsEventRecorder.shared.recordLifecycle(name: "secureInput.changed active=\(state)")
         onStateChange(state)
+    }
+
+    nonisolated static let reportedOwnerPIDKey = "kCGSSessionSecureInputPID"
+
+    nonisolated static func reportedOwnerPID() -> pid_t? {
+        let root = IORegistryGetRootEntry(kIOMainPortDefault)
+        guard root != MACH_PORT_NULL else { return nil }
+        defer { IOObjectRelease(root) }
+        guard let sessions = IORegistryEntryCreateCFProperty(
+            root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0
+        )?.takeRetainedValue() as? [[String: Any]] else { return nil }
+        return reportedOwnerPID(in: sessions)
+    }
+
+    nonisolated static func reportedOwnerPID(in sessions: [[String: Any]]) -> pid_t? {
+        guard let session = sessions.first(where: { $0[kCGSessionOnConsoleKey] as? Bool == true }),
+              let value = session[reportedOwnerPIDKey] as? Int, value > 0
+        else { return nil }
+        return pid_t(exactly: value)
     }
 
     func healthFacts() -> SecureInputHealthFacts {

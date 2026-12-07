@@ -153666,6 +153666,12 @@
         }
       }
     },
+    "App reported by macOS: %@" : {
+
+    },
+    "App reported by macOS: unknown" : {
+
+    },
     "OmniWM updated its default shell files" : {
       "localizations" : {
         "ar" : {
