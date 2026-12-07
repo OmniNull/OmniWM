@@ -85,8 +85,18 @@ struct StatusMenuKeyboardUseAction: Sendable {
     }
 }
 
+struct StatusMenuHoverFocusAction: Sendable {
+    let handler: @MainActor (StatusMenuFocusItem) -> Void
+
+    @MainActor
+    func callAsFunction(_ item: StatusMenuFocusItem) {
+        handler(item)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var statusMenuFocus: FocusState<StatusMenuFocusItem?>.Binding?
+    @Entry var statusMenuFocusHoveredItem = StatusMenuHoverFocusAction(handler: { _ in })
     @Entry var statusMenuControlHover = StatusMenuControlHoverAction(handler: { _ in })
     @Entry var statusMenuShowsFocusRing = false
     @Entry var statusMenuKeyboardUse = StatusMenuKeyboardUseAction(handler: {})
@@ -102,9 +112,11 @@ struct StatusMenuFocusOrder: PreferenceKey {
 
 struct StatusMenuFocusModifier: ViewModifier {
     let item: StatusMenuFocusItem
+    let onHover: (Bool) -> Void
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.statusMenuFocus) private var focus
+    @Environment(\.statusMenuFocusHoveredItem) private var focusHoveredItem
 
     func body(content: Content) -> some View {
         Group {
@@ -115,6 +127,12 @@ struct StatusMenuFocusModifier: ViewModifier {
             }
         }
         .preference(key: StatusMenuFocusOrder.self, value: isEnabled ? [item] : [])
+        .onHover { hovered in
+            onHover(hovered)
+            if hovered, isEnabled {
+                focusHoveredItem(item)
+            }
+        }
     }
 }
 
@@ -126,6 +144,7 @@ struct StatusMenuPanelView: View {
     let onHoverSubmenu: (StatusMenuPage?, Bool) -> Void
     let onSubmenuRowFrame: (StatusMenuPage, CGRect) -> Void
     let onSubmenuEnter: () -> Void
+    let onFocusPanel: () -> Void
     let onCloseSubmenu: () -> Void
     let onContentSizeChange: (CGSize) -> Void
 
@@ -192,6 +211,10 @@ struct StatusMenuPanelView: View {
             }
         }
         .environment(\.statusMenuFocus, $focusedItem)
+        .environment(\.statusMenuFocusHoveredItem, StatusMenuHoverFocusAction { item in
+            onFocusPanel()
+            focusedItem = item
+        })
         .environment(\.statusMenuShowsFocusRing, presentation.showsFocusRing)
         .environment(\.statusMenuKeyboardUse, StatusMenuKeyboardUseAction { [presentation] in
             presentation.noteKeyboardUse()
