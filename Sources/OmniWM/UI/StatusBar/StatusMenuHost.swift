@@ -254,6 +254,7 @@ final class StatusMenuHost {
                 onHoverSubmenu: { [weak self] in self?.hoverSubmenu($0, hovered: $1) },
                 onSubmenuRowFrame: { [weak self] in self?.updateSubmenuRowFrame($0, frame: $1) },
                 onSubmenuEnter: { [weak self] in self?.submenuEntered() },
+                onFocusPanel: { [weak self] in self?.focusPanel(page) },
                 onCloseSubmenu: { [weak self] in self?.closeSubmenu() },
                 onContentSizeChange: { [weak self] in self?.applyContentSize($0, for: page) }
             )
@@ -339,5 +340,15 @@ final class StatusMenuHost {
                 self.closeSubmenu(returnKeyboard: false)
             }
         }
+    }
+}
+
+extension StatusMenuHost {
+    func focusPanel(_ page: StatusMenuPage) {
+        guard isVisible, page == .root || presentation.expandedPage == page,
+              let window = (page == .root ? root : submenu)?.window,
+              window.isVisible, !window.isKeyWindow
+        else { return }
+        window.makeKeyAndOrderFront(nil)
     }
 }

@@ -104,7 +104,7 @@ struct MenuActionRow: View {
     }
 
     private var isHighlighted: Bool {
-        isHovered || isBranchHighlighted
+        (isEnabled && isHovered && (!showsFocusRing || isFocused)) || isBranchHighlighted
     }
 
     var body: some View {
@@ -138,7 +138,10 @@ struct MenuActionRow: View {
         .buttonStyle(.plain)
         .focusable()
         .focusEffectDisabled()
-        .modifier(StatusMenuFocusModifier(item: .action(label)))
+        .modifier(StatusMenuFocusModifier(item: .action(label)) { hovered in
+            isHovered = hovered
+            controlHover(hovered)
+        })
         .background {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(backgroundColor)
@@ -158,10 +161,6 @@ struct MenuActionRow: View {
             noteKeyboardUse()
             activate()
             return .handled
-        }
-        .onHover { hovered in
-            isHovered = hovered
-            controlHover(hovered)
         }
         .accessibilityValue(
             isExpanded == true ? String(localized: "Expanded") : String(localized: "Collapsed"),
@@ -240,7 +239,11 @@ struct MenuToggleTile: View {
         .buttonStyle(.plain)
         .focusable()
         .focusEffectDisabled()
-        .modifier(StatusMenuFocusModifier(item: .control(control)))
+        .modifier(StatusMenuFocusModifier(item: .control(control)) { hovered in
+            isHovered = hovered
+            controlHover(hovered)
+            onHoverChanged(control, hovered)
+        })
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(fillColor)
@@ -257,11 +260,6 @@ struct MenuToggleTile: View {
             noteKeyboardUse()
             isOn.toggle()
             return .handled
-        }
-        .onHover { hovered in
-            isHovered = hovered
-            controlHover(hovered)
-            onHoverChanged(control, hovered)
         }
         .onChange(of: isFocused) { _, focused in
             onFocusChanged(control, focused)
@@ -360,6 +358,10 @@ struct MenuToggleRow: View {
         focus?.wrappedValue == .action(label)
     }
 
+    private var isHighlighted: Bool {
+        isEnabled && isHovered && (!showsFocusRing || isFocused)
+    }
+
     var body: some View {
         Button {
             isOn.toggle()
@@ -367,11 +369,11 @@ struct MenuToggleRow: View {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 12))
-                    .foregroundStyle(isHovered ? .white : Color(nsColor: .secondaryLabelColor))
+                    .foregroundStyle(isHighlighted ? .white : Color(nsColor: .secondaryLabelColor))
                     .frame(width: 16)
                 Text(label)
                     .font(.system(size: 13))
-                    .foregroundStyle(isHovered ? .white : Color(nsColor: .labelColor))
+                    .foregroundStyle(isHighlighted ? .white : Color(nsColor: .labelColor))
                 Spacer(minLength: 0)
                 switchTrack
             }
@@ -382,10 +384,13 @@ struct MenuToggleRow: View {
         .buttonStyle(.plain)
         .focusable()
         .focusEffectDisabled()
-        .modifier(StatusMenuFocusModifier(item: .action(label)))
+        .modifier(StatusMenuFocusModifier(item: .action(label)) { hovered in
+            isHovered = hovered
+            controlHover(hovered)
+        })
         .background {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isHovered ? Color(nsColor: .selectedContentBackgroundColor) : .clear)
+                .fill(isHighlighted ? Color(nsColor: .selectedContentBackgroundColor) : .clear)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
         }
@@ -402,10 +407,6 @@ struct MenuToggleRow: View {
             noteKeyboardUse()
             isOn.toggle()
             return .handled
-        }
-        .onHover { hovered in
-            isHovered = hovered
-            controlHover(hovered)
         }
         .accessibilityLabel(label)
         .accessibilityValue(isOn ? String(localized: "on") : String(localized: "off"))

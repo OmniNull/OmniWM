@@ -365,6 +365,33 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertFalse(presentation.showsFocusRing)
     }
 
+    func testPointerFocusSwitchesBetweenVisibleMenuPanels() throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        fixture.show()
+        fixture.seedSubmenuRows()
+        fixture.host.openSubmenu(.advanced, enterKeyboard: false)
+        let root = try XCTUnwrap(fixture.host.panel)
+        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        XCTAssertTrue(root.isKeyWindow)
+        XCTAssertFalse(submenu.isKeyWindow)
+
+        fixture.host.focusPanel(.help)
+        XCTAssertTrue(root.isKeyWindow)
+        XCTAssertFalse(submenu.isKeyWindow)
+
+        fixture.host.focusPanel(.advanced)
+        XCTAssertTrue(submenu.isKeyWindow)
+        XCTAssertFalse(root.isKeyWindow)
+        XCTAssertFalse(fixture.host.presentation.showsFocusRing)
+
+        fixture.host.focusPanel(.root)
+        XCTAssertTrue(root.isKeyWindow)
+        XCTAssertFalse(submenu.isKeyWindow)
+        XCTAssertTrue(submenu.isVisible)
+        XCTAssertEqual(fixture.host.presentation.expandedPage, .advanced)
+    }
+
     func testEscapeFromAClickedSubmenuShowsTheFocusRing() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
