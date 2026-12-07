@@ -101,6 +101,17 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(frame.minY, screen.minY + 8)
     }
 
+    func testRootAndSubmenuHaveNoWindowShadow() throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        fixture.show()
+        fixture.seedSubmenuRows()
+        fixture.host.openSubmenu(.advanced, enterKeyboard: false)
+
+        XCTAssertFalse(try XCTUnwrap(fixture.host.panel).hasShadow)
+        XCTAssertFalse(try XCTUnwrap(fixture.host.submenuPanel).hasShadow)
+    }
+
     func testBothPanelsSurviveKeyLossAndDismissalReleasesOnlyTheirLease() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
