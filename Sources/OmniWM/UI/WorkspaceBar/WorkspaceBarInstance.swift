@@ -97,9 +97,8 @@ final class WorkspaceBarInstance {
         measurementView.appearance = appearance
     }
 
-    func updateSnapshot(_ snapshot: WorkspaceBarSnapshot) {
-        guard model.snapshot != snapshot else { return }
-        model.snapshot = snapshot
+    func updateSnapshot(_ snapshot: borrowing WorkspaceBarSnapshot) {
+        guard model.updateSnapshot(snapshot) else { return }
         measuredLengths = [:]
     }
 

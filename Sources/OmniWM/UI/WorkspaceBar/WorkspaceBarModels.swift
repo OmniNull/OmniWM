@@ -239,11 +239,25 @@ enum WorkspaceBarIslandSlice: String, CaseIterable, Sendable {
 
 @MainActor @Observable
 final class WorkspaceBarModel {
-    var snapshot: WorkspaceBarSnapshot
+    @ObservationIgnored private var currentSnapshot: WorkspaceBarSnapshot
+
+    var snapshot: WorkspaceBarSnapshot {
+        access(keyPath: \.snapshot)
+        return currentSnapshot
+    }
+
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
 
     init(snapshot: WorkspaceBarSnapshot) {
-        self.snapshot = snapshot
+        currentSnapshot = snapshot
+    }
+
+    func updateSnapshot(_ snapshot: borrowing WorkspaceBarSnapshot) -> Bool {
+        guard currentSnapshot != snapshot else { return false }
+        withMutation(keyPath: \.snapshot) {
+            currentSnapshot = copy snapshot
+        }
+        return true
     }
 }
