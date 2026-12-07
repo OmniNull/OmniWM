@@ -321,7 +321,8 @@ extension NiriLayoutEngine {
         motion: MotionSnapshot,
         state: inout ViewportState,
         workingFrame: CGRect,
-        gaps: CGFloat
+        gaps: CGFloat,
+        preservesSelection: Bool = false
     ) {
         assertSanctionedMutation()
         guard let resize = interactiveResize else { return }
@@ -331,30 +332,17 @@ extension NiriLayoutEngine {
         }
 
         interactiveResize = nil
-        if let windowNode = findNode(by: resize.windowId, in: resize.workspaceId) as? NiriWindow {
-            ensureSelectionVisible(
-                node: windowNode,
-                context: .init(
-                    workspaceId: resize.workspaceId,
-                    motion: motion,
-                    workingFrame: workingFrame,
-                    gaps: gaps,
-                    orientation: resize.orientation
-                ),
-                state: &state
-            )
-            if resize.originalContainerSpan != nil {
-                recoverSettledCoverage(
-                    context: .init(
-                        workspaceId: resize.workspaceId,
-                        motion: motion,
-                        workingFrame: workingFrame,
-                        gaps: gaps,
-                        orientation: resize.orientation
-                    ),
-                    state: &state
-                )
-            }
+        guard let anchorId = preservesSelection ? state.selectedNodeId : resize.windowId,
+              let anchor = findNode(by: anchorId, in: resize.workspaceId) as? NiriWindow,
+              !preservesSelection || isProjectedFocusableWindow(anchor, in: resize.workspaceId)
+        else { return }
+        let context = NiriInteractionContext(
+            workspaceId: resize.workspaceId, motion: motion, workingFrame: workingFrame,
+            gaps: gaps, orientation: resize.orientation
+        )
+        ensureSelectionVisible(node: anchor, context: context, state: &state)
+        if resize.originalContainerSpan != nil {
+            recoverSettledCoverage(context: context, state: &state)
         }
 
         NiriLayoutTrace.record(.resize, workspaceId: resize.workspaceId, "end win=\(resize.windowId)")

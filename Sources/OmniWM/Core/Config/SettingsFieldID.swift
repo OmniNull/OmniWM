@@ -91,6 +91,7 @@ enum SettingsFieldID: String, CaseIterable {
     case gesturesDwindleGroupDragAcrossDisplays = "gestures.dwindleGroupDragAcrossDisplays"
     case gesturesFingerCount = "gestures.fingerCount"
     case gesturesInvertDirection = "gestures.invertDirection"
+    case gesturesMouseResizeModifier = "gestures.mouseResizeModifier"
     case gesturesMouseWheelSensitivity = "gestures.mouseWheelSensitivity"
     case gesturesOverviewGestureEnabled = "gestures.overviewGestureEnabled"
     case gesturesOverviewGestureFingerCount = "gestures.overviewGestureFingerCount"

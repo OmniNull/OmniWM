@@ -276,21 +276,16 @@ final class EventIntake {
             state.hasPendingLeftMouseButtonEvent = true
             state.closeMouseCoalescingWindows()
 
-        case let .mouseDragged(button, _):
-            switch button {
-            case .left:
-                state.closeMouseCoalescingWindows(keeping: \.openLeftDraggedSeq)
-                if updatePendingEvent(seq: state.openLeftDraggedSeq, in: &state, to: event) {
-                    return
-                }
-                state.openLeftDraggedSeq = state.nextSeq
-            case .right:
-                state.closeMouseCoalescingWindows(keeping: \.openRightDraggedSeq)
-                if updatePendingEvent(seq: state.openRightDraggedSeq, in: &state, to: event) {
-                    return
-                }
-                state.openRightDraggedSeq = state.nextSeq
-            }
+        case .mouseDragged(button: .left, _):
+            state.closeMouseCoalescingWindows(keeping: \.openLeftDraggedSeq)
+            if updatePendingEvent(seq: state.openLeftDraggedSeq, in: &state, to: event) { return }
+            state.openLeftDraggedSeq = state.nextSeq
+
+        case .mouseDragged(button: .right, _),
+             .modifierMouseResizeDragged:
+            state.closeMouseCoalescingWindows(keeping: \.openRightDraggedSeq)
+            if updatePendingEvent(seq: state.openRightDraggedSeq, in: &state, to: event) { return }
+            state.openRightDraggedSeq = state.nextSeq
 
         case .mouseMoved:
             state.closeMouseCoalescingWindows(keeping: \.openMouseMovedSeq)
@@ -331,9 +326,11 @@ final class EventIntake {
             state.orderedEvents.removeAll { stamped in
                 switch stamped.event {
                 case .leftMouseDown,
-                     .leftMouseUp:
+                     .leftMouseUp,
+                     .modifierMouseResizeReleased:
                     return includingButtons
                 case .mouseDragged,
+                     .modifierMouseResizeDragged,
                      .mouseMoved,
                      .mouseScroll:
                     return true

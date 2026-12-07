@@ -356,6 +356,7 @@ The seven optional `overviewGesture…` and `window…` keys below configure Ove
 | `scrollEnabled` | boolean | `true` | Trackpad column scrolling (`fingerCount`) and modifier + mouse scroll wheel scrolling along the Niri primary axis; `false` turns off both. |
 | `scrollSensitivity` | float | `5.0` | Trackpad scroll gesture sensitivity. |
 | `mouseWheelSensitivity` (optional) | float | `1.0` | Smooth mouse-wheel navigation multiplier, clamped to `0.1`–`10.0`. Higher values require less wheel movement to switch columns. Standard discrete wheel steps still move one column per notch. Applies only while the mouse scroll modifier is held. Normal app scrolling is unchanged. |
+| `mouseResizeModifier` *(optional)* | string | `"off"` | Modifier chord to hold while right-dragging inside a tiled window to resize it in Niri or Dwindle. Choose `off` or a combination of `control`, `option`, `command` and `shift` in that order, such as `option` or `controlOptionShift`. |
 | `scrollModifierKey` | string | `"optionShift"` | Modifier for wheel scrolling: `optionShift`, `controlShift`, `commandShift`, `controlOptionShift`, `optionCommandShift`, `controlCommandShift`, or `controlOptionCommandShift`. The System Hyper Trigger does not add modifiers to wheel events. |
 | `fingerCount` | integer | `3` | Trackpad column-scroll finger count: `3` or `4`. |
 | `invertDirection` | boolean | `true` | Inverts trackpad gesture direction. |

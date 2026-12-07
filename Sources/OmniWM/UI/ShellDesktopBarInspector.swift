@@ -241,7 +241,7 @@ struct ShellDesktopBarInspector: View {
             Picker("Reveal on Modifier Hold", selection: binding(
                 "revealModifier", value: style?.revealModifier ?? bar.revealModifier
             )) {
-                ForEach(WorkspaceBarRevealModifier.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
+                ForEach(ModifierChord.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
             }
             .help("Reveal the workspace bar while holding these modifiers. Can be combined with automatic hiding.")
             if bar.resolvedRevealModifier != .off {

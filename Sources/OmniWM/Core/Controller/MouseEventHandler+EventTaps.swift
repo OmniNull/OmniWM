@@ -48,9 +48,13 @@ extension MouseEventHandler {
             self?.reconcileMultitouchSource()
         }
         controller?.settings.onPointerSettingsChanged = { [weak self] in
-            self?.reconcileMouseMoveSubscription()
-            self?.syncTapFilterSnapshot()
-            self?.controller?.publishPointerEdgeTopology()
+            guard let self else { return }
+            if controller?.settings.gestures.mouseResizeModifier == .off {
+                cancelModifierMouseResize()
+            }
+            reconcileMouseMoveSubscription()
+            syncTapFilterSnapshot()
+            controller?.publishPointerEdgeTopology()
         }
         reconcileMultitouchSource()
         syncTapFilterSnapshot()
@@ -232,7 +236,8 @@ extension MouseEventHandler {
         modifiers: CGEventFlags,
         buttonNumber: Int64,
         scrollPayload: (payload: MouseScrollIntake, traceMetadata: TrackpadScrollTrace.ScrollMetadata?)?,
-        clickCount: Int64 = 1
+        clickCount: Int64 = 1,
+        windowIdUnderPointer: Int? = nil
     ) -> Bool {
         if isCapturingPerformance { recordCGEvent(type) }
 
@@ -254,15 +259,11 @@ extension MouseEventHandler {
             receiveTapMouseUp(at: location, button: .left)
             return suppress
         case .rightMouseDown:
-            return receiveTapMouseDown(at: location, modifiers: modifiers, button: .right)
-        case .rightMouseDragged:
-            let suppress = isCapturedInteraction(.right)
-            receiveTapMouseDragged(at: location, button: .right)
-            return suppress
-        case .rightMouseUp:
-            let suppress = isCapturedInteraction(.right)
-            receiveTapMouseUp(at: location, button: .right)
-            return suppress
+            return beginModifierMouseResize(
+                at: location,
+                modifiers: modifiers,
+                windowIdUnderPointer: windowIdUnderPointer
+            )
         case .otherMouseDown,
              .otherMouseDragged,
              .otherMouseUp:

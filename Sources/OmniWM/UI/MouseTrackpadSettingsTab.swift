@@ -83,6 +83,14 @@ struct MouseTrackpadSettingsTab: View {
 
     private var mouseMoveAndResizeSection: some View {
         Section("Mouse Move & Resize") {
+            Picker("Right-Drag Resize Modifier", selection: Bindable(settings.gestures).mouseResizeModifier) {
+                ForEach(ModifierChord.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
+            }
+            .id("Right-Drag Resize Modifier")
+            .settingsField(.gesturesMouseResizeModifier)
+
+            SettingsCaption(localized: "Hold this modifier and right-drag inside a tiled window to resize it.")
+
             Picker(
                 "Dwindle Group Across Displays",
                 selection: Bindable(settings.gestures).dwindleGroupDragAcrossDisplays

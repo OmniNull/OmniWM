@@ -9,7 +9,7 @@ final class WorkspaceBarRevealSettingsTests: XCTestCase {
     func testDefaultAndCustomRevealSettingsRoundTrip() throws {
         XCTAssertEqual(SettingsExport.defaults().workspaceBar.revealModifier, .off)
         XCTAssertEqual(SettingsExport.defaults().workspaceBar.revealHoldMilliseconds, 200)
-        let cases: [(WorkspaceBarRevealModifier, Double, String)] = [
+        let cases: [(ModifierChord, Double, String)] = [
             (.off, 200, "off"), (.controlOptionCommand, 350, "controlOptionCommand")
         ]
         for (modifier, delay, literal) in cases {

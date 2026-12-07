@@ -28,6 +28,7 @@ extension WMController {
         let changeSet = focusNotificationDispatcher.notifyFocusChangesIfNeeded()
         let selectionChanged = changeSet.workspaceChanged || changeSet.monitorChanged
         if selectionChanged {
+            mouseEventHandler.cancelModifierMouseResize(settles: false)
             deferredNativeFullscreenFocus = nil
         }
         if statusBarRefreshIsEnabled {

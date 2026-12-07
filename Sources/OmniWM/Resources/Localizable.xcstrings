@@ -165618,6 +165618,12 @@
     },
     "Wi-Fi status and nearby networks you can join." : {
 
+    },
+    "Right-Drag Resize Modifier" : {
+
+    },
+    "Hold this modifier and right-drag inside a tiled window to resize it." : {
+
     }
   },
   "version" : "1.0"

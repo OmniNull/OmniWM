@@ -459,7 +459,7 @@ extension ShellConfig {
         {
             bar.notificationBadges = value
         } else if key == "revealModifier", case let .string(raw) = node,
-                  let value = WorkspaceBarRevealModifier(rawValue: raw)
+                  let value = ModifierChord(rawValue: raw)
         {
             bar.revealModifier = value
         } else {

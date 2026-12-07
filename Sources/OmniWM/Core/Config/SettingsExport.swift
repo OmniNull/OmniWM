@@ -216,6 +216,7 @@ struct SettingsExport: Equatable {
         var windowMoveSensitivity: Double? = defaultMoveSensitivity
         var windowGestureSensitivity: Double? = defaultResizeSensitivity
         var dwindleGroupDragAcrossDisplays: DwindleGroupDrag? = .group
+        var mouseResizeModifier: ModifierChord? = .off
         var mouseWheelSensitivity: Double? = 1.0
     }
 

@@ -27,6 +27,8 @@ The **Move windows** trackpad gesture stays on the starting display. In Niri, ne
 
 Drag a tiled window's edge or corner to resize it. Niri and Dwindle adjust the layout while you drag, and the change finishes when you release. Hold `Option` during an edge drag to resize around the center. Trackpad and keyboard resizing also update the real windows directly.
 
+To resize from inside a tile, choose **Right-Drag Resize Modifier** under **Settings → Mouse & Trackpad → Mouse & Focus**. Hold that modifier and right-drag inside the tile. Where you start the drag chooses the corner, and keyboard focus stays where it was. In Dwindle, the gesture uses the opposite edge if the chosen one has no movable split. Choose **Off** to disable the gesture.
+
 ## Scroll the strip with a mouse wheel
 
 Hold `Option + Shift + Mouse Scroll Wheel` (default, configurable) to scroll along the active Niri primary axis: left/right in horizontal orientation or up/down in vertical orientation.

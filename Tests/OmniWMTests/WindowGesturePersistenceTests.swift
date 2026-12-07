@@ -63,6 +63,30 @@ final class WindowGesturePersistenceTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testMouseResizeModifierDefaultsOffAndRoundTrips() throws {
+        let key = "mouseResizeModifier"
+        let canonical = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
+        let omitted = Data(canonical.components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("\(key) = ") }
+            .joined(separator: "\n").utf8)
+        let defaults = try SettingsLuauFixture.decode(omitted)
+        XCTAssertEqual(defaults.gestures.mouseResizeModifier, .off)
+
+        let settings = GestureSettings()
+        XCTAssertEqual(settings.mouseResizeModifier, .off)
+        for modifier in ModifierChord.allCases {
+            var export = defaults
+            export.gestures.mouseResizeModifier = modifier
+            let encoded = try SettingsLuauDocument.initialSource(export)
+            let decoded = try SettingsLuauFixture.decode(encoded)
+            settings.apply(decoded.gestures)
+            XCTAssertEqual(settings.mouseResizeModifier, modifier)
+            XCTAssertEqual(settings.export(), export.gestures)
+        }
+        XCTAssertThrowsError(try SettingsLuauFixture.decode(replacingDefault(key, with: "true")))
+    }
+
     func testDwindleGroupDragAcrossDisplaysDefaultsToGroupAndRoundTrips() throws {
         XCTAssertEqual(SettingsExport.defaults().gestures.dwindleGroupDragAcrossDisplays, .group)
         for mode in DwindleGroupDrag.allCases {

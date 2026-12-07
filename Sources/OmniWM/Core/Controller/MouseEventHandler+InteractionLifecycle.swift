@@ -123,7 +123,9 @@ extension MouseEventHandler {
             restoreManagedMove(in: restoredWorkspace)
         }
 
-        if state.isResizing {
+        if state.modifierMouseResize != nil {
+            cancelModifierMouseResize()
+        } else if state.isResizing {
             finishActiveResize()
             clearResizeInteractionState()
         }
@@ -138,6 +140,9 @@ extension MouseEventHandler {
         cancelScriptGeometryPress()
         cancelActiveMouseInteraction()
         let pressedButtons = pressedMouseButtonsProvider()
+        if pressedButtons & MouseButton.right.pressedMask == 0 {
+            inputTapThread.clearRightResizePress()
+        }
         if pressedButtons & MouseButton.left.pressedMask == 0 {
             finishNativeTitleBarDragIfNeeded(button: .left)
         }
@@ -189,7 +194,8 @@ extension MouseEventHandler {
                 motion: controller.motionPolicy.snapshot(),
                 state: &viewportState,
                 workingFrame: geometry.workingFrame,
-                gaps: geometry.innerGap
+                gaps: geometry.innerGap,
+                preservesSelection: state.modifierMouseResize != nil
             )
         }
         settleNiriResize(resizedToken, in: workspaceId)
@@ -244,6 +250,11 @@ extension MouseEventHandler {
         state.activeInteractionSource = nil
         state.resizeLayout = nil
         state.currentHoveredEdges = []
+        if let resize = state.modifierMouseResize {
+            state.modifierMouseResize = nil
+            tapInputs.capturedInteractionButton = nil
+            controller?.layoutRefreshController.stopModifierResizeDisplayLink(on: resize.monitorId.displayId)
+        }
     }
 
     func completeActiveMove(at location: CGPoint) {

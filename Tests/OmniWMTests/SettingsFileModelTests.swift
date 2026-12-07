@@ -873,7 +873,7 @@ final class SettingsFileModelTests: XCTestCase {
                 "notchMode"
             ),
             (
-                "revealModifier = \"\(WorkspaceBarRevealModifier.off.rawValue)\"",
+                "revealModifier = \"\(ModifierChord.off.rawValue)\"",
                 "revealModifier = \"fn\"",
                 "revealModifier"
             ),

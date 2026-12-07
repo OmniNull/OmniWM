@@ -84,7 +84,7 @@ extension MouseEventHandler {
 
         if trackLiveColumnDrag(at: location, button: button) { return }
 
-        guard state.isResizing else { return }
+        guard state.isResizing, state.modifierMouseResize == nil else { return }
         guard shouldAcceptInteractionButton(button) else { return }
 
         updateManagedResize(at: location)
@@ -120,19 +120,21 @@ extension MouseEventHandler {
         )
     }
 
-    func updateManagedResize(at location: CGPoint) {
-        guard let controller else { return }
+    @discardableResult
+    func updateManagedResize(at location: CGPoint) -> Bool {
+        guard let controller else { return false }
         if state.resizeLayout == .dwindle {
             guard let engine = controller.dwindleEngine,
                   let wsId = engine.interactiveResize?.workspaceId
             else {
                 cancelActiveMouseInteraction()
-                return
+                return false
             }
             if engine.interactiveResizeUpdate(currentLocation: location) {
                 controller.layoutRefreshController.renderDwindleInteractiveResize(for: wsId)
+                return true
             }
-            return
+            return false
         }
 
         guard let engine = controller.niriEngine,
@@ -140,7 +142,7 @@ extension MouseEventHandler {
               let monitor = controller.workspaceManager.monitor(for: resize.workspaceId)
         else {
             cancelActiveMouseInteraction()
-            return
+            return false
         }
 
         let geometry = controller.niriInteractionGeometry(for: monitor)
@@ -159,6 +161,8 @@ extension MouseEventHandler {
             }
         ) {
             controller.layoutRefreshController.renderInteractiveResize(for: wsId)
+            return true
         }
+        return false
     }
 }

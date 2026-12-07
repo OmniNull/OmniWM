@@ -322,6 +322,7 @@ extension SettingsFileModel {
         gestures.windowGestureSensitivity = gestures.windowGestureSensitivity ?? SettingsExport.Gestures
             .defaultResizeSensitivity
         gestures.dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
+        gestures.mouseResizeModifier = gestures.mouseResizeModifier ?? .off
         return gestures
     }
 }

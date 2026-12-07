@@ -270,7 +270,7 @@ struct WorkspaceBarProfileOverride: Equatable {
     var edgeReveal: Bool?
     var autoHideRevealDelayMilliseconds: Double?
     var autoHideHideDelayMilliseconds: Double?
-    var revealModifier: WorkspaceBarRevealModifier?
+    var revealModifier: ModifierChord?
     var revealHoldMilliseconds: Double?
     var barFill: ShellThemeColor?
     var barBorder: ShellThemeColor?

@@ -226,6 +226,7 @@ enum SettingsSearchIndex {
         setting("macOS Gestures", section: .mouseTrackpad, tab: "trackpad", anchor: "macOS Gestures"),
         setting("Open Trackpad Settings", section: .mouseTrackpad, tab: "trackpad", anchor: "Open Trackpad Settings"),
         setting("Mouse Move & Resize", section: .mouseTrackpad, tab: "mouse", anchor: "Mouse Move & Resize"),
+        rightDragResizeSetting,
         setting(
             "Dwindle Group Across Displays",
             section: .mouseTrackpad,
@@ -319,6 +320,13 @@ enum SettingsSearchIndex {
 }
 
 extension SettingsSearchIndex {
+    private static let rightDragResizeSetting = setting(
+        "Right-Drag Resize Modifier",
+        section: .mouseTrackpad,
+        tab: "mouse",
+        anchor: "Right-Drag Resize Modifier"
+    )
+
     static func results(for query: String) -> [SettingsSearchEntry] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }

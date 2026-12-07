@@ -187,6 +187,7 @@ export type OmniWMSettings = {
         dwindleGroupDragAcrossDisplays: ("group" | "window")?,
         fingerCount: number?,
         invertDirection: boolean?,
+        mouseResizeModifier: ("off" | "option" | "control" | "command" | "shift" | "controlOption" | "optionCommand" | "optionShift" | "controlCommand" | "controlShift" | "commandShift" | "controlOptionCommand" | "controlOptionShift" | "optionCommandShift" | "controlCommandShift" | "controlOptionCommandShift")?,
         mouseWheelSensitivity: number?,
         overviewGestureEnabled: boolean?,
         overviewGestureFingerCount: number?,

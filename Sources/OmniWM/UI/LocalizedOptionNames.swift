@@ -134,7 +134,7 @@ extension FocusLockModifier {
     }
 }
 
-extension WorkspaceBarRevealModifier {
+extension ModifierChord {
     var localizedDisplayName: String {
         localizedModifierName(displayName)
     }

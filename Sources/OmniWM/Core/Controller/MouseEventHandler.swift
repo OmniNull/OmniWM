@@ -289,6 +289,7 @@ final class MouseEventHandler {
         let otherButtonMask = resolvedOtherButtonMask
         let capturesNativeResizeBaseline = controller != nil
         let scrollFlags = controller?.settings.gestures.scrollModifierKey.cgEventFlag ?? []
+        let rightResizeModifier = controller?.settings.gestures.mouseResizeModifier.cgEventFlags ?? []
         let minFingers: Int
         if let controller, controller.settings.effectiveTrackpadGesturesEnabled {
             let minCount = trackpadGestureConfig?.minimumFingerCount ?? 3
@@ -303,6 +304,7 @@ final class MouseEventHandler {
 
         inputTapThread.updateFilterSnapshot { snapshot in
             snapshot.activeCapture = capturedButton
+            snapshot.rightResizeModifier = rightResizeModifier
             snapshot.claimedOtherButtonMask = otherButtonMask
             snapshot.capturesNativeResizeBaseline = capturesNativeResizeBaseline
             snapshot.scrollModifier = scrollFlags
