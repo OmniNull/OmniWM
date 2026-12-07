@@ -10,7 +10,7 @@ function render(ctx)
     local button = look.volumeBar and look.volumeBar(ctx, m)
     if not button then
         local scale = look.scale(ctx)
-        local vertical = ctx.data.bar.style.vertical
+        local vertical = ctx.select("bar", "style", "vertical")
         local props = table.clone(behaviour)
         props.gap = if vertical then 1 else 5 * scale
         props[1] = look.barGlyph(ctx, { name = m.symbol, size = 14 * scale })

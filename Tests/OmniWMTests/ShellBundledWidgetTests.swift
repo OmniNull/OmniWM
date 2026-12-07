@@ -556,6 +556,64 @@ final class ShellBundledWidgetTests: XCTestCase {
         }
     }
 
+    func testBundledStyleReadersSkipWindowFocusUpdates() throws {
+        var bar = ShellBarData()
+        let inputs = try fullData { seed in
+            seed.style.hidesMenuBar = true
+            seed.workspaces = [workspaceWithFocusedWindow(true)]
+            bar = seed
+        }
+        let resizedHeight = bar.style.height + bar.style.height
+        let focusMoved = [workspaceWithFocusedWindow(false)]
+
+        for name in ["apple-menu", "clock", "control-center", "notifications", "volume", "wifi"] {
+            let widget = try ShellRenderedWidget(name)
+            for (key, bytes) in inputs {
+                XCTAssertEqual(bytes.withUnsafeBufferPointer {
+                    omni_instance_set_value(widget.instance, key, $0.baseAddress, $0.count)
+                }, OMNI_OK, name)
+            }
+            var initial = omni_render_stats()
+            XCTAssertEqual(omni_instance_render(
+                widget.instance, OMNI_VIEW_BAR, ShellRenderTestBudget.unlimited, &initial, nil, 0
+            ), OMNI_OK, name)
+
+            var changed = bar
+            changed.workspaces = focusMoved
+            let focus = stepBarUpdate(widget, changed, name: name)
+            XCTAssertEqual(focus.kind, OMNI_RENDER_IDLE, name)
+            XCTAssertTrue(focus.done, name)
+
+            changed.style.height = resizedHeight
+            let style = stepBarUpdate(widget, changed, name: name)
+            XCTAssertEqual(style.kind, OMNI_RENDER_ROOT, name)
+            XCTAssertEqual(style.unit_status, OMNI_OK, name)
+        }
+    }
+
+    private func stepBarUpdate(
+        _ widget: ShellRenderedWidget, _ bar: ShellBarData, name: String
+    ) -> omni_render_step_stats {
+        widget.set(ShellDataKey.bar.rawValue) { bar.write(to: &$0) }
+        XCTAssertEqual(omni_instance_begin_update(widget.instance, OMNI_VIEW_BAR, ShellDataKey.bar.bit, true), OMNI_OK)
+        defer { omni_instance_cancel_update(widget.instance, OMNI_VIEW_BAR) }
+        var step = omni_render_step_stats()
+        XCTAssertEqual(omni_instance_step_update(
+            widget.instance, OMNI_VIEW_BAR, ShellRenderTestBudget.unlimited, &step, nil, 0
+        ), OMNI_OK, name)
+        return step
+    }
+
+    private func workspaceWithFocusedWindow(_ focused: Bool) -> ShellBarWorkspace {
+        let window = ShellBarWindow(id: "window", title: "Window", focused: focused, hidden: false)
+        let windows = [window]
+        let item = ShellBarItem(
+            id: window.id, bundle: "", name: window.title, focused: focused,
+            count: windows.count, hidden: windows.count(where: \.hidden), windows: windows
+        )
+        return ShellBarWorkspace(id: "workspace", name: "Workspace", focused: true, windows: [item])
+    }
+
     func testBundledWidgetsRenderWithMissingDataAndIslandLayouts() throws {
         let full = try fullData()
         let essentials = full.filter { Self.essentials.contains($0.0) }
