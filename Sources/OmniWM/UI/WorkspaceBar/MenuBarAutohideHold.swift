@@ -19,6 +19,7 @@ struct MenuBarHideHold: Codable, Equatable {
 enum MenuBarAccessOwner {
     case hiddenBar
     case notifications
+    case statusItems
 }
 
 @MainActor

@@ -52,7 +52,9 @@ final class ShellEditorSnapshotCache {
         catalog: ShellConfigurationCatalogLoader
     ) async throws -> ShellEditorSnapshot {
         let previous = entries[config.profile].flatMap {
-            $0.metadata == metadata && $0.snapshot.config.directories == config.directories ? $0.snapshot : nil
+            $0.metadata == metadata
+                && $0.snapshot.config.widgetSearchDirectories == config.widgetSearchDirectories
+                ? $0.snapshot : nil
         }
         if let previous, previous.islandProblem == nil, previous.config == config,
            entries[config.profile]?.generation == generation
@@ -68,7 +70,7 @@ final class ShellEditorSnapshotCache {
         let schemas = if let previous { previous.schemas } else {
             try await catalog.settings(
                 widgets: listing.0.widgets.map(\.name) + config.leading + config.center + config.trailing,
-                directories: config.directories
+                directories: config.widgetSearchDirectories
             )
         }
         let island = await islandMetadata(for: config, reusing: previous, loader: catalog)
@@ -87,7 +89,7 @@ final class ShellEditorSnapshotCache {
         if let previous, previous.config.island?.root == root, previous.islandProblem == nil {
             return (previous.island, nil)
         }
-        do { return (try await loader.load(directories: config.directories, root: root), nil) } catch {
+        do { return (try await loader.load(directories: config.widgetSearchDirectories, root: root), nil) } catch {
             return (nil, error.localizedDescription)
         }
     }

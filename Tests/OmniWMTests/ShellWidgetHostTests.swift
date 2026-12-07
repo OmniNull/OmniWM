@@ -1025,7 +1025,7 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
                 image: image,
                 size: CGSize(width: 16, height: 16)
             )])
-            return manager.shellHiddenBarBitmaps.first
+            return manager.shellHiddenBarBitmaps.live.first
         }
         let first = try XCTUnwrap(publish(image()))
         XCTAssertNotNil(host.resources.bitmap(first))

@@ -145,7 +145,8 @@ extension WorkspaceBarManager {
             return
         }
         let folder = shellHost?.widgets[request.widget]?.sourceURL.deletingLastPathComponent()
-        let network = folder.flatMap { try? ShellRootSettings.load(request.widget, folder: $0) }?.network ?? []
+        let base = ShellSlotID.base(request.widget)
+        let network = folder.flatMap { try? ShellRootSettings.load(base, folder: $0) }?.network ?? []
         let items = Self.widgetMenuItems(
             for: request.widget,
             layout: try? ShellBarLayout.load(shellDirectory: shellDirectory).get(),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import SwiftUI
 
 struct ShellWidgetLibrary: View {
@@ -12,6 +13,7 @@ struct ShellWidgetLibrary: View {
     @State private var adding = false
     @State private var panels = ShellDrawerPanels()
     @State private var statuses: [String: (state: String, error: String?)] = [:]
+    @State private var menuBarApps: [DiscoveredStatusItem] = []
 
     init(
         editor: ShellDesktopEditor, target: ShellDesktopEditor.LibraryTarget,
@@ -36,13 +38,19 @@ struct ShellWidgetLibrary: View {
             query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
                 || $0.summary.localizedCaseInsensitiveContains(query)
         }
+        let appMatches = filteredMenuBarApps
         VStack(alignment: .leading, spacing: 12) {
             Text(target == .island ? String(localized: "Add Island Widget") : String(localized: "Add Widget"))
                 .font(.title2.bold())
-            TextField("Search widgets", text: $query).textFieldStyle(.roundedBorder)
+            TextField("Search widgets and menu-bar apps", text: $query).textFieldStyle(.roundedBorder)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(matches) { entry in row(entry, panel: values[entry.name]) }
+                    if target == .bar, !appMatches.isEmpty {
+                        Divider().padding(.vertical, 4)
+                        Text("Menu Bar Apps").font(.headline)
+                        ForEach(appMatches) { item in menuBarAppRow(item) }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -60,6 +68,10 @@ struct ShellWidgetLibrary: View {
         .interactiveDismissDisabled(adding)
         .task(id: load) {
             await panels.load(load)
+        }
+        .task(id: target == .bar) {
+            guard target == .bar else { return }
+            menuBarApps = await editor.controller.workspaceBarManager.statusItemBridge.discoverRunningItems()
         }
         .onChange(of: editor.selectedStyle, initial: true) { refreshStatuses() }
         .onReceive(NotificationCenter.default.publisher(for: .shellWidgetsDidChange)) { _ in
@@ -133,6 +145,62 @@ struct ShellWidgetLibrary: View {
         guard entry.available else { return false }
         guard case .drawer = target else { return true }
         return panel == .available
+    }
+
+    private var filteredMenuBarApps: [DiscoveredStatusItem] {
+        guard target == .bar else { return [] }
+        return menuBarApps.filter {
+            query.isEmpty || $0.appName.localizedCaseInsensitiveContains(query)
+                || $0.key.bundleID.localizedCaseInsensitiveContains(query)
+                || $0.title.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private func menuBarAppRow(_ item: DiscoveredStatusItem) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            appIconView(for: item.key.bundleID)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(itemTitle(item)).fontWeight(.medium)
+                Text(itemSubtitle(item)).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Menu("Add to") {
+                ForEach(ShellLane.allCases, id: \.self) { lane in
+                    Button(ShellBarLayout.side(
+                        lane, vertical: ShellBarLayout.vertical(editor.barSettings, on: editor.monitors)
+                    )) { addMenuBarApp(item, lane: lane) }
+                }
+            }
+            .fixedSize().disabled(adding)
+        }
+    }
+
+    @ViewBuilder
+    private func appIconView(for bundleID: String) -> some View {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                .resizable().frame(width: 20, height: 20)
+        } else {
+            Image(systemName: "menubar.rectangle").frame(width: 20)
+        }
+    }
+
+    private func itemTitle(_ item: DiscoveredStatusItem) -> String {
+        item.key.ordinal > 0 ? "\(item.appName) #\(item.key.ordinal + 1)" : item.appName
+    }
+
+    private func itemSubtitle(_ item: DiscoveredStatusItem) -> String {
+        if !item.title.isEmpty { return "\(item.title) · \(item.key.bundleID)" }
+        if !item.detail.isEmpty { return "\(item.detail) · \(item.key.bundleID)" }
+        return item.key.bundleID
+    }
+
+    private func addMenuBarApp(_ item: DiscoveredStatusItem, lane: ShellLane) {
+        adding = true
+        Task {
+            if await editor.addStatusItem(item, to: lane) { dismiss() }
+            adding = false
+        }
     }
 
     private func add(_ name: String, lane: ShellLane = .trailing) {

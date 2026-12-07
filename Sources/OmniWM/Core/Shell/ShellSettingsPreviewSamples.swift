@@ -37,6 +37,7 @@ enum ShellSettingsPreviewSamples {
             "bluetooth": .object(["power": .bool(true), "access": .text("allowed"), "devices": .array([])]),
             "user": .object(["name": .text("Alex"), "account": .text("alex"), "avatar": .null]),
             "hiddenBar": .object(["items": .array([]), "hidden": .array([]), "visible": .bool(false)]),
+            "statusItems": statusItems,
             "workspaces": .array(["1", "2", "3"].map { .object([
                 "id": .text($0), "name": .text($0), "focused": .bool($0 == "1"), "visible": .bool($0 == "1"),
                 "windows": .number($0 == "1" ? 2 : $0 == "2" ? 1 : 0)
@@ -59,6 +60,16 @@ enum ShellSettingsPreviewSamples {
             encoded["island"] = writer.bytes
         }
         return encoded
+    }
+
+    private static var statusItems: ShellServiceValue {
+        .object(["items": .array([
+            .object([
+                "id": .text("com.apple.Safari#0"), "bundle": .text("com.apple.Safari"), "ordinal": .number(0),
+                "name": .text("App"), "identifier": .text(""), "title": .text("Ready"), "detail": .text(""),
+                "image": .null, "w": .number(18), "h": .number(18), "running": .bool(true)
+            ])
+        ])])
     }
 
     private static var windows: [ShellServiceValue] {

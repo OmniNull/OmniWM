@@ -34,6 +34,7 @@ struct ShellConfig: Equatable {
 
     var profile = ShellDefaults.profile
     var directories: [URL] = []
+    var pluginLayers: [ShellPluginDiscovery.Layer] = []
     var helperFiles: Set<URL> = []
     var barLayoutCustomized = false
     var themeName = "native"
@@ -56,23 +57,6 @@ struct ShellConfig: Equatable {
     var drawers: [ShellDrawerConfig] = []
     var styleDrawers: Set<String> = []
     var island: ShellIslandConfig?
-
-    static func bundledWidget(_ name: String) -> URL? {
-        isName(name) ? ShellDefaults.bundledFile("widgets/\(name)/init.luau") : nil
-    }
-
-    func widget(_ name: String) -> URL? {
-        Self.isName(name) ? file("widgets/\(name)/init.luau") : nil
-    }
-
-    func builtInWidget(_ name: String, replacing source: URL) -> URL? {
-        guard Self.isName(name) else { return nil }
-        let managed = directories.last?.appendingPathComponent("widgets/\(name)/init.luau")
-        return [Self.bundledWidget(name), managed].lazy.compactMap(\.self).first {
-            $0.standardizedFileURL != source.standardizedFileURL
-                && FileManager.default.fileExists(atPath: $0.path)
-        }
-    }
 
     func file(_ path: String, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL? {
         directories.lazy
@@ -294,6 +278,7 @@ extension ShellConfig {
             }
         }
         config.directories = directories(for: config.profile, in: shellDirectory)
+        config.pluginLayers = ShellPluginDiscovery.discover(shellDirectory: shellDirectory)
     }
 
     static func directories(for profile: String, in shellDirectory: URL) -> [URL] {

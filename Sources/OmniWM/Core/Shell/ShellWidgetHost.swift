@@ -35,6 +35,7 @@ enum ShellRequest: Equatable, Sendable {
     case menu(MenuContent)
     case moveFocusedWindow(target: String)
     case hiddenBarActivate(item: String)
+    case statusItemActivate(target: String, mode: String, reanchor: Bool)
 
     init?(words: [String]) {
         if words == ["shell", "menu"] {
@@ -45,6 +46,10 @@ enum ShellRequest: Equatable, Sendable {
             self = .menu(.application)
         } else if words.count == 3, words[0] == "hidden-bar", words[1] == "activate" {
             self = .hiddenBarActivate(item: words[2])
+        } else if words.count >= 3, words.count <= 5, words[0] == "status-item", words[1] == "activate" {
+            let mode = words.count >= 4 ? words[3] : "auto"
+            let reanchor = words.count >= 5 ? words[4] != "0" : true
+            self = .statusItemActivate(target: words[2], mode: mode, reanchor: reanchor)
         } else if words.first == "window" {
             guard let request = IPCWindowRequest(actionWords: Array(words.dropFirst())) else { return nil }
             self = .window(request)
@@ -331,6 +336,7 @@ final class ShellWidgetHost {
     var demandsWindowTitles = false
     var demandsBarWindowLayout = false
     var demandsVisibleContainers = false
+    var demandsStatusItems = false
     var layoutGeneration: UInt64 = 0
     var widgets: [String: WidgetState] = [:]
     var trips: [String: Trip] = [:]
@@ -382,6 +388,7 @@ final class ShellWidgetHost {
     var onBadgesDemandChange: (@MainActor (Bool) -> Void)?
     var onBarWindowLayoutDemandChange: (@MainActor (Bool) -> Void)?
     var onVisibleContainersDemandChange: (@MainActor (Bool) -> Void)?
+    var onStatusItemsDemandChange: (@MainActor (Bool) -> Void)?
     var onConfigChange: (@MainActor (ShellConfig) -> Void)?
     var onPaletteChange: (@MainActor (ShellTheme) -> Void)?
     var onWidgetMenu: (@MainActor (ShellWidgetMenuRequest) -> Void)?

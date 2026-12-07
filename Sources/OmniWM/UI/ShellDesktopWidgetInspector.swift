@@ -7,15 +7,35 @@ struct ShellDesktopWidgetInspector: View {
     let editor: ShellDesktopEditor
     let widget: String
     @Environment(\.locale) private var locale
+    @State private var runningItems: [DiscoveredStatusItem] = []
 
     private var schema: ShellRootSettings? {
         editor.schema(for: widget)
     }
 
     var body: some View {
+        headerSection
+        optionsSection
+        if ShellSlotID.base(widget) == "world-clock" {
+            ShellDesktopClocksDraft(editor: editor)
+        }
+        if ["weather", "calendar", "control-center"].contains(ShellSlotID.base(widget)) {
+            ShellDesktopWeatherDraft(editor: editor)
+        }
+        actionsSection
+            .task(id: widget) {
+                guard ShellSlotID.base(widget) == "status-item" else {
+                    runningItems = []
+                    return
+                }
+                runningItems = await editor.controller.workspaceBarManager.statusItemBridge.discoverRunningItems()
+            }
+    }
+
+    private var headerSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Text(ShellBarLayout.title(of: widget)).font(.title3.bold())
+                Text(editor.displayTitle(for: widget)).font(.title3.bold())
                 Text(ShellWidgetSettingsModel.description(widget)).font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Source", value: source).font(.caption).foregroundStyle(.secondary)
                 if let status = editor.status(for: widget) {
@@ -28,7 +48,13 @@ struct ShellDesktopWidgetInspector: View {
             }
             .padding(.vertical, 2)
         }
+    }
+
+    private var optionsSection: some View {
         Section {
+            if ShellSlotID.base(widget) == "status-item", !runningItems.isEmpty {
+                statusItemQuickPicker
+            }
             ForEach(schema?.options.keys.sorted() ?? [], id: \.self) { key in
                 if let option = schema?.options[key] {
                     optionRow(key, option: option)
@@ -38,17 +64,14 @@ struct ShellDesktopWidgetInspector: View {
                 Text("This widget has no additional visual options.").foregroundStyle(.secondary)
             } else {
                 Button("Reset Options to Style Defaults") {
-                    editor.reset(table: "widgets." + widget)
+                    editor.resetWidgetOptions(widget)
                 }
             }
         } header: { Text("Options") }
             footer: { Text("Shared by all displays in this style.") }
-        if widget == "world-clock" {
-            ShellDesktopClocksDraft(editor: editor)
-        }
-        if ["weather", "calendar", "control-center"].contains(widget) {
-            ShellDesktopWeatherDraft(editor: editor)
-        }
+    }
+
+    private var actionsSection: some View {
         Section {
             if editor.layout?.lane(of: widget) == nil {
                 Menu("Add to Bar") {
@@ -59,10 +82,37 @@ struct ShellDesktopWidgetInspector: View {
                     }
                 }
             } else {
+                if ShellBarLayout.repeatableWidgets.contains(ShellSlotID.base(widget)) {
+                    Menu("Add Another Copy") {
+                        ForEach(ShellLane.allCases, id: \.self) { lane in
+                            Button(ShellBarLayout.side(
+                                lane, vertical: ShellBarLayout.vertical(editor.barSettings, on: editor.monitors)
+                            )) { Task { await editor.add(ShellSlotID.base(widget), to: lane) } }
+                        }
+                    }
+                }
                 Button("Remove from Bar", role: .destructive) { editor.remove(widget) }
             }
             if schema?.network.isEmpty == false {
-                Button("Network & Permissions…") { editor.openPermissions(.bar, widget) }
+                Button("Network & Permissions…") { editor.openPermissions(.bar, ShellSlotID.base(widget)) }
+            }
+        }
+    }
+
+    private var statusItemQuickPicker: some View {
+        Menu("Select Running Menu-Bar Item…") {
+            ForEach(runningItems) { item in
+                let label = item.key.ordinal > 0 ? "\(item.appName) #\(item.key.ordinal + 1)" : item.appName
+                let suffix = item.title.isEmpty ? "" : " — \(item.title)"
+                Button(label + suffix) {
+                    editor.setWidget(.string(item.key.bundleID), widget: widget, key: "bundleID")
+                    editor.setWidget(.number(Double(item.key.ordinal)), widget: widget, key: "ordinal")
+                    editor.setWidget(
+                        item.identifier.isEmpty ? nil : .string(item.identifier),
+                        widget: widget,
+                        key: "identifier"
+                    )
+                }
             }
         }
     }
@@ -106,6 +156,7 @@ struct ShellDesktopWidgetInspector: View {
         case .builtIn: String(localized: "Built-in")
         case let .profile(name): editor.configuration.styleTitle(name)
         case .yours: String(localized: "Your shell folder")
+        case let .plugin(name): name
         case nil: String(localized: "Unavailable")
         }
     }

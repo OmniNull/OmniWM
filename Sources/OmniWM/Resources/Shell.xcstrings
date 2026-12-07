@@ -441,6 +441,17 @@
         }
       }
     },
+    "Hide when app is not running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide when app is not running"
+          }
+        }
+      }
+    },
     "Indicator" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -608,6 +619,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spring"
+          }
+        }
+      }
+    },
+    "Status item index" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status item index"
           }
         }
       }
@@ -1318,6 +1340,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "允许系统音频录制以设置 App 音量"
+          }
+        }
+      }
+    },
+    "Anchor app popovers to bar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anchor app popovers to bar"
           }
         }
       }
@@ -8121,6 +8154,17 @@
         }
       }
     },
+    "Custom label (optional)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom label (optional)"
+          }
+        }
+      }
+    },
     "%lldd %lldh %lldm" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13075,6 +13119,17 @@
         }
       }
     },
+    "Item identifier (optional)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Item identifier (optional)"
+          }
+        }
+      }
+    },
     "Keyboard Settings…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13992,6 +14047,17 @@
         }
       }
     },
+    "On click" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On click"
+          }
+        }
+      }
+    },
     "Power Adapter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14381,6 +14447,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "安全性"
+          }
+        }
+      }
+    },
+    "Select an app in Bar Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select an app in Bar Settings"
           }
         }
       }
@@ -18772,6 +18849,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Another notification action is still in progress."
+          }
+        }
+      }
+    },
+    "App bundle identifier" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App bundle identifier"
           }
         }
       }

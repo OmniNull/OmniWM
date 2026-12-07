@@ -84,7 +84,8 @@ extension ShellWidgetHost {
             name: name, shellDirectory: shellDirectory, sourceURL: sourceURL,
             directories: config.directories, profile: config.profile,
             components: sourceURL.deletingLastPathComponent().lastPathComponent == config.island?.root
-                ? config.island?.components : nil
+                ? config.island?.components : nil,
+            pluginLayers: config.pluginLayers
         )
     }
 

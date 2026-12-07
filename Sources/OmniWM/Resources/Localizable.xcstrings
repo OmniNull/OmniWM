@@ -17802,6 +17802,9 @@
         }
       }
     },
+    "Add Another Copy" : {
+
+    },
     "Add App Rule" : {
       "localizations" : {
         "ja" : {
@@ -73801,6 +73804,9 @@
         }
       }
     },
+    "Live Menu-Bar Capture" : {
+
+    },
     "Loading applications…" : {
       "localizations" : {
         "ar" : {
@@ -98457,6 +98463,9 @@
           }
         }
       }
+    },
+    "Pin any macOS menu-bar app icon or live readout to the bar." : {
+
     },
     "Place floating window" : {
       "localizations" : {
@@ -133026,6 +133035,9 @@
         }
       }
     },
+    "Themed Icon and Readout" : {
+
+    },
     "This app may create its Dock icon only while running." : {
       "localizations" : {
         "ja" : {
@@ -152922,6 +152934,9 @@
         }
       }
     },
+    "Select Running Menu-Bar Item…" : {
+
+    },
     "OmniWM, Secure Input is on" : {
       "localizations" : {
         "ar" : {
@@ -158644,6 +158659,9 @@
     "Unable to Save Shell Settings" : {},
     "Apple Menu" : {},
     "App Menu" : {},
+    "App Popover / Click" : {
+
+    },
     "%lld fps" : {
 
     },
@@ -159022,6 +159040,12 @@
     "Menu Bar" : {
 
     },
+    "Menu Bar Apps" : {
+
+    },
+    "Menu Bar Item" : {
+
+    },
     "Menus for the focused app." : {
 
     },
@@ -159134,7 +159158,7 @@
     "Search settings" : {
 
     },
-    "Search widgets" : {
+    "Search widgets and menu-bar apps" : {
 
     },
     "Set display arrangement, routing, and cross-display behavior." : {

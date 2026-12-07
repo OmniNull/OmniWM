@@ -4,6 +4,36 @@
 import Foundation
 
 extension ShellConfig {
+    var widgetSearchDirectories: [URL] {
+        directories + pluginLayers.map(\.directory)
+    }
+
+    static func bundledWidget(_ name: String) -> URL? {
+        guard ShellSlotID.isValid(name) else { return nil }
+        let base = ShellSlotID.base(name)
+        return isName(base) ? ShellDefaults.bundledFile("widgets/\(base)/init.luau") : nil
+    }
+
+    func widget(_ name: String) -> URL? {
+        guard ShellSlotID.isValid(name) else { return nil }
+        let base = ShellSlotID.base(name)
+        guard Self.isName(base) else { return nil }
+        let relative = "widgets/\(base)/init.luau"
+        return file(relative) ?? pluginLayers.lazy.map { $0.directory.appendingPathComponent(relative) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    func builtInWidget(_ name: String, replacing source: URL) -> URL? {
+        guard ShellSlotID.isValid(name) else { return nil }
+        let base = ShellSlotID.base(name)
+        guard Self.isName(base) else { return nil }
+        let managed = directories.last?.appendingPathComponent("widgets/\(base)/init.luau")
+        return [Self.bundledWidget(base), managed].lazy.compactMap(\.self).first {
+            $0.standardizedFileURL != source.standardizedFileURL
+                && FileManager.default.fileExists(atPath: $0.path)
+        }
+    }
+
     var widgetReferences: [String] {
         leading + center + trailing + [hiddenBarWidget, systemStatsWidget, island?.root].compactMap(\.self)
             + drawers.flatMap(\.widgets)
@@ -11,9 +41,11 @@ extension ShellConfig {
 
     func resolvedWidget(_ name: String, includingUnplacedBarComponents: Bool = false) -> URL? {
         if let source = widget(name) ?? Self.bundledWidget(name) { return source }
-        guard includingUnplacedBarComponents || barLane(of: name) != nil,
-              name != island?.root, name != hiddenBarWidget,
-              let descriptor = try? ShellComponentCatalog.load(name, directories: directories),
+        let base = ShellSlotID.base(name)
+        guard ShellSlotID.isValid(name),
+              includingUnplacedBarComponents || barLane(of: name) != nil,
+              base != island?.root, base != hiddenBarWidget,
+              let descriptor = try? ShellComponentCatalog.load(base, directories: widgetSearchDirectories),
               descriptor.views.contains("bar")
         else { return nil }
         return descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName)

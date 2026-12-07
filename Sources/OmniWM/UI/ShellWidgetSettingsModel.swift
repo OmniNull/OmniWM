@@ -47,7 +47,7 @@ enum ShellWidgetSettingsModel {
     }
 
     static func title(_ value: String, locale: Locale = .current) -> String {
-        guard let title = titles[value] else { return ShellBarLayout.title(of: value) }
+        guard let title = titles[value] else { return ShellBarLayout.widgetTitle(value) }
         return String(localized: LocalizedStringResource(
             title, locale: locale, bundle: .atURL(Bundle.module.bundleURL)
         ))
@@ -57,6 +57,9 @@ enum ShellWidgetSettingsModel {
         "icon_and_text": "Icon and Title",
         "icon_only": "Icon Only",
         "text_only": "Title Only",
+        "themed": "Themed Icon and Readout",
+        "mirror": "Live Menu-Bar Capture",
+        "native": "App Popover / Click",
         "meters": "Meters",
         "gauge": "Gauges",
         "graph": "Graphs",
@@ -107,7 +110,7 @@ enum ShellWidgetSettingsModel {
     ]
 
     static func description(_ widget: String) -> String {
-        switch widget {
+        switch ShellSlotID.base(widget) {
         case "workspaces": String(localized: "Workspaces, app icons, and window navigation.")
         case "active-window": String(localized: "The focused app and window title.")
         case "clock": String(localized: "Local time and an optional date.")
@@ -127,6 +130,7 @@ enum ShellWidgetSettingsModel {
         case "app-menu": String(localized: "Menus for the focused app.")
         case "scratchpads": String(localized: "Your scratchpad windows.")
         case "wifi-networks": String(localized: "Wi-Fi status and nearby networks you can join.")
+        case "status-item": String(localized: "Pin any macOS menu-bar app icon or live readout to the bar.")
         case "hidden-bar",
              "hidden-bar-menu": String(localized: "Show the menu-bar items you have hidden.")
         default: String(localized: "A widget from the selected style or your shell folder.")
