@@ -287,19 +287,42 @@ struct WorkspaceLayoutPlan {
 }
 
 struct RefreshPostLayoutAction {
+    struct KeyboardFocusTarget {
+        let workspaceId: WorkspaceDescriptor.ID
+        let token: WindowToken
+        let monitorId: Monitor.ID
+        let flight: ObjectIdentifier
+        let focusIntent: IntentID?
+
+        init?(
+            workspaceId: WorkspaceDescriptor.ID, token: WindowToken?, monitorId: Monitor.ID?,
+            flight: ObjectIdentifier?, focusIntent: IntentID?
+        ) {
+            guard let flight, let token, let monitorId else { return nil }
+            self.workspaceId = workspaceId
+            self.token = token
+            self.monitorId = monitorId
+            self.flight = flight
+            self.focusIntent = focusIntent
+        }
+    }
+
     let workspaceSeqs: [WorkspaceDescriptor.ID: UInt64]
     let domains: InvalidationDomain
+    let keyboardFocusTarget: KeyboardFocusTarget?
     private let action: @MainActor () -> Void
     private let invalidatedAction: (@MainActor () -> Void)?
 
     init(
         workspaceSeqs: [WorkspaceDescriptor.ID: UInt64] = [:],
         domains: InvalidationDomain = [.workspace, .layout, .focus, .fullscreen],
+        keyboardFocusTarget: KeyboardFocusTarget? = nil,
         action: @escaping @MainActor () -> Void,
         invalidatedAction: (@MainActor () -> Void)? = nil
     ) {
         self.workspaceSeqs = workspaceSeqs
         self.domains = domains
+        self.keyboardFocusTarget = keyboardFocusTarget
         self.action = action
         self.invalidatedAction = invalidatedAction
     }
@@ -357,13 +380,14 @@ struct RefreshPostLayoutAction {
         return RefreshPostLayoutAction(
             workspaceSeqs: seqs,
             domains: domains,
+            keyboardFocusTarget: keyboardFocusTarget,
             action: action,
             invalidatedAction: invalidatedAction
         )
     }
 
     @MainActor
-    func runIfCurrent(using workspaceManager: WorkspaceManager) {
+    func runIfCurrent(using workspaceManager: WorkspaceManager, keyboardFocusController: WMController? = nil) {
         guard isCurrent(using: workspaceManager) else {
             let generation = FrameEffectTraceContext.captureSessionGeneration
             if generation == 0 {
@@ -376,6 +400,14 @@ struct RefreshPostLayoutAction {
             }
             return
         }
+        if let target = keyboardFocusTarget, let keyboardFocusController {
+            keyboardFocusController.focusWindow(target.token)
+        }
+        action()
+    }
+
+    @MainActor
+    func submitPlacement() {
         action()
     }
 }

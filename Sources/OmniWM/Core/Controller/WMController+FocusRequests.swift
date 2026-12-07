@@ -12,7 +12,8 @@ extension WMController {
         raisesWindow: Bool = true,
         defersRetryRaise: Bool = false,
         requiresWorkerRaise: Bool = false,
-        queuesCoveredFocus: Bool = false
+        queuesCoveredFocus: Bool = false,
+        requiresAppliedFocus: Bool = false
     ) -> ManagedFocusRequest? {
         let token = workspaceManager.entry(for: token)?.target.hostedMetadata == nil
             ? token : shellAppWindowManager.activeSheet(for: token) ?? token
@@ -35,6 +36,10 @@ extension WMController {
             queuesCoveredFocus: queuesCoveredFocus
         )
         settleFocusHandoff(handoff, request: request, applied: applied)
+        if requiresAppliedFocus, !applied {
+            cancelManagedFocusRequest(request)
+            return nil
+        }
         if applied, allowsRaise,
            requiresWorkerRaise || (defersRetryRaise
                && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid)

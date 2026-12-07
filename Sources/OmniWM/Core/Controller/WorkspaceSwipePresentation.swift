@@ -392,7 +392,7 @@ extension WorkspaceSwipePresentation {
             controller.workspaceNavigationHandler.commitWorkspaceTransitionFocusHandoff(
                 targetWorkspaceId: flight.destination.id, monitor: monitor, startScrollAnimation: false,
                 placementSubmitted: placementSubmitted, placementInvalidated: placementInvalidated,
-                tracePreview: postLayoutTracePreview(for: flight)
+                tracePreview: tracePreview(for: flight), keyboardFlight: flight.isKeyboard ? .init(flight) : nil
             )
         } else {
             focusOwed = flights.values.contains { $0.serial > flight.serial }
@@ -407,7 +407,14 @@ extension WorkspaceSwipePresentation {
         refreshController.stopDisplayLinkIfIdle(for: monitor.displayId)
     }
 
-    private func postLayoutTracePreview(for flight: Flight) -> WorkspacePostLayoutTrace.Preview? {
+    func ownsKeyboardFocus(_ target: RefreshPostLayoutAction.KeyboardFocusTarget) -> Bool {
+        guard let flight = flights[target.monitorId], ObjectIdentifier(flight) == target.flight,
+              flight.isKeyboard, flight.committing
+        else { return false }
+        return flight.serial == latestSerial || latestGestureMonitorId == target.monitorId
+    }
+
+    private func tracePreview(for flight: Flight) -> WorkspacePostLayoutTrace.Preview? {
         guard FrameEffectTraceContext.captureSessionGeneration != 0 else { return nil }
         return .init(serial: flight.serial, route: flight.isKeyboard ? .keyboardPreview : .gesturePreview)
     }
@@ -416,7 +423,7 @@ extension WorkspaceSwipePresentation {
         _ action: consuming @escaping LayoutRefreshController.PostLayoutAction,
         for flight: Flight
     ) -> LayoutRefreshController.PostLayoutAction {
-        guard let preview = postLayoutTracePreview(for: flight) else { return consume action }
+        guard let preview = tracePreview(for: flight) else { return consume action }
         return WorkspacePostLayoutTrace.observeInvalidation(
             consume action,
             transition: .init(

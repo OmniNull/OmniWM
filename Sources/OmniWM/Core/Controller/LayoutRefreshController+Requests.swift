@@ -39,7 +39,8 @@ extension LayoutRefreshController {
         postLayout: PostLayoutAction? = nil,
         postLayoutInvalidated: PostLayoutAction? = nil,
         postLayoutDomains: InvalidationDomain = [.workspace, .layout, .focus, .fullscreen],
-        postLayoutGateWorkspaceIds: Set<WorkspaceDescriptor.ID>? = nil
+        postLayoutGateWorkspaceIds: Set<WorkspaceDescriptor.ID>? = nil,
+        keyboardFocusTarget: RefreshPostLayoutAction.KeyboardFocusTarget? = nil
     ) {
         assert(reason.requestRoute == .immediateRelayout, "Invalid immediate-relayout reason: \(reason)")
         let postLayoutWorkspaceIds = postLayoutGateWorkspaceIds
@@ -48,6 +49,7 @@ extension LayoutRefreshController {
             postLayout,
             workspaceIds: postLayoutWorkspaceIds,
             domains: postLayoutDomains,
+            keyboardFocusTarget: keyboardFocusTarget,
             invalidatedAction: postLayoutInvalidated
         )
         enqueueRefresh(
@@ -137,14 +139,16 @@ extension LayoutRefreshController {
         reason: RefreshReason = .workspaceTransition,
         postLayoutGateWorkspaceIds: Set<WorkspaceDescriptor.ID>? = nil,
         postLayout: PostLayoutAction? = nil,
-        postLayoutInvalidated: PostLayoutAction? = nil
+        postLayoutInvalidated: PostLayoutAction? = nil,
+        keyboardFocusTarget: RefreshPostLayoutAction.KeyboardFocusTarget? = nil
     ) {
         requestImmediateRelayout(
             reason: reason,
             affectedWorkspaceIds: affectedWorkspaces,
             postLayout: postLayout,
             postLayoutInvalidated: postLayoutInvalidated,
-            postLayoutGateWorkspaceIds: postLayoutGateWorkspaceIds
+            postLayoutGateWorkspaceIds: postLayoutGateWorkspaceIds,
+            keyboardFocusTarget: keyboardFocusTarget
         )
     }
 
@@ -152,6 +156,7 @@ extension LayoutRefreshController {
         _ postLayout: PostLayoutAction?,
         workspaceIds: Set<WorkspaceDescriptor.ID>,
         domains: InvalidationDomain = [.workspace, .layout, .focus, .fullscreen],
+        keyboardFocusTarget: RefreshPostLayoutAction.KeyboardFocusTarget? = nil,
         invalidatedAction: PostLayoutAction? = nil
     ) -> RefreshPostLayoutAction? {
         guard let postLayout else { return nil }
@@ -165,6 +170,7 @@ extension LayoutRefreshController {
         return RefreshPostLayoutAction(
             workspaceSeqs: seqs,
             domains: domains,
+            keyboardFocusTarget: keyboardFocusTarget,
             action: postLayout,
             invalidatedAction: invalidatedAction
         )

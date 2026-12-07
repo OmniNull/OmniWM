@@ -71,32 +71,138 @@ extension LayoutRefreshController {
         forwardPendingPostLayoutActions(pendingAtEntry, by: acceptedSeqs)
 
         let activeWorkspaceIdsForFocusValidation = currentEffectActiveWorkspaceIds ?? currentActiveWorkspaceIds()
-        for workspaceId in plan.effects.focusValidationWorkspaceIds
-            where activeWorkspaceIdsForFocusValidation.contains(workspaceId)
-        {
-            let preferredRecoveryToken = plan.effects.focusValidationPreferredTokens[workspaceId]
-            let generation = FrameEffectTraceContext.captureSessionGeneration
-            let start = generation == 0 ? 0 : DispatchTime.now().uptimeNanoseconds
-            let before = generation == 0 ? 0 : controller.workspaceManager.worldSeq
-            controller.ensureFocusedTokenValid(
-                in: workspaceId,
-                preferredRecoveryToken: preferredRecoveryToken
+        if !plan.effects.focusValidationWorkspaceIds.isEmpty, hasKeyboardHandoff(plan.postLayoutActions) {
+            applyKeyboardHandoffActions(
+                forwardedPostLayoutActions(acceptedSeqs), effects: plan.effects,
+                activeWorkspaceIds: activeWorkspaceIdsForFocusValidation, controller: controller
             )
-            if generation != 0, generation == FrameEffectTraceContext.captureSessionGeneration {
-                WorkspacePostLayoutTrace.shared.record(.focusValidation(
-                    generation: generation, start: start, end: DispatchTime.now().uptimeNanoseconds,
-                    workspace: workspaceId, preferred: preferredRecoveryToken,
-                    before: before, after: controller.workspaceManager.worldSeq
-                ))
+        } else {
+            for workspaceId in plan.effects.focusValidationWorkspaceIds
+                where activeWorkspaceIdsForFocusValidation.contains(workspaceId)
+            {
+                validateWorkspaceFocus(
+                    in: workspaceId, preferredRecoveryToken: plan.effects.focusValidationPreferredTokens[workspaceId],
+                    controller: controller
+                )
             }
-        }
-
-        for postLayoutAction in forwardedPostLayoutActions(acceptedSeqs) {
-            postLayoutAction.runIfCurrent(using: controller.workspaceManager)
+            for action in forwardedPostLayoutActions(acceptedSeqs) {
+                action.runIfCurrent(using: controller.workspaceManager, keyboardFocusController: controller)
+            }
         }
         controller.scratchpadStacking.resumeRehomedScratchpadStackingAfterFocusHandoff()
 
         completeEffectPlan(plan, controller: controller)
+    }
+
+    private nonisolated func hasKeyboardHandoff(_ actions: borrowing [RefreshPostLayoutAction]) -> Bool {
+        let candidates = actions.span
+        for index in candidates.indices where candidates[index].keyboardFocusTarget != nil {
+            return true
+        }
+        return false
+    }
+
+    private func applyKeyboardHandoffActions(
+        _ actions: borrowing [RefreshPostLayoutAction], effects: borrowing EffectPlanEffects,
+        activeWorkspaceIds: Set<WorkspaceDescriptor.ID>, controller: WMController
+    ) {
+        let swipe = workspaceSwipe
+        var deferredFocusAction: Int?
+        for workspaceId in effects.focusValidationWorkspaceIds where activeWorkspaceIds.contains(workspaceId) {
+            let preferred = effects.focusValidationPreferredTokens[workspaceId]
+            if deferredFocusAction == nil, preferred == nil,
+               let index = keyboardHandoffIndex(for: workspaceId, in: actions, swipe: swipe, controller: controller)
+            {
+                deferredFocusAction = index
+            } else {
+                validateWorkspaceFocus(in: workspaceId, preferredRecoveryToken: preferred, controller: controller)
+            }
+        }
+
+        for index in actions.indices {
+            let action = actions[index]
+            if index == deferredFocusAction, let target = action.keyboardFocusTarget,
+               controller.workspaceManager.monitorSessionSnapshots[target.monitorId]?.visibleWorkspaceId == target
+                   .workspaceId
+            {
+                if isCurrentKeyboardHandoff(action, target: target, swipe: swipe, controller: controller) {
+                    controller.commitWorkspaceFocusCandidate(target.token, in: target.workspaceId, layout: .niri)
+                    if controller.focusWindow(target.token, requiresAppliedFocus: true) == nil {
+                        validateWorkspaceFocus(
+                            in: target.workspaceId,
+                            preferredRecoveryToken: nil,
+                            controller: controller
+                        )
+                    }
+                    action.submitPlacement()
+                    continue
+                }
+                validateWorkspaceFocus(in: target.workspaceId, preferredRecoveryToken: nil, controller: controller)
+            }
+            action.runIfCurrent(using: controller.workspaceManager, keyboardFocusController: controller)
+        }
+    }
+
+    private func keyboardHandoffIndex(
+        for workspaceId: WorkspaceDescriptor.ID, in actions: borrowing [RefreshPostLayoutAction],
+        swipe: borrowing WorkspaceSwipePresentation, controller: WMController
+    ) -> Int? {
+        let candidates = actions.span
+        for index in candidates.indices {
+            guard let target = candidates[index].keyboardFocusTarget, target.workspaceId == workspaceId,
+                  canOwnWorkspaceFocus(candidates[index], target: target, swipe: swipe, controller: controller)
+            else { continue }
+            return index
+        }
+        return nil
+    }
+
+    private func canOwnWorkspaceFocus(
+        _ action: borrowing RefreshPostLayoutAction,
+        target: borrowing RefreshPostLayoutAction.KeyboardFocusTarget,
+        swipe: borrowing WorkspaceSwipePresentation, controller: WMController
+    ) -> Bool {
+        let manager = controller.workspaceManager
+        let workspaceId = target.workspaceId
+        guard isCurrentKeyboardHandoff(action, target: target, swipe: swipe, controller: controller),
+              let name = manager.workspaceCatalog.name(for: workspaceId),
+              manager.settings.workspaces.configScriptLayout(for: name) == .niri,
+              !manager.hasPendingNativeFullscreenTransition(in: workspaceId), !manager.isAppHidden(target.token)
+        else { return false }
+        return manager.withEntry(target.token) { entry in
+            guard case .external = entry.target else { return false }
+            return entry.workspaceId == workspaceId
+                && entry.layoutReason == .standard && !entry.observedState.isNativeSuppressed
+        } == true
+    }
+
+    private func isCurrentKeyboardHandoff(
+        _ action: borrowing RefreshPostLayoutAction,
+        target: borrowing RefreshPostLayoutAction.KeyboardFocusTarget,
+        swipe: borrowing WorkspaceSwipePresentation, controller: WMController
+    ) -> Bool {
+        let manager = controller.workspaceManager
+        guard manager.interactionMonitorId == target.monitorId,
+              controller.intentLedger.newestFocusIntentId() == target.focusIntent,
+              swipe.ownsKeyboardFocus(target)
+        else { return false }
+        return action.isCurrent(using: manager)
+    }
+
+    private func validateWorkspaceFocus(
+        in workspaceId: WorkspaceDescriptor.ID, preferredRecoveryToken: WindowToken?, controller: WMController
+    ) {
+        let generation = FrameEffectTraceContext.captureSessionGeneration
+        let start = generation == 0 ? 0 : DispatchTime.now().uptimeNanoseconds
+        let before = generation == 0 ? 0 : controller.workspaceManager.worldSeq
+        controller.ensureFocusedTokenValid(in: workspaceId, preferredRecoveryToken: preferredRecoveryToken)
+        if generation != 0, generation == FrameEffectTraceContext.captureSessionGeneration {
+            WorkspacePostLayoutTrace.shared.record(.focusValidation(
+                generation: generation, start: start, end: DispatchTime.now().uptimeNanoseconds,
+                workspace: workspaceId, preferred: preferredRecoveryToken,
+                before: before, after: controller.workspaceManager.worldSeq
+            ))
+        }
     }
 
     private func applyEffectVisibility(
