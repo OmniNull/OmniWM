@@ -7,7 +7,7 @@ import Foundation
 final class IntentLedger {
     static let capacity = 256
     static let activationSettleDeadline: Duration = .milliseconds(100)
-    static let sameAppActivationHandoffDeadline: Duration = .milliseconds(40)
+    static let sameAppActivationHandoffDeadline: Duration = .milliseconds(20)
     static let appRevealDeadline: Duration = .seconds(2)
     private var managedFocusRetryMetricsActive = false
     private var managedFocusRetryMetrics = ManagedFocusRetryRuntimeSnapshot()

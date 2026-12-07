@@ -241,7 +241,7 @@ final class FocusWithoutRaiseTests: XCTestCase {
             .awaitingSameAppActivation(sourceToken: sourceToken)
         )
         XCTAssertEqual(staged.retryCount, 0)
-        XCTAssertEqual(IntentLedger.sameAppActivationHandoffDeadline, .milliseconds(40))
+        XCTAssertEqual(IntentLedger.sameAppActivationHandoffDeadline, .milliseconds(20))
         XCTAssertEqual(IntentLedger.activationSettleDeadline, .milliseconds(100))
         XCTAssertNil(ledger.recordRetry(
             requestId: staged.requestId,
