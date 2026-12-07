@@ -164,6 +164,21 @@ final class ShellManipulationSurfaceTests: XCTestCase {
         }
     }
 
+    func testFocusedOwnedInputSurvivesWhenTheSurfaceClipsItsCenter() throws {
+        let fixture = try Fixture(Self.body)
+        let surface = fixture.surface
+        let handle = try XCTUnwrap(surface.textInputs.keys.first)
+        let frame = CGRect(surface.presentedFrame(of: handle))
+        let width = frame.minX + frame.width / 3
+        surface.setVisibleBounds(CGRect(x: 0, y: 0, width: width, height: surface.size.height))
+        surface.press(at: CGPoint(x: (frame.minX + width) / 2, y: frame.midY))
+        XCTAssertEqual(surface.focused, handle)
+
+        fixture.render()
+        XCTAssertTrue(surface.declaredFocus)
+        XCTAssertEqual(surface.focused, handle)
+    }
+
     func testActiveMoveHoldsOnReleaseAndCancelsOnHideDisplayChangeAndReset() throws {
         for lifecycle in 0 ..< 4 {
             let fixture = try Fixture(Self.body)
