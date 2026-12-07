@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 @testable import OmniWM
 import XCTest
 
@@ -385,6 +386,26 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.show()
 
         XCTAssertFalse(presentation.showsFocusRing)
+    }
+
+    func testHardwareArrowKeyMovesMenuFocus() throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        fixture.show()
+        let root = try XCTUnwrap(fixture.host.panel)
+        XCTAssertTrue(root.isKeyWindow)
+        XCTAssertFalse(fixture.host.presentation.showsFocusRing)
+        let downArrow = String(Character(try XCTUnwrap(UnicodeScalar(NSDownArrowFunctionKey))))
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: root.windowNumber, context: nil,
+            characters: downArrow, charactersIgnoringModifiers: downArrow, isARepeat: false,
+            keyCode: UInt16(kVK_DownArrow)
+        ))
+
+        root.sendEvent(event)
+
+        XCTAssertTrue(fixture.host.presentation.showsFocusRing)
     }
 
     func testPointerFocusSwitchesBetweenVisibleMenuPanels() throws {

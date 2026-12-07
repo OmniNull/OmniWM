@@ -5,8 +5,10 @@ import Observation
 import SwiftUI
 
 enum StatusMenuKeyboardPolicy {
+    private static let shortcutModifiers: EventModifiers = [.command, .control, .option, .shift]
+
     static func acceptsModifiers(_ modifiers: EventModifiers, allowingShift: Bool = false) -> Bool {
-        modifiers.subtracting(allowingShift ? .shift : []).isEmpty
+        modifiers.isDisjoint(with: shortcutModifiers.subtracting(allowingShift ? .shift : []))
     }
 }
 
