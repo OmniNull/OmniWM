@@ -169,8 +169,9 @@ final class ShellWidgetSlotTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         let shown = try XCTUnwrap(widget.surface.visibleBounds)
         let inside = CGPoint(x: shown.midX, y: shown.midY)
-        let outside = CGPoint(x: shown.maxX + 2, y: shown.midY)
+        let outside = CGPoint(x: (shown.maxX + view.bounds.maxX) / 2, y: shown.midY)
         XCTAssertTrue(view.bounds.contains(outside))
+        XCTAssertFalse(shown.contains(outside))
 
         func event(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
             try XCTUnwrap(NSEvent.mouseEvent(
