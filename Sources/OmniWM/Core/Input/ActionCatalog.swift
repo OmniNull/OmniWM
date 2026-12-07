@@ -192,6 +192,7 @@ enum ActionCatalog {
         appendSpanAdjustmentBindings(&specs)
         appendSplitStructureBindings(&specs)
         appendVisibleContainerBindings(&specs)
+        appendCenterFocusedColumnBindings(&specs)
         appendAxisResizeBindings(&specs)
         appendFocusedResizeBindings(&specs)
         appendDirectionalResizeBindings(&specs)

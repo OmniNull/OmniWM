@@ -19,7 +19,7 @@ enum FocusNavigationAction: Equatable, Hashable {
     case columnFirst
     case columnLast
     case column(Int)
-    case centerColumn
+    case alignColumn(ColumnAlignment)
     case centerVisibleColumns
 }
 
@@ -45,8 +45,16 @@ extension FocusNavigationAction {
         case let .column(idx): LocalizedStringResource(
                 "command.focus.column", defaultValue: "Focus Column \(idx + 1)", table: "Commands", bundle: .omniWM
             )
-        case .centerColumn: LocalizedStringResource(
+        case .alignColumn(.left): LocalizedStringResource(
+                "command.focus.alignColumnLeft", defaultValue: "Align Focused Column Left", table: "Commands",
+                bundle: .omniWM
+            )
+        case .alignColumn(.center): LocalizedStringResource(
                 "command.focus.centerColumn", defaultValue: "Center Focused Column", table: "Commands", bundle: .omniWM
+            )
+        case .alignColumn(.right): LocalizedStringResource(
+                "command.focus.alignColumnRight", defaultValue: "Align Focused Column Right", table: "Commands",
+                bundle: .omniWM
             )
         case .centerVisibleColumns: LocalizedStringResource(
                 "command.focus.centerVisibleColumns", defaultValue: "Center Visible Columns", table: "Commands",
@@ -99,7 +107,7 @@ extension FocusNavigationAction {
              .columnFirst,
              .columnLast,
              .column,
-             .centerColumn,
+             .alignColumn,
              .centerVisibleColumns:
             actionDisplayName()
         }
@@ -133,8 +141,12 @@ extension FocusNavigationAction {
             .focus(.columnFirst)
         case .columnLast:
             .focus(.columnLast)
-        case .centerColumn:
-            .focus(.centerColumn)
+        case .alignColumn(.left):
+            .focus(.alignColumnLeft)
+        case .alignColumn(.center):
+            .focus(.alignColumnCenter)
+        case .alignColumn(.right):
+            .focus(.alignColumnRight)
         case .centerVisibleColumns:
             .focus(.centerVisibleColumns)
         }
@@ -156,7 +168,7 @@ extension FocusNavigationAction {
              .columnFirst,
              .columnLast,
              .column,
-             .centerColumn,
+             .alignColumn,
              .centerVisibleColumns:
             .niri
         }

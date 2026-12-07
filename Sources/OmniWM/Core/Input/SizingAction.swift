@@ -23,6 +23,7 @@ enum SizingAction: Equatable, Hashable {
     case setWindowSecondarySpan(NiriSizeChange)
     case balanceSizes
     case setVisibleContainers(Int)
+    case setCenterFocusedColumn(CenterFocusedColumn)
     case undo
     case redo
 }
@@ -56,6 +57,7 @@ extension SizingAction {
                 "command.sizing.balance", defaultValue: "Balance Sizes", table: "Commands", bundle: .omniWM
             )
         case let .setVisibleContainers(count): Self.visibleContainersTitle(count)
+        case let .setCenterFocusedColumn(mode): Self.centerFocusedColumnTitle(mode)
         case .undo: LocalizedStringResource(
                 "command.sizing.undo", defaultValue: "Undo", table: "Commands", bundle: .omniWM
             )
@@ -86,6 +88,23 @@ extension SizingAction {
             "command.sizing.setVisibleContainers", defaultValue: "Set Visible Containers to \(count)",
             table: "Commands", bundle: .omniWM
         )
+    }
+
+    private static func centerFocusedColumnTitle(_ mode: CenterFocusedColumn) -> LocalizedStringResource {
+        switch mode {
+        case .never: LocalizedStringResource(
+                "command.sizing.setCenterFocusedColumnNever", defaultValue: "Center Focused Column: Never",
+                table: "Commands", bundle: .omniWM
+            )
+        case .always: LocalizedStringResource(
+                "command.sizing.setCenterFocusedColumnAlways", defaultValue: "Center Focused Column: Always",
+                table: "Commands", bundle: .omniWM
+            )
+        case .onOverflow: LocalizedStringResource(
+                "command.sizing.setCenterFocusedColumnOnOverflow", defaultValue: "Center Focused Column: On Overflow",
+                table: "Commands", bundle: .omniWM
+            )
+        }
     }
 
     private func spanTitle() -> LocalizedStringResource {
@@ -129,6 +148,7 @@ extension SizingAction {
              .cycleWindowSecondarySpanBackward,
              .balanceSizes,
              .setVisibleContainers,
+             .setCenterFocusedColumn,
              .undo,
              .redo:
             actionDisplayName()
@@ -175,6 +195,7 @@ extension SizingAction {
              .setWindowSecondarySpan,
              .balanceSizes,
              .setVisibleContainers,
+             .setCenterFocusedColumn,
              .undo,
              .redo:
             spanTitle()
@@ -217,6 +238,12 @@ extension SizingAction {
             .dwindle(.balanceSizes)
         case .setVisibleContainers:
             .sizing(.setVisibleContainers)
+        case .setCenterFocusedColumn(.never):
+            .sizing(.setCenterFocusedColumnNever)
+        case .setCenterFocusedColumn(.always):
+            .sizing(.setCenterFocusedColumnAlways)
+        case .setCenterFocusedColumn(.onOverflow):
+            .sizing(.setCenterFocusedColumnOnOverflow)
         }
     }
 
@@ -226,6 +253,7 @@ extension SizingAction {
              .cycleSizeBackward,
              .balanceSizes,
              .setVisibleContainers,
+             .setCenterFocusedColumn,
              .undo,
              .redo:
             .shared

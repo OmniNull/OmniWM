@@ -41,7 +41,7 @@ extension NiriViewportGeometry {
             )
         }
         var offset = shouldCenter
-            ? areas.centeredOffset(currentViewStart: request.viewStart, target: target, gap: gap)
+            ? areas.alignedOffset(.center, currentViewStart: request.viewStart, target: target, gap: gap)
             : areas.fitOffset(currentViewStart: request.viewStart, target: target, gap: gap)
         guard target.mode == .normal else { return offset }
         if request.edges.keepsStripEndsOnScreen, request.centerMode != .always,

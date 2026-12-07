@@ -101,8 +101,13 @@ extension HotkeyCommand {
             self = .focusNavigation(.columnFirst)
         case .columnLast:
             self = .focusNavigation(.columnLast)
-        case .centerColumn:
-            self = .focusNavigation(.centerColumn)
+        case .centerColumn,
+             .alignColumnCenter:
+            self = .focusNavigation(.alignColumn(.center))
+        case .alignColumnLeft:
+            self = .focusNavigation(.alignColumn(.left))
+        case .alignColumnRight:
+            self = .focusNavigation(.alignColumn(.right))
         case .centerVisibleColumns:
             self = .focusNavigation(.centerVisibleColumns)
         }
@@ -186,6 +191,12 @@ extension HotkeyCommand {
             self = .sizing(.setWindowSecondarySpan(NiriSizeChange(ipc: change)))
         case let .setVisibleContainers(count):
             self = .sizing(.setVisibleContainers(count))
+        case .setCenterFocusedColumnNever:
+            self = .sizing(.setCenterFocusedColumn(.never))
+        case .setCenterFocusedColumnAlways:
+            self = .sizing(.setCenterFocusedColumn(.always))
+        case .setCenterFocusedColumnOnOverflow:
+            self = .sizing(.setCenterFocusedColumn(.onOverflow))
         }
     }
 

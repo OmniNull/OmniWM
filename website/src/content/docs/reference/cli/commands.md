@@ -144,7 +144,10 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 
 | Command | Arguments | Layout | Description |
 |---------|-----------|--------|-------------|
-| `command center-column` | — | niri | Center the focused Niri column without changing focus |
+| `command align-column left` | — | niri | Move the focused Niri column to the left edge of the viewport, or the top of a vertical strip, without changing focus |
+| `command align-column center` | — | niri | Center the focused Niri column without changing focus |
+| `command align-column right` | — | niri | Move the focused Niri column to the right edge of the viewport, or the bottom of a vertical strip, without changing focus |
+| `command center-column` | — | niri | Deprecated: use `align-column center` |
 | `command center-visible-columns` | — | niri | Center the current block of fully visible Niri columns in the viewport |
 | `command move-column` | `<left\|right\|up\|down>` | shared left/right; dwindle up/down | Move a Niri column horizontally or swap a complete Dwindle tile/group without monitor fallback |
 | `command move-column-to-first` | — | niri | Move the focused Niri column to the first position |
@@ -165,8 +168,19 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command set-window-primary-span` | `<size-change>` | niri | Set or adjust the focused window primary span |
 | `command set-window-secondary-span` | `<size-change>` | niri | Set or adjust the focused window secondary span |
 | `command set-visible-containers` | `<number>` | shared | Set how many Niri columns fit on screen, from 1 to 5, or `0` for Off, as the Visible Containers setting does |
+| `command set-center-focused-column never` | — | shared | Set the global **Center Focused Column** setting to Never |
+| `command set-center-focused-column always` | — | shared | Set the global **Center Focused Column** setting to Always |
+| `command set-center-focused-column on-overflow` | — | shared | Set the global **Center Focused Column** setting to On Overflow |
 
 `<size-change>` accepts fixed pixels (`100`), proportions (`50%`), fixed deltas (`+10`), or proportional deltas (`-10%`).
+
+`command align-column left` and `right` place the focused column one inner gap from that edge of the working area and keep a neighbour's edge peek visible. They change the view once and leave focus, widths and settings alone. They need **Center Focused Column** set to **Never** or **On Overflow**, where the column stays at the edge until a focus move or a scroll needs to show another column. With **Always** they do nothing, because the column would be centered again at once. The command has more limits:
+
+- At the ends of the strip the view goes back so that no empty space shows past the end: `left` on the last column and `right` on the first, and the same for any column close enough to an end.
+- A lone window does not move, and neither does a strip that fits on screen while **Always Center Single Column** is on.
+- It does nothing on a Dwindle workspace.
+
+`command set-center-focused-column` changes the same value as the **Center Focused Column** picker in Niri settings and saves it to `settings.luau`. It works from any workspace and changes the global value only, so a display with its own **Center Focused Column** override keeps that override.
 
 ### Dwindle Operations
 

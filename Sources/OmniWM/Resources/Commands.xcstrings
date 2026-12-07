@@ -3986,6 +3986,28 @@
         }
       }
     },
+    "command.focus.alignColumnLeft" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Align Focused Column Left"
+          }
+        }
+      }
+    },
+    "command.focus.alignColumnRight" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Align Focused Column Right"
+          }
+        }
+      }
+    },
     "command.focus.centerColumn" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12115,6 +12137,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "창의 보조 범위 초기화"
+          }
+        }
+      }
+    },
+    "command.sizing.setCenterFocusedColumnAlways" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Center Focused Column: Always"
+          }
+        }
+      }
+    },
+    "command.sizing.setCenterFocusedColumnNever" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Center Focused Column: Never"
+          }
+        }
+      }
+    },
+    "command.sizing.setCenterFocusedColumnOnOverflow" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Center Focused Column: On Overflow"
           }
         }
       }

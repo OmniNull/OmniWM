@@ -76,7 +76,10 @@ extension IPCJSONWriter {
              .columnFirst,
              .columnLast,
              .centerColumn,
-             .centerVisibleColumns:
+             .centerVisibleColumns,
+             .alignColumnLeft,
+             .alignColumnCenter,
+             .alignColumnRight:
             break
         }
     }
@@ -187,7 +190,10 @@ extension IPCJSONWriter {
              .cycleWindowSecondarySpanBackward,
              .toggleContainerFullPrimarySpan,
              .expandContainerToAvailablePrimarySpan,
-             .resetWindowSecondarySpan:
+             .resetWindowSecondarySpan,
+             .setCenterFocusedColumnNever,
+             .setCenterFocusedColumnAlways,
+             .setCenterFocusedColumnOnOverflow:
             break
         }
     }
@@ -255,9 +261,5 @@ extension IPCJSONWriter {
         case let .toggle(index):
             try argument("scratchpadIndex", index, &first)
         }
-    }
-
-    mutating func value(_ value: borrowing IPCCommandPaletteMode) throws {
-        try self.value(value.rawValue)
     }
 }

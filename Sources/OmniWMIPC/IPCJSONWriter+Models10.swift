@@ -5,6 +5,10 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing IPCCommandPaletteMode) throws {
+        try self.value(value.rawValue)
+    }
+
     mutating func argument(_ name: StaticString, _ value: borrowing String, _ first: inout Bool) throws {
         self.key("arguments", &first)
         begin(123)

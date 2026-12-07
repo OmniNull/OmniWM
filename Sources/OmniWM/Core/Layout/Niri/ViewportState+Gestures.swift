@@ -284,7 +284,8 @@ extension ViewportState {
             mode: mode
         )
         let offset = if geometry.isCentering {
-            geometry.areas.centeredOffset(
+            geometry.areas.alignedOffset(
+                .center,
                 currentViewStart: currentViewStart,
                 target: target,
                 gap: geometry.gap

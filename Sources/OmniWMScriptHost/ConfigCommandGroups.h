@@ -4,6 +4,7 @@
 #pragma once
 
 constexpr std::array commandGroups{
+    CommandGroup{"alignColumn", 12},
     CommandGroup{"appNewWindow", 14},
     CommandGroup{"appOpen", 8},
     CommandGroup{"balanceSizes", 13},
@@ -55,6 +56,7 @@ constexpr std::array commandGroups{
     CommandGroup{"resizeDirection", 16},
     CommandGroup{"resizeFocused", 14},
     CommandGroup{"scratchpad", 10},
+    CommandGroup{"setCenterFocusedColumn", 25},
     CommandGroup{"setContainerPrimarySpan", 26},
     CommandGroup{"setVisibleContainers", 22},
     CommandGroup{"setWindowPrimarySpan", 23},

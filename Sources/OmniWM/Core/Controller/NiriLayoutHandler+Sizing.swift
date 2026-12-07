@@ -132,9 +132,10 @@ extension NiriLayoutHandler {
         }
     }
 
-    func centerColumn() {
+    func alignColumn(_ alignment: ColumnAlignment) {
         withNiriWorkspaceContext { engine, wsId, motion, state, _, workingFrame, gaps, orientation in
-            guard engine.centerColumn(
+            guard engine.alignColumn(
+                alignment,
                 context: .init(
                     workspaceId: wsId,
                     motion: motion,
