@@ -48,6 +48,20 @@ extension ActionCatalog {
                 category: .monitor,
                 binding: .unassigned,
                 keywords: workspaceMonitorMoveKeywords
+            ),
+            action(
+                id: "moveWorkspaceToMonitor.next",
+                command: .workspace(.moveWorkspaceToNextMonitor),
+                category: .monitor,
+                binding: .unassigned,
+                keywords: workspaceMonitorMoveKeywords + ["cycle", "rotate"]
+            ),
+            action(
+                id: "moveWorkspaceToMonitor.previous",
+                command: .workspace(.moveWorkspaceToPreviousMonitor),
+                category: .monitor,
+                binding: .unassigned,
+                keywords: workspaceMonitorMoveKeywords + ["cycle", "rotate", "reverse"]
             )
         ])
     }

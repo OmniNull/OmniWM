@@ -36,6 +36,35 @@ final class WorkspaceMonitorHotkeyCommandTests: XCTestCase {
         }
     }
 
+    func testCyclicWorkspaceMoveActionsAreRegistered() throws {
+        let cases: [(action: WorkspaceAction, id: String, title: String)] = [
+            (.moveWorkspaceToNextMonitor, "moveWorkspaceToMonitor.next", "Move Workspace to Next Monitor in Order"),
+            (
+                .moveWorkspaceToPreviousMonitor,
+                "moveWorkspaceToMonitor.previous",
+                "Move Workspace to Previous Monitor in Order"
+            )
+        ]
+
+        for entry in cases {
+            let command = HotkeyCommand.workspace(entry.action)
+            let spec = try XCTUnwrap(ActionCatalog.spec(for: command))
+
+            XCTAssertEqual(spec.id, entry.id)
+            XCTAssertEqual(spec.title, entry.title)
+            XCTAssertEqual(spec.category, .monitor)
+            XCTAssertEqual(spec.layoutCompatibility, .shared)
+            XCTAssertEqual(spec.defaultBinding, .unassigned)
+            XCTAssertNil(spec.ipcCommandName)
+            XCTAssertEqual(HotkeyBindingRegistry.command(for: entry.id), command)
+
+            let searchTerms = Set(spec.searchTerms.map(ActionCatalog.normalizedSearchTerm))
+            for term in ["display", "cycle", "rotate"] {
+                XCTAssertTrue(searchTerms.contains(term))
+            }
+        }
+    }
+
     func testWorkspaceSlotActionsAreRegistered() throws {
         for slot in 1 ... 9 {
             let cases: [(command: HotkeyCommand, id: String, title: String, ipcName: IPCCommandName)] = [

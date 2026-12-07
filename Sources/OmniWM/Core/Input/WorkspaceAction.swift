@@ -18,6 +18,8 @@ enum WorkspaceAction: Equatable, Hashable {
     case next
     case previous
     case moveWorkspaceToMonitor(Direction)
+    case moveWorkspaceToNextMonitor
+    case moveWorkspaceToPreviousMonitor
     case swapWithMonitor(Direction)
     case backAndForth
     case toggleLayout
@@ -65,6 +67,15 @@ extension WorkspaceAction {
             )
         case let .moveToMonitor(direction): Self.moveToMonitorTitle(direction)
         case let .moveWorkspaceToMonitor(direction): Self.moveWorkspaceToMonitorTitle(direction)
+        case .moveWorkspaceToNextMonitor: LocalizedStringResource(
+                "command.workspace.moveToMonitor.next", defaultValue: "Move Workspace to Next Monitor in Order",
+                table: "Commands", bundle: .omniWM
+            )
+        case .moveWorkspaceToPreviousMonitor: LocalizedStringResource(
+                "command.workspace.moveToMonitor.previous",
+                defaultValue: "Move Workspace to Previous Monitor in Order",
+                table: "Commands", bundle: .omniWM
+            )
         case let .swapWithMonitor(direction): Self.swapWithMonitorTitle(direction)
         case .backAndForth: LocalizedStringResource(
                 "command.workspace.backAndForth", defaultValue: "Switch to Last Active Workspace", table: "Commands",
@@ -204,7 +215,9 @@ extension WorkspaceAction {
             .workspace(.moveDown)
         case .moveToMonitor:
             .workspace(.moveToMonitor)
-        case .moveWorkspaceToMonitor:
+        case .moveWorkspaceToMonitor,
+             .moveWorkspaceToNextMonitor,
+             .moveWorkspaceToPreviousMonitor:
             nil
         case .swapWithMonitor:
             .swapWorkspaceWithMonitor

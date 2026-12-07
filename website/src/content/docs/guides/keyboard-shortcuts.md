@@ -148,9 +148,11 @@ The pull action treats the focused column as the destination and does nothing wh
 | Focus Previous Monitor in Order | `Unassigned` | `Shared` |
 | Focus Last Active Monitor | `` Control + Command + ` `` | `Shared` |
 | Move Workspace to Monitor on Left / Right / Above / Below | `Unassigned` | `Shared` |
+| Move Workspace to Next Monitor in Order | `Unassigned` | `Shared` |
+| Move Workspace to Previous Monitor in Order | `Unassigned` | `Shared` |
 | Move Focused Window to Monitor on Left / Right / Above / Below | `Unassigned` | `Shared` |
 
-The workspace-to-monitor actions target the active workspace and intentionally use the same temporary runtime override as `omniwmctl workspace move-to-monitor --force`. They do not rewrite the workspace's Home Monitor or swap workspaces, and unsafe fullscreen, hidden-app, scratchpad, or focus states still block the move.
+The workspace-to-monitor actions target the active workspace and intentionally use the same temporary runtime override as `omniwmctl workspace move-to-monitor --force`. They do not rewrite the workspace's Home Monitor or swap workspaces, and unsafe fullscreen, hidden-app, scratchpad, or focus states still block the move. **Move Workspace to Next Monitor in Order** and **Move Workspace to Previous Monitor in Order** ignore direction: they follow the same display order as **Focus Next Monitor in Order** and **Focus Previous Monitor in Order** and wrap past the last or first display, so repeating one shortcut cycles the workspace through every display and the other cycles it back. Repeating works because focus travels with the focused window: when the workspace holds the focused window, the next press targets the same workspace on its new display. An empty workspace, or one that does not hold the focused window, moves without taking focus along, so the next press targets the workspace that replaced it on the original display.
 
 The window-to-monitor actions send the focused window directly to the current workspace on the adjacent routed display, independently of **Move Window Across Monitor at Edge**. They do not wrap when no monitor exists in that direction. **Follow Window to Monitor** controls whether focus follows the window; when it is off, you remain in the source workspace.
 

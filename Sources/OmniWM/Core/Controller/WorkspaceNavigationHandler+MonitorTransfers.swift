@@ -151,6 +151,22 @@ extension WorkspaceNavigationHandler {
         return moveWorkspaceToMonitor(workspaceId, to: targetMonitor.id, force: force)
     }
 
+    func moveWorkspaceToMonitorCyclic(
+        _ workspaceId: WorkspaceDescriptor.ID,
+        previous: Bool,
+        force: Bool
+    ) -> WorkspaceMonitorMoveOutcome? {
+        guard let controller,
+              let sourceMonitor = controller.workspaceManager.monitorForWorkspace(workspaceId),
+              let targetMonitor = previous
+              ? controller.workspaceManager.previousMonitor(from: sourceMonitor.id)
+              : controller.workspaceManager.nextMonitor(from: sourceMonitor.id)
+        else {
+            return nil
+        }
+        return moveWorkspaceToMonitor(workspaceId, to: targetMonitor.id, force: force)
+    }
+
     func moveWorkspaceToMonitor(
         _ workspaceId: WorkspaceDescriptor.ID,
         to targetMonitorId: Monitor.ID,

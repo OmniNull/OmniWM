@@ -767,6 +767,14 @@ id = "moveWorkspaceToMonitor.down"
 
 [[hotkeys]]
 binding = "Unassigned"
+id = "moveWorkspaceToMonitor.next"
+
+[[hotkeys]]
+binding = "Unassigned"
+id = "moveWorkspaceToMonitor.previous"
+
+[[hotkeys]]
+binding = "Unassigned"
 id = "moveWindowToMonitor.left"
 
 [[hotkeys]]

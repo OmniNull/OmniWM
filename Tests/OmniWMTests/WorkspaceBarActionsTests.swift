@@ -155,6 +155,70 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.monitorId(for: fixture.ws2), fixture.sideMonitor.id)
     }
 
+    func testMoveWorkspaceToMonitorCyclicWrapsInBothDirections() async throws {
+        for previous in [false, true] {
+            let fixture = try makeFixture(followsFocus: false)
+            let manager = fixture.controller.workspaceManager
+            let navigation = fixture.controller.workspaceNavigationHandler
+
+            XCTAssertEqual(
+                navigation.moveWorkspaceToMonitorCyclic(fixture.ws1, previous: previous, force: true)?.status,
+                .executed
+            )
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
+            XCTAssertEqual(manager.monitorId(for: fixture.ws1), fixture.sideMonitor.id)
+
+            XCTAssertEqual(
+                navigation.moveWorkspaceToMonitorCyclic(fixture.ws1, previous: previous, force: true)?.status,
+                .executed
+            )
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
+            XCTAssertEqual(manager.monitorId(for: fixture.ws1), fixture.mainMonitor.id)
+        }
+    }
+
+    func testMoveWorkspaceToMonitorCyclicFollowsDisplayOrder() throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let manager = fixture.controller.workspaceManager
+        let third = Monitor(
+            id: .init(displayId: 700_002), displayId: 700_002,
+            frame: CGRect(x: 3200, y: 0, width: 1600, height: 900),
+            visibleFrame: CGRect(x: 3200, y: 0, width: 1600, height: 900),
+            hasNotch: false, name: "Third"
+        )
+        manager.applyMonitorConfigurationChange([fixture.mainMonitor, fixture.sideMonitor, third])
+        let navigation = fixture.controller.workspaceNavigationHandler
+
+        XCTAssertEqual(
+            navigation.moveWorkspaceToMonitorCyclic(fixture.ws1, previous: true, force: true)?.status, .executed
+        )
+        XCTAssertEqual(manager.monitorId(for: fixture.ws1), third.id)
+        XCTAssertEqual(
+            navigation.moveWorkspaceToMonitorCyclic(fixture.ws1, previous: true, force: true)?.status, .executed
+        )
+        XCTAssertEqual(manager.monitorId(for: fixture.ws1), fixture.sideMonitor.id)
+        XCTAssertEqual(
+            navigation.moveWorkspaceToMonitorCyclic(fixture.ws1, previous: false, force: true)?.status, .executed
+        )
+        XCTAssertEqual(manager.monitorId(for: fixture.ws1), third.id)
+    }
+
+    func testCyclicWorkspaceMoveHotkeysMoveTheActiveWorkspace() async throws {
+        for action in [WorkspaceAction.moveWorkspaceToNextMonitor, .moveWorkspaceToPreviousMonitor] {
+            let fixture = try makeFixture(followsFocus: false)
+
+            _ = fixture.controller.commandHandler.handleHotkeyInvocation(
+                HotkeyInvocation(
+                    command: .workspace(action),
+                    trigger: PhysicalHotkeyTrigger(keyCode: 46, modifiers: 0, isRepeat: false)
+                )
+            )
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
+
+            XCTAssertEqual(fixture.controller.workspaceManager.monitorId(for: fixture.ws1), fixture.sideMonitor.id)
+        }
+    }
+
     func testRenameAndLayoutApplyOnlyToConfiguredWorkspaces() throws {
         let fixture = try makeFixture(followsFocus: false)
         let controller = fixture.controller

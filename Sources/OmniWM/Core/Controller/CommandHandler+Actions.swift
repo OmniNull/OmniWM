@@ -80,6 +80,9 @@ extension CommandHandler {
             return switchRelative(action, navigation: navigation, controller: controller)
         case let .moveWorkspaceToMonitor(direction):
             moveActiveWorkspace(toMonitor: direction, controller: controller)
+        case .moveWorkspaceToNextMonitor,
+             .moveWorkspaceToPreviousMonitor:
+            cycleActiveWorkspace(previous: action == .moveWorkspaceToPreviousMonitor, controller: controller)
         case let .swapWithMonitor(direction):
             return navigation.swapCurrentWorkspaceWithMonitor(direction: direction)
         case .toggleLayout:
@@ -125,6 +128,8 @@ extension CommandHandler {
              .next,
              .previous,
              .moveWorkspaceToMonitor,
+             .moveWorkspaceToNextMonitor,
+             .moveWorkspaceToPreviousMonitor,
              .swapWithMonitor,
              .backAndForth,
              .toggleLayout:
@@ -135,6 +140,13 @@ extension CommandHandler {
     private func moveActiveWorkspace(toMonitor direction: Direction, controller: WMController) {
         guard let workspaceId = controller.activeWorkspace()?.id else { return }
         _ = controller.workspaceNavigationHandler.moveWorkspaceToMonitor(workspaceId, direction: direction, force: true)
+    }
+
+    private func cycleActiveWorkspace(previous: Bool, controller: WMController) {
+        guard let workspaceId = controller.activeWorkspace()?.id else { return }
+        _ = controller.workspaceNavigationHandler.moveWorkspaceToMonitorCyclic(
+            workspaceId, previous: previous, force: true
+        )
     }
 
     func perform(
