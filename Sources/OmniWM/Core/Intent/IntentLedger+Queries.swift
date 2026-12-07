@@ -4,6 +4,10 @@
 import Foundation
 
 extension IntentLedger {
+    var activeManagedRequest: ManagedFocusRequest? {
+        lastIntent { $0.phase == .pending && $0.kind.isFocusWindow }?.asManagedFocusRequest
+    }
+
     func lastIntentIndex(where predicate: (Intent) -> Bool) -> Int? {
         let entries = entries
         var index = entries.endIndex

@@ -26,23 +26,21 @@ final class IntentLedger {
         let request: ManagedFocusRequest
         var job: RunLoopJob?
         var required: Bool
+        let checksNiriLandingCoverage: Bool
     }
 
-    var activeManagedRequest: ManagedFocusRequest? {
-        lastIntent { $0.phase == .pending && $0.kind.isFocusWindow }?.asManagedFocusRequest
-    }
-
-    func enableDeferredRetryRaise(for request: ManagedFocusRequest, required: Bool = false) {
+    func enableDeferredRetryRaise(for request: ManagedFocusRequest, required: Bool = false, landing: Bool = false) {
         cancelDeferredRetryRaise()
         guard activeManagedRequest(requestId: request.requestId) == request else { return }
-        deferredRetryRaise = WorkerRaise(request: request, required: required)
+        deferredRetryRaise = WorkerRaise(request: request, required: required, checksNiriLandingCoverage: landing)
     }
 
-    func defersRetryRaise(for request: ManagedFocusRequest) -> Bool {
-        guard let pending = deferredRetryRaise else { return false }
-        return pending.request.requestId == request.requestId
-            && pending.request.token == request.token
-            && pending.request.workspaceId == request.workspaceId
+    func defersRetryRaise(for request: ManagedFocusRequest, requiringLandingCoverage: Bool = false) -> Bool {
+        guard !requiringLandingCoverage || deferredRetryRaise?.checksNiriLandingCoverage == true,
+              let pending = deferredRetryRaise?.request else { return false }
+        return pending.requestId == request.requestId
+            && pending.token == request.token
+            && pending.workspaceId == request.workspaceId
     }
 
     func beginDeferredRetryRaise(for request: ManagedFocusRequest) -> RunLoopJob? {

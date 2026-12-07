@@ -68,7 +68,7 @@ class NiriContainer: NiriNode {
     private var _cachedWindowNodes: [NiriWindow]?
 
     private(set) var axisSolveRevision: UInt64 = 0
-    var axisSolveMemo: (key: NiriAxisSolveKey, outputs: [NiriAxisSolver.Output])?
+    final var axisSolveMemo: NiriAxisSolveMemo?
 
     override init() {
         super.init()
@@ -446,5 +446,53 @@ extension NiriContainer {
         }
         heightAnimation = nil
         targetHeight = nil
+    }
+}
+
+extension NiriContainer {
+    struct KeyboardTileSlot {
+        let position: CGFloat
+        let span: CGFloat
+        let nodeId: NodeId
+    }
+
+    @inline(__always)
+    final func cachedSecondarySlot(
+        for token: WindowToken,
+        at start: CGFloat,
+        configurationRevision: UInt64,
+        axis: NiriAxisLayout
+    ) -> KeyboardTileSlot? {
+        let key = NiriAxisSolveKey(
+            containerRevision: axisSolveRevision, configurationRevision: configurationRevision, axis: axis
+        )
+        func slot(in windows: borrowing [NiriWindow], outputs: borrowing [NiriAxisSolver.Output]) -> KeyboardTileSlot? {
+            let windows = windows.span
+            let spans = outputs.span
+            guard windows.count == spans.count else { return nil }
+
+            var position = start
+            for index in windows.indices {
+                let span = spans[index].value
+                if windows[index].token == token {
+                    guard windows[index].sizingMode == .normal, !windows[index].hasAnyAnimationRunning
+                    else { return nil }
+                    return KeyboardTileSlot(position: position, span: span, nodeId: windows[index].id)
+                }
+                position += span + key.gap
+            }
+            return nil
+        }
+        func project(_ windows: borrowing [NiriWindow]?, memo: borrowing NiriAxisSolveMemo?) -> KeyboardTileSlot? {
+            switch windows {
+            case let .some(windows):
+                switch memo {
+                case let .some(memo) where memo.key == key: slot(in: windows, outputs: memo.outputs)
+                default: nil
+                }
+            case .none: nil
+            }
+        }
+        return project(_cachedWindowNodes, memo: axisSolveMemo)
     }
 }

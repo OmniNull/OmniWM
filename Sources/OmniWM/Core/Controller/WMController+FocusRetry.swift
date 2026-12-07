@@ -71,7 +71,7 @@ extension WMController {
         else {
             return false
         }
-        let allowsRaise = shouldRaiseManagedFocus(origin: liveRequest.origin, entry: entry)
+        let allowsRaise = shouldRaiseManagedFocus(liveRequest.origin, entry: entry, request: liveRequest)
         if allowsRaise, entry.axRef != nil, intentLedger.defersRetryRaise(for: liveRequest) {
             dispatchRetryRaise(for: liveRequest, refronting: true)
             return true

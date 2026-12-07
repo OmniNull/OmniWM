@@ -5,7 +5,11 @@ import AppKit
 import Foundation
 
 extension WMController {
-    func shouldRaiseManagedFocus(origin: ManagedFocusOrigin, entry: borrowing WindowState) -> Bool {
+    func shouldRaiseManagedFocus(
+        _ origin: ManagedFocusOrigin,
+        entry: borrowing WindowState,
+        request: ManagedFocusRequest? = nil
+    ) -> Bool {
         guard origin.allowsSameAppHandoff else { return true }
         if origin == .focusFollowsMouse, !settings.focus.raiseOnMouseFocus { return false }
         guard entry.mode == .tiling, let windowId = UInt32(exactly: entry.windowId) else { return true }
@@ -20,7 +24,13 @@ extension WMController {
             }
         }
         guard !candidates.isEmpty else { return true }
-        return windowFocusOperations.hasOverlappingWindowsAbove(windowId, candidates) != true
+        let landingFrame: CGRect?
+        if let request, intentLedger.defersRetryRaise(for: request, requiringLandingCoverage: true) {
+            landingFrame = settledKeyboardFocusFrame(for: entry)
+        } else {
+            landingFrame = nil
+        }
+        return windowFocusOperations.hasOverlappingWindowsAbove(windowId, candidates, landingFrame) != true
     }
 
     @discardableResult
@@ -46,7 +56,7 @@ extension WMController {
 
         guard validateMouseFocusRequest(liveRequest, validatesPointer: validatesPointer) else { return false }
 
-        let allowsRaise = allowsRaise ?? shouldRaiseManagedFocus(origin: liveRequest.origin, entry: entry)
+        let allowsRaise = allowsRaise ?? shouldRaiseManagedFocus(liveRequest.origin, entry: entry, request: liveRequest)
         guard let axRef = entry.axRef else {
             return focusHostedWindow(entry, request: liveRequest, raisesWindow: allowsRaise)
         }
@@ -124,7 +134,7 @@ extension WMController {
             )
             return
         }
-        let raisesWindow = shouldRaiseManagedFocus(origin: liveRequest.origin, entry: entry)
+        let raisesWindow = shouldRaiseManagedFocus(liveRequest.origin, entry: entry, request: liveRequest)
         guard let axRef = entry.axRef else {
             _ = shellAppWindowManager.focus(entry.token, raisesWindow: raisesWindow)
             return

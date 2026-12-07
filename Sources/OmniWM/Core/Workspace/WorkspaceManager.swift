@@ -11,6 +11,7 @@ final class WorkspaceManager {
         didSet { rebuildMonitorIndexes() }
     }
 
+    private(set) var monitorRevision: UInt64 = 0
     private var _monitorsById: [Monitor.ID: Monitor] = [:]
     let workspaceCatalog = WorkspaceCatalog()
     let settings: SettingsStore
@@ -362,6 +363,7 @@ extension WorkspaceManager {
     }
 
     private func rebuildMonitorIndexes() {
+        monitorRevision &+= 1
         projections.invalidateMonitorProjections()
         _monitorsById = Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, $0) })
         invalidateWorkspaceProjectionCaches()

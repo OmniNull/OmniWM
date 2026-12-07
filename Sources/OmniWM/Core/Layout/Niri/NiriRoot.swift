@@ -33,6 +33,17 @@ class NiriRoot: NiriContainer {
         return result
     }
 
+    @inline(__always)
+    final func withCachedColumns<Result>(_ read: (borrowing [NiriContainer]) -> Result?) -> Result? {
+        func project(_ columns: borrowing [NiriContainer]?) -> Result? {
+            switch columns {
+            case let .some(columns): read(columns)
+            case .none: nil
+            }
+        }
+        return project(_cachedColumns)
+    }
+
     var cachedProjectedColumns: [NiriProjectedColumn]? {
         _cachedProjectedColumns
     }

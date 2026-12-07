@@ -208,6 +208,30 @@ enum ScreenCoordinateSpace {
         return CGPoint(x: point.x, y: global.maxY - point.y)
     }
 
+    static func toWindowServerIfCached(rect: CGRect) -> CGRect? {
+        let center = rect.center
+        return cache.withLock { state -> CGRect? in
+            guard let transforms = state.transforms else { return nil }
+            var closest: ScreenTransform?
+            var closestDistance = CGFloat.infinity
+            for transform in transforms {
+                if transform.appKitFrame.contains(center) {
+                    return transform.toWindowServer(rect: rect)
+                }
+                let distance = transform.appKitFrame.distanceSquared(to: center)
+                if distance < closestDistance {
+                    closest = transform
+                    closestDistance = distance
+                }
+            }
+            if let closest {
+                return closest.toWindowServer(rect: rect)
+            }
+            guard let global = state.globalFrame else { return nil }
+            return CGRect(x: rect.minX, y: global.maxY - rect.maxY, width: rect.width, height: rect.height)
+        }
+    }
+
     static func toWindowServer(rect: CGRect) -> CGRect {
         if let transform = transformClosestToAppKit(point: rect.center) {
             return transform.toWindowServer(rect: rect)

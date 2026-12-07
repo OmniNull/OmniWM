@@ -1854,7 +1854,7 @@ final class FocusWithoutRaiseTests: XCTestCase {
                 },
                 raiseWindow: { _ in recorder.operations.append(.raise) },
                 orderWindow: { recorder.operations.append(.order($0)) },
-                hasOverlappingWindowsAbove: { windowId, candidates in
+                hasOverlappingWindowsAbove: { windowId, candidates, _ in
                     recorder.coverageQueries.append((windowId, candidates))
                     return recorder.coverage
                 },

@@ -23,6 +23,8 @@ enum NiriAxisSolver {
     }
 }
 
+typealias NiriAxisSolveMemo = (key: NiriAxisSolveKey, outputs: [NiriAxisSolver.Output])
+
 struct NiriAxisSolveKey: Equatable {
     let containerRevision: UInt64
     let configurationRevision: UInt64
@@ -30,6 +32,15 @@ struct NiriAxisSolveKey: Equatable {
     let gap: CGFloat
     let isTabbed: Bool
     let isVertical: Bool
+
+    init(containerRevision: UInt64, configurationRevision: UInt64, axis: NiriAxisLayout) {
+        self.containerRevision = containerRevision
+        self.configurationRevision = configurationRevision
+        availableSpace = axis.availableSpace
+        gap = axis.gap
+        isTabbed = axis.isTabbed
+        isVertical = axis.orientation == .vertical
+    }
 }
 
 extension NiriAxisSolver {

@@ -99,6 +99,11 @@ final class NiriSettings {
         didSet { onChange?() }
     }
 
+    @inline(__always)
+    var layoutUsesEdgeGaps: Bool {
+        _edgeGaps
+    }
+
     var moveWindowStacksIntoColumn = NiriSettings.defaults.moveWindowStacksIntoColumn ?? true {
         didSet { onChange?() }
     }

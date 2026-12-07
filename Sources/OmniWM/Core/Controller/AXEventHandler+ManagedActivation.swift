@@ -225,7 +225,7 @@ extension AXEventHandler {
         switch observation.focusObservation {
         case let .echoOf(intent),
              let .lateEcho(intent):
-            guard controller.shouldRaiseManagedFocus(origin: intent.origin, entry: observation.entry) else { return }
+            guard controller.shouldRaiseManagedFocus(intent.origin, entry: observation.entry) else { return }
         case .external:
             break
         }

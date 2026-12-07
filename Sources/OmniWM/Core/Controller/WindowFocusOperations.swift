@@ -15,7 +15,7 @@ struct WindowFocusOperations {
     let activateAndFocusSameAppWindow: (pid_t, UInt32, AXUIElement) -> Bool
     let raiseWindow: (AXUIElement) -> Void
     let orderWindow: (UInt32) -> Void
-    let hasOverlappingWindowsAbove: (UInt32, Set<UInt32>) -> Bool?
+    let hasOverlappingWindowsAbove: (UInt32, Set<UInt32>, CGRect?) -> Bool?
     let enqueueRetryRaise: (pid_t, AXWindowRef, RunLoopJob, Bool, @escaping @MainActor @Sendable () -> Void) -> Bool
 
     init(
@@ -27,7 +27,7 @@ struct WindowFocusOperations {
         activateAndFocusSameAppWindow: @escaping (pid_t, UInt32, AXUIElement) -> Bool = { _, _, _ in false },
         raiseWindow: @escaping (AXUIElement) -> Void,
         orderWindow: @escaping (UInt32) -> Void = { _ in },
-        hasOverlappingWindowsAbove: @escaping (UInt32, Set<UInt32>) -> Bool? = { _, _ in nil },
+        hasOverlappingWindowsAbove: @escaping (UInt32, Set<UInt32>, CGRect?) -> Bool? = { _, _, _ in nil },
         enqueueRetryRaise: @escaping (
             pid_t, AXWindowRef, RunLoopJob, Bool, @escaping @MainActor @Sendable () -> Void
         ) -> Bool = { pid, window, job, allowsLayoutHiddenWindow, completion in
@@ -100,8 +100,9 @@ struct WindowFocusOperations {
                 SkyLight.shared.orderWindow(windowId, relativeTo: 0, order: .above)
             }
         },
-        hasOverlappingWindowsAbove: { windowId, candidates in
-            SkyLight.shared.hasOverlappingWindowsAbove(windowId, among: candidates)
+        hasOverlappingWindowsAbove: { windowId, candidates, landingFrame in
+            let target = landingFrame.flatMap { ScreenCoordinateSpace.toWindowServerIfCached(rect: $0) }
+            return SkyLight.shared.hasOverlappingWindowsAbove(windowId, among: candidates, landingFrame: target)
         }
     )
 }

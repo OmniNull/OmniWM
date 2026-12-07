@@ -152,7 +152,8 @@ enum StructuralMutationOutcome: Equatable {
         in workspaceId: WorkspaceDescriptor.ID,
         raisesWindow: Bool = true,
         defersRetryRaise: Bool = false,
-        queuesCoveredFocus: Bool = false
+        queuesCoveredFocus: Bool = false,
+        checksLandingCoverage: Bool = false
     ) {
         guard let controller else { return }
         let viewportState = controller.workspaceManager.niriViewportState(for: workspaceId)
@@ -172,7 +173,8 @@ enum StructuralMutationOutcome: Equatable {
                 raisesWindow: raisesWindow,
                 defersRetryRaise: defersRetryRaise,
                 requiresWorkerRaise: crossesFullscreen,
-                queuesCoveredFocus: queuesCoveredFocus
+                queuesCoveredFocus: queuesCoveredFocus,
+                checksNiriLandingCoverage: checksLandingCoverage && !crossesFullscreen
             )
         }
         requestLayoutCommandRelayout(in: workspaceId)

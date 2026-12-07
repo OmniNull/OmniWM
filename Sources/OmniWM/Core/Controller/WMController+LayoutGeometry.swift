@@ -20,7 +20,9 @@ extension WMController {
             ? CGFloat(workspaceManager.gaps)
             : settings.gaps.resolved(for: monitor).innerGap
         let value = max(rawGap, borderClearance(scale: scale))
-        cachedInnerGap = InnerGapCacheEntry(key: key, value: value)
+        cachedInnerGap = InnerGapCacheEntry(
+            key: key, monitorRevision: workspaceManager.monitorRevision, value: value
+        )
         return value
     }
 
@@ -56,7 +58,9 @@ extension WMController {
         )
         if let cachedMonitorLayout, cachedMonitorLayout.key == key { return cachedMonitorLayout.value }
         let value = buildLayoutFrames(for: monitor, scale: scale)
-        cachedMonitorLayout = MonitorLayoutCacheEntry(key: key, value: value)
+        cachedMonitorLayout = MonitorLayoutCacheEntry(
+            key: key, monitorRevision: workspaceManager.monitorRevision, value: value
+        )
         return value
     }
 
@@ -130,6 +134,72 @@ extension WMController {
         )
     }
 
+    func settledKeyboardFocusFrame(for entry: borrowing WindowState) -> CGRect? {
+        let workspaceId = entry.workspaceId
+        guard entry.layoutReason == .standard,
+              workspaceManager.activeLayoutKind(for: workspaceId) == .niri,
+              let monitorId = workspaceManager.monitorIdShowingWorkspace(workspaceId),
+              !workspaceManager.animationDriver.hasInteractiveViewportMotion(in: workspaceId),
+              let geometry = cachedNiriFocusArea(on: monitorId)
+        else { return nil }
+        let state = workspaceManager.niriViewportState(for: workspaceId)
+        guard let engine = niriEngine,
+              let orientation = engine.monitors[monitorId]?.orientation
+        else { return nil }
+        return engine.settledKeyboardFocusFrame(
+            for: entry.token,
+            selection: NiriViewportSelection(state: state, workspaceId: workspaceId),
+            area: geometry.area, gap: geometry.gap, orientation: orientation
+        )
+    }
+
+    private func cachedNiriFocusArea(on monitorId: Monitor.ID) -> (area: WorkingAreaContext, gap: CGFloat)? {
+        let monitorRevision = workspaceManager.monitorRevision
+        let revision = settings.layoutConfigurationRevision
+        let runtimeGap = workspaceManager.gaps
+        let usesEdgeGaps = settings.niri.layoutUsesEdgeGaps
+        return Self.cachedNiriFocusArea(
+            layout: cachedMonitorLayout, gap: cachedInnerGap,
+            monitor: (monitorId, monitorRevision), configuration: (revision, runtimeGap), usesEdgeGaps: usesEdgeGaps
+        )
+    }
+
+    private static func cachedNiriFocusArea(
+        layout: borrowing MonitorLayoutCacheEntry?,
+        gap: borrowing InnerGapCacheEntry?,
+        monitor: (id: Monitor.ID, revision: UInt64),
+        configuration: (revision: UInt64, runtimeGap: Double),
+        usesEdgeGaps: Bool
+    ) -> (area: WorkingAreaContext, gap: CGFloat)? {
+        switch layout {
+        case .none:
+            return nil
+        case let .some(layout):
+            switch gap {
+            case .none:
+                return nil
+            case let .some(gap):
+                guard layout.key.revision == configuration.revision, gap.key.revision == configuration.revision,
+                      layout.monitorRevision == monitor.revision, gap.monitorRevision == monitor.revision,
+                      layout.key.monitor.id.displayId == monitor.id.displayId,
+                      gap.key.monitor.id.displayId == monitor.id.displayId,
+                      layout.key.scale == gap.key.scale, gap.key.runtimeGap == configuration.runtimeGap
+                else { return nil }
+                let viewFrame = layout.key.monitor.frame
+                let scale = layout.key.scale
+                let gapValue = gap.value
+                var workingFrame = layout.value.workingFrame
+                if !usesEdgeGaps || !layout.value.roomGapLimits.isEmpty {
+                    workingFrame = niriWorkingFrame(
+                        workingFrame, roomGapLimits: layout.value.roomGapLimits,
+                        gap: gapValue, usesEdgeGaps: usesEdgeGaps
+                    )
+                }
+                return (WorkingAreaContext(workingFrame: workingFrame, viewFrame: viewFrame, scale: scale), gapValue)
+            }
+        }
+    }
+
     func insetWorkingFrame(for monitor: Monitor) -> CGRect {
         let scale = backingScaleFactor(for: monitor)
         return layoutFrames(for: monitor, scale: scale).workingFrame
@@ -150,9 +220,27 @@ extension WMController {
     func niriWorkingFrame(
         _ workingFrame: CGRect, roomGapLimits: [WorkspaceBarRoom.Edge: CGFloat], gap: CGFloat
     ) -> CGRect {
-        guard settings.niri.edgeGaps else { return workingFrame.insetBy(dx: -gap, dy: -gap) }
+        Self.niriWorkingFrame(
+            workingFrame,
+            roomGapLimits: roomGapLimits,
+            gap: gap,
+            usesEdgeGaps: settings.niri.edgeGaps
+        )
+    }
+
+    @inline(__always)
+    private static func niriWorkingFrame(
+        _ workingFrame: CGRect,
+        roomGapLimits: borrowing [WorkspaceBarRoom.Edge: CGFloat],
+        gap: CGFloat,
+        usesEdgeGaps: Bool
+    ) -> CGRect {
+        guard usesEdgeGaps else { return workingFrame.insetBy(dx: -gap, dy: -gap) }
         var frame = workingFrame
-        for (edge, limit) in roomGapLimits {
+        var index = roomGapLimits.startIndex
+        while index != roomGapLimits.endIndex {
+            let (edge, limit) = roomGapLimits[index]
+            roomGapLimits.formIndex(after: &index)
             let outset = min(gap, limit)
             switch edge {
             case .left:

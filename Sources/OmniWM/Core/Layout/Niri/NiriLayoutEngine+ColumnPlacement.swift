@@ -5,6 +5,136 @@ import CoreGraphics
 import Foundation
 
 extension NiriLayoutEngine {
+    func settledKeyboardFocusFrame(
+        for token: WindowToken,
+        selection: NiriViewportSelection,
+        area: WorkingAreaContext,
+        gap: CGFloat,
+        orientation: Monitor.Orientation
+    ) -> CGRect? {
+        let workspaceId = selection.workspaceId
+        let state = selection.state
+        guard excludedTokensByWorkspace[workspaceId]?.isEmpty != false,
+              interactiveMove?.workspaceId != workspaceId,
+              interactiveResize?.workspaceId != workspaceId,
+              liveColumnMove?.workspaceId != workspaceId,
+              liveStackDrop?.workspaceId != workspaceId,
+              let selectedNodeId = state.selectedNodeId
+        else { return nil }
+
+        let secondary = Self.keyboardFocusSecondaryAxis(area: area, gap: gap, orientation: orientation)
+        let configurationRevision = axisSolveConfigurationRevision
+        @inline(__always)
+        func read(in workspaces: borrowing [WorkspaceDescriptor.ID: NiriWorkspaceState])
+            -> (column: NiriPreparedLayoutColumn, tile: NiriContainer.KeyboardTileSlot)?
+        {
+            guard let workspace = workspaces[workspaceId], !workspace.autoFitRequested else { return nil }
+
+            return workspace.root.withCachedColumns { columns in
+                let columns = columns.span
+                guard let column = Self.settledKeyboardColumn(
+                          columns: columns, activeIndex: state.activeColumnIndex, gap: gap, orientation: orientation
+                      ),
+                      let tile = columns[state.activeColumnIndex].cachedSecondarySlot(
+                          for: token, at: secondary.start,
+                          configurationRevision: configurationRevision, axis: secondary.axis
+                      )
+                else { return nil }
+                return (column, tile)
+            }
+        }
+        guard let placement = read(in: states), placement.tile.nodeId == selectedNodeId else { return nil }
+        return Self.keyboardFocusFrame(
+            column: placement.column, tile: placement.tile, viewOffset: state.viewOffset,
+            area: area, orientation: orientation
+        )
+    }
+
+    private static func keyboardFocusSecondaryAxis(
+        area: WorkingAreaContext, gap: CGFloat, orientation: Monitor.Orientation
+    ) -> (axis: NiriAxisLayout, start: CGFloat) {
+        let (origin, span) = switch orientation {
+        case .horizontal: (area.workingFrame.origin.y, area.workingFrame.height)
+        case .vertical: (area.workingFrame.origin.x, area.workingFrame.width)
+        }
+        return (
+            NiriAxisLayout(
+                availableSpace: span.roundedToPhysicalPixel(scale: area.scale),
+                gap: gap, isTabbed: false, orientation: orientation
+            ),
+            origin.roundedToPhysicalPixel(scale: area.scale) + gap
+        )
+    }
+
+    @inline(__always)
+    private static func settledKeyboardColumn(
+        columns: borrowing Span<NiriContainer>,
+        activeIndex: Int,
+        gap: CGFloat,
+        orientation: Monitor.Orientation
+    ) -> NiriPreparedLayoutColumn? {
+        guard columns.count > 1, columns.indices.contains(activeIndex),
+              let span = stableKeyboardColumnSpan(columns[activeIndex], orientation: orientation),
+              !columns[activeIndex].hasMoveAnimationRunning,
+              !columns[activeIndex].growsTowardLeadingEdge
+        else { return nil }
+
+        var position: CGFloat = 0
+        for index in 0 ..< activeIndex {
+            guard let preceding = stableKeyboardColumnSpan(columns[index], orientation: orientation) else {
+                return nil
+            }
+            position += preceding + gap
+        }
+        return NiriPreparedLayoutColumn(span: span, renderOffset: .zero, position: position)
+    }
+
+    private static func keyboardFocusFrame(
+        column: NiriPreparedLayoutColumn,
+        tile: NiriContainer.KeyboardTileSlot,
+        viewOffset: CGFloat,
+        area: WorkingAreaContext,
+        orientation: Monitor.Orientation
+    ) -> CGRect? {
+        let canonicalRect = area.canonicalContainerRect(
+            position: column.position, span: column.span, orientation: orientation
+        )
+        let renderedRect = area.visibleRenderedContainerRect(
+            canonicalRect: canonicalRect, viewPosition: column.position + viewOffset,
+            workspaceOffset: 0, renderOffset: column.renderOffset, orientation: orientation
+        )
+        let fitsViewport = switch orientation {
+        case .horizontal:
+            renderedRect.minX >= area.workingFrame.minX && renderedRect.maxX <= area.workingFrame.maxX
+        case .vertical:
+            renderedRect.minY >= area.workingFrame.minY && renderedRect.maxY <= area.workingFrame.maxY
+        }
+        guard fitsViewport else { return nil }
+
+        let layoutFrames = NiriLayoutFrames(area: area, workspaceOffset: 0, orientation: orientation)
+        let containerFrames = NiriContainerLayoutFrames(
+            canonicalRect: canonicalRect, renderedRect: renderedRect, tabOffset: 0, layoutFrames: layoutFrames
+        )
+        let frame = containerFrames.windowLayout(
+            for: .normal, position: tile.position, span: tile.span, layoutFrames: layoutFrames
+        ).renderedBaseFrame
+        guard renderedRect.contains(frame) else { return nil }
+        return NiriMonitorPlaneGeometry.clampedFrame(
+            frame, screenClampRect: area.viewFrame, orientation: orientation
+        ).roundedToPhysicalPixels(scale: area.scale)
+    }
+
+    @inline(__always)
+    private static func stableKeyboardColumnSpan(
+        _ column: borrowing NiriContainer, orientation: Monitor.Orientation
+    ) -> CGFloat? {
+        let span = column.cachedPrimarySpan(orientation: orientation)
+        guard span > 0, !column.isTabbed, !column.hasPrimarySpanAnimation(orientation: orientation),
+              column.liveSlotSpan == nil
+        else { return nil }
+        return span
+    }
+
     func layoutSingleWindow(
         _ single: SingleWindowLayoutContext,
         context: NiriCalculationContext,
