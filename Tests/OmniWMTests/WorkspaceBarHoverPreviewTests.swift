@@ -286,6 +286,85 @@ final class WorkspaceBarHoverPreviewTests: XCTestCase {
         }
     }
 
+    func testAWideWindowsFrameMapsItsTopAnchoredContentToTheTopOfALayer() throws {
+        let wide = try makeOverviewPreviewFrame(
+            width: 240, height: 150, contentRect: CGRect(x: 0, y: 0, width: 240, height: 100)
+        )
+        XCTAssertEqual(wide.contentsRect, CGRect(x: 0, y: 0, width: 1, height: 100.0 / 150))
+        XCTAssertEqual(wide.layerContentsRect.minX, 0)
+        XCTAssertEqual(wide.layerContentsRect.minY, 50.0 / 150, accuracy: 1e-9)
+        XCTAssertEqual(wide.layerContentsRect.maxY, 1, accuracy: 1e-9)
+
+        let exact = try makeOverviewPreviewFrame(width: 240, height: 100)
+        XCTAssertEqual(exact.layerContentsRect, CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
+    private func sized(_ target: WorkspaceBarHoverTarget, _ sizes: [CGSize]) -> WorkspaceBarHoverTarget {
+        WorkspaceBarHoverTarget(
+            key: target.key,
+            windows: zip(target.windows, sizes).map { window, size in
+                var window = window
+                window.size = size
+                return window
+            },
+            attachment: target.attachment, visibleFrame: target.visibleFrame, level: target.level
+        )
+    }
+
+    func testThumbnailsTakeTheShapeOfTheirWindows() {
+        let wide = CGSize(width: 3840, height: 1600)
+        let tall = CGSize(width: 800, height: 1600)
+        XCTAssertEqual(
+            WorkspaceBarPreviewPanel.thumbnailSize(for: wide, windowCount: 1),
+            CGSize(width: 240, height: 100)
+        )
+        XCTAssertEqual(
+            WorkspaceBarPreviewPanel.thumbnailSize(for: tall, windowCount: 1),
+            CGSize(width: 75, height: 150)
+        )
+        let grouped = WorkspaceBarPreviewPanel.thumbnailSize(for: wide, windowCount: 2)
+        XCTAssertEqual(grouped.width, 160)
+        XCTAssertEqual(grouped.height, 200.0 / 3, accuracy: 1e-9)
+        XCTAssertEqual(
+            WorkspaceBarPreviewPanel.thumbnailSize(for: nil, windowCount: 1),
+            CGSize(width: 240, height: 150)
+        )
+        XCTAssertEqual(
+            WorkspaceBarPreviewPanel.thumbnailSize(for: .zero, windowCount: 1),
+            CGSize(width: 240, height: 150)
+        )
+    }
+
+    func testPanelIsSizedByTheWindowsItShows() throws {
+        let panel = WorkspaceBarPreviewPanel(ownedWindowRegistry: OwnedWindowRegistry())
+        defer { panel.hide() }
+        let wide = sized(target([21]), [CGSize(width: 3840, height: 1600)])
+        panel.show(wide, windows: wide.windows, overflowCount: 0, showsThumbnails: true, cachedPreview: { _ in nil })
+        XCTAssertEqual(panel.frame.size, CGSize(width: 256, height: 150))
+
+        let mixed = sized(target([22, 23]), [CGSize(width: 3840, height: 1600), CGSize(width: 800, height: 1600)])
+        panel.show(mixed, windows: mixed.windows, overflowCount: 0, showsThumbnails: true, cachedPreview: { _ in nil })
+        let tiles = try XCTUnwrap(panel.contentView).subviews
+        XCTAssertEqual(tiles.map(\.frame.width), [160, 96])
+        XCTAssertEqual(tiles.map(\.frame.height), [134, 134])
+        XCTAssertEqual(panel.frame.size, CGSize(width: 280, height: 150))
+    }
+
+    func testCaptureIsRequestedInTheShapeOfTheWindow() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let scheduler = ManualScheduler()
+        let controller = makeController(driver: driver, scheduler: scheduler)
+        let hovered = sized(target([31]), [CGSize(width: 3840, height: 1600)])
+
+        controller.hoverBegan(hovered)
+        scheduler.fireLatest()
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+
+        let request = try XCTUnwrap(driver.streams.first?.request)
+        XCTAssertEqual(Double(request.pixelWidth) / Double(request.pixelHeight), 2.4, accuracy: 0.02)
+    }
+
     func testPanelIsClickableOnlyForGroupedPreviews() throws {
         let registry = OwnedWindowRegistry()
         let panel = WorkspaceBarPreviewPanel(ownedWindowRegistry: registry)
