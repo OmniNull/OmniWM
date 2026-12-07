@@ -221,17 +221,29 @@ final class Session {
                 }
             }
             guard changed != nil else {
-                throw DriverError("\(step): not reached in time; \(describe(snapshots))")
+                let afterDeadline: String
+                do {
+                    afterDeadline = try describe(windows(), exact: true)
+                } catch {
+                    afterDeadline = "query failed: \(error)"
+                }
+                throw DriverError("\(step): not reached in time, scene setup stopped;"
+                    + " last sample: \(describe(snapshots));"
+                    + " sample after the deadline at \(uptimeNs()) ns: \(afterDeadline)")
             }
         }
     }
 
-    func describe(_ snapshots: [IPCWindowQuerySnapshot]) -> String {
-        openWindows.map { window in
+    func describe(_ snapshots: [IPCWindowQuerySnapshot], exact: Bool = false) -> String {
+        let format: (CGRect) -> String = exact
+            ? { SceneGeometry.exact($0).description }
+            : { SceneGeometry.rounded($0).description }
+        return openWindows.map { window in
             let snapshot = snapshots.first { $0.windowId == window.number }
-            let omniwm = snapshot?.frame.map { SceneGeometry.rounded($0.rect).description } ?? "none"
-            let reported = reportedFrame(of: window).map { SceneGeometry.rounded($0).description } ?? "none"
-            return "\(window.label) omniwm=\(omniwm) app=\(reported) mode=\(snapshot?.mode?.rawValue ?? "unadmitted")"
+            let omniwm = snapshot?.frame.map { format($0.rect) } ?? "none"
+            let reported = reportedFrame(of: window).map(format) ?? "none"
+            let server = exact ? " ws=" + (Screen.windowServerFrame(window.number).map(format) ?? "none") : ""
+            return "\(window.label) omniwm=\(omniwm) app=\(reported)\(server) mode=\(snapshot?.mode?.rawValue ?? "unadmitted")"
                 + " column=\(snapshot?.columnIndex.map(String.init) ?? "none")"
                 + " workspace=\(snapshot?.workspace?.rawName ?? "none") visible=\(snapshot?.isVisible == true)"
         }.joined(separator: "; ")
