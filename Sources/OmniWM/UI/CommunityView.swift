@@ -14,6 +14,7 @@ struct CommunityView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
             Divider()
+            banners
             HStack(spacing: 0) {
                 list(results)
                     .frame(minWidth: 280, idealWidth: 340, maxWidth: 420)
@@ -27,15 +28,30 @@ struct CommunityView: View {
         .onAppear { catalog.configuration.startObserving(for: .community) }
         .onDisappear { catalog.configuration.stopObserving(for: .community) }
         .onChange(of: catalog.kind) { catalog.category = nil }
-        .alert(
-            "Update \(catalog.confirming?.title ?? "")?",
-            isPresented: Binding(get: { catalog.confirming != nil }, set: { if !$0 { catalog.confirming = nil } }),
-            presenting: catalog.confirming
-        ) { package in
-            Button("Back Up and Update") { Task { await catalog.update(package, confirmedEdits: true) } }
-            Button("Cancel", role: .cancel) { catalog.confirming = nil }
-        } message: { _ in
-            Text("You changed its files. The current copy is kept as a backup.")
+        .sheet(item: $catalog.confirmingInstall) { package in
+            CommunityConfirmation(
+                title: String(localized: "Install \(package.title)?"), package: package,
+                lines: package.capabilityLines, intro: String(localized: "It can:"),
+                note: nil, action: String(localized: "Install")
+            ) { confirmed in
+                if confirmed { Task { await catalog.install(package) } } else { catalog.confirmingInstall = nil }
+            }
+        }
+        .sheet(item: $catalog.pendingUpdate) { pending in
+            CommunityConfirmation(
+                title: String(localized: "Update \(pending.package.title) to \(pending.package.version)?"),
+                package: pending.package, lines: pending.addedCapabilities,
+                intro: String(localized: "This version can also:"),
+                note: pending.editedLocally
+                    ? String(localized: "You changed its files. Your copy is kept as a backup.") : nil,
+                action: String(localized: "Update")
+            ) { confirmed in
+                if confirmed {
+                    Task { await catalog.update(pending.package, confirmedEdits: pending.editedLocally) }
+                } else {
+                    catalog.pendingUpdate = nil
+                }
+            }
         }
     }
 
@@ -47,6 +63,7 @@ struct CommunityView: View {
                 Text("All Kinds").tag(CatalogKind?.none)
                 Text("Styles").tag(CatalogKind?.some(.style))
                 Text("Widgets").tag(CatalogKind?.some(.widget))
+                Text("Palettes").tag(CatalogKind?.some(.palette))
             }
             .labelsHidden()
             .fixedSize()
@@ -75,16 +92,49 @@ struct CommunityView: View {
     }
 
     @ViewBuilder
+    private var banners: some View {
+        let removed = catalog.removedInstalled
+        if !removed.isEmpty {
+            let critical = removed.contains { $0.critical }
+            CommunityBanner(
+                symbol: critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill",
+                tint: critical ? .red : .orange,
+                text: removed.count == 1
+                    ? String(localized: "1 installed package was removed from the catalog.")
+                    : String(localized: "\(removed.count) installed packages were removed from the catalog."),
+                actionTitle: String(localized: "Show"),
+                action: { catalog.showRemoved() }
+            )
+        }
+        if let problem = catalog.problem, catalog.index != nil {
+            CommunityBanner(symbol: "exclamationmark.triangle", tint: .orange, text: problem)
+        }
+        if let notice = catalog.notice {
+            CommunityBanner(symbol: "info.circle", tint: .secondary, text: notice, dismiss: { catalog.notice = nil })
+        }
+    }
+
+    @ViewBuilder
     private func list(_ results: [CatalogPackage]) -> some View {
+        let removed = catalog.removedResults
         if let problem = catalog.problem, catalog.index == nil {
             ContentUnavailableView("Community Unavailable", systemImage: "storefront", description: Text(problem))
         } else if catalog.loading, catalog.index == nil {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if results.isEmpty {
+        } else if results.isEmpty, removed.isEmpty {
             ContentUnavailableView.search
         } else {
-            List(results, id: \.id, selection: $catalog.selection) { package in
-                CommunityRow(package: package, status: catalog.status(of: package))
+            List(selection: $catalog.selection) {
+                if !removed.isEmpty {
+                    Section("Removed from the catalog") {
+                        ForEach(removed) { entry in
+                            CommunityRemovedRow(catalog: catalog, entry: entry).selectionDisabled()
+                        }
+                    }
+                }
+                ForEach(results, id: \.id) { package in
+                    CommunityRow(package: package, status: catalog.status(of: package))
+                }
             }
             .listStyle(.inset)
         }
@@ -98,6 +148,90 @@ struct CommunityView: View {
         } else {
             ContentUnavailableView("Select a Package", systemImage: "shippingbox")
         }
+    }
+}
+
+private struct CommunityConfirmation: View {
+    let title: String
+    let package: CatalogPackage
+    let lines: [String]
+    let intro: String
+    let note: String?
+    let action: String
+    let finish: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline)
+            Text(package.subtitle).font(.caption).foregroundStyle(.secondary)
+            Text("From \(package.repository.fullName)").font(.caption).foregroundStyle(.secondary)
+            Text("Not reviewed: nobody at OmniWM checked this package.")
+                .font(.callout)
+                .foregroundStyle(.orange)
+            if !lines.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(intro).font(.callout)
+                    ForEach(lines, id: \.self) { Text("• \($0)").foregroundStyle(.secondary) }
+                }
+            }
+            if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { finish(false) }.keyboardShortcut(.cancelAction)
+                Button(action) { finish(true) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+    }
+}
+
+private struct CommunityBanner: View {
+    let symbol: String
+    let tint: Color
+    let text: String
+    var actionTitle: String?
+    var action: (() -> Void)?
+    var dismiss: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(text).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action).controlSize(.small)
+            }
+            if let dismiss {
+                Button(action: dismiss) { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Dismiss")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(tint.opacity(0.12))
+    }
+}
+
+private struct CommunityRemovedRow: View {
+    let catalog: CommunityCatalog
+    let entry: CommunityCatalog.RemovedEntry
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: entry.critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle")
+                .foregroundStyle(entry.critical ? .red : .orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name).fontWeight(.medium)
+                Text(entry.reason).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button("Remove", role: .destructive) { Task { await catalog.remove(entry) } }
+                .controlSize(.small)
+                .disabled(catalog.busy.contains(entry.id))
+        }
+        .padding(.vertical, 3)
     }
 }
 
@@ -152,8 +286,8 @@ private struct CommunityDetail: View {
                     }
                 }
                 actions
-                if let notice = catalog.notice {
-                    Text(notice).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                if let reason = catalog.blockedUpdate(of: package) {
+                    Text("Can't update to \(package.version): \(reason)").font(.callout).foregroundStyle(.secondary)
                 }
             }
             .padding(18)
@@ -178,7 +312,7 @@ private struct CommunityDetail: View {
         HStack(spacing: 8) {
             switch catalog.status(of: package) {
             case .available:
-                Button("Install") { Task { await catalog.install(package) } }
+                Button("Install") { catalog.requestInstall(package) }
                     .buttonStyle(.borderedProminent)
             case let .update(installed):
                 Button("Update from \(installed) to \(package.version)") {
@@ -187,11 +321,13 @@ private struct CommunityDetail: View {
                 .buttonStyle(.borderedProminent)
                 removeButton
             case .installed:
-                if package.kind == .style {
+                if package.kind != .widget {
                     if catalog.isActive(package) {
                         Text("In Use").foregroundStyle(.secondary)
                     } else {
-                        Button("Use Style") { Task { await catalog.use(package) } }
+                        Button(package.kind == .style ? "Use Style" : "Use Palette") {
+                            Task { await catalog.use(package) }
+                        }
                     }
                 }
                 removeButton
@@ -233,26 +369,6 @@ extension CatalogPackage {
         let tree = path.isEmpty ? "" : "/tree/\(commit)/\(path)"
         return URL(string: "https://github.com/\(repository.fullName)\(tree)")
     }
-
-    var capabilityLines: [String] {
-        var lines: [String] = switch kind {
-        case .style: [
-                String(localized: "Window and workspace actions"),
-                String(localized: "Clipboard and files you pick or drop"),
-                String(localized: "Opens links")
-            ]
-        case .widget: [String(localized: "Window and workspace actions")]
-        }
-        if kind == .widget, capabilities.files {
-            lines.append(String(localized: "Files you pick or drop"))
-            lines.append(String(localized: "Opens links"))
-        }
-        if kind == .widget, capabilities.clipboard { lines.append(String(localized: "Clipboard")) }
-        for host in capabilities.network {
-            lines.append(String(localized: "Network: \(host), after you allow it"))
-        }
-        return lines
-    }
 }
 
 extension CatalogKind {
@@ -260,6 +376,7 @@ extension CatalogKind {
         switch self {
         case .style: String(localized: "Style")
         case .widget: String(localized: "Widget")
+        case .palette: String(localized: "Palette")
         }
     }
 }

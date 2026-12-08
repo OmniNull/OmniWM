@@ -47,9 +47,16 @@ struct LauncherShortcut: Codable, Equatable, Sendable {
     let lastUsed: Date
 }
 
+struct RuntimeCommunityUpdates: Codable, Equatable, Sendable {
+    let source: String
+    let count: Int
+}
+
 struct RuntimeState: Codable, Equatable, Sendable {
     var windowRestoreCatalog: PersistedWindowRestoreCatalog?
     var updaterLastCheckedAt: Date?
+    var communityLastCheckedAt: Date?
+    var communityUpdates: RuntimeCommunityUpdates?
     var updaterSkippedReleaseTag: String?
     var commandPaletteLastMode: String?
     var commandPaletteViewStyles: [String: LauncherViewStyle]?
@@ -167,6 +174,24 @@ final class RuntimeStateStore {
         set {
             guard state.updaterLastCheckedAt != newValue else { return }
             state.updaterLastCheckedAt = newValue
+            scheduleSave()
+        }
+    }
+
+    var communityLastCheckedAt: Date? {
+        get { state.communityLastCheckedAt }
+        set {
+            guard state.communityLastCheckedAt != newValue else { return }
+            state.communityLastCheckedAt = newValue
+            scheduleSave()
+        }
+    }
+
+    var communityUpdates: RuntimeCommunityUpdates? {
+        get { state.communityUpdates }
+        set {
+            guard state.communityUpdates != newValue else { return }
+            state.communityUpdates = newValue
             scheduleSave()
         }
     }

@@ -9,6 +9,7 @@ import SwiftUI
 @Observable
 final class StatusMenuModel {
     let settings: SettingsStore
+    let communityService: CommunityCatalogService
     private(set) weak var controller: WMController?
     var cliManager: AppCLIManager?
     var updateCoordinator: (any AppUpdateCoordinating)?
@@ -20,8 +21,9 @@ final class StatusMenuModel {
     private(set) var cliStatus: AppCLIExposureStatus?
     private(set) var menuPresentationGeneration = 0
 
-    init(settings: SettingsStore, controller: WMController) {
+    init(settings: SettingsStore, controller: WMController, communityService: CommunityCatalogService = .shared) {
         self.settings = settings
+        self.communityService = communityService
         self.controller = controller
         infoAlertPresenter = { title, message in
             let alert = NSAlert()
@@ -256,8 +258,16 @@ final class StatusMenuModel {
         controller?.openSponsorsWindow()
     }
 
+    var communityTitle: String {
+        switch communityService.updateCount {
+        case 0: StatusMenuItem.community.title
+        case 1: String(localized: "Community · 1 update")
+        case let count: String(localized: "Community · \(count) updates")
+        }
+    }
+
     func openCommunity() {
-        controller?.openCommunityWindow()
+        controller?.openCommunityWindow(showingUpdates: communityService.updateCount > 0)
     }
 
     func quit(terminate: @escaping @MainActor () -> Void = { NSApplication.shared.terminate(nil) }) {

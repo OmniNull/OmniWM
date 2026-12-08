@@ -7,18 +7,32 @@ import OmniWMMetadata
 
 struct CatalogManifest: Decodable {
     static let styleFile = "style.luau"
+    static let styleSettingsFile = "shell.luau"
     static let widgetFile = "component.manifest.luau"
     static let widgetCode = "component.luau"
+    static let rootWidgetSettingsFile = "settings.luau"
+    static let paletteManifest = "package.luau"
 
-    struct StringList: Decodable {
-        let values: [String]
+    private static let paletteKeys: Set<String> = [
+        "format", "name", "version", "title", "summary", "description", "author", "license",
+        "category", "tags", "previews", "minOmniWM", "api"
+    ]
+    private static let styleKeys: Set<String> = [
+        "format", "name", "version", "api", "minOmniWM", "author", "license", "tags", "category", "title", "summary",
+        "description", "previews", "barEffect"
+    ]
+
+    typealias StringList = LiteralList<String>
+
+    struct LiteralList<Element: Decodable>: Decodable {
+        let values: [Element]
 
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
             if let empty = try? value.decode([String: String].self), empty.isEmpty {
                 values = []
             } else {
-                values = try value.decode([String].self)
+                values = try value.decode([Element].self)
             }
         }
     }
@@ -27,6 +41,31 @@ struct CatalogManifest: Decodable {
         let network: StringList?
         let files: Bool?
         let clipboard: Bool?
+    }
+
+    struct NetworkCapabilities: Decodable {
+        let network: StringList?
+    }
+
+    struct NetworkDeclaration: Decodable {
+        let network: StringList?
+        let capabilities: NetworkCapabilities?
+
+        var hosts: [String] {
+            (network?.values ?? []) + (capabilities?.network?.values ?? [])
+        }
+    }
+
+    struct StyleIsland: Decodable {
+        let components: LiteralList<NetworkDeclaration>?
+    }
+
+    struct StyleSettings: Decodable {
+        let island: StyleIsland?
+
+        var instanceHosts: [String] {
+            island?.components?.values.flatMap(\.hosts) ?? []
+        }
     }
 
     private enum MarkerKey: CodingKey {
@@ -64,8 +103,18 @@ struct CatalogManifest: Decodable {
         try LuauLiteralMetadata.json(data, filename: file.path)
     }
 
-    static func decode(_ data: Data, path: String) throws -> Self {
+    static func decode(_ data: Data, path: String, kind: CatalogKind) throws -> Self {
         do {
+            let known: Set<String>? = switch kind {
+            case .palette: paletteKeys
+            case .style: styleKeys
+            case .widget: nil
+            }
+            if let known, let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let unknown = fields.keys.sorted().first(where: { !known.contains($0) })
+            {
+                throw CatalogToolFailure("Unknown \(kind.rawValue) manifest key \(unknown)")
+            }
             return try JSONDecoder().decode(Self.self, from: data)
         } catch {
             throw CatalogToolFailure("\(path): \(error)")
@@ -112,6 +161,11 @@ struct CatalogManifest: Decodable {
             guard let names = views?.values, !names.isEmpty, names.allSatisfy(Self.isName),
                   Set(names).count == names.count
             else { throw CatalogToolFailure("A widget requires unique view names") }
+        case .palette:
+            guard format == 1, api != nil else {
+                throw CatalogToolFailure("A palette requires format 1 and an explicit API")
+            }
+            guard name == installName else { throw CatalogToolFailure("Palette name must match its folder") }
         }
         let api = api ?? CatalogPackage.defaultAPI
         guard api > 0 else { throw CatalogToolFailure("api must be a positive integer") }

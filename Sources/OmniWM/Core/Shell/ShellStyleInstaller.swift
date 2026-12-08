@@ -4,6 +4,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import OmniWMCatalog
 
 enum ShellStyleInstaller {
     struct Failure: LocalizedError, Equatable {
@@ -29,6 +30,15 @@ enum ShellStyleInstaller {
         let kind: String
         let commit: String
         let origin: Origin
+        let capabilities: CatalogCapabilities?
+
+        init(id: String, kind: String, commit: String, origin: Origin, capabilities: CatalogCapabilities? = nil) {
+            self.id = id
+            self.kind = kind
+            self.commit = commit
+            self.origin = origin
+            self.capabilities = capabilities
+        }
     }
 
     struct Receipt: Codable, Equatable, Sendable {
@@ -39,6 +49,7 @@ enum ShellStyleInstaller {
         var kind: String?
         var commit: String?
         var origin: Origin?
+        var capabilities: CatalogCapabilities?
     }
 
     struct Expectation: Sendable {
@@ -62,7 +73,7 @@ enum ShellStyleInstaller {
     static let receiptName = ".omniwm-style.json"
     static let backupsFolder = ".backups"
     static let widgetsFolder = "widgets"
-    private static let stagingPrefix = ".install-"
+    static let stagingPrefix = ".install-"
 
     static func hasChanges(in folder: URL, from receipt: Receipt) throws -> Bool {
         let files = try ShellStyleRepository(folder: folder.deletingLastPathComponent())
@@ -71,7 +82,11 @@ enum ShellStyleInstaller {
     }
 
     static func receipt(in folder: URL) throws -> Receipt? {
-        guard let data = try SettingsFileAccess.existingData(at: folder.appendingPathComponent(receiptName)) else {
+        try readReceipt(at: folder.appendingPathComponent(receiptName))
+    }
+
+    static func readReceipt(at url: URL) throws -> Receipt? {
+        guard let data = try SettingsFileAccess.existingData(at: url) else {
             return nil
         }
         return try JSONDecoder().decode(Receipt.self, from: data)
@@ -257,22 +272,31 @@ enum ShellStyleInstaller {
             )
             hashes[file.path] = digest(file.data)
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let receipt = Receipt(
-            source: payload.source, version: version, files: hashes, catalog: catalog?.id, kind: catalog?.kind,
-            commit: catalog?.commit, origin: catalog?.origin
+        try writeReceipt(
+            for: payload, version: version, catalog: catalog, hashes: hashes,
+            to: folder.appendingPathComponent(receiptName)
         )
-        try encoder.encode(receipt).write(to: folder.appendingPathComponent(receiptName), options: .withoutOverwriting)
     }
 
-    private static func backupsFolder(in shell: URL) throws -> URL {
+    static func writeReceipt(
+        for payload: ShellStylePayload, version: String, catalog: Catalog?, hashes: [String: String], to url: URL
+    ) throws {
+        let receipt = Receipt(
+            source: payload.source, version: version, files: hashes, catalog: catalog?.id, kind: catalog?.kind,
+            commit: catalog?.commit, origin: catalog?.origin, capabilities: catalog?.capabilities
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(receipt).write(to: url, options: .withoutOverwriting)
+    }
+
+    static func backupsFolder(in shell: URL) throws -> URL {
         let backups = shell.appendingPathComponent(backupsFolder, isDirectory: true)
         try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
         return backups
     }
 
-    private static func backupURL(for name: String, in backups: URL, day: String) -> URL {
+    static func backupURL(for name: String, in backups: URL, day: String) -> URL {
         var target = backups.appendingPathComponent("\(name)-\(day)", isDirectory: true)
         var copy = 1
         while FileManager.default.fileExists(atPath: target.path) {
@@ -282,11 +306,11 @@ enum ShellStyleInstaller {
         return target
     }
 
-    private static func digest(_ data: Data) -> String {
+    static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func rename(_ source: URL, to target: URL, flags: Int32) throws {
+    static func rename(_ source: URL, to target: URL, flags: Int32) throws {
         guard renamex_np(source.path, target.path, UInt32(flags)) == 0 else {
             throw Failure(
                 "\(target.lastPathComponent) could not be moved into place: \(String(cString: strerror(errno)))"

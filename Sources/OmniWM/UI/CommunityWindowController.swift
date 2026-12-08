@@ -9,18 +9,32 @@ final class CommunityWindowController {
     static let shared = CommunityWindowController()
 
     private let presenter: HostedWindowPresenter
+    private var catalog: CommunityCatalog?
 
     init(ownedWindowRegistry: OwnedWindowRegistry = .shared) {
         presenter = HostedWindowPresenter(ownedWindowRegistry: ownedWindowRegistry)
     }
 
-    func show(configuration: ShellConfigurationCoordinator) {
+    func show(configuration: ShellConfigurationCoordinator, showingUpdates: Bool = false) {
+        let catalog: CommunityCatalog
+        if let existing = self.catalog {
+            catalog = existing
+            if showingUpdates {
+                catalog.onlyUpdates = true
+                Task { await catalog.load() }
+            }
+        } else {
+            catalog = CommunityCatalog(configuration: configuration)
+            catalog.onlyUpdates = showingUpdates
+            self.catalog = catalog
+        }
         presenter.present(
             title: String(localized: "Community"),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             contentSize: NSSize(width: 980, height: 640),
             minSize: NSSize(width: 760, height: 480),
-            content: { CommunityView(catalog: CommunityCatalog(configuration: configuration)) }
+            onWillClose: { [weak self] in self?.catalog = nil },
+            content: { CommunityView(catalog: catalog) }
         )
     }
 }

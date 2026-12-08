@@ -280,8 +280,17 @@ extension WMController {
         sponsorsWindowController.show()
     }
 
-    func openCommunityWindow() {
-        CommunityWindowController.shared.show(configuration: workspaceBarManager.shellConfiguration)
+    func openCommunityWindow(showingUpdates: Bool = false) {
+        CommunityWindowController.shared.show(
+            configuration: workspaceBarManager.shellConfiguration, showingUpdates: showingUpdates
+        )
+    }
+
+    func checkCommunityUpdates(runtimeState: RuntimeStateStore) async {
+        await CommunityCatalogService.shared.checkAutomatically(
+            configuration: workspaceBarManager.shellConfiguration, runtimeState: runtimeState,
+            fetches: settings.updateChecksEnabled
+        )
     }
 
     func openMenuAnywhere() {

@@ -46,7 +46,7 @@ final class CatalogFormatsTests: XCTestCase {
         let encoded = try CatalogCodec.encode(index)
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         var entries = try XCTUnwrap(json["packages"] as? [[String: Any]])
-        entries.insert(["kind": "palette"], at: 1)
+        entries.insert(["kind": "future-kind"], at: 1)
         json["packages"] = entries
 
         let mixedKinds = try JSONSerialization.data(withJSONObject: json)

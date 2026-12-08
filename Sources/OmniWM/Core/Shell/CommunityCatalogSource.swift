@@ -10,13 +10,22 @@ struct CommunityCatalogSource: Sendable {
 
     let index: URL
     var session: URLSession = .shared
+    var appVersion: ReleaseVersion?
+
+    var id: String {
+        index.absoluteString
+    }
 
     static func checkout(executable: URL? = Bundle.main.executableURL) -> Self? {
         guard let executable, executable.standardizedFileURL.path.contains("/.build/") else { return nil }
         var directory = executable.standardizedFileURL.deletingLastPathComponent()
         while directory.pathComponents.count > 1 {
             if FileManager.default.fileExists(atPath: directory.appendingPathComponent("Package.swift").path) {
-                return Self(index: directory.appending(path: developmentFolder).appending(path: "index.json"))
+                let info = NSDictionary(contentsOf: directory.appendingPathComponent("Info.plist"))
+                return Self(
+                    index: directory.appending(path: developmentFolder).appending(path: "index.json"),
+                    appVersion: (info?["CFBundleShortVersionString"] as? String).flatMap(ReleaseVersion.init)
+                )
             }
             directory.deleteLastPathComponent()
         }

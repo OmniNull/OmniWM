@@ -110,4 +110,34 @@ extension ShellConfigurationCoordinator {
             ))
         }
     }
+
+    func installPalette(
+        _ payload: ShellStylePayload, version: String, catalog: ShellStyleInstaller.Catalog,
+        expected: ShellStyleInstaller.Expectation?
+    ) async throws -> URL? {
+        try await edit { directory in
+            (true, try ShellStyleInstaller.installPalette(
+                payload, version: version, into: directory, catalog: catalog, expected: expected
+            ))
+        }
+    }
+
+    func removePalette(_ name: String, expected: ShellStyleInstaller.Receipt) async throws -> URL {
+        try await edit { directory in
+            guard try ShellStyleInstaller.paletteReceipt(name, in: directory) == expected else {
+                throw ShellStyleInstaller
+                    .Failure("\(name) changed since Community was opened. Reopen it and try again.")
+            }
+            let request = try ShellProfiles.preparePaletteRemoval(name, in: directory)
+            let backup = try ShellStyleInstaller.removePalette(
+                name,
+                from: directory,
+                expected: expected,
+                commitSelection: {
+                    if let request { try ShellLuauDocument.commit(request) }
+                }
+            )
+            return (true, backup)
+        }
+    }
 }

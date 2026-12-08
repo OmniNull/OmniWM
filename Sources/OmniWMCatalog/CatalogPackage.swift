@@ -6,6 +6,7 @@ import Foundation
 package enum CatalogKind: String, Codable, CaseIterable, Sendable {
     case style
     case widget
+    case palette
 }
 
 package enum CatalogCategory: String, Codable, CaseIterable, Sendable {
@@ -18,6 +19,9 @@ package enum CatalogCategory: String, Codable, CaseIterable, Sendable {
     case network = "Network"
     case productivity = "Productivity"
     case utilities = "Utilities"
+    case light = "Light"
+    case dark = "Dark"
+    case adaptive = "Adaptive"
     case other = "Other"
 
     package init(from decoder: any Decoder) throws {
@@ -36,7 +40,10 @@ package enum CatalogCategory: String, Codable, CaseIterable, Sendable {
              (.media, .widget),
              (.network, .widget),
              (.productivity, .widget),
-             (.utilities, .widget):
+             (.utilities, .widget),
+             (.light, .palette),
+             (.dark, .palette),
+             (.adaptive, .palette):
             true
         default:
             false
@@ -90,7 +97,7 @@ package struct CatalogAsset: Codable, Equatable, Sendable {
     }
 }
 
-package struct CatalogPackage: Codable, Equatable, Sendable {
+package struct CatalogPackage: Codable, Equatable, Identifiable, Sendable {
     package static let defaultAPI = 1
 
     package let id: String

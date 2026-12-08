@@ -183,7 +183,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         observeSettings(settings, controller: controller)
         statusBarController?.setup()
         startIPC(settings: settings, controller: controller)
-        updateCoordinator.startAutomaticChecks()
+        updateCoordinator.startAutomaticChecks(alongside: controller.checkCommunityUpdates(runtimeState:))
 
         beginLaunchPresentation(runtimeState: runtimeState, controller: controller)
     }

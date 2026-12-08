@@ -100,9 +100,6 @@
     "The previous copy is kept at %@." : {
 
     },
-    "Update %@?" : {
-
-    },
     "Update from %@ to %@" : {
       "localizations" : {
         "en" : {
@@ -244,9 +241,6 @@
 
     },
     "Undo Setup" : {
-
-    },
-    "You changed its files. The current copy is kept as a backup." : {
 
     },
     "macOS menu bar" : {
@@ -7736,6 +7730,12 @@
     "1× is the default. Higher values make window and workspace transitions faster." : {},
     "Tiling Animation Speed" : {},
     "" : {},
+    "Colors only" : {
+
+    },
+    "Palettes" : {
+
+    },
     "Gaps at Screen Edges" : {
       "localizations" : {
         "ja" : {
@@ -165354,6 +165354,12 @@
     "%@ is not installed. Choose its executable in Launcher settings." : {
 
     },
+    "%lld installed packages were removed from the catalog." : {
+
+    },
+    "1 installed package was removed from the catalog." : {
+
+    },
     "Add Application…" : {
 
     },
@@ -165714,6 +165720,16 @@
     "Added from GitHub" : {
 
     },
+    "Can't update to %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Can't update to %1$@: %2$@"
+          }
+        }
+      }
+    },
     "Local copy" : {
 
     },
@@ -165732,6 +165748,15 @@
     "Choose what dragging a Dwindle group by its title bar moves onto another display. A whole group moved into Niri becomes one tabbed column. Dragging an individual group tab moves only that tab." : {
 
     },
+    "Community · %lld updates" : {
+
+    },
+    "Community · 1 update" : {
+
+    },
+    "From %@" : {
+
+    },
     "Join this network in Wi-Fi Settings" : {
 
     },
@@ -165748,6 +165773,53 @@
 
     },
     "Hold this modifier and right-drag inside a tiled window to resize it." : {
+
+    },
+    "It can:" : {
+
+    },
+    "Made for package API %lld; this OmniWM supports %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Made for package API %1$lld; this OmniWM supports %2$lld"
+          }
+        }
+      }
+    },
+    "Not reviewed: nobody at OmniWM checked this package." : {
+
+    },
+    "Removed from the catalog" : {
+
+    },
+    "Show" : {
+
+    },
+    "The catalog couldn't be reached. Check your connection, then try again: %@" : {
+
+    },
+    "The download didn't match the catalog, so nothing was installed: %@" : {
+
+    },
+    "This version can also:" : {
+
+    },
+    "Update %@ to %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update %1$@ to %2$@?"
+          }
+        }
+      }
+    },
+    "Use Palette" : {
+
+    },
+    "You changed its files. Your copy is kept as a backup." : {
 
     }
   },

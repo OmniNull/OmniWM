@@ -3,6 +3,7 @@
 
 import Foundation
 @testable import OmniWM
+import Synchronization
 import XCTest
 
 private let installedCanaryTag = "canary-20261024-0439-40061526227-1"
@@ -381,6 +382,18 @@ final class UpdateCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(window.alertTitle, "You're Up to Date")
         XCTAssertNil(window.configuration)
+    }
+
+    func testAutomaticChecksRunTheOtherCheckOnceWithTheirStateStore() async {
+        let (coordinator, runtime) = makeCoordinator(window: WindowStub(), canary: false, noRelease: true)
+        let checks = Mutex<[ObjectIdentifier]>([])
+
+        await coordinator.startAutomaticChecks { state in
+            checks.withLock { $0.append(ObjectIdentifier(state)) }
+        }?.value
+
+        XCTAssertEqual(checks.withLock { $0 }, [ObjectIdentifier(runtime)])
+        XCTAssertNil(coordinator.startAutomaticChecks { _ in XCTFail("A second start runs nothing") })
     }
 
     private func makeCoordinator(

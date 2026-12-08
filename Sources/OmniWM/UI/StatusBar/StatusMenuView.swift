@@ -219,7 +219,7 @@ struct StatusMenuPrimaryView: View {
                     }
                 }
                 if model.isMenuItemVisible(.community) {
-                    MenuActionRow(icon: StatusMenuItem.community.icon, label: StatusMenuItem.community.title) {
+                    MenuActionRow(icon: StatusMenuItem.community.icon, label: model.communityTitle) {
                         model.openCommunity()
                     }
                 }

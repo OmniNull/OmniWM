@@ -6,16 +6,16 @@ import OmniWMCatalog
 import OmniWMMetadata
 
 struct CatalogBuilder {
+    static let removedFile = "removed.luau"
+
     let generatedAt: Date
     var token: String?
 
     func build(sourcesFile: URL, output: URL) async throws -> CatalogIndex {
-        let sourceData = try Data(contentsOf: sourcesFile, options: .mappedIfSafe)
-        guard sourceData.count <= CatalogLimits.luauSourceBytes else {
-            throw CatalogToolFailure("Sources file exceeds the Luau source limit")
-        }
-        let sourceJSON = try LuauLiteralMetadata.json(sourceData, filename: sourcesFile.path)
+        let sourceJSON = try readLiteral(sourcesFile)
         let specs = try JSONDecoder().decode([CatalogSourceSpec].self, from: sourceJSON)
+        let removed = try removals(nextTo: sourcesFile)
+        let removedIDs = Set(removed.map(\.id))
         let writer = try CatalogOutput(folder: output)
         var packages: [CatalogPackage] = []
         var skipped: [CatalogSkip] = []
@@ -24,9 +24,9 @@ struct CatalogBuilder {
             let source = try await spec.load(generatedAt: generatedAt, token: token)
             let candidates = CatalogCandidate.discover(in: source)
             if candidates.isEmpty {
-                skipped.append(CatalogSkip(source: source.label, reason: "No style or widget manifest found"))
+                skipped.append(CatalogSkip(source: source.label, reason: "No style, widget, or palette manifest found"))
             }
-            for candidate in candidates {
+            for candidate in candidates where !removedIDs.contains(candidate.identity(in: source)) {
                 let built: CatalogCandidate.Built
                 do {
                     built = try await candidate.build(from: source)
@@ -45,9 +45,38 @@ struct CatalogBuilder {
                 packages.append(built.package)
             }
         }
-        let index = CatalogIndex(generatedAt: generatedAt, packages: packages, skipped: skipped)
+        let index = CatalogIndex(generatedAt: generatedAt, packages: packages, removed: removed, skipped: skipped)
         try writer.writeIndex(index)
         return index
+    }
+
+    private func removals(nextTo sourcesFile: URL) throws -> [CatalogRemoval] {
+        let file = sourcesFile.deletingLastPathComponent().appending(path: Self.removedFile)
+        let document: Data
+        do {
+            document = try readLiteral(file)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return []
+        }
+        let decoder = JSONDecoder()
+        if let empty = try? decoder.decode([String: String].self, from: document), empty.isEmpty { return [] }
+        let entries = try decoder.decode([CatalogRemoval].self, from: document)
+        var seen: Set<String> = []
+        for entry in entries {
+            guard !entry.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !entry.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  seen.insert(entry.id).inserted
+            else { throw CatalogToolFailure("\(file.lastPathComponent) requires unique ids and nonempty reasons") }
+        }
+        return entries
+    }
+
+    private func readLiteral(_ file: URL) throws -> Data {
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        guard data.count <= CatalogLimits.luauSourceBytes else {
+            throw CatalogToolFailure("\(file.lastPathComponent) exceeds the Luau source limit")
+        }
+        return try LuauLiteralMetadata.json(data, filename: file.path)
     }
 }
 

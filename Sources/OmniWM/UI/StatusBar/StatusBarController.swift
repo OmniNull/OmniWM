@@ -15,8 +15,11 @@ final class StatusBarController: NSObject {
     private let cliManager: AppCLIManager?
     private let updateCoordinator: (any AppUpdateCoordinating)?
     private let statusItemDefaults: UserDefaults
+    private let communityService: CommunityCatalogService
     private let recordingPulseKey = "omniwm.recordingPulse"
     private weak var controller: WMController?
+    private(set) var communityBadge = StatusBadgeCache<StatusIconKey>()
+    private var communityUpdatesWaiting = false
 
     var settingsMenuModel: StatusMenuModel? {
         menuHost?.model
@@ -32,13 +35,15 @@ final class StatusBarController: NSObject {
         hiddenBarController: HiddenBarController,
         cliManager: AppCLIManager? = nil,
         updateCoordinator: (any AppUpdateCoordinating)? = nil,
-        statusItemDefaults: UserDefaults = .standard
+        statusItemDefaults: UserDefaults = .standard,
+        communityService: CommunityCatalogService = .shared
     ) {
         self.hiddenBarController = hiddenBarController
         self.settings = settings
         self.cliManager = cliManager
         self.updateCoordinator = updateCoordinator
         self.statusItemDefaults = statusItemDefaults
+        self.communityService = communityService
         self.controller = controller
         super.init()
     }
@@ -58,7 +63,7 @@ final class StatusBarController: NSObject {
             screenFrames: NSScreen.screens.map(\.frame)
         )
 
-        let model = StatusMenuModel(settings: settings, controller: controller)
+        let model = StatusMenuModel(settings: settings, controller: controller, communityService: communityService)
         model.ipcMenuEnabled = cliManager != nil
         model.cliManager = cliManager
         model.updateCoordinator = updateCoordinator
@@ -71,6 +76,12 @@ final class StatusBarController: NSObject {
                 || WorkspaceBarMenuButton.contains(NSApp.currentEvent, in: $0)
         }
         menuHost = host
+        communityUpdatesWaiting = communityService.updateCount > 0
+        communityService.onUpdateCountChange = { [weak self] count in
+            guard let self, communityUpdatesWaiting != (count > 0) else { return }
+            communityUpdatesWaiting = count > 0
+            refreshWorkspaces()
+        }
 
         hiddenBarController.setup()
         if settings.statusBar.enabled { installStatusItem() }
@@ -163,48 +174,26 @@ final class StatusBarController: NSObject {
     ) {
         button.wantsLayer = true
         button.contentTintColor = nil
-        let profile = controller?.traceCaptureStatus.profile
-        if profile == .problem {
+        let icon = StatusIconKey(
+            profile: controller?.traceCaptureStatus.profile,
+            secureInput: controller?.isSecureInputIndicated == true,
+            mode: controller?.keyboardModeKind ?? .normal,
+            modeName: controller?.keyboardModeName,
+            layout: settings.statusBar.showLayout ? summary?.layout : nil,
+            showIcon: settings.statusBar.showIcon,
+            hasStateIcon: hasStateIcon
+        )
+        if icon.profile == .problem {
             applyRecordingPulse(to: button, animationsEnabled: controller?.motionPolicy.animationsEnabled != false)
         } else {
             button.layer?.removeAnimation(forKey: recordingPulseKey)
             button.layer?.opacity = 1
         }
-        let layout = settings.statusBar.showLayout ? summary?.layout : nil
-        if profile == .problem {
-            button.image = NSImage(
-                systemSymbolName: "record.circle.fill",
-                accessibilityDescription: String(localized: "OmniWM, recording diagnostics")
-            )?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.systemRed]))
-            button.image?.isTemplate = false
-            button.toolTip = String(localized: "OmniWM — recording diagnostics (auto-stops in 10 min)")
-        } else if profile == .performance {
-            button.image = NSImage(
-                systemSymbolName: "gauge.with.dots.needle.67percent",
-                accessibilityDescription: String(localized: "OmniWM, measuring performance")
-            )?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.systemBlue]))
-            button.image?.isTemplate = false
-            button.toolTip = String(localized: "OmniWM — measuring performance (auto-stops in 10 min)")
-        } else if controller?.isSecureInputIndicated == true {
-            button.image = OmniWMBrandMark.secureInputStatusImage(
-                pointSize: Self.statusIconPointSize,
-                tint: .labelColor
-            )
-            button.image?.accessibilityDescription = String(localized: "OmniWM, Secure Input is on")
-            button.toolTip = String(localized: "Secure Input is on: Option shortcuts are paused")
-        } else if let kind = controller?.keyboardModeKind, kind != .normal {
-            button.image = Self.keyboardModeStatusImage(kind, name: controller?.keyboardModeName)
-            button.toolTip = Self.keyboardModeToolTip(kind, name: controller?.keyboardModeName)
-        } else if let layout {
-            button.image = settings.statusBar.showIcon ? Self.brandedLayoutImage(layout) : Self.layoutGlyph(layout)
-            button.toolTip = Self.layoutDisplayName(layout)
-        } else {
-            button.image = OmniWMBrandMark.statusItemImage(pointSize: Self.statusIconPointSize)
-            button.toolTip = nil
-        }
-        if hasStateIcon, let layout {
-            button.image = Self.statusButtonImage(icon: button.image, layout: layout)
-        }
+        let image = communityUpdatesWaiting
+            ? communityBadge.badged(key: icon) { Self.statusImage(icon) }
+            : Self.statusImage(icon)
+        if button.image !== image { button.image = image }
+        button.toolTip = Self.statusToolTip(icon)
         updateButtonAccessibility(button, controller: controller, summary: summary)
     }
 
@@ -298,6 +287,7 @@ final class StatusBarController: NSObject {
     private func cleanupOwnedStatusItems() {
         dismissPanel()
         menuHost = nil
+        communityService.onUpdateCountChange = nil
         hiddenBarController.cleanup()
         controller?.workspaceBarManager.menuBarIsDark = false
         removeStatusItem()
@@ -342,5 +332,65 @@ extension StatusBarController {
         manager.menuBarIsDark = statusButton.map { WorkspaceBarManager.isDark($0.effectiveAppearance) }
             ?? WMController.effectiveAppearanceUsesDarkAqua
         manager.refreshMenuBarAppearance()
+    }
+}
+
+extension StatusBarController {
+    struct StatusIconKey: Equatable {
+        let profile: TraceCaptureProfile?
+        let secureInput: Bool
+        let mode: KeyboardModeKind
+        let modeName: String?
+        let layout: ActiveLayoutKind?
+        let showIcon: Bool
+        let hasStateIcon: Bool
+    }
+
+    static func statusImage(_ icon: StatusIconKey) -> NSImage? {
+        let base = statusBaseImage(icon)
+        guard icon.hasStateIcon, let layout = icon.layout else { return base }
+        return statusButtonImage(icon: base, layout: layout)
+    }
+
+    static func statusToolTip(_ icon: StatusIconKey) -> String? {
+        switch icon.profile {
+        case .problem: return String(localized: "OmniWM — recording diagnostics (auto-stops in 10 min)")
+        case .performance: return String(localized: "OmniWM — measuring performance (auto-stops in 10 min)")
+        case nil: break
+        }
+        if icon.secureInput { return String(localized: "Secure Input is on: Option shortcuts are paused") }
+        if icon.mode != .normal { return keyboardModeToolTip(icon.mode, name: icon.modeName) }
+        return icon.layout.map(layoutDisplayName)
+    }
+
+    private static func statusBaseImage(_ icon: StatusIconKey) -> NSImage? {
+        switch icon.profile {
+        case .problem:
+            return stateSymbol(
+                "record.circle.fill", color: .systemRed,
+                description: String(localized: "OmniWM, recording diagnostics")
+            )
+        case .performance:
+            return stateSymbol(
+                "gauge.with.dots.needle.67percent", color: .systemBlue,
+                description: String(localized: "OmniWM, measuring performance")
+            )
+        case nil: break
+        }
+        if icon.secureInput {
+            let image = OmniWMBrandMark.secureInputStatusImage(pointSize: statusIconPointSize, tint: .labelColor)
+            image.accessibilityDescription = String(localized: "OmniWM, Secure Input is on")
+            return image
+        }
+        if icon.mode != .normal { return keyboardModeStatusImage(icon.mode, name: icon.modeName) }
+        if let layout = icon.layout { return icon.showIcon ? brandedLayoutImage(layout) : layoutGlyph(layout) }
+        return OmniWMBrandMark.statusItemImage(pointSize: statusIconPointSize)
+    }
+
+    private static func stateSymbol(_ name: String, color: NSColor, description: String) -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: description)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [color]))
+        image?.isTemplate = false
+        return image
     }
 }

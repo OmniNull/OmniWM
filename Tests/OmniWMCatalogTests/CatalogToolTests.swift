@@ -76,6 +76,126 @@ final class CatalogToolTests: XCTestCase {
         )])
     }
 
+    func testStyleListsTheSortedUnionOfItsDeclaredNetworkHosts() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let style = "networked"
+        let path = "styles/\(style)"
+        let plainRootHost = "root.example.org"
+        let rootCapabilityHost = "capability.example.org"
+        let instanceHost = "instance.example.org"
+        let settingsOnlyHost = "options.example.org"
+        try fixture.writeStyle(at: path, name: style)
+        try fixture.writeStyle(
+            at: "styles/declared", name: "declared", extra: ", capabilities = { network = { \"\(fixture.host)\" } }"
+        )
+        try fixture.writeWidget(at: "\(path)/widgets/clock", version: fixture.version)
+        try fixture.write("""
+        return {
+            network = { "\(plainRootHost)" },
+            capabilities = { network = { "\(rootCapabilityHost)", "\(fixture.host)" } },
+            options = { network = { default = { "\(settingsOnlyHost)" } } },
+        }
+        """, at: "\(path)/widgets/root/\(CatalogManifest.rootWidgetSettingsFile)")
+        try fixture.write("""
+        return {
+            island = { components = {
+                { id = "clock", widget = "clock", capabilities = { network = { "\(instanceHost)" } } },
+                { id = "other", widget = "clock", capabilities = { network = {} } },
+            } },
+        }
+        """, at: "\(path)/\(CatalogManifest.styleSettingsFile)")
+
+        let index = try await fixture.build()
+        XCTAssertEqual(index.skipped.map(\.source), ["\(fixture.id)/styles/declared/"])
+        XCTAssertTrue(index.skipped.allSatisfy { $0.reason.contains("Unknown style manifest key capabilities") })
+        let package = try XCTUnwrap(index.packages.first)
+        XCTAssertEqual(package.kind, .style)
+        XCTAssertEqual(
+            package.capabilities.network, [fixture.host, plainRootHost, rootCapabilityHost, instanceHost].sorted()
+        )
+    }
+
+    func testStyleWithComputedSettingsStillListsBundledWidgetHosts() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let style = "computed"
+        let path = "styles/\(style)"
+        try fixture.writeStyle(at: path, name: style)
+        try fixture.writeWidget(at: "\(path)/widgets/clock", version: fixture.version)
+        try fixture.write(
+            "local theme = 'native'\nreturn { theme = theme }",
+            at: "\(path)/\(CatalogManifest.styleSettingsFile)"
+        )
+
+        let index = try await fixture.build()
+        XCTAssertTrue(index.skipped.isEmpty)
+        XCTAssertEqual(try XCTUnwrap(index.packages.first).capabilities.network, [fixture.host])
+    }
+
+    func testBuildsPaletteAtSourceRootUsingItsManifestName() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let name = "midnight"
+        try fixture.writePalette(name)
+
+        let index = try await fixture.build()
+        let package = try XCTUnwrap(index.packages.first)
+        XCTAssertTrue(index.skipped.isEmpty)
+        XCTAssertEqual(package.id, fixture.id)
+        XCTAssertEqual(package.kind, .palette)
+        XCTAssertEqual(package.name, name)
+        XCTAssertEqual(package.category, .adaptive)
+        let payload = try fixture.payload(for: package)
+        let source = try XCTUnwrap(payload.files.first { $0.path == CatalogPalette.sourceName })
+        XCTAssertEqual(source.data, Data(Fixture.paletteColors.utf8))
+    }
+
+    func testPaletteCollectionChecksColorSchemaAndKeepsValidSibling() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let valid = "midnight"
+        let invalid = [
+            "overrides": #"return { light = {}, dark = {}, workspaceBar = {} }"#,
+            "missing-dark": #"return { light = {} }"#,
+            "wrong-type": #"return { light = { accent = 1 }, dark = {} }"#,
+            "invalid-hex": ##"return { light = { accent = "#zzzzzz" }, dark = {} }"##,
+            "computed": ##"return { light = { accent = "#" .. "ffffff" }, dark = {} }"##
+        ]
+        try fixture.writePalette(valid, at: "palettes/\(valid)")
+        for (name, colors) in invalid {
+            try fixture.writePalette(name, at: "palettes/\(name)", colors: colors)
+        }
+
+        let index = try await fixture.build()
+        XCTAssertEqual(index.packages.map(\.id), ["\(fixture.id)/palettes/\(valid)"])
+        XCTAssertEqual(Set(index.skipped.map(\.source)), Set(invalid.keys.map { "\(fixture.id)/palettes/\($0)/" }))
+        XCTAssertTrue(index.skipped.allSatisfy { $0.reason.contains(CatalogPalette.sourceName) })
+    }
+
+    func testRemovedFixtureOmitsThePackageAndItsAsset() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let palette = "palettes/removed"
+        let widget = "widgets/clock"
+        let removed = CatalogRemoval(id: "\(fixture.id)/\(palette)", reason: "Withdrawn", critical: true)
+        try fixture.writePalette("removed", at: palette)
+        try fixture.writeWidget(at: widget, version: fixture.version)
+        try Data("""
+        return { { id = "\(removed.id)", reason = "\(removed.reason)", critical = \(removed.critical) } }
+        """.utf8).write(to: fixture.sourcesFile.deletingLastPathComponent().appending(path: CatalogBuilder.removedFile))
+
+        let index = try await fixture.build()
+        XCTAssertEqual(index.removed, [removed])
+        XCTAssertEqual(index.packages.map(\.id), ["\(fixture.id)/\(widget)"])
+        XCTAssertTrue(index.skipped.isEmpty)
+        let assets = try FileManager.default.contentsOfDirectory(
+            atPath: fixture.output.appending(path: "packages").path
+        )
+        XCTAssertEqual(assets, index.packages.map { URL(fileURLWithPath: $0.asset.url).lastPathComponent })
+        XCTAssertEqual(try CatalogCodec.decodeIndex(fixture.indexBytes()), index)
+    }
+
     func testPackageChecksRecordSkipsAndKeepValidSibling() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -141,8 +261,12 @@ final class CatalogToolTests: XCTestCase {
         XCTAssertEqual(try fixture.indexBytes(), indexBefore)
         XCTAssertEqual(try Data(contentsOf: assetURL), assetBefore)
     }
+}
 
+extension CatalogToolTests {
     private struct Fixture {
+        static let paletteColors = ##"return { light = { accent = "#ffeedd" }, dark = { accent = "#001122ff" } }"##
+
         let root: URL
         let id = "local-test"
         let version = "1.0.0"
@@ -183,11 +307,11 @@ final class CatalogToolTests: XCTestCase {
             try Data(text.utf8).write(to: file, options: .atomic)
         }
 
-        func writeStyle(at path: String, name: String, preview: String? = nil) throws {
+        func writeStyle(at path: String, name: String, preview: String? = nil, extra: String = "") throws {
             let previews = preview.map { ", previews = { \"\($0)\" }" } ?? ""
             try write("""
             return { format = 1, api = \(CatalogPackage.defaultAPI), name = "\(name)", version = "\(version)",
-                     title = "Fixture style", summary = "Test style", license = "GPL-2.0-only"\(previews) }
+                     title = "Fixture style", summary = "Test style", license = "GPL-2.0-only"\(previews)\(extra) }
             """, at: "\(path)/\(CatalogManifest.styleFile)")
         }
 
@@ -199,6 +323,15 @@ final class CatalogToolTests: XCTestCase {
                      category = "\(category)", capabilities = { network = { "\(host)" }, files = true }\(extra) }
             """, at: "\(path)/\(CatalogManifest.widgetFile)")
             try write("return {}", at: "\(path)/\(CatalogManifest.widgetCode)")
+        }
+
+        func writePalette(_ name: String, at path: String? = nil, colors: String = Self.paletteColors) throws {
+            let prefix = path.map { $0 + "/" } ?? ""
+            try write("""
+            return { format = 1, api = \(CatalogPackage.defaultAPI), name = "\(name)", version = "\(version)",
+                     title = "Fixture palette", license = "GPL-2.0-only", category = "\(CatalogCategory.adaptive.rawValue)" }
+            """, at: prefix + CatalogManifest.paletteManifest)
+            try write(colors, at: prefix + CatalogPalette.sourceName)
         }
 
         func indexBytes() throws -> Data {

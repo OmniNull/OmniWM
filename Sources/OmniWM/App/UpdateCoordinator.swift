@@ -6,7 +6,6 @@ import Foundation
 
 @MainActor
 protocol AppUpdateCoordinating: AnyObject {
-    func startAutomaticChecks()
     func checkForUpdatesManually()
 }
 
@@ -214,12 +213,18 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         self.installer = installer
     }
 
-    func startAutomaticChecks() {
-        guard !automaticChecksStarted else { return }
+    @discardableResult
+    func startAutomaticChecks(
+        alongside check: @escaping @MainActor (RuntimeStateStore) async -> Void
+    ) -> Task<Void, Never>? {
+        guard !automaticChecksStarted else { return nil }
         automaticChecksStarted = true
+        let runtimeState = runtimeState
 
-        Task { @MainActor [weak self] in
+        return Task { @MainActor [weak self] in
+            async let other: Void = check(runtimeState)
             await self?.performCheck(source: .automatic)
+            await other
         }
     }
 
