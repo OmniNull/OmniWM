@@ -18,7 +18,8 @@ final class SurfaceReconciler {
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
     private(set) var pendingReconcileScope: ReconcileScope?
-    private(set) var borderOrderCheckTask: Task<Void, Never>?
+    private(set) var borderPressOrderCheckTask: Task<Void, Never>?
+    private(set) var borderReleaseOrderCheckTask: Task<Void, Never>?
     private var pendingWorkspaceBorderFadeToken: WindowToken?
     private var pendingWorkspaceBorderFadeWorkspaceId: WorkspaceDescriptor.ID?
     var settledBorderBounds: SettledBorderBounds?
@@ -424,8 +425,10 @@ extension SurfaceReconciler {
 
     func cleanupBorder() {
         invalidateBorderBounds()
-        borderOrderCheckTask?.cancel()
-        borderOrderCheckTask = nil
+        borderPressOrderCheckTask?.cancel()
+        borderPressOrderCheckTask = nil
+        borderReleaseOrderCheckTask?.cancel()
+        borderReleaseOrderCheckTask = nil
         clearPendingWorkspaceBorderFade()
         borderApplier.cleanup()
         appliedScene.border = nil
@@ -446,20 +449,24 @@ extension SurfaceReconciler {
         borderApplier.ringWindowId(orderedAbove: target)
     }
 
-    func recheckBorderOrderingAfterMouseUp(at location: CGPoint) {
+    func recheckBorderOrdering(at location: CGPoint, afterMouseDown: Bool) {
         guard let border = appliedScene.border, border.frame.contains(location),
               controller?.workspaceManager.nativeManagedFocusToken == border.token,
               let target = CGWindowID(exactly: border.token.windowId),
               let ring = ringWindowId(orderedAbove: target)
         else { return }
 
-        borderOrderCheckTask?.cancel()
-        borderOrderCheckTask = Task { [weak self] in
+        let taskSlot = afterMouseDown ? \SurfaceReconciler.borderPressOrderCheckTask : \.borderReleaseOrderCheckTask
+        let delays: [Duration] = afterMouseDown ? [.milliseconds(16), .milliseconds(84)] : [
+            .milliseconds(100),
+            .milliseconds(400)
+        ]
+        self[keyPath: taskSlot]?.cancel()
+        self[keyPath: taskSlot] = Task { [weak self] in
             defer {
-                if !Task.isCancelled { self?.borderOrderCheckTask = nil }
+                if !Task.isCancelled { self?[keyPath: taskSlot] = nil }
             }
-            // The app can raise its focused window after the mouse-up event without sending an order notification.
-            for delay in [Duration.milliseconds(100), .milliseconds(400)] {
+            for delay in delays {
                 try? await Task.sleep(for: delay)
                 guard let self, !Task.isCancelled,
                       let controller, controller.isEnabled, !controller.isLockScreenActive,

@@ -46,6 +46,10 @@ extension MouseEventHandler {
         }
         guard !state.isMoving, !state.isResizing else { return false }
 
+        if button == .left {
+            controller.surfaceReconciler.recheckBorderOrdering(at: location, afterMouseDown: true)
+        }
+
         guard var strip = strip ?? pressedStrip(at: location) else { return false }
         let nativeDwindleResize = keepsNativeDwindleResizePress(
             at: location, modifiers: modifiers, button: button, in: &strip, windowId: windowIdUnderPointer

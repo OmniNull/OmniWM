@@ -651,6 +651,51 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testMouseDownRestoresFocusBorderBeforeMouseUp() async throws {
+        let (controller, entry) = try reconcileFixture()
+        let recorder = BorderOperationsRecorder()
+        recorder.windowInfoProvider = { WindowServerInfo(id: $0, pid: entry.pid, level: 0, frame: .zero) }
+        let applier = makeApplier(recorder) { _ in self.sample(WindowCornerRadii(uniform: 13)) }
+        let reconciler = SurfaceReconciler(
+            controller: controller,
+            borderApplier: applier,
+            isWindowBelow: { ring, target in
+                recorder.orderQueries.append([ring, target])
+                return recorder.orderQueries.count == 1
+            }
+        )
+        controller.setSurfaceReconcilerForTesting(reconciler)
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        reconciler.reconcileNow()
+        await applier.cornerQueryTask?.value
+        reconciler.reconcileNow()
+
+        let target = UInt32(entry.windowId)
+        let ring = try XCTUnwrap(reconciler.ringWindowId(orderedAbove: target))
+        let orderCount = recorder.orderCalls.count
+        let handler = controller.mouseEventHandler
+        handler.receiveTapMouseUp(at: frame.center)
+        let previousReleaseCheck = try XCTUnwrap(reconciler.borderReleaseOrderCheckTask)
+
+        XCTAssertFalse(handler.receiveTapMouseDown(at: frame.center, modifiers: []))
+        let check = try XCTUnwrap(reconciler.borderPressOrderCheckTask)
+        XCTAssertFalse(previousReleaseCheck.isCancelled)
+        await check.value
+        reconciler.reconcileNow()
+
+        XCTAssertEqual(recorder.orderQueries.first, [ring, target])
+        XCTAssertEqual(recorder.orderCalls.count, orderCount + 1)
+        XCTAssertEqual(recorder.orderCalls.last?.targetWindowId, target)
+        XCTAssertEqual(recorder.orderCalls.last?.order, .above)
+
+        await previousReleaseCheck.value
+        XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target], [ring, target], [ring, target]])
+    }
+
+    @MainActor
     func testMouseUpRestoresFocusBorderOnlyWhenWindowServerReportsItBelowTheTarget() async throws {
         let (controller, entry) = try reconcileFixture()
         let recorder = BorderOperationsRecorder()
@@ -678,18 +723,18 @@ final class BorderSurfaceTests: XCTestCase {
         let updates = panel.borderUpdateCount
         let previousOrders = recorder.orderCalls.count
 
-        reconciler.recheckBorderOrderingAfterMouseUp(at: CGPoint(x: frame.maxX + 20, y: frame.midY))
-        XCTAssertNil(reconciler.borderOrderCheckTask)
+        reconciler.recheckBorderOrdering(at: CGPoint(x: frame.maxX + 20, y: frame.midY), afterMouseDown: false)
+        XCTAssertNil(reconciler.borderReleaseOrderCheckTask)
 
-        reconciler.recheckBorderOrderingAfterMouseUp(at: frame.center)
-        await reconciler.borderOrderCheckTask?.value
+        reconciler.recheckBorderOrdering(at: frame.center, afterMouseDown: false)
+        await reconciler.borderReleaseOrderCheckTask?.value
         XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target]])
         XCTAssertEqual(recorder.orderCalls.count, previousOrders)
 
         recorder.orderQueries = []
         recorder.reportsBorderBelowOnQuery = 2
-        reconciler.recheckBorderOrderingAfterMouseUp(at: frame.center)
-        await reconciler.borderOrderCheckTask?.value
+        reconciler.recheckBorderOrdering(at: frame.center, afterMouseDown: false)
+        await reconciler.borderReleaseOrderCheckTask?.value
         reconciler.reconcileNow()
 
         XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target]])
@@ -699,8 +744,8 @@ final class BorderSurfaceTests: XCTestCase {
         XCTAssertEqual(panel.borderUpdateCount, updates)
 
         recorder.orderQueries = []
-        reconciler.recheckBorderOrderingAfterMouseUp(at: frame.center)
-        let pendingCheck = try XCTUnwrap(reconciler.borderOrderCheckTask)
+        reconciler.recheckBorderOrdering(at: frame.center, afterMouseDown: false)
+        let pendingCheck = try XCTUnwrap(reconciler.borderReleaseOrderCheckTask)
         _ = controller.workspaceManager.clearNativeFocusOwner()
         await pendingCheck.value
         XCTAssertTrue(recorder.orderQueries.isEmpty)
