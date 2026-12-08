@@ -46,18 +46,12 @@ extension ShellNotificationsController {
     }
 
     static func nativeProcesses(
-        osMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
         runningPID: (String) -> pid_t? = {
             NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.processIdentifier
         }
     ) -> (pid_t, pid_t)? {
-        let menuBarAgent = "com.apple.MenuBarAgent"
-        let controlCenter = "com.apple.controlcenter"
-        let (clockHost, fallbackClockHost) = osMajorVersion >= 27
-            ? (menuBarAgent, controlCenter)
-            : (controlCenter, menuBarAgent)
         guard let notificationPID = runningPID("com.apple.notificationcenterui"),
-              let menuPID = runningPID(clockHost) ?? runningPID(fallbackClockHost)
+              let menuPID = runningPID("com.apple.MenuBarAgent") ?? runningPID("com.apple.controlcenter")
         else { return nil }
         return (notificationPID, menuPID)
     }

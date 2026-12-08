@@ -209,6 +209,15 @@ class CIWorkflowTests(unittest.TestCase):
                 self.assertEqual(marker.exists(), keep_cache)
                 self.assertTrue(audit.exists())
 
+    def test_unlocked_desktop_builds_for_its_own_runner(self):
+        group = self.jobs["test-group"]
+        self.assertIn("Restore the test runtime\n        if: matrix.unlocked != true", group)
+        step = group.split("Build the unlocked desktop tests", 1)[1].split("      - ", 1)[0]
+        self.assertIn("if: matrix.unlocked", step)
+        self.assertIn("tar -xf swift-tests.tar Frameworks/GhosttyKit.xcframework", step)
+        self.assertIn("./Scripts/ci-build-tests.sh --triple arm64-apple-macosx26.0", step)
+        self.assertIn("python3 Scripts/ci_test_plan.py verify-unlocked", group)
+
     def test_tests_gate_and_runtime_pipeline_remain(self):
         self.assertIn("    name: Tests\n    needs: [changes, verify, script-arc-audit, test-group]\n    if: ${{ !cancelled() }}",
                       self.jobs["tests"])

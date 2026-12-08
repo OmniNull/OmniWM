@@ -267,6 +267,7 @@ jobs:
             else
               printf 'The app launch smoke test and all other checks passed.\n\n'
             fi
+            printf 'The artifact contains OmniWM-v%s.zip for review. GitHub publication uploads the same verified bytes as OmniWM-v%s-macos.zip.\n\n' "$VERSION" "$VERSION"
             printf 'The artifact contains release-notes-v%s.md at its root. Download it, edit that file, then publish multi-line Markdown through the CLI instead of the single-line web form:\n\n' "$VERSION"
             printf '```bash\n'
             printf 'gh workflow run release.yml --ref main -R %s -f mode=publish -f version=%s -f prepare_run_id=%s -F notes=@release-notes-v%s.md\n' "$GITHUB_REPOSITORY" "$VERSION" "$GITHUB_RUN_ID" "$VERSION"

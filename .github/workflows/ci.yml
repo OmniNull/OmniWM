@@ -288,7 +288,14 @@ jobs:
         with:
           name: swift-tests
       - name: Restore the test runtime
+        if: matrix.unlocked != true
         run: tar -xf swift-tests.tar && rm swift-tests.tar
+      - name: Build the unlocked desktop tests
+        if: matrix.unlocked
+        run: |
+          tar -xf swift-tests.tar Frameworks/GhosttyKit.xcframework
+          rm swift-tests.tar
+          ./Scripts/ci-build-tests.sh --triple arm64-apple-macosx26.0
       - uses: ./.github/actions/setup-lix
         if: matrix.shells
         with:
