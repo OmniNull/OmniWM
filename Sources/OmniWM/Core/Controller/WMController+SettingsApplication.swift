@@ -32,9 +32,7 @@ extension WMController {
         setGapSize(settings.gaps.size, publishChange: false)
 
         applyPersistedLayoutSettings(settings)
-        applyTabRailWidth(
-            Self.tabRailReservedWidth(appIcons: settings.tabRailAppIcons, mode: settings.tabRailMode)
-        )
+        applyTabRailWidth(settings.tabRailMode.reservedWidth(for: TabRailStyle(appIcons: settings.tabRailAppIcons)))
 
         updateWorkspaceConfig()
         updateMonitorOrientations()
@@ -94,11 +92,7 @@ extension WMController {
     }
 
     var tabRailReservedWidth: CGFloat {
-        Self.tabRailReservedWidth(appIcons: settings.tabRailAppIcons, mode: settings.tabRailMode)
-    }
-
-    static func tabRailReservedWidth(appIcons: Bool, mode: TabRailMode) -> CGFloat {
-        mode == .reserved ? TabRailStyle(appIcons: appIcons).reservedWidth : 0
+        settings.tabRailMode.reservedWidth(for: tabRailStyle)
     }
 
     func setTabRailAppIcons(_ enabled: Bool, persist: Bool = true) {
@@ -106,7 +100,7 @@ extension WMController {
             settings.tabRailAppIcons = enabled
             guard settings.tabRailAppIcons == enabled else { return }
         }
-        applyTabRailWidth(Self.tabRailReservedWidth(appIcons: enabled, mode: settings.tabRailMode))
+        applyTabRailWidth(settings.tabRailMode.reservedWidth(for: TabRailStyle(appIcons: enabled)))
     }
 
     func setTabRailMode(_ mode: TabRailMode, persist: Bool = true) {
@@ -114,7 +108,7 @@ extension WMController {
             settings.tabRailMode = mode
             guard settings.tabRailMode == mode else { return }
         }
-        applyTabRailWidth(Self.tabRailReservedWidth(appIcons: settings.tabRailAppIcons, mode: mode))
+        applyTabRailWidth(mode.reservedWidth(for: tabRailStyle))
     }
 
     private func applyTabRailWidth(_ width: CGFloat) {

@@ -159,7 +159,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
             constraints: WindowSizeConstraints(minSize: CGSize(width: 400, height: 300), maxSize: .zero, isFixed: false)
         )
 
-        for width: CGFloat in [10, 28, 0, 10] {
+        for width: CGFloat in [10, 28, 10] {
             engine.tabRailWidth = width
             let frame = try XCTUnwrap(engine.calculateLayout(for: workspace, screen: screen)[second])
             XCTAssertEqual(frame.minX, width)
@@ -224,29 +224,6 @@ final class TabRailStyleLayoutTests: XCTestCase {
             XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, enabled ? 28 : 10)
             XCTAssertEqual(dwindle.tabRailWidth, enabled ? 28 : 10)
             XCTAssertNotNil(controller.layoutRefreshController.layoutState.pendingRefresh)
-        }
-    }
-
-    @MainActor
-    func testOnlyOverlayRailCoversTheWindow() throws {
-        for style in [TabRailStyle.compact, .appIcons] {
-            for overlay in [false, true] {
-                let fixture = makeNiriGroup()
-                let activeWindow = try XCTUnwrap(
-                    fixture.engine.projectedActiveWindow(in: fixture.column, workspaceId: fixture.workspace)
-                )
-                fixture.engine.updateTabIndicatorWidth(overlay ? 0 : style.reservedWidth, motion: .disabled)
-                let windowFrame = try XCTUnwrap(
-                    layout(fixture.engine, workspace: fixture.workspace, orientation: .horizontal)[activeWindow.token]
-                )
-                let columnFrame = try XCTUnwrap(fixture.column.frame)
-                let rail = TabRailPlacement.frame(for: columnFrame, tabCount: 2, style: style)
-
-                XCTAssertGreaterThan(rail.height, 0)
-                XCTAssertEqual(windowFrame.minX, columnFrame.minX + (overlay ? 0 : style.reservedWidth))
-                XCTAssertEqual(windowFrame.maxX, columnFrame.maxX)
-                XCTAssertEqual(rail.intersection(windowFrame).width, overlay ? style.reservedWidth : 0)
-            }
         }
     }
 

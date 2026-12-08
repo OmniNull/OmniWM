@@ -619,8 +619,8 @@ Appearance of OmniWM's own UI.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. Each tab group reserves a 28-point rail instead of 10 points; crowded rails scroll vertically. |
-| `tabRailMode` *(optional)* | string | `"reserved"` | **Unreleased** (available when building from `main`). How tab rails use the screen. `"reserved"` gives the rail its own strip beside the windows. `"overlay"` draws the rail over the windows' leading edge, so grouped windows keep the rail's width. In `"overlay"` and `"hidden"` modes no strip is reserved, whatever `tabRailAppIcons` says. `"hidden"` draws no rail; switch tabs with the keyboard. A shell bar can still show tabbed Niri columns, but nothing on screen marks a Dwindle tab group, and the rail's mouse actions are gone: clicking a tab, pulling a tab out by its rail entry, and dropping a window onto a Dwindle group. |
+| `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. The rail is 28 points wide instead of 10, which each tab group reserves in `"reserved"` mode; crowded rails scroll vertically. |
+| `tabRailMode` *(optional)* | string | `"reserved"` | **Unreleased** (available when building from `main`). How tab rails use the screen in Niri and Dwindle. `"reserved"` gives the rail its own strip beside the windows. `"overlay"` reserves no width and draws the rail over the windows' leading edge, where it takes clicks and hover in its first 10 points (28 with `tabRailAppIcons`). `"hidden"` reserves no width and draws no rail; tabs switch with the keyboard, a shell bar can still show tabbed Niri columns, and clicking a tab, pulling a tab out by its rail entry and dropping a window onto a Dwindle group aren't available. |
 
 The **Tab Rails** picker and the **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** control the same options. Changes apply live without restarting.
 
