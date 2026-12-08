@@ -12,6 +12,7 @@ extension WMController {
         raisesWindow: Bool = true,
         defersRetryRaise: Bool = false,
         requiresWorkerRaise: Bool = false,
+        requiresCrossAppWorkerRaise: Bool = false,
         queuesCoveredFocus: Bool = false,
         checksNiriLandingCoverage: Bool = false,
         requiresAppliedFocus: Bool = false
@@ -20,7 +21,10 @@ extension WMController {
             ? token : shellAppWindowManager.activeSheet(for: token) ?? token
         guard let entry = focusableEntry(for: token, origin: origin) else { return nil }
         let handoff = prepareFocusHandoff(for: token)
-        let requiresWorkerRaise = requiresWorkerRaise && !raisesWindow
+        let sourceToken = handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken
+        let isSameAppFocus = sourceToken?.pid == token.pid
+        let requiresWorkerRaise = !raisesWindow &&
+            (requiresWorkerRaise || (requiresCrossAppWorkerRaise && !isSameAppFocus))
         let request = publishManagedFocusRequest(
             entry, origin: origin, defersRetryRaise: defersRetryRaise,
             requiresWorkerRaise: requiresWorkerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
@@ -41,14 +45,11 @@ extension WMController {
             cancelManagedFocusRequest(request)
             return nil
         }
-        if applied, allowsRaise,
-           requiresWorkerRaise || (defersRetryRaise
-               && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid)
-        {
+        if applied, allowsRaise, requiresWorkerRaise || (defersRetryRaise && isSameAppFocus) {
             dispatchRetryRaise(
                 for: request,
                 refronting: false,
-                acrossFullscreen: requiresWorkerRaise && defersRetryRaise
+                allowsParkedWindow: requiresWorkerRaise && defersRetryRaise
             )
         }
         guard entry.axRef != nil else { return request }

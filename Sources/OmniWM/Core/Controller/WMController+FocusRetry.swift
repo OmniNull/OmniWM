@@ -5,7 +5,7 @@ import AppKit
 import Foundation
 
 extension WMController {
-    func dispatchRetryRaise(for request: ManagedFocusRequest, refronting: Bool, acrossFullscreen: Bool = false) {
+    func dispatchRetryRaise(for request: ManagedFocusRequest, refronting: Bool, allowsParkedWindow: Bool = false) {
         guard let entry = workspaceManager.entry(for: request.token),
               entry.workspaceId == request.workspaceId,
               let expectedWindow = entry.axRef,
@@ -39,7 +39,7 @@ extension WMController {
                 origin: .retry
             )
         }
-        let allowsLayoutHiddenWindow = permitsParkedRetryRaise(for: entry, acrossFullscreen: acrossFullscreen)
+        let allowsLayoutHiddenWindow = permitsParkedRetryRaise(for: entry, allowsParkedWindow: allowsParkedWindow)
         if !applied || job.isCancelled
             || !windowFocusOperations.enqueueRetryRaise(
                 entry.pid,
@@ -53,12 +53,12 @@ extension WMController {
         }
     }
 
-    private func permitsParkedRetryRaise(for entry: WindowState, acrossFullscreen: Bool) -> Bool {
+    private func permitsParkedRetryRaise(for entry: WindowState, allowsParkedWindow: Bool) -> Bool {
         guard entry.hiddenState?.offscreenSide != nil,
               workspaceManager.activeLayoutKind(for: entry.workspaceId) == .niri,
               let monitor = workspaceManager.monitor(for: entry.workspaceId)
         else { return false }
-        return acrossFullscreen || settings.monitors.effectiveOrientation(for: monitor) == .vertical
+        return allowsParkedWindow || settings.monitors.effectiveOrientation(for: monitor) == .vertical
     }
 
     @discardableResult
