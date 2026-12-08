@@ -207,6 +207,10 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    var tabRailModeUntracked: TabRailMode {
+        _tabRailMode
+    }
+
     var monitorSetupStatus = RuntimeStateStore.defaultMonitorSetupStatus {
         didSet { runtimeState.monitorSetupStatus = monitorSetupStatus }
     }
