@@ -10,11 +10,58 @@ let multitouchPalmMajorAxisMillimeters: Float = 20
 let multitouchTrackedPathCount: Int32 = 64
 
 struct MultitouchPalmFilter: Equatable, Sendable {
+    enum Classification {
+        case finger
+        case labelledPalm
+        case oversizedPalm
+    }
+
+    private struct Paths: Equatable, Sendable {
+        private var tracked: UInt64 = 0
+        private var untracked: Set<Int32> = []
+
+        mutating func insert(_ pathId: Int32) {
+            if pathId >= 0, pathId < multitouchTrackedPathCount {
+                tracked |= 1 << UInt64(pathId)
+            } else {
+                untracked.insert(pathId)
+            }
+        }
+
+        func contains(_ pathId: Int32) -> Bool {
+            if pathId >= 0, pathId < multitouchTrackedPathCount {
+                return tracked & (1 << UInt64(pathId)) != 0
+            }
+            return untracked.contains(pathId)
+        }
+
+        mutating func formIntersection(_ other: Self) {
+            tracked &= other.tracked
+            untracked.formIntersection(other.untracked)
+        }
+
+        mutating func removeAll() {
+            tracked = 0
+            untracked.removeAll(keepingCapacity: true)
+        }
+    }
+
+    private struct RecoverySample: Equatable, Sendable {
+        let pathId: Int32
+        let position: SIMD2<Float>
+        let fingerPaths: SIMD3<Int32>
+        let fingerCentre: SIMD2<Float>
+    }
+
+    private static let recoveryTravel: Float = 0.012
+    private static let recoveryJitterTolerance: Float = 0.003
+    private static let recoveryMotionTolerance: Float = 0.5
     private var generation: UInt = 0
-    private var palmPaths: UInt64 = 0
-    private var framePaths: UInt64 = 0
-    private var untrackedPalmPaths: Set<Int32> = []
-    private var untrackedFramePaths: Set<Int32> = []
+    private var labelledPalms = Paths()
+    private var oversizedPalms = Paths()
+    private var recoveredFingers = Paths()
+    private var framePaths = Paths()
+    private var recoveryAnchor: RecoverySample?
 
     mutating func beginFrame(generation: UInt) -> Bool {
         guard generation >= self.generation else { return false }
@@ -25,30 +72,61 @@ struct MultitouchPalmFilter: Equatable, Sendable {
         return true
     }
 
-    mutating func isPalm(pathId: Int32, fingerId: Int32, majorAxis: Float) -> Bool {
-        let looksLikePalm = majorAxis > multitouchPalmMajorAxisMillimeters
-            || (fingerId != multitouchUnclassifiedFingerId && !multitouchFingerIds.contains(fingerId))
-        guard pathId >= 0, pathId < multitouchTrackedPathCount else {
-            untrackedFramePaths.insert(pathId)
-            if looksLikePalm {
-                untrackedPalmPaths.insert(pathId)
-            }
-            return untrackedPalmPaths.contains(pathId)
+    mutating func classify(pathId: Int32, fingerId: Int32, majorAxis: Float) -> Classification {
+        framePaths.insert(pathId)
+        if majorAxis > multitouchPalmMajorAxisMillimeters {
+            oversizedPalms.insert(pathId)
         }
-        let path: UInt64 = 1 << UInt64(pathId)
-        framePaths |= path
-        if looksLikePalm {
-            palmPaths |= path
+        if oversizedPalms.contains(pathId) { return .oversizedPalm }
+        if recoveredFingers.contains(pathId) { return .finger }
+        if fingerId != multitouchUnclassifiedFingerId, !multitouchFingerIds.contains(fingerId) {
+            labelledPalms.insert(pathId)
         }
-        return palmPaths & path != 0
+        return labelledPalms.contains(pathId) ? .labelledPalm : .finger
+    }
+
+    mutating func recoverFinger(
+        pathId: Int32, position: SIMD2<Float>, fingerPaths: SIMD3<Int32>, fingerCentre: SIMD2<Float>
+    ) -> Bool {
+        guard position.x.isFinite, position.y.isFinite, fingerCentre.x.isFinite, fingerCentre.y.isFinite else {
+            recoveryAnchor = nil
+            return false
+        }
+        let lower = min(fingerPaths.x, fingerPaths.y)
+        let upper = max(fingerPaths.x, fingerPaths.y)
+        let paths = SIMD3(min(lower, fingerPaths.z), min(upper, max(lower, fingerPaths.z)), max(upper, fingerPaths.z))
+        let sample = RecoverySample(pathId: pathId, position: position, fingerPaths: paths, fingerCentre: fingerCentre)
+        guard let anchor = recoveryAnchor, anchor.pathId == pathId, anchor.fingerPaths == paths else {
+            recoveryAnchor = sample
+            return false
+        }
+        let fingerMotion = fingerCentre - anchor.fingerCentre
+        let fingerTravelSquared = fingerMotion.x * fingerMotion.x + fingerMotion.y * fingerMotion.y
+        let error = position - anchor.position - fingerMotion
+        let errorSquared = error.x * error.x + error.y * error.y
+        let toleratedErrorSquared = max(
+            Self.recoveryJitterTolerance * Self.recoveryJitterTolerance,
+            fingerTravelSquared * Self.recoveryMotionTolerance * Self.recoveryMotionTolerance
+        )
+        guard fingerTravelSquared.isFinite, errorSquared <= toleratedErrorSquared else {
+            recoveryAnchor = sample
+            return false
+        }
+        guard fingerTravelSquared >= Self.recoveryTravel * Self.recoveryTravel else { return false }
+        recoveredFingers.insert(pathId)
+        recoveryAnchor = nil
+        return true
+    }
+
+    mutating func clearRecoveryAnchor() {
+        recoveryAnchor = nil
     }
 
     mutating func finishFrame() {
-        palmPaths &= framePaths
-        framePaths = 0
-        guard !untrackedFramePaths.isEmpty || !untrackedPalmPaths.isEmpty else { return }
-        untrackedPalmPaths.formIntersection(untrackedFramePaths)
-        untrackedFramePaths.removeAll(keepingCapacity: true)
+        labelledPalms.formIntersection(framePaths)
+        oversizedPalms.formIntersection(framePaths)
+        recoveredFingers.formIntersection(framePaths)
+        framePaths.removeAll()
     }
 }
 
