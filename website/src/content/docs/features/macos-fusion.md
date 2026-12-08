@@ -59,7 +59,7 @@ A **stack** is a column with several windows, one above another.
 - **Not enough room:** if the windows can't all be as short as the stack needs, because an app won't let its window get that short, OmniWM takes the stacking back and shows a message over the window that went back. The same happens when a keyboard move or a resize leaves a stack without room. Taking windows out of a stack is never undone.
 - **Moving a whole stack:** a stack can't be dragged as a whole. Move its windows one at a time, or make the column tabbed first and drag it by its title bar.
 
-In a **tabbed column**, drag the title bar to move the column with all its tabs, drag an entry in the tab rail to pull that tab out, and rest a window over the column's middle third to add it as a tab: a blank entry appears right after the active tab, and letting go adds the window there. Pulling a tab out needs the rail, so it isn't available while **Tab Rails** is set to **Hidden** (**Unreleased**, available when building from `main`).
+In a **tabbed column**, drag the title bar to move the column with all its tabs, drag an entry in the tab rail to pull that tab out, and rest a window over the column's middle third to add it as a tab: a blank entry appears right after the active tab, and letting go adds the window there. With **Tab Rails** set to **Hidden**, the window still joins as a tab, but no blank entry shows. Pulling a tab out needs the rail, so it isn't available while **Tab Rails** is set to **Hidden** (**Unreleased**, available when building from `main`).
 
 ![Moving a tabbed column, pulling one tab out of its rail, and adding a window as a new tab.](../../../assets/macos-fusion/tabbed-columns.svg)
 
