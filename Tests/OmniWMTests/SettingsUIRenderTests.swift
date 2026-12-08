@@ -169,7 +169,7 @@ import XCTest
                             section: section,
                             name: "settings-\(section.rawValue)-\(windowClass.suffix)",
                             requiredText: [
-                                "Search settings",
+                                section.sidebarTitle,
                                 section.subtitle,
                                 contentLabel(section)
                             ],
@@ -423,6 +423,70 @@ import XCTest
             await fixture.close()
         }
 
+        func testSettingsRedesignSearchAndSpacingRenderNatively() async throws {
+            try requireNativeRendering()
+            let fixture = try Fixture()
+            do {
+                let gaps = fixture.settings.gaps
+                gaps.size = 16
+                let navigation = SettingsNavigationModel()
+                navigation.section = .layouts
+                let root = SettingsView(
+                    settings: fixture.settings, controller: fixture.controller,
+                    windowCornerPreferences: fixture.corners, updateCoordinator: nil, navigation: navigation
+                )
+                let wide = WindowClass(size: CGSize(width: 1040, height: 760), dark: false)
+                try await render(
+                    root, fixture: fixture, windowClass: wide, name: "redesign-spacing",
+                    requiredText: ["All Displays", "Outer margins", "Preview", "16"]
+                )
+                navigation.searchText = "full screen"
+                try await render(
+                    root, fixture: fixture, windowClass: wide, name: "redesign-search",
+                    requiredText: [
+                        "4 settings match",
+                        "Keep margins in OmniWM Full Screen",
+                        "Single Window",
+                        "App Rules"
+                    ]
+                )
+                try await render(
+                    root, fixture: fixture, windowClass: wide, name: "redesign-single-search-result",
+                    requiredText: ["1 setting matches", "Gradient Direction"],
+                    beforeCapture: { _ in navigation.searchText = "gradient direction" }
+                )
+                gaps.outerGapTop = 36
+                gaps.outerGapLeft = 12
+                gaps.outerGapRight = 12
+                gaps.outerGapBottom = 12
+                gaps.fullscreenUsesOuterGaps = true
+                navigation.searchText = "full screen"
+                let displayName = "External Display"
+                gaps.monitorOverrides = [MonitorGapSettings(monitorName: displayName, innerGap: 12, outerGapRight: 16)]
+                navigation.spacingDisplay = MonitorOverrideTarget.choices(monitors: [], layers: [gaps.monitorOverrides])
+                    .first?.id
+                navigation.spacingFullscreenPreview = true
+                try await render(
+                    root, fixture: fixture, windowClass: wide, name: "redesign-display-override",
+                    requiredText: ["External Display", "Inherited", "Override", "Keep margins in OmniWM Full Screen"],
+                    beforeCapture: { _ in navigation.openSelectedSearchResult() }
+                )
+                XCTAssertEqual(navigation.route.anchor, "Keep Outer Margins in Full Screen")
+                XCTAssertEqual(navigation.searchText, "")
+                XCTAssertNotNil(navigation.spacingDisplay)
+                for windowClass in windowClasses where windowClass.dark {
+                    try await render(
+                        root, fixture: fixture, windowClass: windowClass, name: "redesign-compact-spacing",
+                        requiredText: ["External Display", "Preview"]
+                    )
+                }
+            } catch {
+                await fixture.close()
+                throw error
+            }
+            await fixture.close()
+        }
+
         func render<Content: View>(
             _ content: Content, fixture: Fixture, windowClass: WindowClass, section: SettingsSection? = nil,
             name: String, requiredText: [String], requiredObservations: [String] = [],
@@ -445,7 +509,8 @@ import XCTest
                     .transaction { $0.animation = nil }
             )
             let window = NSWindow(contentViewController: hostingController)
-            window.styleMask = [.titled, .closable, .resizable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            if name.hasPrefix("redesign-") { window.styleMask.insert(.fullSizeContentView) }
             window.title = "OmniWM Settings"
             window.animationBehavior = .none
             window.hasShadow = false
@@ -489,7 +554,15 @@ import XCTest
                 try positionEditorForm(in: hosting, offset: editorFormScrollOffset)
                 await display(window, appearance: appearance)
             }
-            let bitmap = try await capture(window)
+            let snapshots = ProcessInfo.processInfo.environment["OMNIWM_SETTINGS_SNAPSHOTS"].map {
+                URL(fileURLWithPath: $0, isDirectory: true)
+            }
+            if let snapshots {
+                try FileManager.default.createDirectory(at: snapshots, withIntermediateDirectories: true)
+            }
+            let bitmap = try await capture(
+                window, fullWindowOutput: snapshots?.appendingPathComponent(name + "-window.png")
+            )
             XCTAssertEqual(bitmap.pixelsWide, Int(windowClass.size.width * window.backingScaleFactor), name)
             XCTAssertEqual(bitmap.pixelsHigh, Int(windowClass.size.height * window.backingScaleFactor), name)
             let renderedImage = try XCTUnwrap(bitmap.cgImage)
@@ -499,7 +572,7 @@ import XCTest
             if section == .styles, requiredText.contains(where: { !renderedText.contains(normalizedText($0)) })
                 || !containsObservations(requiredObservations, in: texts)
             {
-                let sidebar = 220 * window.backingScaleFactor
+                let sidebar = 216 * window.backingScaleFactor
                 let detail = try XCTUnwrap(renderedImage.cropping(to: CGRect(
                     x: sidebar, y: 0, width: CGFloat(bitmap.pixelsWide) - sidebar, height: CGFloat(bitmap.pixelsHigh)
                 )))
@@ -534,11 +607,9 @@ import XCTest
                 }
             }
             XCTAssertGreaterThan(colors.count, 4, "\(name): the rendered image is empty or uniform")
-            if let path = ProcessInfo.processInfo.environment["OMNIWM_SETTINGS_SNAPSHOTS"] {
-                let directory = URL(fileURLWithPath: path, isDirectory: true)
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if let snapshots {
                 try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                    .write(to: directory.appendingPathComponent(name + ".png"))
+                    .write(to: snapshots.appendingPathComponent(name + ".png"))
             }
             withExtendedLifetime(window) {}
         }
@@ -621,7 +692,7 @@ import XCTest
             }
         }
 
-        private func capture(_ window: NSWindow) async throws -> NSBitmapImageRep {
+        private func capture(_ window: NSWindow, fullWindowOutput: URL?) async throws -> NSBitmapImageRep {
             let content = try await SCShareableContent.currentProcess
             let captureWindow = try XCTUnwrap(content.windows.first { Int($0.windowID) == window.windowNumber })
             let configuration = SCStreamConfiguration()
@@ -633,6 +704,10 @@ import XCTest
             configuration.shouldBeOpaque = true
             let filter = SCContentFilter(desktopIndependentWindow: captureWindow)
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+            if let fullWindowOutput {
+                let fullWindow = NSBitmapImageRep(cgImage: image)
+                try XCTUnwrap(fullWindow.representation(using: .png, properties: [:])).write(to: fullWindowOutput)
+            }
             let layout = window.contentLayoutRect
             let crop = CGRect(
                 x: layout.minX * scale, y: (window.frame.height - layout.maxY) * scale,

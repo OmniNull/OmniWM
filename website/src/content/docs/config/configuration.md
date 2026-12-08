@@ -72,7 +72,11 @@ If you delete the file while OmniWM is running, it keeps the working values and 
 
 ## Settings window
 
-The searchable Settings window groups controls by task. **Desktop** contains Styles & Widgets, Menu Bar and Network & Permissions; **Windows** contains Workspaces, Layouts, Displays, App Rules, and Overview. **Appearance** holds motion, borders, and system-wide window corners. **Layouts** has Spacing, Niri, and Dwindle tabs. App Rules now uses the same settings window, with Save/Revert and discard protection for drafts. Clipboard retention limits and scratchpad labels can be edited in the file; clipboard history can be enabled from the [Command Palette's Clipboard mode](/features/command-palette/#clipboard-history).
+The Settings sidebar stays visible during search. Press **Command-F** to focus **Search settings**, use the arrow keys to choose a result, and press Return to open it. **Search Results** in the toolbar restores the previous query and selection. Search accepts labels and, for some controls, aliases and Luau keys such as `gaps.size`.
+
+**Appearance** groups **App & Motion**, **Window Borders**, and **App Theming**. **Overview & Switcher** groups the two window navigation views. **Tools** contains **Command Palette**, **Launcher**, and **Quake Terminal**. **Desktop** contains **Styles & Widgets** and **Menu Bar**. **Network & Permissions** is under **Utilities**.
+
+**Layouts** has **Spacing**, **Niri**, and **Dwindle** tabs. In Spacing, choose **All Displays** for defaults or pick a display to edit its overrides. Values shown as **Inherited** follow the defaults. The preview shows how gaps and margins affect a tiled pair or an OmniWM full-screen window. **App Rules** shows editable `settings.luau` rules and script rules separately, with **Save Rule** and **Revert** for drafts. Clipboard retention limits and scratchpad labels can be edited in the file; clipboard history can be enabled from the [Command Palette's Clipboard mode](/features/command-palette/#clipboard-history).
 
 The Settings window is a managed floating window. It opens on the active workspace and appears in the window switcher, Overview and focus history, and it hides and returns with its workspace like any other floating window. Opening Settings again focuses the existing window. Other OmniWM windows, such as the Command Palette and the Welcome window, stay unmanaged.
 

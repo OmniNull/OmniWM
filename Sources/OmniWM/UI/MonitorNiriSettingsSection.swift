@@ -151,6 +151,7 @@ struct MonitorNiriSettingsSection: View {
                 onChange: { newValue in updateSetting { $0.singleWindowFit = newValue } },
                 onReset: { updateSetting { $0.singleWindowFit = nil } }
             )
+            .id("niriSingleWindowFit")
 
             OverridableSlider(
                 field: .init(.monitorNiriOverrides, row: row, leaf: "edgePeekPercent"),
