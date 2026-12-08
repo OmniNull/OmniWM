@@ -203,6 +203,10 @@ extension ShellWidgetHost {
         feed?.setHiddenBar(data)
     }
 
+    func updateStatusItems(_ data: ShellStatusItemsData) {
+        feed?.setStatusItems(data)
+    }
+
     func showHiddenBarMenu(
         _ page: HiddenBarMenuPage,
         anchor: ShellAnchor,

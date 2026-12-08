@@ -83,8 +83,8 @@ final class WorkspaceBarManager {
     let shellSessionToken = UUID().uuidString
     var shellPreview: ShellPreview?
     var shellDrag = ShellDragState()
-    var shellHiddenBarBitmaps: Set<String> = []
-    var retiredShellHiddenBarBitmaps: Set<String> = []
+    var shellHiddenBarBitmaps = ShellBitmapSet()
+    let statusItemBridge = StatusItemBridgeController()
     var menuBarHold: MenuBarAutohideHold?
     var bannerWatcher: NativeNotificationBannerWatcher?
 

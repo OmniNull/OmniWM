@@ -13,6 +13,7 @@ struct ShellBarLayout: Equatable, Sendable {
         case builtIn
         case profile(String)
         case yours
+        case plugin(String)
     }
 
     struct Widget: Equatable, Identifiable, Sendable {
@@ -157,7 +158,13 @@ struct ShellBarLayout: Equatable, Sendable {
     }
 
     static func title(of name: String) -> String {
-        switch name {
+        let baseTitle = widgetTitle(ShellSlotID.base(name))
+        guard let suffix = ShellSlotID.instance(name) else { return baseTitle }
+        return "\(baseTitle) (\(suffix))"
+    }
+
+    static func widgetTitle(_ base: String) -> String {
+        switch base {
         case "apple-menu": String(localized: "Apple Menu")
         case "app-menu": String(localized: "App Menu")
         case "omniwm": "OmniWM"
@@ -182,15 +189,18 @@ struct ShellBarLayout: Equatable, Sendable {
         case "world-clock": String(localized: "World Clock")
         case "privacy": String(localized: "Privacy")
         case "control-center": String(localized: "Control Center")
+        case "status-item": String(localized: "Menu Bar Item")
         default:
-            name.split(whereSeparator: { $0 == "-" || $0 == "_" })
+            base.split(whereSeparator: { $0 == "-" || $0 == "_" })
                 .map { $0.count <= 2 ? $0.uppercased() : $0.prefix(1).uppercased() + $0.dropFirst() }
                 .joined(separator: " ")
         }
     }
 
+    static let repeatableWidgets: Set<String> = ["status-item", "launcher", "stats", "clock", "world-clock"]
+
     var addable: [Widget] {
-        widgets.filter { lane(of: $0.name) == nil }
+        widgets.filter { lane(of: $0.name) == nil || Self.repeatableWidgets.contains($0.name) }
     }
 
     func lane(of name: String) -> ShellLane? {
@@ -198,7 +208,8 @@ struct ShellBarLayout: Equatable, Sendable {
     }
 
     func source(of name: String) -> Source? {
-        widgets.first { $0.name == name }?.source
+        let base = ShellSlotID.base(name)
+        return widgets.first { $0.name == name || $0.name == base }?.source
     }
 
     func names(in lane: ShellLane) -> [String] {
@@ -281,13 +292,17 @@ struct ShellBarLayout: Equatable, Sendable {
         let shell = shellDirectory.standardizedFileURL
         let builtIn = shellDirectory.appendingPathComponent(ShellDefaults.profile, isDirectory: true)
             .standardizedFileURL
-        for directory in config.directories {
-            let entries = ShellConfig.widgetFolders(in: directory)
+        let layerSources: [(URL, Source)] = config.directories.map { directory in
             let source: Source = switch directory.standardizedFileURL {
             case shell: .yours
             case builtIn: .builtIn
             default: .profile(config.profile)
             }
+            return (directory, source)
+        } + config.pluginLayers.map { ($0.directory, .plugin($0.name)) }
+
+        for (directory, source) in layerSources {
+            let entries = ShellConfig.widgetFolders(in: directory)
             for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 let name = entry.lastPathComponent
                 guard name != config.hiddenBarWidget, name != config.island?.root,

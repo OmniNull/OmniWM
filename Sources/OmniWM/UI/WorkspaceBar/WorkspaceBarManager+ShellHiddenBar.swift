@@ -162,11 +162,9 @@ extension WorkspaceBarManager {
                 height: glyph.size.height
             )
         }
-        for id in retiredShellHiddenBarBitmaps.subtracting(bitmaps) {
+        for id in shellHiddenBarBitmaps.replace(with: bitmaps) {
             host.resources.setBitmap(nil, for: id)
         }
-        retiredShellHiddenBarBitmaps = shellHiddenBarBitmaps.subtracting(bitmaps)
-        shellHiddenBarBitmaps = bitmaps
         host.updateHiddenBar(ShellHiddenBarData(
             enabled: settings.effectiveHiddenBarEnabled,
             available: controller?.hiddenBarController.isHidingAvailable == true,

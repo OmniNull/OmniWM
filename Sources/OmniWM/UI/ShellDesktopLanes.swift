@@ -156,7 +156,7 @@ private struct ShellDesktopChipLabel: View {
                 if editor.snapshot?.layout.source(of: name) == nil, editor.snapshot?.config.widget(name) == nil {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
-                Text(ShellBarLayout.title(of: name)).lineLimit(1).truncationMode(.tail)
+                Text(editor.displayTitle(for: name)).lineLimit(1).truncationMode(.tail)
             }
             .font(.caption).padding(.horizontal, 8).frame(height: 30)
             .background(
@@ -165,7 +165,7 @@ private struct ShellDesktopChipLabel: View {
             )
         }
         .buttonStyle(.plain)
-        .help(ShellBarLayout.title(of: name))
+        .help(editor.displayTitle(for: name))
     }
 }
 

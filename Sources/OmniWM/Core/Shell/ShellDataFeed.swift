@@ -150,6 +150,12 @@ final class ShellDataFeed {
         publish()
     }
 
+    func setStatusItems(_ statusItems: ShellStatusItemsData) {
+        guard statusItems != data.statusItems else { return }
+        data.statusItems = statusItems
+        publish()
+    }
+
     func setBadges(_ labels: [String: String]) {
         guard labels != data.badges else { return }
         data.badges = labels
