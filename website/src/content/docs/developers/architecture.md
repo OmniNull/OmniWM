@@ -63,7 +63,7 @@ OmniWMTests                        (test target)
 | `OmniWMNowPlaying` | Objective-C dynamic library the Now Playing adapter loads to read and control media | None |
 | `OmniWMLuau` | Vendored Luau VM and compiler (MIT) | None |
 | `OmniWMScriptHost` | C++ Luau shell host: VM containment, CPU and memory budgets, the `ui` prelude, rendering and the wire format | OmniWMLuau |
-| `OmniWMMetadata` | Reads literal Luau manifests, form schemas and translations | OmniWMScriptHost |
+| `OmniWMMetadata` | Reads literal Luau manifests, form schemas and palettes | OmniWMScriptHost |
 | `OmniWMMaterialColor` | C++ Material Color Utilities bridge for wallpaper palettes | None |
 | `OmniWMShellCore` | Noncopyable layout and diff core for shell widget trees | None |
 | `OmniWMCtl` | CLI tool (`omniwmctl`) | OmniWMAutomation, OmniWMIPC |

@@ -672,8 +672,6 @@ omni_vm *omni_vm_create(size_t memory_limit_bytes, const char *data_keys, size_t
         lua_setfield(L, -2, "invokeFlexCommand");
         lua_pushcfunction(L, logMessage, "log");
         lua_setfield(L, -2, "log");
-        lua_pushcfunction(L, localizeMessage, "l10n");
-        lua_setfield(L, -2, "l10n");
         lua_pushcfunction(L, assetReference, "asset");
         lua_setfield(L, -2, "asset");
         lua_setglobal(L, "omniwm");
@@ -764,15 +762,6 @@ bool omni_vm_module_matches(const omni_vm *vm, const char *path, size_t path_len
     }
 }
 
-void omni_vm_set_localizer(omni_vm *vm, omni_localizer localizer, void *context, omni_release release) noexcept {
-    if (vm->localizerRelease != nullptr) {
-        vm->localizerRelease(vm->localizerContext);
-    }
-    vm->localizer = localizer;
-    vm->localizerContext = context;
-    vm->localizerRelease = release;
-}
-
 void omni_vm_set_formatter(omni_vm *vm, omni_formatter formatter, void *context) noexcept {
     vm->formatter = formatter;
     vm->formatterContext = context;
@@ -826,9 +815,6 @@ omni_status omni_vm_destroy(omni_vm *vm) noexcept {
     }
     closeRuntime(*vm);
     destroyServices(vm);
-    if (vm->localizerRelease != nullptr) {
-        vm->localizerRelease(vm->localizerContext);
-    }
     delete vm;
     return OMNI_OK;
 }

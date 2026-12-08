@@ -6,15 +6,12 @@ import Foundation
 import XCTest
 
 final class ShellMetadataConsumerTests: XCTestCase {
-    func testGalleryFormPermissionAndTranslationReadersRejectCalculatedValuesAtTheirSource() throws {
+    func testGalleryAndWidgetMetadataRejectCalculatedValuesAtTheirSource() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let strings = directory.appendingPathComponent(ShellStrings.folder)
-        try FileManager.default.createDirectory(at: strings, withIntermediateDirectories: true)
-        let locale = ShellStrings.fallbackLocalization
         let widget = "clock"
         let folder = directory.appendingPathComponent(widget)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("return {}".utf8).write(to: folder.appendingPathComponent("component.luau"))
 
         func rejected(_ file: String, _ operation: () throws -> Void) {
@@ -38,11 +35,5 @@ final class ShellMetadataConsumerTests: XCTestCase {
         try style.write(to: directory.appendingPathComponent(ShellStyleManifest.fileName))
         rejected(ShellStyleManifest.fileName) { _ = try ShellStyleManifest.parse(style) }
         rejected(ShellStyleManifest.fileName) { _ = try ShellStyleManifest.load(in: directory) }
-
-        let languageFile = strings.appendingPathComponent("\(locale).luau")
-        try Data("return {\n Clock = 'Cl' .. 'ock' }".utf8).write(to: languageFile)
-        rejected("\(ShellStrings.folder)/\(languageFile.lastPathComponent)") {
-            _ = try ShellStrings.load([directory], localization: locale)
-        }
     }
 }

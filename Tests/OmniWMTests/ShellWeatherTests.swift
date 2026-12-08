@@ -226,13 +226,13 @@ final class ShellWeatherTests: XCTestCase {
         XCTAssertTrue(strings.contains("2 PM"))
         XCTAssertTrue(strings.contains("Wed"))
         XCTAssertTrue(strings.contains(ShellFormatter.string(kind: OMNI_FORMAT_PERCENT, 0.4, digits: 0)))
-        XCTAssertFalse(strings.contains(ShellLocalizer.string("Last update failed", [])))
+        XCTAssertFalse(strings.contains("Last update failed"))
 
         weather.stale = true
         widget.set("weather") { weather.write(into: &$0) }
         _ = widget.renderPopout()
         strings = widget.strings(OMNI_VIEW_POPOUT)
-        XCTAssertTrue(strings.contains(ShellLocalizer.string("Last update failed", [])))
+        XCTAssertTrue(strings.contains("Last update failed"))
     }
 }
 

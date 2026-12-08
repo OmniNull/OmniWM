@@ -116,7 +116,6 @@ actor ShellWidgetSourceLoader {
             source.profile = input.profile
             source.principal = input.principal
             source.fontFolders = ShellFontLibrary.folders(input.directories)
-            source.strings = try ShellStrings.load(input.directories)
             return source
         }
         let resolution = try input.resolveComponents()
@@ -142,7 +141,6 @@ actor ShellWidgetSourceLoader {
         source.profile = input.profile
         source.principal = input.principal
         source.fontFolders = ShellFontLibrary.folders(input.directories)
-        source.strings = try ShellStrings.load(input.directories)
         if !input.isBarComponent {
             let settings = try? ShellRootSettings.load(input.name, folder: input.sourceURL.deletingLastPathComponent())
             source.network = settings?.network ?? []
@@ -198,9 +196,7 @@ actor ShellWidgetSourceLoader {
             let url = input.sourceURL.deletingLastPathComponent().appendingPathComponent(ShellRootSettings.fileName)
             result[url.path] = SettingsFileAccess.currentFingerprint(at: url)
         }
-        for url in ShellFontLibrary.folders(input.directories).flatMap(ShellFontLibrary.files(in:))
-            + ShellStrings.files(input.directories)
-        {
+        for url in ShellFontLibrary.folders(input.directories).flatMap(ShellFontLibrary.files(in:)) {
             result[url.path] = SettingsFileAccess.currentFingerprint(at: url)
         }
         if let instances = input.componentInstances {
@@ -237,7 +233,6 @@ actor ShellWidgetSourceLoader {
     private static func isMetadata(_ relative: Substring) -> Bool {
         let components = relative.split(separator: "/")
         let path = components.first == "widgets" && components.count > 2 ? components.dropFirst(2) : components[...]
-        if path.count == 2 { return path[path.startIndex] == ShellStrings.folder }
         guard path.count == 1, let name = path.first else { return false }
         return name == ShellComponentCatalog.manifestName || name == ShellRootSettings.fileName ||
             name == ShellStyleManifest.fileName

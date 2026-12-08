@@ -169,14 +169,14 @@ local function lyrics(media)
     elseif data and (data.access == "off" or data.access == "blocked") then
         body = ui.stack{ w = SECTION, h = height, state("lyrics", data.message, "secondaryForeground") }
     elseif data and data.status == "loading" then
-        body = ui.stack{ w = SECTION, h = height, state("lyrics", omniwm.l10n("Loading lyrics…"), "secondaryForeground") }
+        body = ui.stack{ w = SECTION, h = height, state("lyrics", "Loading lyrics…", "secondaryForeground") }
     else
-        body = ui.stack{ w = SECTION, h = height, state("sentiment_sad", omniwm.l10n("No lyrics found"), "mutedForeground") }
+        body = ui.stack{ w = SECTION, h = height, state("sentiment_sad", "No lyrics found", "mutedForeground") }
     end
     return ui.column{ w = SECTION, gap = tokens.spacing.medium, center = false,
         ui.row{ gap = tokens.spacing.medium,
             surface.icon("lyrics", { size = tokens.icon.medium }),
-            ui.text{ text = omniwm.l10n("Lyrics"), font = "Google Sans Flex", size = tokens.title.medium } },
+            ui.text{ text = "Lyrics", font = "Google Sans Flex", size = tokens.title.medium } },
         body,
         ui.row{ h = 40, gap = tokens.spacing.small, pad = tokens.padding.medium, radius = 20, fill = "secondaryContainer",
             hover = "secondaryContainerForeground/0.08", onClick = media.open,
@@ -192,8 +192,8 @@ local function empty()
             ui.path{ d = shapes.path("ClamShell"), viewBox = shapes.viewBox, w = tokens.icon.large * 2 + 2 * tokens.padding.extraLarge,
                 h = tokens.icon.large * 2 + 2 * tokens.padding.extraLarge, fill = "accentContainer" },
             surface.icon("queue_music", { size = tokens.icon.large * 2, color = "accentContainerForeground" }) },
-        ui.text{ text = omniwm.l10n("Nothing is playing"), font = "Google Sans Flex", size = tokens.headline.medium },
-        ui.text{ text = omniwm.l10n("Play something to see it here"), font = "Google Sans Flex", size = tokens.body.large,
+        ui.text{ text = "Nothing is playing", font = "Google Sans Flex", size = tokens.headline.medium },
+        ui.text{ text = "Play something to see it here", font = "Google Sans Flex", size = tokens.body.large,
             color = "secondaryForeground" } }
 end
 

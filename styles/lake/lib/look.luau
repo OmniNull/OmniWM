@@ -42,13 +42,13 @@ return require("./skin")({
             ui.input(input) }
         if m.query ~= "" then
             field[#field + 1] = ui.stack{ w = 20, h = 20, radius = 10, hover = HOVER,
-                onClick = "palette clear", help = omniwm.l10n("Clear"),
+                onClick = "palette clear", help = "Clear",
                 ui.symbol{ name = "xmark.circle.fill", size = 13, color = "secondaryForeground" } }
         end
         local row = { w = width, h = 56, gap = 8, pad = 9, ui.row(field) }
         if m.browseModes then
             row[#row + 1] = ui.stack{ w = 30, h = 30, radius = 15, fill = QUIET, hover = HOVER,
-                onClick = "palette menu modes", help = omniwm.l10n("Browse modes"),
+                onClick = "palette menu modes", help = "Browse modes",
                 ui.symbol{ name = "ellipsis", size = 13, weight = "semibold", color = "secondaryForeground" } }
         end
         return ui.row(row)

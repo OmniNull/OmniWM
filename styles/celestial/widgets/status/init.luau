@@ -36,7 +36,7 @@ function render(ctx: Context)
     local scale = style.height / 60
     local items = {}
     if setting(ctx, "audio", false) and data.volume then
-        items[#items + 1] = entry("audio", glyph(icons.volume(data.volume / 100, data.muted), scale), omniwm.l10n("Volume"))
+        items[#items + 1] = entry("audio", glyph(icons.volume(data.volume / 100, data.muted), scale), "Volume")
     end
     if setting(ctx, "keyboard", false) and data.inputSource then
         items[#items + 1] = entry("keyboard", ui.text{ text = data.inputSource.short, font = "Google Sans Flex",
@@ -44,7 +44,7 @@ function render(ctx: Context)
             color = style.textColor ~= nil and "foreground" or TINT }, data.inputSource.name)
     end
     if setting(ctx, "network", true) then
-        items[#items + 1] = entry("network", glyph(status.wifiIcon(data.wifi), scale), omniwm.l10n("Wi-Fi"))
+        items[#items + 1] = entry("network", glyph(status.wifiIcon(data.wifi), scale), "Wi-Fi")
     end
     local bluetooth = data.bluetooth
     if setting(ctx, "bluetooth", true) and bluetooth then
@@ -56,13 +56,13 @@ function render(ctx: Context)
             end
         end
         items[#items + 1] = entry("bluetooth", style.vertical and ui.column(group) or ui.row(group),
-            omniwm.l10n("Bluetooth"))
+            "Bluetooth")
     end
     local level = data.battery
     if setting(ctx, "battery", true) and level then
         local low = level <= 20 and not data.charging
         items[#items + 1] = entry("battery", glyph(icons.battery(level / 100, data.charging), scale, low and "error" or nil),
-            omniwm.l10n("Battery"))
+            "Battery")
     end
     if #items == 0 then
         return ui.box{ w = 0, h = 0 }

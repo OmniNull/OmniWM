@@ -41,9 +41,9 @@ Other GitHub repositories with installed styles appear under **Added from GitHub
 
 ## Writing a style
 
-Put `style.luau` at the root of a single-style repository, or use `styles/<name>/style.luau` for each style in a collection. The gallery reads the manifest without running style code. It uses the same literal-table reader as `strings/<locale>.luau`, `widgets/<name>/settings.luau` and `component.manifest.luau`. These files return data directly: strings, numbers, booleans and tables. Keep calculations and `require` calls in executable files such as `component.luau`. Profile and theme files may also use calculations and local helpers.
+Put `style.luau` at the root of a single-style repository, or use `styles/<name>/style.luau` for each style in a collection. The gallery reads the manifest without running style code. It uses the same literal-table reader as `widgets/<name>/settings.luau` and `component.manifest.luau`. These files return data directly: strings, numbers, booleans and tables. Keep calculations and `require` calls in executable files such as `component.luau`. Profile and theme files may also use calculations and local helpers.
 
-A style's `style.luau` gives, in English, its title, summary, version (such as `1.0.0`) and the style API it was written for. OmniWM keeps Default when a style was written for another API or a newer OmniWM. Its `strings/<locale>.luau` files translate the text its widgets and options show; a missing translation falls back to the language, then English, then OmniWM's own strings.
+A style's `style.luau` gives, in English, its title, summary, version (such as `1.0.0`) and the style API it was written for. OmniWM keeps Default when a style was written for another API or a newer OmniWM.
 
 ## Profile settings
 

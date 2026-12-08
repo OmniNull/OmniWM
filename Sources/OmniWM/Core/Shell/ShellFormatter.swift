@@ -24,8 +24,18 @@ enum ShellFormatter {
             case OMNI_FORMAT_OFFSET: offset(value, zone: text(zone, zoneLength)).map(String.init)
             default: string(kind: UInt32(kind), value, digits: Int(digits))
             }
-            return result.map { ShellLocalizer.copy($0, into: out, capacity: capacity) } ?? 0
+            return result.map { copy($0, into: out, capacity: capacity) } ?? 0
         }
+
+    private static func copy(_ text: String, into out: UnsafeMutablePointer<CChar>, capacity: Int) -> Int {
+        let utf8 = Array(text.utf8)
+        var length = min(utf8.count, capacity)
+        while length > 0, length < utf8.count, utf8[length] & 0xC0 == 0x80 {
+            length -= 1
+        }
+        utf8.withUnsafeBufferPointer { _ = memcpy(out, $0.baseAddress, length) }
+        return length
+    }
 
     static func date(_ seconds: Double, template: String, zone: String?, locale: Locale = .current) -> String? {
         guard let timeZone = timeZone(zone), !template.isEmpty else { return nil }

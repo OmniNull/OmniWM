@@ -98,7 +98,7 @@ struct ShellIslandInspector: View {
         Section("Actions") {
             ForEach(ShellDesktopEditor.islandActionKeys, id: \.self) { key in
                 if let option = editor.islandRootOptions[key] {
-                    Picker(editor.strings.title(option.title), selection: Binding(
+                    Picker(option.title, selection: Binding(
                         get: {
                             if case let .string(value)? = editor.islandRootValues[key] ?? option.defaultValue {
                                 value
@@ -158,7 +158,7 @@ struct ShellIslandPlacementInspector: View {
                 guard next.isFinite, (1 ... 8192).contains(next) else { return }
                 editor.setIslandPlacement(next, key: key)
             }
-        ), step: 20, valueText: String(localized: "\(Int(value)) pt"))
+        ), step: 20, valueText: "\(Int(value)) pt")
     }
 }
 
@@ -166,7 +166,6 @@ private struct ShellIslandOptionRows: View {
     let editor: ShellDesktopEditor
     var component: String?
     let keys: [String]
-    @Environment(\.locale) private var locale
 
     var body: some View {
         ForEach(keys, id: \.self) { key in
@@ -175,15 +174,14 @@ private struct ShellIslandOptionRows: View {
                     let draftKey: ShellEditorDraft.Key = component.map { .component($0, option: key) }
                         ?? .islandRoot(editor.island?.root ?? "", option: key)
                     ShellDesktopTextDraft(
-                        editor: editor, widget: draftKey.widget, option: key, title: title(option),
+                        editor: editor, widget: draftKey.widget, option: key, title: option.title,
                         multiline: option.kind == .strings, maximum: option.maxLength
                     )
                 } else {
                     let target = component.map { editor.componentTarget($0, key: key) } ?? editor.islandRootTarget(key)
                     ShellSettingsOptionRow(
                         key: key, option: option,
-                        value: editor.pending(target, as: ShellComponentValue.self) ?? values[key],
-                        strings: editor.strings
+                        value: editor.pending(target, as: ShellComponentValue.self) ?? values[key]
                     ) { value in
                         if let component {
                             editor.setComponentOption(
@@ -207,9 +205,5 @@ private struct ShellIslandOptionRows: View {
 
     private var values: [String: ShellComponentValue] {
         component.flatMap { editor.component($0)?.options } ?? editor.islandRootValues
-    }
-
-    private func title(_ option: ShellComponentOption) -> String {
-        editor.strings.title(option.title, locale: locale)
     }
 }

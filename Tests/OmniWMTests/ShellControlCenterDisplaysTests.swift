@@ -12,7 +12,7 @@ final class ShellControlCenterDisplaysTests: XCTestCase {
     func testDisplaysTabDemandsDisplayDataAndKeepsSettingsLinkWithoutData() throws {
         let widget = try makeWidget(tab: "overview")
         let tab = try XCTUnwrap(widget.renderPopout().first {
-            widget.text.string($0.content.help) == ShellLocalizer.string("Displays", [])
+            widget.text.string($0.content.help) == "Displays"
         })
         let demand = ShellDataKey.brightness.bit | ShellDataKey.nightShift.bit
         XCTAssertEqual(renderDependencies(widget) & demand, 0)
@@ -21,7 +21,7 @@ final class ShellControlCenterDisplaysTests: XCTestCase {
         XCTAssertEqual(renderDependencies(widget) & demand, demand)
         XCTAssertTrue(sliders(widget).isEmpty)
         XCTAssertEqual(
-            widget.strings(OMNI_VIEW_POPOUT).filter { $0 == ShellLocalizer.string("Unavailable", []) }.count,
+            widget.strings(OMNI_VIEW_POPOUT).filter { $0 == "Unavailable" }.count,
             2
         )
         XCTAssertFalse(commands(widget).contains { $0.hasPrefix("night-shift ") })
@@ -88,7 +88,7 @@ final class ShellControlCenterDisplaysTests: XCTestCase {
             let controls = sliders(widget)
             XCTAssertEqual(controls.map(\.content.value), [250] + displays.map { UInt32($0.value * 10) })
             let legacy = try XCTUnwrap(controls.first).content
-            XCTAssertEqual(widget.text.string(legacy.help), ShellLocalizer.string("Main Display", []))
+            XCTAssertEqual(widget.text.string(legacy.help), "Main Display")
             XCTAssertEqual(widget.invoke(legacy.action, view: OMNI_VIEW_POPOUT, event: ended), ["brightness set 37"])
         }
         widget.set("brightness") {
@@ -103,7 +103,7 @@ final class ShellControlCenterDisplaysTests: XCTestCase {
         for (enabled, status, expected) in [(false, "Off", "night-shift on"), (true, "On", "night-shift off")] {
             widget.set("nightShift") { ShellNightShift(available: true, enabled: enabled).write(into: &$0) }
             XCTAssertEqual(commands(widget).filter { $0.hasPrefix("night-shift ") }, [expected])
-            XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(status, [])))
+            XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(status))
         }
         widget.set("nightShift") { ShellNightShift().write(into: &$0) }
         XCTAssertFalse(commands(widget).contains { $0.hasPrefix("night-shift ") })

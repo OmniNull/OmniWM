@@ -105,7 +105,7 @@ final class ShellStyleInstallerTests: XCTestCase {
                 label
             )
         }
-        for name in ["", ".hidden", ShellDefaults.profile, ShellStrings.folder, "a/b"] {
+        for name in ["", ".hidden", ShellDefaults.profile, "strings", "a/b"] {
             XCTAssertThrowsError(
                 try ShellStyleInstaller.validate(ShellStylePayload(
                     name: name,

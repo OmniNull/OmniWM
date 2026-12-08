@@ -6,7 +6,6 @@ import SwiftUI
 struct ShellDesktopWidgetInspector: View {
     let editor: ShellDesktopEditor
     let widget: String
-    @Environment(\.locale) private var locale
 
     private var schema: ShellRootSettings? {
         editor.schema(for: widget)
@@ -19,7 +18,7 @@ struct ShellDesktopWidgetInspector: View {
                 Text(ShellWidgetSettingsModel.description(widget)).font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Source", value: source).font(.caption).foregroundStyle(.secondary)
                 if let status = editor.status(for: widget) {
-                    LabeledContent("Status", value: ShellWidgetSettingsModel.title(status.state, locale: locale))
+                    LabeledContent("Status", value: ShellWidgetSettingsModel.title(status.state))
                         .font(.caption)
                     if let error = status.error {
                         Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
@@ -72,15 +71,14 @@ struct ShellDesktopWidgetInspector: View {
             launcherMode(key)
         } else if option.kind == .strings || option.kind == .string && !key.lowercased().hasSuffix("color") {
             ShellDesktopTextDraft(
-                editor: editor, widget: widget, option: key, title: title(option),
+                editor: editor, widget: widget, option: key, title: option.title,
                 multiline: option.kind == .strings, maximum: option.maxLength
             )
         } else {
             let target = editor.widgetTarget(widget, key: key)
             ShellSettingsOptionRow(
                 key: key, option: option,
-                value: editor.pending(target, as: ShellComponentValue.self) ?? editor.values(for: widget)[key],
-                strings: editor.strings
+                value: editor.pending(target, as: ShellComponentValue.self) ?? editor.values(for: widget)[key]
             ) {
                 editor.setWidget($0, widget: widget, key: key, continuous: option.kind == .number)
             }
@@ -103,14 +101,10 @@ struct ShellDesktopWidgetInspector: View {
 
     private var source: String {
         switch editor.layout?.source(of: widget) {
-        case .builtIn: String(localized: "Built-in")
+        case .builtIn: "Built-in"
         case let .profile(name): editor.configuration.styleTitle(name)
-        case .yours: String(localized: "Your shell folder")
-        case nil: String(localized: "Unavailable")
+        case .yours: "Your shell folder"
+        case nil: "Unavailable"
         }
-    }
-
-    private func title(_ option: ShellComponentOption) -> String {
-        editor.strings.title(option.title, locale: locale)
     }
 }

@@ -69,7 +69,7 @@ local function hero(ctx: Context, icon: string, label: string, detail: string, u
                 ui.box{ align = "leading", w = math.max(barWidth * math.clamp((temperature or 0) / 100, 0, 1), 1),
                     h = tokens.padding.small, radius = tokens.padding.small / 2, fill = tint, animate = motion.normal } } },
         ui.column{ align = "bottomTrailing", dx = -tokens.padding.medium, dy = -tokens.padding.medium, gap = 0,
-            ui.text{ text = omniwm.l10n("Usage"), font = "Google Sans Flex", size = tokens.body.small, color = "secondaryForeground" },
+            ui.text{ text = "Usage", font = "Google Sans Flex", size = tokens.body.small, color = "secondaryForeground" },
             ui.stack{ w = shapeSize, h = shapeSize,
                 ui.path{ d = shapes.path(shape), viewBox = shapes.viewBox, w = shapeSize, h = shapeSize,
                     fill = "secondaryContainer", animate = "spatial" },
@@ -85,7 +85,7 @@ local function usageGauge(ctx: Context, fraction: number, tint: string, icon: st
     end
     inside[#inside + 1] = ui.text{ text = ctx.format.percent(fraction), font = "Google Sans Flex", size = tokens.title.large,
         color = tint }
-    inside[#inside + 1] = ui.text{ text = omniwm.l10n("Used"), font = "Google Sans Flex", size = tokens.body.small,
+    inside[#inside + 1] = ui.text{ text = "Used", font = "Google Sans Flex", size = tokens.body.small,
         color = "secondaryForeground" }
     layers[#layers + 1] = ui.column(inside)
     return ui.stack(layers)
@@ -98,7 +98,7 @@ local function storage(ctx: Context)
         ctx.format.bytes(system.disk.total, "file")) or ""
     return card(SIDE, NETWORK.h, tokens.rounding.extraExtraLarge, { ui.column{ gap = tokens.spacing.small,
         usageGauge(ctx, fraction, "secondaryAccent", "hard_drive"),
-        ui.text{ text = omniwm.l10n("Storage"), font = "Google Sans Flex", size = tokens.title.medium },
+        ui.text{ text = "Storage", font = "Google Sans Flex", size = tokens.title.medium },
         ui.text{ text = usage, font = "Google Sans Flex", size = tokens.body.small, color = "secondaryAccent",
             maxWidth = SIDE - 24 } } })
 end
@@ -112,7 +112,7 @@ local function memory(ctx: Context)
     return card(SIDE, NETWORK.h, tokens.rounding.medium, { ui.column{ gap = tokens.spacing.small,
         ui.row{ gap = tokens.spacing.small,
             surface.icon("memory_alt", { size = tokens.icon.medium, color = "tertiaryAccent", filled = true }),
-            ui.text{ text = omniwm.l10n("Memory"), font = "Google Sans Flex", size = tokens.title.medium } },
+            ui.text{ text = "Memory", font = "Google Sans Flex", size = tokens.title.medium } },
         usageGauge(ctx, fraction, "tertiaryAccent"),
         ui.text{ text = usage, font = "Google Sans Flex", size = tokens.body.small, maxWidth = SIDE - 24 } } })
 end
@@ -140,7 +140,7 @@ local function network(ctx: Context)
             h = graph, fill = "tertiaryAccent/0.2" }
         layers[#layers + 1] = ui.path{ d = down, w = inner, h = graph, border = "tertiaryAccent", borderWidth = 2 }
     else
-        layers[#layers + 1] = ui.text{ text = omniwm.l10n("Collecting data…"), font = "Google Sans Flex", size = tokens.body.small,
+        layers[#layers + 1] = ui.text{ text = "Collecting data…", font = "Google Sans Flex", size = tokens.body.small,
             color = "mutedForeground" }
     end
     local function line(icon: string, label: string, value: string, tint: string)
@@ -158,28 +158,28 @@ local function network(ctx: Context)
     return card(NETWORK.w, NETWORK.h, tokens.rounding.extraLarge, { ui.column{ w = inner, gap = 0, center = false,
         ui.row{ gap = tokens.spacing.small,
             surface.icon("swap_vert", { size = tokens.icon.medium, color = "accent" }),
-            ui.text{ text = omniwm.l10n("Network"), font = "Google Sans Flex", size = tokens.title.medium } },
+            ui.text{ text = "Network", font = "Google Sans Flex", size = tokens.title.medium } },
         ui.box{ w = 1, h = tokens.spacing.medium },
         ui.stack(layers),
         ui.box{ w = 1, h = tokens.spacing.small },
-        line("download", omniwm.l10n("Download"), speed(rate and rate.down), "tertiaryAccent"),
-        line("upload", omniwm.l10n("Upload"), speed(rate and rate.up), "secondaryAccent"),
-        line("history", omniwm.l10n("Total"), total, "secondaryForeground") } })
+        line("download", "Download", speed(rate and rate.down), "tertiaryAccent"),
+        line("upload", "Upload", speed(rate and rate.up), "secondaryAccent"),
+        line("history", "Total", total, "secondaryForeground") } })
 end
 
 local function tankContents(ctx: Context, accent: string, text: string, detail: string)
     local level = ctx.data.battery or 0
     local power = ctx.data.power
-    local status = (power and power.charged) and omniwm.l10n("Fully charged")
-        or ctx.data.charging and omniwm.l10n("Charging")
+    local status = (power and power.charged) and "Fully charged"
+        or ctx.data.charging and "Charging"
         or (power and power.remaining) and (power.remaining >= 60
-            and omniwm.l10n("%lldh %lldm", power.remaining // 60, power.remaining % 60)
-            or omniwm.l10n("%lldm", power.remaining))
+            and string.format("%dh %dm", power.remaining // 60, power.remaining % 60)
+            or string.format("%dm", power.remaining))
         or "…"
     local inner = TANK - 2 * tokens.padding.medium
     return ui.column{ w = inner, h = HEIGHT - 2 * tokens.padding.medium, gap = 0, center = false,
         surface.icon("battery_full", { size = tokens.icon.large, color = accent }),
-        ui.text{ text = omniwm.l10n("Battery"), font = "Google Sans Flex", size = tokens.body.medium, color = text },
+        ui.text{ text = "Battery", font = "Google Sans Flex", size = tokens.body.medium, color = text },
         ui.box{ grow = 1, w = 1 },
         ui.text{ align = "trailing", text = status, font = "Google Sans Flex", size = tokens.body.small, color = detail },
         ui.row{ w = inner, gap = tokens.spacing.extraSmall,
@@ -218,9 +218,9 @@ local function tab(ctx: Context)
     local row = { gap = GAP, center = false,
         ui.column{ gap = GAP, center = false,
             ui.row{ gap = GAP,
-                hero(ctx, "memory", omniwm.l10n("CPU"), system and system.host.chip or "", data.cpu,
+                hero(ctx, "memory", "CPU", system and system.host.chip or "", data.cpu,
                     thermal and thermal.cpu, "accent"),
-                hero(ctx, "desktop_windows", omniwm.l10n("GPU"), thermal and thermal.gpuName or "", data.gpu,
+                hero(ctx, "desktop_windows", "GPU", thermal and thermal.gpuName or "", data.gpu,
                     thermal and thermal.gpu, "secondaryAccent") },
             ui.row{ gap = GAP, storage(ctx), network(ctx), memory(ctx) } } }
     if data.battery then

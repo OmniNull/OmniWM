@@ -7,5 +7,5 @@ function render(ctx: Context)
     if not ctx.select("bar", "style", "hidesMenuBar") then
         return ui.box{ w = 0, h = 0 }
     end
-    return button.render(ctx, { symbol = "applelogo", action = "menu apple", help = omniwm.l10n("Apple Menu") })
+    return button.render(ctx, { symbol = "applelogo", action = "menu apple", help = "Apple Menu" })
 end

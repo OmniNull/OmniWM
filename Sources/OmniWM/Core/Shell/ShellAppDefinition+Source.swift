@@ -37,7 +37,6 @@ extension ShellAppDefinition {
         source.componentDescriptors = descriptors
         source.assetPackages = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.widget, $0.folder) })
         source.fontFolders = ShellFontLibrary.folders([folder])
-        source.strings = try ShellStrings.load([folder])
         source.profile = "app.\(id)"
         source.principal = ShellWidgetPrincipal(role: .root, name: source.profile, folder: folder)
         return source

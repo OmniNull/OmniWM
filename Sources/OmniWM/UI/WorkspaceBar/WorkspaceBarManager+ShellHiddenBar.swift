@@ -83,7 +83,7 @@ extension WorkspaceBarManager {
     private static func hiddenBarMenuMessage(_ message: String) -> HiddenBarMenuPage {
         HiddenBarMenuPage(title: nil, rows: [
             HiddenBarMenuRow(
-                id: "", title: ShellLocalizer.string(message, []), enabled: false,
+                id: "", title: message, enabled: false,
                 mark: nil, shortcut: nil, submenu: false, separator: false
             )
         ], backID: nil)

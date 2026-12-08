@@ -29,8 +29,8 @@ final class ShellLiteralMetadataTests: XCTestCase {
     }
 
     func testOnlyLiteralsAreAcceptedAndErrorsIdentifyTheirSourceLine() {
-        let file = "strings/en.luau"
-        let prefix = ["-- test translations", "return {"]
+        let file = "style.luau"
+        let prefix = ["-- test metadata", "return {"]
         for entry in [
             "name = require('./name'),",
             "name = 1 + 2,",

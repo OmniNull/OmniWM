@@ -4609,35 +4609,6 @@ int assetReference(lua_State *L) {
     return 1;
 }
 
-int localizeMessage(lua_State *L) {
-    auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
-    size_t keyLength = 0;
-    const char *key = luaL_checklstring(L, 1, &keyLength);
-    if (vm->localizer == nullptr) {
-        lua_settop(L, 1);
-        return 1;
-    }
-    constexpr int maximumArguments = 8;
-    omni_l10n_arg arguments[maximumArguments];
-    int count = std::min(lua_gettop(L) - 1, maximumArguments);
-    luaL_checkstack(L, count, "l10n");
-    for (int i = 0; i < count; i++) {
-        int index = i + 2;
-        omni_l10n_arg &argument = arguments[i];
-        argument = omni_l10n_arg{};
-        if (lua_type(L, index) == LUA_TNUMBER) {
-            argument.number = lua_tonumber(L, index);
-        } else {
-            argument.kind = 1;
-            argument.text = luaL_tolstring(L, index, &argument.length);
-        }
-    }
-    char buffer[1024];
-    size_t length = vm->localizer(vm->localizerContext, key, keyLength, arguments, static_cast<size_t>(count), buffer, sizeof buffer);
-    lua_pushlstring(L, buffer, std::min(length, sizeof buffer));
-    return 1;
-}
-
 int formatValue(lua_State *L) {
     auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
     auto kind = static_cast<uint8_t>(lua_tointeger(L, lua_upvalueindex(1)));

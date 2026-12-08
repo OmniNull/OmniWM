@@ -122,7 +122,7 @@ struct ShellConfigurationInputs: Sendable {
         for path in files.keys where !path.contains("/widgets/") {
             let url = URL(fileURLWithPath: path)
             if url.lastPathComponent == ShellStyleManifest.fileName || url.lastPathComponent == "shell.luau" ||
-                ["themes", ShellStrings.folder].contains(url.deletingLastPathComponent().lastPathComponent)
+                url.deletingLastPathComponent().lastPathComponent == "themes"
             {
                 files[path] = SettingsFileAccess.currentFingerprint(at: url)
             }

@@ -164,7 +164,6 @@ struct ShellBarEffect: Equatable, Sendable {
 struct ShellStyle: Equatable, Sendable {
     let name: String
     var manifest: ShellStyleManifest?
-    var strings = ShellStrings.empty
     var receipt: ShellStyleInstaller.Receipt?
     var problem: String?
 
@@ -178,7 +177,6 @@ struct ShellStyle: Equatable, Sendable {
         do {
             style.receipt = try ShellStyleInstaller.receipt(in: folder)
             style.manifest = try ShellStyleManifest.load(in: folder)
-            style.strings = try ShellStrings.load(ShellConfig.directories(for: profile, in: shellDirectory))
         } catch {
             style.problem = error.localizedDescription
         }

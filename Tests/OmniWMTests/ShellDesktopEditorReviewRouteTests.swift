@@ -174,12 +174,11 @@ extension ShellDesktopEditorTests {
     }
 
     func testRuntimeStatesHaveHumanTitles() {
-        let locale = Locale(identifier: "en")
         for (state, title) in [
             ("loaded", "Loaded"), ("loading", "Loading"), ("failed", "Failed"),
             ("fallback", "Using built-in fallback")
         ] {
-            XCTAssertEqual(ShellWidgetSettingsModel.title(state, locale: locale), title)
+            XCTAssertEqual(ShellWidgetSettingsModel.title(state), title)
         }
     }
 }

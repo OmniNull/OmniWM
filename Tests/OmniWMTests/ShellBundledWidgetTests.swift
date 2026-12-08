@@ -416,7 +416,7 @@ final class ShellBundledWidgetTests: XCTestCase {
                         let strings = nodes.map { text.string($0.text) }
                         XCTAssertTrue(strings.contains(symbol), "\(style) \(mode)")
                         XCTAssertEqual(
-                            strings.contains(ShellLocalizer.string(label, [])),
+                            strings.contains(label),
                             !vertical,
                             "\(style) \(mode)"
                         )
@@ -920,7 +920,7 @@ final class ShellBundledWidgetTests: XCTestCase {
                     inspect: { view, nodes, text in
                         guard view == OMNI_VIEW_POPOUT else { return }
                         let heading = try XCTUnwrap(nodes.first { $0.text != 0 }, tab)
-                        XCTAssertEqual(text.string(heading.text), ShellLocalizer.string(title, []), tab)
+                        XCTAssertEqual(text.string(heading.text), title, tab)
                         let root = try XCTUnwrap(nodes.first, tab)
                         XCTAssertEqual(
                             UInt32(root.flags) & OMNI_NODE_MATERIAL_MASK,

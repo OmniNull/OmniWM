@@ -267,7 +267,7 @@ final class ShellFocusRibbonTests: XCTestCase {
         fixture.windows = []
         fixture.render()
         XCTAssertEqual(try fixture.panel().layout.height, 130)
-        XCTAssertTrue(fixture.widget.strings().contains(ShellLocalizer.string("No windows", [])))
+        XCTAssertTrue(fixture.widget.strings().contains("No windows"))
         XCTAssertFalse(fixture.tree.contains { $0.kind == .image })
         try export(fixture, state: "empty")
         XCTAssertTrue(fixture.complete(try fixture.openingTimer()))

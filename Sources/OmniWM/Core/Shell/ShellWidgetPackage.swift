@@ -272,7 +272,7 @@ actor ShellWidgetPackage {
     func load(_ source: ShellWidgetSource, validateOnly: Bool = false) async -> ShellScriptFailure? {
         guard !closing else { return ShellScriptFailure(kind: .internalError, message: "package is closed") }
         let fonts = ShellFontLibrary.shared.fonts(in: source.fontFolders)
-        guard let vm = ShellVM.make(memoryLimit: Self.memoryLimit, fonts: fonts, strings: source.strings) else {
+        guard let vm = ShellVM.make(memoryLimit: Self.memoryLimit, fonts: fonts) else {
             return ShellScriptFailure(kind: .internalError, message: "the script VM could not be created")
         }
         let loaded = ShellScript(vm: vm)

@@ -53,12 +53,12 @@ return require("./skin")({
             ui.input(input) }
         if m.browseModes then
             row[#row + 1] = ui.stack{ w = 28, h = 28, radius = 14, hover = "accent/0.14",
-                onClick = "palette menu modes", help = omniwm.l10n("Browse modes"),
+                onClick = "palette menu modes", help = "Browse modes",
                 ui.symbol{ name = "ellipsis", size = 14, weight = "semibold", color = "secondaryForeground" } }
         end
         if m.query ~= "" then
             row[#row + 1] = ui.stack{ w = 22, h = 22, radius = 11, fill = "secondaryContainer/0.6", hover = "accent/0.2",
-                onClick = "palette clear", help = omniwm.l10n("Clear"),
+                onClick = "palette clear", help = "Clear",
                 ui.symbol{ name = "xmark", size = 10, weight = "bold", color = "secondaryForeground" } }
         end
         return ui.row(row)

@@ -36,12 +36,12 @@ final class WorkspaceBarMenuButtonTests: XCTestCase {
         style.secureInput = true
         widget.render(ShellBarData(style: style))
         XCTAssertEqual(widget.strings(), [
-            ShellLocalizer.string("Secure Input is on: Option shortcuts are paused", []),
+            "Secure Input is on: Option shortcuts are paused",
             "omniwm.lock"
         ])
 
         style.secureInput = false
         widget.render(ShellBarData(style: style))
-        XCTAssertEqual(widget.strings(), [ShellLocalizer.string("Window manager controls", []), "omniwm"])
+        XCTAssertEqual(widget.strings(), ["Window manager controls", "omniwm"])
     }
 }

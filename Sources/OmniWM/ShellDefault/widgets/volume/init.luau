@@ -6,7 +6,7 @@ local audio = require("../lib/audio")
 
 function render(ctx)
     local m = audio.state(ctx)
-    local behaviour = { onClick = ui.popout, onScroll = audio.scroll, help = omniwm.l10n("Volume") }
+    local behaviour = { onClick = ui.popout, onScroll = audio.scroll, help = "Volume" }
     local button = look.volumeBar and look.volumeBar(ctx, m)
     if not button then
         local scale = look.scale(ctx)

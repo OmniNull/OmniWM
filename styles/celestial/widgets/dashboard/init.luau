@@ -24,11 +24,11 @@ type Tab = { id: string, icon: string, label: () -> string, pane: { size: Size |
 
 local function tabs(): { Tab }
     return {
-        { id = "dashboard", icon = "dashboard", label = function() return omniwm.l10n("Dashboard") end, pane = dash },
-        { id = "media", icon = "queue_music", label = function() return omniwm.l10n("Media") end, pane = mediatab },
-        { id = "performance", icon = "speed", label = function() return omniwm.l10n("Performance") end,
+        { id = "dashboard", icon = "dashboard", label = "Dashboard", pane = dash },
+        { id = "media", icon = "queue_music", label = "Media", pane = mediatab },
+        { id = "performance", icon = "speed", label = "Performance",
             pane = performance },
-        { id = "weather", icon = "cloud", label = function() return omniwm.l10n("Weather") end, pane = weathertab },
+        { id = "weather", icon = "cloud", label = "Weather", pane = weathertab },
     }
 end
 
@@ -49,7 +49,7 @@ local function tabBar(list: { Tab }, current: number, width: number)
             end,
             surface.icon(entry.icon, { size = tokens.icon.medium, color = active and "accent" or "secondaryForeground",
                 filled = active }),
-            ui.text{ text = entry.label(), font = "Google Sans Flex", size = tokens.body.medium,
+            ui.text{ text = entry.label, font = "Google Sans Flex", size = tokens.body.medium,
                 color = active and "accent" or "secondaryForeground" } }
     end
     local indicator = math.min(tabWidth - 2 * tokens.padding.large, 120)

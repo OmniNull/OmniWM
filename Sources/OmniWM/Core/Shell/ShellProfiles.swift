@@ -4,7 +4,7 @@
 import AppKit
 
 enum ShellProfiles {
-    private static let reserved: Set<String> = ["widgets", "themes", "shaders", "lib", "fonts", ShellStrings.folder]
+    private static let reserved: Set<String> = ["widgets", "themes", "shaders", "lib", "fonts", "strings"]
 
     static func names(in shellDirectory: URL) -> [String] {
         let entries = (try? FileManager.default.contentsOfDirectory(
