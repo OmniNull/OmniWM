@@ -55,8 +55,7 @@ final class SettingsViewTests: XCTestCase {
                 setMultiple: { _, _ in },
                 synchronize: { true },
                 isForced: { _ in false }
-            ),
-            isSupported: false
+            )
         )
         let hostingView = NSHostingView(rootView: SettingsView(
             settings: settings,

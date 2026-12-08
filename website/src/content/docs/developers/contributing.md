@@ -13,9 +13,9 @@ Documentation-only contributions do not require building the app. For website ch
 
 ### 1. Install Xcode
 
-Building OmniWM requires an **Apple Silicon Mac running macOS 27**, **Xcode 27** for the macOS SDK and signing tools, and the **Swift toolchain pinned in `.swift-version`**. The released OmniWM app still supports macOS 26.0 or later.
+Building and running OmniWM from `main` requires **macOS 27.0 or later on Apple Silicon**. To build, use **Xcode 27 or later** for the macOS SDK and signing tools and the **Swift toolchain pinned in `.swift-version`**. The published OmniWM v0.9.0 release supports macOS 26.0 or later.
 
-Install Xcode from [Apple Developer Downloads](https://developer.apple.com/download/all/), open it, and finish its first-launch setup. In **Xcode → Settings → Locations → Command Line Tools**, select Xcode 27. The standalone Command Line Tools package is not a substitute for this Xcode installation.
+Install Xcode from [Apple Developer Downloads](https://developer.apple.com/download/all/), open it, and finish its first-launch setup. In **Xcode → Settings → Locations → Command Line Tools**, select Xcode 27 or later. The standalone Command Line Tools package is not a substitute for this Xcode installation.
 
 Install [swiftly](https://www.swift.org/install/macos/) to manage the pinned Swift toolchain.
 

@@ -21,7 +21,7 @@ struct AppWindowCornerSettings: View {
                 Text("macOS Default").tag(Selection.systemDefault)
                 Text("Custom").tag(Selection.custom)
             }
-            .disabled(!preferences.isSupported || preferences.isManaged)
+            .disabled(preferences.isManaged)
 
             if selection == .custom {
                 cornerEditor(commitsChanges: true)
@@ -110,7 +110,7 @@ struct AppWindowCornerSettings: View {
                     preferences.chooseCustom()
                 }
             }
-            .disabled(!preferences.isSupported || preferences.isManaged)
+            .disabled(preferences.isManaged)
         }
     }
 
@@ -163,7 +163,7 @@ struct AppWindowCornerSettings: View {
                     SettingsValueText(text: radiusText, width: 72)
                 }
             }
-            .disabled(!preferences.isSupported || preferences.isManaged)
+            .disabled(preferences.isManaged)
         }
     }
 
@@ -182,11 +182,7 @@ struct AppWindowCornerSettings: View {
 
     @ViewBuilder
     private var statusContent: some View {
-        if !preferences.isSupported {
-            Text("App window corner controls require macOS 26.4 or later.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else if preferences.isManaged {
+        if preferences.isManaged {
             Label("This setting is managed by your organization.", systemImage: "lock.fill")
                 .font(.caption)
                 .foregroundStyle(.secondary)

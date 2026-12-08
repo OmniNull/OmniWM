@@ -78,7 +78,7 @@ The Settings window is a managed floating window. It opens on the active workspa
 
 **Start at Login** is managed by macOS, and **System-wide Window Corners** changes a macOS preference. Neither is stored in `settings.luau`.
 
-**Settings > Appearance > App & Motion** carries a **System-wide Window Corners** control (macOS 26.4+). It writes the system-wide preference, so it changes standard Mac app windows everywhere — including windows OmniWM does not manage — and apps that draw their own window chrome may ignore it. Affected apps must be fully quit and reopened before the new radius applies.
+**Settings > Appearance > App & Motion** carries a **System-wide Window Corners** control. It writes the system-wide preference, so it changes standard Mac app windows everywhere — including windows OmniWM does not manage — and apps that draw their own window chrome may ignore it. Affected apps must be fully quit and reopened before the new radius applies. In the published v0.9.0 release, this control requires macOS 26.4 or later.
 
 ## Live reload and recovery
 

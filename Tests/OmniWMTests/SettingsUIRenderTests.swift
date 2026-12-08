@@ -65,7 +65,7 @@ import XCTest
                 controller.workspaceBarManager.setup(controller: controller, settings: settings)
                 corners = GlobalWindowCornerPreferences(operations: .init(
                     copyMultiple: { [:] }, setMultiple: { _, _ in }, synchronize: { true }, isForced: { _ in false }
-                ), isSupported: false)
+                ))
             }
 
             func prepare() async throws {

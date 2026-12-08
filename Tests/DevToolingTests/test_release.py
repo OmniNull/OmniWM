@@ -3,6 +3,7 @@ import json
 import os
 import plistlib
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -62,12 +63,14 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.version = "0.7.4"
+        self.build = 86
         self.commit = "a" * 40
         self.original = "b" * 40
         self.head = self.commit
         self.remote_main = self.original
         self.remote_tag = None
         self.release = None
+        self.published_assets = {}
         self.download_error = False
         self.download_corrupt = False
         self.commands = []
@@ -77,7 +80,7 @@ class ReleaseTests(unittest.TestCase):
         self.manager.git = Mock(side_effect=self.git)
         self.manager.fetch = Mock()
         self.manager.verify_destinations = Mock()
-        self.manager.verify_app_zip = Mock()
+        self.manager.verify_app_zip = Mock(side_effect=lambda path, **kwargs: RELEASE.app_zip_minimum_macos(path))
         self.manager.repo_state = Mock(return_value=RELEASE.RepoState("main", True, "", 1, 0, self.commit))
         self.manager.remote_tag_commit = Mock(side_effect=lambda tag: self.remote_tag)
         self.manager.local_tag_commit = Mock(return_value=self.commit)
@@ -107,7 +110,8 @@ class ReleaseTests(unittest.TestCase):
             "OMNIWM_GHOSTTY_ARCHIVE_RELATIVE_PATH=Frameworks/GhosttyKit.xcframework/macos-arm64/libghostty-internal.a\n"
             f"OMNIWM_GHOSTTY_ARCHIVE_SHA256={RELEASE.sha256_file(archive)}\n"
         )
-        self.paths["app"].write_bytes(b"signed app fixture")
+        self.write_app_zip("27.0")
+        self.public_asset_names = {"app": f"OmniWM-v{self.version}-macos.zip", "ghostty": self.paths["ghostty"].name}
         self.paths["notes"].write_text("release notes\n")
         self.manifest = {
             "schema": RELEASE.MANIFEST_SCHEMA,
@@ -115,7 +119,7 @@ class ReleaseTests(unittest.TestCase):
             "tag": self.manager.tag(self.version),
             "previous_tag": "v0.7.3",
             "previous_version": "0.7.3",
-            "build": 86,
+            "build": self.build,
             "state": "sealed",
             "sealed": True,
             "original_main_head": self.original,
@@ -164,19 +168,11 @@ class ReleaseTests(unittest.TestCase):
             with zipfile.ZipFile(command[3]) as zipped:
                 zipped.extractall(command[4])
         elif command[:3] == ["gh", "release", "create"]:
-            self.release = {
-                "tagName": self.manifest["tag"],
-                "name": f"OmniWM v{self.version}",
-                "body": self.paths["notes"].read_text(),
-                "url": f"https://github.com/OmniNull/OmniWM/releases/tag/{self.manifest['tag']}",
-                "isDraft": False,
-                "isPrerelease": False,
-                "assets": [{"name": self.paths[name].name} for name in ("app", "ghostty")],
-            }
+            self.record_public_release(Path(command[4]), Path(command[5]))
         elif command[:3] == ["gh", "release", "download"]:
             destination = Path(command[command.index("--dir") + 1])
-            for name in ("app", "ghostty"):
-                shutil.copy2(self.paths[name], destination / self.paths[name].name)
+            for name, data in self.published_assets.items():
+                (destination / name).write_bytes(data)
         elif command[:3] == ["git", "push", "origin"]:
             if command[3] == "main":
                 self.remote_main = self.commit
@@ -185,6 +181,18 @@ class ReleaseTests(unittest.TestCase):
         elif command[:3] == ["git", "merge-base", "--is-ancestor"]:
             code = 0 if command[3] == self.remote_main else 1
         return subprocess.CompletedProcess(command, code, "", "")
+
+    def record_public_release(self, *assets):
+        self.published_assets = {path.name: path.read_bytes() for path in assets}
+        self.release = {
+            "tagName": self.manifest["tag"],
+            "name": f"OmniWM v{self.version}",
+            "body": self.paths["notes"].read_text(),
+            "url": f"https://github.com/OmniNull/OmniWM/releases/tag/{self.manifest['tag']}",
+            "isDraft": False,
+            "isPrerelease": False,
+            "assets": [{"name": name} for name in self.published_assets],
+        }
 
     def command_index(self, prefix):
         return next(index for index, command in enumerate(self.commands) if command[:len(prefix)] == prefix)
@@ -342,17 +350,21 @@ class ReleaseTests(unittest.TestCase):
                 self.manager.smoke_test(self.smoke_test_app())
         self.runner.popen.assert_not_called()
 
-    def app_zip_fixture(self):
+    def write_app_zip(self, minimum_macos):
         with zipfile.ZipFile(self.paths["app"], "w") as zipped:
             zipped.writestr(
                 "OmniWM.app/Contents/Info.plist",
                 plistlib.dumps({
                     "CFBundleShortVersionString": self.version,
-                    "CFBundleVersion": str(self.manifest["build"]),
+                    "CFBundleVersion": str(self.build),
                     "OMNIWMGitHash": self.commit[:8],
+                    "LSMinimumSystemVersion": minimum_macos,
                 }),
             )
             zipped.writestr("OmniWM.app/Contents/MacOS/OmniWM", b"executable")
+
+    def app_zip_fixture(self, minimum_macos="27.0"):
+        self.write_app_zip(minimum_macos)
         self.manager.check_distribution = Mock()
         run_command = self.run_command
 
@@ -365,13 +377,14 @@ class ReleaseTests(unittest.TestCase):
         self.runner.run.side_effect = signed_command
 
     def test_app_zip_opt_out_keeps_distribution_signature_and_quarantine_checks(self):
-        self.app_zip_fixture()
+        self.app_zip_fixture("26.0")
         with patch.dict(os.environ, {"OMNIWM_RELEASE_SKIP_APP_LAUNCH": "1"}):
-            RELEASE.ReleaseManager.verify_app_zip(
+            minimum = RELEASE.ReleaseManager.verify_app_zip(
                 self.manager, self.paths["app"], version=self.version,
                 build=self.manifest["build"], embedded_hash=self.commit[:8],
                 signing_identity=RELEASE.SIGNING_IDENTITY,
             )
+        self.assertEqual(minimum, "26.0")
         self.assertEqual(self.manager.check_distribution.call_count, 2)
         self.assertTrue(self.manager.check_distribution.call_args.kwargs["verbose"])
         self.assertTrue(any(command[:2] == ["codesign", "-dv"] for command in self.commands))
@@ -398,6 +411,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertLess(tag, release)
         self.assertLess(release, download)
         self.assertLess(download, main)
+        public_name = self.public_asset_names["app"]
+        self.assertEqual(Path(self.commands[release][4]).name, public_name)
+        self.assertEqual(self.published_assets[public_name], self.paths["app"].read_bytes())
+        self.assertEqual(set(self.published_assets), set(self.public_asset_names.values()))
         self.assertEqual(self.commands[download][-1], self.manager.ghostty_release_url(self.version))
         self.assertEqual(self.commands[download][1], "--disable")
         self.assertIn("--retry-all-errors", self.commands[download])
@@ -406,6 +423,43 @@ class ReleaseTests(unittest.TestCase):
         final = self.manager.load_manifest(self.version)
         self.assertEqual(final["state"], "published")
         self.assertTrue(all(final["published"].values()))
+        self.assertEqual(final["assets"], self.manifest["assets"])
+
+    def test_publish_revalidates_a_published_macos_26_release_under_its_legacy_name(self):
+        self.write_app_zip("26.10")
+        self.manifest["assets"]["app"]["sha256"] = RELEASE.sha256_file(self.paths["app"])
+        self.manager.save_manifest(self.manifest)
+        self.remote_tag = self.commit
+        self.record_public_release(self.paths["app"], self.paths["ghostty"])
+        self.manager.publish(self.version, True)
+        self.assertEqual(set(self.published_assets), {self.paths["app"].name, self.paths["ghostty"].name})
+        self.assertTrue(any(command[:3] == ["gh", "release", "download"] for command in self.commands))
+        self.assertFalse(any(command[:3] == ["gh", "release", "create"] for command in self.commands))
+        self.assertEqual(self.manager.load_manifest(self.version)["state"], "published")
+
+    def test_new_publish_rejects_an_old_or_invalid_minimum_before_public_mutation(self):
+        for minimum, message in (("26.10", "require macOS 27"), ("unknown", "invalid or missing LSMinimumSystemVersion")):
+            with self.subTest(minimum=minimum):
+                self.write_app_zip(minimum)
+                self.manifest["assets"]["app"]["sha256"] = RELEASE.sha256_file(self.paths["app"])
+                self.manager.save_manifest(self.manifest)
+                with self.assertRaisesRegex(RELEASE.ReleaseError, message):
+                    self.manager.publish(self.version, True)
+                self.assertIsNone(self.remote_tag)
+                self.assertIsNone(self.release)
+
+    def test_release_retry_rejects_an_unexpected_name_or_changed_public_bytes(self):
+        self.manager.publish(self.version, True)
+        self.commands.clear()
+        app_name = self.public_asset_names["app"]
+        self.release["assets"] = [{"name": self.paths[name].name} for name in ("app", "ghostty")]
+        with self.assertRaisesRegex(RELEASE.ReleaseError, "asset set does not exactly match"):
+            self.manager.publish(self.version, True)
+        self.release["assets"] = [{"name": name} for name in self.published_assets]
+        self.published_assets[app_name] = b"corrupted remote asset"
+        with self.assertRaisesRegex(RELEASE.ReleaseError, f"GitHub asset hash mismatch: {re.escape(app_name)}"):
+            self.manager.publish(self.version, True)
+        self.assertFalse(any(command[:2] == ["git", "push"] or command[:3] == ["gh", "release", "create"] for command in self.commands))
 
     def test_fresh_prepare_manifest_replays_every_public_checkpoint_idempotently(self):
         prepared = json.loads(json.dumps(self.manifest))
@@ -419,7 +473,7 @@ class ReleaseTests(unittest.TestCase):
                 checkpoint = json.loads(json.dumps(self.manifest))
                 handlers = {
                     "tag": self.manager.ensure_tag_published,
-                    "release": self.manager.ensure_release_published,
+                    "release": lambda manifest: self.manager.ensure_release_published(manifest, self.release, self.public_asset_names),
                     "main": self.manager.ensure_main_published,
                 }
                 for stage, handler in handlers.items():
@@ -470,7 +524,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_fresh_prepare_manifest_cannot_replace_already_published_notes(self):
         self.manager.ensure_tag_published(self.manifest)
-        self.manager.ensure_release_published(self.manifest)
+        self.manager.ensure_release_published(self.manifest, self.release, self.public_asset_names)
         prepared = json.loads(json.dumps(self.manifest))
         prepared.update({"state": "prepared", "sealed": False, "notes_sha256": None, "release_url": None})
         self.manager.save_manifest(prepared)

@@ -34,7 +34,7 @@ library="$scratch/libScriptARC.dylib"
 tool=Scripts/script-arc-audit
 fixture="$(mktemp -d /tmp/omniwm-script-arc.XXXXXX)"
 trap 'rm -rf "$fixture"' EXIT
-"$swiftly_bin/clang" -O2 -Wall -Werror -isysroot "$sdk" -target arm64-apple-macos26 \
+"$swiftly_bin/clang" -O2 -Wall -Werror -isysroot "$sdk" -target arm64-apple-macos27.0 \
     -dynamiclib Scripts/arc-audit/Counters.c "$tool"/Interpose/*.c \
     -I Scripts/arc-audit -I "$tool/Counters/include" -L "$sdk/usr/lib/swift" \
     -lswiftCore -lswift_Concurrency -lobjc -framework CoreFoundation \
@@ -50,7 +50,7 @@ if (($#)); then
     "$binary_dir/script-arc-audit" "$fixture" --lifetime
     exit
 fi
-"$swiftly_bin/swiftc" -O -parse-as-library -swift-version 6 -target arm64-apple-macos26.0 \
+"$swiftly_bin/swiftc" -O -parse-as-library -swift-version 6 -target arm64-apple-macos27.0 \
     Tests/LauncherCaptureFixture/LauncherCaptureFixture.swift -o "$binary_dir/LauncherCaptureFixture"
 DYLD_INSERT_LIBRARIES="$library" "$binary_dir/script-arc-audit" "$fixture" | tee "$fixture/counts.txt"
 python3 "$tool/check.py" "$swiftly_bin/lldb" "$binary_dir/script-arc-audit" "$fixture" "$fixture/counts.txt"

@@ -7,7 +7,8 @@ sidebar:
 
 ## Requirements
 
-- macOS 26+ (Tahoe) on Apple Silicon
+- Builds from `main`, including new Canary builds, require macOS 27.0 or later on Apple Silicon.
+- The published [v0.9.0 release](https://github.com/OmniNull/OmniWM/releases/tag/v0.9.0) requires macOS 26.0 or later on Apple Silicon.
 - Accessibility and Input Monitoring permissions (required at launch)
 - Screen Recording permission for Overview thumbnails, rendered wallpaper previews, drag previews, and captured Hidden Bar glyphs (optional)
 - Full Disk Access permission for Hidden Bar concealment and the OmniShell Notifications widget (optional); notification replies and dismissal also use Accessibility
@@ -72,7 +73,7 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 
 ## GitHub Releases
 
-1. Download the `OmniWM-v<version>.zip` app archive from the [latest release](https://github.com/OmniNull/OmniWM/releases/latest).
+1. On macOS 26, download `OmniWM-v0.9.0.zip` from the [v0.9.0 release](https://github.com/OmniNull/OmniWM/releases/tag/v0.9.0). On macOS 27 or later, download the OmniWM app ZIP from the [latest release](https://github.com/OmniNull/OmniWM/releases/latest). New archives end in `-macos.zip`.
 2. Extract and move `OmniWM.app` to `/Applications`.
 3. Continue with the first-launch setup.
 
@@ -100,13 +101,14 @@ To try one with a Homebrew or GitHub Releases install:
 
 Canary builds check only for newer published Canary releases. Stable builds continue to check only stable releases. Use `Install and Relaunch` in the update popup, download from the release page, or use `brew upgrade --cask omniwm@canary` if you installed that Homebrew cask and its new version is available. Older Canary builds need one manual update to gain Canary update checks.
 
-To return to stable, quit OmniWM. If you installed `omniwm@canary`, run `brew uninstall --cask omniwm@canary` followed by `brew install --cask omniwm`. For an existing `omniwm` Homebrew install, run `brew reinstall --cask omniwm`; for a direct download, replace the app with the [latest release](https://github.com/OmniNull/OmniWM/releases/latest). If stable cannot read settings saved by a canary, quit OmniWM and restore your copy. When reporting a canary bug, include its release link.
+To return to stable, quit OmniWM. If you installed `omniwm@canary`, run `brew uninstall --cask omniwm@canary` followed by `brew install --cask omniwm`. For an existing `omniwm` Homebrew install, run `brew reinstall --cask omniwm`. For a direct download, follow the [GitHub Releases instructions](#github-releases) for your macOS version. If stable cannot read settings saved by a canary, quit OmniWM and restore your copy. When reporting a canary bug, include its release link.
 
 ## Updates
 
 OmniWM checks for updates by default:
 
 - On launch, OmniWM polls the latest GitHub release at most once per day.
-- OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app zip from GitHub, checks it against the SHA-256 digest GitHub publishes for it, checks that the new app carries the release's version and is signed and notarized by the same Developer ID as the running copy, swaps the bundle in place and relaunches. If you cancel the quit, the new version starts on the next launch. The button only appears when the release has an app zip and OmniWM can write to its own bundle, so Nix store and other read-only installs keep the manual actions.
+- OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app ZIP from GitHub and verifies its SHA-256 digest, OmniWM version, Developer ID signature and notarization. In builds that require macOS 27, the updater also checks the new app's minimum macOS version before replacing the installed copy. If you cancel the quit, the new version starts on the next launch. The button is available only when the updater recognizes the app ZIP and can write to the installed bundle.
+- To move from an older build to a build that requires macOS 27, use **Open Release Page** to download and install the first update manually. On macOS 26, use the published v0.9.0 release.
 - When a newer release is available, OmniWM shows a centered popup with release notes and actions for `Install and Relaunch` (when available), `Open Release Page`, `Copy brew upgrade omniwm`, `Skip This Version`, and `Not Now`.
 - You can control this from **Settings > General > Updates** or trigger a manual check from the status bar menu with `Check for Updates...`.
