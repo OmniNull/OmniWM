@@ -418,6 +418,21 @@
     "Fade Duration" : {
 
     },
+    "Tab Rails" : {
+
+    },
+    "Beside Windows" : {
+
+    },
+    "Over Windows" : {
+
+    },
+    "Hidden" : {
+
+    },
+    "Over Windows and Hidden give grouped windows the rail’s width. Applies to Niri and Dwindle." : {
+
+    },
     "Choose how the palette searches windows, apps, commands, and files." : {
 
     },

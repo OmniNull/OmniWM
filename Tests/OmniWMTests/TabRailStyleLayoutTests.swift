@@ -159,7 +159,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
             constraints: WindowSizeConstraints(minSize: CGSize(width: 400, height: 300), maxSize: .zero, isFixed: false)
         )
 
-        for width: CGFloat in [10, 28, 10] {
+        for width: CGFloat in [10, 28, 0, 10] {
             engine.tabRailWidth = width
             let frame = try XCTUnwrap(engine.calculateLayout(for: workspace, screen: screen)[second])
             XCTAssertEqual(frame.minX, width)
@@ -225,6 +225,90 @@ final class TabRailStyleLayoutTests: XCTestCase {
             XCTAssertEqual(dwindle.tabRailWidth, enabled ? 28 : 10)
             XCTAssertNotNil(controller.layoutRefreshController.layoutState.pendingRefresh)
         }
+    }
+
+    @MainActor
+    func testOnlyOverlayRailCoversTheWindow() throws {
+        for style in [TabRailStyle.compact, .appIcons] {
+            for overlay in [false, true] {
+                let fixture = makeNiriGroup()
+                let activeWindow = try XCTUnwrap(
+                    fixture.engine.projectedActiveWindow(in: fixture.column, workspaceId: fixture.workspace)
+                )
+                fixture.engine.updateTabIndicatorWidth(overlay ? 0 : style.reservedWidth, motion: .disabled)
+                let windowFrame = try XCTUnwrap(
+                    layout(fixture.engine, workspace: fixture.workspace, orientation: .horizontal)[activeWindow.token]
+                )
+                let columnFrame = try XCTUnwrap(fixture.column.frame)
+                let rail = TabRailPlacement.frame(for: columnFrame, tabCount: 2, style: style)
+
+                XCTAssertGreaterThan(rail.height, 0)
+                XCTAssertEqual(windowFrame.minX, columnFrame.minX + (overlay ? 0 : style.reservedWidth))
+                XCTAssertEqual(windowFrame.maxX, columnFrame.maxX)
+                XCTAssertEqual(rail.intersection(windowFrame).width, overlay ? style.reservedWidth : 0)
+            }
+        }
+    }
+
+    @MainActor
+    func testOverlayAndHiddenRailsReserveNoWidth() throws {
+        let settings = makeSettings()
+        settings.borders.enabled = false
+        settings.workspaceBar.enabled = false
+        let controller = WMController(settings: settings)
+        defer { controller.layoutRefreshController.resetState() }
+        controller.niriLayoutHandler.enableNiriLayout()
+        controller.dwindleLayoutHandler.enableDwindleLayout()
+        let niri = try XCTUnwrap(controller.niriEngine)
+        let dwindle = try XCTUnwrap(controller.dwindleEngine)
+        let monitor = Monitor(
+            id: .init(displayId: 1),
+            displayId: 1,
+            frame: screen,
+            visibleFrame: screen,
+            hasNotch: false,
+            name: "Display"
+        )
+
+        for appIcons in [false, true] {
+            controller.setTabRailAppIcons(appIcons)
+            for mode in [TabRailMode.overlay, .hidden] {
+                controller.layoutRefreshController.resetState()
+                controller.setTabRailMode(mode)
+                XCTAssertEqual(settings.tabRailMode, mode)
+                XCTAssertEqual(controller.tabRailReservedWidth, 0)
+                XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, 0)
+                XCTAssertEqual(dwindle.tabRailWidth, 0)
+                XCTAssertEqual(
+                    controller.dwindleLayoutHandler.geometryContext(
+                        monitor: monitor,
+                        settings: controller.resolvedDwindleSettings(for: monitor)
+                    )?.tabRailWidth,
+                    0
+                )
+                XCTAssertEqual(
+                    controller.layoutRefreshController.layoutState.activeRefresh?.reason,
+                    .layoutConfigChanged
+                )
+                controller.setTabRailAppIcons(!appIcons)
+                XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, 0)
+                XCTAssertEqual(dwindle.tabRailWidth, 0)
+                controller.setTabRailAppIcons(appIcons)
+            }
+
+            controller.setTabRailMode(.reserved)
+            let expectedWidth: CGFloat = appIcons ? 28 : 10
+            XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, expectedWidth)
+            XCTAssertEqual(dwindle.tabRailWidth, expectedWidth)
+        }
+
+        settings.quakeTerminal.enabled = false
+        var exported = settings.toExport()
+        exported.tabRailMode = .overlay
+        settings.applyExport(exported)
+        controller.applyPersistedSettings(settings, startServices: false)
+        XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, 0)
+        XCTAssertEqual(dwindle.tabRailWidth, 0)
     }
 
     private func makeNiriGroup() -> NiriFixture {

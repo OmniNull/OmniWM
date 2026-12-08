@@ -199,12 +199,11 @@ final class SettingsStore {
         }
     }
 
-    func resetQuakeTerminalCustomFrame() {
-        quakeTerminalUseCustomFrame = false
-        quakeTerminalCustomFrame = nil
+    var tabRailAppIcons = SettingsStore.defaultExport.tabRailAppIcons {
+        didSet { scheduleSave() }
     }
 
-    var tabRailAppIcons = SettingsStore.defaultExport.tabRailAppIcons {
+    var tabRailMode = SettingsStore.defaultExport.tabRailMode {
         didSet { scheduleSave() }
     }
 

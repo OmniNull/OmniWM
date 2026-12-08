@@ -68,7 +68,8 @@ struct SettingsExport: Equatable {
     var quakeTerminal: QuakeTerminal
     var appTheming = AppTheming()
 
-    var tabRailAppIcons: Bool
+    var tabRailAppIcons = false
+    var tabRailMode = TabRailMode.reserved
     var shellPermissions = ShellPermissionDecisions()
 
     struct Island: Codable, Equatable {

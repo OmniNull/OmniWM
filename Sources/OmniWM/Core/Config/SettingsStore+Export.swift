@@ -48,11 +48,16 @@ extension SettingsStore {
             clipboard: clipboard.export(),
             quakeTerminal: quakeTerminal.export(),
             appTheming: appTheming.export(),
-            tabRailAppIcons: tabRailAppIcons,
             shellPermissions: shellPermissions.export()
         )
         workspaces.exportBehavior(into: &export)
+        exportAppearance(into: &export)
         return export
+    }
+
+    private func exportAppearance(into export: inout SettingsExport) {
+        export.tabRailAppIcons = tabRailAppIcons
+        export.tabRailMode = tabRailMode
     }
 
     func applyServiceSettings(_ export: SettingsExport) {
@@ -76,6 +81,7 @@ extension SettingsStore {
         quakeTerminal.apply(export.quakeTerminal, baseline: SettingsStore.defaultExport.quakeTerminal)
 
         tabRailAppIcons = export.tabRailAppIcons
+        tabRailMode = export.tabRailMode
         shellPermissions.apply(export.shellPermissions)
         appTheming.apply(export.appTheming)
     }

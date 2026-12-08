@@ -247,6 +247,43 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertFalse(result.export.tabRailAppIcons)
     }
 
+    func testTabRailModeDefaultsAndRoundTrips() throws {
+        var export = SettingsExport.defaults()
+        XCTAssertEqual(export.tabRailMode, .reserved)
+
+        for mode in TabRailMode.allCases {
+            export.tabRailMode = mode
+            let data = try SettingsLuauDocument.initialSource(export)
+            XCTAssertEqual(
+                try SettingsLuauFixture.fields(in: data)["appearance"]?["tabRailMode"],
+                .string(mode.rawValue)
+            )
+            XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+        }
+    }
+
+    func testMissingTabRailModeDefaultsToReserved() throws {
+        let withoutKey = try canonicalDefaultLines { lines in
+            let index = try XCTUnwrap(lines.firstIndex { $0.contains("tabRailMode = \"reserved\"") })
+            lines.remove(at: index)
+        }
+
+        let result = try SettingsLuauDocument(withoutKey)
+
+        XCTAssertEqual(result.export.tabRailMode, .reserved)
+    }
+
+    func testUnknownTabRailModeIsRejectedWithItsChoices() throws {
+        let source = ["return { appearance = {", "tabRailMode = 'overlayy'", "} }"]
+        XCTAssertThrowsError(try SettingsLuauDocument(Data(source.joined(separator: "\n").utf8))) {
+            XCTAssertEqual(
+                $0.localizedDescription,
+                #"settings.luau:2: appearance.tabRailMode: Unsupported choice "overlayy". "#
+                    + #"Expected one of "reserved", "overlay", "hidden"."#
+            )
+        }
+    }
+
     func testDefaultLuauOmitsUnassignableHotkeyActions() throws {
         let source = String(
             decoding: try SettingsLuauDocument.initialSource(.defaults()),

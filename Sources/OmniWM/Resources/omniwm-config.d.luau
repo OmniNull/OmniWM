@@ -42,6 +42,7 @@ export type OmniWMSettings = {
     }?,
     appearance: {
         tabRailAppIcons: boolean?,
+        tabRailMode: ("reserved" | "overlay" | "hidden")?,
     }?,
     borders: {
         color: {
