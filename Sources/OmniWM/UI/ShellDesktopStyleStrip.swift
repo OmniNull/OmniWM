@@ -12,6 +12,9 @@ struct ShellDesktopStyleStrip: View {
             HStack {
                 Text("Style").font(.headline)
                 Spacer()
+                Button { editor.controller.openCommunityWindow() } label: {
+                    Label("Community", systemImage: "storefront")
+                }
                 if let source = ShellStyleGallery.source {
                     Button { gallery = ShellStyleGallery(editor: editor, source: source) } label: {
                         Label("Get Styles", systemImage: "square.and.arrow.down")

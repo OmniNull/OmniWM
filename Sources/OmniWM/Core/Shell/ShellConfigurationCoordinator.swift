@@ -8,7 +8,7 @@ import Observation
 @Observable
 final class ShellConfigurationCoordinator {
     private typealias MetadataScope = ShellConfigurationInputs.MetadataScope
-    enum Observer { case settings, shellTheme }
+    enum Observer { case settings, shellTheme, community }
     struct IslandCommit: Sendable {
         let instanceID: String?
         let revision: UInt64

@@ -18,14 +18,50 @@ enum ShellStyleInstaller {
         }
     }
 
+    struct Origin: Codable, Equatable, Sendable {
+        let repository: Int64
+        let kind: String
+        let path: String
+    }
+
+    struct Catalog: Equatable, Sendable {
+        let id: String
+        let kind: String
+        let commit: String
+        let origin: Origin
+    }
+
     struct Receipt: Codable, Equatable, Sendable {
         let source: String
         let version: String
         let files: [String: String]
+        var catalog: String?
+        var kind: String?
+        var commit: String?
+        var origin: Origin?
+    }
+
+    struct Expectation: Sendable {
+        let receipt: Receipt
+        let confirmedEdits: Bool
+    }
+
+    private struct Placement {
+        let version: String
+        let catalog: Catalog?
+        let replacing: Bool
+        let expected: Expectation?
+    }
+
+    private struct Destination {
+        let parent: URL
+        let shell: URL
+        let backupName: String
     }
 
     static let receiptName = ".omniwm-style.json"
     static let backupsFolder = ".backups"
+    static let widgetsFolder = "widgets"
     private static let stagingPrefix = ".install-"
 
     static func hasChanges(in folder: URL, from receipt: Receipt) throws -> Bool {
@@ -43,51 +79,90 @@ enum ShellStyleInstaller {
 
     @discardableResult
     static func install(
-        _ payload: ShellStylePayload, into shell: URL, replacing: Bool, day: String = ShellDefaults.today
+        _ payload: ShellStylePayload, into shell: URL, replacing: Bool, catalog: Catalog? = nil,
+        expected: Expectation? = nil, day: String = ShellDefaults.today
     ) throws -> URL? {
         let manifest = try validate(payload)
-        let target = shell.appendingPathComponent(payload.name, isDirectory: true)
-        let exists = FileManager.default.fileExists(atPath: target.path)
-        guard !exists || replacing else { throw Failure("\(payload.name) is already in your shell folder") }
-        let backups = exists ? try backupsFolder(in: shell) : nil
-        let staging = shell.appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
-        do {
-            try write(payload, version: manifest.version, into: staging)
-            try rename(staging, to: target, flags: exists ? RENAME_SWAP : RENAME_EXCL)
-        } catch {
-            try? FileManager.default.removeItem(at: staging)
-            throw error
+        return try place(
+            payload,
+            Placement(version: manifest.version, catalog: catalog, replacing: replacing, expected: expected),
+            Destination(parent: shell, shell: shell, backupName: payload.name),
+            day: day
+        )
+    }
+
+    @discardableResult
+    static func installWidget(
+        _ payload: ShellStylePayload, version: String, into shell: URL, catalog: Catalog,
+        expected: Expectation? = nil, day: String = ShellDefaults.today
+    ) throws -> URL? {
+        guard ShellComponentCatalog.validName(payload.name) else {
+            throw Failure("\(payload.name) is not a valid widget name")
         }
-        guard let backups else { return nil }
-        let backup = backupURL(for: payload.name, in: backups, day: day)
-        do {
-            try rename(staging, to: backup, flags: RENAME_EXCL)
-            return backup
-        } catch {
-            Log.shell.error("Kept the previous \(payload.name) at \(staging.path): \(error.localizedDescription)")
-            return staging
+        try validatePaths(payload)
+        let widgets = shell.appendingPathComponent(widgetsFolder, isDirectory: true)
+        let target = widgets.appendingPathComponent(payload.name, isDirectory: true)
+        if let clash = widgetFolder(payload.name, in: shell, excluding: expected == nil ? nil : target) {
+            throw Failure("A widget named \(payload.name) is already in \(clash.path)")
+        }
+        try FileManager.default.createDirectory(at: widgets, withIntermediateDirectories: true)
+        return try place(
+            payload,
+            Placement(version: version, catalog: catalog, replacing: expected != nil, expected: expected),
+            Destination(parent: widgets, shell: shell, backupName: "\(widgetsFolder)-\(payload.name)"),
+            day: day
+        ) { staging in
+            _ = try ShellComponentCatalog.load(payload.name, folder: staging)
         }
     }
 
     @discardableResult
-    static func remove(_ name: String, from shell: URL, day: String = ShellDefaults.today) throws -> URL {
+    static func remove(
+        _ name: String, from shell: URL, expected: Receipt? = nil, day: String = ShellDefaults.today
+    ) throws -> URL {
         let target = shell.appendingPathComponent(name, isDirectory: true)
         guard ShellProfiles.isStyleName(name), FileManager.default.fileExists(atPath: target.path) else {
             throw Failure("\(name) is not installed")
         }
+        if let expected { try confirm(expected, in: target, name: name) }
         let backup = backupURL(for: name, in: try backupsFolder(in: shell), day: day)
         try rename(target, to: backup, flags: RENAME_EXCL)
         return backup
     }
 
     @discardableResult
+    static func removeWidget(
+        _ name: String, from shell: URL, expected: Receipt, day: String = ShellDefaults.today
+    ) throws -> URL {
+        let target = shell.appendingPathComponent(widgetsFolder, isDirectory: true)
+            .appendingPathComponent(name, isDirectory: true)
+        guard ShellComponentCatalog.validName(name), FileManager.default.fileExists(atPath: target.path) else {
+            throw Failure("\(name) is not installed")
+        }
+        try confirm(expected, in: target, name: name)
+        let backup = backupURL(for: "\(widgetsFolder)-\(name)", in: try backupsFolder(in: shell), day: day)
+        try rename(target, to: backup, flags: RENAME_EXCL)
+        return backup
+    }
+
+    @discardableResult
     static func validate(_ payload: ShellStylePayload) throws -> ShellStyleManifest {
-        let name = payload.name, files = payload.files
+        let name = payload.name
         guard ShellProfiles.isStyleName(name) else { throw Failure("\(name) is not a valid style name") }
+        try validatePaths(payload)
+        guard let data = payload.files.first(where: { $0.path == ShellStyleManifest.fileName })?.data else {
+            throw Failure("\(name) has no \(ShellStyleManifest.fileName)")
+        }
+        let manifest = try ShellStyleManifest.parse(data)
+        guard manifest.name == name else { throw Failure("\(name): its manifest names \(manifest.name)") }
+        return manifest
+    }
+
+    private static func validatePaths(_ payload: ShellStylePayload) throws {
+        let name = payload.name
         var paths: Set<String> = []
         var folders: Set<String> = []
-        for file in files {
+        for file in payload.files {
             let components = file.path.split(separator: "/", omittingEmptySubsequences: false)
             guard components.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") && !$0.contains("\\") }) else {
                 throw Failure("\(name) has an invalid path \(file.path)")
@@ -100,15 +175,76 @@ enum ShellStyleInstaller {
         if let clash = paths.intersection(folders).first {
             throw Failure("\(name)/\(clash) is both a file and a folder")
         }
-        guard let data = files.first(where: { $0.path == ShellStyleManifest.fileName })?.data else {
-            throw Failure("\(name) has no \(ShellStyleManifest.fileName)")
-        }
-        let manifest = try ShellStyleManifest.parse(data)
-        guard manifest.name == name else { throw Failure("\(name): its manifest names \(manifest.name)") }
-        return manifest
     }
 
-    private static func write(_ payload: ShellStylePayload, version: String, into folder: URL) throws {
+    static func confirm(_ expected: Receipt, in folder: URL, name: String) throws {
+        guard try receipt(in: folder) == expected else {
+            throw Failure("\(name) changed since Community was opened. Reopen it and try again.")
+        }
+    }
+
+    static func isSameItem(_ lhs: URL, _ rhs: URL) -> Bool {
+        guard let left = try? lhs.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier,
+              let right = try? rhs.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+        else { return false }
+        return left.isEqual(right)
+    }
+
+    static func widgetFolder(_ name: String, in shell: URL, excluding target: URL? = nil) -> URL? {
+        let layers = [shell] + ShellProfiles.names(in: shell)
+            .map { shell.appendingPathComponent($0, isDirectory: true) }
+            + [ShellDefaults.bundled].compactMap(\.self)
+        for layer in layers {
+            let folder = layer.appendingPathComponent(widgetsFolder, isDirectory: true)
+                .appendingPathComponent(name, isDirectory: true)
+            guard folder.standardizedFileURL != target?.standardizedFileURL else { continue }
+            if FileManager.default.fileExists(atPath: folder.path) { return folder }
+        }
+        return nil
+    }
+
+    private static func place(
+        _ payload: ShellStylePayload, _ placement: Placement, _ destination: Destination, day: String,
+        check: (URL) throws -> Void = { _ in }
+    ) throws -> URL? {
+        let parent = destination.parent, expected = placement.expected
+        let target = parent.appendingPathComponent(payload.name, isDirectory: true)
+        let exists = FileManager.default.fileExists(atPath: target.path)
+        guard !exists || placement.replacing else {
+            throw Failure("\(payload.name) is already in your shell folder")
+        }
+        if let expected {
+            guard exists else { throw Failure("\(payload.name) is not installed") }
+            try confirm(expected.receipt, in: target, name: payload.name)
+            if !expected.confirmedEdits, try hasChanges(in: target, from: expected.receipt) {
+                throw Failure("You changed \(payload.name)'s files. Update it again to confirm.")
+            }
+        }
+        let backups = exists ? try backupsFolder(in: destination.shell) : nil
+        let staging = parent.appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        do {
+            try write(payload, version: placement.version, catalog: placement.catalog, into: staging)
+            try check(staging)
+            try rename(staging, to: target, flags: exists ? RENAME_SWAP : RENAME_EXCL)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+        guard let backups else { return nil }
+        let backup = backupURL(for: destination.backupName, in: backups, day: day)
+        do {
+            try rename(staging, to: backup, flags: RENAME_EXCL)
+            return backup
+        } catch {
+            Log.shell.error("Kept the previous \(payload.name) at \(staging.path): \(error.localizedDescription)")
+            return staging
+        }
+    }
+
+    private static func write(
+        _ payload: ShellStylePayload, version: String, catalog: Catalog?, into folder: URL
+    ) throws {
         var hashes: [String: String] = [:]
         for file in payload.files {
             let url = folder.appendingPathComponent(file.path)
@@ -123,8 +259,11 @@ enum ShellStyleInstaller {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(Receipt(source: payload.source, version: version, files: hashes))
-            .write(to: folder.appendingPathComponent(receiptName), options: .withoutOverwriting)
+        let receipt = Receipt(
+            source: payload.source, version: version, files: hashes, catalog: catalog?.id, kind: catalog?.kind,
+            commit: catalog?.commit, origin: catalog?.origin
+        )
+        try encoder.encode(receipt).write(to: folder.appendingPathComponent(receiptName), options: .withoutOverwriting)
     }
 
     private static func backupsFolder(in shell: URL) throws -> URL {

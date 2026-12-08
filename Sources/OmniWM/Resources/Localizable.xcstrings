@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ has no download" : {
+
+    },
+    "%lld stars" : {
+
+    },
+    "A copy with this name is already installed from elsewhere." : {
+
+    },
+    "All Categories" : {
+
+    },
+    "All Kinds" : {
+
+    },
+    "Category" : {
+
+    },
+    "Clipboard and files you pick or drop" : {
+
+    },
+    "Community" : {
+
+    },
+    "Community Unavailable" : {
+
+    },
+    "Files you pick or drop" : {
+
+    },
     "Fill Width" : {
 
     },
@@ -10,10 +40,93 @@
     "Automatic fills up to the notch, or half the menu bar without one" : {
 
     },
+    "GitHub is limiting downloads. Try again later." : {
+
+    },
+    "Most Stars" : {
+
+    },
+    "Needs OmniWM %@ or later" : {
+
+    },
+    "Network: %@, after you allow it" : {
+
+    },
+    "Newest" : {
+
+    },
+    "Not reviewed" : {
+
+    },
+    "Oldest" : {
+
+    },
+    "Opens links" : {
+
+    },
+    "Recently Updated" : {
+
+    },
     "Reopened Apps" : {
 
     },
     "Restore Windows of Reopened Apps" : {
+
+    },
+    "Search names, descriptions, publishers and tags" : {
+
+    },
+    "Select a Package" : {
+
+    },
+    "Sort" : {
+
+    },
+    "Styles" : {
+
+    },
+    "Take %@ off the bar, drawers and island of your current style first." : {
+
+    },
+    "The community catalog isn't available in this build yet." : {
+
+    },
+    "The download failed with HTTP status %lld." : {
+
+    },
+    "The download is larger than the catalog allows." : {
+
+    },
+    "The previous copy is kept at %@." : {
+
+    },
+    "Update %@?" : {
+
+    },
+    "Update from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update from %1$@ to %2$@"
+          }
+        }
+      }
+    },
+    "Version %@ · %@ · listed %@ · updated %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Version %1$@ · %2$@ · listed %3$@ · updated %4$@"
+          }
+        }
+      }
+    },
+    "View on GitHub" : {
+
+    },
+    "What it can do" : {
 
     },
     "When an app quits and opens again within two minutes, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. After OmniWM or your Mac restarts, an app’s only window also comes back when its title changed." : {
@@ -59,6 +172,12 @@
 
     },
     "Try dragging a tiled window by its title bar in another app." : {
+
+    },
+    "Widget" : {
+
+    },
+    "Window and workspace actions" : {
 
     },
     "With tiled windows in front, press %@ to focus the window to the left." : {
@@ -125,6 +244,9 @@
 
     },
     "Undo Setup" : {
+
+    },
+    "You changed its files. The current copy is kept as a backup." : {
 
     },
     "macOS menu bar" : {
@@ -151875,6 +151997,9 @@
           }
         }
       }
+    },
+    "• %@" : {
+
     },
     "⇧ Shift" : {
       "localizations" : {

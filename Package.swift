@@ -23,6 +23,7 @@ let package = Package(
             targets: ["OmniWMCtl"]
         ),
         .executable(name: "omniwm-metadata", targets: ["OmniWMMetadataTool"]),
+        .executable(name: "omniwm-catalog", targets: ["OmniWMCatalogTool"]),
         .library(
             name: "OmniWMNowPlaying",
             type: .dynamic,
@@ -132,6 +133,22 @@ let package = Package(
             path: "Scripts/OmniWMMetadataTool"
         ),
         .target(
+            name: "OmniWMCatalog",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
+        ),
+        .executableTarget(
+            name: "OmniWMCatalogTool",
+            dependencies: ["OmniWMCatalog", "OmniWMMetadata"],
+            path: "Scripts/OmniWMCatalogTool",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
+        ),
+        .target(
             name: "OmniWMMaterialColor",
             path: "Sources/OmniWMMaterialColor",
             cxxSettings: [
@@ -155,6 +172,7 @@ let package = Package(
                 "OmniWMAutomation",
                 "OmniWMIPC",
                 "OmniWMAudioTap",
+                "OmniWMCatalog",
                 "OmniWMLayerCorners",
                 "OmniWMLauncherSPI",
                 "OmniWMWiFiSPI",
@@ -235,7 +253,7 @@ let package = Package(
         .testTarget(
             name: "OmniWMTests",
             dependencies: [
-                "OmniWM", "OmniWMAudioTap", "OmniWMAutomation", "OmniWMCtl", "OmniWMLayerCorners",
+                "OmniWM", "OmniWMAudioTap", "OmniWMAutomation", "OmniWMCatalog", "OmniWMCtl", "OmniWMLayerCorners",
                 "OmniWMMaterialColor",
                 "OmniWMScriptHost",
                 "OmniWMShellCore", "LauncherCaptureFixture"
@@ -248,6 +266,14 @@ let package = Package(
                 .swiftLanguageMode(.v6),
                 .treatAllWarnings(as: .error)
             ] + (liveChecks ? [.define("OMNIWM_LIVE_CHECKS")] : [])
+        ),
+        .testTarget(
+            name: "OmniWMCatalogTests",
+            dependencies: ["OmniWMCatalog", "OmniWMCatalogTool"],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
         )
     ],
     cxxLanguageStandard: .cxx17

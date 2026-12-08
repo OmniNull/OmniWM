@@ -99,6 +99,11 @@ enum ShellProfiles {
         return config
     }
 
+    static func selected(in shellDirectory: URL) throws -> String? {
+        guard case let .string(name)? = try personalValues(in: shellDirectory)["profile"] else { return nil }
+        return name
+    }
+
     static func sharedWeather(in shellDirectory: URL) throws -> ShellWeatherLocation? {
         guard let weather = try personalValues(in: shellDirectory)["weather"] else { return nil }
         var config = ShellConfig()

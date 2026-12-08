@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "command.community.open" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Open Community"
+          }
+        }
+      }
+    },
     "command.welcome.open" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

@@ -29,6 +29,7 @@ extension ActionCatalog {
              .openApp,
              .windowMark,
              .openWelcome,
+             .openCommunity,
              .renameWorkspace,
              .paletteShortcut,
              .overviewShortcut:

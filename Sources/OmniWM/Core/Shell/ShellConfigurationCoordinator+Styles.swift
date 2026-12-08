@@ -58,16 +58,56 @@ extension ShellConfigurationCoordinator {
         styles.first { $0.name == profile } ?? ShellStyle(name: profile)
     }
 
-    func installStyle(_ payload: ShellStylePayload, replacing: Bool) async throws -> URL? {
+    func installStyle(
+        _ payload: ShellStylePayload, replacing: Bool, catalog: ShellStyleInstaller.Catalog? = nil,
+        expected: ShellStyleInstaller.Expectation? = nil
+    ) async throws -> URL? {
         try await edit { directory in
-            (true, try ShellStyleInstaller.install(payload, into: directory, replacing: replacing))
+            (true, try ShellStyleInstaller.install(
+                payload, into: directory, replacing: replacing, catalog: catalog, expected: expected
+            ))
         }
     }
 
-    func removeStyle(_ name: String) async throws -> URL {
-        if config.profile == name {
-            _ = try await selectProfile(ShellDefaults.profile)
+    func removeStyle(_ name: String, expected: ShellStyleInstaller.Receipt? = nil) async throws -> URL {
+        try await edit { directory in
+            let target = directory.appendingPathComponent(name, isDirectory: true)
+            if let expected { try ShellStyleInstaller.confirm(expected, in: target, name: name) }
+            if let selected = try ShellProfiles.selected(in: directory), selected == name
+                || ShellConfig.isName(selected)
+                && ShellStyleInstaller.isSameItem(directory.appendingPathComponent(selected), target)
+            {
+                _ = try ShellProfiles.select(ShellDefaults.profile, in: directory)
+            }
+            return (true, try ShellStyleInstaller.remove(name, from: directory, expected: expected))
         }
-        return try await edit { directory in (true, try ShellStyleInstaller.remove(name, from: directory)) }
+    }
+
+    func removeWidget(_ name: String, expected: ShellStyleInstaller.Receipt) async throws -> URL {
+        try await edit { directory in
+            let config = try ShellConfigurationInputs.load(in: directory).config
+            let widgets = directory.appendingPathComponent(ShellStyleInstaller.widgetsFolder, isDirectory: true)
+            let target = widgets.appendingPathComponent(name, isDirectory: true)
+            let references = config.widgetReferences + (config.island?.components.map(\.widget) ?? [])
+            for reference in references
+                where ShellStyleInstaller.isSameItem(widgets.appendingPathComponent(reference), target)
+            {
+                throw ShellStyleInstaller.Failure(
+                    String(localized: "Take \(name) off the bar, drawers and island of your current style first.")
+                )
+            }
+            return (true, try ShellStyleInstaller.removeWidget(name, from: directory, expected: expected))
+        }
+    }
+
+    func installWidget(
+        _ payload: ShellStylePayload, version: String, catalog: ShellStyleInstaller.Catalog,
+        expected: ShellStyleInstaller.Expectation?
+    ) async throws -> URL? {
+        try await edit { directory in
+            (true, try ShellStyleInstaller.installWidget(
+                payload, version: version, into: directory, catalog: catalog, expected: expected
+            ))
+        }
     }
 }

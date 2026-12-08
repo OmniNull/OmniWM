@@ -10,6 +10,7 @@ extension StatusMenuItem {
         case .settings: String(localized: "Settings")
         case .appRules: String(localized: "App Rules")
         case .openShellFolder: String(localized: "Open Shell Folder")
+        case .community: String(localized: "Community")
         case .checkForUpdates: String(localized: "Check for Updates...")
         case .advanced: String(localized: "Advanced")
         case .diagnostics: String(localized: "Diagnostics")
@@ -24,6 +25,7 @@ extension StatusMenuItem {
         case .settings: "gearshape"
         case .appRules: "slider.horizontal.3"
         case .openShellFolder: "folder"
+        case .community: "storefront"
         case .checkForUpdates: "arrow.down.circle"
         case .advanced: "slider.horizontal.3"
         case .diagnostics: "stethoscope"

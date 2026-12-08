@@ -91,7 +91,7 @@ final class StatusMenuModel {
     var hasVisiblePrimaryRows: Bool {
         if canShowHiddenIcons, isMenuItemVisible(.hiddenIcons) { return true }
         if checkForUpdatesAction != nil, isMenuItemVisible(.checkForUpdates) { return true }
-        return [StatusMenuItem.settings, .appRules, .openShellFolder]
+        return [StatusMenuItem.settings, .appRules, .openShellFolder, .community]
             .contains { isMenuItemVisible($0) }
     }
 
@@ -254,6 +254,10 @@ final class StatusMenuModel {
 
     func openSponsors() {
         controller?.openSponsorsWindow()
+    }
+
+    func openCommunity() {
+        controller?.openCommunityWindow()
     }
 
     func quit(terminate: @escaping @MainActor () -> Void = { NSApplication.shared.terminate(nil) }) {

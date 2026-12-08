@@ -132,6 +132,7 @@ final class CommandHandler {
         case let .scratchpad(action): return handler.perform(action, controller: controller)
         case .openMenuAnywhere: controller.openMenuAnywhere()
         case .openSettings: controller.openSettings()
+        case .openCommunity: controller.openCommunityWindow()
         case .openWelcome: handler.openWelcome?()
         case let .windowMark(action):
             return handler.performWindowMarkAction(action, for: controller.workspaceManager.nativeManagedFocusToken)

@@ -258,6 +258,7 @@ enum ActionCatalog {
              .windowState,
              .openMenuAnywhere,
              .openSettings,
+             .openCommunity,
              .openWelcome,
              .windowMark,
              .renameWorkspace,
@@ -283,6 +284,23 @@ enum ActionCatalog {
         "command.palette.toggle", defaultValue: "Toggle Command Palette", table: "Commands", bundle: .omniWM
     )
 
+    private static func floatingTitle(for command: HotkeyCommand) -> LocalizedStringResource {
+        switch command {
+        case .raiseAllFloatingWindows: LocalizedStringResource(
+                "command.floating.raiseAll", defaultValue: "Raise All Floating Windows", table: "Commands",
+                bundle: .omniWM
+            )
+        case .toggleFloatingFocus: LocalizedStringResource(
+                "command.floating.toggleFocus", defaultValue: "Toggle Floating/Tiled Focus", table: "Commands",
+                bundle: .omniWM
+            )
+        default: LocalizedStringResource(
+                "command.floating.rescueOffscreen", defaultValue: "Rescue Off-Screen Floating Windows",
+                table: "Commands", bundle: .omniWM
+            )
+        }
+    }
+
     private static func titleResource(for command: HotkeyCommand) -> LocalizedStringResource {
         switch command {
         case .configFunction,
@@ -299,22 +317,14 @@ enum ActionCatalog {
         case let .paletteShortcut(shortcut): shortcut.title
         case let .overviewShortcut(shortcut): shortcut.title
         case .windowSwitcher: LocalizedStringResource("Window Switcher", bundle: .omniWM)
-        case .raiseAllFloatingWindows: LocalizedStringResource(
-                "command.floating.raiseAll", defaultValue: "Raise All Floating Windows", table: "Commands",
-                bundle: .omniWM
-            )
-        case .toggleFloatingFocus: LocalizedStringResource(
-                "command.floating.toggleFocus", defaultValue: "Toggle Floating/Tiled Focus", table: "Commands",
-                bundle: .omniWM
-            )
-        case .rescueOffscreenWindows: LocalizedStringResource(
-                "command.floating.rescueOffscreen", defaultValue: "Rescue Off-Screen Floating Windows",
-                table: "Commands", bundle: .omniWM
-            )
+        case .raiseAllFloatingWindows,
+             .toggleFloatingFocus,
+             .rescueOffscreenWindows: floatingTitle(for: command)
         case let .windowState(command): command.actionDisplayName()
         case .openMenuAnywhere: openMenuAnywhereTitle
         case .openWelcome: openWelcomeTitle
         case .openSettings: openSettingsTitle
+        case .openCommunity: openCommunityTitle
         case let .windowMark(action): action.actionDisplayName()
         case .renameWorkspace: renameWorkspaceTitle
         case let .presentation(command): command.actionDisplayName()

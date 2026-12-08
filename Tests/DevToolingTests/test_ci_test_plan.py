@@ -1,6 +1,7 @@
 from pathlib import Path
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -79,6 +80,23 @@ class CITestPlanTests(unittest.TestCase):
         self.assertEqual(self.selected("Tests/OmniWMTests/DeltaTests.swift"), r"OmniWMTests\.(DeltaTests|GammaBase)/")
         self.assertEqual(self.selected("Tests/OmniWMTests/ThetaTests.swift"), r"OmniWMTests\.(IotaTests|ThetaTests)/")
 
+    def test_catalog_suite_selection_keeps_same_named_suites_in_separate_targets(self):
+        path = "Tests/OmniWMCatalogTests/AlphaTests.swift"
+        local = self.root / path
+        local.parent.mkdir()
+        local.write_text("final class AlphaTests: XCTestCase {}\n")
+        catalog = "OmniWMCatalogTests.AlphaTests/testExample"
+        app = "OmniWMTests.AlphaTests/testExample"
+        selection = self.selected(path)
+        self.assertIsNotNone(re.search(selection, catalog))
+        self.assertIsNone(re.search(selection, app))
+
+        for specifier in (catalog, app):
+            with self.subTest(specifier=specifier):
+                scheduled = [group for group in plan_module.full(self.root)
+                             if bool(re.search(group["pattern"], specifier)) == (group["flag"] == "--filter")]
+                self.assertEqual(len(scheduled), 1)
+
     def test_extension_conformances_keep_the_test_case_superclass(self):
         self.assertEqual(self.selected("Tests/OmniWMTests/ZetaTests.swift"), r"OmniWMTests\.(ZetaTests)/")
 
@@ -109,10 +127,11 @@ class CITestPlanTests(unittest.TestCase):
         self.assertIn(["BetaTests"], groups[:-1])
 
     def test_shell_suites_share_one_shard_that_installs_the_shells(self):
-        with mock.patch.object(plan_module, "SHELL_SUITES", {"AlphaTests", "BetaTests"}), \
+        shells = {"OmniWMTests.AlphaTests", "OmniWMTests.BetaTests"}
+        with mock.patch.object(plan_module, "SHELL_SUITES", shells), \
                 mock.patch.dict(plan_module.SECONDS, {}, clear=True):
             groups = plan_module.full(self.root)
-        cases = set(plan_module.test_cases(self.root))
+        cases = {name.rsplit(".", 1)[1] for name in plan_module.test_cases(self.root)}
         runs = [set(self.names(group)) if group["flag"] == "--filter" else cases - set(self.names(group)) for group in groups]
         flagged = [members for group, members in zip(groups, runs) if group["shells"]]
         self.assertEqual(len(flagged), 1)

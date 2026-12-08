@@ -9,7 +9,7 @@ struct ShellStyleManifest: Equatable, Sendable {
     static let api = 1
     private static let release = #"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z"#
     private static let keys: Set = [
-        "format", "name", "version", "api", "minOmniWM", "author", "license", "tags", "title", "summary",
+        "format", "name", "version", "api", "minOmniWM", "author", "license", "tags", "category", "title", "summary",
         "description", "previews", "barEffect"
     ]
 

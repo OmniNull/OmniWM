@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import Foundation
+import OmniWMCatalog
+@testable import OmniWMCatalogTool
+import XCTest
+
+@MainActor
+final class CatalogToolTests: XCTestCase {
+    func testBuildsCollectionsAndKeepsLocalIDAcrossRevisions() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let style = "aurora"
+        let widget = "clock"
+        let styleDir = "styles/\(style)"
+        let widgetDir = "widgets/\(widget)"
+        let styleID = "\(fixture.id)/\(styleDir)"
+        let widgetID = "\(fixture.id)/\(widgetDir)"
+        let preview = "desktop.jpg"
+        let notice = "LICENSE.txt"
+        let widgetPreview = "\(widgetDir)/previews/\(preview)"
+        let previewMetadata = ", previews = { \"\(preview)\" }"
+        try fixture.writeStyle(at: styleDir, name: style, preview: preview)
+        try fixture.write("preview fixture", at: "\(styleDir)/previews/\(preview)")
+        try fixture.write("fixture notice", at: "\(styleDir)/\(notice)")
+        try fixture.writeWidget(at: widgetDir, version: fixture.version, extra: previewMetadata)
+        try fixture.write("widget preview fixture", at: widgetPreview)
+
+        let first = try await fixture.build()
+        XCTAssertEqual(Set(first.packages.map(\.id)), Set([styleID, widgetID]))
+        XCTAssertTrue(first.skipped.isEmpty)
+        let listedStyle = try XCTUnwrap(first.packages.first { $0.id == styleID })
+        XCTAssertEqual(listedStyle.category, .other)
+        XCTAssertEqual(listedStyle.previews.map(\.lastPathComponent), [preview])
+        let stylePayload = try fixture.payload(for: listedStyle)
+        XCTAssertEqual(stylePayload.files.map(\.path), [notice, CatalogManifest.styleFile])
+        let listedWidget = try XCTUnwrap(first.packages.first { $0.id == widgetID })
+        XCTAssertEqual(listedWidget.api, CatalogPackage.defaultAPI)
+        XCTAssertEqual(listedWidget.category, .utilities)
+        XCTAssertEqual(listedWidget.capabilities.network, [fixture.host])
+        XCTAssertTrue(listedWidget.capabilities.files)
+        XCTAssertEqual(listedWidget.firstListedAt, fixture.date)
+        XCTAssertEqual(
+            listedWidget.previews.map(\.standardizedFileURL),
+            [fixture.url(widgetPreview).standardizedFileURL]
+        )
+        let widgetFiles = [CatalogManifest.widgetFile, CatalogManifest.widgetCode].sorted()
+        XCTAssertEqual(listedWidget.files.map(\.path), widgetFiles)
+        XCTAssertEqual(try fixture.payload(for: listedWidget).files.map(\.path), widgetFiles)
+
+        let before = try fixture.indexBytes()
+        _ = try await fixture.build()
+        XCTAssertEqual(try fixture.indexBytes(), before)
+
+        let newVersion = "1.1.0"
+        try fixture.writeWidget(at: widgetDir, version: newVersion, extra: previewMetadata)
+        let updated = try await fixture.build()
+        let nextWidget = try XCTUnwrap(updated.packages.first { $0.id == widgetID })
+        XCTAssertEqual(nextWidget.version, newVersion)
+        XCTAssertEqual(try fixture.payload(for: listedWidget).version, fixture.version)
+        XCTAssertEqual(try fixture.payload(for: nextWidget).version, newVersion)
+    }
+
+    func testRejectsUnknownAuthoredCategories() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let widget = "widgets/clock"
+        let unknown = "Future Category"
+        try fixture.writeWidget(at: widget, version: fixture.version, category: unknown)
+
+        let index = try await fixture.build()
+        XCTAssertTrue(index.packages.isEmpty)
+        XCTAssertEqual(index.skipped, [CatalogSkip(
+            source: "\(fixture.id)/\(widget)/", reason: "Invalid widget category \(unknown)"
+        )])
+    }
+
+    func testPackageChecksRecordSkipsAndKeepValidSibling() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let valid = "widgets/valid"
+        let native = "widgets/native"
+        let nested = "styles/nested"
+        let executable = "widgets/executable/run"
+        let symlink = "widgets/linked/alias"
+        let missingPreview = "missing.jpg"
+        let oversized = "widgets/oversized/extra.luau"
+
+        try fixture.writeWidget(at: valid, version: fixture.version)
+        try fixture.writeWidget(at: native, version: fixture.version, extra: #", provider = { command = { "run" } }"#)
+        try fixture.writeStyle(at: nested, name: "nested")
+        try fixture.write("return { provider = {} }", at: "\(nested)/widgets/child/\(CatalogManifest.widgetFile)")
+        try fixture.writeWidget(at: "widgets/executable", version: fixture.version)
+        try fixture.write("native fixture", at: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fixture.url(executable).path)
+        try fixture.writeWidget(at: "widgets/linked", version: fixture.version)
+        try FileManager.default.createSymbolicLink(
+            at: fixture.url(symlink),
+            withDestinationURL: fixture.url(executable)
+        )
+        try fixture.writeStyle(at: "styles/preview", name: "preview", preview: missingPreview)
+        try fixture.writeWidget(at: "widgets/oversized", version: fixture.version)
+        try fixture.write(String(repeating: " ", count: CatalogLimits.luauSourceBytes + 1), at: oversized)
+
+        let index = try await fixture.build()
+        XCTAssertEqual(index.packages.map(\.id), ["\(fixture.id)/\(valid)"])
+        let expectedSkips = [
+            native: "Provider declaration",
+            nested: "widgets/child/\(CatalogManifest.widgetFile)",
+            "widgets/executable": "run is a symlink, executable or other unsupported file",
+            "widgets/linked": "alias is a symlink, executable or other unsupported file",
+            "styles/preview": missingPreview,
+            "widgets/oversized": "extra.luau exceeds the Luau source limit"
+        ]
+        XCTAssertEqual(index.skipped.count, expectedSkips.count)
+        for (path, reason) in expectedSkips {
+            let skip = try XCTUnwrap(index.skipped.first { $0.source == "\(fixture.id)/\(path)/" })
+            XCTAssertTrue(skip.reason.contains(reason), skip.reason)
+        }
+    }
+
+    func testConflictingVersionPreservesPublishedBytes() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let widget = "widgets/clock"
+        try fixture.writeWidget(at: widget, version: fixture.version)
+        let index = try await fixture.build()
+        let package = try XCTUnwrap(index.packages.first)
+        let indexBefore = try fixture.indexBytes()
+        let assetURL = fixture.output.appending(path: package.asset.url)
+        let assetBefore = try Data(contentsOf: assetURL)
+
+        try fixture.write("return { changed = true }", at: "\(widget)/\(CatalogManifest.widgetCode)")
+        do {
+            _ = try await fixture.build()
+            XCTFail("A published version must not change")
+        } catch let failure as CatalogToolFailure {
+            XCTAssertTrue(failure.message.contains(package.asset.url), failure.message)
+        }
+        XCTAssertEqual(try fixture.indexBytes(), indexBefore)
+        XCTAssertEqual(try Data(contentsOf: assetURL), assetBefore)
+    }
+
+    private struct Fixture {
+        let root: URL
+        let id = "local-test"
+        let version = "1.0.0"
+        let host = "example.com"
+        let date = Date(timeIntervalSince1970: 0)
+
+        init() throws {
+            root = FileManager.default.temporaryDirectory.appending(
+                path: UUID().uuidString,
+                directoryHint: .isDirectory
+            )
+            try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+            try Data("return { { dir = \"\(source.path)\", id = \"\(id)\" } }".utf8).write(to: sourcesFile)
+        }
+
+        var source: URL {
+            root.appending(path: "fixture", directoryHint: .isDirectory)
+        }
+
+        var output: URL {
+            root.appending(path: "output", directoryHint: .isDirectory)
+        }
+
+        var sourcesFile: URL {
+            root.appending(path: "sources.luau")
+        }
+
+        func url(_ path: String) -> URL {
+            source.appending(path: path)
+        }
+
+        func write(_ text: String, at path: String) throws {
+            let file = url(path)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data(text.utf8).write(to: file, options: .atomic)
+        }
+
+        func writeStyle(at path: String, name: String, preview: String? = nil) throws {
+            let previews = preview.map { ", previews = { \"\($0)\" }" } ?? ""
+            try write("""
+            return { format = 1, api = \(CatalogPackage.defaultAPI), name = "\(name)", version = "\(version)",
+                     title = "Fixture style", summary = "Test style", license = "GPL-2.0-only"\(previews) }
+            """, at: "\(path)/\(CatalogManifest.styleFile)")
+        }
+
+        func writeWidget(
+            at path: String, version: String, category: String = CatalogCategory.utilities.rawValue, extra: String = ""
+        ) throws {
+            try write("""
+            return { version = "\(version)", views = { "bar" }, license = "GPL-2.0-only",
+                     category = "\(category)", capabilities = { network = { "\(host)" }, files = true }\(extra) }
+            """, at: "\(path)/\(CatalogManifest.widgetFile)")
+            try write("return {}", at: "\(path)/\(CatalogManifest.widgetCode)")
+        }
+
+        func indexBytes() throws -> Data {
+            try Data(contentsOf: output.appending(path: "index.json"))
+        }
+
+        func payload(for package: CatalogPackage) throws -> CatalogPayload {
+            try CatalogVerification.verify(
+                Data(contentsOf: output.appending(path: package.asset.url)),
+                against: package
+            )
+        }
+
+        func build() async throws -> CatalogIndex {
+            try await CatalogBuilder(generatedAt: date).build(sourcesFile: sourcesFile, output: output)
+        }
+
+        func remove() {
+            try? FileManager.default.removeItem(at: root)
+        }
+    }
+}

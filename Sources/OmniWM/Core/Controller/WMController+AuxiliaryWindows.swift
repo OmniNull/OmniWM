@@ -280,6 +280,10 @@ extension WMController {
         sponsorsWindowController.show()
     }
 
+    func openCommunityWindow() {
+        CommunityWindowController.shared.show(configuration: workspaceBarManager.shellConfiguration)
+    }
+
     func openMenuAnywhere() {
         windowActionHandler.openMenuAnywhere()
     }
