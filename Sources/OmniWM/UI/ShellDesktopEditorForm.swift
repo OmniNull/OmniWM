@@ -5,25 +5,38 @@ import SwiftUI
 
 struct ShellDesktopEditorForm: View {
     let editor: ShellDesktopEditor
+    @Environment(SettingsNavigationModel.self) private var navigation: SettingsNavigationModel?
 
     var body: some View {
-        Form {
-            ShellDesktopEditorMessages(editor: editor)
-            if editor.snapshot != nil {
-                ShellDesktopLanes(editor: editor)
-                if let widget = editor.selectedWidget {
-                    ShellDesktopWidgetInspector(editor: editor, widget: widget)
-                } else {
-                    ShellDesktopBarInspector(editor: editor)
+        ScrollViewReader { proxy in
+            Form {
+                ShellDesktopEditorMessages(editor: editor)
+                if editor.snapshot != nil {
+                    ShellDesktopLanes(editor: editor)
+                    if let widget = editor.selectedWidget {
+                        ShellDesktopWidgetInspector(editor: editor, widget: widget)
+                    } else {
+                        ShellDesktopBarInspector(editor: editor)
+                    }
+                } else if editor.problem == nil {
+                    Section {
+                        ProgressView("Loading style…").frame(maxWidth: .infinity)
+                    }
                 }
-            } else if editor.problem == nil {
-                Section {
-                    ProgressView("Loading style…").frame(maxWidth: .infinity)
+                ShellDesktopAllStyles(editor: editor)
+            }
+            .formStyle(.grouped)
+            .onChange(of: editor.snapshot == nil ? nil : editor.globalBarAnchor, initial: true) { _, anchor in
+                if let anchor { proxy.scrollTo(anchor, anchor: .center) }
+            }
+            .onChange(of: navigation?.searchReveal) { _, reveal in
+                if let anchor = editor.globalBarAnchor, reveal?.route.anchor == anchor,
+                   reveal?.route.requiresAllDisplays == true
+                {
+                    proxy.scrollTo(anchor, anchor: .center)
                 }
             }
-            ShellDesktopAllStyles(editor: editor)
         }
-        .formStyle(.grouped)
     }
 }
 

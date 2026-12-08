@@ -104,20 +104,24 @@ final class MonitorOverrideLuauTests: XCTestCase {
             let panel = OverridePickerPanel()
             defer { panel.close() }
             var expected = settings.toExport()
-            let pages: [(String, AnyView, String)] = [
-                ("spacing", AnyView(SpacingSettingsPage(settings: settings, controller: controller)), "17 px"),
+            let pages: [(String, AnyView, [String])] = [
+                (
+                    "spacing",
+                    AnyView(SpacingSettingsPage(settings: settings, controller: controller)),
+                    ["Override", "Inherited", "17", "pt"]
+                ),
                 (
                     "niri",
                     AnyView(NiriSettingsTab(settings: settings, controller: controller)),
-                    "Saved Visible Container Count"
+                    ["Custom", "Saved Visible Container Count"]
                 ),
-                ("dwindle", AnyView(DwindleSettingsTab(settings: settings, controller: controller)), "1.3")
+                ("dwindle", AnyView(DwindleSettingsTab(settings: settings, controller: controller)), ["Custom", "1.3"])
             ]
-            for (name, page, value) in pages {
+            for (name, page, labels) in pages {
                 await panel.present(page)
                 try await panel.selectSavedDisplay(from: "All Displays")
-                try panel.observe(["Offline Test Panel (Disconnected)", "Custom", value], snapshot: name)
-                try panel.click("Reset Display Overrides")
+                try panel.observe(["Offline Test Panel (Disconnected)"] + labels, snapshot: name)
+                try panel.click(name == "spacing" ? "Reset Spacing Overrides" : "Reset Display Overrides")
                 await panel.draw()
                 switch name {
                 case "spacing": expected.monitorGapSettings = []

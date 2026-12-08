@@ -6,6 +6,7 @@ import SwiftUI
 struct SettingsTabs<Value: Hashable, Content: View>: View {
     @Binding var selection: Value
     let tabs: [(title: String, value: Value)]
+    var keepsVisitedTabs = true
     @ViewBuilder let content: (Value) -> Content
     @State private var shown: Set<Value> = []
 
@@ -21,10 +22,11 @@ struct SettingsTabs<Value: Hashable, Content: View>: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
             ZStack {
                 ForEach(tabs, id: \.value) { tab in
                     let selected = tab.value == selection
-                    if selected || shown.contains(tab.value) {
+                    if selected || (keepsVisitedTabs && shown.contains(tab.value)) {
                         content(tab.value)
                             .opacity(selected ? 1 : 0)
                             .allowsHitTesting(selected)

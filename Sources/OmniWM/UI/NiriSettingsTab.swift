@@ -244,6 +244,7 @@ private struct GlobalNiriSettingsSection: View {
                     controller.updateNiriConfig(singleWindowFit: newValue)
                 }
             )
+            .id("niriSingleWindowFit")
             SettingsCaption(
                 "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height; Container Primary Span keeps the configured primary span."
             )
