@@ -155,7 +155,7 @@ make build                   # Ghostty preflight + arm64 Debug build
 make run                     # Build, sign, install, and switch to OmniWM Dev
 make format                  # Rewrite formatting with SwiftFormat
 make lint                    # Run SwiftLint
-make verify                  # format-check + lint + localization + arm64 Debug build
+make verify                  # format-check + lint + arm64 Debug build
 make check                   # Alias for `make verify`
 swift test                   # Default suite; live/private integration and measurement tests are opt-in
 ./Scripts/package-app.sh release true   # Checks, build, sign, notarize

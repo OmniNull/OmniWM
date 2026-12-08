@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-scratch=.build/localization
+scratch=.build/ci
 library_dir="$(./Scripts/ghostty-preflight.sh print-library-dir)"
 export LIBRARY_PATH="$library_dir${LIBRARY_PATH:+:$LIBRARY_PATH}"
 build=(swift build --build-tests --build-system swiftbuild --arch arm64 --scratch-path "$scratch")

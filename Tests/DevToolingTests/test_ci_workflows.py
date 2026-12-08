@@ -181,14 +181,14 @@ class CIWorkflowTests(unittest.TestCase):
                 swift.write_text(textwrap.dedent('''\
                     #!/bin/bash
                     printf '%s\\n' "$* ($LIBRARY_PATH)" >> build-calls
-                    if [[ -e .build/localization/marker ]]; then
+                    if [[ -e .build/ci/marker ]]; then
                         echo "$FIRST_ERROR" >&2
                         exit "$FIRST_STATUS"
                     fi
                     exit "$SECOND_STATUS"
                     '''))
                 swift.chmod(0o755)
-                marker = directory / ".build/localization/marker"
+                marker = directory / ".build/ci/marker"
                 marker.parent.mkdir(parents=True)
                 marker.touch()
                 audit = directory / ".build/script-arc-audit"
@@ -201,7 +201,7 @@ class CIWorkflowTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, status, result.stdout + result.stderr)
                 invocation = ("build --build-tests --build-system swiftbuild --arch arm64 --scratch-path "
-                              ".build/localization (/fixture/GhosttyKit:/fixture/extra)")
+                              ".build/ci (/fixture/GhosttyKit:/fixture/extra)")
                 self.assertEqual((directory / "build-calls").read_text().splitlines(),
                                  [invocation] * (1 if keep_cache else 2))
                 self.assertEqual(marker.exists(), keep_cache)
