@@ -255,34 +255,39 @@ struct AppRulesSidebar: View {
 
     var body: some View {
         let rows = AppRulesSidebarRows(rules: rules, scriptRules: scriptRules, search: searchText)
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("Search rules", text: $searchText)
+        VStack(alignment: .leading, spacing: 0) {
+            TextField("Filter rules", text: $searchText)
                 .textFieldStyle(.roundedBorder)
-            Button("Add Rule", systemImage: "plus", action: onAdd)
-                .settingsField(.appRules)
+                .padding(10)
             List(selection: $selection) {
-                ForEach(rows.rules) { rule in
-                    AppRuleSidebarRow(rule: rule)
-                        .settingsField(.appRules, row: rule.id.uuidString)
-                        .tag(rule.id)
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                onDelete(rule)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
+                if !rows.rules.isEmpty {
+                    Section {
+                        ForEach(rows.rules) { rule in
+                            AppRuleSidebarRow(rule: rule)
+                                .settingsField(.appRules, row: rule.id.uuidString)
+                                .tag(rule.id)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        onDelete(rule)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
                         }
-                }
-                .onMove(perform: onMove)
+                        .onMove(perform: onMove)
 
-                if rules.count > 1, onMove != nil {
-                    Text(
-                        "Each setting comes from the most specific matching rule that sets it; ties break by order — drag to reorder."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .selectionDisabled()
-                    .listRowSeparator(.hidden)
+                        if rules.count > 1, onMove != nil {
+                            Text(
+                                "Each setting comes from the most specific matching rule that sets it; ties break by order — drag to reorder."
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .selectionDisabled()
+                            .listRowSeparator(.hidden)
+                        }
+                    } header: {
+                        Text(verbatim: SettingsFilePersistence.fileName)
+                    }
                 }
                 if !rows.scriptRules.isEmpty {
                     Section("Script Rules") {
@@ -319,7 +324,13 @@ struct AppRulesSidebar: View {
                     ContentUnavailableView.search(text: searchText)
                 }
             }
+            Divider()
+            Button("Add Rule", systemImage: "plus", action: onAdd)
+                .settingsField(.appRules)
+                .padding(10)
         }
+        .background(.background, in: .rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.separator) }
         .padding(12)
     }
 }
@@ -331,7 +342,7 @@ struct AppRuleSidebarRow: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(rule.displayLabel)
-                    .font(.system(.body, design: .monospaced))
+                    .font(.body.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(rule.displayLabel)
