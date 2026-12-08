@@ -11,7 +11,7 @@ installing so you can decide whether it fits your system and workflow.
 ## Supported Macs and macOS
 
 - **Apple Silicon only** — Intel Macs are not supported.
-- **macOS 26 Tahoe or later** — core window management supports macOS 26. Hidden Bar concealment requires macOS 27 or later.
+- **macOS 27.0 or later for builds from `main`.** The published v0.9.0 release supports macOS 26.0 or later. Hidden Bar concealment in that release requires macOS 27 or later.
 - **System Integrity Protection stays enabled** — official releases do not require disabling SIP.
 
 ## Required macOS permissions
