@@ -253,8 +253,8 @@ extension ShellDesktopEditorTests {
         case .style: XCTAssertEqual(fixture.editor.selectedStyle, "nocturne")
         case .widget: XCTAssertEqual(fixture.editor.selectedWidget, "clock")
         case .useStyle: XCTAssertEqual(fixture.editor.scope, .active)
-        case .leave(.some): XCTAssertEqual(navigation.route, destination)
-        case .leave(nil): XCTAssertEqual(closed.count, 1)
+        case .leave(.some, _): XCTAssertEqual(navigation.route, destination)
+        case .leave(nil, _): XCTAssertEqual(closed.count, 1)
         case .surface,
              .component,
              .drawer,

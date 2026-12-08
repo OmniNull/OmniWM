@@ -32,6 +32,65 @@ extension ShellDesktopEditorTests {
         }
     }
 
+    func testReturningToSearchRestoresThePreviouslyOpenStyleSurface() async throws {
+        let fixture = try await fixture()
+        let editor = fixture.editor
+        let navigation = SettingsNavigationModel()
+        navigation.request(SettingsRoute(section: .styles))
+        editor.attach(navigation)
+        defer { editor.detach() }
+        await editor.open(navigation.route)
+        XCTAssertEqual(editor.surface, .bar)
+
+        navigation.searchText = "Show Dynamic Island"
+        let island = try XCTUnwrap(SettingsSearchIndex.results(for: navigation.searchText).first)
+        navigation.openSearchResult(island)
+        await editor.open(navigation.route)
+        XCTAssertEqual(editor.surface, .island)
+
+        navigation.returnToSearch()
+        await editor.open(navigation.route)
+        XCTAssertEqual(navigation.searchText, "Show Dynamic Island")
+        navigation.clearSearch()
+        XCTAssertEqual(editor.surface, .bar)
+        XCTAssertNil(editor.selectedWidget)
+
+        await editor.selectSurface(.island)
+        navigation.request(SettingsRoute(section: .styles))
+        await editor.open(navigation.route)
+        XCTAssertEqual(navigation.route, SettingsRoute(section: .styles, tab: "island"))
+        XCTAssertEqual(editor.surface, .island)
+
+        navigation.searchText = "Custom Bar"
+        let bar = try XCTUnwrap(SettingsSearchIndex.results(for: navigation.searchText).first)
+        navigation.openSearchResult(bar)
+        await editor.open(navigation.route)
+        XCTAssertEqual(editor.surface, .bar)
+        navigation.returnToSearch()
+        await editor.open(navigation.route)
+        XCTAssertEqual(editor.surface, .island)
+    }
+
+    func testNativeFullscreenSearchSwitchesTheBarInspectorToAllDisplays() async throws {
+        let fixture = try await fixture()
+        fixture.editor.refreshMonitors([display()])
+        let display = try XCTUnwrap(fixture.editor.displayChoices.first)
+        fixture.editor.selectedMonitor = display.id
+        let matching = SettingsSearchIndex.results(for: "workspaceBar.hideInNativeFullscreen")
+        let result = try XCTUnwrap(matching.first)
+
+        await fixture.editor.open(result.route)
+
+        XCTAssertNil(fixture.editor.selectedMonitor)
+        XCTAssertNil(fixture.editor.selectedWidget)
+        XCTAssertEqual(fixture.editor.globalBarAnchor, "hideInNativeFullscreen")
+
+        fixture.editor.selectedMonitor = display.id
+        await fixture.editor.open(SettingsRoute(section: .styles, tab: "appearance"))
+        XCTAssertEqual(fixture.editor.selectedMonitor, display.id)
+        XCTAssertNil(fixture.editor.globalBarAnchor)
+    }
+
     func testBarGroupRouteWaitsForTheWidgetDraftToBeDiscarded() async throws {
         let fixture = try await fixture()
         let key = await dirtyText(fixture.editor)
@@ -56,7 +115,11 @@ extension ShellDesktopEditorTests {
         defer { fixture.editor.detach() }
         let key = await dirtyText(fixture.editor)
         navigation.requestMonitorSetupPresentation()
-        XCTAssertEqual(fixture.editor.pendingTransition, .leave(SettingsRoute(section: .monitors)))
+        let requestID = try XCTUnwrap(navigation.pendingRequestID)
+        XCTAssertEqual(
+            fixture.editor.pendingTransition,
+            .leave(SettingsRoute(section: .monitors), requestID: requestID)
+        )
         XCTAssertEqual(navigation.route, initial)
         XCTAssertFalse(navigation.consumeMonitorSetupPresentationRequest())
         await fixture.editor.resolve(.cancel)
@@ -77,7 +140,11 @@ extension ShellDesktopEditorTests {
         let key = await dirtyText(fixture.editor)
         let appRule = AppRuleDraft()
         navigation.presentRuleDraft(appRule)
-        XCTAssertEqual(fixture.editor.pendingTransition, .leave(SettingsRoute(section: .appRules)))
+        let requestID = try XCTUnwrap(navigation.pendingRequestID)
+        XCTAssertEqual(
+            fixture.editor.pendingTransition,
+            .leave(SettingsRoute(section: .appRules), requestID: requestID)
+        )
         XCTAssertEqual(navigation.route, initial)
         XCTAssertNil(navigation.ruleEditorState.requestedDraft)
         await fixture.editor.resolve(.cancel)

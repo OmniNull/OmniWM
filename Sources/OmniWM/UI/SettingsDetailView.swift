@@ -12,16 +12,7 @@ struct SettingsDetailView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(navigation.section.displayName)
-                    .font(.title2.weight(.semibold))
-                Text(navigation.section.subtitle)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 22)
-            .padding(.bottom, 16)
+            SettingsPaneHeading(title: navigation.section.sidebarTitle, subtitle: navigation.section.subtitle)
             ScrollViewReader { proxy in
                 GeometryReader { geometry in
                     contentView
@@ -29,12 +20,19 @@ struct SettingsDetailView: View {
                         .onChange(of: navigation.route, initial: true) { _, route in
                             if let anchor = route.anchor { proxy.scrollTo(anchor, anchor: .top) }
                         }
+                        .onChange(of: navigation.searchReveal) { _, reveal in
+                            if let anchor = reveal?.route.anchor { proxy.scrollTo(anchor, anchor: .top) }
+                        }
                 }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-        .navigationTitle(navigation.section.displayName)
+        .navigationTitle(navigation.section.sidebarTitle)
         .toolbar(removing: .title)
+    }
+
+    private var sectionSelection: Binding<SettingsSection> {
+        Binding(get: { navigation.section }, set: { navigation.section = $0 })
     }
 
     @ViewBuilder
@@ -42,14 +40,13 @@ struct SettingsDetailView: View {
         switch navigation.section {
         case .general:
             GeneralSettingsTab(settings: settings, controller: controller, updateCoordinator: updateCoordinator)
-        case .appearance:
+        case .appearance,
+             .appTheming:
             AppearanceSettingsPage(
                 settings: settings,
                 controller: controller,
                 windowCornerPreferences: windowCornerPreferences
             )
-        case .appTheming:
-            AppThemingSettingsPage(settings: settings, controller: controller)
         case .styles:
             ShellDesktopEditorPage(settings: settings, controller: controller)
         case .menuBar:
@@ -64,24 +61,59 @@ struct SettingsDetailView: View {
             MonitorSettingsTab(settings: settings, controller: controller, navigation: navigation)
         case .appRules:
             AppRulesView(settings: settings, controller: controller, editorState: navigation.ruleEditorState)
-        case .overview:
-            OverviewSettingsTab(settings: settings, controller: controller)
-        case .windowSwitcher:
-            WindowSwitcherSettingsTab(settings: settings, controller: controller)
+        case .overview,
+             .windowSwitcher:
+            SettingsTabs(
+                selection: sectionSelection, tabs: [("Overview", .overview), ("Window Switcher", .windowSwitcher)],
+                keepsVisitedTabs: false
+            ) { section in
+                if section == .overview {
+                    OverviewSettingsTab(settings: settings, controller: controller)
+                } else {
+                    WindowSwitcherSettingsTab(settings: settings, controller: controller)
+                }
+            }
+            .padding(.horizontal, 20)
         case .hotkeys:
             HotkeySettingsView(settings: settings, controller: controller)
         case .mouseTrackpad:
             MouseTrackpadSettingsTab(settings: settings, controller: controller)
-        case .commandPalette:
-            CommandPaletteSettingsTab(settings: settings)
-        case .launcher:
-            LauncherSettingsPage(settings: settings, controller: controller, navigation: navigation)
-        case .quakeTerminal:
-            QuakeTerminalSettingsTab(settings: settings, controller: controller)
+        case .commandPalette,
+             .launcher,
+             .quakeTerminal:
+            SettingsTabs(selection: sectionSelection, tabs: [
+                ("Command Palette", .commandPalette), ("Launcher", .launcher), ("Quake Terminal", .quakeTerminal)
+            ], keepsVisitedTabs: false) { section in
+                switch section {
+                case .launcher: LauncherSettingsPage(settings: settings, controller: controller, navigation: navigation)
+                case .quakeTerminal: QuakeTerminalSettingsTab(settings: settings, controller: controller)
+                default: CommandPaletteSettingsTab(settings: settings)
+                }
+            }
+            .padding(.horizontal, 20)
         case .diagnostics:
             DiagnosticsSettingsTab(controller: controller)
         case .advanced:
             AdvancedSettingsPage(settings: settings, controller: controller)
         }
+    }
+}
+
+struct SettingsPaneHeading: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.largeTitle.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text(subtitle)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 20)
+        .padding(.bottom, 16)
     }
 }

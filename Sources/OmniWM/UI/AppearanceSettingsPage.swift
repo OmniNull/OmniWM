@@ -11,15 +11,26 @@ struct AppearanceSettingsPage: View {
     @Environment(SettingsNavigationModel.self) private var navigation
 
     private var selection: Binding<String> {
-        Binding(get: { navigation.route.tab ?? "app" }, set: { navigation.selectTab($0) })
+        Binding(
+            get: { navigation.section == .appTheming ? "theming" : navigation.route.tab ?? "app" },
+            set: { tab in
+                navigation.request(
+                    tab == "theming"
+                        ? SettingsRoute(section: .appTheming)
+                        : SettingsRoute(section: .appearance, tab: tab)
+                )
+            }
+        )
     }
 
     var body: some View {
-        SettingsTabs(selection: selection, tabs: [("App & Motion", "app"), ("Window Borders", "borders")]) { tab in
-            if tab == "borders" {
-                BorderSettingsTab(settings: settings, controller: controller)
-            } else {
-                appAppearance
+        SettingsTabs(selection: selection, tabs: [
+            ("App & Motion", "app"), ("Window Borders", "borders"), ("App Theming", "theming")
+        ], keepsVisitedTabs: false) { tab in
+            switch tab {
+            case "borders": BorderSettingsTab(settings: settings, controller: controller)
+            case "theming": AppThemingSettingsPage(settings: settings, controller: controller)
+            default: appAppearance
             }
         }
         .padding(.horizontal, 20)
