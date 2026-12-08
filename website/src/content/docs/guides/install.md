@@ -27,11 +27,11 @@ This installs `OmniWM.app` and puts `omniwmctl` on your `PATH`. Then finish with
 
 Quit OmniWM first, then run `brew upgrade omniwm` and relaunch it. Homebrew replaces the app bundle underneath a running OmniWM.
 
-**Moving to Luau settings.** The first time a build that uses Luau starts, it converts `~/.config/omniwm/settings.toml` to `settings.luau` and the OmniShell file `shell/shell.toml` to `shell/shell.luau`, unless the Luau file already exists. Your TOML files stay untouched on disk and are no longer read. A notice lists anything that didn't carry over, such as retired settings. If a file can't be converted, OmniWM uses defaults for that launch without saving them and tries again at the next launch. Styles you installed earlier keep their old TOML files, which these builds can't read. Update them from **Settings > Styles & Widgets**. Custom styles, themes and widgets aren't converted; the notice names them.
+**Moving to Luau settings.** Starting with v0.9.0, OmniWM converts `~/.config/omniwm/settings.toml` to `settings.luau` and the OmniShell file `shell/shell.toml` to `shell/shell.luau` on first launch, unless the corresponding Luau file already exists. Your TOML files stay on disk. A notice lists anything that didn't carry over, such as retired settings. If a file can't be converted, OmniWM uses defaults for that launch without saving them and tries again at the next launch. Update earlier installed styles from **Settings > Styles & Widgets** to get their Luau version. The notice names custom styles, themes and widgets that need manual conversion.
 
 ### Migrating from the project tap
 
-`BarutSRB/tap` is retired: 0.6.7 was its final release, and every later version ships only through the official cask. If you installed from the tap, quit OmniWM and run these commands in this order:
+The project's Homebrew tap ended with v0.6.7. To migrate a tap installation to the official cask, quit OmniWM and run these commands in order.
 
 ```bash
 brew update
@@ -43,7 +43,9 @@ brew untap BarutSRB/tap
 
 ## Nix
 
-OmniWM is packaged in [nixpkgs](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/om/omniwm/package.nix), maintained by mmfallacy and samiser, and Home Manager ships an official [`programs.omniwm` module](https://github.com/nix-community/home-manager/blob/master/modules/programs/omniwm.nix), maintained by DavSanchez. The package installs the signed release artifact with `bsdtar`, so the Developer ID signature stays valid, and exposes `OmniWM` and `omniwmctl` on `PATH`. Both currently live on unstable branches only (the nixpkgs unstable channels and Home Manager `master`) and may trail the latest GitHub release.
+OmniWM is packaged in [nixpkgs](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/om/omniwm/package.nix), maintained by iamppborah, mmfallacy and samiser, and Home Manager ships an official [`programs.omniwm` module](https://github.com/nix-community/home-manager/blob/master/modules/programs/omniwm.nix), maintained by DavSanchez. The package installs the signed release artifact with `bsdtar`, so the Developer ID signature stays valid, and exposes `OmniWM` and `omniwmctl` on `PATH`.
+
+The [nixpkgs package](https://github.com/NixOS/nixpkgs/blob/release-26.11/pkgs/by-name/om/omniwm/package.nix) and [Home Manager module](https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/omniwm.nix) are both available on the stable 26.11 branches. The OmniWM version follows your nixpkgs channel or flake input and may trail the GitHub release.
 
 Install the package directly:
 
@@ -53,7 +55,9 @@ nix profile install nixpkgs#omniwm
 
 With nix-darwin or Home Manager, add `pkgs.omniwm` to `environment.systemPackages` or `home.packages`.
 
-With Home Manager, enable the package and agent using `programs.omniwm.enable`. The upstream module currently targets `omniwm/settings.toml` when you use its `settings` option. For a build using Luau, leave that option unset and supply the Luau file directly:
+With Home Manager, enable the package and agent using `programs.omniwm.enable`. The package in nixpkgs 26.11 is OmniWM v0.8.0, which reads `omniwm/settings.toml` under `$XDG_CONFIG_HOME`. Set `programs.omniwm.settings` to a TOML file or a Nix attribute set to generate that file.
+
+For OmniWM v0.9.0 or later, use a nixpkgs input that packages that version. Leave `programs.omniwm.settings` unset and supply the Luau file directly.
 
 ```nix
 programs.omniwm.enable = true;

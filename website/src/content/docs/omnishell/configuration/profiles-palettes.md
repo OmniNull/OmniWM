@@ -35,6 +35,10 @@ Open **Settings > Styles & Widgets > Get Styles** to install, update or remove a
 
 For another public repository, choose **Add from GitHub…**, paste its main-page URL (`https://github.com/owner/repository`), and choose **Load**. Only install styles from authors you trust: a style runs code in OmniWM. Each browse uses one snapshot of the repository's default branch. Official styles use your app's release tag; development builds can use the checkout.
 
+:::note[Unreleased]
+When building from `main`, the checkout's style catalog includes [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty). It places the workspace bar over the app menus using [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons).
+:::
+
 Other GitHub repositories with installed styles appear under **Added from GitHub**. Browsing alone does not save one; removing its last installed style removes its link.
 
 **Update** appears when the same source offers a newer style version. If you edited its files, **Back Up and Update** asks first. A same-named style from another source offers **Replace…**, showing both sources. Replacements and removals keep the previous copy in your shell folder's `.backups/`.

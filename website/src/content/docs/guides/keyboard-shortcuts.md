@@ -15,7 +15,7 @@ Settings > Keyboard Shortcuts lists all actions that can be assigned a shortcut,
 
 An overlapping [`init.luau` shortcut](/config/init-luau/#rules-and-shortcuts-two-homes) takes precedence over a saved global shortcut or mode key. The saved chord or mode key stays visible with a note that `init.luau` overrides it. Assignments without an overlap, including mouse buttons, keep working.
 
-Saved shortcuts keep their keys when OmniWM updates. If **Open Settings** still uses Control + Option + Shift + Command + Comma (**Hyper + Comma** with the default Hyper), reset that row or give it another key: macOS also starts a diagnostic capture on that chord.
+Saved shortcuts keep their keys when OmniWM updates. macOS starts a diagnostic capture on Control + Option + Shift + Command + Comma (**Hyper + Comma** with the default Hyper). Clear or reassign **Open Settings** if it uses that chord.
 
 ## Keyboard modes
 
@@ -43,6 +43,14 @@ end)
 Confirm the binding and any registration warning in **Settings > Keyboard Shortcuts**, then check **Settings > Troubleshooting** for related diagnostics. If skhd, Raycast, or another shortcut utility is still running with the same binding, stop it or reassign the conflicting shortcut before editing `settings.luau`.
 
 [HotkeyClash](https://github.com/Wunderlandmedia/HotkeyClash) can inspect shortcuts across supported apps, config files, and macOS. It does not parse Raycast settings.
+
+### Secure Input
+
+When macOS Secure Input is active, some shortcuts and keyboard modes are paused. Choose **Secure Input is on** from the OmniWM status menu while the indicator is visible to open the explanation. See the [Secure Input settings](/config/settings-reference/#general) for the automatic explanation and clipboard paste controls.
+
+:::note[Unreleased]
+When building from `main`, the explanation shows **App reported by macOS** or **unknown** when OmniWM cannot resolve a name. macOS may name the app that was in front when Secure Input started.
+:::
 
 ## Layout legend
 
@@ -90,7 +98,7 @@ Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`worksp
 | Focus Window 1-9 in Column | `Unassigned` | `Niri` |
 | Toggle Command Palette | `Control + Option + Space` | `Shared` |
 | Open Menu Anywhere | `Control + Option + M` | `Shared` |
-| Open Settings | `Unassigned` | `Shared` |
+| Open Settings | `Hyper + Comma` in v0.9.0. **Unreleased** (when building from `main`) this starts unassigned. | `Shared` |
 | Set Mark on Focused Window | `Unassigned` | `Shared` |
 | Remove Mark from Focused Window | `Unassigned` | `Shared` |
 | Close Focused Window | `Unassigned` | `Shared` |

@@ -17,6 +17,10 @@ Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel
 - An optional global hotkey is available and starts unassigned.
 - The panel is drawn by the `hidden-bar` [OmniShell](/omnishell/configuration/bars-drawers/#hidden-bar-menus) widget and can be navigated with Tab and the arrow keys.
 
+:::note[Unreleased]
+When building from `main`, secondary-click a revealed icon to forward a right-click to the native status item. The app determines what opens.
+:::
+
 :::caution
 Concealment requires macOS 27 or later and Full Disk Access; core window management supports macOS 26. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM.
 :::
@@ -27,9 +31,15 @@ If you need more features for hiding status bar icons, we recommend [Thaw](https
 
 Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often. To hide the icon, turn off **Show OmniWM in Menu Bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
 
+Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
+
+:::note[Unreleased]
+When building from `main`, hovering over a menu item also moves focus there, so Return or Space activates the item under the pointer. The focus ring appears after keyboard use. Use Up and Down to move focus, Right to enter a focused submenu, and Left to return to the main menu.
+:::
+
 | Tile | What it does |
 |------|--------------|
-| **Borders** | Shows a colored outline around the currently focused managed window. On by default; customize its appearance in Settings. |
+| **Borders** | Shows an outline around the focused managed window. On by default, with optional [gradient and glow effects](/config/settings-reference/#borders). |
 | **Workspace Bar** | Shows the clickable [workspace bar](/features/workspace-bar/) on each display. |
 | **Keep Awake** | Prevents idle display sleep while your user session is active; manual sleep and closing the laptop lid still work. |
 | **Focus Mouse** | Focus follows mouse — a managed window gains focus when the pointer enters it, no click needed. |
