@@ -8,6 +8,32 @@ import XCTest
 
 @MainActor
 final class WorkspaceSwipePresentationTests: XCTestCase {
+    func testSwipeAndKeyboardSlideLeaveTheFullscreenTopGapVisible() throws {
+        let (controller, swipe, monitor, source) = try fixture()
+        let gaps = controller.settings.gaps
+        var override = MonitorGapSettings(
+            monitorName: monitor.name, monitorDisplayId: monitor.displayId,
+            outerGapTop: 33, outerGapBottom: 12, fullscreenUsesOuterGaps: false
+        )
+        gaps.update(override, for: monitor)
+        XCTAssertEqual(swipe.makePreparation(monitorId: monitor.id)?.frame, monitor.visibleFrame)
+
+        override.fullscreenUsesOuterGaps = true
+        gaps.update(override, for: monitor)
+        var expected = monitor.visibleFrame
+        expected.size.height -= 33
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
+        swipe.begin(axis: .horizontal, cumulative: 20, timestamp: 1.01)
+        XCTAssertEqual(swipe.flight?.preparation.frame, expected)
+        swipe.cancel(reason: "test-switch-to-keyboard")
+
+        let next = try XCTUnwrap(controller.workspaceManager.nextWorkspaceInOrder(
+            on: monitor.id, from: source, wrapAround: true
+        ))
+        XCTAssertTrue(swipe.animateSwitch(to: next.id, on: monitor.id, isNext: true))
+        XCTAssertEqual(swipe.flights[monitor.id]?.preparation.frame, expected)
+    }
+
     func testPreparedDynamicDestinationSurvivesRefreshUntilContactEnds() throws {
         let (controller, swipe, monitor, _) = try fixture()
         let manager = controller.workspaceManager

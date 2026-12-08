@@ -55,7 +55,7 @@ extension WorkspaceSwipePresentation {
             .flatMap { makeWorkspace($0.id, monitor: monitor, active: false) }
         return Preparation(
             monitor: monitor,
-            frame: monitor.visibleFrame,
+            frame: controller.workspaceSwipeFrame(for: monitor),
             source: source,
             previous: previous,
             next: next
@@ -63,10 +63,11 @@ extension WorkspaceSwipePresentation {
     }
 
     func currentPreparation() -> Preparation? {
-        guard let preparation,
-              let monitor = controller?.workspaceManager.monitor(byId: preparation.monitor.id),
+        guard let preparation, let controller,
+              let monitor = controller.workspaceManager.monitor(byId: preparation.monitor.id),
               monitor.frame == preparation.monitor.frame,
-              monitor.visibleFrame == preparation.monitor.visibleFrame
+              monitor.visibleFrame == preparation.monitor.visibleFrame,
+              controller.workspaceSwipeFrame(for: monitor) == preparation.frame
         else { return nil }
         return Preparation(
             monitor: monitor, frame: preparation.frame, source: preparation.source,
@@ -144,5 +145,21 @@ extension WorkspaceSwipePresentation {
             return true
         }
         return isCurrent(flight.preparation.source) && isCurrent(flight.destination)
+    }
+}
+
+extension WMController {
+    func workspaceSwipeFrame(for monitor: Monitor) -> CGRect {
+        let visibleFrame = monitor.visibleFrame
+        let layoutFrame = fullscreenLayoutFrame(for: monitor)
+        guard !layoutFrame.isEmpty else { return visibleFrame }
+
+        // Keep the top strip reserved by the layout outside both the capture and the sliding panel.
+        let top = min(visibleFrame.maxY, layoutFrame.maxY)
+        guard top > visibleFrame.minY else { return visibleFrame }
+        return CGRect(
+            x: visibleFrame.minX, y: visibleFrame.minY,
+            width: visibleFrame.width, height: top - visibleFrame.minY
+        )
     }
 }

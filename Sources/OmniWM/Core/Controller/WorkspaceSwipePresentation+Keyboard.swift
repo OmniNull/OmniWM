@@ -33,7 +33,7 @@ extension WorkspaceSwipePresentation {
         }
         let isNext = explicitIsNext ?? isAfter(targetId, sourceId, on: monitorId)
         let preparation = Preparation(
-            monitor: monitor, frame: monitor.visibleFrame, source: source,
+            monitor: monitor, frame: controller.workspaceSwipeFrame(for: monitor), source: source,
             previous: isNext ? nil : destination, next: isNext ? destination : nil
         )
         if let predecessor,
