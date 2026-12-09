@@ -816,7 +816,7 @@ omni_status omni_instance_set_string(omni_instance *instance, const char *key, c
 omni_status omni_instance_set_value(omni_instance *instance, const char *key, const uint8_t *value, size_t length) OMNI_NOEXCEPT;
 bool omni_instance_needs_render(omni_instance *instance, omni_view view, uint64_t changed) OMNI_NOEXCEPT;
 omni_status omni_instance_render(omni_instance *instance, omni_view view, uint64_t budget_ns, omni_render_stats *stats, char *error, size_t error_capacity) OMNI_NOEXCEPT;
-omni_status omni_instance_invoke(omni_instance *instance, omni_view view, uint32_t action, uint64_t source, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) OMNI_NOEXCEPT;
+omni_status omni_instance_invoke(omni_instance *instance, omni_view view, uint32_t action, uint64_t source, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity, bool clicked) OMNI_NOEXCEPT;
 typedef enum omni_flex_command_staging_result {
     OMNI_FLEX_COMMAND_STAGED,
     OMNI_FLEX_COMMAND_DUPLICATE,
@@ -828,7 +828,7 @@ typedef struct omni_flex_command_sink {
 } omni_flex_command_sink;
 omni_status omni_instance_invoke_click(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
     const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
-    const omni_flex_command_sink *sink) OMNI_NOEXCEPT;
+    const omni_flex_command_sink *sink, bool clicked) OMNI_NOEXCEPT;
 omni_status omni_instance_trigger(omni_instance *instance, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) OMNI_NOEXCEPT;
 const uint8_t *omni_instance_output(const omni_instance *instance, omni_view view, size_t *size) OMNI_NOEXCEPT;
 void omni_instance_discard_output(omni_instance *instance, omni_view view) OMNI_NOEXCEPT;
@@ -938,6 +938,7 @@ typedef struct omni_service_request {
     uint64_t revision;
     double seconds;
     bool cancelled;
+    bool clicked;
     const char *owner_name;
     size_t owner_name_length;
     const uint8_t *value;

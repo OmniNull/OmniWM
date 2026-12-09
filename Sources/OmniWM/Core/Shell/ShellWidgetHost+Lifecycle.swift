@@ -124,6 +124,7 @@ extension ShellWidgetHost {
         desiredIslands = []
         islandData = [:]
         widgets.removeAll()
+        linkApprovals = []
         publishHostDemands(0)
         publishToggleNames()
         bars = [:]

@@ -11,6 +11,8 @@ final class ShellDesktopServices {
         let ledger: ShellServiceLedger
         let bridge: ShellDesktopResourceBridge
         let fence: ShellResourceOperation
+        let clicked: Bool
+        let consent: ShellConsentIdentity?
         var cancelPresentation: ShellDesktopPlatform.CancelPresentation?
         var pin: ShellResourceStore.Pin?
         var finishing = false
@@ -19,12 +21,16 @@ final class ShellDesktopServices {
             request: ShellDesktopRequest,
             ledger: ShellServiceLedger,
             bridge: ShellDesktopResourceBridge,
-            fence: ShellResourceOperation
+            fence: ShellResourceOperation,
+            clicked: Bool,
+            consent: ShellConsentIdentity?
         ) {
             self.request = request
             self.ledger = ledger
             self.bridge = bridge
             self.fence = fence
+            self.clicked = clicked
+            self.consent = consent
         }
     }
 
@@ -33,6 +39,7 @@ final class ShellDesktopServices {
     var operations: [ShellServiceID: Operation] = [:]
     var picker: ShellServiceID?
     var preview: ShellServiceID?
+    var linkAccess: (@MainActor (ShellConsentIdentity) -> Bool)?
 
     init(resources: ShellResourceStore, platform: ShellDesktopPlatform = .appKit) {
         self.resources = resources
@@ -47,7 +54,9 @@ final class ShellDesktopServices {
         source: ShellDesktopSource? = nil,
         anchor: ShellDesktopAnchor? = nil,
         resolveAnchor: (@MainActor () async throws -> ShellDesktopAnchor)? = nil,
-        registered: Bool = false
+        registered: Bool = false,
+        clicked: Bool = false,
+        consent: ShellConsentIdentity? = nil
     ) -> Bool {
         let fence = ShellResourceOperation()
         let cancel: @Sendable () -> Void = { [weak self] in
@@ -75,7 +84,9 @@ final class ShellDesktopServices {
             ))
             return true
         }
-        let operation = Operation(request: request, ledger: ledger, bridge: bridge, fence: fence)
+        let operation = Operation(
+            request: request, ledger: ledger, bridge: bridge, fence: fence, clicked: clicked, consent: consent
+        )
         operations[request.id] = operation
         guard current(operation) else {
             finish(operation, result: ShellDesktopResult(error: "cancelled"))
@@ -90,9 +101,18 @@ final class ShellDesktopServices {
             finish(operation, result: ShellDesktopResult(error: "cancelled"))
             return
         }
+        guard url.isFileURL || allowsLink(operation) else {
+            finish(operation, result: ShellDesktopResult(error: "url_needs_click"))
+            return
+        }
         platform.open(url) { [self] error in
             Task { @MainActor in finish(operation, result: ShellDesktopResult(error: error)) }
         }
+    }
+
+    private func allowsLink(_ operation: Operation) -> Bool {
+        guard !operation.clicked, let consent = operation.consent, consent.thirdParty else { return true }
+        return linkAccess?(consent) ?? false
     }
 
     func cancel(_ id: ShellServiceID) {

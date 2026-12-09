@@ -179,7 +179,8 @@ final class ShellMediaComponentTests: XCTestCase {
                     $0.count,
                     200_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }, OMNI_OK, message)
             defer { omni_instance_clear_messages(display) }

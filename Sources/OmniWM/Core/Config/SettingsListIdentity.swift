@@ -107,6 +107,8 @@ enum SettingsListIdentity {
             return .list([row["role"], row["name"], row["source"]].compactMap { $0 })
         case ["shellPermissions", "programs"]:
             return .list([row["name"], row["source"], row["command"]].compactMap { $0 })
+        case ["shellPermissions", "links"]:
+            return .list([row["role"], row["name"], row["source"]].compactMap { $0 })
         default:
             guard case let .string(text) = row else { return row }
             if path.first == "statusMenu" || path == ["workspaceBar", "excludedBundleIDs"] ||

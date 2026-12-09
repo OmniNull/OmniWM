@@ -100,7 +100,8 @@ final class ShellServiceSourceVMTests: XCTestCase {
                 0,
                 200_000_000,
                 &error,
-                error.count
+                error.count,
+                false
             ), expected, message)
         }
 

@@ -283,7 +283,8 @@ final class ShellResourceVMTests: XCTestCase {
                 0,
                 100_000_000,
                 &fixture.error,
-                fixture.error.count
+                fixture.error.count,
+                false
             ), OMNI_OK, fixture.message)
         }
         var request = omni_service_request()

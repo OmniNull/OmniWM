@@ -39,6 +39,7 @@ struct NetworkPermissionsSettingsPage: View {
                         .id(widget.anchor)
                 }
                 programsSection(page.programs, managed: permissions.managed)
+                linksSection(decisions.effectiveLinks)
                 servicesSection(decisions.services, permissions: permissions)
             }
             .formStyle(.grouped)
@@ -104,6 +105,17 @@ struct NetworkPermissionsSettingsPage: View {
             )
         }
         .id(NetworkPermissionsPage.programsAnchor)
+    }
+
+    private func linksSection(_ links: [(index: Int, link: ShellPermissionDecisions.Link)]) -> some View {
+        Section("Opening Links") {
+            ForEach(links, id: \.link.principal) { row in
+                NetworkPermissionsLinkRow(link: row.link, index: row.index, permissions: settings.shellPermissions)
+            }
+            SettingsCaption(
+                "Widgets and styles from Community or GitHub open web pages and app links when you click them. OmniWM asks before one opens a link any other way."
+            )
+        }
     }
 
     private func servicesSection(
@@ -204,6 +216,30 @@ private struct NetworkPermissionsWidgetSection: View {
 
     private func undecided(_ host: NetworkPermissionsPage.Host) -> Text {
         host.state == .allowedByOrganization ? Text("Allowed by your organization") : Text("Not asked")
+    }
+}
+
+private struct NetworkPermissionsLinkRow: View {
+    let link: ShellPermissionDecisions.Link
+    let index: Int
+    let permissions: ShellPermissionSettings
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                Text(link.allowed ? "Allowed" : "Denied").foregroundStyle(.secondary)
+                if link.allowed {
+                    Button("Revoke") { permissions.setLink(.denied, for: link.principal) }
+                } else {
+                    Button("Allow") { permissions.setLink(.allowed, for: link.principal) }
+                }
+                Button("Reset") { permissions.setLink(nil, for: link.principal) }
+            }
+        } label: {
+            Text(verbatim: link.name)
+            Text(verbatim: link.source).font(.caption.monospaced()).textSelection(.enabled)
+        }
+        .settingsField(.shellPermissionsLinks, index: index)
     }
 }
 

@@ -37,6 +37,10 @@ final class ShellPermissionSettings {
         decisions.removeProgram(key)
     }
 
+    func setLink(_ decision: ShellPermissionDecisions.HostDecision?, for principal: ShellWidgetPrincipal) {
+        decisions.setLink(decision, for: principal)
+    }
+
     func setServiceEnabled(_ enabled: Bool, service: ShellBuiltInService) {
         switch service {
         case .weather: decisions.services.weather = enabled
@@ -75,6 +79,17 @@ struct ShellPermissionDecisions: Codable, Equatable, Sendable {
         var denied = false
     }
 
+    struct Link: Codable, Equatable, Sendable {
+        var role: ShellWidgetPrincipal.Role
+        var name: String
+        var source: String
+        var allowed: Bool
+
+        var principal: ShellWidgetPrincipal {
+            ShellWidgetPrincipal(role: role, name: name, source: source)
+        }
+    }
+
     struct Services: Codable, Equatable, Sendable {
         var weather = true
         var lyrics = true
@@ -82,6 +97,7 @@ struct ShellPermissionDecisions: Codable, Equatable, Sendable {
 
     var widgets: [Widget] = []
     var programs: [Program] = []
+    var links: [Link] = []
     var services = Services()
 
     mutating func setProgram(_ decision: HostDecision?, for approval: ShellProviderApproval) {
@@ -102,6 +118,30 @@ struct ShellPermissionDecisions: Codable, Equatable, Sendable {
         let index = programs.firstIndex(where: matches)
         programs.removeAll(where: matches)
         return index
+    }
+
+    var effectiveLinks: [(index: Int, link: Link)] {
+        var rows: [(index: Int, link: Link)] = []
+        var positions: [ShellWidgetPrincipal: Int] = [:]
+        for (index, link) in links.enumerated() {
+            guard let position = positions[link.principal] else {
+                positions[link.principal] = rows.count
+                rows.append((index, link))
+                continue
+            }
+            if rows[position].link.allowed, !link.allowed { rows[position] = (index, link) }
+        }
+        return rows
+    }
+
+    mutating func setLink(_ decision: HostDecision?, for principal: ShellWidgetPrincipal) {
+        let index = links.firstIndex { $0.principal == principal }
+        links.removeAll { $0.principal == principal }
+        guard let decision else { return }
+        let link = Link(
+            role: principal.role, name: principal.name, source: principal.source, allowed: decision == .allowed
+        )
+        links.insert(link, at: index ?? links.endIndex)
     }
 
     mutating func setNetwork(
@@ -130,6 +170,7 @@ extension ShellPermissionDecisions {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         widgets = try container.decodeIfPresent([Widget].self, forKey: .widgets) ?? []
         programs = try container.decodeIfPresent([Program].self, forKey: .programs) ?? []
+        links = try container.decodeIfPresent([Link].self, forKey: .links) ?? []
         services = try container.decodeIfPresent(Services.self, forKey: .services) ?? Services()
     }
 }

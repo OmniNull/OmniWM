@@ -325,6 +325,7 @@ extension ShellWidgetSurface {
         let local = layoutPoint(point, in: target, presentation: presentation)
         var event = event
         event.grantsFlexCommand = nativeMouse && allowsFlexCommands
+        event.mouseClick = nativeMouse
         event.x = Double(local.x)
         event.y = Double(local.y)
         onAction?(ShellClick(

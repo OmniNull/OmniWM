@@ -447,6 +447,12 @@ export type OmniWMSettings = {
         labels: { [string]: string }?,
     }?,
     shellPermissions: {
+        links: { {
+            allowed: boolean,
+            name: string,
+            role: "root" | "bar" | "component",
+            source: string,
+        } }?,
         programs: { {
             command: { string },
             denied: boolean?,

@@ -5,6 +5,7 @@ extension ShellWidgetHost {
     private struct ApprovalDeclarations {
         var hosts: [ShellWidgetPrincipal: Set<String>] = [:]
         var programs: Set<ShellProviderApproval.Key> = []
+        var links: Set<ShellWidgetPrincipal> = []
 
         func declares(_ key: ShellNetworkApproval.Key) -> Bool {
             hosts[key.principal]?.isSuperset(of: key.hosts) == true
@@ -14,6 +15,7 @@ extension ShellWidgetHost {
     func permissionsChanged() {
         networkApprovals = networkApprovals.filter { permissions.isPending($0.key) }
         providerApprovals = providerApprovals.filter { permissions.decide($0.value) == .notApproved }
+        linkApprovals = linkApprovals.filter { permissions.decideLink(for: $0) == nil }
         feed?.permissionsChanged()
         for state in widgets.values {
             state.mailbox?.yield(.permissions)
@@ -30,6 +32,14 @@ extension ShellWidgetHost {
         }
     }
 
+    func allowsLink(_ consent: ShellConsentIdentity) -> Bool {
+        guard consent.stable else { return false }
+        let principal = consent.principal
+        if let allowed = permissions.decideLink(for: principal) { return allowed }
+        linkApprovals.insert(principal)
+        return false
+    }
+
     func recordProviderApprovals(_ approvals: [ShellProviderApproval]) {
         guard !approvals.isEmpty else { return }
         let programs = approvalDeclarations().programs
@@ -41,13 +51,15 @@ extension ShellWidgetHost {
     }
 
     func pruneApprovals() {
-        guard !networkApprovals.isEmpty || !providerApprovals.isEmpty else { return }
+        guard !networkApprovals.isEmpty || !providerApprovals.isEmpty || !linkApprovals.isEmpty else { return }
         let declarations = approvalDeclarations()
         networkApprovals = networkApprovals.filter { declarations.declares($0.key) }
         providerApprovals = providerApprovals.filter { declarations.programs.contains($0.key) }
+        linkApprovals.formIntersection(declarations.links)
     }
 
     func setDeclarations(_ source: ShellWidgetSource, of state: WidgetState) {
+        state.rootConsent = source.consent
         state.declaredHosts = source.declaredHosts
         state.componentDescriptors = source.componentDescriptors
         pruneApprovals()
@@ -65,9 +77,16 @@ extension ShellWidgetHost {
             let input = sourceInput(of: state.sourceURL, name: state.name)
             let enabled = input.componentInstances?.filter(\.enabled) ?? []
             result.hosts[input.principal, default: []].formUnion(state.declaredHosts)
+            let running = state.package != nil || state.loadingPackage != nil
+            if running, let consent = state.rootConsent, consent.thirdParty, consent.stable {
+                result.links.insert(consent.principal)
+            }
             for descriptor in state.componentDescriptors {
                 let instances = enabled.filter { $0.widget == descriptor.widget }
                 guard !instances.isEmpty else { continue }
+                if running, let consent = descriptor.consent, consent.thirdParty, consent.stable {
+                    result.links.insert(consent.principal)
+                }
                 let extended = instances.flatMap { $0.capabilities?.network ?? [] }
                 result.hosts[descriptor.principal, default: []]
                     .formUnion((descriptor.capabilities.network + extended).map(ShellHTTPPolicy.canonicalHost))

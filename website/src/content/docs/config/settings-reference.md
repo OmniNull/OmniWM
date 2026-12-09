@@ -741,6 +741,7 @@ return {
 |---|---|---|---|
 | `widgets` *(optional)* | array of tables | `{}` | Remembered per-host Allow and Deny for widget principals |
 | `programs` *(optional)* | array of tables | `{}` | Native program trust or denial, bound to the source, command and executable digest |
+| `links` *(optional)* | array of tables | `{}` | Whether a widget from Community or GitHub may open links without a click |
 | `services` *(optional)* | table | both on | Global `weather` and `lyrics` switches |
 
 ### shellPermissions.widgets
@@ -785,6 +786,10 @@ return {
 ```
 
 Program rows have no `role` field. Revoke stores a denial; Reset removes the row. A matching source and full command still need the current executable’s SHA-256. The digest covers executable bytes, not its interpreter, environment or dependencies. This file is not protected from native programs already running as your user. See [Providers](/omnishell/reference/providers/).
+
+### shellPermissions.links
+
+A widget or style installed from Community or GitHub opens web pages and other apps' links from a mouse click on its own surface. To open one any other way, such as from a timer or the keyboard, it needs an Allow, which OmniWM asks for the first time. Each row requires `role`, `name`, `source` (the package's origin, as OmniWM records it) and `allowed`. Revoke stores a denial; Reset removes the row, so OmniWM asks again. When rows for one widget disagree, the denial wins. A package installed from GitHub before OmniWM recorded package origins opens links only from a click, with no prompt, until an update records its origin. Official styles and your own widgets aren't limited.
 
 ### shellPermissions.services
 

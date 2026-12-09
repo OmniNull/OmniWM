@@ -105,6 +105,9 @@ actor ShellWidgetSourceLoader {
     }
 
     static func build(_ input: Input) throws -> ShellWidgetSource {
+        var preparation = ShellConsentIdentity.Preparation(shellDirectory: input.shellDirectory)
+        let principal = input.principal
+        let consent = try preparation.identity(for: input.sourceURL, principal: principal)
         let main = if input.isBarComponent {
             "function render() return ui.component{ id = \(SettingsLuauValue.quoted(input.name)), view = \"bar\" } end"
         } else {
@@ -114,12 +117,14 @@ actor ShellWidgetSourceLoader {
             var source = ShellWidgetSource(chunk: "=\(input.name)", main: main, modules: [])
             source.isIslandRoot = input.isIslandRoot
             source.profile = input.profile
-            source.principal = input.principal
+            source.principal = principal
+            source.consent = consent
             source.fontFolders = ShellFontLibrary.folders(input.directories)
+            try preparation.validate()
             return source
         }
         let resolution = try input.resolveComponents()
-        let descriptors = resolution?.descriptors ?? []
+        let descriptors = try bindConsent(to: resolution?.descriptors ?? [], using: &preparation)
         let files = packageFiles(input, components: descriptors)
         let limit = resolution == nil ? moduleLimit : ShellComponentCatalog.rootModuleLimit
         guard files.count <= limit else {
@@ -139,14 +144,30 @@ actor ShellWidgetSourceLoader {
         source.assetPackages = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.widget, $0.folder) })
         source.assetPackages[input.name] = input.sourceURL.deletingLastPathComponent()
         source.profile = input.profile
-        source.principal = input.principal
+        source.principal = principal
+        source.consent = consent
         source.fontFolders = ShellFontLibrary.folders(input.directories)
         if !input.isBarComponent {
             let settings = try? ShellRootSettings.load(input.name, folder: input.sourceURL.deletingLastPathComponent())
             source.network = settings?.network ?? []
             source.purpose = settings?.purpose
         }
+        try preparation.validate()
         return source
+    }
+
+    private static func bindConsent(
+        to descriptors: consuming [ShellComponentDescriptor], using preparation: inout ShellConsentIdentity.Preparation
+    ) throws -> [ShellComponentDescriptor] {
+        var descriptors = descriptors
+        for index in descriptors.indices {
+            let descriptor = descriptors[index]
+            descriptors[index].consent = try preparation.identity(
+                for: descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName),
+                principal: descriptor.principal
+            )
+        }
+        return descriptors
     }
 
     static func packageFiles(_ input: Input, components: [ShellComponentDescriptor] = []) -> [(
@@ -208,6 +229,14 @@ actor ShellWidgetSourceLoader {
                 }
             }
         }
+        let shell = input.shellDirectory.resolvingSymlinksInPath().standardizedFileURL
+        var receipts: Set<URL> = []
+        if let url = ShellConsentIdentity.receiptURL(for: input.sourceURL, in: shell) { receipts.insert(url) }
+        for descriptor in components {
+            let source = descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName)
+            if let url = ShellConsentIdentity.receiptURL(for: source, in: shell) { receipts.insert(url) }
+        }
+        for url in receipts { result[url.path] = SettingsFileAccess.currentFingerprint(at: url) }
         return result
     }
 

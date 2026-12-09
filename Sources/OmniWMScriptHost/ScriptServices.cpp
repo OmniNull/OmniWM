@@ -128,6 +128,7 @@ struct ServiceRequest {
     int contextRef = LUA_NOREF;
     uint32_t action = 0;
     bool cancelled = false;
+    bool clicked = false;
     bool delivered = false;
     bool resourceResult = false;
     bool resourcePersistence = false;
@@ -803,6 +804,7 @@ ServiceRequest &reserve(lua_State *L, ServiceState &state, omni_owner_token owne
         if (kind == OMNI_SERVICE_HTTP) { state.httpReserved++; }
         state.owners[owner.owner].reservations++;
         auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
+        request.clicked = kind == OMNI_SERVICE_DESKTOP && sameOwner(owner, vm->clickGrant);
         if (vm->capture.capture_id != 0) {
             vm->capture.reservation_peak = std::max(vm->capture.reservation_peak, static_cast<uint64_t>(state.reserved));
             vm->capture.owner_reservation_peak = std::max(vm->capture.owner_reservation_peak, static_cast<uint64_t>(state.owners[owner.owner].reservations));
@@ -2148,7 +2150,7 @@ bool omni_vm_next_service(omni_vm *vm, omni_service_request *out) noexcept {
         state.outbound = std::move(state.cancellations.front());
         state.cancellations.pop_front();
         const Cancellation &cancelled = state.outbound;
-        *out = {cancelled.kind, cancelled.owner, cancelled.id, cancelled.revision, 0, true,
+        *out = {cancelled.kind, cancelled.owner, cancelled.id, cancelled.revision, 0, true, false,
             cancelled.name.data(), cancelled.name.size(), cancelled.bytes.data(), cancelled.bytes.size(),
             OMNI_NO_DISPLAY, OMNI_VIEW_NONE, 0};
         return true;
@@ -2158,7 +2160,7 @@ bool omni_vm_next_service(omni_vm *vm, omni_service_request *out) noexcept {
     state.pending.pop_front();
     request.dispatched = true;
     const OwnerState &owner = state.owners[request.owner.owner];
-    *out = {request.kind, request.owner, request.id, request.revision, request.seconds, false,
+    *out = {request.kind, request.owner, request.id, request.revision, request.seconds, false, request.clicked,
         owner.name.data(), owner.name.size(), request.kind == OMNI_SERVICE_STORE ? owner.storeBytes.data() : request.bytes.data(),
         request.kind == OMNI_SERVICE_STORE ? owner.storeBytes.size() : request.bytes.size(),
         request.source.display, request.source.view, request.source.surface};

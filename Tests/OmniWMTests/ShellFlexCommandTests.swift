@@ -219,6 +219,38 @@ final class ShellFlexCommandTests: XCTestCase {
 }
 
 extension ShellFlexCommandTests {
+    func testDesktopSubmissionMarksNativeClicksOnBarsAndIslandsOnly() async throws {
+        let url = "https://example.test/click-provenance"
+        let source = """
+        function render()
+            return ui.box{w=48,h=24,onClick=function(_, event)
+                assert(event.mouseClick == nil)
+                assert(omniwm.open("\(url)"))
+            end}
+        end
+        """
+        for placement in [ShellPlacement.bar, .island] {
+            let shell = Fixture(test: self, placement: placement)
+            try await shell.load(source)
+            let mouse = try await shell.mouse()
+            let keyboard = try await shell.keyboard()
+            let synthetic = try await shell.syntheticClick()
+            XCTAssertEqual([mouse.event.mouseClick, keyboard.event.mouseClick, synthetic.event.mouseClick], [
+                true, false, false
+            ])
+            for (invocation, clicked) in [(mouse, true), (keyboard, false), (synthetic, false)] {
+                let request = try XCTUnwrap(invocation.delivery.desktopRequests.first)
+                guard case let .openURL(destination) = request.request.action else {
+                    return XCTFail("Expected the handler's URL request")
+                }
+                XCTAssertEqual(destination.absoluteString, url)
+                XCTAssertEqual(request.clicked, clicked)
+            }
+        }
+    }
+}
+
+extension ShellFlexCommandTests {
     @MainActor
     private final class Fixture {
         struct Invocation {
@@ -317,6 +349,15 @@ extension ShellFlexCommandTests {
             surface.focusAxis = .horizontal
             surface.focused = surface.layout.core.rootHandle
             XCTAssertTrue(surface.handleKey(UInt16(kVK_Return), shift: false))
+            return try await invokeNext()
+        }
+
+        func syntheticClick() async throws -> Invocation {
+            let surface = try XCTUnwrap(state.instances[key]?.surface)
+            let bounds = surface.view.bounds
+            let point = CGPoint(x: bounds.midX, y: bounds.midY)
+            surface.press(at: point)
+            surface.release(at: point)
             return try await invokeNext()
         }
 

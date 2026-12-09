@@ -98,6 +98,7 @@ struct omni_vm : omni_detail::ScriptRuntime {
     bool longFontReported = false;
     omni_detail::ShellPackage package;
     omni_capture_stats capture{};
+    omni_owner_token clickGrant{};
 };
 
 namespace omni_detail {

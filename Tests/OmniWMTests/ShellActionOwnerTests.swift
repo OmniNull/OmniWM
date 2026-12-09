@@ -90,7 +90,8 @@ final class ShellActionOwnerTests: XCTestCase {
                     $0.count,
                     100_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }, OMNI_OK)
         }

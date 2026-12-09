@@ -78,7 +78,7 @@ extension ShellWidgetPackage {
                     enqueueDesktop(
                         id,
                         component: component,
-                        origin: desktopOrigin(request, in: script),
+                        wire: request,
                         value: value,
                         in: script
                     )

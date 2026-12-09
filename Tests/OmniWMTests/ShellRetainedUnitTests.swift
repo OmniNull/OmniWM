@@ -112,7 +112,8 @@ final class ShellRetainedUnitTests: XCTestCase {
 
         func invoke(_ action: UInt32) {
             XCTAssertEqual(omni_instance_invoke(
-                instance, OMNI_VIEW_BAR, action, 0, nil, 0, 100_000_000, &error, error.count
+                instance, OMNI_VIEW_BAR, action, 0, nil, 0, 100_000_000, &error, error.count,
+                false
             ), OMNI_OK, message)
         }
     }
@@ -474,7 +475,8 @@ final class ShellRetainedUnitTests: XCTestCase {
             _ = try fixture.nodes()
         }
         XCTAssertEqual(omni_instance_invoke(
-            fixture.instance, OMNI_VIEW_BAR, action, 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count
+            fixture.instance, OMNI_VIEW_BAR, action, 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count,
+            false
         ), OMNI_ERR_STALE_ACTION)
         XCTAssertFalse(fixture.update(0).contains { $0.kind == OMNI_RENDER_ROOT })
     }
@@ -558,7 +560,8 @@ final class ShellRetainedUnitTests: XCTestCase {
             )
         }, OMNI_OK)
         XCTAssertEqual(omni_instance_invoke(
-            fixture.instance, OMNI_VIEW_BAR, actions[1], 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count
+            fixture.instance, OMNI_VIEW_BAR, actions[1], 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count,
+            false
         ), OMNI_ERR_STALE_ACTION)
         fixture.invoke(actions[0])
         _ = fixture.update(0)
@@ -577,7 +580,8 @@ final class ShellRetainedUnitTests: XCTestCase {
         let action = try XCTUnwrap(fixture.nodes().first { $0.action & UInt32(OMNI_ACTION_HANDLER) != 0 }).action
         omni_vm_reset_strings(fixture.vm)
         XCTAssertEqual(omni_instance_invoke(
-            fixture.instance, OMNI_VIEW_BAR, action, 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count
+            fixture.instance, OMNI_VIEW_BAR, action, 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count,
+            false
         ), OMNI_ERR_STALE_ACTION)
         let steps = fixture.update(0)
         XCTAssertEqual(steps.filter { $0.kind == OMNI_RENDER_ROOT }.count, 1)
@@ -670,7 +674,8 @@ final class ShellRetainedUnitTests: XCTestCase {
         XCTAssertFalse(update.contains { $0.kind == OMNI_RENDER_ROOT })
         XCTAssertEqual(try fixture.captions(), ["live:2"])
         XCTAssertEqual(omni_instance_invoke(
-            fixture.instance, OMNI_VIEW_BAR, retiredAction, 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count
+            fixture.instance, OMNI_VIEW_BAR, retiredAction, 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count,
+            false
         ), OMNI_ERR_STALE_ACTION)
     }
 
@@ -798,7 +803,8 @@ final class ShellRetainedUnitTests: XCTestCase {
         _ = fixture.update()
         XCTAssertEqual(try fixture.captions(), ["root:8", "removed"])
         XCTAssertEqual(omni_instance_invoke(
-            fixture.instance, OMNI_VIEW_BAR, childAction, 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count
+            fixture.instance, OMNI_VIEW_BAR, childAction, 0, nil, 0, 100_000_000, &fixture.error, fixture.error.count,
+            false
         ), OMNI_ERR_STALE_ACTION)
     }
 

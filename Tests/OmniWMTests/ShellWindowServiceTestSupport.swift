@@ -112,7 +112,8 @@ final class ShellWindowServiceFixture {
             0,
             ShellWidgetPackage.handlerBudget,
             &error,
-            error.count
+            error.count,
+            false
         ), OMNI_OK, message)
     }
 

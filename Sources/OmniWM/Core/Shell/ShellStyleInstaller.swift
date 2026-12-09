@@ -284,7 +284,7 @@ enum ShellStyleInstaller {
     ) throws {
         let receipt = Receipt(
             source: payload.source, version: version, files: hashes, catalog: catalog?.id, kind: catalog?.kind,
-            commit: catalog?.commit, origin: catalog?.origin, capabilities: catalog?.capabilities
+            commit: catalog?.commit, origin: catalog?.origin ?? payload.origin, capabilities: catalog?.capabilities
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

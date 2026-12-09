@@ -29,15 +29,15 @@ extension ShellWidgetPackage {
         _ action: UInt32,
         view: ShellWidgetView,
         instance: OpaquePointer,
-        sourceID: UInt64,
+        source: (id: UInt64, clicked: Bool),
         bytes: UnsafeBufferPointer<UInt8>
     ) -> omni_status {
         var stage = ShellWidgetFlexCommandStage(package: .passUnretained(self))
         let status = withUnsafeMutablePointer(to: &stage) { stage in
             var sink = omni_flex_command_sink(context: stage, stage: ShellWidgetFlexCommandStage.stage)
             return omni_instance_invoke_click(
-                instance, view.wire, action, sourceID, bytes.baseAddress, bytes.count, Self.handlerBudget,
-                &errorBuffer, errorBuffer.count, &sink
+                instance, view.wire, action, source.id, bytes.baseAddress, bytes.count, Self.handlerBudget,
+                &errorBuffer, errorBuffer.count, &sink, source.clicked
             )
         }
         if status == OMNI_OK, let command = stage.command.take() {

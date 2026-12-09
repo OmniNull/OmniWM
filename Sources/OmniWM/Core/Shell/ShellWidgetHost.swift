@@ -273,6 +273,7 @@ final class ShellWidgetHost {
         var assetPackages: [String: URL] = [:]
         var declaredHosts: Set<String> = []
         var componentDescriptors: [ShellComponentDescriptor] = []
+        var rootConsent: ShellConsentIdentity?
         let isBarComponent: Bool
 
         init(name: String, sourceURL: URL) {
@@ -286,7 +287,12 @@ final class ShellWidgetHost {
     let widgetsDirectory: URL
     let resources: ShellResources
     let resourceStore: ShellResourceStore
-    lazy var desktopServices = ShellDesktopServices(resources: resourceStore)
+    lazy var desktopServices: ShellDesktopServices = {
+        let services = ShellDesktopServices(resources: resourceStore)
+        services.linkAccess = { [weak self] consent in self?.allowsLink(consent) ?? false }
+        return services
+    }()
+
     lazy var dropIngress = ShellDropIngress(resources: resourceStore)
     let focusPolicyEngine: FocusPolicyEngine?
     let sessionToken: String
@@ -297,6 +303,10 @@ final class ShellWidgetHost {
 
     var providerApprovals: [ShellProviderApproval.Key: ShellProviderApproval] = [:] {
         didSet { if providerApprovals != oldValue { onApprovalsChange?() } }
+    }
+
+    var linkApprovals: Set<ShellWidgetPrincipal> = [] {
+        didSet { if linkApprovals != oldValue { onApprovalsChange?() } }
     }
 
     var onApprovalsChange: (@MainActor () -> Void)?

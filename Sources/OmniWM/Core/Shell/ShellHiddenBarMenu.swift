@@ -163,6 +163,7 @@ final class ShellHiddenBarMenu {
             return
         }
         var event = click.event
+        event.mouseClick = false
         let id = ShellInvocation.next()
         event.invocationID = id
         event.sourceID = popout.surface.sourceID

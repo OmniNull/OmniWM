@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import Foundation
+
+struct ShellConsentIdentity: Hashable, Sendable {
+    let role: ShellWidgetPrincipal.Role
+    let name: String
+    let key: String
+    let thirdParty: Bool
+    let stable: Bool
+}
+
+extension ShellConsentIdentity {
+    var principal: ShellWidgetPrincipal {
+        ShellWidgetPrincipal(role: role, name: name, source: key)
+    }
+
+    private init(principal: ShellWidgetPrincipal, receipt: ShellStyleInstaller.Receipt?) {
+        let origin = receipt?.origin
+        role = principal.role
+        name = principal.name
+        key = origin.map { "origin:\($0.repository)/\($0.kind)/\($0.path)" } ?? principal.source
+        thirdParty = receipt.map(Self.isThirdParty) ?? false
+        stable = !thirdParty || origin != nil
+    }
+
+    private static func isThirdParty(_ receipt: ShellStyleInstaller.Receipt) -> Bool {
+        if receipt.catalog != nil { return true }
+        guard receipt.source.hasPrefix("github:") else { return false }
+        guard let repository = ShellGitHubStyleSource.Repository(source: receipt.source),
+              repository.id.caseInsensitiveCompare(ShellGitHubStyleSource.officialRepositoryName) == .orderedSame
+        else { return true }
+        return receipt.origin.map { $0.repository != ShellGitHubStyleSource.officialRepositoryID } ?? false
+    }
+
+    static func receiptURL(for source: URL, in resolvedShell: URL) -> URL? {
+        let path = source.resolvingSymlinksInPath().standardizedFileURL.path
+        let prefix = resolvedShell.path + "/"
+        guard path.hasPrefix(prefix) else { return nil }
+        let parts = path.dropFirst(prefix.count).split(separator: "/")
+        guard parts.count >= 3 else { return nil }
+        let layer = String(parts[0])
+        let folder: URL
+        if layer == ShellStyleInstaller.widgetsFolder {
+            let widget = String(parts[1])
+            guard ShellComponentCatalog.validName(widget) else { return nil }
+            folder = resolvedShell.appendingPathComponent(layer).appendingPathComponent(widget)
+        } else {
+            guard ShellProfiles.isStyleName(layer), parts[1] == ShellStyleInstaller.widgetsFolder else { return nil }
+            folder = resolvedShell.appendingPathComponent(layer)
+        }
+        return folder.appendingPathComponent(ShellStyleInstaller.receiptName)
+    }
+
+    private struct ReceiptState {
+        let receipt: ShellStyleInstaller.Receipt?
+        let fingerprint: SettingsFileAccess.Fingerprint?
+    }
+
+    struct Preparation {
+        private let shell: URL
+        private var receipts: [URL: ReceiptState] = [:]
+
+        init(shellDirectory: URL) {
+            shell = shellDirectory.resolvingSymlinksInPath().standardizedFileURL
+        }
+
+        mutating func identity(for source: URL, principal: ShellWidgetPrincipal) throws -> ShellConsentIdentity {
+            guard let url = ShellConsentIdentity.receiptURL(for: source, in: shell) else {
+                return ShellConsentIdentity(principal: principal, receipt: nil)
+            }
+            if let cached = receipts[url] {
+                return ShellConsentIdentity(principal: principal, receipt: cached.receipt)
+            }
+            let fingerprint = SettingsFileAccess.currentFingerprint(at: url)
+            let receipt = try ShellStyleInstaller.readReceipt(at: url)
+            receipts[url] = ReceiptState(receipt: receipt, fingerprint: fingerprint)
+            return ShellConsentIdentity(principal: principal, receipt: receipt)
+        }
+
+        func validate() throws {
+            for (url, state) in receipts where SettingsFileAccess.currentFingerprint(at: url) != state.fingerprint {
+                throw ShellScriptFailure(
+                    kind: .compile, message: "The receipt at \(url.path) changed while preparing the widget source"
+                )
+            }
+        }
+    }
+}

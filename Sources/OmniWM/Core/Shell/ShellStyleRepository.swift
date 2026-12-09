@@ -13,6 +13,14 @@ struct ShellStylePayload: Equatable, Sendable {
     let name: String
     let source: String
     let files: [ShellStyleFile]
+    let origin: ShellStyleInstaller.Origin?
+
+    init(name: String, source: String, files: [ShellStyleFile], origin: ShellStyleInstaller.Origin? = nil) {
+        self.name = name
+        self.source = source
+        self.files = files
+        self.origin = origin
+    }
 }
 
 struct ShellStyleListing: Equatable, Sendable, Identifiable {

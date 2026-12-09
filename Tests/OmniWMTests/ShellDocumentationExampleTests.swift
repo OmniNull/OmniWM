@@ -95,7 +95,8 @@ final class ShellDocumentationExampleTests: XCTestCase {
         ) -> [String] {
             XCTAssertEqual(event.bytes.withUnsafeBufferPointer {
                 omni_instance_invoke(
-                    instance, view, action, 0, $0.baseAddress, $0.count, 100_000_000, &error, error.count
+                    instance, view, action, 0, $0.baseAddress, $0.count, 100_000_000, &error, error.count,
+                    false
                 )
             }, OMNI_OK, message)
             defer { omni_instance_clear_messages(instance) }

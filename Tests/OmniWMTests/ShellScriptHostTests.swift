@@ -53,7 +53,8 @@ final class ShellScriptHostTests: XCTestCase {
                     bytes.count,
                     25_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }
         }

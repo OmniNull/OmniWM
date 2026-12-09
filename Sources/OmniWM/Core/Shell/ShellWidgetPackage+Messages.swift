@@ -296,10 +296,13 @@ extension ShellWidgetPackage {
         bytes: [UInt8]
     ) -> omni_status {
         let sourceID = event.sourceID
+        let clicked = event.mouseClick
         let grantsFlexCommand = event.grantsFlexCommand && event.invocationID != nil
         return bytes.withUnsafeBufferPointer { bytes in
             if grantsFlexCommand {
-                return invokeFlexClick(action, view: view, instance: instance, sourceID: sourceID, bytes: bytes)
+                return invokeFlexClick(
+                    action, view: view, instance: instance, source: (sourceID, clicked), bytes: bytes
+                )
             }
             return omni_instance_invoke(
                 instance,
@@ -310,7 +313,8 @@ extension ShellWidgetPackage {
                 bytes.count,
                 Self.handlerBudget,
                 &errorBuffer,
-                errorBuffer.count
+                errorBuffer.count,
+                clicked
             )
         }
     }

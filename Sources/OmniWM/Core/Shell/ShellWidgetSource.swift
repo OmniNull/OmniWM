@@ -21,6 +21,7 @@ struct ShellWidgetSource: Sendable {
     var profile = ShellDefaults.profile
     var network: [String] = []
     var principal: ShellWidgetPrincipal?
+    var consent: ShellConsentIdentity?
     var purpose: String?
 
     var declaredHosts: Set<String> {

@@ -9,11 +9,13 @@ final class ShellPermissionPrompts {
     enum Request: Equatable, Sendable {
         case network(ShellNetworkApproval)
         case program(ShellProviderApproval)
+        case link(ShellWidgetPrincipal)
 
         var key: Key {
             switch self {
             case let .network(approval): .network(approval.key)
             case let .program(approval): .program(approval.key)
+            case let .link(principal): .link(principal)
             }
         }
 
@@ -21,6 +23,7 @@ final class ShellPermissionPrompts {
             switch self {
             case let .network(approval): approval.key.principal
             case let .program(approval): approval.principal
+            case let .link(principal): principal
             }
         }
 
@@ -30,6 +33,8 @@ final class ShellPermissionPrompts {
                 [principal.name, principal.role.rawValue, principal.source, "network"] + approval.key.hosts.sorted()
             case let .program(approval):
                 [principal.name, principal.role.rawValue, principal.source, "program"] + approval.command
+            case .link:
+                [principal.name, principal.role.rawValue, principal.source, "link"]
             }
         }
     }
@@ -37,6 +42,7 @@ final class ShellPermissionPrompts {
     enum Key: Hashable, Sendable {
         case network(ShellNetworkApproval.Key)
         case program(ShellProviderApproval.Key)
+        case link(ShellWidgetPrincipal)
     }
 
     typealias Present = @MainActor (Request, @escaping @MainActor (Bool) -> Void) -> @MainActor () -> Void
@@ -76,12 +82,17 @@ final class ShellPermissionPrompts {
     private func refresh() {
         update(
             network: (host.map { Array($0.networkApprovals.values) } ?? []) + appNetwork,
-            programs: (host.map { Array($0.providerApprovals.values) } ?? []) + appPrograms
+            programs: (host.map { Array($0.providerApprovals.values) } ?? []) + appPrograms,
+            links: host.map { Array($0.linkApprovals) } ?? []
         )
     }
 
-    func update(network: some Sequence<ShellNetworkApproval>, programs: some Sequence<ShellProviderApproval>) {
-        let requests = network.map(Request.network) + programs.map(Request.program)
+    func update(
+        network: some Sequence<ShellNetworkApproval>,
+        programs: some Sequence<ShellProviderApproval>,
+        links: [ShellWidgetPrincipal] = []
+    ) {
+        let requests = network.map(Request.network) + programs.map(Request.program) + links.map(Request.link)
         let current = Dictionary(requests.map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })
         queue = queue.compactMap { current[$0.key] }
         if let active, current[active.key] != active {
@@ -124,6 +135,8 @@ final class ShellPermissionPrompts {
             settings.setNetwork(decision, hosts: approval.key.hosts, for: approval.key.principal)
         case let .program(approval):
             settings.setProgram(decision, for: approval)
+        case let .link(principal):
+            settings.setLink(decision, for: principal)
         }
         presentNext()
     }

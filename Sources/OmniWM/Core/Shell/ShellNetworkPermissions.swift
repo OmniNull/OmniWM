@@ -130,6 +130,7 @@ final class ShellNetworkPermissions: Observable, Sendable {
         var revision: UInt64 = 0
         var widgets: [ShellWidgetPrincipal: Hosts] = [:]
         var programs: [ShellProviderApproval.Key: ShellPermissionDecisions.Program] = [:]
+        var links: [ShellWidgetPrincipal: Bool] = [:]
         var services = ShellPermissionDecisions.Services()
         var managed = ShellManagedPolicy()
 
@@ -163,7 +164,7 @@ final class ShellNetworkPermissions: Observable, Sendable {
         managed: ShellManagedPolicy = ShellManagedPolicy()
     ) {
         state = Mutex(Snapshot(
-            widgets: Self.widgets(decisions), programs: Self.programs(decisions),
+            widgets: Self.widgets(decisions), programs: Self.programs(decisions), links: Self.links(decisions),
             services: decisions.services, managed: managed
         ))
     }
@@ -179,6 +180,10 @@ final class ShellNetworkPermissions: Observable, Sendable {
 
     func decide(_ approval: ShellProviderApproval) -> ShellNetworkDecision {
         state.withLock { $0.decide(approval) }
+    }
+
+    func decideLink(for principal: ShellWidgetPrincipal) -> Bool? {
+        state.withLock { $0.links[principal] }
     }
 
     func approvedDigest(for principal: ShellWidgetPrincipal, command: [String]) -> String? {
@@ -215,10 +220,12 @@ final class ShellNetworkPermissions: Observable, Sendable {
     func update(decisions: ShellPermissionDecisions? = nil, managed: ShellManagedPolicy? = nil) -> Bool {
         let widgets = decisions.map(Self.widgets)
         let programs = decisions.map(Self.programs)
+        let links = decisions.map(Self.links)
         let changed = state.withLock { state in
             var next = state
             if let widgets { next.widgets = widgets }
             if let programs { next.programs = programs }
+            if let links { next.links = links }
             if let decisions { next.services = decisions.services }
             if let managed { next.managed = managed }
             guard next != state else { return false }
@@ -247,5 +254,9 @@ final class ShellNetworkPermissions: Observable, Sendable {
             let key = ShellProviderApproval.Key(principal: principal, command: program.command)
             if result[key]?.denied != true { result[key] = program }
         }
+    }
+
+    private static func links(_ decisions: ShellPermissionDecisions) -> [ShellWidgetPrincipal: Bool] {
+        Dictionary(uniqueKeysWithValues: decisions.effectiveLinks.map { ($0.link.principal, $0.link.allowed) })
     }
 }

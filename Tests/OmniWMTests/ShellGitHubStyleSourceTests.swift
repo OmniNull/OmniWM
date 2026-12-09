@@ -3,6 +3,7 @@
 
 import Foundation
 @testable import OmniWM
+import OmniWMCatalog
 import Synchronization
 import XCTest
 
@@ -78,6 +79,10 @@ final class ShellGitHubStyleSourceTests: XCTestCase {
             let payload = try await source.payload(for: listing)
             XCTAssertEqual(payload.files, try checkout.files(of: listing.name), listing.name)
             XCTAssertEqual(payload.source, source.source)
+            XCTAssertEqual(payload.origin, ShellStyleInstaller.Origin(
+                repository: ShellGitHubStyleSource.officialRepositoryID, kind: CatalogKind.style.rawValue,
+                path: "\(ShellGitHubStyleSource.folder)/\(listing.name)"
+            ))
         }
     }
 

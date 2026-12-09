@@ -3,6 +3,7 @@
 
 import Foundation
 @testable import OmniWM
+import OmniWMCatalog
 import Synchronization
 import XCTest
 
@@ -59,6 +60,7 @@ struct ShellGitHubStyleBrowseFixture {
 
     let owner = "studio"
     let repository = "glass"
+    let repositoryID: Int64 = 123_456
     let branch = "styles/current"
     let commit = "snapshot-a"
     let rootTree = "root-tree-a"
@@ -87,6 +89,13 @@ struct ShellGitHubStyleBrowseFixture {
 
     var revision: String {
         root ? rootTree : styleTree
+    }
+
+    var styleOrigin: ShellStyleInstaller.Origin {
+        ShellStyleInstaller.Origin(
+            repository: repositoryID, kind: CatalogKind.style.rawValue,
+            path: root ? "" : "\(ShellGitHubStyleSource.folder)/\(name)"
+        )
     }
 
     var commitURL: String {
@@ -118,7 +127,7 @@ struct ShellGitHubStyleBrowseFixture {
         configuration.protocolClasses = [GitHub.self]
         session = URLSession(configuration: configuration)
         GitHub.state.withLock { $0 = State() }
-        try reply(["default_branch": branch], at: api)
+        try reply(["id": repositoryID, "default_branch": branch], at: api)
         try reply(["sha": commit, "commit": ["tree": ["sha": rootTree]]], at: commitURL)
         if !root { try reply([["name": name, "type": "dir", "sha": styleTree]], at: collectionURL) }
         for file in files { reply(file.data, at: "\(folder)/\(file.path)") }
@@ -210,6 +219,7 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
         let payload = try await browse.source.payload(for: listing)
         XCTAssertEqual(payload.files, fixture.files.sorted { $0.path < $1.path })
         XCTAssertEqual(payload.source, "github:\(fixture.owner)/\(fixture.repository)@\(fixture.branch)")
+        XCTAssertEqual(payload.origin, fixture.styleOrigin)
         XCTAssertFalse(fixture.requests.contains { $0.contains(nextCommit) })
         XCTAssertEqual(fixture.requests.filter { $0.contains("/commits/") }, [fixture.commitURL])
         let shell = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -218,6 +228,7 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
         try ShellStyleInstaller.install(payload, into: shell, replacing: false)
         let installed = shell.appending(path: listing.name)
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: installed)?.source, payload.source)
+        XCTAssertEqual(try ShellStyleInstaller.receipt(in: installed)?.origin, fixture.styleOrigin)
         for file in fixture.files {
             let path = installed.appending(path: file.path)
             XCTAssertEqual(try Data(contentsOf: path), file.data)
@@ -255,6 +266,7 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
         XCTAssertEqual(listing.previews.first, URL(string: "\(fixture.folder)/previews/\(fixture.preview)"))
         let payload = try await browse.source.payload(for: listing)
         XCTAssertEqual(payload.files, fixture.files.sorted { $0.path < $1.path })
+        XCTAssertEqual(payload.origin, fixture.styleOrigin)
     }
 
     func testRootManifestTakesPrecedenceOverACollection() async throws {

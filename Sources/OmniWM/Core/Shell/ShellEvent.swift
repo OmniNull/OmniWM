@@ -27,6 +27,7 @@ struct ShellEvent: Equatable, Sendable {
     var control = false
     var command = false
     var grantsFlexCommand = false
+    var mouseClick = false
     var dx = 0.0
     var dy = 0.0
     var precise = false

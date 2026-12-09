@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
+import OmniWMCatalog
 
 protocol ShellStyleSource: Sendable {
     var source: String { get }
@@ -64,6 +65,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     }
 
     private struct Metadata: Decodable {
+        let id: Int64
         let defaultBranch: String
     }
 
@@ -106,6 +108,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     static let folder = "styles"
     static let officialOwner = "OmniNull"
     static let officialRepository = "OmniWM"
+    static let officialRepositoryID: Int64 = 1079924730
 
     static var officialRepositoryName: String {
         "\(officialOwner)/\(officialRepository)"
@@ -115,15 +118,18 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     let repository: String
     let ref: String
     var session: URLSession
+    private let repositoryID: Int64?
     private var trackingRef: String?
     private var rootTree: String?
     private var budget: CommunityGitHubBudget?
 
-    init(owner: String, repository: String, ref: String, session: URLSession = .shared) {
+    init(owner: String, repository: String, ref: String, session: URLSession = .shared, repositoryID: Int64? = nil) {
         self.owner = owner
         self.repository = repository
         self.ref = ref
         self.session = session
+        let official = owner == Self.officialOwner && repository == Self.officialRepository
+        self.repositoryID = repositoryID ?? (official ? Self.officialRepositoryID : nil)
     }
 
     var repositoryName: String {
@@ -156,12 +162,15 @@ struct ShellGitHubStyleSource: ShellStyleSource {
         let unresolved = Self(owner: repository.owner, repository: repository.name, ref: "", session: session)
             .withBudget(budget)
         let metadata = try await unresolved.decode(Metadata.self, from: unresolved.api())
+        guard metadata.id > 0 else { throw ShellStyleInstaller.Failure("GitHub returned an invalid repository ID") }
         let commit = try await unresolved.decode(
             Commit.self,
             from: unresolved.api("commits").appending(component: metadata.defaultBranch)
         )
-        var source = Self(owner: repository.owner, repository: repository.name, ref: commit.sha, session: session)
-            .withBudget(budget)
+        var source = Self(
+            owner: repository.owner, repository: repository.name, ref: commit.sha, session: session,
+            repositoryID: metadata.id
+        ).withBudget(budget)
         source.trackingRef = metadata.defaultBranch
         do {
             let data = try await source.fetch(
@@ -204,7 +213,12 @@ struct ShellGitHubStyleSource: ShellStyleSource {
             let data = try await fetch(folder(of: listing.name).appending(path: item.path))
             files.append(ShellStyleFile(path: item.path, data: data, executable: item.mode == "100755"))
         }
-        return ShellStylePayload(name: listing.name, source: source, files: files.sorted { $0.path < $1.path })
+        let origin = repositoryID.map {
+            ShellStyleInstaller.Origin(repository: $0, kind: CatalogKind.style.rawValue, path: stylePath(listing.name))
+        }
+        return ShellStylePayload(
+            name: listing.name, source: source, files: files.sorted { $0.path < $1.path }, origin: origin
+        )
     }
 
     private func collection(toleratingInvalid: Bool) async throws -> Browse {
@@ -264,7 +278,11 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     }
 
     private func folder(of style: String) -> URL {
-        rootTree == nil ? raw.appending(path: "\(Self.folder)/\(style)") : raw
+        isRootStyle ? raw : raw.appending(path: stylePath(style))
+    }
+
+    private func stylePath(_ style: String) -> String {
+        isRootStyle ? "" : "\(Self.folder)/\(style)"
     }
 
     private func decode<Value: Decodable>(

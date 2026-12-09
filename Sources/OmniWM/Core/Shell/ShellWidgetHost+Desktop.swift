@@ -33,7 +33,9 @@ extension ShellWidgetHost {
                 bridge: bridge,
                 source: source,
                 resolveAnchor: resolveAnchor,
-                registered: true
+                registered: true,
+                clicked: submission.clicked,
+                consent: submission.consent
             )
         }
     }

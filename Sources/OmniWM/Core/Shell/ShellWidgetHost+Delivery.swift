@@ -482,6 +482,7 @@ extension ShellWidgetHost {
             onLayoutChange()
         } else {
             report(state, failure)
+            pruneApprovals()
         }
         publishDemand()
     }

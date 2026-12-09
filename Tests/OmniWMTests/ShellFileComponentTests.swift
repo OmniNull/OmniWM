@@ -191,7 +191,8 @@ final class ShellFileComponentTests: XCTestCase {
                     $0.count,
                     200_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }, OMNI_OK, message)
         }
@@ -209,7 +210,8 @@ final class ShellFileComponentTests: XCTestCase {
                     $0.count,
                     200_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }, OMNI_OK, message)
         }
@@ -224,7 +226,8 @@ final class ShellFileComponentTests: XCTestCase {
                 0,
                 200_000_000,
                 &error,
-                error.count
+                error.count,
+                false
             ), OMNI_OK, message)
         }
 
@@ -240,7 +243,8 @@ final class ShellFileComponentTests: XCTestCase {
                 0,
                 200_000_000,
                 &error,
-                error.count
+                error.count,
+                false
             ), OMNI_OK, message)
         }
 

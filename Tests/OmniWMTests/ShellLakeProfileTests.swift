@@ -126,7 +126,8 @@ final class ShellLakeProfileTests: XCTestCase {
                     $0.count,
                     25_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }, OMNI_OK, String(decoding: error.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
         }

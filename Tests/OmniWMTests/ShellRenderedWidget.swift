@@ -161,7 +161,18 @@ final class ShellRenderedWidget {
     func invoke(_ action: UInt32, view: omni_view = OMNI_VIEW_BAR, event: ShellEvent = ShellEvent()) -> [String] {
         var error = [CChar](repeating: 0, count: 256)
         let status = event.bytes.withUnsafeBufferPointer {
-            omni_instance_invoke(instance, view, action, 0, $0.baseAddress, $0.count, 25_000_000, &error, error.count)
+            omni_instance_invoke(
+                instance,
+                view,
+                action,
+                0,
+                $0.baseAddress,
+                $0.count,
+                25_000_000,
+                &error,
+                error.count,
+                false
+            )
         }
         XCTAssertEqual(
             status,

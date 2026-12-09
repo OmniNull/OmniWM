@@ -105,6 +105,7 @@ extension ShellDesktopEditorTests {
         await context.catalog.replace(context.listing)
         XCTAssertEqual(context.catalog.status(of: context.listing), .installed)
         XCTAssertEqual(try Data(contentsOf: context.installed.appending(path: marker.path)), marker.data)
+        XCTAssertEqual(try ShellStyleInstaller.receipt(in: context.installed)?.origin, context.remote.styleOrigin)
         let backup = try XCTUnwrap(backupFolders(context.local.shell).first)
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: backup)?.source, oldSource)
         XCTAssertEqual(try Data(contentsOf: backup.appending(path: marker.path)), oldData)
@@ -136,13 +137,16 @@ extension ShellDesktopEditorTests {
     func testCommunityUpdatesGitHubStylesAndAsksBeforeBackingUpLocalEdits() async throws {
         let context = try await originContext()
         await context.catalog.install(context.listing)
+        XCTAssertEqual(try ShellStyleInstaller.receipt(in: context.installed)?.origin, context.remote.styleOrigin)
         let next = try nextVersion(context.version)
         let newer = try await publishOffer(context, version: next).listing
         XCTAssertEqual(context.catalog.status(of: newer), .update(installed: context.version))
         await context.catalog.requestUpdate(newer)
         XCTAssertNil(context.catalog.pendingUpdate)
         XCTAssertEqual(context.catalog.status(of: newer), .installed)
-        XCTAssertEqual(try ShellStyleInstaller.receipt(in: context.installed)?.version, next)
+        let receipt = try XCTUnwrap(ShellStyleInstaller.receipt(in: context.installed))
+        XCTAssertEqual(receipt.version, next)
+        XCTAssertEqual(receipt.origin, context.remote.styleOrigin)
 
         let marker = try marker(in: context)
         let localData = marker.data + Data("\n".utf8)
@@ -162,6 +166,20 @@ extension ShellDesktopEditorTests {
         let created = try backupFolders(context.local.shell).filter { !backupsBefore.contains($0) }
         let backup = try XCTUnwrap(created.first)
         XCTAssertEqual(try Data(contentsOf: backup.appending(path: marker.path)), localData)
+    }
+
+    func testCommunityUpdateRecordsTheOriginForAnOlderGitHubReceipt() async throws {
+        let context = try await originContext()
+        try await installCopy(context, source: trackingSource(context.remote))
+        XCTAssertNil(try XCTUnwrap(ShellStyleInstaller.receipt(in: context.installed)).origin)
+        let version = try nextVersion(context.version)
+        let newer = try await publishOffer(context, version: version).listing
+
+        await context.catalog.requestUpdate(newer)
+
+        let receipt = try XCTUnwrap(ShellStyleInstaller.receipt(in: context.installed))
+        XCTAssertEqual(receipt.version, version)
+        XCTAssertEqual(receipt.origin, context.remote.styleOrigin)
     }
 
     func testAFailedCommunityGitHubDownloadKeepsInstalledFilesAndTheReceiptUntouched() async throws {

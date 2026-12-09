@@ -5,7 +5,7 @@ import OmniWMScriptHost
 
 extension ShellWidgetPackage {
     func updateComponents(_ source: ShellWidgetSource, in script: ShellScript) async {
-        guard source.profile == storeProfile,
+        guard source.profile == storeProfile, source.consent == rootConsent,
               ShellFontLibrary.shared.fonts(in: source.fontFolders) == loadedFonts,
               let plan = ShellComponentReloadPlan.make(
                   source: source, loaded: .init(chunk: loadedChunk, main: loadedMain, modules: loadedModules),

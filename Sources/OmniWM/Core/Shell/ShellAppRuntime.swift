@@ -100,6 +100,7 @@ final class ShellAppRuntime {
         surface.onAction = { [weak self, weak surface] click in
             guard let self, !closed, let surface, slots[rootID]?.surface === surface else { return }
             var event = click.event
+            event.mouseClick = false
             event.sourceID = surface.sourceID
             mailbox?.yield(.invoke(
                 .window(rootID), .window, action: click.action,

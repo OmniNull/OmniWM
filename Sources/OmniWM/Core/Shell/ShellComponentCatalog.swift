@@ -114,6 +114,7 @@ struct ShellComponentDescriptor: Equatable, Sendable {
     let providerCommand: [String]?
     let folder: URL
     let principal: ShellWidgetPrincipal
+    var consent: ShellConsentIdentity?
     var window: ShellAppWindowDeclaration?
 
     init(

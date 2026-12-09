@@ -293,3 +293,96 @@ final class ShellApprovalPruningTests: XCTestCase {
         )
     }
 }
+
+@MainActor
+extension ShellApprovalPruningTests {
+    private func linkConsent(stable: Bool) -> ShellConsentIdentity {
+        ShellConsentIdentity(
+            role: .component, name: "links", key: "origin:7/widget/widgets/links", thirdParty: true, stable: stable
+        )
+    }
+
+    func testALinkPromptOutlivesRefreshesAndItsAnswerIsRemembered() {
+        let host = makeHost()
+        let settings = ShellPermissionSettings()
+        let presenter = Presenter()
+        let prompts = ShellPermissionPrompts(settings: settings, present: presenter.present)
+        prompts.observe(host)
+        let consent = linkConsent(stable: true)
+
+        XCTAssertFalse(host.allowsLink(consent))
+        XCTAssertEqual(prompts.active, .link(consent.principal))
+        prompts.setAppApprovals(network: [], programs: [])
+        XCTAssertEqual(prompts.active, .link(consent.principal))
+
+        presenter.answers[0](true)
+        XCTAssertEqual(settings.decisions.links.map(\.principal), [consent.principal])
+        host.permissions.update(decisions: settings.export())
+        host.permissionsChanged()
+        XCTAssertTrue(host.linkApprovals.isEmpty)
+        XCTAssertTrue(host.allowsLink(consent))
+    }
+
+    func testAPackageWithoutARecordedOriginIsRefusedWithoutAPromptEvenWithASavedAllow() {
+        let host = makeHost()
+        let presenter = Presenter()
+        let prompts = ShellPermissionPrompts(settings: ShellPermissionSettings(), present: presenter.present)
+        prompts.observe(host)
+        let consent = linkConsent(stable: false)
+        var decisions = ShellPermissionDecisions()
+        decisions.setLink(.allowed, for: consent.principal)
+        host.permissions.update(decisions: decisions)
+
+        XCTAssertFalse(host.allowsLink(consent))
+        XCTAssertNil(prompts.active)
+        XCTAssertTrue(host.linkApprovals.isEmpty)
+    }
+
+    func testALinkPromptWhoseWidgetIsGoneCannotSaveADecision() {
+        let host = makeHost()
+        let settings = ShellPermissionSettings()
+        let presenter = Presenter()
+        let prompts = ShellPermissionPrompts(settings: settings, present: presenter.present)
+        prompts.observe(host)
+        let consent = linkConsent(stable: true)
+
+        XCTAssertFalse(host.allowsLink(consent))
+        XCTAssertEqual(prompts.active, .link(consent.principal))
+        host.pruneApprovals()
+        XCTAssertTrue(host.linkApprovals.isEmpty)
+        XCTAssertNil(prompts.active)
+        XCTAssertEqual(presenter.dismissed.count, 1)
+        presenter.answers[0](true)
+        XCTAssertTrue(settings.decisions.links.isEmpty)
+
+        host.start()
+        defer { if host.started { host.stop() } }
+        XCTAssertFalse(host.allowsLink(consent))
+        XCTAssertEqual(host.linkApprovals, [consent.principal])
+        host.stop()
+        XCTAssertTrue(host.linkApprovals.isEmpty)
+    }
+
+    func testAWidgetStoppedAfterRepeatedErrorsCannotSaveItsLinkDecision() {
+        let host = makeHost()
+        let settings = ShellPermissionSettings()
+        let presenter = Presenter()
+        let prompts = ShellPermissionPrompts(settings: settings, present: presenter.present)
+        prompts.observe(host)
+        let consent = linkConsent(stable: true)
+        let state = ShellWidgetHost.WidgetState(
+            name: consent.name,
+            sourceURL: root.appendingPathComponent(consent.name)
+        )
+        state.rootConsent = consent
+        host.widgets[consent.name] = state
+
+        XCTAssertFalse(host.allowsLink(consent))
+        XCTAssertEqual(prompts.active, .link(consent.principal))
+        host.trip(state, ShellScriptFailure(kind: .runtime, message: "repeated errors"))
+        XCTAssertTrue(host.linkApprovals.isEmpty)
+        XCTAssertNil(prompts.active)
+        presenter.answers[0](true)
+        XCTAssertTrue(settings.decisions.links.isEmpty)
+    }
+}
