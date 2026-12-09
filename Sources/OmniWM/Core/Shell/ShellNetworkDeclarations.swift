@@ -38,8 +38,20 @@ enum ShellNetworkDeclarations {
 
         func widgetFolder(_ folder: URL) -> URL {
             guard isWidget, isStaged else { return folder }
-            let samePath = folder.standardizedFileURL.path == target.standardizedFileURL.path
-            return samePath || ShellStyleInstaller.isSameItem(folder, target) ? contents : folder
+            return matchesTarget(folder) ? contents : folder
+        }
+
+        func matchesTarget(_ folder: URL) -> Bool {
+            let destination = target.standardizedFileURL
+            let candidate = folder.standardizedFileURL
+            if candidate.path == destination.path || ShellStyleInstaller
+                .isSameItem(candidate, destination) { return true }
+            let parent = destination.deletingLastPathComponent()
+            guard isStaged, candidate.deletingLastPathComponent().path == parent.path,
+                  candidate.lastPathComponent.caseInsensitiveCompare(destination.lastPathComponent) == .orderedSame
+            else { return false }
+            let volume = try? parent.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            return volume?.volumeSupportsCaseSensitiveNames == false
         }
 
         func names() throws -> [String] {
@@ -93,7 +105,7 @@ enum ShellNetworkDeclarations {
             }
             guard ShellProfiles.isStyleName(name) else { return false }
             let directory = shell.appendingPathComponent(name, isDirectory: true)
-            return name == package.target.lastPathComponent || ShellStyleInstaller.isSameItem(directory, package.target)
+            return package.matchesTarget(directory)
         }.sorted()
     }
 

@@ -62,3 +62,24 @@ struct ShellNetworkDeclaration: Equatable, Sendable {
     let declaredHosts: Set<String>
     let overrideHosts: Set<String>
 }
+
+extension ShellStyleInstaller {
+    enum NetworkPlacementRequest: Sendable {
+        case install(ShellPackageNetworkUpdate)
+        case replace(ShellPackageNetworkUpdate, expected: Receipt?)
+        case update(ShellPreparedNetworkUpdate, confirmedEdits: Bool)
+
+        var package: ShellPackageNetworkUpdate {
+            switch self {
+            case let .install(package),
+                 let .replace(package, _): package
+            case let .update(prepared, _): prepared.update
+            }
+        }
+
+        var replacesExisting: Bool {
+            if case .install = self { return false }
+            return true
+        }
+    }
+}

@@ -48,7 +48,7 @@ final class ShellNetworkDeltaTests: XCTestCase {
             .init(principal: fixture.widgetPrincipal, added: [], removed: [fixture.retained])
         ])
         XCTAssertThrowsError(
-            try ShellStyleInstaller.swapNetworkUpdate(retained, confirmedEdits: false, in: fixture.shell)
+            try ShellStyleInstaller.swapNetworkPackage(.update(retained, confirmedEdits: false), in: fixture.shell)
         )
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: fixture.widgetFolder), expected)
     }
@@ -104,13 +104,19 @@ final class ShellNetworkDeltaTests: XCTestCase {
         let prepared = try ShellStyleInstaller.prepareNetworkUpdate(
             fixture.widgetUpdate(hosts: [fixture.moved]), expected: expected, in: fixture.shell
         )
-        let reversed = try ShellStyleInstaller.swapNetworkUpdate(prepared, confirmedEdits: false, in: fixture.shell)
+        let reversed = try ShellStyleInstaller.swapNetworkPackage(
+            .update(prepared, confirmedEdits: false),
+            in: fixture.shell
+        )
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: reversed.staging), expected)
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: reversed.target)?.version, fixture.secondVersion)
         try reversed.rollback()
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: fixture.widgetFolder), expected)
 
-        let successful = try ShellStyleInstaller.swapNetworkUpdate(prepared, confirmedEdits: false, in: fixture.shell)
+        let successful = try ShellStyleInstaller.swapNetworkPackage(
+            .update(prepared, confirmedEdits: false),
+            in: fixture.shell
+        )
         let backup = try XCTUnwrap(successful.finalize())
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: backup), expected)
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: fixture.widgetFolder)?.version, fixture.secondVersion)

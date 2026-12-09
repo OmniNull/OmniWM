@@ -14,6 +14,9 @@ extension CommunityCatalogTests {
         let shell = root.appendingPathComponent("shell", isDirectory: true)
         try FileManager.default.createDirectory(at: shell, withIntermediateDirectories: true)
         let configuration = ShellConfigurationCoordinator(shellDirectory: shell)
+        let storage = SettingsFilePersistence(directory: root, startWatching: false, deferSaves: false)
+        let settings = SettingsStore(persistence: storage, runtimeState: RuntimeStateStore(directory: root))
+        configuration.commitNetworkDecisions = { try settings.commitPackageNetworkDecisions($0) }
         try await configuration.ensureLoaded()
         let catalog = root.appendingPathComponent("catalog", isDirectory: true)
         try FileManager.default.createDirectory(at: catalog, withIntermediateDirectories: true)

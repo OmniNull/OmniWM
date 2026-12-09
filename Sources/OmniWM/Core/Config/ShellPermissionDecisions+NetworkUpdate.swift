@@ -3,18 +3,26 @@
 
 extension ShellPermissionDecisions {
     mutating func removeNetworkAllows(_ delta: ShellNetworkHostDelta) {
-        let removed = Dictionary(
+        let changed = Dictionary(
             uniqueKeysWithValues: delta.changes
-                .filter { !$0.removed.isEmpty }
-                .map { ($0.principal, Set($0.removed)) }
+                .map { ($0.principal, Set($0.added).union($0.removed)) }
         )
-        guard !removed.isEmpty else { return }
+        guard !changed.isEmpty else { return }
         for index in widgets.indices {
-            guard let hosts = removed[widgets[index].principal] else { continue }
+            guard let hosts = changed[widgets[index].principal] else { continue }
             widgets[index].allowed.removeAll { hosts.contains(ShellHTTPPolicy.canonicalHost($0)) }
         }
         widgets.removeAll { widget in
-            widget.allowed.isEmpty && widget.denied.isEmpty && removed[widget.principal] != nil
+            widget.allowed.isEmpty && widget.denied.isEmpty && changed[widget.principal] != nil
         }
+    }
+}
+
+extension SettingsStore {
+    func commitPackageNetworkDecisions(_ delta: ShellNetworkHostDelta) throws {
+        guard !delta.changes.isEmpty else { return }
+        var draft = toExport()
+        draft.shellPermissions.removeNetworkAllows(delta)
+        try commitSettingsDraft(draft, verifyUnchanged: true)
     }
 }

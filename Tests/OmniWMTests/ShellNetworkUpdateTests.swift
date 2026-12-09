@@ -270,7 +270,7 @@ final class ShellNetworkUpdateTests: XCTestCase {
         XCTAssertTrue(prompts.pending.isEmpty)
     }
 
-    private enum Event: Equatable {
+    fileprivate enum Event: Equatable {
         case hold, decision, publication, resume
     }
 
@@ -278,7 +278,7 @@ final class ShellNetworkUpdateTests: XCTestCase {
         case rejected
     }
 
-    private final class Observation {
+    fileprivate final class Observation {
         var events: [Event] = []
     }
 
@@ -293,16 +293,16 @@ final class ShellNetworkUpdateTests: XCTestCase {
         }
     }
 
-    private func makeFixture() throws -> Fixture {
+    func makeFixture(installed: Bool = true) throws -> Fixture {
         let root = ShellStyleFixture.temporaryRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-        return try Fixture(root: root)
+        return try Fixture(root: root, installed: installed)
     }
 }
 
 extension ShellNetworkUpdateTests {
     @MainActor
-    private struct Fixture {
+    struct Fixture {
         let style = "network-update-test"
         let widget = "network-update-probe"
         let originalVersion = "1.0.0"
@@ -311,16 +311,20 @@ extension ShellNetworkUpdateTests {
         let originalHost = "original.example"
         let updatedHost = "updated.example"
         let repository: Int64 = 284
+        let source = "github:fixture/network-update"
         let root: URL
         let coordinator: ShellConfigurationCoordinator
-        init(root: URL) throws {
+        init(root: URL, installed: Bool) throws {
             self.root = root
             coordinator = ShellConfigurationCoordinator(shellDirectory: ShellWidgetHost.shellDirectory(in: root))
             try FileManager.default.createDirectory(at: shell, withIntermediateDirectories: true)
-            _ = try ShellStyleInstaller.install(
-                payload(version: originalVersion, hosts: [originalHost]), into: shell, replacing: false
-            )
-            try Data("return { profile = \"\(style)\" }".utf8).write(to: personalConfig)
+            if installed {
+                _ = try ShellStyleInstaller.install(
+                    payload(version: originalVersion, hosts: [originalHost]), into: shell, replacing: false
+                )
+            }
+            let selected = installed ? style : ShellDefaults.profile
+            try Data("return { profile = \"\(selected)\" }".utf8).write(to: personalConfig)
         }
 
         var shell: URL {
@@ -340,6 +344,10 @@ extension ShellNetworkUpdateTests {
         }
 
         var principal: ShellWidgetPrincipal {
+            principal(repository: repository)
+        }
+
+        func principal(repository: Int64) -> ShellWidgetPrincipal {
             ShellWidgetPrincipal(role: .bar, name: widget, source: "origin:\(repository)/style/\(repositoryPath)")
         }
 
@@ -349,13 +357,15 @@ extension ShellNetworkUpdateTests {
             ])
         }
 
-        func payload(version: String, hosts: [String]) -> ShellStylePayload {
+        func payload(
+            version: String, hosts: [String], source: String? = nil, repository: Int64? = nil
+        ) -> ShellStylePayload {
             let folder = "\(ShellStyleInstaller.widgetsFolder)/\(widget)"
             let names = "{ \"\(widget)\" }"
             let leading = version == updatedVersion ? names : "{}"
             let trailing = version == updatedVersion ? "{}" : names
             return ShellStylePayload(
-                name: style, source: "github:fixture/network-update",
+                name: style, source: source ?? self.source,
                 files: [
                     ShellStyleFile(path: ShellStyleManifest.fileName, data: Data("""
                     return {
@@ -378,7 +388,7 @@ extension ShellNetworkUpdateTests {
                         executable: false
                     )
                 ],
-                origin: .init(repository: repository, kind: "style", path: repositoryPath)
+                origin: .init(repository: repository ?? self.repository, kind: "style", path: repositoryPath)
             )
         }
 
@@ -422,7 +432,7 @@ extension ShellNetworkUpdateTests {
             return host
         }
 
-        func observe() -> Observation {
+        fileprivate func observe() -> Observation {
             let observation = Observation()
             coordinator.onSave = { _ in observation.events.append(.publication) }
             coordinator.onPackageAdmissionChange = { observation.events.append($0 ? .hold : .resume) }

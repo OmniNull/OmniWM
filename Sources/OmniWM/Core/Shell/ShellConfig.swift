@@ -141,8 +141,13 @@ extension ShellConfig {
             (skippingBrokenLayers ? [:] : nil)
         else { return nil }
         if let profile { top["profile"] = .string(profile) }
-        selectProfile(top, in: shellDirectory, for: &config, inputs: &inputs, &problems)
-        if let stagedStyle, config.profile == profile { config.directories[1] = stagedStyle }
+        if let profile, let stagedStyle, ShellProfiles.isStyleName(profile) {
+            config.profile = profile
+            config.directories = directories(for: profile, in: shellDirectory)
+            config.directories[1] = stagedStyle
+        } else {
+            selectProfile(top, in: shellDirectory, for: &config, inputs: &inputs, &problems)
+        }
         var table: [String: SettingsLuauValue] = [:]
         for directory in config.directories.reversed() where directory != shellDirectory {
             guard let next = layer(in: directory, packageRoot: directory, files: &inputs, &problems) ??
@@ -275,32 +280,6 @@ extension ShellConfig {
             report("shell.luau: \(profilesKey) must be a table of profile settings", &problems)
         }
         return own
-    }
-
-    private static func selectProfile(
-        _ top: [String: SettingsLuauValue],
-        in shellDirectory: URL,
-        for config: inout ShellConfig, inputs: inout SourceFiles,
-        _ problems: inout [String]
-    ) {
-        if case let .string(name)? = top["profile"] {
-            if inputs.versions != nil, isName(name) {
-                let folder = shellDirectory.appendingPathComponent(name)
-                inputs.observe(folder)
-                inputs.observe(folder.appendingPathComponent(ShellStyleManifest.fileName))
-            }
-            if let problem = ShellProfiles.problem(selecting: name, in: shellDirectory) {
-                report("\(problem), using \(ShellDefaults.profile)", &problems)
-            } else {
-                config.profile = name
-            }
-        }
-        config.directories = directories(for: config.profile, in: shellDirectory)
-    }
-
-    static func directories(for profile: String, in shellDirectory: URL) -> [URL] {
-        let names = profile == ShellDefaults.profile ? [profile] : [profile, ShellDefaults.profile]
-        return [shellDirectory] + names.map { shellDirectory.appendingPathComponent($0, isDirectory: true) }
     }
 
     private static func applyWidgetSettings(

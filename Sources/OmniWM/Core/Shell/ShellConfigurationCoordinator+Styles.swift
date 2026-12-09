@@ -78,33 +78,18 @@ extension ShellConfigurationCoordinator {
         _ payload: ShellStylePayload, replacing: Bool, catalog: ShellStyleInstaller.Catalog? = nil,
         expected: ShellStyleInstaller.Expectation? = nil
     ) async throws -> URL? {
+        let package = ShellPackageNetworkUpdate.style(payload, catalog: catalog)
         if replacing, let expected {
-            let prepared = try await prepareNetworkUpdate(.style(payload, catalog: catalog), expected: expected.receipt)
+            let prepared = try await prepareNetworkUpdate(package, expected: expected.receipt)
             return try await commitNetworkUpdate(prepared, confirmedEdits: expected.confirmedEdits)
         }
-        return try await edit { directory in
-            (true, try ShellStyleInstaller.install(
-                payload, into: directory, replacing: replacing, catalog: catalog, expected: expected
-            ))
-        }
+        return try await commitNetworkPlacement(replacing ? .replace(package, expected: nil) : .install(package))
     }
 
     func replaceStyle(
         _ payload: ShellStylePayload, expectedReceipt: ShellStyleInstaller.Receipt?
     ) async throws -> URL? {
-        if let expectedReceipt, let origin = payload.origin, expectedReceipt.origin == origin {
-            let prepared = try await prepareNetworkUpdate(.style(payload, catalog: nil), expected: expectedReceipt)
-            return try await commitNetworkUpdate(prepared, confirmedEdits: true)
-        }
-        return try await edit { directory in
-            let target = directory.appendingPathComponent(payload.name, isDirectory: true)
-            guard FileManager.default.fileExists(atPath: target.path),
-                  try ShellStyleInstaller.receipt(in: target) == expectedReceipt
-            else {
-                throw ShellStyleInstaller.Failure("\(payload.name) changed. Review the replacement again.")
-            }
-            return (true, try ShellStyleInstaller.install(payload, into: directory, replacing: true))
-        }
+        try await commitNetworkPlacement(.replace(.style(payload, catalog: nil), expected: expectedReceipt))
     }
 
     func removeStyle(_ name: String, expected: ShellStyleInstaller.Receipt? = nil) async throws -> URL {
@@ -145,17 +130,12 @@ extension ShellConfigurationCoordinator {
         _ payload: ShellStylePayload, version: String, catalog: ShellStyleInstaller.Catalog,
         expected: ShellStyleInstaller.Expectation?
     ) async throws -> URL? {
+        let package = ShellPackageNetworkUpdate.widget(payload, version: version, catalog: catalog)
         if let expected {
-            let prepared = try await prepareNetworkUpdate(
-                .widget(payload, version: version, catalog: catalog), expected: expected.receipt
-            )
+            let prepared = try await prepareNetworkUpdate(package, expected: expected.receipt)
             return try await commitNetworkUpdate(prepared, confirmedEdits: expected.confirmedEdits)
         }
-        return try await edit { directory in
-            (true, try ShellStyleInstaller.installWidget(
-                payload, version: version, into: directory, catalog: catalog, expected: expected
-            ))
-        }
+        return try await commitNetworkPlacement(.install(package))
     }
 
     func installPalette(

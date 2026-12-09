@@ -51,6 +51,32 @@ extension ShellConfig {
         return config
     }
 
+    static func selectProfile(
+        _ top: [String: SettingsLuauValue],
+        in shellDirectory: URL,
+        for config: inout ShellConfig, inputs: inout SourceFiles,
+        _ problems: inout [String]
+    ) {
+        if case let .string(name)? = top["profile"] {
+            if inputs.versions != nil, isName(name) {
+                let folder = shellDirectory.appendingPathComponent(name)
+                inputs.observe(folder)
+                inputs.observe(folder.appendingPathComponent(ShellStyleManifest.fileName))
+            }
+            if let problem = ShellProfiles.problem(selecting: name, in: shellDirectory) {
+                report("\(problem), using \(ShellDefaults.profile)", &problems)
+            } else {
+                config.profile = name
+            }
+        }
+        config.directories = directories(for: config.profile, in: shellDirectory)
+    }
+
+    static func directories(for profile: String, in shellDirectory: URL) -> [URL] {
+        let names = profile == ShellDefaults.profile ? [profile] : [profile, ShellDefaults.profile]
+        return [shellDirectory] + names.map { shellDirectory.appendingPathComponent($0, isDirectory: true) }
+    }
+
     static func layer(
         in directory: URL,
         packageRoot: URL?,

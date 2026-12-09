@@ -17,9 +17,14 @@ extension ShellConfigurationCoordinator {
     func commitNetworkUpdate(
         _ prepared: ShellPreparedNetworkUpdate, confirmedEdits: Bool
     ) async throws -> URL? {
+        try await commitNetworkPlacement(.update(prepared, confirmedEdits: confirmedEdits))
+    }
+
+    func commitNetworkPlacement(_ request: ShellStyleInstaller.NetworkPlacementRequest) async throws -> URL? {
         try await ordered { [self] in
             guard !packageAdmissionHeld else {
-                throw ShellStyleInstaller.Failure("A package update needs recovery before another update can start.")
+                throw ShellStyleInstaller
+                    .Failure("Recover the previous package operation before placing another package.")
             }
             packageAdmissionHeld = true
             packageAdmissionGeneration &+= 1
@@ -33,22 +38,24 @@ extension ShellConfigurationCoordinator {
             }
             let writer = persistence()
             let swap = try await writer.perform {
-                try ShellStyleInstaller.swapNetworkUpdate(prepared, confirmedEdits: confirmedEdits, in: $0)
+                try ShellStyleInstaller.swapNetworkPackage(request, in: $0)
             }
             do {
                 if let commitNetworkDecisions {
-                    try commitNetworkDecisions(prepared.delta)
-                } else if prepared.delta.changes.contains(where: { !$0.removed.isEmpty }) {
-                    throw ShellStyleInstaller.Failure("Network permissions are unavailable. Try the update again.")
+                    try commitNetworkDecisions(swap.delta)
+                } else if !swap.delta.changes.isEmpty {
+                    throw ShellStyleInstaller.Failure("Network permissions are unavailable. Try again.")
                 }
             } catch {
                 let saveFailure = error
                 do { try await writer.perform { _ in try swap.rollback() } }
                 catch {
                     canResume = false
+                    let recovery = swap.backups == nil
+                        ? "The new copy is still at \(swap.target.path)."
+                        : "The previous copy is at \(swap.staging.path)."
                     throw ShellStyleInstaller.Failure(
-                        "Could not save network permissions or restore \(swap.target.path). "
-                            + "The previous copy is at \(swap.staging.path). \(error.localizedDescription)"
+                        "Could not save network permissions or restore the package. \(recovery) \(error.localizedDescription)"
                     )
                 }
                 throw saveFailure

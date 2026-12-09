@@ -61,6 +61,36 @@ final class ShellNetworkCaseAliasTests: XCTestCase {
         XCTAssertEqual(reloaded.decide(url), .notApproved)
     }
 
+    func testFreshWidgetPlacementClearsTheConfiguredAliasAllow() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let caseSensitive = try XCTUnwrap(
+            fixture.shell.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+                .volumeSupportsCaseSensitiveNames
+        )
+        let configured = caseSensitive ? fixture.widgetName : fixture.widgetName.capitalized
+        let principal = fixture.principal(configured)
+        try fixture.placeBarWidget(named: configured)
+        let coordinator = ShellConfigurationCoordinator(shellDirectory: fixture.shell)
+        let storage = SettingsFilePersistence(directory: fixture.shell, startWatching: false, deferSaves: false)
+        let settings = SettingsStore(persistence: storage, runtimeState: RuntimeStateStore(directory: fixture.shell))
+        var draft = settings.toExport()
+        draft.shellPermissions.setNetwork(.allowed, hosts: [fixture.retained], for: principal)
+        try settings.commitSettingsDraft(draft)
+        coordinator.commitNetworkDecisions = { try settings.commitPackageNetworkDecisions($0) }
+
+        _ = try await coordinator.installWidget(
+            fixture.widget(hosts: [fixture.retained]), version: fixture.originalVersion,
+            catalog: fixture.catalog(for: fixture.originalVersion), expected: nil
+        )
+
+        let saved = try SettingsLuauDocument(Data(contentsOf: storage.fileURL)).export.shellPermissions
+        let permissions = ShellNetworkPermissions(decisions: saved)
+        let policy = try fixture.barPolicy(named: configured, in: coordinator.config, permissions: permissions)
+        let url = try XCTUnwrap(URL(string: "https://\(fixture.retained)/"))
+        XCTAssertEqual(policy.decide(url), .notApproved)
+    }
+
     private struct Fixture {
         let shell = ShellStyleFixture.temporaryRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let widgetName = "network-case-alias-probe"
@@ -100,11 +130,11 @@ final class ShellNetworkCaseAliasTests: XCTestCase {
             .widget(widget(hosts: hosts), version: version, catalog: catalog(for: version))
         }
 
-        private func catalog(for version: String) -> ShellStyleInstaller.Catalog {
+        func catalog(for version: String) -> ShellStyleInstaller.Catalog {
             .init(id: widgetName, kind: origin.kind, commit: version, origin: origin)
         }
 
-        private func widget(hosts: [String]) -> ShellStylePayload {
+        func widget(hosts: [String]) -> ShellStylePayload {
             let hosts = hosts.map(SettingsLuauValue.quoted).joined(separator: ", ")
             let manifest = "return { views = { 'bar' }, capabilities = { network = { \(hosts) } } }"
             return ShellStylePayload(name: widgetName, source: "github:example/network@main", files: [

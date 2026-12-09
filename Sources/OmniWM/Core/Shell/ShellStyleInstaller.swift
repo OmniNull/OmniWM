@@ -348,20 +348,49 @@ extension ShellStyleInstaller {
         return Destination(parent: widgets, shell: shell, backupName: "\(widgetsFolder)-\(payload.name)")
     }
 
+    private static func verifyTarget(
+        _ target: URL, for request: NetworkPlacementRequest, beforeSwap: Bool = false
+    ) throws {
+        let exists = FileManager.default.fileExists(atPath: target.path)
+        let name = target.lastPathComponent
+        switch request {
+        case .install:
+            guard !exists else { throw Failure("\(name) is already in your shell folder") }
+        case let .replace(_, expected):
+            guard exists, try ShellStyleInstaller.receipt(in: target) == expected else {
+                throw Failure("\(name) changed. Review the replacement again.")
+            }
+        case let .update(prepared, confirmedEdits):
+            guard target == prepared.target else {
+                throw Failure("The destination of \(name) changed. Review it again.")
+            }
+            if beforeSwap, !confirmedEdits, try hasChanges(in: target, from: prepared.expected) {
+                throw Failure("You changed \(name)'s files. Update it again to confirm.")
+            }
+            try confirm(prepared.expected, in: target, name: name)
+        }
+    }
+
     struct NetworkSwap: Sendable {
         let target: URL
         let staging: URL
-        let backups: URL
+        let backups: URL?
         let backupName: String
         let day: String
+        let delta: ShellNetworkHostDelta
 
         func rollback() throws {
-            try ShellStyleInstaller.rename(staging, to: target, flags: RENAME_SWAP)
+            if backups == nil {
+                try ShellStyleInstaller.rename(target, to: staging, flags: RENAME_EXCL)
+            } else {
+                try ShellStyleInstaller.rename(staging, to: target, flags: RENAME_SWAP)
+            }
             try? FileManager.default.removeItem(at: staging)
         }
 
         func finalize() -> URL? {
-            ShellStyleInstaller.finishBackup(staging, named: backupName, in: backups, day: day)
+            guard let backups else { return nil }
+            return ShellStyleInstaller.finishBackup(staging, named: backupName, in: backups, day: day)
         }
     }
 
@@ -392,7 +421,7 @@ extension ShellStyleInstaller {
     static func prepareNetworkUpdate(
         _ update: ShellPackageNetworkUpdate, expected: Receipt, in shell: URL
     ) throws -> ShellPreparedNetworkUpdate {
-        let placement = try networkPlacement(update, in: shell)
+        let placement = try networkPlacement(update, in: shell, updating: true)
         let target = placement.target
         try confirm(expected, in: target, name: placement.payload.name)
         let staging = try placement.stage()
@@ -408,30 +437,37 @@ extension ShellStyleInstaller {
         )
     }
 
-    static func swapNetworkUpdate(
-        _ prepared: ShellPreparedNetworkUpdate, confirmedEdits: Bool, in shell: URL, day: String = ShellDefaults.today
+    static func swapNetworkPackage(
+        _ request: NetworkPlacementRequest, in shell: URL, day: String = ShellDefaults.today
     ) throws -> NetworkSwap {
-        let placement = try networkPlacement(prepared.update, in: shell)
+        let replacing = request.replacesExisting
+        let placement = try networkPlacement(request.package, in: shell, updating: replacing)
         let target = placement.target
-        let name = placement.payload.name
-        guard target == prepared.target else { throw Failure("The destination of \(name) changed. Review it again.") }
-        try confirm(prepared.expected, in: target, name: name)
+        try verifyTarget(target, for: request)
+        try FileManager.default.createDirectory(at: placement.destination.parent, withIntermediateDirectories: true)
         let staging = try placement.stage()
         do {
-            let before = try placement.hosts(at: target)
+            let before = replacing ? try placement.hosts(at: target) : .init(hosts: [:], sessions: [])
             let after = try placement.hosts(at: staging)
-            guard before.hosts == prepared.before, after.hosts == prepared.after,
-                  before.sessions == prepared.delta.retiredSessions
-            else { throw Failure("The network declarations for \(name) changed. Review the update again.") }
-            let backups = try backupsFolder(in: shell)
-            if !confirmedEdits, try hasChanges(in: target, from: prepared.expected) {
-                throw Failure("You changed \(name)'s files. Update it again to confirm.")
+            let delta: ShellNetworkHostDelta
+            if case let .update(prepared, _) = request {
+                guard before.hosts == prepared.before, after.hosts == prepared.after,
+                      before.sessions == prepared.delta.retiredSessions
+                else {
+                    throw Failure(
+                        "The network declarations for \(target.lastPathComponent) changed. Review the update again."
+                    )
+                }
+                delta = prepared.delta
+            } else {
+                delta = .comparing(before.hosts, with: after.hosts, retiredSessions: before.sessions)
             }
-            try confirm(prepared.expected, in: target, name: name)
-            try rename(staging, to: target, flags: RENAME_SWAP)
+            let backups = replacing ? try backupsFolder(in: shell) : nil
+            try verifyTarget(target, for: request, beforeSwap: true)
+            try rename(staging, to: target, flags: replacing ? RENAME_SWAP : RENAME_EXCL)
             return NetworkSwap(
                 target: target, staging: staging, backups: backups, backupName: placement.destination.backupName,
-                day: day
+                day: day, delta: delta
             )
         } catch {
             try? FileManager.default.removeItem(at: staging)
@@ -440,8 +476,7 @@ extension ShellStyleInstaller {
     }
 
     private static func networkPlacement(
-        _ update: ShellPackageNetworkUpdate,
-        in shell: URL
+        _ update: ShellPackageNetworkUpdate, in shell: URL, updating: Bool
     ) throws -> NetworkPlacement {
         switch update {
         case let .style(payload, catalog):
@@ -451,7 +486,7 @@ extension ShellStyleInstaller {
                 destination: Destination(parent: shell, shell: shell, backupName: payload.name), isWidget: false
             )
         case let .widget(payload, version, catalog):
-            let destination = try widgetDestination(payload, in: shell, updating: true)
+            let destination = try widgetDestination(payload, in: shell, updating: updating)
             return NetworkPlacement(
                 payload: payload, version: version, catalog: catalog, destination: destination, isWidget: true
             )
