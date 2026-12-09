@@ -21,7 +21,10 @@ final class ShellConfigurationCoordinator {
     private(set) var networkDeclarations: [ShellNetworkDeclaration] = []
     private(set) var barLayout: ShellBarLayout?
 
-    private(set) var styles: [ShellStyle] = []
+    private(set) var styles: [ShellStyle] = [] {
+        didSet { if styles != oldValue { onStyleReceiptsChanged?(styles) } }
+    }
+
     private(set) var themes: [String] = []
     private(set) var revision: UInt64 = 0
     private(set) var sourceGeneration: UInt64 = 0
@@ -55,6 +58,7 @@ final class ShellConfigurationCoordinator {
         }
 
     @ObservationIgnored var removalGuard: (@MainActor (String) async -> Bool)?
+    @ObservationIgnored var onStyleReceiptsChanged: (@MainActor ([ShellStyle]) -> Void)?
     @ObservationIgnored var onSave: (@MainActor (ShellConfig) -> Void)?
     @ObservationIgnored var packageAdmissionHeld = false
     @ObservationIgnored var packageAdmissionGeneration: UInt64 = 0
@@ -391,9 +395,7 @@ extension ShellConfigurationCoordinator {
         if previousInputs == nil || nextInputs?.sources != previousInputs?.sources { sourceGeneration += 1 }
         config = snapshot
         configProblems = loaded.problems
-        styles = listing.0
-        themes = listing.1
-        barLayout = listing.2
+        (styles, themes, barLayout) = listing
         widgetSchemas = metadata.schemas
         catalog = metadata.catalog
         networkDeclarations = metadata.network

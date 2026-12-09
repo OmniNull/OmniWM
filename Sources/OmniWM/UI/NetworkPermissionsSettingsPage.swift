@@ -25,11 +25,18 @@ struct NetworkPermissionsSettingsPage: View {
         let page = NetworkPermissionsPage(
             declarations: configuration.networkDeclarations, catalog: configuration.catalog,
             apps: controller.shellAppWindowManager.permissionDescriptors,
-            permissions: permissions, pending: controller.workspaceBarManager.shellPermissionPrompts?.pending ?? []
+            permissions: permissions, pending: controller.workspaceBarManager.shellPermissionPrompts?.pending ?? [],
+            saved: decisions
         )
         ScrollViewReader { proxy in
             Form {
                 if let error = configuration.metadataError {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let error = settings.shellPermissions.localApprovalError {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -44,7 +51,7 @@ struct NetworkPermissionsSettingsPage: View {
                         .id(ScrollTarget.widget(widget.id))
                 }
                 programsSection(page.programs, managed: permissions.managed)
-                linksSection(decisions.effectiveLinks)
+                linksSection(page.links)
                 servicesSection(decisions.services, permissions: permissions)
             }
             .formStyle(.grouped)
@@ -125,10 +132,10 @@ struct NetworkPermissionsSettingsPage: View {
         .id(NetworkPermissionsPage.programsAnchor)
     }
 
-    private func linksSection(_ links: [(index: Int, link: ShellPermissionDecisions.Link)]) -> some View {
+    private func linksSection(_ links: [NetworkPermissionsPage.Link]) -> some View {
         Section("Opening Links") {
-            ForEach(links, id: \.link.principal) { row in
-                NetworkPermissionsLinkRow(link: row.link, index: row.index, permissions: settings.shellPermissions)
+            ForEach(links) { row in
+                NetworkPermissionsLinkRow(row: row, permissions: settings.shellPermissions)
             }
             SettingsCaption(
                 "Widgets and styles from Community or GitHub open web pages and app links when you click them. OmniWM asks before one opens a link any other way."
@@ -196,25 +203,7 @@ private struct NetworkPermissionsWidgetSection: View {
             }
             ForEach(widget.hosts) { host in
                 LabeledContent {
-                    if !host.declared {
-                        HStack(spacing: 8) {
-                            Text(host.state == .denied ? "Denied" : "Allowed").foregroundStyle(.secondary)
-                            Button("Reset") { permissions.setNetwork(nil, hosts: [host.name], for: widget.principal) }
-                        }
-                    } else if host.state == .blockedByOrganization {
-                        Label("Blocked", systemImage: "lock.fill").foregroundStyle(.secondary)
-                    } else {
-                        Picker("Access", selection: Binding(
-                            get: { host.decision },
-                            set: { permissions.setNetwork($0, hosts: [host.name], for: widget.principal) }
-                        )) {
-                            undecided(host).tag(ShellPermissionDecisions.HostDecision?.none)
-                            Text("Allowed").tag(ShellPermissionDecisions.HostDecision?.some(.allowed))
-                            Text("Denied").tag(ShellPermissionDecisions.HostDecision?.some(.denied))
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
+                    hostControls(host)
                 } label: {
                     Text(verbatim: host.name).font(.body.monospaced())
                     if !host.declared {
@@ -239,32 +228,77 @@ private struct NetworkPermissionsWidgetSection: View {
         }
     }
 
+    @ViewBuilder
+    private func hostControls(_ host: NetworkPermissionsPage.Host) -> some View {
+        if host.state == .awaitingLocalApproval {
+            VStack(alignment: .trailing, spacing: 4) {
+                Text("Allowed in your config").foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button("Allow on This Mac") { setAccess(.allowed, for: host) }
+                    Button("Deny") { setAccess(.denied, for: host) }
+                    Button("Reset") { setAccess(nil, for: host) }
+                }
+            }
+        } else if !host.declared {
+            HStack(spacing: 8) {
+                if host.state == .blockedByOrganization {
+                    Label("Blocked", systemImage: "lock.fill").foregroundStyle(.secondary)
+                } else {
+                    Text(host.state == .denied ? "Denied" : "Allowed").foregroundStyle(.secondary)
+                }
+                Button("Reset") { setAccess(nil, for: host) }
+            }
+        } else if host.state == .blockedByOrganization {
+            Label("Blocked", systemImage: "lock.fill").foregroundStyle(.secondary)
+        } else {
+            Picker("Access", selection: Binding(
+                get: { host.decision },
+                set: { setAccess($0, for: host) }
+            )) {
+                undecided(host).tag(ShellPermissionDecisions.HostDecision?.none)
+                Text("Allowed").tag(ShellPermissionDecisions.HostDecision?.some(.allowed))
+                Text("Denied").tag(ShellPermissionDecisions.HostDecision?.some(.denied))
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+    }
+
+    private func setAccess(_ access: ShellPermissionDecisions.HostDecision?, for host: NetworkPermissionsPage.Host) {
+        permissions.setNetwork(access, hosts: [host.name], for: widget.principal)
+    }
+
     private func undecided(_ host: NetworkPermissionsPage.Host) -> Text {
         host.state == .allowedByOrganization ? Text("Allowed by your organization") : Text("Not asked")
     }
 }
 
 private struct NetworkPermissionsLinkRow: View {
-    let link: ShellPermissionDecisions.Link
-    let index: Int
+    let row: NetworkPermissionsPage.Link
     let permissions: ShellPermissionSettings
 
     var body: some View {
+        let link = row.decision
         LabeledContent {
             HStack(spacing: 8) {
-                Text(link.allowed ? "Allowed" : "Denied").foregroundStyle(.secondary)
-                if link.allowed {
-                    Button("Revoke") { permissions.setLink(.denied, for: link.principal) }
+                if row.awaitingLocalApproval {
+                    Text("Allowed in your config").foregroundStyle(.secondary)
+                    Button("Allow on This Mac") { permissions.setLink(.allowed, for: row.id) }
                 } else {
-                    Button("Allow") { permissions.setLink(.allowed, for: link.principal) }
+                    Text(link.allowed ? "Allowed" : "Denied").foregroundStyle(.secondary)
                 }
-                Button("Reset") { permissions.setLink(nil, for: link.principal) }
+                if link.allowed {
+                    Button("Revoke") { permissions.setLink(.denied, for: row.id) }
+                } else {
+                    Button("Allow") { permissions.setLink(.allowed, for: row.id) }
+                }
+                Button("Reset") { permissions.setLink(nil, for: row.id) }
             }
         } label: {
             Text(verbatim: link.name)
             Text(verbatim: link.source).font(.caption.monospaced()).textSelection(.enabled)
         }
-        .settingsField(.shellPermissionsLinks, index: index)
+        .settingsField(.shellPermissionsLinks, index: row.index)
     }
 }
 
@@ -280,7 +314,7 @@ private struct NetworkPermissionsProgramRow: View {
         LabeledContent {
             HStack(spacing: 8) {
                 trustControls
-                if !program.declared || program.state == .denied {
+                if canReset {
                     Button("Reset") {
                         permissions.resetProgram(
                             key, runtimePermissions: runtimePermissions,
@@ -299,6 +333,14 @@ private struct NetworkPermissionsProgramRow: View {
         .settingsField(.shellPermissionsPrograms, index: rowIndex)
     }
 
+    private var canReset: Bool {
+        switch program.state {
+        case .awaitingLocalApproval,
+             .denied: true
+        default: !program.declared
+        }
+    }
+
     @ViewBuilder private var trustControls: some View {
         switch program.state {
         case .notAsked:
@@ -307,6 +349,10 @@ private struct NetworkPermissionsProgramRow: View {
             Text("Needs approval").foregroundStyle(.secondary)
             Button("Deny") { setTrust(.denied, for: approval) }
             Button("Allow") { setTrust(.allowed, for: approval) }
+        case let .awaitingLocalApproval(approval):
+            Text("Allowed in your config").foregroundStyle(.secondary)
+            Button("Deny") { setTrust(.denied, for: approval) }
+            Button("Allow on This Mac") { setTrust(.allowed, for: approval) }
         case let .allowed(approval):
             Text("Allowed").foregroundStyle(.secondary)
             if program.declared { Button("Revoke") { setTrust(.denied, for: approval) } }

@@ -43,7 +43,9 @@ extension ShellWidgetHost {
             self?.receive(batch)
         }
         observation = ShellDirectoryObservation(watchLinks: true) { [weak self] in
-            self?.rescan()
+            guard let self, !configurationCoordinator.packageAdmissionHeld else { return }
+            onSourceFilesChanged?()
+            rescan()
         }
         observeSystem()
         rescan(reusing: inputs.versions)

@@ -147,6 +147,10 @@ extension WorkspaceBarManager {
         let host = makeShellHost(configDirectory: configDirectory)
         observeShellHost(host)
         shellHost = host
+        host.onSourceFilesChanged = { [weak self, weak settings] in
+            guard let settings else { return }
+            self?.refreshShellPermissionStyleReceipts(settings.shellPermissions)
+        }
         host.onBadgesDemandChange = { [weak self] in self?.setShellBadgeDemand($0) }
         host.onBarWindowLayoutDemandChange = { [weak self] demanded in
             guard let controller = self?.controller else { return }
@@ -278,7 +282,7 @@ extension WorkspaceBarManager {
 
     func updateShellPermissions(_ settings: SettingsStore, reloadingManagedPolicy: Bool = false) {
         guard shellPermissions.update(
-            decisions: settings.shellPermissions.decisions,
+            decisions: settings.shellPermissions.effectiveDecisions,
             managed: reloadingManagedPolicy ? ShellManagedPolicy.current() : nil
         ) else { return }
         refreshShellPermissionConsumers()

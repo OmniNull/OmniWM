@@ -737,6 +737,8 @@ return {
 
 **Settings > Network & Permissions** writes these decisions to the app’s `settings.luau`. They are separate from widget `settings.luau` declarations and `shell.luau` layout/options. External edits are live-reloaded. The section is optional: missing widget/program lists are empty, and missing service switches default to on.
 
+Saved Allows for third-party packages from Community or GitHub need confirmation on each Mac. Copying an Allow makes it visible in Settings, where you can choose **Allow on This Mac** or wait for the package to ask again. OmniWM keeps these confirmations in `shell-approvals.json` in its state folder. Denies still apply on another Mac, and your own packages and official styles keep their existing behavior.
+
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `widgets` *(optional)* | array of tables | `{}` | Remembered per-host Allow and Deny for widget principals |

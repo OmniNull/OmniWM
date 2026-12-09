@@ -58,14 +58,16 @@ final class NetworkPermissionsPageTests: XCTestCase {
         apps: [ShellComponentDescriptor] = [],
         decisions: ShellPermissionDecisions = ShellPermissionDecisions(),
         managed: ShellManagedPolicy = ShellManagedPolicy(),
-        pending: [ShellPermissionPrompts.Request] = []
+        pending: [ShellPermissionPrompts.Request] = [],
+        saved: ShellPermissionDecisions? = nil
     ) -> NetworkPermissionsPage {
         NetworkPermissionsPage(
             declarations: declarations,
             catalog: catalog(descriptors),
             apps: apps,
             permissions: ShellNetworkPermissions(decisions: decisions, managed: managed).snapshot,
-            pending: pending
+            pending: pending,
+            saved: saved
         )
     }
 
@@ -318,6 +320,53 @@ final class NetworkPermissionsPageTests: XCTestCase {
         settings.setProgram(.allowed, for: second)
         settings.resetProgram(first.key)
         XCTAssertEqual(settings.decisions.programs.map(\.command), [["other.pl"]])
+    }
+}
+
+extension NetworkPermissionsPageTests {
+    func testCopiedAllowsRemainVisibleUntilTheyAreApprovedOnThisMac() throws {
+        let host = "api.example"
+        let retiredHost = "old.example"
+        var widget = descriptor("converter", network: [host], provider: ["provider.pl"])
+        let principal = ShellWidgetPrincipal(
+            role: .component, name: widget.widget, source: "origin:9/widget/\(widget.widget)"
+        )
+        let command = try XCTUnwrap(widget.providerCommand)
+        let program = ShellProviderApproval(principal: principal, command: command, sha256: "current executable")
+        widget.providerApprovalKey = program.key
+        let retired = ShellProviderApproval(
+            key: .init(subject: .saved(principal), command: command, version: "1.0.0"),
+            sha256: "retired executable"
+        )
+        let declarations = [declaration(principal, title: widget.title, hosts: widget.capabilities.network)]
+        var saved = ShellPermissionDecisions()
+        saved.setNetwork(.allowed, hosts: [host, retiredHost], for: principal)
+        saved.setProgram(.allowed, for: program)
+        saved.setProgram(.allowed, for: retired)
+        saved.setLink(.allowed, for: principal)
+
+        let pending = page(declarations: declarations, descriptors: [widget], saved: saved)
+        XCTAssertEqual(pending.widgets.flatMap(\.hosts), [
+            .init(name: host, declaredByShellConfig: false, state: .awaitingLocalApproval),
+            .init(name: retiredHost, declaredByShellConfig: false, state: .awaitingLocalApproval, declared: false)
+        ])
+        XCTAssertEqual(pending.programs.map(\.declared), [true, false])
+        XCTAssertEqual(pending.programs.map(\.state), [
+            .awaitingLocalApproval(program), .awaitingLocalApproval(retired)
+        ])
+        XCTAssertEqual(pending.links.map(\.id), [principal])
+        XCTAssertEqual(pending.links.map(\.awaitingLocalApproval), [true])
+
+        let confirmed = page(declarations: declarations, descriptors: [widget], decisions: saved, saved: saved)
+        XCTAssertEqual(confirmed.widgets.flatMap(\.hosts).map(\.state), [.allowed, .allowed])
+        XCTAssertEqual(confirmed.programs.map(\.state), [.allowed(program), .allowed(retired)])
+        XCTAssertEqual(confirmed.links.map(\.awaitingLocalApproval), [false])
+
+        let changedProgram = ShellProviderApproval(key: program.key, sha256: "changed executable")
+        XCTAssertEqual(
+            page(descriptors: [widget], pending: [.program(changedProgram)], saved: saved).programs.first?.state,
+            .needsApproval(changedProgram)
+        )
     }
 }
 

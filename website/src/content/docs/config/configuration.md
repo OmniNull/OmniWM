@@ -91,7 +91,7 @@ The separate **OmniWM Dev** app uses `omniwm-dev` instead of `omniwm` for both i
 
 To carry your setup to another Mac, commit `settings.luau`, `init.luau`, `shell/`, `apps/` and `flex/` from your config folder. Ignore `.backups/`, `.install-*` and `omniwm-config.d.luau`; OmniWM rewrites the definitions file for the app you run.
 
-Some things stay on each Mac. Values your scripts save with `omniwm.store` live in the state folder. So does the record of which Community recipes you reviewed on that Mac, so on a new Mac each recipe that's on waits in Community for **Review…** before it runs.
+Some things stay on each Mac. Values your scripts save with `omniwm.store` live in the state folder. So does the record of which Community recipes you reviewed on that Mac, so on a new Mac each recipe that's on waits in Community for **Review…** before it runs. Saved Allows for Community programs, network hosts and links also ask again on another Mac. You can review them in **Settings > Network & Permissions**.
 
 
 ## What's in the file

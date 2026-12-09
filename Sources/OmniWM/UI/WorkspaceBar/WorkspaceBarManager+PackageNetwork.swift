@@ -3,6 +3,10 @@
 
 extension WorkspaceBarManager {
     func configureShellPermissions(settings: SettingsStore) {
+        refreshShellPermissionStyleReceipts(settings.shellPermissions)
+        shellConfiguration.onStyleReceiptsChanged = { [weak settings] styles in
+            settings?.shellPermissions.setStyleReceipts(styles.compactMap(\.receipt))
+        }
         settings.shellPermissions.onDecisionsChange = { [weak self, weak settings] in
             guard let settings else { return }
             self?.updateShellPermissions(settings)
@@ -20,6 +24,13 @@ extension WorkspaceBarManager {
                 }
             )
         }
+    }
+
+    func refreshShellPermissionStyleReceipts(_ permissions: ShellPermissionSettings) {
+        let shell = shellConfiguration.shellDirectory
+        permissions.setStyleReceipts(ShellProfiles.names(in: shell).compactMap { name in
+            try? ShellStyleInstaller.receipt(in: shell.appendingPathComponent(name, isDirectory: true))
+        })
     }
 
     private func configurePackageNetworkUpdates(settings: SettingsStore) {

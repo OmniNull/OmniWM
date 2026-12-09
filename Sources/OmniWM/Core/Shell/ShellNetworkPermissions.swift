@@ -5,7 +5,7 @@ import Foundation
 import Observation
 import Synchronization
 
-struct ShellWidgetPrincipal: Hashable, Sendable {
+struct ShellWidgetPrincipal: Codable, Hashable, Sendable {
     enum Role: String, Codable, CaseIterable, Sendable {
         case root
         case bar
@@ -457,7 +457,7 @@ final class ShellNetworkPermissions: Observable, Sendable {
         return changed
     }
 
-    private static func widgets(_ decisions: ShellPermissionDecisions) -> [ShellWidgetPrincipal: Hosts] {
+    static func widgets(_ decisions: ShellPermissionDecisions) -> [ShellWidgetPrincipal: Hosts] {
         decisions.widgets.reduce(into: [:]) { result, widget in
             result[widget.principal, default: Hosts()].allowed
                 .formUnion(widget.allowed.map(ShellHTTPPolicy.canonicalHost))
@@ -466,7 +466,7 @@ final class ShellNetworkPermissions: Observable, Sendable {
         }
     }
 
-    private static func programs(
+    static func programs(
         _ decisions: ShellPermissionDecisions
     ) -> [ShellProviderApproval.Key: ProgramTrust] {
         decisions.programs.reduce(into: [:]) { result, program in
@@ -477,7 +477,7 @@ final class ShellNetworkPermissions: Observable, Sendable {
         }
     }
 
-    private static func links(_ decisions: ShellPermissionDecisions) -> [ShellWidgetPrincipal: Bool] {
+    static func links(_ decisions: ShellPermissionDecisions) -> [ShellWidgetPrincipal: Bool] {
         Dictionary(uniqueKeysWithValues: decisions.effectiveLinks.map { ($0.link.principal, $0.link.allowed) })
     }
 }

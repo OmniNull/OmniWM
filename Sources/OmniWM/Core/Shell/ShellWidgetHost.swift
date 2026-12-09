@@ -396,6 +396,7 @@ final class ShellWidgetHost {
     var onBadgesDemandChange: (@MainActor (Bool) -> Void)?
     var onBarWindowLayoutDemandChange: (@MainActor (Bool) -> Void)?
     var onVisibleContainersDemandChange: (@MainActor (Bool) -> Void)?
+    var onSourceFilesChanged: (@MainActor () -> Void)?
     var onConfigChange: (@MainActor (ShellConfig) -> Void)?
     var onPaletteChange: (@MainActor (ShellTheme) -> Void)?
     var onWidgetMenu: (@MainActor (ShellWidgetMenuRequest) -> Void)?

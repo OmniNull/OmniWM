@@ -20,12 +20,16 @@ extension ShellConsentIdentity {
         let origin = receipt?.origin
         role = principal.role
         name = principal.name
-        key = origin.map { "origin:\($0.repository)/\($0.kind)/\($0.path)" } ?? principal.source
+        key = origin.map(Self.originKey) ?? principal.source
         thirdParty = receipt.map(Self.isThirdParty) ?? false
         stable = !thirdParty || origin != nil
     }
 
-    private static func isThirdParty(_ receipt: ShellStyleInstaller.Receipt) -> Bool {
+    static func originKey(_ origin: ShellStyleInstaller.Origin) -> String {
+        "origin:\(origin.repository)/\(origin.kind)/\(origin.path)"
+    }
+
+    static func isThirdParty(_ receipt: ShellStyleInstaller.Receipt) -> Bool {
         if receipt.catalog != nil { return true }
         guard receipt.source.hasPrefix("github:") else { return false }
         guard let repository = ShellGitHubStyleSource.Repository(source: receipt.source),

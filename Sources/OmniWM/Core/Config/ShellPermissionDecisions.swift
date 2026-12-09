@@ -17,12 +17,93 @@ final class ShellPermissionSettings {
         }
     }
 
+    private(set) var localApprovalError: String?
+    @ObservationIgnored private var stateDirectory: URL?
+    @ObservationIgnored private var local = ShellLocalApprovals()
+    @ObservationIgnored private var localSavePending = false
+    @ObservationIgnored private var portableStyleOrigins: Set<String> = []
+
+    init(stateDirectory: URL? = nil) {
+        if let stateDirectory { loadLocalApprovals(in: stateDirectory) }
+    }
+
+    func loadLocalApprovals(in directory: URL, matching loadedDecisions: ShellPermissionDecisions? = nil) {
+        stateDirectory = directory
+        do {
+            local = try ShellLocalApprovals.read(in: directory)
+            localApprovalError = nil
+        } catch {
+            local = ShellLocalApprovals()
+            reportLocalApprovalError(error, operation: "read")
+        }
+        if let loadedDecisions { apply(loadedDecisions) }
+    }
+
+    func setStyleReceipts(_ receipts: [ShellStyleInstaller.Receipt]) {
+        var portable: Set<String> = []
+        var thirdParty: Set<String> = []
+        for receipt in receipts {
+            guard let origin = receipt.origin else { continue }
+            let key = ShellConsentIdentity.originKey(origin)
+            if ShellConsentIdentity.isThirdParty(receipt) {
+                thirdParty.insert(key)
+            } else {
+                portable.insert(key)
+            }
+        }
+        portable.subtract(thirdParty)
+        guard portable != portableStyleOrigins else { return }
+        portableStyleOrigins = portable
+        onDecisionsChange?()
+    }
+
+    private func requiresLocalApproval(_ principal: ShellWidgetPrincipal) -> Bool {
+        principal.source.hasPrefix("origin:") && !portableStyleOrigins.contains(principal.source)
+    }
+
+    var effectiveDecisions: ShellPermissionDecisions {
+        var effective = decisions
+        for index in effective.widgets.indices {
+            let principal = effective.widgets[index].principal
+            guard requiresLocalApproval(principal) else { continue }
+            effective.widgets[index].allowed.removeAll { host in
+                !local.grants.contains(.host(principal, ShellHTTPPolicy.canonicalHost(host)))
+            }
+        }
+        if !effective.programs.isEmpty {
+            let saved = ShellNetworkPermissions.programs(decisions)
+            effective.programs.removeAll { program in
+                let key = program.key
+                guard !program.denied, requiresLocalApproval(key.principal) else { return false }
+                guard let trust = saved[key], !trust.denied, let digest = trust.sha256, program.sha256 == digest
+                else { return true }
+                return !local.grants.contains(.init(program: key, sha256: digest))
+            }
+        }
+        effective.links.removeAll { link in
+            link.allowed && requiresLocalApproval(link.principal) && !local.grants.contains(.link(link.principal))
+        }
+        return effective
+    }
+
     func setNetwork(
         _ decision: ShellPermissionDecisions.HostDecision?,
         hosts: some Sequence<String>,
         for principal: ShellWidgetPrincipal
     ) {
-        decisions.setNetwork(decision, hosts: hosts, for: principal)
+        let hosts = Set(hosts.map(ShellHTTPPolicy.canonicalHost))
+        var next = decisions
+        next.setNetwork(decision, hosts: hosts, for: principal)
+        var grants = local
+        for host in hosts {
+            let key = ShellLocalApprovals.Grant.host(principal, host)
+            if decision == .allowed, requiresLocalApproval(principal) {
+                grants.grants.insert(key)
+            } else {
+                grants.grants.remove(key)
+            }
+        }
+        publish(next, approvals: grants, approving: decision == .allowed)
     }
 
     func export() -> ShellPermissionDecisions {
@@ -35,7 +116,14 @@ final class ShellPermissionSettings {
     ) {
         guard approval.acceptsPrompt else { return }
         if case .saved = approval.key.subject {
-            decisions.setProgram(decision, for: approval)
+            var next = decisions
+            next.setProgram(decision, for: approval)
+            var grants = local
+            grants.removeProgram(approval.key)
+            if decision == .allowed, requiresLocalApproval(approval.principal) {
+                grants.grants.insert(.init(program: approval.key, sha256: approval.sha256))
+            }
+            publish(next, approvals: grants, approving: decision == .allowed)
         } else if let decision {
             if runtimePermissions?.setSessionProgram(decision, for: approval) == true { onSessionDecisionsChange() }
         } else {
@@ -52,25 +140,70 @@ final class ShellPermissionSettings {
         onSessionDecisionsChange: @MainActor () -> Void = {}
     ) {
         if case .saved = key.subject {
-            decisions.removeProgram(key)
+            var next = decisions
+            next.removeProgram(key)
+            var grants = local
+            grants.removeProgram(key)
+            publish(next, approvals: grants)
         } else if runtimePermissions?.resetSessionProgram(key) == true {
             onSessionDecisionsChange()
         }
     }
 
     func setLink(_ decision: ShellPermissionDecisions.HostDecision?, for principal: ShellWidgetPrincipal) {
-        decisions.setLink(decision, for: principal)
+        var next = decisions
+        next.setLink(decision, for: principal)
+        var grants = local
+        if decision == .allowed, requiresLocalApproval(principal) {
+            grants.grants.insert(.link(principal))
+        } else {
+            grants.grants.remove(.link(principal))
+        }
+        publish(next, approvals: grants, approving: decision == .allowed)
     }
 
     func setServiceEnabled(_ enabled: Bool, service: ShellBuiltInService) {
+        var next = decisions
         switch service {
-        case .weather: decisions.services.weather = enabled
-        case .lyrics: decisions.services.lyrics = enabled
+        case .weather: next.services.weather = enabled
+        case .lyrics: next.services.lyrics = enabled
         }
+        publish(next, approvals: local)
     }
 
     func apply(_ values: ShellPermissionDecisions) {
-        decisions = values
+        var grants = local
+        grants.keepGrants(in: values)
+        publish(values, approvals: grants)
+    }
+
+    private func publish(
+        _ portable: ShellPermissionDecisions, approvals: ShellLocalApprovals, approving: Bool = false
+    ) {
+        let localChanged = local != approvals
+        if localChanged || localSavePending {
+            do {
+                if let stateDirectory { try approvals.save(in: stateDirectory) }
+                localSavePending = false
+                localApprovalError = nil
+            } catch {
+                reportLocalApprovalError(error, operation: "save")
+                if approving { return }
+                localSavePending = true
+            }
+            local = approvals
+        }
+        if portable != decisions {
+            decisions = portable
+        } else if localChanged {
+            onDecisionsChange?()
+        }
+    }
+
+    private func reportLocalApprovalError(_ error: any Error, operation: String) {
+        let message = "Couldn't \(operation) this Mac's shell approvals: \(error.localizedDescription)"
+        localApprovalError = message
+        Log.config.error("\(message)")
     }
 }
 
