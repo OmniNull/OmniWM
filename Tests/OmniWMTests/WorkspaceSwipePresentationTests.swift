@@ -1412,6 +1412,38 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.stopPreparing()
     }
 
+    func testSingleFingerReleaseDoesNotStartOrRestartWorkspacePreviewCapture() async throws {
+        let fixture = try previewFixture()
+        let controller = fixture.controller
+        controller.settings.gestures.workspaceSwipeEnabled = true
+        controller.hasStartedServices = true
+        let location = fixture.monitor.frame.center
+        let touch = MouseEventHandler.GestureTouchSample(phase: .began, normalizedPosition: CGPoint(x: 0.5, y: 0.5))
+
+        func tap(at timestamp: TimeInterval) {
+            controller.mouseEventHandler.receiveTapGestureEvent(.init(
+                location: location, phaseRawValue: NSEvent.Phase.began.rawValue, timestamp: timestamp, touches: [touch]
+            ))
+            controller.mouseEventHandler.receiveTapGestureEvent(.init(
+                location: location, phaseRawValue: NSEvent.Phase.ended.rawValue, timestamp: timestamp + 0.2, touches: []
+            ))
+        }
+
+        tap(at: 1)
+        XCTAssertFalse(fixture.capture.hasPendingFirstFrames)
+
+        fixture.swipe.warmPreviews()
+        try await fixture.driver.waitForStarts(1)
+        let stream = fixture.driver.streams[0]
+        tap(at: 2)
+        stream.completeStart()
+        try await publishWorkspaceSwipeTestFrame(through: stream, into: fixture.capture)
+        try await fixture.driver.waitForStops(1)
+
+        XCTAssertEqual(fixture.driver.streams.count, 1)
+        XCTAssertNotNil(fixture.capture.preview(for: fixture.handle))
+    }
+
     func testContactWithCachedPreviewsStartsNoWindowCapture() async throws {
         let fixture = try previewFixture()
         try await cachePreviewThroughContact(fixture)

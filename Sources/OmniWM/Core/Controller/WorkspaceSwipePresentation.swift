@@ -242,13 +242,16 @@ final class WorkspaceSwipePresentation {
     func stopPreparing(warm: Bool = false) {
         chainMonitorId = nil
         guard flight == nil else { return }
+        let wasPreparing = preparation != nil
         preparation = nil
-        for (monitorId, preview) in previews where flights[monitorId] == nil {
-            preview.stop()
+        if !warm || wasPreparing {
+            for (monitorId, preview) in previews where flights[monitorId] == nil {
+                preview.stop()
+            }
         }
         if warm {
             refreshController?.collectUnusedWorkspacesIfIdle()
-            warmPreviews()
+            if wasPreparing { warmPreviews() }
         }
     }
 }
