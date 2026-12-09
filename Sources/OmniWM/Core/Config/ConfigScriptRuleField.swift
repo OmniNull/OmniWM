@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CryptoKit
 import Foundation
 import OmniWMIPC
 import OmniWMScriptHost
@@ -55,7 +56,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
     static func decode(
         _ fields: UnsafeBufferPointer<omni_config_field>,
         passThrough chords: UnsafeBufferPointer<omni_config_span>?,
-        ordinal: UInt32
+        ordinal: UInt32, namespace: String? = nil
     ) throws(ConfigScriptError) -> AppRule {
         var values: [Self: omni_config_field] = [:]
         values.reserveCapacity(fields.count)
@@ -69,7 +70,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
             guard let field = values[key] else { return nil }
             return try string(field.string_value)
         }
-        let ruleID = try identifier(try text(.id), ordinal: ordinal)
+        let ruleID = try identifier(try text(.id), ordinal: ordinal, namespace: namespace)
         let layoutName = try text(.layout) ?? IPCRuleLayout.auto.rawValue
         guard let layout = IPCRuleLayout(rawValue: layoutName)
         else { throw invalid("Invalid rule layout '\(layoutName)'.") }
@@ -126,10 +127,21 @@ enum ConfigScriptRuleField: String, CaseIterable {
         }
     }
 
-    private static func identifier(_ value: String?, ordinal: UInt32) throws(ConfigScriptError) -> UUID {
+    private static func identifier(
+        _ value: String?, ordinal: UInt32, namespace: String?
+    ) throws(ConfigScriptError) -> UUID {
         if let value {
             guard let id = UUID(uuidString: value) else { throw invalid("Invalid rule UUID '\(value)'.") }
             return id
+        }
+        if let namespace {
+            var bytes = Array(SHA256.hash(data: Data("omniwm-flex-rule/\(ordinal)/\(namespace)".utf8)))
+            bytes[6] = (bytes[6] & 0x0F) | 0x80
+            bytes[8] = (bytes[8] & 0x3F) | 0x80
+            return UUID(uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+            ))
         }
         return UUID(uuid: (
             0xC6, 0x63, 0xEB, 0x29, 0xE9, 0x2E, 0x83, 0x08, 0x8F, 0x3B, 0xEF, 0x50,

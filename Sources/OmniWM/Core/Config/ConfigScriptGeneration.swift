@@ -114,14 +114,22 @@ actor ConfigScriptGeneration {
         self.store = store
     }
 
-    func load(fileURL: URL, hyperMask: UInt32) -> ConfigScriptLoad {
-        let url = fileURL.standardizedFileURL
-        var declarations = ConfigScriptStage(hyperMask: hyperMask, fileURL: url)
+    func load(root: ConfigScriptRoot, hyperMask: UInt32) -> ConfigScriptLoad {
+        let url = root.entry
+        var declarations = ConfigScriptStage(
+            hyperMask: hyperMask, fileURL: url, packageRoot: root.packageRoot, ruleNamespace: root.ruleNamespace,
+            fileDigests: root.fileDigests
+        )
         do {
             guard let data = try declarations.sources.readEntry(at: url) else {
+                if root.id != .user {
+                    throw ConfigScriptError(line: nil, message: "The recipe entry is missing.")
+                }
                 return ConfigScriptLoad(versions: declarations.sources.versions, result: .success(nil))
             }
-            let evaluated = try evaluate(data, declarations: &declarations)
+            let evaluated = try evaluate(
+                data, declarations: &declarations, chunkName: root.chunkName, heapLimit: root.heapLimit
+            )
             return ConfigScriptLoad(versions: declarations.sources.versions, result: .success(evaluated))
         } catch {
             let diagnostic = error as? ConfigScriptError ?? ConfigScriptError(
@@ -137,7 +145,10 @@ actor ConfigScriptGeneration {
         return try evaluate(source, declarations: &declarations)
     }
 
-    private func evaluate(_ source: Data, declarations: inout ConfigScriptStage) throws -> ConfigScriptEvaluation {
+    private func evaluate(
+        _ source: Data, declarations: inout ConfigScriptStage,
+        chunkName: String = "@init.luau", heapLimit: Int = ConfigScriptLoader.heapLimit
+    ) throws -> ConfigScriptEvaluation {
         var stats = omni_config_stats()
         var callbacks = ConfigScriptStage.callbacks
         var error = [CChar](repeating: 0, count: Int(OMNI_CONFIG_ERROR_CAPACITY))
@@ -145,7 +156,7 @@ actor ConfigScriptGeneration {
             let span = omni_config_span(data: bytes.bindMemory(to: CChar.self).baseAddress, length: bytes.count)
             return withUnsafeMutablePointer(to: &declarations) { context in
                 omni_config_load(
-                    "@init.luau", span, ConfigScriptLoader.heapLimit, ConfigScriptLoader.cpuBudget,
+                    chunkName, span, heapLimit, ConfigScriptLoader.cpuBudget,
                     &callbacks, context, &stats, &error, error.count, &resident
                 )
             }
@@ -432,5 +443,11 @@ extension ConfigScriptGeneration {
             allocations: Int(stats.allocations),
             launchCaptureMask: stage.launchCaptureMask
         )
+    }
+}
+
+extension ConfigScriptGeneration {
+    func load(fileURL: URL, hyperMask: UInt32) -> ConfigScriptLoad {
+        load(root: ConfigScriptRoot(user: fileURL, store: store), hyperMask: hyperMask)
     }
 }

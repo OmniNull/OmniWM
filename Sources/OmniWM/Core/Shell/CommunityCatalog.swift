@@ -86,6 +86,8 @@ final class CommunityCatalog {
     var confirmingInstall: CommunityListing?
     var confirmingReplace: CommunityListing?
     var prepared: PreparedPackage?
+    var confirmingRecipe: RecipeConfirmation?
+    @ObservationIgnored var flexRuntime: FlexRecipeRuntime?
     var pendingUpdate: PendingUpdate?
     var query = ""
     var kind: CatalogKind?
@@ -299,6 +301,12 @@ extension CommunityCatalog {
         }
     }
 
+    func whileBusy(_ id: String, _ work: () async -> Void) async {
+        guard busy.insert(id).inserted else { return }
+        defer { busy.remove(id) }
+        await work()
+    }
+
     func cancelConfirmation() {
         confirmingInstall = nil
         confirmingReplace = nil
@@ -369,6 +377,10 @@ extension CommunityCatalog {
         if kind == .app { return try await configuration.removeApp(name, expected: receipt) }
         if kind == .flex {
             guard let flexRecipes else { throw ShellStyleInstaller.Failure("OmniFlex recipes aren't available here") }
+            if flexRecipes.recipes.first(where: { $0.name == name })?.enabled == true {
+                guard let flexRuntime else { throw ShellStyleInstaller.Failure("Turn \(name) off first.") }
+                try flexRuntime.turnOff(name)
+            }
             return try flexRecipes.remove(name, expected: receipt)
         }
         return try await configuration.removePalette(name, expected: receipt)

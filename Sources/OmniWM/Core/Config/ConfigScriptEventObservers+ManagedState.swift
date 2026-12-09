@@ -45,9 +45,9 @@ extension ConfigScriptEventObservers {
 
     func noteModeChange(_ token: WindowToken, was previous: TrackedWindowMode) {
         guard let manager = controller?.workspaceManager else { return }
-        let tracksMode = kinds.contains(.windowUpdateState)
+        let tracksMode = nativeDemand.contains(.windowUpdateState)
         if tracksMode, windowStates.priorModes[token] == nil { windowStates.priorModes[token] = previous }
-        if kinds.contains(.windowFullscreen), windowStates.priorFullscreen[token] == nil,
+        if nativeDemand.contains(.windowFullscreen), windowStates.priorFullscreen[token] == nil,
            let workspace = manager.workspace(for: token),
            managedFullscreen(token, workspaceId: workspace, manager: manager)
         {
@@ -80,7 +80,7 @@ extension ConfigScriptEventObservers {
         var fullscreen: [WindowToken: Bool] = [:]
         swap(&modes, &windowStates.priorModes)
         swap(&fullscreen, &windowStates.priorFullscreen)
-        if kinds.contains(.windowUpdateState) {
+        if nativeDemand.contains(.windowUpdateState) {
             for (token, previous) in modes {
                 guard let mode = manager.readConfigWindow(token, { $0.mode }), mode != previous else { continue }
                 if manager.scriptWindowModeObserver === self { manager.publishWindowState(

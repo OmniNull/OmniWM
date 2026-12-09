@@ -9,6 +9,7 @@ struct ConfigScriptStage {
     private static let nextFunction = Atomic<Int>(0)
     private static let nextMode = Atomic<Int>(0)
     let hyperMask: UInt32
+    private let ruleNamespace: String?
     var bindings: [ConfigScriptBinding] = []
     var rules: [ConfigScriptRule] = []
     var placements: [ConfigPlacementPolicy] = []
@@ -72,9 +73,13 @@ struct ConfigScriptStage {
         }
     }
 
-    init(hyperMask: UInt32, fileURL: URL?) {
+    init(
+        hyperMask: UInt32, fileURL: URL?, packageRoot: URL? = nil, ruleNamespace: String? = nil,
+        fileDigests: [String: String]? = nil
+    ) {
         self.hyperMask = hyperMask
-        sources = ConfigScriptSources(entry: fileURL)
+        self.ruleNamespace = ruleNamespace
+        sources = ConfigScriptSources(entry: fileURL, packageRoot: packageRoot, fileDigests: fileDigests)
     }
 }
 
@@ -249,6 +254,7 @@ extension ConfigScriptStage {
         }
     }
 
+    @inline(never)
     mutating func dispatch(_ operation: ConfigScriptDispatch.Operation, at location: omni_config_location) {
         dispatched.append(ConfigScriptDispatch(
             operation: operation,
@@ -382,7 +388,9 @@ extension ConfigScriptStage {
         _ fields: UnsafeBufferPointer<omni_config_field>,
         passThrough: UnsafeBufferPointer<omni_config_span>?, location: omni_config_location
     ) throws(ConfigScriptError) {
-        let rule = try ConfigScriptRuleField.decode(fields, passThrough: passThrough, ordinal: UInt32(rules.count))
+        let rule = try ConfigScriptRuleField.decode(
+            fields, passThrough: passThrough, ordinal: UInt32(rules.count), namespace: ruleNamespace
+        )
         if let prior = ruleIDs[rule.id] {
             let original = rules[prior]
             throw ConfigScriptError(
@@ -396,14 +404,6 @@ extension ConfigScriptStage {
             source: sources.name(of: location.source_id),
             line: Int(location.line)
         ))
-    }
-
-    static func string(_ span: omni_config_span) throws(ConfigScriptError) -> String {
-        let bytes = UnsafeRawBufferPointer(start: span.data, count: span.length)
-        guard let string = String(bytes: bytes, encoding: .utf8) else {
-            throw ConfigScriptError(line: nil, message: "Command words and chords must be valid UTF-8.")
-        }
-        return string
     }
 
     private mutating func addEvent(

@@ -18,14 +18,27 @@ extension ScriptARCFixture {
         if let diagnostic = script.diagnostic { throw ScriptARCError(diagnostic) }
     }
 
-    func measureWorker(seed: Bool) async throws {
-        guard let queue = script.callbackQueue, let worker = queue.worker else {
+    func measureWorker(
+        seed: Bool,
+        queue selectedQueue: ConfigScriptCallbackQueue? = nil,
+        excluding otherQueue: ConfigScriptCallbackQueue? = nil
+    ) async throws {
+        guard let queue = selectedQueue ?? script.callbackQueue, let worker = queue.worker else {
             throw ScriptARCError("Accepted work needs a worker")
         }
-        script_arc_follow(unsafeBitCast(worker, to: UnsafeRawPointer.self), seed)
+        let task = unsafeBitCast(worker, to: UnsafeRawPointer.self)
+        if let otherQueue {
+            guard let otherWorker = otherQueue.worker, !seed else {
+                throw ScriptARCError("A second measured observer needs its own worker and an idle start")
+            }
+            script_arc_follow_one(task, unsafeBitCast(otherWorker, to: UnsafeRawPointer.self))
+        } else {
+            script_arc_follow(task, seed)
+        }
         await queue.waitForAuditPark()
+        await otherQueue?.waitForAuditPark()
         script_arc_finish()
-        precondition(script.callbackQueue?.isParked == true)
+        precondition(queue.isParked)
     }
 
     fileprivate func workerLoad() async throws -> ConfigScriptLoad {

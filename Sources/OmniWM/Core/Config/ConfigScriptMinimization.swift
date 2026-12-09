@@ -17,7 +17,7 @@ final class ConfigScriptMinimization {
 
         mutating func append(_ token: WindowToken, observer: ConfigScriptEventObservers) {
             if count >= ConfigScriptCallbackQueue.windowStateCapacity,
-               !observer.hasPendingMinimize(token, epoch: observer.nativeInput.session.epoch)
+               count == children.count || !observer.hasPendingMinimize(token, epoch: observer.nativeInput.session.epoch)
             {
                 missed += 1
                 return

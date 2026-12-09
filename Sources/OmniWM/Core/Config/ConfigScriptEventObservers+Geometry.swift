@@ -18,11 +18,9 @@ struct ConfigScriptObservedGeometry {
     var resizes = false
     var frames: [Int: Observation] = [:]
 
-    mutating func begin(moves: Bool, resizes: Bool) {
-        Self.nextGeneration &+= 1
-        generation = Self.nextGeneration
-        self.moves = moves
-        self.resizes = resizes
+    static func newGeneration() -> UInt64 {
+        nextGeneration &+= 1
+        return nextGeneration
     }
 
     mutating func update(_ token: WindowToken, frame: CGRect) -> CGRect? {
@@ -51,24 +49,31 @@ extension ConfigScriptEventObservers {
         geometry.observationFloor
     }
 
-    func installGeometry(on controller: WMController) {
-        let moves = kinds.contains(.windowMoved)
-        let resizes = kinds.contains(.windowResized)
-        if moves || resizes {
-            geometry.begin(moves: moves, resizes: resizes)
-            geometry.observationFloor = controller.axEventHandler.frameObservations.nextGeneration
-            controller.workspaceManager.scriptGeometryObserver = self
-            controller.workspaceManager.reserveScriptWindowGeometry()
-            controller.mouseEventHandler.setScriptGeometryPressGeneration(geometryGeneration)
-        }
-    }
-
-    func detachGeometry(from controller: WMController) {
-        if controller.scriptGeometryObserver === self {
+    func updateGeometry(
+        on controller: WMController, previous: Set<ConfigScriptEventKind>, adding: ConfigScriptEventObservers?
+    ) {
+        let hadGeometry = !previous.isDisjoint(with: [.windowMoved, .windowResized])
+        geometry.moves = kinds.contains(.windowMoved)
+        geometry.resizes = kinds.contains(.windowResized)
+        if geometry.moves || geometry.resizes {
+            let floor = controller.axEventHandler.frameObservations.nextGeneration
+            if !hadGeometry {
+                geometry.generation = ConfigScriptObservedGeometry.newGeneration()
+                geometry.observationFloor = floor
+                controller.workspaceManager.scriptGeometryObserver = self
+                controller.workspaceManager.reserveScriptWindowGeometry()
+            }
+            if let adding, adding.subscribesToGeometry {
+                let press = hadGeometry ? ConfigScriptObservedGeometry.newGeneration() : geometry.generation
+                adding.geometryQueryFloor = floor
+                adding.geometryPressFloor = press
+                controller.mouseEventHandler.setScriptGeometryPressGeneration(press, preservingCapture: hadGeometry)
+            }
+        } else if hadGeometry, controller.scriptGeometryObserver === self {
             controller.workspaceManager.scriptGeometryObserver = nil
             controller.mouseEventHandler.setScriptGeometryPressGeneration(nil)
+            geometry.frames.removeAll()
         }
-        geometry.frames.removeAll()
     }
 
     static func seedWindowGeometry(_ token: WindowToken, frame: CGRect, controller: WMController) {
@@ -80,11 +85,15 @@ extension ConfigScriptEventObservers {
     }
 
     static func observeWindowGeometry(
-        _ token: WindowToken, frame: CGRect, isOwnChange: Bool = false, maySeed: Bool = true, controller: WMController
+        _ token: WindowToken, frame: CGRect, isOwnChange: Bool = false, maySeed: Bool = true,
+        queryGeneration: UInt64? = nil, pressGeneration: UInt64? = nil, controller: WMController
     ) {
         func observe(_ observer: ConfigScriptEventObservers) {
             guard maySeed || observer.geometry.frames[token.windowId]?.token == token else { return }
-            observer.recordGeometry(token, frame: frame, isOwnChange: isOwnChange, controller: controller)
+            observer.recordGeometry(
+                token, frame: frame, isOwnChange: isOwnChange,
+                admission: .geometry(query: queryGeneration, press: pressGeneration), controller: controller
+            )
         }
         if let observer = borrowRegistration(&controller.workspaceManager.scriptGeometryObserver, observe) {
             observe(observer)
@@ -92,7 +101,7 @@ extension ConfigScriptEventObservers {
     }
 
     private func recordGeometry(
-        _ token: WindowToken, frame: CGRect, isOwnChange: Bool, controller: WMController
+        _ token: WindowToken, frame: CGRect, isOwnChange: Bool, admission: Admission, controller: WMController
     ) {
         guard let previous = geometry.update(token, frame: frame), !isOwnChange else { return }
         let moved = geometry.moves && previous.origin != frame.origin
@@ -106,12 +115,17 @@ extension ConfigScriptEventObservers {
             edge: .geometry(frame: frame, previousFrame: previous, visibleFrame: nil)
         )
         if moved, resized {
-            publishNative(.windowMoved, event, controller: controller)
+            publishNative(.windowMoved, event, controller: controller, admission: admission)
             if !hasSynchronousDelivery || controller.scriptGeometryObserver === self {
-                publishNative(.windowResized, consume event, controller: controller)
+                publishNative(.windowResized, consume event, controller: controller, admission: admission)
             }
         } else {
-            publishNative(moved ? .windowMoved : .windowResized, consume event, controller: controller)
+            publishNative(
+                moved ? .windowMoved : .windowResized,
+                consume event,
+                controller: controller,
+                admission: admission
+            )
         }
     }
 }

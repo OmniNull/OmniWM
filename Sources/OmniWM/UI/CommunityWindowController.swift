@@ -15,9 +15,13 @@ final class CommunityWindowController {
         presenter = HostedWindowPresenter(ownedWindowRegistry: ownedWindowRegistry)
     }
 
+    func cancelRecipeConfirmation() {
+        catalog?.cancelRecipe()
+    }
+
     func show(
         configuration: ShellConfigurationCoordinator, showingUpdates: Bool = false,
-        openApp: ((String) async -> Bool)? = nil
+        openApp: ((String) async -> Bool)? = nil, flexRuntime: FlexRecipeRuntime? = nil
     ) {
         let catalog: CommunityCatalog
         if let existing = self.catalog {
@@ -32,12 +36,16 @@ final class CommunityWindowController {
             self.catalog = catalog
         }
         if let openApp { catalog.openApp = openApp }
+        if let flexRuntime { catalog.flexRuntime = flexRuntime }
         presenter.present(
             title: "Community",
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             contentSize: NSSize(width: 980, height: 640),
             minSize: NSSize(width: 760, height: 480),
-            onWillClose: { [weak self] in self?.catalog = nil },
+            onWillClose: { [weak self] in
+                self?.cancelRecipeConfirmation()
+                self?.catalog = nil
+            },
             content: { CommunityView(catalog: catalog) }
         )
     }

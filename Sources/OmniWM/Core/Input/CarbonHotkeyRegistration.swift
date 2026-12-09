@@ -117,10 +117,10 @@ final class CarbonHotkeyRegistration {
 
     func invocation(id: UInt32, kind: UInt32) -> HotkeyInvocation? {
         if kind == UInt32(kEventHotKeyReleased) {
-            guard pressedHotKeys.remove(PressedHotKey(id: id))?.onRelease == true,
-                  let registration = idToRegistration[id]
-            else { return nil }
+            let pressed = pressedHotKeys.remove(PressedHotKey(id: id))
             if !retiredHotKeyIds.isEmpty, retiredHotKeyIds.remove(id) != nil { return nil }
+            guard pressed?.onRelease == true, let registration = idToRegistration[id]
+            else { return nil }
             return invocation(registration, isRepeat: false)
         }
 
@@ -132,7 +132,7 @@ final class CarbonHotkeyRegistration {
         )
         let isRepeat = !pressedHotKeys.insert(pressed).inserted
         guard !registration.onRelease else { return nil }
-        if registration.repeatWhileHeld, !retiredHotKeyIds.isEmpty {
+        if !retiredHotKeyIds.isEmpty {
             if isRepeat {
                 guard !retiredHotKeyIds.contains(id) else { return nil }
             } else {
@@ -146,6 +146,22 @@ final class CarbonHotkeyRegistration {
         for pressed in pressedHotKeys where pressed.onRelease || pressed.repeatWhileHeld {
             retiredHotKeyIds.insert(pressed.id)
         }
+    }
+
+    func retireHeldBindings(where isRetiring: (HotkeyPlannedRegistration) -> Bool) {
+        for pressed in pressedHotKeys {
+            guard let registration = idToRegistration[pressed.id], isRetiring(registration) else { continue }
+            retiredHotKeyIds.insert(pressed.id)
+        }
+    }
+
+    func keepRegistration(for registration: HotkeyPlannedRegistration) -> Bool {
+        guard let active = activeByBinding[registration.binding] else { return false }
+        if idToRegistration[active.id] != registration {
+            if pressedHotKeys.contains(PressedHotKey(id: active.id)) { retiredHotKeyIds.insert(active.id) }
+            recordRegistration(registration, id: active.id)
+        }
+        return true
     }
 
     func unregister(keeping isKept: (HotkeyPlannedRegistration) -> Bool = { _ in false }) {

@@ -11,6 +11,7 @@ void script_arc_begin(void);
 void script_arc_end(void);
 void script_arc_check_dequeue(void);
 void script_arc_follow(const void *task, bool has_seed);
+void script_arc_follow_one(const void *task, const void *excluded_task);
 void script_arc_follow_main_task(const void *task);
 void script_arc_finish(void);
 void script_arc_follow_timer(void);

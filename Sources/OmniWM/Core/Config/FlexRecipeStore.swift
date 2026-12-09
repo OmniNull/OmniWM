@@ -49,6 +49,11 @@ final class FlexRecipeStore {
     nonisolated static let storesFolderName = "flex-stores"
     static let live = FlexRecipeStore()
 
+    static func shared(for stateDirectory: URL) -> FlexRecipeStore {
+        stateDirectory.standardizedFileURL == live.stateDirectory.standardizedFileURL
+            ? live : FlexRecipeStore(stateDirectory: stateDirectory)
+    }
+
     let stateDirectory: URL
     private(set) var recipes: [FlexRecipe] = []
     var onChange: (@MainActor () -> Void)?

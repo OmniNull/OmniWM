@@ -81,6 +81,7 @@ extension CommunityCatalog {
     }
 
     private func requestDirectUpdate(_ listing: CommunityListing, receipt: ShellStyleInstaller.Receipt) async {
+        if recipe(for: listing)?.enabled == true { return await requestRecipeUpdate(listing, receipt: receipt) }
         let name = listing.name
         let shell = configuration.shellDirectory
         let palette = listing.kind == .palette
@@ -113,7 +114,7 @@ extension CommunityCatalog {
         )
     }
 
-    private func isCurrent(_ listing: CommunityListing) -> Bool {
+    func isCurrent(_ listing: CommunityListing) -> Bool {
         guard !isRemoved(listing), sorted.contains(listing) else {
             notice = "\(listing.name) changed. Review the update again."
             return false

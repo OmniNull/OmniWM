@@ -47,6 +47,32 @@ extension FlexRecipeStore {
         return backUp(current)
     }
 
+    func stageUpdate(
+        _ payload: ShellStylePayload, version: String, catalog: ShellStyleInstaller.Catalog?,
+        expected: ShellStyleInstaller.Receipt
+    ) async throws -> (current: FlexRecipe, staged: FlexRecipe) {
+        guard let current = recipes.first(where: { $0.name == payload.name }), current.enabled else {
+            throw Failure("\(payload.name) is not turned on")
+        }
+        guard current.receipt == expected else { throw Failure("\(payload.name) changed. Review it again.") }
+        guard current.version != version else { throw Failure("\(payload.name) \(version) is already installed") }
+        var staged = try await Self.place(
+            payload, version: version, catalog: catalog, in: current.folder.deletingLastPathComponent()
+        )
+        staged.enabled = true
+        return (current, staged)
+    }
+
+    func discardStaged(_ staged: FlexRecipe) {
+        guard !recipes.contains(where: { $0.folder == staged.folder }) else { return }
+        try? FileManager.default.removeItem(at: staged.folder)
+    }
+
+    func backUpReplaced(_ previous: FlexRecipe) -> URL {
+        guard !recipes.contains(where: { $0.folder == previous.folder }) else { return previous.folder }
+        return backUp(previous)
+    }
+
     func remove(_ name: String, expected: ShellStyleInstaller.Receipt) throws -> URL {
         let current = try installed(name, expected: expected)
         try replace(recipes.filter { $0.name != name })

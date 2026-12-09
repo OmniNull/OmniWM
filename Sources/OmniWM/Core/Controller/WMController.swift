@@ -8,9 +8,6 @@ import OmniWMIPC
 @MainActor @Observable
 final class WMController {
     var isEnabled: Bool = true
-    var commandsEnabled: Bool {
-        _isEnabled
-    }
 
     var hotkeysEnabled: Bool = true
     private(set) var desiredEnabled: Bool = true
@@ -38,15 +35,15 @@ final class WMController {
 
     @ObservationIgnored
     weak var registeredEventInput: ConfigScriptEventInput?
-
     @ObservationIgnored var initialPlacementPolicies = ConfigPlacementPolicies()
     var configScript: ConfigScriptController?
     let configScriptLoader = ConfigScriptLoader()
+    @ObservationIgnored lazy var flexRecipeStore = FlexRecipeStore.shared(for: settings.runtimeStateDirectory)
     func enqueueConfigFunction(_ function: Int) -> ExternalCommandResult {
         do {
             return try ConfigScriptController.enqueue(function, from: &_configScript, controller: self)
         } catch {
-            _configScript?.publishCallbackDiagnostic(error.diagnostic)
+            _configScript?.publishEnqueueRefusal(error)
             return .windowActionFailed
         }
     }
@@ -333,6 +330,10 @@ final class WMController {
 }
 
 extension WMController {
+    var commandsEnabled: Bool {
+        _isEnabled
+    }
+
     func setSurfaceReconcilerForTesting(_ reconciler: SurfaceReconciler) {
         surfaceReconciler = reconciler
     }

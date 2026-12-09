@@ -12,6 +12,7 @@ extension CommunityCatalog {
 
     var confirmationSlotIsFree: Bool {
         confirmingInstall == nil && confirmingReplace == nil && pendingUpdate == nil && prepared == nil
+            && confirmingRecipe == nil
     }
 
     func programs(confirming listing: CommunityListing) -> [String] {

@@ -24,6 +24,7 @@ struct ConfigScriptSources {
 
     let entry: URL?
     private var packageRoot: URL?
+    private var fileDigests: [String: String]?
     private(set) var versions: [URL: ConfigScriptFileVersion] = [:]
     private var modules: [Module] = []
     private var resolvedIDs: [URL: UInt32] = [:]
@@ -34,8 +35,10 @@ struct ConfigScriptSources {
         modules.count
     }
 
-    init(entry: URL?) {
+    init(entry: URL?, packageRoot: URL? = nil, fileDigests: [String: String]? = nil) {
         self.entry = entry
+        self.packageRoot = packageRoot
+        self.fileDigests = fileDigests
     }
 
     init(entry: URL?, sourceByteCount: Int, packageRoot: URL? = nil) {
@@ -67,7 +70,11 @@ struct ConfigScriptSources {
         if case let .unresolved(link, error) = version, link == nil, error == Int(ENOENT) { return nil }
         let target = try SettingsFileAccess.settingsTarget(for: url)
         let resolved = try SettingsFileAccess.canonicalURL(for: target)
+        if let packageRoot, !resolved.path.hasPrefix(packageRoot.path + "/") {
+            throw ConfigScriptError(line: nil, message: "The entry is outside its recipe folder.")
+        }
         let contents = try SettingsFileAccess.readContents(at: resolved, maximumBytes: ConfigScriptLoader.sourceLimit)
+        try verifyRecipeSource(contents.data, at: resolved)
         versions[url] = .target(contents.fingerprint)
         logicalIDs[url] = 0
         resolvedIDs[resolved] = 0
@@ -76,7 +83,10 @@ struct ConfigScriptSources {
     }
 
     func name(of source: UInt32) -> String {
-        source == 0 ? "init.luau" : modules[Int(source) - 1].name
+        if let entry, packageRoot != nil {
+            return source == 0 ? entry.path : modules[Int(source) - 1].logicalURL.path
+        }
+        return source == 0 ? "init.luau" : modules[Int(source) - 1].name
     }
 
     mutating func module(
@@ -106,6 +116,14 @@ struct ConfigScriptSources {
             throw error
         } catch {
             throw ConfigScriptError(line: nil, message: "Cannot load \(url.path): \(error.localizedDescription)")
+        }
+    }
+
+    private func verifyRecipeSource(_ data: Data, at resolved: URL) throws(ConfigScriptError) {
+        guard let fileDigests, let packageRoot else { return }
+        let path = String(resolved.path.dropFirst(packageRoot.path.count + 1))
+        guard fileDigests[path] == ShellStyleInstaller.digest(data) else {
+            throw ConfigScriptError(line: nil, message: "The installed recipe source changed: \(path).")
         }
     }
 
@@ -144,6 +162,7 @@ struct ConfigScriptSources {
         } catch let error as POSIXError where error.code == .EFBIG {
             throw ConfigScriptError(line: nil, message: "Config sources exceed the 1 MiB limit at \(url.path).")
         }
+        try verifyRecipeSource(contents.data, at: resolved)
         let directory = entry.deletingLastPathComponent().path
         let prefix = directory.hasSuffix("/") ? directory : directory + "/"
         let name = url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : url.path

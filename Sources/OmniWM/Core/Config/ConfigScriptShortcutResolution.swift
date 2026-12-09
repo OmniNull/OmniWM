@@ -45,6 +45,7 @@ struct ConfigScriptShortcutResolution: Equatable {
     var scriptBindings: [HotkeyBinding] = []
     var namedModes = NamedKeyModes()
     var overrides: [ConfigScriptShortcutOverride] = []
+    var preservingRegistrations = false
 }
 
 struct ConfigScriptValidatedShortcuts {
@@ -71,8 +72,15 @@ struct ConfigScriptValidatedShortcuts {
     private(set) var masked: Set<KeyBinding> = []
     private(set) var error: ConfigScriptError?
 
-    init(_ declarations: [ConfigScriptBinding], parsedWith mask: UInt32, hyperMask: UInt32) {
-        if mask == hyperMask, declarations.allSatisfy({ $0.mode == nil && $0.modeKey == nil }) {
+    var validatedBindings: [ConfigScriptBinding] {
+        ordinary + named
+    }
+
+    init(
+        _ declarations: [ConfigScriptBinding], parsedWith mask: UInt32, hyperMask: UInt32,
+        forceValidation: Bool = false
+    ) {
+        if !forceValidation, mask == hyperMask, declarations.allSatisfy({ $0.mode == nil && $0.modeKey == nil }) {
             ordinary = declarations
             return
         }

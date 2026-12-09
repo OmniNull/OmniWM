@@ -25,13 +25,23 @@ extension ConfigScriptEventObservers {
         }
     }
 
-    func detachTopologyEdges(from controller: WMController) {
+    func detachTopologyEdges(from controller: WMController, kinds: Set<ConfigScriptEventKind>) {
         let manager = controller.workspaceManager
-        if manager.scriptWorkspaceCreationObserver === self { manager.scriptWorkspaceCreationObserver = nil }
-        if manager.scriptWorkspaceRemovalObserver === self { manager.scriptWorkspaceRemovalObserver = nil }
-        if manager.scriptWorkspaceMoveObserver === self { manager.scriptWorkspaceMoveObserver = nil }
-        if manager.scriptTopologyObserver === self { manager.scriptTopologyObserver = nil }
-        catalogMonitorContext = nil
+        if kinds.contains(.workspaceCreated), manager.scriptWorkspaceCreationObserver === self {
+            manager.scriptWorkspaceCreationObserver = nil
+        }
+        if kinds.contains(.workspaceRemoved), manager.scriptWorkspaceRemovalObserver === self {
+            manager.scriptWorkspaceRemovalObserver = nil
+        }
+        if kinds.contains(.workspaceMoveToMonitor), manager.scriptWorkspaceMoveObserver === self {
+            manager.scriptWorkspaceMoveObserver = nil
+        }
+        if self.kinds.isDisjoint(with: [.monitorAdded, .monitorRemoved, .monitorLayoutChanged]),
+           manager.scriptTopologyObserver === self
+        {
+            manager.scriptTopologyObserver = nil
+        }
+        if kinds.contains(.workspaceMoveToMonitor) { catalogMonitorContext = nil }
     }
 
     func workspaceCreated(_ workspace: WorkspaceDescriptor, in manager: WorkspaceManager) {
@@ -113,13 +123,13 @@ extension ConfigScriptEventObservers {
     }
 
     func topologyCommitted(previous: borrowing [Monitor], current: borrowing [Monitor], in manager: WorkspaceManager) {
-        if kinds.contains(.monitorRemoved) {
+        if nativeDemand.contains(.monitorRemoved) {
             for index in previous.indices where !manager.hasMonitor(previous[index].id) {
                 geometryEdge(.monitorRemoved, previous[index], in: manager)
             }
         }
-        let added = kinds.contains(.monitorAdded)
-        let layout = kinds.contains(.monitorLayoutChanged)
+        let added = nativeDemand.contains(.monitorAdded)
+        let layout = nativeDemand.contains(.monitorLayoutChanged)
         guard added || layout else { return }
         for index in current.indices {
             if let old = Self.monitorIndex(current[index].id, in: previous) {

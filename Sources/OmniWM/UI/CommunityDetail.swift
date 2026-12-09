@@ -38,6 +38,9 @@ struct CommunityDetail: View {
                     CommunityProgramLabel(programs: nil)
                 }
                 actions
+                if let problem = catalog.recipeProblem(listing) {
+                    Text(problem).font(.callout).foregroundStyle(.red).textSelection(.enabled)
+                }
                 if let reason = catalog.blockedUpdate(of: listing) {
                     Text("Can't update: \(reason)").font(.callout).foregroundStyle(.secondary)
                 }
@@ -70,7 +73,14 @@ struct CommunityDetail: View {
                 .buttonStyle(.borderedProminent)
                 removeButton
             case .installed:
-                if listing.kind == .app {
+                if listing.kind == .flex {
+                    if catalog.isActive(listing) {
+                        Button("Turn Off") { Task { await catalog.turnOff(listing) } }
+                    } else {
+                        Button("Turn On") { Task { await catalog.requestTurnOn(listing) } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                } else if listing.kind == .app {
                     Button("Open") { Task { await open(listing) } }
                 } else if listing.kind != .widget {
                     if catalog.isActive(listing) {

@@ -580,7 +580,13 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 
 ## Recipes from Community
 
-**Community** also lists OmniFlex recipes, packages of shortcuts, modes, rules and commands written with this API. Installing one leaves it off, so nothing it declares runs. OmniWM keeps recipe files in its own state folder, `~/.local/state/omniwm/flex/`, and never edits your `init.luau`. Updating a recipe that's off replaces its files, and removing one moves them to `flex/.backups/`.
+**Community** also lists OmniFlex recipes, packages of shortcuts, modes, rules and commands written with this API. Installing one leaves it off, so nothing it declares runs. OmniWM keeps recipe files in its own state folder, `~/.local/state/omniwm/flex/`, and never edits your `init.luau`.
+
+- **Turn On** loads the recipe as its own script, next to yours, and shows what it adds: shortcuts, modes, window rules, placements, commands, events and timers. Its callbacks can change windows, run OmniWM actions and launch programs. A load error names the recipe, file and line, and everything else keeps running.
+- **Your shortcuts win.** A recipe can't take a shortcut, mode key, command name or rule ID from your `init.luau`, your Settings or another recipe that's on; Turn On names the clash instead. If you later claim one of its shortcuts yourself, OmniWM turns the recipe off and tells you why.
+- **Turn Off** removes everything it added and stops its timers and callbacks. Window changes it already made, and programs it already started, stay.
+- **Updating** a recipe that's on loads the new version first and shows what it adds; the old version keeps running until you confirm. Updating one that's off replaces its files, and removing one, which turns it off first, moves them to `flex/.backups/`.
+- Up to 8 recipes can be on at once. Each runs in its own Luau VM with a 16 MiB heap, and `omniwm.store` keeps each recipe's values separately.
 
 To publish one, put `package.luau` (the same fields as a palette's, with an OmniFlex category) and `init.luau` at the root of a repository, or in `flex/<name>/` in a collection. A recipe carries only Luau files and text; Community refuses executable files.
 

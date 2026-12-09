@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Synchronization
-
 @MainActor
 struct ConfigScriptLifecycleObservers {
     var application: ConfigScriptEventObservers?
@@ -12,40 +10,43 @@ struct ConfigScriptLifecycleObservers {
 }
 
 extension ConfigScriptEventObservers {
-    func installAppSystem(on controller: WMController, kinds: Set<ConfigScriptEventKind>) {
+    func updateAppSystem(
+        on controller: WMController, added: Set<ConfigScriptEventKind>, removed: Set<ConfigScriptEventKind>,
+        adding: ConfigScriptEventObservers?, removing: ConfigScriptEventObservers?
+    ) {
         let demand = kinds.reduce(UInt8(0)) { $0 | $1.applicationIntakeBit }
-        if demand != 0 {
+        if adding?.applicationDemand ?? 0 != 0 {
             controller.scriptLifecycleObservers.application = self
+            adding?.applicationRegistrationFloor = controller.eventIntake.updateScriptApplicationDemand(demand)
+        } else if removing?.applicationDemand ?? 0 != 0, controller.scriptLifecycleObservers.application === self {
             controller.eventIntake.updateScriptApplicationDemand(demand)
+            if demand == 0 { controller.scriptLifecycleObservers.application = nil }
         }
-        if kinds.contains(.systemSleep) { controller.scriptLifecycleObservers.sleep = self }
-        if kinds.contains(.systemWake) { controller.scriptLifecycleObservers.wake = self }
-        if kinds.contains(.systemTheme) {
+        if added.contains(.systemSleep) { controller.scriptLifecycleObservers.sleep = self }
+        if added.contains(.systemWake) { controller.scriptLifecycleObservers.wake = self }
+        if added.contains(.systemTheme) {
             lastPublishedAppearance = WMController.effectiveAppearanceUsesDarkAqua
             controller.scriptLifecycleObservers.theme = self
         }
-    }
-
-    func detachAppSystem(from controller: WMController) {
-        if controller.scriptLifecycleObservers.application === self {
-            controller.eventIntake.updateScriptApplicationDemand(0)
-            controller.scriptLifecycleObservers.application = nil
+        if removed.contains(.systemSleep), controller.scriptLifecycleObservers.sleep === self {
+            controller.scriptLifecycleObservers.sleep = nil
         }
-        if controller.scriptLifecycleObservers.sleep === self { controller.scriptLifecycleObservers.sleep = nil }
-        if controller.scriptLifecycleObservers.wake === self { controller.scriptLifecycleObservers.wake = nil }
-        if controller.scriptLifecycleObservers.theme === self { controller.scriptLifecycleObservers.theme = nil }
-        lastPublishedAppearance = nil
+        if removed.contains(.systemWake), controller.scriptLifecycleObservers.wake === self {
+            controller.scriptLifecycleObservers.wake = nil
+        }
+        if removed.contains(.systemTheme), controller.scriptLifecycleObservers.theme === self {
+            controller.scriptLifecycleObservers.theme = nil
+            lastPublishedAppearance = nil
+        }
     }
 
     static func applicationChanged(
         _ event: ApplicationIntakeEvent, identity: ScriptApplicationIntake, controller: WMController
     ) {
-        guard identity.registration == controller.eventIntake.scriptApplicationRegistration.load(ordering: .acquiring),
-              let observer = controller.scriptLifecycleObservers.application
-        else { return }
+        guard let observer = controller.scriptLifecycleObservers.application else { return }
         observer.publishNative(
             event.scriptKind, .init(name: identity.name, bundleId: identity.bundleId, edge: .missed),
-            controller: controller
+            controller: controller, admission: .application(identity.registration)
         )
     }
 

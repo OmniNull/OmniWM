@@ -58,6 +58,11 @@ struct CommunityView: View {
                 }
             }
         }
+        .sheet(item: $catalog.confirmingRecipe) { confirmation in
+            CommunityRecipeConfirmation(confirmation: confirmation) { confirmed in
+                if confirmed { Task { await catalog.confirmRecipe(confirmation) } } else { catalog.cancelRecipe() }
+            }
+        }
         .sheet(item: $catalog.confirmingReplace) { listing in
             CommunityConfirmation(
                 title: "Replace your copy of \(listing.title)?", listing: listing,

@@ -212,12 +212,12 @@ WINDOW_GEOMETRY_QUERIES = {
 }
 ROUTES.update(WINDOW_GEOMETRY_QUERIES)
 WINDOW_GEOMETRY_PRODUCER_COSTS = {
-    "geometry/dormant": (37, 54, 5, 7, 6, 0, 0, 7, 7, 0, 0, 0, 0, 2, 3, 19, 17, 0),
+    "geometry/dormant": (37, 53, 5, 7, 6, 0, 0, 7, 7, 0, 0, 0, 0, 2, 3, 19, 17, 0),
     "geometry/dormant-floating": (6, 11, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0),
     "geometry/dormant-tiled": (34, 51, 3, 3, 11, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 25, 19, 0),
-    "geometry/app-move": (42, 59, 5, 7, 6, 0, 0, 8, 8, 0, 0, 0, 0, 3, 4, 22, 21, 0),
-    "geometry/own": (41, 60, 3, 5, 7, 0, 0, 6, 6, 0, 0, 0, 0, 2, 3, 19, 16, 0),
-    "geometry/floating-drag": (55, 80, 3, 5, 13, 0, 0, 4, 4, 0, 0, 0, 0, 3, 4, 37, 31, 0),
+    "geometry/app-move": (42, 58, 5, 7, 6, 0, 0, 8, 8, 0, 0, 0, 0, 3, 4, 22, 21, 0),
+    "geometry/own": (41, 59, 3, 5, 7, 0, 0, 6, 6, 0, 0, 0, 0, 2, 3, 19, 16, 0),
+    "geometry/floating-drag": (55, 79, 3, 5, 13, 0, 0, 4, 4, 0, 0, 0, 0, 3, 4, 37, 31, 0),
     "geometry/tiled-drag": (36, 53, 3, 3, 11, 0, 0, 3, 3, 0, 0, 0, 0, 1, 1, 28, 23, 0),
 }
 WINDOW_GEOMETRY_DELIVERY_ROUTES = ("geometry/app-move", "geometry/floating-drag", "geometry/tiled-drag")

@@ -358,6 +358,10 @@ final class SettingsStore {
 }
 
 extension SettingsStore {
+    var runtimeStateDirectory: URL {
+        runtimeState.directoryURL
+    }
+
     var commandPaletteApplicationsViewStyle: LauncherViewStyle {
         get { runtimeState.commandPaletteViewStyle(for: .applications) }
         set { runtimeState.setCommandPaletteViewStyle(newValue, for: .applications) }

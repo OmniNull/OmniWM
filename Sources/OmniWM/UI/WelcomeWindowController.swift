@@ -185,8 +185,7 @@ final class WelcomeWindowController {
                     reason: reason,
                     tourBindings: { [weak controller] in
                         guard settings.hotkeysEnabled else { return [] }
-                        return controller?.configScript?.resolveBindings(for: settings.hotkeyBindings).bindings
-                            ?? settings.hotkeyBindings
+                        return controller?.hotkeys.configuration.bindings ?? settings.hotkeyBindings
                     },
                     onOpenMonitorSetup: { [weak controller] in
                         guard let controller else { return }

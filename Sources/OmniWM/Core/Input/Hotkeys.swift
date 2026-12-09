@@ -135,12 +135,14 @@ final class HotkeyCenter {
         _ newBindings: [HotkeyBinding],
         systemHyperTrigger newSystemHyperTrigger: SystemHyperTrigger = .default,
         namedModes: NamedKeyModes? = nil,
-        force: Bool = false
+        force: Bool = false,
+        preservingRegistrations: Bool = false
     ) {
         let nextConfiguration = HotkeyRuntimeConfiguration(
             bindings: newBindings,
             systemHyperTrigger: newSystemHyperTrigger
         )
+        let preserve = preservingRegistrations && !force && configuration.systemHyperTrigger == newSystemHyperTrigger
         let bindingsChanged = force || nextConfiguration != configuration
         if bindingsChanged {
             configuration = nextConfiguration
@@ -154,7 +156,7 @@ final class HotkeyCenter {
             updateNamedKeyModes(namedModes, refreshRegistrations: false)
         }
         if isRunning, bindingsChanged || modePresenceChanged {
-            refreshCommandHotkeyRegistrations()
+            refreshCommandHotkeyRegistrations(preservingRegistrations: preserve)
         }
     }
 
@@ -202,10 +204,17 @@ final class HotkeyCenter {
         updateEventTapEnablement()
     }
 
-    func refreshCommandHotkeyRegistrations() {
-        carbonRegistrations.unregister()
+    func refreshCommandHotkeyRegistrations(preservingRegistrations: Bool = false) {
         let plan = commandRegistrationPlan
         registrationFailures = plan.failures
+        if preservingRegistrations, !commandHotkeysSuspended {
+            let bindings = Set(plan.registrations.lazy.filter {
+                !self.yieldsCommandShortcut($0.binding)
+            }.map(\.binding))
+            carbonRegistrations.unregister { bindings.contains($0.binding) }
+        } else {
+            carbonRegistrations.unregister()
+        }
 
         guard !commandHotkeysSuspended else {
             sideSpecificDispatch = []
@@ -217,6 +226,7 @@ final class HotkeyCenter {
 
         carbonRegistrations.reserveCapacity(plan.registrations.count)
         for registration in plan.registrations where !yieldsCommandShortcut(registration.binding) {
+            if preservingRegistrations, carbonRegistrations.keepRegistration(for: registration) { continue }
             carbonRegistrations.register(registration, failures: &registrationFailures)
         }
 
@@ -224,7 +234,9 @@ final class HotkeyCenter {
             yieldsCommandShortcut(registration.binding) ? nil : registration.tapEntry
         }
         mouseButtonDispatch = plan.mouseButtonRegistrations
-        reconcileEventTap(needsSidedTap: !plan.sideSpecificRegistrations.isEmpty)
+        if !preservingRegistrations || hyperTriggerTap == nil {
+            reconcileEventTap(needsSidedTap: !plan.sideSpecificRegistrations.isEmpty)
+        }
         if hyperTriggerTap == nil {
             for registration in plan.sideSpecificRegistrations {
                 registrationFailures[registration.command] = .requiresInputMonitoring

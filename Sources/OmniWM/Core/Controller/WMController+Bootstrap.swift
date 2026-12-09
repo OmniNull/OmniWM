@@ -215,7 +215,8 @@ extension WMController {
             fileURL: fileURL,
             settings: settings,
             loader: configScriptLoader,
-            wmController: self
+            wmController: self,
+            recipeStore: flexRecipeStore
         ) { [weak self] resolution in
             guard let self else { return }
             updateHotkeyBindings(settings.hotkeyBindings, scriptResolution: resolution)
@@ -253,7 +254,8 @@ extension WMController {
             enabledBindings,
             systemHyperTrigger: settings.systemHyperTrigger,
             namedModes: resolved?.namedModes,
-            force: force
+            force: force,
+            preservingRegistrations: resolved?.preservingRegistrations == true
         )
         mouseEventHandler.syncTapFilterSnapshot()
         if scriptResolution == nil {
