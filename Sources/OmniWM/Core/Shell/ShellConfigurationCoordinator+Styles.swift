@@ -69,8 +69,25 @@ extension ShellConfigurationCoordinator {
         }
     }
 
-    func removeStyle(_ name: String, expected: ShellStyleInstaller.Receipt? = nil) async throws -> URL {
+    func replaceStyle(
+        _ payload: ShellStylePayload, expectedReceipt: ShellStyleInstaller.Receipt?
+    ) async throws -> URL? {
         try await edit { directory in
+            let target = directory.appendingPathComponent(payload.name, isDirectory: true)
+            guard FileManager.default.fileExists(atPath: target.path),
+                  try ShellStyleInstaller.receipt(in: target) == expectedReceipt
+            else {
+                throw ShellStyleInstaller.Failure("\(payload.name) changed. Review the replacement again.")
+            }
+            return (true, try ShellStyleInstaller.install(payload, into: directory, replacing: true))
+        }
+    }
+
+    func removeStyle(_ name: String, expected: ShellStyleInstaller.Receipt? = nil) async throws -> URL {
+        if let removalGuard, !(await removalGuard(name)) {
+            throw ShellStyleInstaller.Failure("Save or discard your changes to this style in Settings first.")
+        }
+        return try await edit { directory in
             let target = directory.appendingPathComponent(name, isDirectory: true)
             if let expected { try ShellStyleInstaller.confirm(expected, in: target, name: name) }
             if let selected = try ShellProfiles.selected(in: directory), selected == name

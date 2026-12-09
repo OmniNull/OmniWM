@@ -53,6 +53,7 @@ final class ShellConfigurationCoordinator {
             ShellDirectoryObservation(watchLinks: true, onChange: $0)
         }
 
+    @ObservationIgnored var removalGuard: (@MainActor (String) async -> Bool)?
     @ObservationIgnored var onSave: (@MainActor (ShellConfig) -> Void)?
 
     init(

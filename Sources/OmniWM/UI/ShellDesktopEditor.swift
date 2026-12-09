@@ -261,10 +261,14 @@ final class ShellDesktopEditor {
             }
             return true
         }
+        configuration.removalGuard = { [weak self] name in
+            await self?.release(style: name) ?? true
+        }
     }
 
     func detach() {
         if navigation?.leaveGuard != nil { navigation?.leaveGuard = nil }
+        configuration.removalGuard = nil
     }
 
     func openPermissions(_ role: ShellWidgetPrincipal.Role, _ name: String) {
@@ -397,5 +401,13 @@ extension ShellDesktopEditor {
         case save
         case discard
         case cancel
+    }
+}
+
+extension ShellDesktopEditor {
+    func release(style name: String) async -> Bool {
+        guard selectedStyle == name else { return true }
+        let fallback = configuration.config.profile == name ? ShellDefaults.profile : configuration.config.profile
+        return await selectStyle(fallback)
     }
 }

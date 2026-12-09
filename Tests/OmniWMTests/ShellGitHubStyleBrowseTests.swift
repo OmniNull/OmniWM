@@ -247,7 +247,8 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
         XCTAssertEqual(browse.listings.map(\.name), [fixture.name])
         XCTAssertEqual(browse.problems.count, [invalid, incompatible, mismatch].count)
         for name in [invalid, incompatible, mismatch] {
-            XCTAssertTrue(browse.problems.contains { $0.hasPrefix(name + ":") })
+            let path = "\(browse.source.repositoryName)/\(ShellGitHubStyleSource.folder)/\(name):"
+            XCTAssertTrue(browse.problems.contains { $0.hasPrefix(path) })
         }
         let listing = try XCTUnwrap(browse.listings.first)
         XCTAssertEqual(listing.revision, fixture.styleTree)

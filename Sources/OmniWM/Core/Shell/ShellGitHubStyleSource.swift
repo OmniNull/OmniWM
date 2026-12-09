@@ -117,6 +117,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     var session: URLSession
     private var trackingRef: String?
     private var rootTree: String?
+    private var budget: CommunityGitHubBudget?
 
     init(owner: String, repository: String, ref: String, session: URLSession = .shared) {
         self.owner = owner
@@ -133,20 +134,34 @@ struct ShellGitHubStyleSource: ShellStyleSource {
         "github:\(repositoryName)@\(trackingRef ?? ref)"
     }
 
+    var isRootStyle: Bool {
+        rootTree != nil
+    }
+
+    func withBudget(_ budget: CommunityGitHubBudget?) -> Self {
+        var copy = self
+        copy.budget = budget
+        return copy
+    }
+
     static func official(bundle: Bundle = .main) -> Self? {
         guard let ref = bundle.canaryReleaseTag ?? bundle.appVersion.map({ "v" + $0 }) else { return nil }
         return Self(owner: officialOwner, repository: officialRepository, ref: ref)
     }
 
-    static func browse(_ address: String, session: URLSession = .shared) async throws -> Browse {
+    static func browse(
+        _ address: String, session: URLSession = .shared, budget: CommunityGitHubBudget? = nil
+    ) async throws -> Browse {
         let repository = try Repository(address)
         let unresolved = Self(owner: repository.owner, repository: repository.name, ref: "", session: session)
+            .withBudget(budget)
         let metadata = try await unresolved.decode(Metadata.self, from: unresolved.api())
         let commit = try await unresolved.decode(
             Commit.self,
             from: unresolved.api("commits").appending(component: metadata.defaultBranch)
         )
         var source = Self(owner: repository.owner, repository: repository.name, ref: commit.sha, session: session)
+            .withBudget(budget)
         source.trackingRef = metadata.defaultBranch
         do {
             let data = try await source.fetch(
@@ -219,7 +234,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
                 if !toleratingInvalid || error is CancellationError || (error as? URLError)?.code == .cancelled {
                     throw error
                 }
-                problems.append("\(entry.name): \(error.localizedDescription)")
+                problems.append("\(repositoryName)/\(Self.folder)/\(entry.name): \(error.localizedDescription)")
             }
         }
         if toleratingInvalid, listings.isEmpty, problems.isEmpty {
@@ -261,10 +276,15 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     }
 
     private func fetch(_ url: URL, missingAllowed: Bool = false) async throws -> Data {
-        var request = URLRequest(url: url)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("OmniWM", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
+        var configuredRequest = URLRequest(url: url)
+        configuredRequest.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        configuredRequest.setValue("OmniWM", forHTTPHeaderField: "User-Agent")
+        let request = configuredRequest
+        let (data, response) = if let budget, url.host == "api.github.com" {
+            try await budget.perform { try await session.data(for: request) }
+        } else {
+            try await session.data(for: request)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode
         if missingAllowed, status == 404 { throw MissingManifest() }
         guard let status, (200 ... 299).contains(status) else {

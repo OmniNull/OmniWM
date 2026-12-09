@@ -11,11 +11,12 @@ final class CommunityCatalogService {
     static let shared = CommunityCatalogService()
     static let automaticCheckInterval: TimeInterval = 86400
 
+    @ObservationIgnored let styles = CommunityStyleSession()
     private(set) var updateCount = 0
     @ObservationIgnored var onUpdateCountChange: (@MainActor (Int) -> Void)?
     @ObservationIgnored private var refreshing: Task<CatalogIndex, any Error>?
     @ObservationIgnored private var runtimeState: RuntimeStateStore?
-    @ObservationIgnored private var counted = false
+    @ObservationIgnored private var countedSource: String?
 
     func refresh(_ load: @escaping @Sendable () async throws -> CatalogIndex) -> Task<CatalogIndex, any Error> {
         if let refreshing { return refreshing }
@@ -28,20 +29,25 @@ final class CommunityCatalogService {
     }
 
     func publish(updates: Int, from source: CommunityCatalogSource?) {
-        counted = true
-        if let source { runtimeState?.communityUpdates = RuntimeCommunityUpdates(source: source.id, count: updates) }
+        publish(updates: updates, sourceID: source?.id)
+    }
+
+    func publish(updates: Int, sourceID: String?) {
+        countedSource = sourceID
+        if let sourceID { runtimeState?.communityUpdates = RuntimeCommunityUpdates(source: sourceID, count: updates) }
         show(updates)
     }
 
     func checkAutomatically(
         configuration: ShellConfigurationCoordinator, runtimeState: RuntimeStateStore, fetches: Bool,
-        source: CommunityCatalogSource? = .current, now: Date = Date()
+        source: CommunityCatalogSource? = .current,
+        officialSource: (any ShellStyleSource)? = CommunityCatalog.officialStyleSource, now: Date = Date()
     ) async {
-        guard let source else { return }
+        guard let identity = CommunityCatalog.sourceID(catalog: source, official: officialSource) else { return }
         self.runtimeState = runtimeState
-        if counted {
-            runtimeState.communityUpdates = RuntimeCommunityUpdates(source: source.id, count: updateCount)
-        } else if let saved = runtimeState.communityUpdates, saved.source == source.id {
+        if countedSource == identity {
+            runtimeState.communityUpdates = RuntimeCommunityUpdates(source: identity, count: updateCount)
+        } else if let saved = runtimeState.communityUpdates, saved.source == identity {
             show(saved.count)
         }
         guard fetches else { return }
@@ -49,7 +55,10 @@ final class CommunityCatalogService {
             return
         }
         runtimeState.communityLastCheckedAt = now
-        await CommunityCatalog(configuration: configuration, source: source, service: self).load()
+        let catalog = CommunityCatalog(
+            configuration: configuration, source: source, service: self, officialSource: officialSource
+        )
+        await catalog.load(refreshingStyles: true, includesBrowsedRepositories: false)
     }
 
     private func show(_ updates: Int) {

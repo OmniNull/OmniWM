@@ -174,7 +174,7 @@ GitHub's **OmniWM CI** workflow reports **Tooling** (flake check, formatting, li
 
 ### Trying a Style
 
-The optional styles live in `styles/`, one folder per style. A development build running from `.build/` reads them from the checkout. Open **Settings > Styles & Widgets > Get Styles**, install or replace the style, then choose **Use Style**. To publish your own repository, follow the [style folder guide](https://github.com/OmniNull/OmniWM/tree/main/styles).
+The optional styles live in `styles/`, one folder per style. A development build running from `.build/` reads them from the checkout. Open **Community**, install, update or replace the style, then choose **Use Style**. To publish your own repository, follow the [style folder guide](https://github.com/OmniNull/OmniWM/tree/main/styles).
 
 ## Troubleshooting
 

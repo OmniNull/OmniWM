@@ -12,7 +12,7 @@ final class CommunityCatalog {
         case available
         case installed
         case update(installed: String)
-        case otherCopy
+        case otherCopy(from: String?)
         case incompatible(String)
     }
 
@@ -25,12 +25,13 @@ final class CommunityCatalog {
     }
 
     struct PendingUpdate: Identifiable {
-        let package: CatalogPackage
+        let listing: CommunityListing
         let addedCapabilities: [String]
         let editedLocally: Bool
+        let receipt: ShellStyleInstaller.Receipt
 
         var id: String {
-            package.id
+            listing.id
         }
     }
 
@@ -50,18 +51,32 @@ final class CommunityCatalog {
         var paletteNames: Set<String> = []
     }
 
+    static let officialStyleSource: (any ShellStyleSource)? =
+        ShellStyleRepository.current ?? ShellGitHubStyleSource.official()
+
     let configuration: ShellConfigurationCoordinator
     let source: CommunityCatalogSource?
     let service: CommunityCatalogService
     let appVersion: ReleaseVersion?
+    let officialSource: (any ShellStyleSource)?
+    let updateSourceID: String?
     private(set) var index: CatalogIndex?
-    private(set) var sorted: [CatalogPackage] = []
+    private(set) var sorted: [CommunityListing] = []
+    var styleOffers: [CommunityStyleOffer] = []
+    var styleWarnings: [String] = []
+    var deferredSources: [CommunityDeferredSource] = []
+    var browsing = false
+    var browseProblem: String?
+    @ObservationIgnored var browseTask: Task<CommunityStyleSession.Snapshot, any Error>?
+    @ObservationIgnored var browseID: UUID?
+    @ObservationIgnored private var replacingReceipt: ShellStyleInstaller.Receipt?
     private(set) var installed = Installed()
     private(set) var loading = false
     private(set) var problem: String?
     private(set) var busy: Set<String> = []
     var notice: String?
-    var confirmingInstall: CatalogPackage?
+    var confirmingInstall: CommunityListing?
+    var confirmingReplace: CommunityListing?
     var pendingUpdate: PendingUpdate?
     var query = ""
     var kind: CatalogKind?
@@ -76,33 +91,36 @@ final class CommunityCatalog {
 
     init(
         configuration: ShellConfigurationCoordinator, source: CommunityCatalogSource? = .current,
-        service: CommunityCatalogService = .shared, appVersion: ReleaseVersion? = Bundle.main.releaseVersion
+        service: CommunityCatalogService = .shared, appVersion: ReleaseVersion? = Bundle.main.releaseVersion,
+        officialSource: (any ShellStyleSource)? = CommunityCatalog.officialStyleSource
     ) {
         self.configuration = configuration
         self.source = source
         self.service = service
         self.appVersion = appVersion ?? source?.appVersion
+        self.officialSource = officialSource
+        updateSourceID = Self.sourceID(catalog: source, official: officialSource)
     }
 
     var updateCount: Int {
         var count = 0
-        for package in packages {
-            if case .update = status(of: package) { count += 1 }
+        for listing in sorted {
+            if case .update = status(of: listing) { count += 1 }
         }
         return count
     }
 
     var removedInstalled: [RemovedEntry] {
-        guard let removed = index?.removed, !removed.isEmpty else { return [] }
-        var removals: [String: CatalogRemoval] = [:]
-        for removal in removed {
-            removals[removal.id] = removal
-        }
+        let removals = removalsByID
+        guard !removals.isEmpty else { return [] }
         var entries: [RemovedEntry] = []
         func add(_ name: String, _ kind: CatalogKind, _ receipt: ShellStyleInstaller.Receipt?) {
-            guard let receipt, let id = receipt.catalog, let removal = removals[id] else { return }
+            guard let receipt,
+                  let removal = removal(for: name, kind: kind, receipt: receipt, in: removals)
+            else { return }
             entries.append(RemovedEntry(
-                id: id, name: name, kind: kind, reason: removal.reason, critical: removal.critical, receipt: receipt
+                id: removal.id, name: name, kind: kind, reason: removal.reason, critical: removal.critical,
+                receipt: receipt
             ))
         }
         for style in configuration.styles {
@@ -142,9 +160,9 @@ final class CommunityCatalog {
         return CatalogCategory.allCases.filter { $0.supports(kind) }
     }
 
-    var results: [CatalogPackage] {
+    var results: [CommunityListing] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        var matches: [CatalogPackage] = []
+        var matches: [CommunityListing] = []
         for package in sorted where accepts(package, words: words) {
             matches.append(package)
         }
@@ -152,20 +170,39 @@ final class CommunityCatalog {
     }
 
     func load() async {
-        guard let source else {
-            problem = "The community catalog isn't available in this build yet."
-            return
-        }
+        await load(refreshingStyles: false)
+    }
+
+    func reload() async {
+        await load(refreshingStyles: true)
+    }
+
+    func load(refreshingStyles: Bool, includesBrowsedRepositories: Bool = true) async {
+        guard !loading else { return }
         loading = true
         defer { loading = false }
         do {
             try await configuration.ensureLoaded()
-            async let index = service.refresh { try await source.catalog() }.value
-            async let installed = scanInstalled()
-            (self.index, self.installed) = try await (index, installed)
-            resort()
-            problem = nil
-            service.publish(updates: updateCount, from: source)
+            let requests = styleRequests(includingBrowsed: includesBrowsedRepositories)
+            async let catalog = fetchIndex()
+            async let copies = scanInstalled()
+            async let styles = fetchStyles(requests, refreshing: refreshingStyles)
+            let (loadedIndex, loadedCopies, loadedStyles) = try await (catalog, copies, styles)
+            try Task.checkCancellation()
+            if let loadedIndex {
+                switch loadedIndex {
+                case let .success(index): self.index = index
+                    problem = nil
+                case let .failure(error): problem = Self.message(for: error)
+                }
+            } else {
+                problem = nil
+            }
+            installed = loadedCopies
+            updateStyleOffers(includingBrowsed: includesBrowsedRepositories)
+            if index != nil || loadedStyles.values.contains(where: { $0.batch != nil }) {
+                service.publish(updates: updateCount, sourceID: updateSourceID)
+            }
             if selection == nil { selection = results.first?.id }
         } catch is CancellationError {
             return
@@ -174,24 +211,26 @@ final class CommunityCatalog {
         }
     }
 
-    func status(of package: CatalogPackage) -> Status {
-        guard let receipt = receipt(for: package) else {
-            if let reason = incompatibility(of: package) { return .incompatible(reason) }
-            return exists(package) ? .otherCopy : .available
+    func status(of listing: CommunityListing) -> Status {
+        guard let receipt = receipt(for: listing) else {
+            if case .catalog = listing, let reason = incompatibility(of: listing) { return .incompatible(reason) }
+            if exists(listing) { return .otherCopy(from: nil) }
+            if let reason = incompatibility(of: listing) { return .incompatible(reason) }
+            return .available
         }
-        guard receipt.catalog == package.id else { return .otherCopy }
-        guard offers(package, newerThan: receipt), incompatibility(of: package) == nil else { return .installed }
+        guard listing.owns(receipt) else { return .otherCopy(from: CommunityListing.sourceDisplayName(receipt.source)) }
+        guard offers(listing, newerThan: receipt), incompatibility(of: listing) == nil else { return .installed }
         return .update(installed: receipt.version)
     }
 
-    func blockedUpdate(of package: CatalogPackage) -> String? {
-        guard let receipt = receipt(for: package), receipt.catalog == package.id,
-              offers(package, newerThan: receipt)
-        else { return nil }
-        return incompatibility(of: package)
+    func blockedUpdate(of listing: CommunityListing) -> String? {
+        guard let receipt = receipt(for: listing), listing.owns(receipt), offers(listing, newerThan: receipt) else {
+            return nil
+        }
+        return incompatibility(of: listing)
     }
 
-    func isActive(_ package: CatalogPackage) -> Bool {
+    func isActive(_ package: CommunityListing) -> Bool {
         switch package.kind {
         case .style: configuration.config.profile == package.name
         case .palette: configuration.config.themeName == package.name
@@ -206,23 +245,30 @@ final class CommunityCatalog {
         onlyUpdates = false
         onlyInstalled = true
     }
+}
 
-    func requestInstall(_ package: CatalogPackage) {
-        guard status(of: package) == .available else { return }
-        confirmingInstall = package
+extension CommunityCatalog {
+    func requestInstall(_ listing: CommunityListing) async {
+        guard canInstall(listing) else { return }
+        if listing.isOfficial {
+            await install(listing)
+        } else {
+            confirmingInstall = listing
+        }
     }
 
-    func install(_ package: CatalogPackage) async {
+    func install(_ listing: CommunityListing) async {
         confirmingInstall = nil
-        guard status(of: package) == .available else { return }
-        await perform(package.id) { [self] in try await place(package, expected: nil) }
+        guard canInstall(listing) else { return }
+        await perform(listing.id) { [self] in try await place(listing, expected: nil) }
     }
 
-    func requestUpdate(_ package: CatalogPackage) async {
-        guard case .update = status(of: package), let receipt = receipt(for: package) else { return }
-        let location = location(of: package)
-        let kind = package.kind
-        let name = package.name
+    func requestUpdate(_ listing: CommunityListing) async {
+        guard case .update = status(of: listing), let receipt = receipt(for: listing),
+              !isRemoved(listing) else { return }
+        let location = location(of: listing)
+        let kind = listing.kind
+        let name = listing.name
         let shell = configuration.shellDirectory
         let changed = await Task.detached {
             if kind == .palette {
@@ -230,54 +276,88 @@ final class CommunityCatalog {
             }
             return (try? ShellStyleInstaller.hasChanges(in: location, from: receipt)) ?? true
         }.value
-        let added = Self.addedCapabilities(package, since: receipt)
+        guard receipt == self.receipt(for: listing) else { return }
+        let added = listing.package.map { Self.addedCapabilities($0, since: receipt) } ?? []
         if changed || !added.isEmpty {
-            pendingUpdate = PendingUpdate(package: package, addedCapabilities: added, editedLocally: changed)
+            pendingUpdate = PendingUpdate(
+                listing: listing, addedCapabilities: added, editedLocally: changed, receipt: receipt
+            )
         } else {
-            await update(package, confirmedEdits: false)
+            await applyUpdate(listing, receipt: receipt, confirmedEdits: false)
         }
     }
 
-    func update(_ package: CatalogPackage, confirmedEdits: Bool) async {
+    func update(_ listing: CommunityListing, confirmedEdits: Bool) async {
+        let confirmed = pendingUpdate
         pendingUpdate = nil
-        guard case .update = status(of: package), let receipt = receipt(for: package) else { return }
-        let expected = ShellStyleInstaller.Expectation(receipt: receipt, confirmedEdits: confirmedEdits)
-        await perform(package.id) { [self] in try await place(package, expected: expected) }
+        guard case .update = status(of: listing), let receipt = receipt(for: listing) else { return }
+        if let confirmed, confirmed.listing != listing || confirmed.receipt != receipt {
+            notice = "\(listing.name) changed. Review the update again."
+            return
+        }
+        await applyUpdate(listing, receipt: receipt, confirmedEdits: confirmedEdits)
     }
 
-    func remove(_ package: CatalogPackage) async {
-        guard let receipt = receipt(for: package), receipt.catalog == package.id else { return }
-        await perform(package.id) { [self] in try await removeInstalled(package.kind, package.name, receipt) }
+    func requestReplace(_ listing: CommunityListing) {
+        guard canReplace(listing) else { return }
+        replacingReceipt = receipt(for: listing)
+        confirmingReplace = listing
+    }
+
+    func replace(_ listing: CommunityListing) async {
+        guard confirmingReplace == listing else { return }
+        let receipt = replacingReceipt
+        confirmingReplace = nil
+        replacingReceipt = nil
+        guard case let .style(offer) = listing, canReplace(listing),
+              receipt == self.receipt(for: listing) else { return }
+        await perform(listing.id) { [self] in
+            let payload = try await stylePayload(offer)
+            return try await configuration.replaceStyle(payload, expectedReceipt: receipt)
+        }
+    }
+
+    func canRemove(_ listing: CommunityListing) -> Bool {
+        if case .style = listing { return exists(listing) }
+        guard let receipt = receipt(for: listing) else { return false }
+        return listing.owns(receipt)
+    }
+
+    func remove(_ listing: CommunityListing) async {
+        guard canRemove(listing) else { return }
+        let receipt = receipt(for: listing)
+        await perform(listing.id) { [self] in try await removeInstalled(listing.kind, listing.name, receipt) }
     }
 
     func remove(_ entry: RemovedEntry) async {
         await perform(entry.id) { [self] in try await removeInstalled(entry.kind, entry.name, entry.receipt) }
     }
 
-    func use(_ package: CatalogPackage) async {
-        guard package.kind != .widget, receipt(for: package)?.catalog == package.id else { return }
-        await perform(package.id) { [self] in
-            switch package.kind {
-            case .style: _ = try await configuration.selectProfile(package.name)
-            case .palette: _ = try await configuration.selectTheme(package.name)
+    func use(_ listing: CommunityListing) async {
+        guard listing.kind != .widget, let receipt = receipt(for: listing), listing.owns(receipt) else { return }
+        await perform(listing.id) { [self] in
+            switch listing.kind {
+            case .style: _ = try await configuration.selectProfile(listing.name)
+            case .palette: _ = try await configuration.selectTheme(listing.name)
             case .widget: break
             }
             return nil
         }
     }
 
-    private func resort() {
-        sorted = packages.sorted(by: ordered)
+    func resort() {
+        sorted = mergedListings().sorted(by: ordered)
     }
 
     private func perform(_ id: String, _ operation: () async throws -> URL?) async {
-        busy.insert(id)
+        guard busy.insert(id).inserted else { return }
         defer { busy.remove(id) }
         do {
             let backup = try await operation()
             notice = backup.map { "The previous copy is kept at \($0.path)." }
             installed = try await scanInstalled()
-            service.publish(updates: updateCount, from: source)
+            updateStyleOffers()
+            service.publish(updates: updateCount, sourceID: updateSourceID)
         } catch is CancellationError {
             return
         } catch {
@@ -288,13 +368,12 @@ final class CommunityCatalog {
 
 extension CommunityCatalog {
     private func removeInstalled(
-        _ kind: CatalogKind, _ name: String, _ receipt: ShellStyleInstaller.Receipt
+        _ kind: CatalogKind, _ name: String, _ receipt: ShellStyleInstaller.Receipt?
     ) async throws -> URL {
-        switch kind {
-        case .style: try await configuration.removeStyle(name, expected: receipt)
-        case .widget: try await configuration.removeWidget(name, expected: receipt)
-        case .palette: try await configuration.removePalette(name, expected: receipt)
-        }
+        if kind == .style { return try await configuration.removeStyle(name, expected: receipt) }
+        guard let receipt else { throw ShellStyleInstaller.Failure("\(name) is not installed") }
+        if kind == .widget { return try await configuration.removeWidget(name, expected: receipt) }
+        return try await configuration.removePalette(name, expected: receipt)
     }
 
     static func addedCapabilities(_ package: CatalogPackage, since receipt: ShellStyleInstaller.Receipt) -> [String] {
@@ -319,7 +398,39 @@ extension CommunityCatalog {
         }
     }
 
-    private func place(_ package: CatalogPackage, expected: ShellStyleInstaller.Expectation?) async throws -> URL? {
+    private func canInstall(_ listing: CommunityListing) -> Bool {
+        if case .installed = listing { return false }
+        return status(of: listing) == .available && !isRemoved(listing)
+    }
+
+    func canReplace(_ listing: CommunityListing) -> Bool {
+        guard case .style = listing, case .otherCopy = status(of: listing) else { return false }
+        return !isRemoved(listing) && incompatibility(of: listing) == nil
+    }
+
+    private func applyUpdate(
+        _ listing: CommunityListing, receipt: ShellStyleInstaller.Receipt, confirmedEdits: Bool
+    ) async {
+        guard !isRemoved(listing) else { return }
+        let expected = ShellStyleInstaller.Expectation(receipt: receipt, confirmedEdits: confirmedEdits)
+        await perform(listing.id) { [self] in try await place(listing, expected: expected) }
+    }
+
+    private func place(_ listing: CommunityListing, expected: ShellStyleInstaller.Expectation?) async throws -> URL? {
+        switch listing {
+        case let .style(offer):
+            let payload = try await stylePayload(offer)
+            return try await configuration.installStyle(payload, replacing: expected != nil, expected: expected)
+        case let .catalog(package):
+            return try await placeCatalogPackage(package, expected: expected)
+        case .installed:
+            return nil
+        }
+    }
+
+    private func placeCatalogPackage(
+        _ package: CatalogPackage, expected: ShellStyleInstaller.Expectation?
+    ) async throws -> URL? {
         guard let source else { return nil }
         let payload = try await source.payload(for: package)
         let catalog = ShellStyleInstaller.Catalog(package)
@@ -339,80 +450,11 @@ extension CommunityCatalog {
         }
     }
 
-    private func scanInstalled() async throws -> Installed {
-        try await configuration.edit(refreshMetadata: false, scansSources: false) { shell in
-            var installed = Installed()
-            let layers = [shell] + ShellProfiles.names(in: shell).map { shell.appendingPathComponent($0) }
-                + [ShellDefaults.bundled].compactMap(\.self)
-            installed.paletteNames = ["native", ShellWallpaperPalette.themeName]
-            for layer in layers {
-                for folder in ShellConfig.widgetFolders(in: layer) {
-                    installed.widgetNames.insert(folder.lastPathComponent)
-                }
-                for file in ShellProfiles.paletteFiles(in: layer) {
-                    let name = file.deletingPathExtension().lastPathComponent
-                    installed.paletteNames.insert(name)
-                    if layer == shell, let receipt = try? ShellStyleInstaller.paletteReceipt(name, in: shell) {
-                        installed.paletteReceipts[name] = receipt
-                    }
-                }
-            }
-            for folder in ShellConfig.widgetFolders(in: shell) {
-                if let receipt = try? ShellStyleInstaller.receipt(in: folder) {
-                    installed.widgetReceipts[folder.lastPathComponent] = receipt
-                }
-            }
-            return (false, installed)
-        }
+    private func stylePayload(_ offer: CommunityStyleOffer) async throws -> ShellStylePayload {
+        try await Task.detached { try await offer.provider.payload(for: offer.listing) }.value
     }
 
-    private func receipt(for package: CatalogPackage) -> ShellStyleInstaller.Receipt? {
-        switch package.kind {
-        case .style: configuration.styles.first { $0.name == package.name }?.receipt
-        case .widget: installed.widgetReceipts[package.name]
-        case .palette: installed.paletteReceipts[package.name]
-        }
-    }
-
-    private func exists(_ package: CatalogPackage) -> Bool {
-        switch package.kind {
-        case .style: configuration.styles.contains { $0.name == package.name }
-        case .widget: installed.widgetNames.contains(package.name)
-        case .palette: installed.paletteNames.contains(package.name)
-        }
-    }
-
-    private func location(of package: CatalogPackage) -> URL {
-        switch package.kind {
-        case .style:
-            configuration.shellDirectory.appendingPathComponent(package.name, isDirectory: true)
-        case .widget:
-            configuration.shellDirectory.appendingPathComponent(ShellStyleInstaller.widgetsFolder, isDirectory: true)
-                .appendingPathComponent(package.name, isDirectory: true)
-        case .palette:
-            ShellStyleInstaller.paletteFile(package.name, in: configuration.shellDirectory)
-        }
-    }
-
-    private func offers(_ package: CatalogPackage, newerThan receipt: ShellStyleInstaller.Receipt) -> Bool {
-        guard let current = ReleaseVersion(receipt.version), let offered = ReleaseVersion(package.version) else {
-            return false
-        }
-        return offered > current
-    }
-
-    private func incompatibility(of package: CatalogPackage) -> String? {
-        let supported = package.kind == .style ? ShellStyleManifest.api : CatalogPackage.defaultAPI
-        if package.api != supported {
-            return "Made for package API \(package.api); this OmniWM supports \(supported)"
-        }
-        guard let minimum = package.minOmniWM, let required = ReleaseVersion(minimum),
-              let appVersion, appVersion < required
-        else { return nil }
-        return "Needs OmniWM \(minimum) or later"
-    }
-
-    private func accepts(_ package: CatalogPackage, words: [String]) -> Bool {
+    private func accepts(_ package: CommunityListing, words: [String]) -> Bool {
         if let kind, package.kind != kind { return false }
         if let category, package.category != category { return false }
         if onlyInstalled || onlyUpdates {
@@ -428,18 +470,26 @@ extension CommunityCatalog {
         return true
     }
 
-    private func ordered(_ lhs: CatalogPackage, _ rhs: CatalogPackage) -> Bool {
-        switch sort {
-        case .stars where lhs.stars != rhs.stars: return lhs.stars > rhs.stars
-        case .newest where lhs.firstListedAt != rhs.firstListedAt: return lhs.firstListedAt > rhs.firstListedAt
-        case .oldest where lhs.firstListedAt != rhs.firstListedAt: return lhs.firstListedAt < rhs.firstListedAt
-        case .updated where lhs.lastPublishedAt != rhs.lastPublishedAt:
-            return lhs.lastPublishedAt > rhs.lastPublishedAt
-        case .name:
+    private func ordered(_ lhs: CommunityListing, _ rhs: CommunityListing) -> Bool {
+        let comparison: Bool? = switch sort {
+        case .stars: compare(lhs.stars, rhs.stars, descending: true)
+        case .newest: compare(lhs.firstListedAt, rhs.firstListedAt, descending: true)
+        case .oldest: compare(lhs.firstListedAt, rhs.firstListedAt, descending: false)
+        case .updated: compare(lhs.lastPublishedAt, rhs.lastPublishedAt, descending: true)
+        case .name: nil
+        }
+        if let comparison { return comparison }
+        if sort == .name {
             let order = lhs.title.localizedStandardCompare(rhs.title)
             if order != .orderedSame { return order == .orderedAscending }
-        default: break
         }
         return lhs.id < rhs.id
+    }
+
+    private func compare<Value: Comparable>(_ lhs: Value?, _ rhs: Value?, descending: Bool) -> Bool? {
+        guard lhs != rhs else { return nil }
+        guard let lhs else { return false }
+        guard let rhs else { return true }
+        return descending ? lhs > rhs : lhs < rhs
     }
 }

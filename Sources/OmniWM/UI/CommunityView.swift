@@ -6,6 +6,8 @@ import SwiftUI
 
 struct CommunityView: View {
     @State var catalog: CommunityCatalog
+    @State private var addingRepository = false
+    @State private var showsAllWarnings = false
 
     var body: some View {
         let results = catalog.results
@@ -28,29 +30,39 @@ struct CommunityView: View {
         .onAppear { catalog.configuration.startObserving(for: .community) }
         .onDisappear { catalog.configuration.stopObserving(for: .community) }
         .onChange(of: catalog.kind) { catalog.category = nil }
-        .sheet(item: $catalog.confirmingInstall) { package in
+        .sheet(isPresented: $addingRepository) { CommunityGitHubForm(catalog: catalog) }
+        .sheet(item: $catalog.confirmingInstall) { listing in
             CommunityConfirmation(
-                title: "Install \(package.title)?", package: package,
-                lines: package.capabilityLines, intro: "It can:",
+                title: "Install \(listing.title)?", listing: listing,
+                lines: listing.capabilityLines, intro: "It can:",
                 note: nil, action: "Install"
             ) { confirmed in
-                if confirmed { Task { await catalog.install(package) } } else { catalog.confirmingInstall = nil }
+                if confirmed { Task { await catalog.install(listing) } } else { catalog.confirmingInstall = nil }
             }
         }
         .sheet(item: $catalog.pendingUpdate) { pending in
             CommunityConfirmation(
-                title: "Update \(pending.package.title) to \(pending.package.version)?",
-                package: pending.package, lines: pending.addedCapabilities,
+                title: "Update \(pending.listing.title)\(pending.listing.version.map { " to \($0)" } ?? "")?",
+                listing: pending.listing, lines: pending.addedCapabilities,
                 intro: "This version can also:",
                 note: pending.editedLocally
                     ? "You changed its files. Your copy is kept as a backup." : nil,
                 action: "Update"
             ) { confirmed in
                 if confirmed {
-                    Task { await catalog.update(pending.package, confirmedEdits: pending.editedLocally) }
+                    Task { await catalog.update(pending.listing, confirmedEdits: pending.editedLocally) }
                 } else {
                     catalog.pendingUpdate = nil
                 }
+            }
+        }
+        .sheet(item: $catalog.confirmingReplace) { listing in
+            CommunityConfirmation(
+                title: "Replace your copy of \(listing.title)?", listing: listing,
+                lines: listing.capabilityLines, intro: "It can:",
+                note: replacementNote(for: listing), action: "Replace"
+            ) { confirmed in
+                if confirmed { Task { await catalog.replace(listing) } } else { catalog.confirmingReplace = nil }
             }
         }
     }
@@ -88,6 +100,11 @@ struct CommunityView: View {
             }
             .labelsHidden()
             .fixedSize()
+            Button("Add from GitHub…") { addingRepository = true }
+            Button("Check for Updates", systemImage: "arrow.clockwise") { Task { await catalog.reload() } }
+                .labelStyle(.iconOnly)
+                .help("Check for Updates")
+                .disabled(catalog.loading)
         }
     }
 
@@ -106,8 +123,23 @@ struct CommunityView: View {
                 action: { catalog.showRemoved() }
             )
         }
-        if let problem = catalog.problem, catalog.index != nil {
-            CommunityBanner(symbol: "exclamationmark.triangle", tint: .orange, text: problem)
+        if showsListings {
+            if let deferred = deferredText {
+                CommunityBanner(symbol: "clock", tint: .orange, text: deferred)
+            }
+            if let problem = catalog.problem {
+                CommunityBanner(symbol: "exclamationmark.triangle", tint: .orange, text: problem)
+            }
+            let warnings = catalog.styleWarnings
+            if !warnings.isEmpty {
+                CommunityBanner(
+                    symbol: "exclamationmark.triangle", tint: .orange,
+                    text: Self.warningText(warnings, showingAll: showsAllWarnings),
+                    actionTitle: warnings.count > Self
+                        .shownWarnings ? (showsAllWarnings ? "Show Less" : "Show All") : nil,
+                    action: { showsAllWarnings.toggle() }
+                )
+            }
         }
         if let notice = catalog.notice {
             CommunityBanner(symbol: "info.circle", tint: .secondary, text: notice, dismiss: { catalog.notice = nil })
@@ -115,14 +147,16 @@ struct CommunityView: View {
     }
 
     @ViewBuilder
-    private func list(_ results: [CatalogPackage]) -> some View {
+    private func list(_ results: [CommunityListing]) -> some View {
         let removed = catalog.removedResults
-        if let problem = catalog.problem, catalog.index == nil {
-            ContentUnavailableView("Community Unavailable", systemImage: "storefront", description: Text(problem))
-        } else if catalog.loading, catalog.index == nil {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if results.isEmpty, removed.isEmpty {
-            ContentUnavailableView.search
+        if results.isEmpty, removed.isEmpty {
+            if catalog.loading, !showsListings {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if !showsListings, let reason = catalog.problem ?? catalog.styleWarnings.first ?? deferredText {
+                ContentUnavailableView("Community Unavailable", systemImage: "storefront", description: Text(reason))
+            } else {
+                ContentUnavailableView.search
+            }
         } else {
             List(selection: $catalog.selection) {
                 if !removed.isEmpty {
@@ -132,8 +166,8 @@ struct CommunityView: View {
                         }
                     }
                 }
-                ForEach(results, id: \.id) { package in
-                    CommunityRow(package: package, status: catalog.status(of: package))
+                ForEach(results) { listing in
+                    CommunityRow(listing: listing, status: catalog.status(of: listing))
                 }
             }
             .listStyle(.inset)
@@ -141,19 +175,46 @@ struct CommunityView: View {
     }
 
     @ViewBuilder
-    private func detail(_ results: [CatalogPackage]) -> some View {
-        if let selection = catalog.selection, let package = results.first(where: { $0.id == selection }) {
-            CommunityDetail(catalog: catalog, package: package)
-                .id(package.id)
+    private func detail(_ results: [CommunityListing]) -> some View {
+        if let selection = catalog.selection, let listing = results.first(where: { $0.id == selection }) {
+            CommunityDetail(catalog: catalog, listing: listing)
+                .id(listing.id)
         } else {
             ContentUnavailableView("Select a Package", systemImage: "shippingbox")
         }
+    }
+
+    private func replacementNote(for listing: CommunityListing) -> String {
+        guard case let .otherCopy(from?) = catalog.status(of: listing) else {
+            return "Your current copy moves to the .backups folder in your shell folder."
+        }
+        return "Your current copy, from \(from), moves to the .backups folder in your shell folder."
+    }
+
+    private var showsListings: Bool {
+        !catalog.sorted.isEmpty || !catalog.removedResults.isEmpty
+    }
+
+    private var deferredText: String? {
+        let deferred = catalog.deferredSources
+        guard let until = deferred.map(\.until).max() else { return nil }
+        let sources = deferred.count == 1 ? "\(deferred[0].repository) wasn't" : "\(deferred.count) sources weren't"
+        let time = until.formatted(date: .omitted, time: .shortened)
+        return "GitHub is limiting requests, so \(sources) checked. Try again after \(time)."
+    }
+
+    private static let shownWarnings = 3
+
+    private static func warningText(_ warnings: [String], showingAll: Bool) -> String {
+        guard !showingAll, warnings.count > shownWarnings else { return warnings.joined(separator: "\n") }
+        let shown = warnings.prefix(shownWarnings).joined(separator: "\n")
+        return "\(shown)\nand \(warnings.count - shownWarnings) more"
     }
 }
 
 private struct CommunityConfirmation: View {
     let title: String
-    let package: CatalogPackage
+    let listing: CommunityListing
     let lines: [String]
     let intro: String
     let note: String?
@@ -163,11 +224,15 @@ private struct CommunityConfirmation: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
-            Text(package.subtitle).font(.caption).foregroundStyle(.secondary)
-            Text("From \(package.repository.fullName)").font(.caption).foregroundStyle(.secondary)
-            Text("Not reviewed: nobody at OmniWM checked this package.")
-                .font(.callout)
-                .foregroundStyle(.orange)
+            Text(listing.subtitle).font(.caption).foregroundStyle(.secondary)
+            if let repository = listing.repositoryName {
+                Text("From \(repository)").font(.caption).foregroundStyle(.secondary)
+            }
+            if !listing.isOfficial {
+                Text("Not reviewed: nobody at OmniWM checked this package.")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(intro).font(.callout)
@@ -183,6 +248,52 @@ private struct CommunityConfirmation: View {
         }
         .padding(20)
         .frame(width: 380)
+    }
+}
+
+private struct CommunityGitHubForm: View {
+    let catalog: CommunityCatalog
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Add from GitHub").font(.headline)
+            Text("Paste a public repository’s main page, such as https://github.com/owner/repository.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            HStack {
+                TextField("https://github.com/owner/repository", text: $address)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(load)
+                if catalog.browsing { ProgressView().controlSize(.small) }
+            }
+            if let problem = catalog.browseProblem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Load", action: load)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(catalog.browsing || trimmed.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+        .onDisappear { catalog.cancelBrowse() }
+    }
+
+    private var trimmed: String {
+        address.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func load() {
+        guard !catalog.browsing, !trimmed.isEmpty else { return }
+        let address = trimmed
+        Task { if await catalog.addRepository(address) { dismiss() } }
     }
 }
 
@@ -236,147 +347,28 @@ private struct CommunityRemovedRow: View {
 }
 
 private struct CommunityRow: View {
-    let package: CatalogPackage
+    let listing: CommunityListing
     let status: CommunityCatalog.Status
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(package.title).fontWeight(.medium).lineLimit(1)
+                Text(listing.title).fontWeight(.medium).lineLimit(1)
                 Spacer(minLength: 0)
-                if case .update = status {
+                switch status {
+                case .update:
                     Text("Update").font(.caption).foregroundStyle(.tint)
-                } else if status == .installed {
+                case .installed:
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
+                case let .otherCopy(from):
+                    Text(from == nil ? "Your Copy" : "Other Copy").font(.caption).foregroundStyle(.secondary)
+                case .available,
+                     .incompatible:
+                    EmptyView()
                 }
             }
-            Text(package.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(listing.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(.vertical, 3)
-    }
-}
-
-private struct CommunityDetail: View {
-    let catalog: CommunityCatalog
-    let package: CatalogPackage
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                preview
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(package.title).font(.title2.weight(.semibold))
-                        Text("Not reviewed")
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(.orange.opacity(0.18), in: .rect(cornerRadius: 4))
-                            .foregroundStyle(.orange)
-                    }
-                    Text(package.subtitle).foregroundStyle(.secondary)
-                    Text(package.versionLine).font(.caption).foregroundStyle(.secondary)
-                }
-                Text(package.description ?? package.summary)
-                    .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("What it can do").font(.headline)
-                    ForEach(package.capabilityLines, id: \.self) { line in
-                        Text("• \(line)").foregroundStyle(.secondary)
-                    }
-                }
-                actions
-                if let reason = catalog.blockedUpdate(of: package) {
-                    Text("Can't update to \(package.version): \(reason)").font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder
-    private var preview: some View {
-        if let url = package.previews.first {
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFit()
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 8).fill(.quaternary)
-            }
-            .frame(maxHeight: 160)
-            .clipShape(.rect(cornerRadius: 8))
-        }
-    }
-
-    private var actions: some View {
-        HStack(spacing: 8) {
-            switch catalog.status(of: package) {
-            case .available:
-                Button("Install") { catalog.requestInstall(package) }
-                    .buttonStyle(.borderedProminent)
-            case let .update(installed):
-                Button("Update from \(installed) to \(package.version)") {
-                    Task { await catalog.requestUpdate(package) }
-                }
-                .buttonStyle(.borderedProminent)
-                removeButton
-            case .installed:
-                if package.kind != .widget {
-                    if catalog.isActive(package) {
-                        Text("In Use").foregroundStyle(.secondary)
-                    } else {
-                        Button(package.kind == .style ? "Use Style" : "Use Palette") {
-                            Task { await catalog.use(package) }
-                        }
-                    }
-                }
-                removeButton
-            case .otherCopy:
-                Text("A copy with this name is already installed from elsewhere.").foregroundStyle(.secondary)
-            case let .incompatible(reason):
-                Text(reason).foregroundStyle(.secondary)
-            }
-            if let url = package.repositoryURL {
-                Link("View on GitHub", destination: url)
-            }
-            if catalog.busy.contains(package.id) {
-                ProgressView().controlSize(.small)
-            }
-        }
-        .disabled(catalog.busy.contains(package.id))
-    }
-
-    private var removeButton: some View {
-        Button("Remove", role: .destructive) { Task { await catalog.remove(package) } }
-    }
-}
-
-extension CatalogPackage {
-    var subtitle: String {
-        [kind.title, category.rawValue, author, "\(stars) stars"]
-            .compactMap(\.self)
-            .joined(separator: " · ")
-    }
-
-    var versionLine: String {
-        let listed = firstListedAt.formatted(date: .abbreviated, time: .omitted)
-        let updated = lastPublishedAt.formatted(date: .abbreviated, time: .omitted)
-        return "Version \(version) · \(license) · listed \(listed) · updated \(updated)"
-    }
-
-    var repositoryURL: URL? {
-        guard repository.id != 0 else { return nil }
-        let tree = path.isEmpty ? "" : "/tree/\(commit)/\(path)"
-        return URL(string: "https://github.com/\(repository.fullName)\(tree)")
-    }
-}
-
-extension CatalogKind {
-    var title: String {
-        switch self {
-        case .style: "Style"
-        case .widget: "Widget"
-        case .palette: "Palette"
-        }
     }
 }
