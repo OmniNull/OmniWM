@@ -182,10 +182,11 @@ enum ShellStyleInstaller {
             guard components.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") && !$0.contains("\\") }) else {
                 throw Failure("\(name) has an invalid path \(file.path)")
             }
-            let key = file.path.precomposedStringWithCanonicalMapping.lowercased()
-            guard paths.insert(key).inserted else { throw Failure("\(name)/\(file.path) appears twice") }
+            guard paths.insert(CatalogVerification.pathKey(file.path)).inserted else {
+                throw Failure("\(name)/\(file.path) appears twice")
+            }
             folders.formUnion(components.indices.dropLast().map { components[...$0].joined(separator: "/") }
-                .map { $0.precomposedStringWithCanonicalMapping.lowercased() })
+                .map(CatalogVerification.pathKey))
         }
         if let clash = paths.intersection(folders).first {
             throw Failure("\(name)/\(clash) is both a file and a folder")

@@ -85,6 +85,9 @@ final class ShellStyleInstallerTests: XCTestCase {
         func file(_ path: String) -> ShellStyleFile {
             ShellStyleFile(path: path, data: Data(), executable: false)
         }
+        XCTAssertNoThrow(try ShellStyleInstaller.validate(ShellStylePayload(
+            name: "probe", source: repository.source, files: [manifest, file("lib/ı.luau"), file("lib/i.luau")]
+        )))
         let cases: [(String, [ShellStyleFile])] = [
             ("parent", [manifest, file("../escape.luau")]),
             ("absolute", [manifest, file("/etc/escape.luau")]),
@@ -93,6 +96,9 @@ final class ShellStyleInstallerTests: XCTestCase {
             ("receipt", [manifest, file(ShellStyleInstaller.receiptName)]),
             ("backslash", [manifest, file("widgets\\init.luau")]),
             ("case duplicate", [manifest, file("lib/Look.luau"), file("lib/look.luau")]),
+            ("sharp s", [manifest, file("lib/straße.luau"), file("lib/strasse.luau")]),
+            ("final sigma", [manifest, file("lib/aς.luau"), file("lib/aσ.luau")]),
+            ("ligature", [manifest, file("lib/ﬁle.luau"), file("lib/file.luau")]),
             ("file and folder", [manifest, file("lib"), file("lib/look.luau")]),
             ("no manifest", [file("shell.luau")])
         ]

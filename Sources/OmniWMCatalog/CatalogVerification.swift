@@ -92,13 +92,19 @@ package enum CatalogVerification {
         } && !path.isEmpty
     }
 
+    package static func pathKey(_ path: String) -> String {
+        path.precomposedStringWithCanonicalMapping
+            .folding(options: .caseInsensitive, locale: nil)
+            .precomposedStringWithCanonicalMapping
+    }
+
     package static func sha256(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func insertPath(_ path: String, paths: inout Set<String>, directories: inout Set<String>) throws {
         guard isRelativePath(path) else { throw Failure.invalidPath(path) }
-        let key = path.precomposedStringWithCanonicalMapping.lowercased()
+        let key = pathKey(path)
         guard paths.insert(key).inserted else { throw Failure.duplicatePath(path) }
         guard !directories.contains(key) else { throw Failure.pathClash(path) }
         let bytes = key.utf8

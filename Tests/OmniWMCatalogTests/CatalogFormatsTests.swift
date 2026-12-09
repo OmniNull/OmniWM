@@ -140,6 +140,22 @@ final class CatalogFormatsTests: XCTestCase {
         )
     }
 
+    func testPathsACaseInsensitiveVolumeMergesCollideAndDistinctLettersDoNot() {
+        for pair in [["straße", "strasse"], ["aς", "aσ"], ["ﬁle", "file"]] {
+            XCTAssertThrowsError(try CatalogVerification.validate(Fixture.payload(files: pair.map {
+                CatalogPayloadFile(path: $0, data: Data())
+            }))) { error in
+                guard case let .duplicatePath(path)? = error as? CatalogVerification.Failure else {
+                    return XCTFail("\(error)")
+                }
+                XCTAssertTrue(pair.contains(path), path)
+            }
+        }
+        XCTAssertNoThrow(try CatalogVerification.validate(Fixture.payload(files: [
+            CatalogPayloadFile(path: "ı", data: Data()), CatalogPayloadFile(path: "i", data: Data())
+        ])))
+    }
+
     func testRejectsOversizedIndexAndEncodedAssetBeforeDecoding() {
         assertFailure(.indexTooLarge, try CatalogCodec.decodeIndex(Data(count: CatalogLimits.indexBytes + 1)))
         let bytes = Data(count: CatalogLimits.encodedPackageBytes + 1)
