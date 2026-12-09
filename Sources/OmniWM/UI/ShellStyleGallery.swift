@@ -58,23 +58,23 @@ final class ShellStyleGallery: Identifiable {
     }
 
     func installedSource(of name: String) -> String {
-        configuration.style(name).receipt.map { Self.sourceName($0.source) } ?? String(localized: "Local copy")
+        configuration.style(name).receipt.map { Self.sourceName($0.source) } ?? "Local copy"
     }
 
     func confirmationMessage(for listing: ShellStyleListing) -> String {
         let status = status(of: listing)
         var lines: [String] = []
         if status == .otherCopy {
-            lines.append(String(localized: "Replace \(installedSource(of: listing.name)) with \(sourceName)."))
+            lines.append("Replace \(installedSource(of: listing.name)) with \(sourceName).")
         }
         if let repositoryName, status != .update {
             lines
                 .append(
-                    String(localized: "This style runs code in OmniWM. Install only if you trust \(repositoryName).")
+                    "This style runs code in OmniWM. Install only if you trust \(repositoryName)."
                 )
         }
         if status != .available {
-            lines.append(String(localized: "Your current copy moves to the .backups folder in your shell folder."))
+            lines.append("Your current copy moves to the .backups folder in your shell folder.")
         }
         return lines.joined(separator: "\n\n")
     }
@@ -83,7 +83,7 @@ final class ShellStyleGallery: Identifiable {
         if let repository = ShellGitHubStyleSource.Repository(source: source) { return repository.id }
         if source.hasPrefix("checkout:") {
             let path = String(source.dropFirst("checkout:".count))
-            return String(localized: "Checkout at \(path)")
+            return "Checkout at \(path)"
         }
         return source
     }
@@ -156,7 +156,7 @@ final class ShellStyleGallery: Identifiable {
         if editor.selectedStyle == name {
             let remaining = isActive(name) ? ShellDefaults.profile : configuration.config.profile
             guard await editor.selectStyle(remaining) else {
-                problem = String(localized: "Save or discard your changes to this style first.")
+                problem = "Save or discard your changes to this style first."
                 return
             }
         }
@@ -168,7 +168,7 @@ final class ShellStyleGallery: Identifiable {
         defer { busy.remove(name) }
         do {
             let previous = try await operation()
-            notice = previous.map { String(localized: "Your previous copy is in \($0.path).") }
+            notice = previous.map { "Your previous copy is in \($0.path)." }
             problem = nil
         } catch {
             problem = error.localizedDescription
@@ -199,7 +199,7 @@ struct ShellStyleGalleryView: View {
                         if selected != nil { selected = nil } else { browser.back() }
                     }
                 }
-                Text(selected?.manifest.title ?? String(localized: "Get Styles")).font(.title2.weight(.semibold))
+                Text(selected?.manifest.title ?? "Get Styles").font(.title2.weight(.semibold))
                 Spacer()
                 if selected == nil, browser.gallery == nil, !browser.adding {
                     Button("Add from GitHub…") { browser.adding = true }
@@ -278,11 +278,11 @@ struct ShellStyleGalleryView: View {
     private func confirmation(_ listing: ShellStyleListing?) -> String {
         guard let listing else { return "" }
         if current.status(of: listing) == .available {
-            return String(localized: "Install \(listing.manifest.title)?")
+            return "Install \(listing.manifest.title)?"
         }
         return current.status(of: listing) == .update
-            ? String(localized: "Update \(listing.manifest.title)? You changed its files.")
-            : String(localized: "Replace your copy of \(listing.manifest.title)?")
+            ? "Update \(listing.manifest.title)? You changed its files."
+            : "Replace your copy of \(listing.manifest.title)?"
     }
 }
 
@@ -324,7 +324,7 @@ private struct ShellStyleCard: View {
         }
     }
 
-    private func label(_ text: LocalizedStringKey, tint: Color) -> some View {
+    private func label(_ text: String, tint: Color) -> some View {
         Text(text).font(.caption.weight(.medium)).foregroundStyle(tint)
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(tint.opacity(0.15), in: .capsule)

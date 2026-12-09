@@ -93,7 +93,7 @@ extension ShellConfigurationCoordinator {
                 where ShellStyleInstaller.isSameItem(widgets.appendingPathComponent(reference), target)
             {
                 throw ShellStyleInstaller.Failure(
-                    String(localized: "Take \(name) off the bar, drawers and island of your current style first.")
+                    "Take \(name) off the bar, drawers and island of your current style first."
                 )
             }
             return (true, try ShellStyleInstaller.removeWidget(name, from: directory, expected: expected))

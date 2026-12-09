@@ -73,7 +73,7 @@ struct MenuBarSettingsPage: View {
                             }
                             .disabled(!settings.statusBar.showWorkspaceName && !settings.statusBar.showLayout)
                         SettingsCaption(
-                            localized: "Controls OmniWM’s item in the macOS menu bar. Show Layout adds the active workspace’s layout to the macOS status item and OmniWM buttons on OmniShell bars. Show Workspace adds the active workspace and enables the app name and number options."
+                            "Controls OmniWM’s item in the macOS menu bar. Show Layout adds the active workspace’s layout to the macOS status item and OmniWM buttons on OmniShell bars. Show Workspace adds the active workspace and enables the app name and number options."
                         )
                     }
                     .id("Status Bar")

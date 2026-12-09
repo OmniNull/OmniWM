@@ -8,7 +8,7 @@ import QuartzCore
 final class OverviewLayerRenderer {
     typealias Colors = OverviewRenderStyle.Colors
     typealias Metrics = OverviewRenderStyle.Metrics
-    static let searchPlaceholder = String(localized: "Type to search...")
+    static let searchPlaceholder = "Type to search..."
     static let closeRevealKey = "overview.closeReveal"
 
     let root = CALayer()
@@ -64,7 +64,7 @@ final class OverviewLayerRenderer {
         search.addSublayer(caret)
         search.addSublayer(searchStatus)
         search.addSublayer(searchClear)
-        searchClear.string = String(localized: "Clear")
+        searchClear.string = "Clear"
         selectionOutline.fillColor = nil
         selectionOutline.lineWidth = 2
         search.backgroundColor = Colors.searchBarBackground

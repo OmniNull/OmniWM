@@ -10,10 +10,6 @@ struct SettingsCaption: View {
         content = Text(verbatim: text)
     }
 
-    init(localized text: LocalizedStringKey) {
-        content = Text(text)
-    }
-
     var body: some View {
         content
             .font(.caption)
@@ -43,7 +39,7 @@ struct SettingsSliderRow: View {
     let valueText: String
     var valueWidth: CGFloat = 56
     var resetAction: (() -> Void)?
-    var resetHelp = String(localized: "Reset to Default")
+    var resetHelp = "Reset to Default"
 
     var body: some View {
         LabeledContent(label) {
@@ -115,7 +111,7 @@ struct MonitorScopeSection<Row: MonitorSettingsType>: View where Row.ID == UUID 
                     .savedIdentifier { Text(verbatim: identifier).font(.caption).textSelection(.enabled) }
                 LabeledContent("Overrides") {
                     HStack {
-                        Text(row != nil ? String(localized: "Custom") : String(localized: "Using global defaults"))
+                        Text(row != nil ? "Custom" : "Using global defaults")
                             .foregroundStyle(.secondary)
                         Button("Reset Display Overrides") { reset(target) }
                             .disabled(row == nil)
@@ -152,7 +148,7 @@ struct OverrideStatus: View {
 
     var body: some View {
         if isOverridden {
-            ResetIconButton(title: String(localized: "Reset \(label) to global default"), action: onReset)
+            ResetIconButton(title: "Reset \(label) to global default", action: onReset)
         } else {
             Text("Global")
                 .font(.caption)
@@ -160,7 +156,7 @@ struct OverrideStatus: View {
                 .frame(minWidth: 45)
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isStaticText)
-                .accessibilityLabel(String(localized: "\(label) uses global default"))
+                .accessibilityLabel("\(label) uses global default")
         }
     }
 }

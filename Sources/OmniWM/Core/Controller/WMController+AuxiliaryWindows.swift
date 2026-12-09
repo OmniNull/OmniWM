@@ -14,7 +14,7 @@ extension WMController {
         )
         terminal.onToggleFailure = { [weak self] problem in
             self?.presentQuakeTerminalFailure(
-                title: String(localized: "foot Quake Terminal Unavailable"),
+                title: "foot Quake Terminal Unavailable",
                 message: problem.message
             )
         }
@@ -29,7 +29,7 @@ extension WMController {
         )
         terminal.onToggleFailure = { [weak self] problem in
             self?.presentQuakeTerminalFailure(
-                title: String(localized: "Kitty Quake Terminal Unavailable"),
+                title: "Kitty Quake Terminal Unavailable",
                 message: problem.message
             )
         }
@@ -212,7 +212,7 @@ extension WMController {
             alert.alertStyle = .warning
             alert.messageText = title
             alert.informativeText = message
-            alert.addButton(withTitle: String(localized: "OK"))
+            alert.addButton(withTitle: "OK")
             _ = alert.runModal()
         }
     }

@@ -4,17 +4,12 @@
 import Foundation
 
 extension ActionCatalog {
-    static var shellAppExampleTitle: LocalizedStringResource {
-        LocalizedStringResource(
-            "command.shell.appOpenExample", defaultValue: "Open OmniShell Example", table: "Commands", bundle: .omniWM
-        )
+    static var shellAppExampleTitle: String {
+        "Open OmniShell Example"
     }
 
-    static var shellAppNewWindowExampleTitle: LocalizedStringResource {
-        LocalizedStringResource(
-            "command.shell.appNewWindowExample", defaultValue: "New OmniShell Example Window", table: "Commands",
-            bundle: .omniWM
-        )
+    static var shellAppNewWindowExampleTitle: String {
+        "New OmniShell Example Window"
     }
 
     static let shellTogglePrefix = "toggleShellWidget."
@@ -39,18 +34,8 @@ extension ActionCatalog {
         }
         let name = title ?? appID
         let resource = newWindow
-            ? LocalizedStringResource(
-                "command.shell.appNewWindow",
-                defaultValue: "New \(name) Window",
-                table: "Commands",
-                bundle: .omniWM
-            )
-            : LocalizedStringResource(
-                "command.shell.appOpen",
-                defaultValue: "Open \(name)",
-                table: "Commands",
-                bundle: .omniWM
-            )
+            ? "New \(name) Window"
+            : "Open \(name)"
         return action(
             id: (newWindow ? shellAppNewWindowPrefix : shellAppOpenPrefix) + appID,
             command: newWindow ? .shellAppNewWindow(appID) : .shellAppOpen(appID),

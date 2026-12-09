@@ -38,54 +38,54 @@ actor FileSearchEngine {
     static let chips: [LauncherChip] = [
         LauncherChip(
             id: "folders",
-            title: String(localized: "Folders"),
+            title: "Folders",
             filter: .filePredicate("kMDItemContentTypeTree = public.folder")
         ),
         LauncherChip(
             id: "pdfs",
-            title: String(localized: "PDFs"),
+            title: "PDFs",
             filter: .filePredicate("kMDItemContentTypeTree = com.adobe.pdf")
         ),
         LauncherChip(
             id: "images",
-            title: String(localized: "Images"),
+            title: "Images",
             filter: .filePredicate("kMDItemContentTypeTree = public.image")
         ),
         LauncherChip(
             id: "movies",
-            title: String(localized: "Movies"),
+            title: "Movies",
             filter: .filePredicate("kMDItemContentTypeTree = public.movie")
         ),
         LauncherChip(
             id: "music",
-            title: String(localized: "Music"),
+            title: "Music",
             filter: .filePredicate("kMDItemContentTypeTree = public.audio")
         ),
         LauncherChip(
             id: "presentations",
-            title: String(localized: "Presentations"),
+            title: "Presentations",
             filter: .filePredicate("kMDItemContentTypeTree = public.presentation")
         ),
         LauncherChip(
             id: "spreadsheets",
-            title: String(localized: "Spreadsheets"),
+            title: "Spreadsheets",
             filter: .filePredicate("kMDItemContentTypeTree = public.spreadsheet")
         ),
         LauncherChip(
             id: "documents",
-            title: String(localized: "Documents"),
+            title: "Documents",
             filter: .filePredicate(
                 "(kMDItemContentTypeTree = public.text) || (kMDItemContentTypeTree = public.composite-content)"
             )
         ),
         LauncherChip(
             id: "developer",
-            title: String(localized: "Developer"),
+            title: "Developer",
             filter: .filePredicate("kMDItemContentTypeTree = public.source-code")
         ),
         LauncherChip(
             id: "screenshots",
-            title: String(localized: "Screenshots"),
+            title: "Screenshots",
             filter: .filePredicate("kMDItemIsScreenCapture = 1")
         )
     ]
@@ -278,7 +278,7 @@ actor FileSearchEngine {
         publishPage(
             generation: generation,
             sections: ranked.isEmpty ? [] : [
-                LauncherSection(id: .results, title: String(localized: "Results"), items: ranked)
+                LauncherSection(id: .results, title: "Results", items: ranked)
             ]
         )
     }
@@ -296,12 +296,12 @@ actor FileSearchEngine {
         if !suggestions.isEmpty {
             sections.append(LauncherSection(
                 id: .suggestions,
-                title: String(localized: "Suggestions"),
+                title: "Suggestions",
                 items: suggestions
             ))
         }
         if !remainingRecents.isEmpty {
-            sections.append(LauncherSection(id: .recents, title: String(localized: "Recents"), items: remainingRecents))
+            sections.append(LauncherSection(id: .recents, title: "Recents", items: remainingRecents))
         }
         publishPage(generation: generation, sections: sections)
     }

@@ -30,7 +30,7 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertTrue(SettingsSearchIndex.results(for: "custom bar").contains { $0.route.section == .styles })
         XCTAssertTrue(SettingsSearchIndex.results(for: "dynamic island").contains { $0.route.section == .styles })
         let border = try XCTUnwrap(SettingsSearchIndex.results(for: "Border Width")
-            .first { $0.title == String(localized: "Border Width") })
+            .first { $0.title == "Border Width" })
         XCTAssertEqual(border.route, SettingsRoute(section: .appearance, tab: "borders", anchor: "Border Width"))
         let spacing = try XCTUnwrap(SettingsSearchIndex.results(for: "Inner Gaps").first { $0.route.tab == "spacing" })
         XCTAssertEqual(spacing.route.section, .layouts)
@@ -51,7 +51,7 @@ final class SettingsNavigationTests: XCTestCase {
             $0.route == SettingsRoute(section: .network)
         })
         let lyrics = try XCTUnwrap(SettingsSearchIndex.results(for: "Lyrics")
-            .first { $0.title == String(localized: "Lyrics") })
+            .first { $0.title == "Lyrics" })
         XCTAssertEqual(lyrics.route, SettingsRoute(section: .network, anchor: NetworkPermissionsPage.servicesAnchor))
     }
 
@@ -64,7 +64,7 @@ final class SettingsNavigationTests: XCTestCase {
             let result = try XCTUnwrap(SettingsSearchIndex.results(for: title).first { $0.title == title })
             XCTAssertEqual(result.route, SettingsRoute(section: .styles, tab: "island", anchor: anchor))
         }
-        XCTAssertEqual(SettingsSearchIndex.tabTitle("island"), String(localized: "Dynamic Island"))
+        XCTAssertEqual(SettingsSearchIndex.tabTitle("island"), "Dynamic Island")
         for tab in ["lanes", "placement", "appearance", "behavior", "apps"] {
             XCTAssertTrue(SettingsSearchIndex.entries.contains { $0.route.section == .styles && $0.route.tab == tab })
         }

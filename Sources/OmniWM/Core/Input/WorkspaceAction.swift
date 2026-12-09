@@ -25,156 +25,69 @@ enum WorkspaceAction: Equatable, Hashable {
 }
 
 extension WorkspaceAction {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case let .moveTo(idx): LocalizedStringResource(
-                "command.workspace.moveTo", defaultValue: "Move Focused Window to Workspace \(idx + 1)",
-                table: "Commands", bundle: .omniWM
-            )
+        case let .moveTo(idx): "Move Focused Window to Workspace \(idx + 1)"
         case let .moveToOnMonitor(index, direction): Self.moveToMonitorTitle(direction, workspaceIndex: index)
-        case .moveUp: LocalizedStringResource(
-                "command.workspace.moveWindowUp", defaultValue: "Move Focused Window to Workspace Up",
-                table: "Commands", bundle: .omniWM
-            )
-        case .moveDown: LocalizedStringResource(
-                "command.workspace.moveWindowDown", defaultValue: "Move Focused Window to Workspace Down",
-                table: "Commands", bundle: .omniWM
-            )
-        case let .switchTo(idx): LocalizedStringResource(
-                "command.workspace.switchTo", defaultValue: "Switch to Workspace \(idx + 1)", table: "Commands",
-                bundle: .omniWM
-            )
-        case let .switchAnywhere(index): LocalizedStringResource(
-                "command.workspace.switchAnywhere", defaultValue: "Focus Workspace \(index + 1) Across Monitors",
-                table: "Commands", bundle: .omniWM
-            )
-        case let .switchSlot(slot): LocalizedStringResource(
-                "command.workspace.switchSlot", defaultValue: "Switch to Workspace Slot \(slot)", table: "Commands",
-                bundle: .omniWM
-            )
-        case let .moveToSlot(slot): LocalizedStringResource(
-                "command.workspace.moveToSlot", defaultValue: "Move Focused Window to Workspace Slot \(slot)",
-                table: "Commands", bundle: .omniWM
-            )
-        case .next: LocalizedStringResource(
-                "command.workspace.next", defaultValue: "Switch to Next Workspace", table: "Commands", bundle: .omniWM
-            )
-        case .previous: LocalizedStringResource(
-                "command.workspace.previous", defaultValue: "Switch to Previous Workspace", table: "Commands",
-                bundle: .omniWM
-            )
+        case .moveUp: "Move Focused Window to Workspace Up"
+        case .moveDown: "Move Focused Window to Workspace Down"
+        case let .switchTo(idx): "Switch to Workspace \(idx + 1)"
+        case let .switchAnywhere(index): "Focus Workspace \(index + 1) Across Monitors"
+        case let .switchSlot(slot): "Switch to Workspace Slot \(slot)"
+        case let .moveToSlot(slot): "Move Focused Window to Workspace Slot \(slot)"
+        case .next: "Switch to Next Workspace"
+        case .previous: "Switch to Previous Workspace"
         case let .moveToMonitor(direction): Self.moveToMonitorTitle(direction)
         case let .moveWorkspaceToMonitor(direction): Self.moveWorkspaceToMonitorTitle(direction)
         case let .swapWithMonitor(direction): Self.swapWithMonitorTitle(direction)
-        case .backAndForth: LocalizedStringResource(
-                "command.workspace.backAndForth", defaultValue: "Switch to Last Active Workspace", table: "Commands",
-                bundle: .omniWM
-            )
+        case .backAndForth: "Switch to Last Active Workspace"
         case let .setLayout(layout): Self.layoutTitle(layout)
         case .toggleLayout: Self.layoutTitle(nil)
         }
     }
 
-    private static func layoutTitle(_ layout: LayoutType?) -> LocalizedStringResource {
+    private static func layoutTitle(_ layout: LayoutType?) -> String {
         if let layout {
-            return LocalizedStringResource(
-                "command.workspace.setLayout", defaultValue: "Set Workspace Layout to \(layout.displayName)",
-                table: "Commands", bundle: .omniWM
-            )
+            return "Set Workspace Layout to \(layout.displayName)"
         }
-        return LocalizedStringResource(
-            "command.workspace.toggleLayout", defaultValue: "Toggle Workspace Layout", table: "Commands",
-            bundle: .omniWM
-        )
+        return "Toggle Workspace Layout"
     }
 
     private static func moveToMonitorTitle(
         _ direction: Direction,
         workspaceIndex: Int? = nil
-    ) -> LocalizedStringResource {
+    ) -> String {
         if let workspaceIndex {
             return switch direction {
-            case .left: LocalizedStringResource(
-                    "command.workspace.moveToOnMonitor.left",
-                    defaultValue: "Move Focused Window to Workspace \(workspaceIndex + 1) on the Monitor to the Left",
-                    table: "Commands", bundle: .omniWM
-                )
-            case .right: LocalizedStringResource(
-                    "command.workspace.moveToOnMonitor.right",
-                    defaultValue: "Move Focused Window to Workspace \(workspaceIndex + 1) on the Monitor to the Right",
-                    table: "Commands", bundle: .omniWM
-                )
-            case .up: LocalizedStringResource(
-                    "command.workspace.moveToOnMonitor.up",
-                    defaultValue: "Move Focused Window to Workspace \(workspaceIndex + 1) on the Monitor Above",
-                    table: "Commands", bundle: .omniWM
-                )
-            case .down: LocalizedStringResource(
-                    "command.workspace.moveToOnMonitor.down",
-                    defaultValue: "Move Focused Window to Workspace \(workspaceIndex + 1) on the Monitor Below",
-                    table: "Commands", bundle: .omniWM
-                )
+            case .left: "Move Focused Window to Workspace \(workspaceIndex + 1) on the Monitor to the Left"
+            case .right: "Move Focused Window to Workspace \(workspaceIndex + 1) on the Monitor to the Right"
+            case .up: "Move Focused Window to Workspace \(workspaceIndex + 1) on the Monitor Above"
+            case .down: "Move Focused Window to Workspace \(workspaceIndex + 1) on the Monitor Below"
             }
         }
         return switch direction {
-        case .left: LocalizedStringResource(
-                "command.workspace.moveWindowToMonitor.left", defaultValue: "Move Focused Window to Monitor on Left",
-                table: "Commands", bundle: .omniWM
-            )
-        case .right: LocalizedStringResource(
-                "command.workspace.moveWindowToMonitor.right", defaultValue: "Move Focused Window to Monitor on Right",
-                table: "Commands", bundle: .omniWM
-            )
-        case .up: LocalizedStringResource(
-                "command.workspace.moveWindowToMonitor.up", defaultValue: "Move Focused Window to Monitor Above",
-                table: "Commands", bundle: .omniWM
-            )
-        case .down: LocalizedStringResource(
-                "command.workspace.moveWindowToMonitor.down", defaultValue: "Move Focused Window to Monitor Below",
-                table: "Commands", bundle: .omniWM
-            )
+        case .left: "Move Focused Window to Monitor on Left"
+        case .right: "Move Focused Window to Monitor on Right"
+        case .up: "Move Focused Window to Monitor Above"
+        case .down: "Move Focused Window to Monitor Below"
         }
     }
 
-    private static func moveWorkspaceToMonitorTitle(_ direction: Direction) -> LocalizedStringResource {
+    private static func moveWorkspaceToMonitorTitle(_ direction: Direction) -> String {
         switch direction {
-        case .left: LocalizedStringResource(
-                "command.workspace.moveToMonitor.left", defaultValue: "Move Workspace to Monitor on Left",
-                table: "Commands", bundle: .omniWM
-            )
-        case .right: LocalizedStringResource(
-                "command.workspace.moveToMonitor.right", defaultValue: "Move Workspace to Monitor on Right",
-                table: "Commands", bundle: .omniWM
-            )
-        case .up: LocalizedStringResource(
-                "command.workspace.moveToMonitor.up", defaultValue: "Move Workspace to Monitor Above",
-                table: "Commands", bundle: .omniWM
-            )
-        case .down: LocalizedStringResource(
-                "command.workspace.moveToMonitor.down", defaultValue: "Move Workspace to Monitor Below",
-                table: "Commands", bundle: .omniWM
-            )
+        case .left: "Move Workspace to Monitor on Left"
+        case .right: "Move Workspace to Monitor on Right"
+        case .up: "Move Workspace to Monitor Above"
+        case .down: "Move Workspace to Monitor Below"
         }
     }
 
-    private static func swapWithMonitorTitle(_ direction: Direction) -> LocalizedStringResource {
+    private static func swapWithMonitorTitle(_ direction: Direction) -> String {
         switch direction {
-        case .left: LocalizedStringResource(
-                "command.workspace.swapWithMonitor.left", defaultValue: "Swap Workspace with Monitor on Left",
-                table: "Commands", bundle: .omniWM
-            )
-        case .right: LocalizedStringResource(
-                "command.workspace.swapWithMonitor.right", defaultValue: "Swap Workspace with Monitor on Right",
-                table: "Commands", bundle: .omniWM
-            )
-        case .up: LocalizedStringResource(
-                "command.workspace.swapWithMonitor.up", defaultValue: "Swap Workspace with Monitor Above",
-                table: "Commands", bundle: .omniWM
-            )
-        case .down: LocalizedStringResource(
-                "command.workspace.swapWithMonitor.down", defaultValue: "Swap Workspace with Monitor Below",
-                table: "Commands", bundle: .omniWM
-            )
+        case .left: "Swap Workspace with Monitor on Left"
+        case .right: "Swap Workspace with Monitor on Right"
+        case .up: "Swap Workspace with Monitor Above"
+        case .down: "Swap Workspace with Monitor Below"
         }
     }
 

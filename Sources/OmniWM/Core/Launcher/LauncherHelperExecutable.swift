@@ -11,7 +11,7 @@ struct LauncherHelperExecutable: Sendable {
         let target = try source ?? Self.bundledExecutable()
         let manager = FileManager.default
         guard manager.isExecutableFile(atPath: target.path) else {
-            throw LauncherFailure(String(localized: "The bundled launcher helper could not be found."))
+            throw LauncherFailure("The bundled launcher helper could not be found.")
         }
         folder = URL(fileURLWithPath: "/private/tmp/omniwm-launch-" + UUID().uuidString, isDirectory: true)
         executable = folder.appendingPathComponent("omniwmctl")
@@ -40,7 +40,7 @@ struct LauncherHelperExecutable: Sendable {
         guard let executable = candidates.compactMap({ $0 }).first(where: {
             FileManager.default.isExecutableFile(atPath: $0.path)
         }) else {
-            throw LauncherFailure(String(localized: "The bundled launcher helper could not be found."))
+            throw LauncherFailure("The bundled launcher helper could not be found.")
         }
         return executable
     }

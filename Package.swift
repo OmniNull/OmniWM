@@ -9,7 +9,6 @@ let liveChecks = ProcessInfo.processInfo.environment["OMNIWM_LIVE_CHECKS"] != ni
 
 let package = Package(
     name: "OmniWM",
-    defaultLocalization: "en",
     platforms: [
         .macOS(.v26)
     ],
@@ -22,7 +21,6 @@ let package = Package(
             name: "omniwmctl",
             targets: ["OmniWMCtl"]
         ),
-        .executable(name: "omniwm-metadata", targets: ["OmniWMMetadataTool"]),
         .executable(name: "omniwm-catalog", targets: ["OmniWMCatalogTool"]),
         .library(
             name: "OmniWMNowPlaying",
@@ -126,11 +124,6 @@ let package = Package(
         .target(
             name: "OmniWMMetadata",
             dependencies: ["OmniWMScriptHost"]
-        ),
-        .executableTarget(
-            name: "OmniWMMetadataTool",
-            dependencies: ["OmniWMMetadata"],
-            path: "Scripts/OmniWMMetadataTool"
         ),
         .target(
             name: "OmniWMCatalog",

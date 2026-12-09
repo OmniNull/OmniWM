@@ -27,11 +27,11 @@ struct LaunchTextChoreography {
         }
     }
 
-    static let prefix = String(localized: "Do what you love")
+    static let prefix = "Do what you love"
     static let words = [
-        String(localized: "easier."),
-        String(localized: "faster."),
-        String(localized: "better.")
+        "easier.",
+        "faster.",
+        "better."
     ]
     static let totalDuration: CFTimeInterval = 1.9
     static let backdropEntryWindow: ClosedRange<CFTimeInterval> = 0.00 ... 0.20

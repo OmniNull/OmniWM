@@ -223,7 +223,7 @@ final class CommandPaletteShellModesTests: XCTestCase {
         XCTAssertTrue(data.actions.isEmpty)
         XCTAssertFalse(data.browseModes)
         XCTAssertNil(data.preview)
-        XCTAssertEqual(data.placeholder, String(localized: "Search…"))
+        XCTAssertEqual(data.placeholder, "Search…")
         XCTAssertEqual(data.rows.count, palette.unifiedResults.lines.count)
         XCTAssertEqual(Set(data.rows.map(\.id)).count, data.rows.count)
         let titles = Dictionary(uniqueKeysWithValues: items
@@ -231,7 +231,7 @@ final class CommandPaletteShellModesTests: XCTestCase {
         for (line, row) in zip(palette.unifiedResults.lines, data.rows) {
             switch line {
             case .topHitsHeading:
-                XCTAssertEqual(row.title, String(localized: "Top Hits"))
+                XCTAssertEqual(row.title, "Top Hits")
                 XCTAssertFalse(row.enabled)
             case let .groupHeading(mode):
                 XCTAssertEqual(row.title, mode.localizedDisplayName)

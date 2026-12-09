@@ -153,7 +153,7 @@ final class CommunityCatalog {
 
     func load() async {
         guard let source else {
-            problem = String(localized: "The community catalog isn't available in this build yet.")
+            problem = "The community catalog isn't available in this build yet."
             return
         }
         loading = true
@@ -275,7 +275,7 @@ final class CommunityCatalog {
         defer { busy.remove(id) }
         do {
             let backup = try await operation()
-            notice = backup.map { String(localized: "The previous copy is kept at \($0.path).") }
+            notice = backup.map { "The previous copy is kept at \($0.path)." }
             installed = try await scanInstalled()
             service.publish(updates: updateCount, from: source)
         } catch is CancellationError {
@@ -311,13 +311,9 @@ extension CommunityCatalog {
     static func message(for error: any Error) -> String {
         switch error {
         case let failure as CatalogVerification.Failure:
-            String(
-                localized: "The download didn't match the catalog, so nothing was installed: \(failure.localizedDescription)"
-            )
+            "The download didn't match the catalog, so nothing was installed: \(failure.localizedDescription)"
         case let error as URLError:
-            String(
-                localized: "The catalog couldn't be reached. Check your connection, then try again: \(error.localizedDescription)"
-            )
+            "The catalog couldn't be reached. Check your connection, then try again: \(error.localizedDescription)"
         default:
             error.localizedDescription
         }
@@ -408,12 +404,12 @@ extension CommunityCatalog {
     private func incompatibility(of package: CatalogPackage) -> String? {
         let supported = package.kind == .style ? ShellStyleManifest.api : CatalogPackage.defaultAPI
         if package.api != supported {
-            return String(localized: "Made for package API \(package.api); this OmniWM supports \(supported)")
+            return "Made for package API \(package.api); this OmniWM supports \(supported)"
         }
         guard let minimum = package.minOmniWM, let required = ReleaseVersion(minimum),
               let appVersion, appVersion < required
         else { return nil }
-        return String(localized: "Needs OmniWM \(minimum) or later")
+        return "Needs OmniWM \(minimum) or later"
     }
 
     private func accepts(_ package: CatalogPackage, words: [String]) -> Bool {

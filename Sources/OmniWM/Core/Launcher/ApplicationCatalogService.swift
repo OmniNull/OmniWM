@@ -72,7 +72,7 @@ final class ApplicationCatalogService {
             return filtered.isEmpty ? [] : [
                 LauncherSection(
                     id: .category(category),
-                    title: entries.first { $0.category == category }?.result.categoryName ?? String(localized: "Other"),
+                    title: entries.first { $0.category == category }?.result.categoryName ?? "Other",
                     items: filtered
                 )
             ]
@@ -99,17 +99,17 @@ final class ApplicationCatalogService {
         if !suggestions.isEmpty {
             sections.append(LauncherSection(
                 id: .suggestions,
-                title: String(localized: "Suggestions"),
+                title: "Suggestions",
                 items: suggestions
             ))
         }
         let classified = entries.filter { $0.category != nil }.map(\.result)
         if !classified.isEmpty {
-            sections.append(LauncherSection(id: .all, title: String(localized: "Applications"), items: classified))
+            sections.append(LauncherSection(id: .all, title: "Applications", items: classified))
         }
         let other = entries.filter { $0.category == nil }.map(\.result)
         if !other.isEmpty {
-            sections.append(LauncherSection(id: .other, title: String(localized: "Other"), items: other))
+            sections.append(LauncherSection(id: .other, title: "Other", items: other))
         }
         return sections
     }
@@ -151,7 +151,7 @@ final class ApplicationCatalogService {
             Task { @MainActor in
                 guard isCurrent() else { return }
                 publish(generation, results.isEmpty ? [] : [
-                    LauncherSection(id: .results, title: String(localized: "Results"), items: results)
+                    LauncherSection(id: .results, title: "Results", items: results)
                 ])
             }
         }

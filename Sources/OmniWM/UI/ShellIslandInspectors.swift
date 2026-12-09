@@ -144,7 +144,7 @@ struct ShellIslandPlacementInspector: View {
                         envelope("Maximum Width", key: "width", value: island.width)
                         envelope("Maximum Height", key: "height", value: island.height)
                         SettingsCaption(
-                            localized: "The style lays out its content inside this surface. These limits do not change the notch."
+                            "The style lays out its content inside this surface. These limits do not change the notch."
                         )
                     }
                 }

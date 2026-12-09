@@ -23,7 +23,7 @@ final class UpdateWindowController: UpdateWindowControlling {
         }
 
         presenter.present(
-            title: String(localized: "Update Available"),
+            title: "Update Available",
             styleMask: [.titled, .closable, .fullSizeContentView],
             contentSize: NSSize(width: 720, height: 560),
             minSize: NSSize(width: 620, height: 460),
@@ -118,8 +118,8 @@ private struct UpdatePopupView: View {
     private var versionStrip: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                versionCard(label: String(localized: "Current"), value: configuration.currentVersion)
-                versionCard(label: String(localized: "Latest"), value: configuration.latestVersion)
+                versionCard(label: "Current", value: configuration.currentVersion)
+                versionCard(label: "Latest", value: configuration.latestVersion)
             }
             commandChip
         }
@@ -208,8 +208,8 @@ private struct UpdatePopupView: View {
                 Group {
                     let command = configuration.homebrewUpdateCommand
                     let title = command == "brew upgrade omniwm"
-                        ? String(localized: "Copy brew upgrade omniwm") : String(localized: "Copy")
-                    Button(copiedCommand ? String(localized: "Copied") : title) {
+                        ? "Copy brew upgrade omniwm" : "Copy"
+                    Button(copiedCommand ? "Copied" : title) {
                         configuration.copyCommand()
                         copiedCommand = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
@@ -225,7 +225,7 @@ private struct UpdatePopupView: View {
                     }
                     .buttonStyle(.omniGlass)
 
-                    Button(installing ? String(localized: "Installing…") : String(localized: "Install and Relaunch")) {
+                    Button(installing ? "Installing…" : "Install and Relaunch") {
                         installing = true
                         installUpdate()
                     }

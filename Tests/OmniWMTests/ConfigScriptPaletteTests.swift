@@ -41,7 +41,7 @@ final class ConfigScriptPaletteTests: XCTestCase {
         fixture.palette.selectMode(.commands)
         fixture.palette.searchText = first
         let initial = try XCTUnwrap(fixture.palette.filteredCommandItems.first)
-        XCTAssertEqual(initial.spec.localizedTitle, first)
+        XCTAssertEqual(initial.spec.title, first)
         XCTAssertEqual(initial.spec.category, .script)
         let source = try XCTUnwrap(script.acceptedCommands.first)
         XCTAssertEqual(source.sourceLocation, "init.luau:\([binding].count + 1)")
@@ -55,7 +55,7 @@ final class ConfigScriptPaletteTests: XCTestCase {
         XCTAssertTrue(fixture.palette.filteredCommandItems.isEmpty)
         XCTAssertFalse(fixture.palette.commandItems.contains { $0.id == initial.id })
         fixture.palette.searchText = replacement
-        XCTAssertEqual(fixture.palette.filteredCommandItems.map(\.spec.localizedTitle), [replacement])
+        XCTAssertEqual(fixture.palette.filteredCommandItems.map(\.spec.title), [replacement])
         fixture.palette.actionExecutor.perform(.command(fixture.controller, initial.spec.command, nil))
         XCTAssertEqual(failures, ["This script command is no longer available."])
         try await publish([], into: script)

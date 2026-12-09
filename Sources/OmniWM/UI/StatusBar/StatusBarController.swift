@@ -239,7 +239,7 @@ final class StatusBarController: NSObject {
                 layout: settings.statusBar.showLayout ? summary?.layout : nil
             )
         )
-        button.setAccessibilityHelp(String(localized: "Press to open OmniWM controls."))
+        button.setAccessibilityHelp("Press to open OmniWM controls.")
     }
 
     func refreshWorkspaces() {
@@ -354,11 +354,11 @@ extension StatusBarController {
 
     static func statusToolTip(_ icon: StatusIconKey) -> String? {
         switch icon.profile {
-        case .problem: return String(localized: "OmniWM — recording diagnostics (auto-stops in 10 min)")
-        case .performance: return String(localized: "OmniWM — measuring performance (auto-stops in 10 min)")
+        case .problem: return "OmniWM — recording diagnostics (auto-stops in 10 min)"
+        case .performance: return "OmniWM — measuring performance (auto-stops in 10 min)"
         case nil: break
         }
-        if icon.secureInput { return String(localized: "Secure Input is on: Option shortcuts are paused") }
+        if icon.secureInput { return "Secure Input is on: Option shortcuts are paused" }
         if icon.mode != .normal { return keyboardModeToolTip(icon.mode, name: icon.modeName) }
         return icon.layout.map(layoutDisplayName)
     }
@@ -368,18 +368,18 @@ extension StatusBarController {
         case .problem:
             return stateSymbol(
                 "record.circle.fill", color: .systemRed,
-                description: String(localized: "OmniWM, recording diagnostics")
+                description: "OmniWM, recording diagnostics"
             )
         case .performance:
             return stateSymbol(
                 "gauge.with.dots.needle.67percent", color: .systemBlue,
-                description: String(localized: "OmniWM, measuring performance")
+                description: "OmniWM, measuring performance"
             )
         case nil: break
         }
         if icon.secureInput {
             let image = OmniWMBrandMark.secureInputStatusImage(pointSize: statusIconPointSize, tint: .labelColor)
-            image.accessibilityDescription = String(localized: "OmniWM, Secure Input is on")
+            image.accessibilityDescription = "OmniWM, Secure Input is on"
             return image
         }
         if icon.mode != .normal { return keyboardModeStatusImage(icon.mode, name: icon.modeName) }

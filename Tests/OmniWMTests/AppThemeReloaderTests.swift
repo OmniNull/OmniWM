@@ -24,7 +24,7 @@ final class AppThemeReloaderTests: XCTestCase {
         ]
         let outcome = reload(.ghostty)
         XCTAssertTrue(outcome.succeeded)
-        XCTAssertEqual(outcome.message, String(localized: "Reloaded Ghostty"))
+        XCTAssertEqual(outcome.message, "Reloaded Ghostty")
         XCTAssertEqual(fake.signals, [.init(pid: 10, signal: SIGUSR2), .init(pid: 11, signal: SIGUSR2)])
     }
 
@@ -38,17 +38,15 @@ final class AppThemeReloaderTests: XCTestCase {
         XCTAssertFalse(outcome.succeeded)
         XCTAssertEqual(fake.signals, [.init(pid: 12, signal: SIGUSR2)])
         XCTAssertEqual(outcome.message, [
-            String(localized: "Ghostty 1.1.3 doesn’t reload on a signal; update it, or reload its config with ⌘⇧,"),
-            String(
-                localized: "OmniWM can’t tell which Ghostty version is running, so it didn’t signal it; reload its config with ⌘⇧,"
-            )
+            "Ghostty 1.1.3 doesn’t reload on a signal; update it, or reload its config with ⌘⇧,",
+            "OmniWM can’t tell which Ghostty version is running, so it didn’t signal it; reload its config with ⌘⇧,"
         ].joined(separator: " · "))
     }
 
     func testNoGhosttyRunningIsFine() {
         let outcome = reload(.ghostty)
         XCTAssertTrue(outcome.succeeded)
-        XCTAssertEqual(outcome.message, String(localized: "Ghostty isn’t running; it uses the new theme when it opens"))
+        XCTAssertEqual(outcome.message, "Ghostty isn’t running; it uses the new theme when it opens")
         XCTAssertTrue(fake.signals.isEmpty)
     }
 
@@ -65,7 +63,7 @@ final class AppThemeReloaderTests: XCTestCase {
         XCTAssertFalse(outcome.succeeded)
         XCTAssertEqual(
             outcome.message,
-            String(localized: "Ghostty didn’t reload") + ": " + String(cString: strerror(EPERM))
+            "Ghostty didn’t reload" + ": " + String(cString: strerror(EPERM))
         )
     }
 
@@ -129,10 +127,10 @@ extension AppThemeReloaderTests {
         let neovim = reload(.neovim)
         XCTAssertTrue(kitty.succeeded)
         XCTAssertTrue(neovim.succeeded)
-        XCTAssertEqual(kitty.message, String(localized: "kitty isn’t running; it uses the new theme when it opens"))
+        XCTAssertEqual(kitty.message, "kitty isn’t running; it uses the new theme when it opens")
         XCTAssertEqual(
             neovim.message,
-            String(localized: "Neovim isn’t running; it loads the new colors when it starts")
+            "Neovim isn’t running; it loads the new colors when it starts"
         )
         XCTAssertTrue(fake.signals.isEmpty)
     }
@@ -146,7 +144,7 @@ extension AppThemeReloaderTests {
         XCTAssertFalse(outcome.succeeded)
         XCTAssertEqual(
             outcome.message,
-            String(localized: "kitty didn’t reload") + ": " + String(cString: strerror(EPERM))
+            "kitty didn’t reload" + ": " + String(cString: strerror(EPERM))
         )
     }
 
@@ -158,7 +156,7 @@ extension AppThemeReloaderTests {
         XCTAssertFalse(outcome.succeeded)
         XCTAssertEqual(
             outcome.message,
-            String(localized: "kitty didn’t reload") + ": " + String(cString: strerror(EPERM))
+            "kitty didn’t reload" + ": " + String(cString: strerror(EPERM))
         )
         XCTAssertEqual(fake.signals, pids.map { .init(pid: $0, signal: SIGUSR1) })
     }

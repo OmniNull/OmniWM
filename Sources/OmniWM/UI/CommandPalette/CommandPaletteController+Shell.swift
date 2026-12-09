@@ -20,24 +20,24 @@ extension CommandPaletteController {
         switch selectedMode {
         case .windows:
             return searchText.isEmpty
-                ? String(localized: "No windows available")
-                : String(localized: "No windows found. Check the mark name or try a title, app, or workspace.")
+                ? "No windows available"
+                : "No windows found. Check the mark name or try a title, app, or workspace."
         case .menu:
             if !isMenuModeAvailable {
                 return menuStatusText
             }
             return searchText.isEmpty
-                ? String(localized: "No menu items available") : String(localized: "No menu items found")
+                ? "No menu items available" : "No menu items found"
         case .clipboard:
             return searchText.isEmpty
-                ? String(localized: "No clipboard items available") : String(localized: "No clipboard items found")
+                ? "No clipboard items available" : "No clipboard items found"
         case .commands:
             return searchText.isEmpty
-                ? String(localized: "No commands available") : String(localized: "No commands found")
+                ? "No commands available" : "No commands found"
         case .applications:
-            return String(localized: "No applications found")
+            return "No applications found"
         case .files:
-            return String(localized: "No files found")
+            return "No files found"
         }
     }
 
@@ -102,7 +102,7 @@ extension CommandPaletteController {
         case .menu:
             if isMenuLoading {
                 data.state = "loading"
-                data.emptyText = String(localized: "Loading menu items...")
+                data.emptyText = "Loading menu items..."
                 return
             }
             menuRows(into: &data, limit: Float(size.height))
@@ -110,7 +110,7 @@ extension CommandPaletteController {
             data.error = clipboardErrorText
             guard isClipboardHistoryEnabled else {
                 data.state = "disabled"
-                data.emptyText = String(localized: "Clipboard history is off")
+                data.emptyText = "Clipboard history is off"
                 data.emptySymbol = "clipboard"
                 data.emptyAction = Self.shellEnableAction
                 return
@@ -124,7 +124,7 @@ extension CommandPaletteController {
     }
 
     private static let shellEnableAction = ShellCommandPaletteData.Action(
-        id: "enable", title: String(localized: "Enable"), symbol: "power", shortcut: ""
+        id: "enable", title: "Enable", symbol: "power", shortcut: ""
     )
 
     private func shellHeader() -> CommandPaletteShellHeader {
@@ -282,7 +282,7 @@ extension CommandPaletteController {
         ShellCommandPaletteData.Row(
             id: item.id,
             kind: .command,
-            title: item.spec.localizedTitle,
+            title: item.spec.title,
             subtitle: item.spec.category.localizedDisplayName,
             icon: .init(app: nil, pid: nil, symbol: CommandPaletteMode.commands.symbolName),
             badges: [
@@ -305,13 +305,13 @@ extension CommandPaletteController {
         [
             ShellCommandPaletteData.Action(
                 id: "mark set",
-                title: String(localized: "Mark selected window…"),
+                title: "Mark selected window…",
                 symbol: "tag",
                 shortcut: shortcuts.paletteLabel(for: .setMark)
             ),
             ShellCommandPaletteData.Action(
                 id: "mark remove",
-                title: String(localized: "Remove mark…"),
+                title: "Remove mark…",
                 symbol: "tag.slash",
                 shortcut: shortcuts.paletteLabel(for: .removeMark)
             )
@@ -321,7 +321,7 @@ extension CommandPaletteController {
     private static func shellRow(_ item: CommandPaletteWindowItem) -> ShellCommandPaletteData.Row {
         var badges: [ShellCommandPaletteData.Badge] = []
         if item.isAppHidden {
-            badges.append(.init(text: String(localized: "App hidden"), tone: .danger, symbol: "eye.slash.fill"))
+            badges.append(.init(text: "App hidden", tone: .danger, symbol: "eye.slash.fill"))
         }
         badges.append(.init(text: item.workspaceName, tone: .neutral, symbol: nil))
         return ShellCommandPaletteData.Row(
@@ -335,7 +335,7 @@ extension CommandPaletteController {
                 symbol: item.hostedSymbol
             ),
             badges: badges,
-            marks: item.markNames.map { .init(text: String(localized: "Mark: \($0)"), tone: .accent, symbol: nil) },
+            marks: item.markNames.map { .init(text: "Mark: \($0)", tone: .accent, symbol: nil) },
             hint: nil,
             hintShortcut: nil,
             selected: false,

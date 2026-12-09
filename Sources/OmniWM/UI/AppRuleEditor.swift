@@ -209,8 +209,7 @@ struct RuleWindowBehaviorSection: View {
             .pickerStyle(.segmented)
             .settingsField(.appRules, row: row, leaf: "layout")
 
-            SettingsCaption(
-                localized: "Settings left on Automatic or off can come from other rules that match the same window."
+            SettingsCaption("Settings left on Automatic or off can come from other rules that match the same window."
             )
 
             Toggle("Assign to Workspace", isOn: assignToWorkspaceEnabled)
@@ -233,7 +232,7 @@ struct RuleWindowBehaviorSection: View {
                 .settingsField(.appRules, row: row, leaf: "assignToWorkspace")
 
                 if workspaceNames.isEmpty {
-                    SettingsCaption(localized: "No workspaces configured. Add workspaces in Settings.")
+                    SettingsCaption("No workspaces configured. Add workspaces in Settings.")
                 } else if isWorkspaceMissing {
                     Text("Workspace \"\(draft.assignToWorkspace)\" no longer exists. Pick another.")
                         .font(.caption)
@@ -296,7 +295,7 @@ struct RuleWindowBehaviorSection: View {
             }
 
             SettingsCaption(
-                localized: "Only affects resizable windows in Niri when they create or claim a container. Primary span is width in horizontal orientation and height in vertical orientation."
+                "Only affects resizable windows in Niri when they create or claim a container. Primary span is width in horizontal orientation and height in vertical orientation."
             )
         }
     }
@@ -312,15 +311,15 @@ struct RuleWindowBehaviorSection: View {
 
     private var initialContainerPrimarySpanAccessibilityValue: String {
         let percent = AppRulePrimarySpanPercent.displayText(for: draft.initialContainerPrimarySpan)
-        let value = String(localized: "\(percent) percent")
+        let value = "\(percent) percent"
         guard draft.initialContainerPrimarySpanError != nil else { return value }
-        return String(localized: "\(value), invalid")
+        return "\(value), invalid"
     }
 
     private var initialContainerPrimarySpanAccessibilityHint: String {
-        let range = String(localized: "Enter a value from 5 through 100 percent.")
+        let range = "Enter a value from 5 through 100 percent."
         guard let error = draft.initialContainerPrimarySpanError else { return range }
-        return String(localized: "\(error). \(range)")
+        return "\(error). \(range)"
     }
 
     private var isWorkspaceMissing: Bool {
@@ -350,7 +349,7 @@ struct RuleWindowBehaviorSection: View {
     }
 
     private func scratchpadSlotName(_ slot: Int) -> String {
-        settings.scratchpadLabel(for: slot) ?? String(localized: "Slot \(slot)")
+        settings.scratchpadLabel(for: slot) ?? "Slot \(slot)"
     }
 
     private func seedWorkspaceIfNeeded() {
@@ -398,7 +397,7 @@ struct RuleMinimumSizeSection: View {
                     .foregroundStyle(.red)
             }
 
-            SettingsCaption(localized: "Prevents the layout engine from sizing the window smaller than these values.")
+            SettingsCaption("Prevents the layout engine from sizing the window smaller than these values.")
         }
     }
 }
@@ -447,7 +446,7 @@ struct FocusedWindowInspectorView: View {
                         .padding(.top, 4)
                     }
                 } else {
-                    SettingsCaption(localized: "No focused window is available for inspection.")
+                    SettingsCaption("No focused window is available for inspection.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -44,7 +44,7 @@ extension CommandPaletteController {
                 self.clipboardErrorText = nil
             } catch {
                 guard let self, self.isVisible, environment.isClipboardHistoryEnabled(wmController) else { return }
-                self.clipboardErrorText = String(localized: "Could not clear clipboard history.")
+                self.clipboardErrorText = "Could not clear clipboard history."
             }
         }
     }

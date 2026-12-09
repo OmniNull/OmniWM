@@ -345,14 +345,14 @@ extension SettingsSearchIndex {
     } + settings + styleSettings + advancedSettings + networkSettings
 
     private static func setting(
-        _ title: LocalizedStringResource,
+        _ title: String,
         section: SettingsSection,
         tab: String? = nil,
         anchor: String? = nil,
         itemID: String? = nil
     ) -> SettingsSearchEntry {
         SettingsSearchEntry(
-            title: String(localized: title),
+            title: title,
             route: SettingsRoute(section: section, tab: tab, anchor: anchor, itemID: itemID)
         )
     }
@@ -400,23 +400,23 @@ extension SettingsSearchIndex {
 
     static func tabTitle(_ tab: String) -> String {
         switch tab {
-        case "lanes": String(localized: "Bar Widgets")
-        case "island": String(localized: "Dynamic Island")
-        case "drawers": String(localized: "Drawers")
-        case "placement": String(localized: "Placement")
-        case "appearance": String(localized: "Appearance")
-        case "behavior": String(localized: "Behavior")
-        case "apps": String(localized: "Apps")
-        case "status": String(localized: "macOS Status Item")
-        case "statusMenu": String(localized: "Status Menu")
-        case "hidden": String(localized: "Hidden Bar")
+        case "lanes": "Bar Widgets"
+        case "island": "Dynamic Island"
+        case "drawers": "Drawers"
+        case "placement": "Placement"
+        case "appearance": "Appearance"
+        case "behavior": "Behavior"
+        case "apps": "Apps"
+        case "status": "macOS Status Item"
+        case "statusMenu": "Status Menu"
+        case "hidden": "Hidden Bar"
         default: tab.capitalized
         }
     }
 
     private static func aliases(for section: SettingsSection) -> [String] {
         switch section {
-        case .general: ["language", "startup", "login", "updates"]
+        case .general: ["startup", "login", "updates"]
         case .appearance: ["theme", "dark", "light", "animations", "corners", "borders", "glow"]
         case .styles: [
                 "shell",

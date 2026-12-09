@@ -14,10 +14,10 @@ enum CommandPaletteSearch {
         let recency: Int
     }
 
-    private static let unassignedShortcut = String(localized: "Unassigned")
-    private static let noShortcut = String(localized: "No shortcut")
+    private static let unassignedShortcut = "Unassigned"
+    private static let noShortcut = "No shortcut"
     private static let hiddenSearchTerms = ActionCatalog.uniqueTerms([
-        String(localized: "hidden").lowercased(),
+        "hidden".lowercased(),
         "hidden"
     ])
     private static let commandCategoryOrder = Dictionary(
@@ -255,7 +255,7 @@ enum CommandPaletteSearch {
     private static func commandTitleOrder(_ lhs: CommandPaletteCommandItem, _ rhs: CommandPaletteCommandItem)
         -> Bool
     {
-        let titleOrder = lhs.spec.localizedTitle.localizedStandardCompare(rhs.spec.localizedTitle)
+        let titleOrder = lhs.spec.title.localizedStandardCompare(rhs.spec.title)
         return titleOrder == .orderedSame ? lhs.id < rhs.id : titleOrder == .orderedAscending
     }
 
@@ -306,7 +306,7 @@ enum CommandPaletteSearch {
                 id: entry.token,
                 handle: handle,
                 title: presentation.title ?? "",
-                appName: presentation.name ?? String(localized: "Unknown"),
+                appName: presentation.name ?? "Unknown",
                 workspaceName: workspaceName,
                 isAppHidden: wmController.workspaceManager.isAppHidden(pid: entry.pid),
                 markNames: wmController.windowMarkRegistry.names(for: entry.token),
@@ -334,7 +334,7 @@ enum CommandPaletteSearch {
 extension ConfigScriptNamedCommand {
     fileprivate var paletteSpec: ActionSpec {
         ActionSpec(
-            id: "scriptCommand." + name, command: .configFunction(function), title: name, localizedTitle: name,
+            id: "scriptCommand." + name, command: .configFunction(function), title: name,
             keywords: [], category: .script, visibility: .unassignable, layoutCompatibility: .shared,
             defaultBinding: .unassigned, ipcCommandName: nil
         )

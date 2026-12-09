@@ -163,34 +163,34 @@ extension WorkspaceBarManager {
         vertical: Bool,
         permissions: Bool
     ) -> [WorkspaceBarMenuItem] {
-        var links = [WorkspaceBarMenuItem.action(String(localized: "Bar Widgets…"), .openBarWidgetSettings)]
+        var links = [WorkspaceBarMenuItem.action("Bar Widgets…", .openBarWidgetSettings)]
         if permissions {
-            links.append(.action(String(localized: "Network & Permissions…"), .openNetworkPermissions(name)))
+            links.append(.action("Network & Permissions…", .openNetworkPermissions(name)))
         }
         guard let layout else { return [.header(ShellBarLayout.title(of: name))] + links }
         let lane = layout.lane(of: name) ?? .trailing
         let names = layout.names(in: lane)
         let moves = ShellLane.allCases.filter { $0 != lane }.map { target in
             WorkspaceBarMenuItem.action(
-                String(localized: "Move to \(ShellBarLayout.side(target, vertical: vertical))"),
+                "Move to \(ShellBarLayout.side(target, vertical: vertical))",
                 .editShellWidget(name, .lane(target))
             )
         }
         return [
             .header(ShellBarLayout.title(of: name)),
             .action(
-                vertical ? String(localized: "Move Up") : String(localized: "Move Left"),
+                vertical ? "Move Up" : "Move Left",
                 .editShellWidget(name, .earlier),
                 isEnabled: names.first != name
             ),
             .action(
-                vertical ? String(localized: "Move Down") : String(localized: "Move Right"),
+                vertical ? "Move Down" : "Move Right",
                 .editShellWidget(name, .later),
                 isEnabled: names.last != name
             )
         ] + moves + [
             .separator,
-            .action(String(localized: "Remove from Bar"), .editShellWidget(name, .remove)),
+            .action("Remove from Bar", .editShellWidget(name, .remove)),
             .separator
         ] + links
     }

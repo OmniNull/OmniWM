@@ -31,8 +31,8 @@ final class OverviewWindowFacts {
         return OverviewWindowLayoutData(
             token: entry.token,
             workspaceId: entry.workspaceId,
-            title: title.isEmpty ? (presentation.name ?? String(localized: "Window")) : title,
-            appName: presentation.name ?? String(localized: "Unknown"),
+            title: title.isEmpty ? (presentation.name ?? "Window") : title,
+            appName: presentation.name ?? "Unknown",
             appIcon: presentation.icon,
             frame: preferredFrame ?? windowFrame(entry) ?? .zero,
             isNativeFullscreen: entry.layoutReason == .nativeFullscreen,
@@ -44,7 +44,7 @@ final class OverviewWindowFacts {
         guard let metadata = entry.target.hostedMetadata else { return fallback }
         guard metadata.role == .main,
               wmController?.shellAppWindowManager.activeSheet(for: entry.token) != nil else { return metadata.title }
-        return metadata.title + " — " + String(localized: "Dialog open")
+        return metadata.title + " — " + "Dialog open"
     }
 
     func floatingPreviewFrame(for entry: WindowState) -> CGRect? {

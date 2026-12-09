@@ -42,7 +42,6 @@ extension SettingsStore {
             slideWorkspaceSwitches: slideWorkspaceSwitches,
             pausePalettePasteDuringSecureInput: pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: showSecureInputExplanation,
-            language: language,
             launcher: launcher,
             commandPalette: commandPalette.export(),
             clipboard: clipboard.export(),
@@ -68,7 +67,6 @@ extension SettingsStore {
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
         pausePalettePasteDuringSecureInput = export.pausePalettePasteDuringSecureInput
         showSecureInputExplanation = export.showSecureInputExplanation
-        language = export.language
         clipboard.apply(export.clipboard)
         launcher = export.launcher
         commandPalette.apply(export.commandPalette)

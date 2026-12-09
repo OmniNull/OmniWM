@@ -33,7 +33,7 @@ struct LauncherEntryEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(runOnly ? String(localized: "Run CLI") : String(localized: "Launcher Entry"))
+                Text(runOnly ? "Run CLI" : "Launcher Entry")
                     .font(.title2.weight(.semibold))
                 Spacer()
                 Text(entry.kind.title).foregroundStyle(.secondary)
@@ -139,7 +139,7 @@ struct LauncherEntryEditor: View {
                 Picker("Run In", selection: $entry.terminal) {
                     ForEach(LauncherTerminal.allCases, id: \.self) { terminal in
                         Text(terminal == .defaultTerminal
-                            ? String(localized: "Default — \(configuration.terminal.title)") : terminal.title)
+                            ? "Default — \(configuration.terminal.title)" : terminal.title)
                             .tag(terminal)
                     }
                 }
@@ -149,7 +149,7 @@ struct LauncherEntryEditor: View {
                 Picker("Shell", selection: $entry.shell) {
                     ForEach(LauncherShell.allCases, id: \.self) { shell in
                         Text(shell == .defaultShell
-                            ? String(localized: "Default — \(inheritedShellName ?? configuration.shell.title)") : shell
+                            ? "Default — \(inheritedShellName ?? configuration.shell.title)" : shell
                             .title)
                             .tag(shell)
                     }
@@ -225,7 +225,7 @@ struct LauncherEntryEditor: View {
     }
 
     private func field<Content: View>(
-        _ title: LocalizedStringKey, @ViewBuilder content: () -> Content
+        _ title: String, @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).fontWeight(.medium)
@@ -235,7 +235,7 @@ struct LauncherEntryEditor: View {
     }
 
     private func pathField(
-        _ title: LocalizedStringKey, path: Binding<String>, prompt: LocalizedStringKey,
+        _ title: String, path: Binding<String>, prompt: String,
         application: Bool = false, directory: Bool = false, autoName: Bool = false
     ) -> some View {
         field(title) {

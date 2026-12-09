@@ -14,21 +14,17 @@ enum AppThemeEngineError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .changedOutsideOmniWM(paths):
-            String(
-                localized: "\(paths.joined(separator: ", ")) has changes OmniWM didn’t make. Review and replace it to continue."
-            )
+            "\(paths.joined(separator: ", ")) has changes OmniWM didn’t make. Review and replace it to continue."
         case let .unreadableTemplate(path):
-            String(localized: "The template \(path) can’t be read")
+            "The template \(path) can’t be read"
         case let .notText(path):
-            String(localized: "\(path) isn’t a UTF-8 text file")
+            "\(path) isn’t a UTF-8 text file"
         case let .sharedOutput(path, owner):
-            String(localized: "\(path) is already written by \(owner). Choose another output file.")
+            "\(path) is already written by \(owner). Choose another output file."
         case let .unreadable(path, reason):
-            String(localized: "\(path) can’t be read: \(reason)")
+            "\(path) can’t be read: \(reason)"
         case let .blockedGhosttySelection(paths):
-            String(
-                localized: "\(paths.joined(separator: ", ")) sets a theme but is outside the folders OmniWM writes. Comment that line out yourself."
-            )
+            "\(paths.joined(separator: ", ")) sets a theme but is outside the folders OmniWM writes. Comment that line out yourself."
         }
     }
 }
@@ -109,8 +105,8 @@ struct AppThemeEngine: Sendable {
                     date: now(),
                     outcome: names.isEmpty ? .unchanged : .updated,
                     message: names.isEmpty
-                        ? String(localized: "Already up to date")
-                        : String(localized: "Wrote \(names.joined(separator: ", "))")
+                        ? "Already up to date"
+                        : "Wrote \(names.joined(separator: ", "))"
                 )
             } catch is AppThemeCancelled {
                 continue

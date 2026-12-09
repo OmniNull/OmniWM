@@ -163,7 +163,7 @@ struct MenuActionRow: View {
             return .handled
         }
         .accessibilityValue(
-            isExpanded == true ? String(localized: "Expanded") : String(localized: "Collapsed"),
+            isExpanded == true ? "Expanded" : "Collapsed",
             isEnabled: isExpanded != nil
         )
     }
@@ -268,7 +268,7 @@ struct MenuToggleTile: View {
         .animation(motionPolicy.animationsEnabled ? .easeOut(duration: 0.12) : nil, value: isOn)
         .accessibilityLabel(control.accessibilityName)
         .accessibilityHint(control.explanation)
-        .accessibilityValue(isOn ? String(localized: "on") : String(localized: "off"))
+        .accessibilityValue(isOn ? "on" : "off")
         .accessibilityAddTraits(.isToggle)
     }
 
@@ -409,7 +409,7 @@ struct MenuToggleRow: View {
             return .handled
         }
         .accessibilityLabel(label)
-        .accessibilityValue(isOn ? String(localized: "on") : String(localized: "off"))
+        .accessibilityValue(isOn ? "on" : "off")
         .accessibilityAddTraits(.isToggle)
     }
 

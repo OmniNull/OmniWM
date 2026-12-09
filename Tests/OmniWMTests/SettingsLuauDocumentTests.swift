@@ -30,7 +30,7 @@ final class SettingsLuauDocumentTests: XCTestCase {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
         let storage = SettingsFilePersistence(directory: root, startWatching: false)
-        let original = "-- höjd\r\nreturn { gaps = { size = 7 -- keep 🚲\r\n}, general = { language = 'sv' } }\r\n"
+        let original = "-- höjd\r\nreturn { gaps = { size = 7 -- keep 🚲\r\n}, general = { ipcEnabled = true } }\r\n"
         try Data(original.utf8).write(to: storage.fileURL)
         let settings = SettingsStore(persistence: storage, runtimeState: RuntimeStateStore(directory: root))
         let committed = expectation(description: "Settings finished saving the slider value")

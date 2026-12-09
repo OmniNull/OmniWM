@@ -17,7 +17,6 @@ struct ActionSpec: Equatable {
     let id: String
     let command: HotkeyCommand
     let title: String
-    let localizedTitle: String
     let keywords: [String]
     let category: HotkeyCategory
     let visibility: HotkeyVisibility
@@ -32,7 +31,6 @@ struct ActionSpec: Equatable {
     var searchTerms: [String] {
         ActionCatalog.uniqueTerms(
             [
-                localizedTitle,
                 title,
                 id,
                 layoutCompatibility.localizedDisplayName,
@@ -47,8 +45,7 @@ struct ActionSpec: Equatable {
 }
 
 enum ActionCatalog {
-    private static let searchLocale = Locale(identifier: Bundle.module.preferredLocalizations.first ?? Locale.current
-        .identifier)
+    private static let searchLocale = Locale(identifier: "en")
     static let workspaceSlotRange = 1 ... 9
 
     static let digitCodes: [UInt32] = [
@@ -99,10 +96,6 @@ enum ActionCatalog {
         spec(for: command)?.title
     }
 
-    static func localizedTitle(for command: HotkeyCommand) -> String? {
-        spec(for: command)?.localizedTitle
-    }
-
     static func layoutCompatibility(for command: HotkeyCommand) -> LayoutCompatibility? {
         if case .openApp = command { return compatibility(for: command) }
         return spec(for: command)?.layoutCompatibility
@@ -146,15 +139,6 @@ enum ActionCatalog {
             .replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: "_", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    static func canonicalSourceTitle(for resource: LocalizedStringResource) -> String {
-        String(
-            localized: resource.defaultValue,
-            table: "CanonicalCommandSource",
-            bundle: .module,
-            locale: Locale(identifier: "en")
-        )
     }
 
     private static func buildSpecs() -> [ActionSpec] {
@@ -213,16 +197,13 @@ enum ActionCatalog {
         binding: KeyBinding,
         visibility: HotkeyVisibility = .normal,
         keywords: [String] = [],
-        title: LocalizedStringResource? = nil
+        title: String? = nil
     ) -> ActionSpec {
-        let resource = title ?? titleResource(for: command)
-        let localizedTitle = String(localized: resource)
-        let title = canonicalSourceTitle(for: resource)
+        let title = title ?? titleResource(for: command)
         return ActionSpec(
             id: id,
             command: command,
             title: title,
-            localizedTitle: localizedTitle,
             keywords: uniqueTerms(keywords + [title, id]),
             category: category,
             visibility: visibility,
@@ -280,33 +261,22 @@ enum ActionCatalog {
         }
     }
 
-    private static let openPaletteTitle = LocalizedStringResource(
-        "command.palette.toggle", defaultValue: "Toggle Command Palette", table: "Commands", bundle: .omniWM
-    )
+    private static let openPaletteTitle = "Toggle Command Palette"
 
-    private static func floatingTitle(for command: HotkeyCommand) -> LocalizedStringResource {
+    private static func floatingTitle(for command: HotkeyCommand) -> String {
         switch command {
-        case .raiseAllFloatingWindows: LocalizedStringResource(
-                "command.floating.raiseAll", defaultValue: "Raise All Floating Windows", table: "Commands",
-                bundle: .omniWM
-            )
-        case .toggleFloatingFocus: LocalizedStringResource(
-                "command.floating.toggleFocus", defaultValue: "Toggle Floating/Tiled Focus", table: "Commands",
-                bundle: .omniWM
-            )
-        default: LocalizedStringResource(
-                "command.floating.rescueOffscreen", defaultValue: "Rescue Off-Screen Floating Windows",
-                table: "Commands", bundle: .omniWM
-            )
+        case .raiseAllFloatingWindows: "Raise All Floating Windows"
+        case .toggleFloatingFocus: "Toggle Floating/Tiled Focus"
+        default: "Rescue Off-Screen Floating Windows"
         }
     }
 
-    private static func titleResource(for command: HotkeyCommand) -> LocalizedStringResource {
+    private static func titleResource(for command: HotkeyCommand) -> String {
         switch command {
         case .configFunction,
              .namedKeyMode,
              .runProgram,
-             .showNotice: LocalizedStringResource("Script Shortcuts", bundle: .omniWM)
+             .showNotice: "Script Shortcuts"
         case let .focus(direction): focusTitle(direction)
         case let .move(direction): moveTitle(direction)
         case let .monitorFocus(command): command.actionDisplayName()
@@ -316,7 +286,7 @@ enum ActionCatalog {
         case let .openCommandPaletteMode(mode): mode.actionDisplayName()
         case let .paletteShortcut(shortcut): shortcut.title
         case let .overviewShortcut(shortcut): shortcut.title
-        case .windowSwitcher: LocalizedStringResource("Window Switcher", bundle: .omniWM)
+        case .windowSwitcher: "Window Switcher"
         case .raiseAllFloatingWindows,
              .toggleFloatingFocus,
              .rescueOffscreenWindows: floatingTitle(for: command)
@@ -330,9 +300,7 @@ enum ActionCatalog {
         case let .presentation(command): command.actionDisplayName()
         case let .media(command): command.actionDisplayName()
         case let .keyboardMode(command): command.actionDisplayName()
-        case let .shellToggle(name): LocalizedStringResource(
-                "command.shell.toggle", defaultValue: "Toggle \(name)", table: "Commands", bundle: .omniWM
-            )
+        case let .shellToggle(name): "Toggle \(name)"
         case .shellAppOpen: shellAppExampleTitle
         case .shellAppNewWindow: shellAppNewWindowExampleTitle
         case let .openApp(bundleID): openAppTitle(bundleID: bundleID)
@@ -348,7 +316,7 @@ enum ActionCatalog {
 }
 
 struct ActionSearchKeys {
-    let localizedTitle: String
+    let specTitle: String
     let category: HotkeyCategory
     let layoutCompatibility: LayoutCompatibility
     let title: String
@@ -357,10 +325,10 @@ struct ActionSearchKeys {
     let layoutTerms: [String]
 
     init(spec: ActionSpec, normalizedTerms: [String]) {
-        localizedTitle = spec.localizedTitle
+        specTitle = spec.title
         category = spec.category
         layoutCompatibility = spec.layoutCompatibility
-        title = ActionCatalog.normalizedSearchTerm(spec.localizedTitle)
+        title = ActionCatalog.normalizedSearchTerm(spec.title)
         categoryTerms = [spec.category.rawValue, spec.category.localizedDisplayName]
             .map(ActionCatalog.normalizedSearchTerm)
         layoutTerms = [spec.layoutCompatibility.rawValue, spec.layoutCompatibility.localizedDisplayName]
@@ -370,7 +338,7 @@ struct ActionSearchKeys {
     }
 
     func matches(_ spec: ActionSpec) -> Bool {
-        spec.localizedTitle == localizedTitle && spec.category == category
+        spec.title == specTitle && spec.category == category
             && spec.layoutCompatibility == layoutCompatibility
     }
 }
@@ -394,60 +362,30 @@ extension ActionCatalog {
 }
 
 extension ActionCatalog {
-    private static func focusTitle(_ direction: Direction) -> LocalizedStringResource {
+    private static func focusTitle(_ direction: Direction) -> String {
         switch direction {
-        case .left: LocalizedStringResource(
-                "command.focus.left", defaultValue: "Focus Left", table: "Commands", bundle: .omniWM
-            )
-        case .right: LocalizedStringResource(
-                "command.focus.right", defaultValue: "Focus Right", table: "Commands", bundle: .omniWM
-            )
-        case .up: LocalizedStringResource(
-                "command.focus.up", defaultValue: "Focus Up", table: "Commands", bundle: .omniWM
-            )
-        case .down: LocalizedStringResource(
-                "command.focus.down", defaultValue: "Focus Down", table: "Commands", bundle: .omniWM
-            )
+        case .left: "Focus Left"
+        case .right: "Focus Right"
+        case .up: "Focus Up"
+        case .down: "Focus Down"
         }
     }
 
-    private static func moveTitle(_ direction: Direction) -> LocalizedStringResource {
+    private static func moveTitle(_ direction: Direction) -> String {
         switch direction {
-        case .left: LocalizedStringResource(
-                "command.move.left", defaultValue: "Move Left", table: "Commands", bundle: .omniWM
-            )
-        case .right: LocalizedStringResource(
-                "command.move.right", defaultValue: "Move Right", table: "Commands", bundle: .omniWM
-            )
-        case .up: LocalizedStringResource(
-                "command.move.up", defaultValue: "Move Up", table: "Commands", bundle: .omniWM
-            )
-        case .down: LocalizedStringResource(
-                "command.move.down", defaultValue: "Move Down", table: "Commands", bundle: .omniWM
-            )
+        case .left: "Move Left"
+        case .right: "Move Right"
+        case .up: "Move Up"
+        case .down: "Move Down"
         }
     }
 
-    private static func moveContainerTitle(_ direction: Direction) -> LocalizedStringResource {
+    private static func moveContainerTitle(_ direction: Direction) -> String {
         switch direction {
-        case .left: LocalizedStringResource(
-                "command.moveContainer.left", defaultValue: "Move Container Left", table: "Commands", bundle: .omniWM
-            )
-        case .right: LocalizedStringResource(
-                "command.moveContainer.right", defaultValue: "Move Container Right", table: "Commands", bundle: .omniWM
-            )
-        case .up: LocalizedStringResource(
-                "command.moveContainer.up", defaultValue: "Move Container Up", table: "Commands", bundle: .omniWM
-            )
-        case .down: LocalizedStringResource(
-                "command.moveContainer.down", defaultValue: "Move Container Down", table: "Commands", bundle: .omniWM
-            )
+        case .left: "Move Container Left"
+        case .right: "Move Container Right"
+        case .up: "Move Container Up"
+        case .down: "Move Container Down"
         }
-    }
-}
-
-extension LocalizedStringResource.BundleDescription {
-    static var omniWM: Self {
-        .atURL(Bundle.module.bundleURL)
     }
 }

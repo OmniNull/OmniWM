@@ -112,7 +112,7 @@ final class WorkspaceBarPreviewPanel: NSPanel {
     ) -> CGSize? {
         guard !windows.isEmpty, maximumSize.height >= Self.textHeight + Self.padding * 2 else { return nil }
         let more: NSTextField? = overflowCount > 0
-            ? NSTextField(labelWithString: String(localized: "+\(overflowCount) more")) : nil
+            ? NSTextField(labelWithString: "+\(overflowCount) more") : nil
         more?.font = .systemFont(ofSize: 11, weight: .medium)
         more?.textColor = .secondaryLabelColor
         more?.lineBreakMode = .byTruncatingTail
@@ -236,7 +236,7 @@ private final class WorkspaceBarPreviewTile: NSView {
         addSubview(app)
         setAccessibilityElement(true)
         setAccessibilityRole(isSelectable ? .button : .group)
-        setAccessibilityLabel(String(localized: "\(window.appName), \(window.title)"))
+        setAccessibilityLabel("\(window.appName), \(window.title)")
     }
 
     required init?(coder: NSCoder) {

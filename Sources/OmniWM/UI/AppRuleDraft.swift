@@ -15,9 +15,9 @@ enum TitleMatcherMode: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .none: String(localized: "None")
-        case .substring: String(localized: "Contains")
-        case .regex: String(localized: "Regex")
+        case .none: "None"
+        case .substring: "Contains"
+        case .regex: "Regex"
         }
     }
 }
@@ -197,15 +197,15 @@ struct AppRuleDraft: Identifiable, Equatable {
 
     var identifierHint: String? {
         guard hasAnyRule, !makeRule().hasIdentifyingMatcher else { return nil }
-        return String(localized: "Add a bundle ID, app name, or title — AX role/subrole alone match too broadly.")
+        return "Add a bundle ID, app name, or title — AX role/subrole alone match too broadly."
     }
 
     var minSizeError: String? {
         if minWidthEnabled, !(minWidth.isFinite && minWidth > 0) {
-            return String(localized: "Minimum width must be a positive number.")
+            return "Minimum width must be a positive number."
         }
         if minHeightEnabled, !(minHeight.isFinite && minHeight > 0) {
-            return String(localized: "Minimum height must be a positive number.")
+            return "Minimum height must be a positive number."
         }
         return nil
     }
@@ -223,9 +223,7 @@ struct AppRuleDraft: Identifiable, Equatable {
     var effectHint: String? {
         let rule = makeRule()
         guard rule.hasIdentifyingMatcher, !rule.hasEffect else { return nil }
-        return String(
-            localized: "This rule matches windows but has no effect — set a layout, workspace, initial container primary span, or minimum size."
-        )
+        return "This rule matches windows but has no effect — set a layout, workspace, initial container primary span, or minimum size."
     }
 
     var isValid: Bool {
@@ -301,25 +299,23 @@ enum AppRuleDraftValidation {
     static func bundleIdError(for bundleId: String) -> String? {
         let trimmed = bundleId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, IPCRuleValidator.bundleIdError(for: trimmed) != nil else { return nil }
-        return String(localized: "Invalid bundle ID format")
+        return "Invalid bundle ID format"
     }
 
     static func initialContainerPrimarySpanError(for value: Double?) -> String? {
         guard IPCRuleValidator.initialContainerPrimarySpanError(for: value) != nil else { return nil }
-        return String(
-            localized: "Initial container primary span must be a finite proportion from 0.05 through 1.0 (5% through 100%)"
-        )
+        return "Initial container primary span must be a finite proportion from 0.05 through 1.0 (5% through 100%)"
     }
 
     static func scratchpadError(for rule: AppRule) -> String? {
         if let scratchpad = rule.scratchpad, ScratchpadIndex(scratchpad) == nil {
-            return String(localized: "Scratchpad must be a slot from 1 to 10")
+            return "Scratchpad must be a slot from 1 to 10"
         }
         switch rule.scratchpadConflict {
         case .assignToWorkspace:
-            return String(localized: "Choose a scratchpad or a workspace, not both")
+            return "Choose a scratchpad or a workspace, not both"
         case .tileLayout:
-            return String(localized: "Scratchpad windows float, so the layout can't be Tile")
+            return "Scratchpad windows float, so the layout can't be Tile"
         case nil:
             return nil
         }

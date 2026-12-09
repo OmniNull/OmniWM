@@ -31,9 +31,9 @@ struct AppWindowCornerSettings: View {
         statusContent
 
         SettingsCaption(
-            localized: "Changes standard Mac app windows system-wide, including windows OmniWM doesn’t manage. Apps that draw their own window chrome may ignore it."
+            "Changes standard Mac app windows system-wide, including windows OmniWM doesn’t manage. Apps that draw their own window chrome may ignore it."
         )
-        SettingsCaption(localized: "Changes take effect after each affected app is fully quit and reopened.")
+        SettingsCaption("Changes take effect after each affected app is fully quit and reopened.")
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 preferences.refresh()
             }
@@ -117,11 +117,11 @@ struct AppWindowCornerSettings: View {
     private var externalConfigurationReason: String {
         switch preferences.state {
         case .mixed:
-            String(localized: "The two macOS corner preferences do not match.")
+            "The two macOS corner preferences do not match."
         case .malformed:
-            String(localized: "A macOS corner preference has an invalid value.")
+            "A macOS corner preference has an invalid value."
         case .outOfRange:
-            String(localized: "The existing macOS corner value is outside OmniWM’s supported range.")
+            "The existing macOS corner value is outside OmniWM’s supported range."
         case .systemDefault,
              .custom:
             ""
@@ -206,9 +206,9 @@ struct AppWindowCornerSettings: View {
 
 enum AppWindowCornerRadiusFormatting {
     static func string(for radius: Double) -> String {
-        guard radius != 0 else { return String(localized: "Square") }
+        guard radius != 0 else { return "Square" }
         let formattedRadius = radius.formatted(.number.precision(.significantDigits(1 ... 6)))
-        return String(localized: "\(formattedRadius) pt")
+        return "\(formattedRadius) pt"
     }
 }
 

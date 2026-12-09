@@ -46,7 +46,6 @@ extension SettingsExport {
             hiddenBar: HiddenBar.defaults(),
             animationsEnabled: true,
             animationSpeed: 1,
-            language: nil,
             clipboard: Clipboard.defaults(),
             quakeTerminal: QuakeTerminal.defaults(),
             tabRailAppIcons: false

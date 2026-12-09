@@ -147,7 +147,7 @@ extension ShellDesktopEditorTests {
             .appendingPathComponent(previous.lastPathComponent, isDirectory: true)
         XCTAssertEqual(expected.resolvingSymlinksInPath(), previous.resolvingSymlinksInPath())
         let notice = try XCTUnwrap(context.gallery.notice)
-        XCTAssertEqual(notice, String(localized: "Your previous copy is in \(expected.path)."))
+        XCTAssertEqual(notice, "Your previous copy is in \(expected.path).")
     }
 
     func testTheGitHubGalleryTreatsAnUnreceiptedFolderAsALocalReplacement() async throws {
@@ -157,7 +157,7 @@ extension ShellDesktopEditorTests {
         try FileManager.default.removeItem(at: folder.appendingPathComponent(ShellStyleInstaller.receiptName))
         try await context.local.configuration.refresh()
         XCTAssertEqual(context.gallery.status(of: context.listing), .otherCopy)
-        XCTAssertEqual(context.gallery.installedSource(of: context.listing.name), String(localized: "Local copy"))
+        XCTAssertEqual(context.gallery.installedSource(of: context.listing.name), "Local copy")
         XCTAssertTrue(context.gallery.addedRepositories.isEmpty)
         await context.gallery.requestInstall(context.listing)
         XCTAssertEqual(context.gallery.confirming, context.listing)

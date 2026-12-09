@@ -30,21 +30,21 @@ struct CommunityView: View {
         .onChange(of: catalog.kind) { catalog.category = nil }
         .sheet(item: $catalog.confirmingInstall) { package in
             CommunityConfirmation(
-                title: String(localized: "Install \(package.title)?"), package: package,
-                lines: package.capabilityLines, intro: String(localized: "It can:"),
-                note: nil, action: String(localized: "Install")
+                title: "Install \(package.title)?", package: package,
+                lines: package.capabilityLines, intro: "It can:",
+                note: nil, action: "Install"
             ) { confirmed in
                 if confirmed { Task { await catalog.install(package) } } else { catalog.confirmingInstall = nil }
             }
         }
         .sheet(item: $catalog.pendingUpdate) { pending in
             CommunityConfirmation(
-                title: String(localized: "Update \(pending.package.title) to \(pending.package.version)?"),
+                title: "Update \(pending.package.title) to \(pending.package.version)?",
                 package: pending.package, lines: pending.addedCapabilities,
-                intro: String(localized: "This version can also:"),
+                intro: "This version can also:",
                 note: pending.editedLocally
-                    ? String(localized: "You changed its files. Your copy is kept as a backup.") : nil,
-                action: String(localized: "Update")
+                    ? "You changed its files. Your copy is kept as a backup." : nil,
+                action: "Update"
             ) { confirmed in
                 if confirmed {
                     Task { await catalog.update(pending.package, confirmedEdits: pending.editedLocally) }
@@ -100,9 +100,9 @@ struct CommunityView: View {
                 symbol: critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill",
                 tint: critical ? .red : .orange,
                 text: removed.count == 1
-                    ? String(localized: "1 installed package was removed from the catalog.")
-                    : String(localized: "\(removed.count) installed packages were removed from the catalog."),
-                actionTitle: String(localized: "Show"),
+                    ? "1 installed package was removed from the catalog."
+                    : "\(removed.count) installed packages were removed from the catalog.",
+                actionTitle: "Show",
                 action: { catalog.showRemoved() }
             )
         }
@@ -353,7 +353,7 @@ private struct CommunityDetail: View {
 
 extension CatalogPackage {
     var subtitle: String {
-        [kind.title, category.rawValue, author, String(localized: "\(stars) stars")]
+        [kind.title, category.rawValue, author, "\(stars) stars"]
             .compactMap(\.self)
             .joined(separator: " · ")
     }
@@ -361,7 +361,7 @@ extension CatalogPackage {
     var versionLine: String {
         let listed = firstListedAt.formatted(date: .abbreviated, time: .omitted)
         let updated = lastPublishedAt.formatted(date: .abbreviated, time: .omitted)
-        return String(localized: "Version \(version) · \(license) · listed \(listed) · updated \(updated)")
+        return "Version \(version) · \(license) · listed \(listed) · updated \(updated)"
     }
 
     var repositoryURL: URL? {
@@ -374,9 +374,9 @@ extension CatalogPackage {
 extension CatalogKind {
     var title: String {
         switch self {
-        case .style: String(localized: "Style")
-        case .widget: String(localized: "Widget")
-        case .palette: String(localized: "Palette")
+        case .style: "Style"
+        case .widget: "Widget"
+        case .palette: "Palette"
         }
     }
 }

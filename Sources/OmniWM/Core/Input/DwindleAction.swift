@@ -17,80 +17,38 @@ enum DwindleAction: Equatable, Hashable {
 }
 
 extension DwindleAction {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .moveToRoot: LocalizedStringResource(
-                "command.dwindle.moveToRoot", defaultValue: "Move to Root", table: "Commands", bundle: .omniWM
-            )
-        case .toggleSplit: LocalizedStringResource(
-                "command.dwindle.toggleSplit", defaultValue: "Toggle Split", table: "Commands", bundle: .omniWM
-            )
-        case .swapSplit: LocalizedStringResource(
-                "command.dwindle.swapSplit", defaultValue: "Swap Split", table: "Commands", bundle: .omniWM
-            )
-        case .resizeAlongAxis(.horizontal, true): LocalizedStringResource(
-                "command.dwindle.growHorizontally", defaultValue: "Grow Horizontally", table: "Commands",
-                bundle: .omniWM
-            )
-        case .resizeAlongAxis(.horizontal, false): LocalizedStringResource(
-                "command.dwindle.shrinkHorizontally", defaultValue: "Shrink Horizontally", table: "Commands",
-                bundle: .omniWM
-            )
-        case .resizeAlongAxis(.vertical, true): LocalizedStringResource(
-                "command.dwindle.growVertically", defaultValue: "Grow Vertically", table: "Commands", bundle: .omniWM
-            )
-        case .resizeAlongAxis(.vertical, false): LocalizedStringResource(
-                "command.dwindle.shrinkVertically", defaultValue: "Shrink Vertically", table: "Commands",
-                bundle: .omniWM
-            )
-        case .resizeFocusedWindow(true): LocalizedStringResource(
-                "command.dwindle.growFocusedWindow", defaultValue: "Grow Focused Window", table: "Commands",
-                bundle: .omniWM
-            )
-        case .resizeFocusedWindow(false): LocalizedStringResource(
-                "command.dwindle.shrinkFocusedWindow", defaultValue: "Shrink Focused Window", table: "Commands",
-                bundle: .omniWM
-            )
+        case .moveToRoot: "Move to Root"
+        case .toggleSplit: "Toggle Split"
+        case .swapSplit: "Swap Split"
+        case .resizeAlongAxis(.horizontal, true): "Grow Horizontally"
+        case .resizeAlongAxis(.horizontal, false): "Shrink Horizontally"
+        case .resizeAlongAxis(.vertical, true): "Grow Vertically"
+        case .resizeAlongAxis(.vertical, false): "Shrink Vertically"
+        case .resizeFocusedWindow(true): "Grow Focused Window"
+        case .resizeFocusedWindow(false): "Shrink Focused Window"
         case let .resizeInDirection(direction): Self.resizeDisplayName(toward: direction)
         case let .preselect(direction): Self.preselectDisplayName(toward: direction)
-        case .preselectClear: LocalizedStringResource(
-                "command.dwindle.clearPreselection", defaultValue: "Clear Preselection", table: "Commands",
-                bundle: .omniWM
-            )
+        case .preselectClear: "Clear Preselection"
         }
     }
 
-    private static func resizeDisplayName(toward direction: Direction) -> LocalizedStringResource {
+    private static func resizeDisplayName(toward direction: Direction) -> String {
         switch direction {
-        case .left: LocalizedStringResource(
-                "command.dwindle.resizeLeft", defaultValue: "Resize Left", table: "Commands", bundle: .omniWM
-            )
-        case .right: LocalizedStringResource(
-                "command.dwindle.resizeRight", defaultValue: "Resize Right", table: "Commands", bundle: .omniWM
-            )
-        case .up: LocalizedStringResource(
-                "command.dwindle.resizeUp", defaultValue: "Resize Up", table: "Commands", bundle: .omniWM
-            )
-        case .down: LocalizedStringResource(
-                "command.dwindle.resizeDown", defaultValue: "Resize Down", table: "Commands", bundle: .omniWM
-            )
+        case .left: "Resize Left"
+        case .right: "Resize Right"
+        case .up: "Resize Up"
+        case .down: "Resize Down"
         }
     }
 
-    private static func preselectDisplayName(toward direction: Direction) -> LocalizedStringResource {
+    private static func preselectDisplayName(toward direction: Direction) -> String {
         switch direction {
-        case .left: LocalizedStringResource(
-                "command.dwindle.preselectLeft", defaultValue: "Preselect Left", table: "Commands", bundle: .omniWM
-            )
-        case .right: LocalizedStringResource(
-                "command.dwindle.preselectRight", defaultValue: "Preselect Right", table: "Commands", bundle: .omniWM
-            )
-        case .up: LocalizedStringResource(
-                "command.dwindle.preselectUp", defaultValue: "Preselect Up", table: "Commands", bundle: .omniWM
-            )
-        case .down: LocalizedStringResource(
-                "command.dwindle.preselectDown", defaultValue: "Preselect Down", table: "Commands", bundle: .omniWM
-            )
+        case .left: "Preselect Left"
+        case .right: "Preselect Right"
+        case .up: "Preselect Up"
+        case .down: "Preselect Down"
         }
     }
 

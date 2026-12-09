@@ -191,7 +191,7 @@ struct KeyboardModeIndicatorView: View {
         .fixedSize()
     }
 
-    private var title: LocalizedStringKey {
+    private var title: String {
         switch kind {
         case .paused: "Shortcuts paused"
         case .prefix: "Prefix · Escape cancels"

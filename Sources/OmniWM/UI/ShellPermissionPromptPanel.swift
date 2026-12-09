@@ -75,8 +75,7 @@ struct ShellPermissionPromptView: View {
                     information
                 }
             }
-            SettingsCaption(
-                localized: "OmniWM remembers your choice. You can change it in Settings › Network & Permissions."
+            SettingsCaption("OmniWM remembers your choice. You can change it in Settings › Network & Permissions."
             )
             HStack {
                 Spacer()
@@ -125,19 +124,17 @@ struct ShellPermissionPromptView: View {
 
     private var title: String {
         switch request {
-        case .network: String(localized: "Allow “\(name)” to connect to the internet?")
-        case .program: String(localized: "Allow “\(name)” to run a program?")
+        case .network: "Allow “\(name)” to connect to the internet?"
+        case .program: "Allow “\(name)” to run a program?"
         }
     }
 
     private var message: String {
         switch request {
         case .network:
-            String(localized: "This widget asks to send requests to the servers below.")
+            "This widget asks to send requests to the servers below."
         case let .program(approval):
-            String(
-                localized: "“\(name)” runs “\(approval.command.joined(separator: " "))” as you, with full access to your files and network. Only allow programs you trust."
-            )
+            "“\(name)” runs “\(approval.command.joined(separator: " "))” as you, with full access to your files and network. Only allow programs you trust."
         }
     }
 

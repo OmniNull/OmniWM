@@ -54,7 +54,6 @@ struct SettingsFileModel: Codable, Equatable {
         var focusBorderFadeInDuration: Double?
         var pausePalettePasteDuringSecureInput: Bool?
         var showSecureInputExplanation: Bool?
-        var language: String?
         var workspaceAutoBackAndForth: Bool?
         var workspaceSwitchWrapAround: Bool?
         var restoreReopenedAppWindows: Bool?
@@ -86,7 +85,6 @@ extension SettingsFileModel.General {
             focusBorderFadeInDuration: FocusBorderFadeDuration.normalized(export.focusBorderFadeInDuration),
             pausePalettePasteDuringSecureInput: export.pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: export.showSecureInputExplanation,
-            language: export.language,
             workspaceAutoBackAndForth: export.workspaceAutoBackAndForth,
             workspaceSwitchWrapAround: export.workspaceSwitchWrapAround,
             restoreReopenedAppWindows: export.restoreReopenedAppWindows
@@ -245,7 +243,6 @@ extension SettingsFileModel {
             slideWorkspaceSwitches: general.slideWorkspaceSwitches ?? false,
             pausePalettePasteDuringSecureInput: general.pausePalettePasteDuringSecureInput ?? true,
             showSecureInputExplanation: general.showSecureInputExplanation ?? true,
-            language: general.language,
             launcher: launcher,
             commandPalette: commandPalette,
             clipboard: clipboard,

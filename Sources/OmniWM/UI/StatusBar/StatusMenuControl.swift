@@ -62,58 +62,58 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .bordersEnabled:
-            String(localized: "Borders")
+            "Borders"
         case .workspaceBarEnabled:
-            String(localized: "Workspace Bar")
+            "Workspace Bar"
         case .preventSleepEnabled:
-            String(localized: "Keep Awake")
+            "Keep Awake"
         case .focusFollowsMouse:
-            String(localized: "Focus Mouse")
+            "Focus Mouse"
         case .focusCrossesMonitorAtEdge:
-            String(localized: "Focus Edge")
+            "Focus Edge"
         case .moveMouseToFocusedWindow:
-            String(localized: "Mouse to Focused")
+            "Mouse to Focused"
         case .focusFollowsWindowToMonitor:
-            String(localized: "Follow Monitor")
+            "Follow Monitor"
         case .moveCrossesMonitorAtEdge:
-            String(localized: "Move Edge")
+            "Move Edge"
         case .mouseWarpEnabled:
-            String(localized: "Mouse Warp")
+            "Mouse Warp"
         case .hiddenBarEnabled:
-            String(localized: "Hide Menu Icons")
+            "Hide Menu Icons"
         }
     }
 
     var accessibilityName: String {
         switch self {
         case .bordersEnabled:
-            String(localized: "Window Borders")
+            "Window Borders"
         case .workspaceBarEnabled:
-            String(localized: "Workspace Bar")
+            "Workspace Bar"
         case .preventSleepEnabled:
-            String(localized: "Keep Awake")
+            "Keep Awake"
         case .focusFollowsMouse:
-            String(localized: "Focus Follows Mouse")
+            "Focus Follows Mouse"
         case .focusCrossesMonitorAtEdge:
-            String(localized: "Focus Across Monitor at Edge")
+            "Focus Across Monitor at Edge"
         case .moveMouseToFocusedWindow:
-            String(localized: "Mouse to Focused")
+            "Mouse to Focused"
         case .focusFollowsWindowToMonitor:
-            String(localized: "Follow Window to Monitor")
+            "Follow Window to Monitor"
         case .moveCrossesMonitorAtEdge:
-            String(localized: "Move Window Across Monitor at Edge")
+            "Move Window Across Monitor at Edge"
         case .mouseWarpEnabled:
-            String(localized: "Mouse Warp")
+            "Mouse Warp"
         case .hiddenBarEnabled:
-            String(localized: "Hide Menu Bar Icons")
+            "Hide Menu Bar Icons"
         }
     }
 
     var explanation: String {
-        String(localized: explanationResource)
+        explanationResource
     }
 
-    private var explanationResource: LocalizedStringResource {
+    private var explanationResource: String {
         switch self {
         case .bordersEnabled:
             "Shows a colored outline around the currently focused managed window. Customize its appearance in Settings."

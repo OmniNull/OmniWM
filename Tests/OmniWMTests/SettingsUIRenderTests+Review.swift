@@ -19,9 +19,9 @@ import XCTest
                     fixture: fixture, windowClass: self.reviewCompact,
                     name: "review-clocks-after-cold-snapshot-539x480-dark",
                     requiredText: [
-                        String(localized: "Label"),
-                        String(localized: "Time Zone"),
-                        String(localized: "Add Clock")
+                        "Label",
+                        "Time Zone",
+                        "Add Clock"
                     ]
                 ) { _ in
                     XCTAssertNil(editor.snapshot)
@@ -47,9 +47,9 @@ import XCTest
                     fixture: fixture, windowClass: self.reviewSheet,
                     name: "review-add-widgets-380x400-dark",
                     requiredText: [
-                        String(localized: "Add Widget"),
-                        String(localized: "Search widgets"),
-                        String(localized: "Cancel")
+                        "Add Widget",
+                        "Search widgets",
+                        "Cancel"
                     ]
                 )
                 try await self.render(
@@ -57,19 +57,19 @@ import XCTest
                     fixture: fixture, windowClass: self.reviewSheet,
                     name: "review-add-widgets-description-search-380x400-dark",
                     requiredText: [
-                        String(localized: "World Clock"), String(localized: "Time in the places you choose."),
-                        String(localized: "Add to")
+                        "World Clock", "Time in the places you choose.",
+                        "Add to"
                     ],
-                    forbiddenText: [String(localized: "Calendar")]
+                    forbiddenText: ["Calendar"]
                 )
                 try await self.render(
                     ShellWidgetLibrary(editor: editor, target: .bar, query: "__no_matching_widget__"),
                     fixture: fixture, windowClass: self.reviewSheet,
                     name: "review-add-widgets-no-match-380x400-dark",
-                    requiredText: [String(localized: "Add Widget"), String(localized: "Cancel")],
+                    requiredText: ["Add Widget", "Cancel"],
                     forbiddenText: [
-                        String(localized: "World Clock"),
-                        String(localized: "Time in the places you choose.")
+                        "World Clock",
+                        "Time in the places you choose."
                     ]
                 )
             }
@@ -77,11 +77,11 @@ import XCTest
 
         func testEditorFormLoadingAndFailureHideSelectedStyleControls() async throws {
             try await withReviewEditor { fixture, editor in
-                let absent = [String(localized: "Widget Lanes"), String(localized: "Position & Level")]
+                let absent = ["Widget Lanes", "Position & Level"]
                 XCTAssertNil(editor.snapshot)
                 try await self.render(
                     ShellDesktopEditorForm(editor: editor), fixture: fixture, windowClass: self.reviewCompact,
-                    name: "review-editor-loading-539x480-dark", requiredText: [String(localized: "Loading style…")],
+                    name: "review-editor-loading-539x480-dark", requiredText: ["Loading style…"],
                     forbiddenText: absent
                 )
                 _ = await editor.selectStyle("missing")
@@ -89,8 +89,8 @@ import XCTest
                 XCTAssertNotNil(editor.problem)
                 try await self.render(
                     ShellDesktopEditorForm(editor: editor), fixture: fixture, windowClass: self.reviewCompact,
-                    name: "review-editor-unavailable-539x480-dark", requiredText: [String(localized: "Retry")],
-                    forbiddenText: absent + [String(localized: "Loading style…")]
+                    name: "review-editor-unavailable-539x480-dark", requiredText: ["Retry"],
+                    forbiddenText: absent + ["Loading style…"]
                 )
             }
         }
@@ -103,9 +103,9 @@ import XCTest
                     fixture: fixture, windowClass: .init(size: CGSize(width: 819, height: 680), dark: false),
                     name: "review-global-scope-labels-819x680-light",
                     requiredText: [
-                        String(localized: "Excluded Apps — All Monitors"),
-                        String(localized: "App Icon Overrides — All Monitors"),
-                        String(localized: "Shared by all styles")
+                        "Excluded Apps — All Monitors",
+                        "App Icon Overrides — All Monitors",
+                        "Shared by all styles"
                     ]
                 )
                 let selected = await editor.selectWidget("clock")
@@ -115,8 +115,8 @@ import XCTest
                     fixture: fixture, windowClass: self.reviewCompact,
                     name: "review-widget-scope-labels-539x480-dark",
                     requiredText: [
-                        String(localized: "Options"),
-                        String(localized: "Shared by all displays in this style.")
+                        "Options",
+                        "Shared by all displays in this style."
                     ]
                 )
             }

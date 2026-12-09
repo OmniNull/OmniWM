@@ -30,18 +30,18 @@ import XCTest
                 for state in ["active", "previewing", "widget", "display", "dirty-draft"] {
                     let fixture = try await fixture(style: state == "active" ? "default" : "lake")
                     let editor = fixture.editor
-                    var labels = [String(localized: "All Displays (sample preview)")]
+                    var labels = ["All Displays (sample preview)"]
                     switch state {
-                    case "active": labels.append(String(localized: "Active"))
-                    case "previewing": labels.append(String(localized: "Use Style"))
+                    case "active": labels.append("Active")
+                    case "previewing": labels.append("Use Style")
                     case "widget":
                         _ = await editor.selectWidget("scratchpads")
-                        labels.append(String(localized: "Bar Settings"))
+                        labels.append("Bar Settings")
                     case "display":
                         let monitor = try XCTUnwrap(editor.monitors.first, "A native display is required")
                         editor.selectedMonitor = MonitorOverrideTarget.connected(monitor).id
                         XCTAssertEqual(editor.selectedDisplay?.monitor?.id, monitor.id)
-                        labels = [monitor.name, String(localized: "Use Style")]
+                        labels = [monitor.name, "Use Style"]
                     default:
                         _ = await editor.selectWidget("control-center")
                         await editor.beginWeatherDraft()
@@ -50,7 +50,7 @@ import XCTest
                         }
                         weather.city = "London"
                         editor.updateDraft(.weather, .weather(weather))
-                        labels.append(String(localized: "Bar Settings"))
+                        labels.append("Bar Settings")
                     }
                     let suffix = "\(Int(size.width))x\(Int(size.height))-\(dark ? "dark" : "light")"
                     try await renderDesktopEditor(
@@ -173,8 +173,8 @@ import XCTest
             let bitmap = try await captureDesktopEditor(window)
             XCTAssertEqual(bitmap.pixelsWide, Int(size.width * window.backingScaleFactor))
             XCTAssertEqual(bitmap.pixelsHigh, Int(size.height * window.backingScaleFactor))
-            var labels = [String(localized: "Save"), String(localized: "Cancel")]
-            if kind == .weather { labels += [String(localized: "Shared by all styles"), "London"] }
+            var labels = ["Save", "Cancel"]
+            if kind == .weather { labels += ["Shared by all styles", "London"] }
             if kind == .clocks { labels.append("Toronto") }
             if kind == .text { labels.append("star") }
             let suffix = "\(Int(size.width))x\(Int(size.height))-\(dark ? "dark" : "light")"

@@ -517,7 +517,7 @@ final class CommandPaletteFocusTests: XCTestCase {
         let itemCount = fixture.palette.clipboardItems.count
         resignKey = { fixture.palette.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification)) }
 
-        let error = String(localized: "Could not clear clipboard history.")
+        let error = "Could not clear clipboard history."
         let shell = try XCTUnwrap(fixture.palette.presentation.shell)
         let rendered = expectation(description: "The shell draws the clipboard clear failure")
         let previousTree = shell.onTree
@@ -1240,7 +1240,7 @@ final class CommandPaletteFocusTests: XCTestCase {
             let members = fixture.palette.commandItems.filter { $0.spec.category == category }
             guard !members.isEmpty else { continue }
             sections.append((.heading, category.localizedDisplayName))
-            sections += members.map { (.command, $0.spec.localizedTitle) }
+            sections += members.map { (.command, $0.spec.title) }
         }
         XCTAssertEqual(grouped.first, 0)
         XCTAssertEqual(grouped.rows.map(\.kind), sections.map(\.0))

@@ -180,7 +180,7 @@ final class TOMLImportLaunchTests: XCTestCase {
         XCTAssertTrue(notice.shellFailed)
         XCTAssertTrue(notice.message.contains("settings.toml"))
         XCTAssertTrue(notice.message.contains(shellReason))
-        XCTAssertEqual(issue.localizedTitle, String(localized: "shell.toml couldn't be converted"))
+        XCTAssertEqual(issue.localizedTitle, "shell.toml couldn't be converted")
         XCTAssertTrue(issue.localizedRemediation.contains(shellTOML.path))
     }
 
@@ -262,7 +262,7 @@ final class TOMLImportLaunchTests: XCTestCase {
         XCTAssertEqual(issues.map(\.severity), [.warning, .critical, .warning])
         XCTAssertTrue(issues.allSatisfy(\.opensConfigFileDirectly))
         XCTAssertEqual(issues[0].localizedMessage, notice.message)
-        XCTAssertEqual(issues[0].localizedTitle, String(localized: "TOML settings converted to Luau"))
+        XCTAssertEqual(issues[0].localizedTitle, "TOML settings converted to Luau")
         XCTAssertTrue(issues[1].localizedMessage.contains(reason))
     }
 

@@ -38,7 +38,7 @@ struct CommunityCatalogSource: Sendable {
 
     func payload(for package: CatalogPackage) async throws -> ShellStylePayload {
         guard let asset = URL(string: package.asset.url, relativeTo: index)?.absoluteURL else {
-            throw ShellStyleInstaller.Failure(String(localized: "\(package.title) has no download"))
+            throw ShellStyleInstaller.Failure("\(package.title) has no download")
         }
         guard package.asset.size <= CatalogLimits.encodedPackageBytes else { throw Self.tooLarge }
         let payload = try CatalogVerification.verify(
@@ -53,7 +53,7 @@ struct CommunityCatalogSource: Sendable {
     }
 
     private static var tooLarge: ShellStyleInstaller.Failure {
-        ShellStyleInstaller.Failure(String(localized: "The download is larger than the catalog allows."))
+        ShellStyleInstaller.Failure("The download is larger than the catalog allows.")
     }
 
     private func fetch(_ url: URL, limit: Int) async throws -> Data {
@@ -62,10 +62,10 @@ struct CommunityCatalogSource: Sendable {
         defer { try? FileManager.default.removeItem(at: file) }
         if let status = (response as? HTTPURLResponse)?.statusCode {
             guard status != 403, status != 429 else {
-                throw ShellStyleInstaller.Failure(String(localized: "GitHub is limiting downloads. Try again later."))
+                throw ShellStyleInstaller.Failure("GitHub is limiting downloads. Try again later.")
             }
             guard (200 ... 299).contains(status) else {
-                throw ShellStyleInstaller.Failure(String(localized: "The download failed with HTTP status \(status)."))
+                throw ShellStyleInstaller.Failure("The download failed with HTTP status \(status).")
             }
         }
         return try Self.read(file, limit: limit)

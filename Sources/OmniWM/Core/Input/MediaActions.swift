@@ -6,26 +6,14 @@ import OmniWMAutomation
 import OmniWMIPC
 
 extension IPCMediaCommand {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .volumeUp: LocalizedStringResource(
-                "command.media.volumeUp", defaultValue: "Volume Up", table: "Commands", bundle: .omniWM
-            )
-        case .volumeDown: LocalizedStringResource(
-                "command.media.volumeDown", defaultValue: "Volume Down", table: "Commands", bundle: .omniWM
-            )
-        case .volumeMute: LocalizedStringResource(
-                "command.media.volumeMute", defaultValue: "Mute or Unmute Volume", table: "Commands", bundle: .omniWM
-            )
-        case .playPause: LocalizedStringResource(
-                "command.media.playPause", defaultValue: "Play or Pause Media", table: "Commands", bundle: .omniWM
-            )
-        case .next: LocalizedStringResource(
-                "command.media.next", defaultValue: "Next Track", table: "Commands", bundle: .omniWM
-            )
-        case .previous: LocalizedStringResource(
-                "command.media.previous", defaultValue: "Previous Track", table: "Commands", bundle: .omniWM
-            )
+        case .volumeUp: "Volume Up"
+        case .volumeDown: "Volume Down"
+        case .volumeMute: "Mute or Unmute Volume"
+        case .playPause: "Play or Pause Media"
+        case .next: "Next Track"
+        case .previous: "Previous Track"
         }
     }
 

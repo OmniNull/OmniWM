@@ -159,10 +159,6 @@ final class SettingsStore {
         }
     }
 
-    var language = SettingsStore.defaultExport.language {
-        didSet { scheduleSave() }
-    }
-
     var launcher = LauncherConfiguration() {
         didSet {
             if launcher.entries != oldValue.entries { reconcileDynamicHotkeys() }

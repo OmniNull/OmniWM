@@ -15,16 +15,14 @@ struct WelcomeSystemChecks: View {
                 row(kind.title, detail: kind.detail, status: permissionStatus(kind), destination: kind.settingsURL)
             }
             row(
-                String(localized: "Displays have separate Spaces"),
-                detail: String(
-                    localized: "Turn this on under Mission Control so OmniWM can manage windows. After changing it, log out of macOS and back in."
-                ),
+                "Displays have separate Spaces",
+                detail: "Turn this on under Mission Control so OmniWM can manage windows. After changing it, log out of macOS and back in.",
                 status: spaces == .unavailable ? nil : spaces == .enabled,
                 destination: desktopSettingsURL
             )
             row(
-                String(localized: "Stage Manager"),
-                detail: String(localized: "For tiling, turn Stage Manager off in Desktop & Dock."),
+                "Stage Manager",
+                detail: "For tiling, turn Stage Manager off in Desktop & Dock.",
                 status: stageManager,
                 destination: desktopSettingsURL
             )
@@ -41,8 +39,8 @@ struct WelcomeSystemChecks: View {
     }
 
     private func permissionStatus(_ kind: LaunchPermissionKind) -> String {
-        guard let granted = permissions[kind] else { return String(localized: "Unknown") }
-        return granted ? String(localized: "Granted") : String(localized: "Not Granted")
+        guard let granted = permissions[kind] else { return "Unknown" }
+        return granted ? "Granted" : "Not Granted"
     }
 
     private func row(_ title: String, detail: String, status: Bool?, destination: URL?) -> some View {
@@ -50,7 +48,7 @@ struct WelcomeSystemChecks: View {
             title,
             detail: detail,
             status: status
-                .map { $0 ? String(localized: "On") : String(localized: "Off") } ?? String(localized: "Unknown"),
+                .map { $0 ? "On" : "Off" } ?? "Unknown",
             destination: destination
         )
     }

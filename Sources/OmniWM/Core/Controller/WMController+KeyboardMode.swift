@@ -37,7 +37,7 @@ extension WMController {
         let named = hotkeys.activeNamedKeyMode
         let entries = keyboardModeKind == .paused ? [] : named?.entries ?? hotkeys.keyboardModeTable.entries
         let guide = entries.map {
-            KeyboardModeGuideEntry(key: $0.binding.displayString, title: $0.command.localizedDisplayName)
+            KeyboardModeGuideEntry(key: $0.binding.displayString, title: $0.command.displayName)
         }
         keyboardModeIndicator.show(
             kind: keyboardModeKind,

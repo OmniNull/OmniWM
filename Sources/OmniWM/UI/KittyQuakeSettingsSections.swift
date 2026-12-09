@@ -23,10 +23,10 @@ struct KittyQuakeSettingsSections: View {
                 placement: Bindable(quake).kitty.placement
             )
 
-            SettingsCaption(localized: "Placement changes apply the next time Kitty is shown.")
+            SettingsCaption("Placement changes apply the next time Kitty is shown.")
 
             SettingsCaption(
-                localized: "Turning an override off returns that setting to Kitty's quick-access-terminal.conf the next time the Kitty panel starts."
+                "Turning an override off returns that setting to Kitty's quick-access-terminal.conf the next time the Kitty panel starts."
             )
         }
         .id("Kitty Placement")
@@ -59,8 +59,7 @@ struct KittyQuakeSettingsSections: View {
                     SettingsCaption(KittyQuickAccessTerminal.Problem.opacityNeedsRestart.message)
                 }
 
-                SettingsCaption(
-                    localized: "Opacity changes apply live as you drag."
+                SettingsCaption("Opacity changes apply live as you drag."
                 )
             }
         }

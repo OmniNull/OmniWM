@@ -109,7 +109,7 @@ extension CommandPaletteController {
         }
         guard isExpanded else {
             expandResults()
-            actionFeedbackText = String(localized: "Select a window row before changing its marks.")
+            actionFeedbackText = "Select a window row before changing its marks."
             return true
         }
         if action == .setMark {

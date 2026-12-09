@@ -67,20 +67,6 @@ final class SettingsLuauModuleTests: XCTestCase {
         XCTAssertEqual(result.export?.gaps.size, gap)
     }
 
-    func testStartupLanguageUsesModulesAndAChangedHelperInvalidatesTheLaunchCache() throws {
-        let fixture = try Fixture("return { general = { language = require('./language') } }")
-        defer { fixture.close() }
-        let languages = AppLanguagePreference.availableLanguages
-        let first = try XCTUnwrap(languages.first)
-        let second = try XCTUnwrap(languages.first { $0 != first })
-        try fixture.write("language.luau", "return '\(first)'")
-        let configured = AppLanguagePreference.configuredLanguage(in: fixture.entry)
-        XCTAssertEqual(configured, first)
-        XCTAssertNil(AppLanguagePreference.launchArguments(["AppleLanguages": [second]], selecting: configured))
-        try fixture.write("language.luau", "return '\(second)'")
-        XCTAssertEqual(fixture.store().language, second)
-    }
-
     func testErrorsCarryTheActualModuleAndLineEvenWhenRequireIsCaught() throws {
         let fixture = try Fixture("pcall(require, './outer')\nreturn {}")
         defer { fixture.close() }

@@ -173,9 +173,7 @@ final class CommunityCatalogTests: XCTestCase {
         let failure = CatalogVerification.Failure.assetHash
         XCTAssertEqual(
             catalog.notice,
-            String(
-                localized: "The download didn't match the catalog, so nothing was installed: \(failure.localizedDescription)"
-            )
+            "The download didn't match the catalog, so nothing was installed: \(failure.localizedDescription)"
         )
         XCTAssertFalse(FileManager.default.fileExists(atPath: widgetFolder(context).path))
     }
@@ -333,7 +331,7 @@ final class CommunityCatalogTests: XCTestCase {
         let pending = try XCTUnwrap(catalog.pendingUpdate)
         XCTAssertEqual(pending.package, second)
         XCTAssertFalse(pending.editedLocally)
-        XCTAssertEqual(pending.addedCapabilities, [String(localized: "Network: \(host), after you allow it")])
+        XCTAssertEqual(pending.addedCapabilities, ["Network: \(host), after you allow it"])
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: widgetFolder(context))?.version, firstVersion)
     }
 
@@ -532,7 +530,7 @@ final class CommunityCatalogTests: XCTestCase {
         let package = try publishWidget(firstVersion, in: context, minOmniWM: secondVersion)
         try writeIndex([package], in: context)
         let expectations: [(String, CommunityCatalog.Status)] = [
-            (firstVersion, .incompatible(String(localized: "Needs OmniWM \(secondVersion) or later"))),
+            (firstVersion, .incompatible("Needs OmniWM \(secondVersion) or later")),
             (secondVersion, .available)
         ]
         for (version, expected) in expectations {
@@ -581,7 +579,7 @@ final class CommunityCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.updateCount, 0)
         XCTAssertEqual(
             catalog.blockedUpdate(of: second),
-            String(localized: "Made for package API \(api); this OmniWM supports \(CatalogPackage.defaultAPI)")
+            "Made for package API \(api); this OmniWM supports \(CatalogPackage.defaultAPI)"
         )
         catalog.onlyInstalled = true
         XCTAssertEqual(catalog.results, [second])

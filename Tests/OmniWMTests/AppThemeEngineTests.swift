@@ -56,7 +56,7 @@ final class AppThemeEngineTests: XCTestCase {
         XCTAssertTrue(light.contains("background = #eff1f5\n"))
         XCTAssertTrue(dark.contains("background = #11111b\n"))
         XCTAssertEqual(fake.events, ["signal \(AppThemeFakeEnvironment.ghosttyPID) \(SIGUSR2)"])
-        XCTAssertEqual(report.results["ghostty"]?.reload, String(localized: "Reloaded Ghostty"))
+        XCTAssertEqual(report.results["ghostty"]?.reload, "Reloaded Ghostty")
     }
 
     func testUnchangedPaletteWritesNothingAndReloadsNothing() throws {
@@ -112,11 +112,11 @@ final class AppThemeEngineTests: XCTestCase {
         let first = run(targets([.kitty]))
         XCTAssertEqual(
             first.results["kitty"]?.reload,
-            String(localized: "Reloaded kitty; kitty 0.49 or older uses new theme files after a restart")
+            "Reloaded kitty; kitty 0.49 or older uses new theme files after a restart"
         )
         let second = run(targets([.kitty]), palette: AppThemeFixtures.shifted("#000000"))
         XCTAssertEqual(second.results["kitty"]?.outcome, .updated)
-        XCTAssertEqual(second.results["kitty"]?.reload, String(localized: "Reloaded kitty"))
+        XCTAssertEqual(second.results["kitty"]?.reload, "Reloaded kitty")
     }
 
     func testAReloadFailureDoesNotBlockOtherApps() throws {
@@ -161,7 +161,7 @@ final class AppThemeEngineTests: XCTestCase {
         job.forceReload = ["ghostty"]
         let report = sandbox.engine(fake).run(job)
         XCTAssertEqual(report.results["ghostty"]?.outcome, .unchanged)
-        XCTAssertEqual(report.results["ghostty"]?.reload, String(localized: "Reloaded Ghostty"))
+        XCTAssertEqual(report.results["ghostty"]?.reload, "Reloaded Ghostty")
         XCTAssertEqual(fake.events.dropFirst(before), ["signal \(AppThemeFakeEnvironment.ghosttyPID) \(SIGUSR2)"])
         _ = run(targets([.ghostty]))
         XCTAssertEqual(fake.events.count, before + 1)

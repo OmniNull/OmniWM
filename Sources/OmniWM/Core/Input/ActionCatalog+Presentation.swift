@@ -77,16 +77,12 @@ extension ActionCatalog {
         )
     }
 
-    static var openMenuAnywhereTitle: LocalizedStringResource {
-        LocalizedStringResource(
-            "command.menu.openAnywhere", defaultValue: "Open Menu Anywhere", table: "Commands", bundle: .omniWM
-        )
+    static var openMenuAnywhereTitle: String {
+        "Open Menu Anywhere"
     }
 
-    static var renameWorkspaceTitle: LocalizedStringResource {
-        LocalizedStringResource(
-            "command.workspace.rename", defaultValue: "Rename Workspace", table: "Commands", bundle: .omniWM
-        )
+    static var renameWorkspaceTitle: String {
+        "Rename Workspace"
     }
 
     private static var renameWorkspaceActionSpec: ActionSpec {
@@ -100,22 +96,16 @@ extension ActionCatalog {
         )
     }
 
-    static var openSettingsTitle: LocalizedStringResource {
-        LocalizedStringResource(
-            "command.settings.open", defaultValue: "Open Settings", table: "Commands", bundle: .omniWM
-        )
+    static var openSettingsTitle: String {
+        "Open Settings"
     }
 
-    static var openCommunityTitle: LocalizedStringResource {
-        LocalizedStringResource(
-            "command.community.open", defaultValue: "Open Community", table: "Commands", bundle: .omniWM
-        )
+    static var openCommunityTitle: String {
+        "Open Community"
     }
 
-    static var openWelcomeTitle: LocalizedStringResource {
-        LocalizedStringResource(
-            "command.welcome.open", defaultValue: "Welcome to OmniWM", table: "Commands", bundle: .omniWM
-        )
+    static var openWelcomeTitle: String {
+        "Welcome to OmniWM"
     }
 
     private static var openCommunityActionSpec: ActionSpec {

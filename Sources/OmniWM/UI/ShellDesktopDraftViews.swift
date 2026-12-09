@@ -55,8 +55,8 @@ struct ShellDesktopTextDraft: View {
                     .onExitCommand { editor.cancelDraft(key) }
                 if !valid {
                     Text(multiline
-                        ? String(localized: "Use at most \(maximum) characters per line.")
-                        : String(localized: "Use at most \(maximum) characters."))
+                        ? "Use at most \(maximum) characters per line."
+                        : "Use at most \(maximum) characters.")
                         .font(.caption).foregroundStyle(.red)
                 }
                 ShellDesktopDraftActions(editor: editor, key: key, valid: valid)
@@ -106,7 +106,7 @@ struct ShellDesktopClocksDraft: View {
                     )
                 }
                 SettingsCaption(
-                    localized: "The order here is the order in the bar and popup. Locations are saved for the selected style."
+                    "The order here is the order in the bar and popup. Locations are saved for the selected style."
                 )
             }
         }
@@ -161,7 +161,7 @@ struct ShellDesktopWeatherDraft: View {
 
     var body: some View {
         Section("Weather Location") {
-            SettingsCaption(localized: "Shared by all styles")
+            SettingsCaption("Shared by all styles")
             if let weather {
                 weatherFields(weather)
                     .disabled(editor.draft(.weather)?.saving == true)
@@ -182,7 +182,7 @@ struct ShellDesktopWeatherDraft: View {
         if value.coordinates {
             TextField("Latitude", value: binding(\.latitude, fallback: value.latitude), format: .number)
             TextField("Longitude", value: binding(\.longitude, fallback: value.longitude), format: .number)
-            SettingsCaption(localized: "Latitude −90 to 90; longitude −180 to 180.")
+            SettingsCaption("Latitude −90 to 90; longitude −180 to 180.")
         } else {
             TextField("City", text: binding(\.city, fallback: value.city)).textFieldStyle(.roundedBorder)
         }
@@ -191,10 +191,10 @@ struct ShellDesktopWeatherDraft: View {
             Text("Fahrenheit").tag(true)
         }
         SettingsSliderRow(
-            label: String(localized: "Refresh Interval"),
+            label: "Refresh Interval",
             value: binding(\.refreshMinutes, fallback: value.refreshMinutes),
             range: 5 ... 1440, step: 5,
-            valueText: String(localized: "\(Int(value.refreshMinutes)) min")
+            valueText: "\(Int(value.refreshMinutes)) min"
         )
     }
 

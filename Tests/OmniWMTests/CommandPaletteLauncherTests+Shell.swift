@@ -257,7 +257,7 @@ extension CommandPaletteLauncherTests {
         XCTAssertEqual(preview.state, "file")
         XCTAssertEqual(preview.title, file.displayName)
         XCTAssertEqual(preview.details.map(\.label), [
-            String(localized: "Kind"), String(localized: "Size"), String(localized: "Modified")
+            "Kind", "Size", "Modified"
         ])
         XCTAssertEqual(preview.details.map(\.value), [
             "PDF document",

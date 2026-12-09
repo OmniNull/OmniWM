@@ -25,14 +25,14 @@ enum WorkspaceConfigurationDeletePolicy {
         workspaceManager: WorkspaceManager
     ) -> String {
         if settings.workspaces.configurations.count <= 1 {
-            return String(localized: "OmniWM requires at least one configured workspace")
+            return "OmniWM requires at least one configured workspace"
         }
         guard let workspaceId = workspaceManager.workspaceId(named: config.name) else {
-            return String(localized: "Delete workspace")
+            return "Delete workspace"
         }
         return workspaceManager.entries(in: workspaceId).isEmpty
-            ? String(localized: "Delete workspace")
-            : String(localized: "Move or close all windows in this workspace before deleting it")
+            ? "Delete workspace"
+            : "Move or close all windows in this workspace before deleting it"
     }
 
     static func assignedRuleCount(_ config: WorkspaceConfiguration, in rules: [AppRule]) -> Int {
@@ -49,11 +49,9 @@ enum WorkspaceConfigurationAddPolicy {
         WorkspaceIDPolicy.lowestUnusedRawID(in: configurations.map(\.name))
     }
 
-    static let addButtonHelp = String(localized: "Add the lowest unused workspace ID")
+    static let addButtonHelp = "Add the lowest unused workspace ID"
     static let footerText =
-        String(
-            localized: "Workspace IDs use positive numeric slots. Display Name stays editable. Workspaces 10+ start with unassigned direct hotkeys; add them here or through IPC/CLI."
-        )
+        "Workspace IDs use positive numeric slots. Display Name stays editable. Workspaces 10+ start with unassigned direct hotkeys; add them here or through IPC/CLI."
 }
 
 struct WorkspacesSettingsTab: View {
@@ -91,7 +89,7 @@ struct WorkspacesSettingsTab: View {
                     isOn: Bindable(settings.workspaces).autoBackAndForth
                 )
                 .settingsField(.generalWorkspaceAutoBackAndForth)
-                SettingsCaption(localized:
+                SettingsCaption(
                     "A workspace shortcut or command palette entry for the workspace you are on returns to the previous workspace instead. omniwmctl is not affected."
                 )
             }
@@ -103,7 +101,7 @@ struct WorkspacesSettingsTab: View {
                 )
                 .id("Restore Windows of Reopened Apps")
                 .settingsField(.generalRestoreReopenedAppWindows)
-                SettingsCaption(localized:
+                SettingsCaption(
                     "When an app quits and opens again within two minutes, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. After OmniWM or your Mac restarts, an app’s only window also comes back when its title changed."
                 )
             }
@@ -213,14 +211,12 @@ struct WorkspacesSettingsTab: View {
     private func deleteConfirmationMessage(for config: WorkspaceConfiguration) -> String {
         let matchingRuleCount = WorkspaceConfigurationDeletePolicy.assignedRuleCount(config, in: settings.appRules)
         guard matchingRuleCount > 0 else {
-            return String(localized: "Delete workspace \(config.effectiveDisplayName)?")
+            return "Delete workspace \(config.effectiveDisplayName)?"
         }
         let ruleText = matchingRuleCount == 1
-            ? String(localized: "1 app rule")
-            : String(localized: "\(matchingRuleCount) app rules")
-        return String(
-            localized: "Delete workspace \(config.effectiveDisplayName)? This also clears workspace assignments from \(ruleText)."
-        )
+            ? "1 app rule"
+            : "\(matchingRuleCount) app rules"
+        return "Delete workspace \(config.effectiveDisplayName)? This also clears workspace assignments from \(ruleText)."
     }
 
     private func canDeleteConfiguration(_ config: WorkspaceConfiguration) -> Bool {
@@ -331,16 +327,16 @@ struct WorkspaceConfigurationRow: View {
     private func monitorDisplayName(_ assignment: MonitorAssignment) -> String {
         switch assignment {
         case .main:
-            return String(localized: "Main")
+            return "Main"
         case .secondary:
-            return String(localized: "Secondary")
+            return "Secondary"
         case .tertiary:
-            return String(localized: "Tertiary")
+            return "Tertiary"
         case let .specificDisplay(output):
             if let monitor = output.resolveMonitor(in: connectedMonitors) {
                 return monitor.name
             }
-            return String(localized: "\(output.name) (Disconnected)")
+            return "\(output.name) (Disconnected)"
         }
     }
 }
@@ -372,7 +368,7 @@ struct WorkspaceEditSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(isNew ? String(localized: "Add Workspace") : String(localized: "Edit Workspace"))
+            Text(isNew ? "Add Workspace" : "Edit Workspace")
                 .font(.headline)
 
             Form {
@@ -418,7 +414,7 @@ struct WorkspaceEditSheet: View {
 
                 Spacer()
 
-                Button(isNew ? String(localized: "Add") : String(localized: "Save")) {
+                Button(isNew ? "Add" : "Save") {
                     onSave(configuration)
                 }
                 .keyboardShortcut(.defaultAction)

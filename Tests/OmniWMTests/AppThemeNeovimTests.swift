@@ -110,7 +110,7 @@ final class AppThemeNeovimTests: XCTestCase {
         XCTAssertTrue(outcome.succeeded)
         XCTAssertEqual(
             outcome.message,
-            String(localized: "Neovim isn’t running; it loads the new colors when it starts")
+            "Neovim isn’t running; it loads the new colors when it starts"
         )
     }
 

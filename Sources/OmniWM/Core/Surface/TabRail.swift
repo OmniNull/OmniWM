@@ -27,14 +27,14 @@ struct TabRailTabInfo: Equatable {
     var icon: NSImage?
 
     var accessibilityLabel: String {
-        let ordinal = String(localized: "Tab \(visualIndex + 1)")
+        let ordinal = "Tab \(visualIndex + 1)"
         switch (title?.nilIfEmpty, appName?.nilIfEmpty) {
         case let (title?, appName?):
-            return String(localized: "\(ordinal), \(title), \(appName)")
+            return "\(ordinal), \(title), \(appName)"
         case let (title?, nil):
-            return String(localized: "\(ordinal), \(title)")
+            return "\(ordinal), \(title)"
         case let (nil, appName?):
-            return String(localized: "\(ordinal), \(appName)")
+            return "\(ordinal), \(appName)"
         case (nil, nil):
             return ordinal
         }

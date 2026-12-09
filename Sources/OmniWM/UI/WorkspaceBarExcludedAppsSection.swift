@@ -36,13 +36,13 @@ struct WorkspaceBarExcludedAppsSection: View {
 
     var body: some View {
         Section("Excluded Apps — All Monitors") {
-            SettingsCaption(localized: "Shared by all styles")
+            SettingsCaption("Shared by all styles")
             SettingsCaption(
-                localized: "Excluded apps stay running and fully managed by OmniWM. Only their workspace-bar representation is removed on every monitor."
+                "Excluded apps stay running and fully managed by OmniWM. Only their workspace-bar representation is removed on every monitor."
             )
 
             if candidates.isEmpty {
-                SettingsCaption(localized: "No managed apps with bundle IDs are currently available.")
+                SettingsCaption("No managed apps with bundle IDs are currently available.")
             } else {
                 ForEach(candidates) { candidate in
                     Toggle(isOn: exclusionBinding(for: candidate.bundleID)) {

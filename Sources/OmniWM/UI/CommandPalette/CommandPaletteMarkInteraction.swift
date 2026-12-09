@@ -26,11 +26,11 @@ enum CommandPaletteMarkModal {
 
 @MainActor
 enum CommandPaletteMarkNamePrompt {
-    static let title = String(localized: "Mark window")
-    static let message = String(localized: "Enter a name you can search for in the Windows palette.")
-    static let fieldLabel = String(localized: "Window mark name")
-    static let confirmTitle = String(localized: "Set Mark")
-    static let cancelTitle = String(localized: "Cancel")
+    static let title = "Mark window"
+    static let message = "Enter a name you can search for in the Windows palette."
+    static let fieldLabel = "Window mark name"
+    static let confirmTitle = "Set Mark"
+    static let cancelTitle = "Cancel"
 
     static func requestName(initialValue: String? = nil) -> String? {
         let nameField = NSTextField(string: initialValue ?? "")
@@ -58,11 +58,11 @@ enum CommandPaletteMarkNamePrompt {
 
 @MainActor
 enum CommandPaletteMarkRemovalPrompt {
-    static let title = String(localized: "Remove a window mark")
-    static let message = String(localized: "Choose which mark to remove from this window.")
-    static let fieldLabel = String(localized: "Window mark to remove")
-    static let confirmTitle = String(localized: "Remove Mark")
-    static let cancelTitle = String(localized: "Cancel")
+    static let title = "Remove a window mark"
+    static let message = "Choose which mark to remove from this window."
+    static let fieldLabel = "Window mark to remove"
+    static let confirmTitle = "Remove Mark"
+    static let cancelTitle = "Cancel"
 
     static func requestName(from markNames: [String]) -> String? {
         guard !markNames.isEmpty else { return nil }

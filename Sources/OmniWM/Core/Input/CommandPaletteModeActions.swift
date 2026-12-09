@@ -6,32 +6,14 @@ import OmniWMAutomation
 import OmniWMIPC
 
 extension IPCCommandPaletteMode {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .windows: LocalizedStringResource(
-                "command.palette.mode.windows", defaultValue: "Command Palette: Windows", table: "Commands",
-                bundle: .omniWM
-            )
-        case .menu: LocalizedStringResource(
-                "command.palette.mode.menu", defaultValue: "Command Palette: Menu", table: "Commands",
-                bundle: .omniWM
-            )
-        case .clipboard: LocalizedStringResource(
-                "command.palette.mode.clipboard", defaultValue: "Command Palette: Clipboard", table: "Commands",
-                bundle: .omniWM
-            )
-        case .commands: LocalizedStringResource(
-                "command.palette.mode.commands", defaultValue: "Command Palette: Commands", table: "Commands",
-                bundle: .omniWM
-            )
-        case .applications: LocalizedStringResource(
-                "command.palette.mode.applications", defaultValue: "Command Palette: Launcher",
-                table: "Commands", bundle: .omniWM
-            )
-        case .files: LocalizedStringResource(
-                "command.palette.mode.files", defaultValue: "Command Palette: Files", table: "Commands",
-                bundle: .omniWM
-            )
+        case .windows: "Command Palette: Windows"
+        case .menu: "Command Palette: Menu"
+        case .clipboard: "Command Palette: Clipboard"
+        case .commands: "Command Palette: Commands"
+        case .applications: "Command Palette: Launcher"
+        case .files: "Command Palette: Files"
         }
     }
 

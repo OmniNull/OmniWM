@@ -60,9 +60,7 @@ struct NetworkPermissionsSettingsPage: View {
         let names = keys.map(\.rawValue).formatted(.list(type: .and))
         return Section {
             Label(
-                String(
-                    localized: "Your organization’s policy for OmniWM has invalid values for \(names). OmniWM applies the most restrictive setting until the policy is fixed."
-                ),
+                "Your organization’s policy for OmniWM has invalid values for \(names). OmniWM applies the most restrictive setting until the policy is fixed.",
                 systemImage: "exclamationmark.triangle.fill"
             )
             .foregroundStyle(.red)
@@ -74,10 +72,10 @@ struct NetworkPermissionsSettingsPage: View {
             if widgets.isEmpty, !loaded {
                 ProgressView().frame(maxWidth: .infinity)
             } else if widgets.isEmpty, configuration.metadataError == nil {
-                SettingsCaption(localized: "No installed widget declares a network server.")
+                SettingsCaption("No installed widget declares a network server.")
             } else {
                 SettingsCaption(
-                    localized: "Widgets can reach only the servers they declare. OmniWM asks the first time a widget connects to a server you haven’t decided on. Changes take effect on the widget’s next request."
+                    "Widgets can reach only the servers they declare. OmniWM asks the first time a widget connects to a server you haven’t decided on. Changes take effect on the widget’s next request."
                 )
             }
         } header: {
@@ -96,13 +94,13 @@ struct NetworkPermissionsSettingsPage: View {
                     .id(program.anchor)
             }
             if programs.isEmpty, loaded, configuration.metadataError == nil {
-                SettingsCaption(localized: "No installed widget includes a native program.")
+                SettingsCaption("No installed widget includes a native program.")
             }
             if !managed.providersAllowed {
                 ManagedSettingLabel()
             }
             SettingsCaption(
-                localized: "A program runs as you, with full access to your files and network. OmniWM asks before it first runs and again whenever it changes."
+                "A program runs as you, with full access to your files and network. OmniWM asks before it first runs and again whenever it changes."
             )
         }
         .id(NetworkPermissionsPage.programsAnchor)

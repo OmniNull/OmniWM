@@ -37,10 +37,7 @@ extension ActionCatalog {
             .map { FileManager.default.displayName(atPath: $0.path) } ?? bundleID
     }
 
-    static func openAppTitle(bundleID: String) -> LocalizedStringResource {
-        LocalizedStringResource(
-            "command.app.open", defaultValue: "Open \(appDisplayName(bundleID: bundleID))", table: "Commands",
-            bundle: .omniWM
-        )
+    static func openAppTitle(bundleID: String) -> String {
+        "Open \(appDisplayName(bundleID: bundleID))"
     }
 }

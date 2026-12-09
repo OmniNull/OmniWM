@@ -5,7 +5,7 @@ import AppKit
 
 enum CommandPalettePresentation {
     static let unavailableMenuStatusText =
-        String(localized: "Open the palette while another app is frontmost to search its menus.")
+        "Open the palette while another app is frontmost to search its menus."
 
     struct InlineHint: Equatable {
         let title: String
@@ -18,17 +18,17 @@ enum CommandPalettePresentation {
 
     static func searchPlaceholder(for mode: CommandPaletteMode) -> String {
         switch mode {
-        case .windows: String(localized: "Search windows...")
-        case .menu: String(localized: "Search menu items...")
-        case .clipboard: String(localized: "Search clipboard history...")
-        case .commands: String(localized: "Search OmniWM commands...")
-        case .applications: String(localized: "Search apps and saved entries...")
-        case .files: String(localized: "Search files...")
+        case .windows: "Search windows..."
+        case .menu: "Search menu items..."
+        case .clipboard: "Search clipboard history..."
+        case .commands: "Search OmniWM commands..."
+        case .applications: "Search apps and saved entries..."
+        case .files: "Search files..."
         }
     }
 
     static func availableMenuStatusText(for appName: String?) -> String {
-        String(localized: "Searching menus in \(appName ?? String(localized: "Current App"))")
+        "Searching menus in \(appName ?? "Current App")"
     }
 
     static func modeHint(for mode: CommandPaletteMode, shortcuts: PresentationShortcuts = .defaults) -> InlineHint {
@@ -69,7 +69,7 @@ enum CommandPalettePresentation {
         guard isSummonRightAvailable else { return nil }
         let shortcut = shortcuts.paletteLabel(for: .alternate)
         guard !shortcut.isEmpty else { return nil }
-        return InlineHint(title: String(localized: "Summon Right"), shortcut: shortcut)
+        return InlineHint(title: "Summon Right", shortcut: shortcut)
     }
 
     static func allowsSummonRight(
@@ -84,12 +84,12 @@ enum CommandPalettePresentation {
 extension CommandPaletteMode {
     var localizedDisplayName: String {
         switch self {
-        case .windows: String(localized: "Windows")
-        case .menu: String(localized: "Menu")
-        case .clipboard: String(localized: "Clipboard")
-        case .commands: String(localized: "Commands")
-        case .applications: String(localized: "Launcher")
-        case .files: String(localized: "Files")
+        case .windows: "Windows"
+        case .menu: "Menu"
+        case .clipboard: "Clipboard"
+        case .commands: "Commands"
+        case .applications: "Launcher"
+        case .files: "Files"
         }
     }
 }

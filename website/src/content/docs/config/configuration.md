@@ -78,7 +78,6 @@ The Settings window is a managed floating window. It opens on the active workspa
 - Changing a literal in Settings edits that value in place and preserves surrounding code and comments. A **Code** mark beside a calculated value shows its source line. Click the mark to inspect the expression.
 - Editing a calculated value in Settings asks before replacing it. If a function calculates a whole group, the question shows which other values will become fixed. **Cancel** keeps the code. If the source changes while the question is open, the old approval expires.
 - A typo such as `gaps.ouetr` or a retired shortcut ID makes OmniWM reject the entire file, including other edits in the same save. While running, it keeps the last working settings, shows the file and line in an error, and blocks saves from the Settings window until you fix the file. **If you start OmniWM with an invalid file, every setting from that file uses its default.** Invalid values and broken helpers follow the same rule.
-- Interface language changes take effect at the next launch.
 - A symlink to your dotfiles stays a symlink when Settings writes through it. If the target is read-only, edit its source instead.
 
 ## Runtime state lives elsewhere
@@ -93,7 +92,7 @@ The full schema is documented key by key in the [Settings Reference](/config/set
 
 | Table / array | Covers |
 | --- | --- |
-| [`general`](/config/settings-reference/#general) | Hotkeys master switch, Hyper key, default layout, updates, IPC, animations, language |
+| [`general`](/config/settings-reference/#general) | Hotkeys master switch, Hyper key, default layout, updates, IPC, animations |
 | [`focus`](/config/settings-reference/#focus) | Focus-follows-mouse and monitor-edge focus behavior |
 | [`mouseWarp`](/config/settings-reference/#mousewarp) | Cursor warping between monitors |
 | [`routing`](/config/settings-reference/#routing) | macOS vs. custom routing and saved arrangements per connected display set |

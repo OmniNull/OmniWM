@@ -237,7 +237,7 @@ final class StatusMenuHost {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.isMovable = false
-        panel.title = String(localized: "OmniWM Controls")
+        panel.title = "OmniWM Controls"
         let hostingView = NSHostingView(rootView: AnyView(EmptyView()))
         hostingView.sizingOptions = [.intrinsicContentSize]
         let scrollView = NSScrollView()

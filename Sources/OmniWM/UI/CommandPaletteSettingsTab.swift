@@ -13,7 +13,7 @@ struct CommandPaletteSettingsTab: View {
                 Toggle("Show Results on Open", isOn: Bindable(settings.commandPalette).openExpanded)
                     .settingsField(.commandPaletteOpenExpanded)
                 SettingsCaption(
-                    localized: "The palette opens with its results showing, so you can pick one with the arrow keys without typing first."
+                    "The palette opens with its results showing, so you can pick one with the arrow keys without typing first."
                 )
             }
 
@@ -37,7 +37,7 @@ struct CommandPaletteSettingsTab: View {
                 Toggle("Enable Unified Search", isOn: Bindable(settings.commandPalette).unifiedSearch)
                     .settingsField(.commandPaletteUnifiedSearch)
                 SettingsCaption(
-                    localized: "Open Command Palette searches several palette modes at once and shows up to three top hits above the results. Each mode’s own Command Palette shortcut still opens just that mode."
+                    "Open Command Palette searches several palette modes at once and shows up to three top hits above the results. Each mode’s own Command Palette shortcut still opens just that mode."
                 )
             }
 
@@ -48,7 +48,7 @@ struct CommandPaletteSettingsTab: View {
                         .settingsField(.commandPaletteSearchedModes, row: mode.rawValue)
                 }
                 SettingsCaption(
-                    localized: "Results are grouped in this order. Menu reads the frontmost app’s menus each time the palette opens. Clipboard needs clipboard history."
+                    "Results are grouped in this order. Menu reads the frontmost app’s menus each time the palette opens. Clipboard needs clipboard history."
                 )
             }
 
@@ -57,7 +57,7 @@ struct CommandPaletteSettingsTab: View {
                     settings.clearUnifiedSearchPickHistory()
                 }
                 SettingsCaption(
-                    localized: "Top hits learn from the results you pick in unified search, and from apps and files you open with the Launcher. Clear Pick History forgets windows, commands, and menu items; the Launcher keeps its launch history. Clipboard picks are never remembered."
+                    "Top hits learn from the results you pick in unified search, and from apps and files you open with the Launcher. Clear Pick History forgets windows, commands, and menu items; the Launcher keeps its launch history. Clipboard picks are never remembered."
                 )
             }
         }
@@ -100,14 +100,14 @@ struct CommandPaletteSettingsTab: View {
                 Image(systemName: "chevron.up")
             }
             .disabled(index == nil || index == 0)
-            .accessibilityLabel(String(localized: "Move \(mode.localizedDisplayName) Up"))
+            .accessibilityLabel("Move \(mode.localizedDisplayName) Up")
             Button {
                 settings.commandPalette.moveSearchedMode(mode, by: 1)
             } label: {
                 Image(systemName: "chevron.down")
             }
             .disabled(index.map { $0 == searched.count - 1 } ?? true)
-            .accessibilityLabel(String(localized: "Move \(mode.localizedDisplayName) Down"))
+            .accessibilityLabel("Move \(mode.localizedDisplayName) Down")
         }
         .buttonStyle(.borderless)
         .dropDestination(for: String.self) { items, _ in

@@ -75,7 +75,7 @@ enum KeyRecorderBindingResolver {
 class KeyRecorderNSView: NSView {
     var onCapture: ((HotkeyTrigger) -> Void)?
     var onCancel: (() -> Void)?
-    var recordingAccessibilityLabel = String(localized: "Recording hotkey")
+    var recordingAccessibilityLabel = "Recording hotkey"
     var allowsBareKeys = false
     var allowsMouseButtons = true
     var isHyperActive: () -> Bool = { false }
@@ -116,15 +116,15 @@ class KeyRecorderNSView: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel(recordingAccessibilityLabel)
         if allowsMouseButtons {
-            label.stringValue = String(localized: "Press keys or a mouse button...")
-            setAccessibilityValue(String(localized: "Recording. Press a key combination or a mouse button."))
+            label.stringValue = "Press keys or a mouse button..."
+            setAccessibilityValue("Recording. Press a key combination or a mouse button.")
             setAccessibilityHelp(
-                String(localized: "Press a key combination or a mouse button. Press Escape to cancel recording.")
+                "Press a key combination or a mouse button. Press Escape to cancel recording."
             )
         } else {
-            label.stringValue = String(localized: "Press a keyboard shortcut…")
-            setAccessibilityValue(String(localized: "Recording keyboard shortcut"))
-            setAccessibilityHelp(String(localized: "Press Escape to cancel recording."))
+            label.stringValue = "Press a keyboard shortcut…"
+            setAccessibilityValue("Recording keyboard shortcut")
+            setAccessibilityHelp("Press Escape to cancel recording.")
         }
     }
 

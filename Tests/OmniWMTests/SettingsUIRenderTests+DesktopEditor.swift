@@ -81,21 +81,21 @@ import XCTest
             var labels: [String] {
                 switch self {
                 case .active:
-                    [String(localized: "Active"), String(localized: "Bar Widgets")]
+                    ["Active", "Bar Widgets"]
                 case .previewing:
-                    [String(localized: "Use Style"), String(localized: "Bar Widgets")]
+                    ["Use Style", "Bar Widgets"]
                 case .widget:
                     [
-                        String(localized: "Active"),
-                        String(localized: "Bar Settings"),
-                        String(localized: "Clock"),
-                        String(localized: "Source"),
-                        String(localized: "Options")
+                        "Active",
+                        "Bar Settings",
+                        "Clock",
+                        "Source",
+                        "Options"
                     ]
                 case .display:
-                    [String(localized: "Use Style"), String(localized: "Display"), String(localized: "Style default")]
+                    ["Use Style", "Display", "Style default"]
                 case .dirtyDraft:
-                    [String(localized: "Save"), String(localized: "Discard"), String(localized: "Cancel")]
+                    ["Save", "Discard", "Cancel"]
                 }
             }
         }

@@ -383,7 +383,7 @@ final class StatusMenuControlHelpTests: XCTestCase {
         XCTAssertFalse(settings.hiddenBar.enabled)
         XCTAssertEqual(try Data(contentsOf: url), invalid)
         XCTAssertEqual(messages.count, 1)
-        XCTAssertEqual(messages.first?.0, String(localized: "Unable to Save Shell Settings"))
+        XCTAssertEqual(messages.first?.0, "Unable to Save Shell Settings")
         XCTAssertFalse(try XCTUnwrap(messages.first?.1).isEmpty)
     }
 

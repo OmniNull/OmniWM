@@ -25,7 +25,7 @@ struct OverviewSettingsTab: View {
             Section("Layout") {
                 SettingsSliderRow(
                     field: .init(.overviewZoom),
-                    label: String(localized: "Zoom"),
+                    label: "Zoom",
                     value: Bindable(settings.overview).zoom,
                     range: 0.5 ... 1.5,
                     step: 0.05,
@@ -35,7 +35,7 @@ struct OverviewSettingsTab: View {
                 .onChange(of: settings.overview.zoom) { _, _ in
                     scheduleUpdate()
                 }
-                SettingsCaption(localized: "Zoom changes made in Overview are remembered when it closes.")
+                SettingsCaption("Zoom changes made in Overview are remembered when it closes.")
             }
             .id("Layout")
             .disabled(!settings.overview.enabled)
@@ -46,14 +46,14 @@ struct OverviewSettingsTab: View {
                     .settingsField(.overviewInvertScrollDirection)
                 SettingsSliderRow(
                     field: .init(.overviewMouseScrollSpeed),
-                    label: String(localized: "Mouse Wheel Speed"),
+                    label: "Mouse Wheel Speed",
                     value: Bindable(settings.overview).mouseScrollSpeed,
                     range: 0.05 ... 2,
                     step: 0.05,
                     valueText: "\(Int((settings.overview.mouseScrollSpeed * 100).rounded()))%"
                 )
                 .id("Mouse Wheel Speed")
-                SettingsCaption(localized: "Adjusts mouse wheels. Trackpad scrolling keeps its normal speed.")
+                SettingsCaption("Adjusts mouse wheels. Trackpad scrolling keeps its normal speed.")
                 Picker("Toggle Overview Mouse Button", selection: Binding(
                     get: { settings.overview.mouseButton },
                     set: { button in
@@ -77,7 +77,7 @@ struct OverviewSettingsTab: View {
                 .id("Toggle Overview Mouse Button")
                 .settingsField(.overviewMouseButton)
                 SettingsCaption(
-                    localized: "Press to open or close Overview. Buttons assigned to System Hyper or a hotkey are unavailable."
+                    "Press to open or close Overview. Buttons assigned to System Hyper or a hotkey are unavailable."
                 )
                 if let mouseButtonError {
                     SettingsCaption(mouseButtonError)

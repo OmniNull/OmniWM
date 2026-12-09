@@ -32,7 +32,7 @@ final class HostedWindowExternalPresentationTests: XCTestCase {
             appInfoCache: fixture.controller.appInfoCache
         )
         XCTAssertEqual(queriedTokens, [external.token])
-        XCTAssertEqual(tile.title, process.localizedName ?? String(localized: "Window"))
+        XCTAssertEqual(tile.title, process.localizedName ?? "Window")
         XCTAssertEqual(tile.appName, process.localizedName)
         XCTAssertEqual(tile.appIcon?.tiffRepresentation, process.icon?.tiffRepresentation)
         let markName = "external"

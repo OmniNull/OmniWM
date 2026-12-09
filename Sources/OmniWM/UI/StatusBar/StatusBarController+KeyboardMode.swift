@@ -7,10 +7,10 @@ extension StatusBarController {
     nonisolated static func keyboardModeTitle(_ kind: KeyboardModeKind, name: String? = nil) -> String? {
         switch kind {
         case .normal: nil
-        case .paused: String(localized: "Paused")
-        case .prefix: String(localized: "Prefix")
-        case .window: String(localized: "Window Mode")
-        case .named: name ?? String(localized: "Key Mode")
+        case .paused: "Paused"
+        case .prefix: "Prefix"
+        case .window: "Window Mode"
+        case .named: name ?? "Key Mode"
         }
     }
 
@@ -35,10 +35,10 @@ extension StatusBarController {
     static func keyboardModeToolTip(_ kind: KeyboardModeKind, name: String? = nil) -> String? {
         switch kind {
         case .normal: nil
-        case .paused: String(localized: "OmniWM shortcuts are paused.")
-        case .prefix: String(localized: "Prefix: the next key runs an OmniWM command. Escape cancels.")
-        case .window: String(localized: "Window mode: keys run OmniWM commands until you press Escape.")
-        case .named: String(localized: "\(name ?? "Key") mode: its keys run their commands until you press Escape.")
+        case .paused: "OmniWM shortcuts are paused."
+        case .prefix: "Prefix: the next key runs an OmniWM command. Escape cancels."
+        case .window: "Window mode: keys run OmniWM commands until you press Escape."
+        case .named: "\(name ?? "Key") mode: its keys run their commands until you press Escape."
         }
     }
 }

@@ -59,32 +59,32 @@ extension ActionCatalog {
 }
 
 extension PaletteShortcut {
-    var title: LocalizedStringResource {
+    var title: String {
         switch self {
-        case let .mode(mode): LocalizedStringResource("Switch to \(mode.localizedDisplayName) mode", bundle: .omniWM)
-        case let .topHit(index): LocalizedStringResource("Open top hit \(index + 1)", bundle: .omniWM)
-        case .nextGroup: LocalizedStringResource("Next mode or section", bundle: .omniWM)
-        case .previousGroup: LocalizedStringResource("Previous mode or section", bundle: .omniWM)
-        case .nextResult: LocalizedStringResource("Next result", bundle: .omniWM)
-        case .previousResult: LocalizedStringResource("Previous result", bundle: .omniWM)
-        case .togglePreview: LocalizedStringResource("Toggle file preview", bundle: .omniWM)
-        case .quickLook: LocalizedStringResource("Quick Look", bundle: .omniWM)
-        case .reveal: LocalizedStringResource("Reveal in Finder", bundle: .omniWM)
-        case .alternate: LocalizedStringResource("Alternate action", bundle: .omniWM)
-        case .setMark: LocalizedStringResource("Set window mark", bundle: .omniWM)
-        case .removeMark: LocalizedStringResource("Remove window mark", bundle: .omniWM)
+        case let .mode(mode): "Switch to \(mode.localizedDisplayName) mode"
+        case let .topHit(index): "Open top hit \(index + 1)"
+        case .nextGroup: "Next mode or section"
+        case .previousGroup: "Previous mode or section"
+        case .nextResult: "Next result"
+        case .previousResult: "Previous result"
+        case .togglePreview: "Toggle file preview"
+        case .quickLook: "Quick Look"
+        case .reveal: "Reveal in Finder"
+        case .alternate: "Alternate action"
+        case .setMark: "Set window mark"
+        case .removeMark: "Remove window mark"
         }
     }
 }
 
 extension OverviewShortcut {
-    var title: LocalizedStringResource {
+    var title: String {
         switch self {
-        case .nextDisplay: LocalizedStringResource("Next display", bundle: .omniWM)
-        case .previousDisplay: LocalizedStringResource("Previous display", bundle: .omniWM)
-        case .nextSelection: LocalizedStringResource("Next selection", bundle: .omniWM)
-        case .previousSelection: LocalizedStringResource("Previous selection", bundle: .omniWM)
-        case .closeSelection: LocalizedStringResource("Close selected window", bundle: .omniWM)
+        case .nextDisplay: "Next display"
+        case .previousDisplay: "Previous display"
+        case .nextSelection: "Next selection"
+        case .previousSelection: "Previous selection"
+        case .closeSelection: "Close selected window"
         }
     }
 }

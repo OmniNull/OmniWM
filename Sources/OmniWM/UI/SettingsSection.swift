@@ -40,116 +40,116 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general:
             Presentation(
-                String(localized: "General"),
+                "General",
                 "gearshape",
-                String(localized: "Language, startup, and updates.")
+                "Language, startup, and updates."
             )
         case .appearance:
             Presentation(
-                String(localized: "Appearance"),
+                "Appearance",
                 "paintpalette",
-                String(localized: "Choose how OmniWM looks and moves.")
+                "Choose how OmniWM looks and moves."
             )
         case .appTheming:
             Presentation(
-                String(localized: "App Theming"),
+                "App Theming",
                 "paintbrush.pointed",
-                String(localized: "Apps update the moment OmniWM’s palette or macOS light and dark changes.")
+                "Apps update the moment OmniWM’s palette or macOS light and dark changes."
             )
         case .styles:
             Presentation(
-                String(localized: "Styles & Widgets"),
+                "Styles & Widgets",
                 "square.grid.2x2",
-                String(localized: "Choose a style, then arrange its bar, island and drawers, and adjust its look.")
+                "Choose a style, then arrange its bar, island and drawers, and adjust its look."
             )
         case .menuBar:
             Presentation(
-                String(localized: "Menu Bar"),
+                "Menu Bar",
                 "menubar.arrow.up.rectangle",
-                String(localized: "Manage OmniWM’s status item and hidden menu-bar apps.")
+                "Manage OmniWM’s status item and hidden menu-bar apps."
             )
         case .network:
             Presentation(
-                String(localized: "Network & Permissions"),
+                "Network & Permissions",
                 "network.badge.shield.half.filled",
-                String(localized: "Review what OmniShell widgets, native programs, and built-in services can reach.")
+                "Review what OmniShell widgets, native programs, and built-in services can reach."
             )
         case .workspaces:
             Presentation(
-                String(localized: "Workspaces"),
+                "Workspaces",
                 "rectangle.3.group",
-                String(localized: "Organize workspaces and choose their layouts and home displays.")
+                "Organize workspaces and choose their layouts and home displays."
             )
         case .layouts:
             Presentation(
-                String(localized: "Layouts"),
+                "Layouts",
                 "rectangle.split.3x1",
-                String(localized: "Tune window spacing, scrolling columns, and split layouts.")
+                "Tune window spacing, scrolling columns, and split layouts."
             )
         case .monitors:
             Presentation(
-                String(localized: "Displays"),
+                "Displays",
                 "display.2",
-                String(localized: "Set display arrangement, routing, and cross-display behavior.")
+                "Set display arrangement, routing, and cross-display behavior."
             )
         case .appRules:
             Presentation(
-                String(localized: "App Rules"),
+                "App Rules",
                 "app.badge.checkmark",
-                String(localized: "Choose how particular apps and windows are managed.")
+                "Choose how particular apps and windows are managed."
             )
         case .overview:
             Presentation(
-                String(localized: "Overview"),
+                "Overview",
                 "rectangle.grid.2x2",
-                String(localized: "Customize the workspace overview and its controls.")
+                "Customize the workspace overview and its controls."
             )
         case .windowSwitcher:
             Presentation(
-                String(localized: "Window Switcher"),
+                "Window Switcher",
                 "rectangle.stack",
-                String(localized: "Hold a shortcut to cycle through window previews.")
+                "Hold a shortcut to cycle through window previews."
             )
         case .hotkeys:
             Presentation(
-                String(localized: "Keyboard Shortcuts"),
+                "Keyboard Shortcuts",
                 "keyboard",
-                String(localized: "Find commands and assign keyboard or mouse shortcuts.")
+                "Find commands and assign keyboard or mouse shortcuts."
             )
         case .mouseTrackpad:
             Presentation(
-                String(localized: "Mouse & Trackpad"),
+                "Mouse & Trackpad",
                 "computermouse",
-                String(localized: "Configure gestures, window manipulation, and pointer focus.")
+                "Configure gestures, window manipulation, and pointer focus."
             )
         case .commandPalette:
             Presentation(
-                String(localized: "Command Palette"),
+                "Command Palette",
                 "magnifyingglass",
-                String(localized: "Choose how the palette searches windows, apps, commands, and files.")
+                "Choose how the palette searches windows, apps, commands, and files."
             )
         case .launcher:
             Presentation(
-                String(localized: "Launcher"), "square.grid.2x2",
-                String(localized: "Launch apps, CLI tools, saved commands, and scripts.")
+                "Launcher", "square.grid.2x2",
+                "Launch apps, CLI tools, saved commands, and scripts."
             )
         case .quakeTerminal:
             Presentation(
-                String(localized: "Quake Terminal"),
+                "Quake Terminal",
                 "terminal",
-                String(localized: "Configure your drop-down terminal’s placement and appearance.")
+                "Configure your drop-down terminal’s placement and appearance."
             )
         case .diagnostics:
             Presentation(
-                String(localized: "Troubleshooting"),
+                "Troubleshooting",
                 "stethoscope",
-                String(localized: "Check app health and record a problem or performance capture.")
+                "Check app health and record a problem or performance capture."
             )
         case .advanced:
             Presentation(
-                String(localized: "Advanced"),
+                "Advanced",
                 "slider.horizontal.3",
-                String(localized: "Configuration files, scripting, and command-line tools.")
+                "Configuration files, scripting, and command-line tools."
             )
         }
     }
@@ -163,12 +163,12 @@ enum SettingsSectionGroup: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .app: String(localized: "App")
-        case .desktop: String(localized: "Desktop")
-        case .windows: String(localized: "Windows")
-        case .input: String(localized: "Input")
-        case .tools: String(localized: "Tools")
-        case .support: String(localized: "Support")
+        case .app: "App"
+        case .desktop: "Desktop"
+        case .windows: "Windows"
+        case .input: "Input"
+        case .tools: "Tools"
+        case .support: "Support"
         }
     }
 

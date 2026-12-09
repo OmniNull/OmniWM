@@ -11,7 +11,7 @@ final class SettingsCollectionEditTests: XCTestCase {
         let first = UUID()
         let second = UUID()
         let before = "-- 🌙\r\nreturn { appRules = {\r\n"
-        let after = "\r\n}, general = { language = 'sv' } }"
+        let after = "\r\n}, general = { ipcEnabled = true } }"
         let one = "\t-- first rule\r\n\t{ id = '\(first)', bundleId = 'One', layout = ('tile') }; -- first tail"
         let two = "\t-- second rule\r\n\t{ ['id'] = '\(second)', bundleId = 'Two', layout = 'float' }; -- second tail"
         let input = before + one + "\r\n" + two + after

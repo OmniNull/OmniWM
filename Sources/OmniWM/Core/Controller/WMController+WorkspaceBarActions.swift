@@ -70,8 +70,8 @@ extension WMController {
                     .init(
                         index: index,
                         name: settings.scratchpadLabel(for: rawValue)
-                            .map { String(localized: "Scratchpad \(rawValue) — \($0)") }
-                            ?? String(localized: "Scratchpad \(rawValue)")
+                            .map { "Scratchpad \(rawValue) — \($0)" }
+                            ?? "Scratchpad \(rawValue)"
                     )
                 }
             }

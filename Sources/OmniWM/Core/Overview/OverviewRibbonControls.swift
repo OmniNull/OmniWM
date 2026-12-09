@@ -214,13 +214,9 @@ extension OverviewLayout {
     func searchFeedback(query: String) -> String {
         let count = searchResultCount
         if query.isEmpty {
-            return String(localized: LocalizedStringResource(
-                "\(count) windows", bundle: .omniWM
-            ))
+            return count == 1 ? "1 window" : "\(count) windows"
         }
-        if count == 0 { return String(localized: "No matching windows") }
-        return String(localized: LocalizedStringResource(
-            "\(count) results", bundle: .omniWM
-        ))
+        if count == 0 { return "No matching windows" }
+        return count == 1 ? "1 result" : "\(count) results"
     }
 }

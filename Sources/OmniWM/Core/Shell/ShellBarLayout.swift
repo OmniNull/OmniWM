@@ -148,40 +148,40 @@ struct ShellBarLayout: Equatable, Sendable {
                 : "\(side(lane, vertical: false)) / \(side(lane, vertical: true))"
         }
         return switch (lane, vertical) {
-        case (.leading, false): String(localized: "Left")
-        case (.trailing, false): String(localized: "Right")
-        case (.leading, true): String(localized: "Top")
-        case (.trailing, true): String(localized: "Bottom")
-        case (.center, _): String(localized: "Center")
+        case (.leading, false): "Left"
+        case (.trailing, false): "Right"
+        case (.leading, true): "Top"
+        case (.trailing, true): "Bottom"
+        case (.center, _): "Center"
         }
     }
 
     static func title(of name: String) -> String {
         switch name {
-        case "apple-menu": String(localized: "Apple Menu")
-        case "app-menu": String(localized: "App Menu")
+        case "apple-menu": "Apple Menu"
+        case "app-menu": "App Menu"
         case "omniwm": "OmniWM"
-        case "workspaces": String(localized: "Workspaces")
-        case "scratchpads": String(localized: "Scratchpads")
-        case "system-stats": String(localized: "System Stats")
-        case "stats": String(localized: "Stats")
-        case "clock": String(localized: "Clock")
-        case "battery": String(localized: "Battery")
-        case "volume": String(localized: "Volume")
-        case "media": String(localized: "Media")
-        case "calendar": String(localized: "Calendar")
-        case "weather": String(localized: "Weather")
-        case "hidden-bar-menu": String(localized: "Hidden Bar Menu")
-        case "launcher": String(localized: "Launcher")
-        case "active-window": String(localized: "Active Window")
-        case "input-source": String(localized: "Input Source")
-        case "wifi": String(localized: "Wi-Fi")
-        case "wifi-networks": String(localized: "Wi-Fi Networks")
-        case "bluetooth": String(localized: "Bluetooth")
-        case "battery-details": String(localized: "Battery Details")
-        case "world-clock": String(localized: "World Clock")
-        case "privacy": String(localized: "Privacy")
-        case "control-center": String(localized: "Control Center")
+        case "workspaces": "Workspaces"
+        case "scratchpads": "Scratchpads"
+        case "system-stats": "System Stats"
+        case "stats": "Stats"
+        case "clock": "Clock"
+        case "battery": "Battery"
+        case "volume": "Volume"
+        case "media": "Media"
+        case "calendar": "Calendar"
+        case "weather": "Weather"
+        case "hidden-bar-menu": "Hidden Bar Menu"
+        case "launcher": "Launcher"
+        case "active-window": "Active Window"
+        case "input-source": "Input Source"
+        case "wifi": "Wi-Fi"
+        case "wifi-networks": "Wi-Fi Networks"
+        case "bluetooth": "Bluetooth"
+        case "battery-details": "Battery Details"
+        case "world-clock": "World Clock"
+        case "privacy": "Privacy"
+        case "control-center": "Control Center"
         default:
             name.split(whereSeparator: { $0 == "-" || $0 == "_" })
                 .map { $0.count <= 2 ? $0.uppercased() : $0.prefix(1).uppercased() + $0.dropFirst() }

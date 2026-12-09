@@ -7,15 +7,10 @@ import OmniWMAutomation
 import OmniWMIPC
 
 extension IPCWindowStateCommand {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .toggleFloating: LocalizedStringResource(
-                "command.windowState.toggleFloating", defaultValue: "Toggle Focused Window Floating", table: "Commands",
-                bundle: .omniWM
-            )
-        case .close: LocalizedStringResource(
-                "command.windowState.close", defaultValue: "Close Focused Window", table: "Commands", bundle: .omniWM
-            )
+        case .toggleFloating: "Toggle Focused Window Floating"
+        case .close: "Close Focused Window"
         }
     }
 

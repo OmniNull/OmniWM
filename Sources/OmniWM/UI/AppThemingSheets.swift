@@ -129,7 +129,7 @@ struct AppThemingCustomEditor: View {
                 }
                 .settingsField(.appThemingCustom, row: row, leaf: "reload")
                 if custom.reload == .none {
-                    SettingsCaption(localized: "The app has to watch this file itself, or you reload it by hand.")
+                    SettingsCaption("The app has to watch this file itself, or you reload it by hand.")
                 }
             }
             .formStyle(.grouped)
@@ -169,7 +169,7 @@ struct AppThemingCustomEditor: View {
             && !custom.output.isEmpty && outputProblem == nil
     }
 
-    private func fileRow(_ title: LocalizedStringKey, path: Binding<String>, save: Bool) -> some View {
+    private func fileRow(_ title: String, path: Binding<String>, save: Bool) -> some View {
         HStack {
             TextField(
                 title,

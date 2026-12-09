@@ -484,7 +484,7 @@ extension WorldView {
         }
         let cache = controller.appInfoCache
         let info = cache.hasCachedInfo(for: entry.pid) ? cache.info(for: entry.pid) : nil
-        let name = info?.name ?? String(localized: "Unknown")
+        let name = info?.name ?? "Unknown"
         let title = AXWindowService.cachedTitle(windowId: UInt32(entry.windowId))
             ?? entry.managedReplacementMetadata?.title
         return IslandNavigationSnapshot.Window(

@@ -176,8 +176,8 @@ extension WindowSwitcherController {
             let title = presentation.title ?? ""
             return WindowSwitcherItem(
                 handle: handle,
-                title: title.isEmpty ? (presentation.name ?? String(localized: "Window")) : title,
-                appName: presentation.name ?? String(localized: "Unknown"),
+                title: title.isEmpty ? (presentation.name ?? "Window") : title,
+                appName: presentation.name ?? "Unknown",
                 icon: presentation.icon,
                 workspaceName: controller.settings.workspaces.displayName(for: workspace.name),
                 isMinimized: entry.observedState.isMinimized
@@ -209,7 +209,7 @@ extension WindowSwitcherController {
                     if metadata.role == .main,
                        controller.shellAppWindowManager.activeSheet(for: entry.token) != nil
                     {
-                        item.title += " — " + String(localized: "Dialog open")
+                        item.title += " — " + "Dialog open"
                     }
                 }
                 return item

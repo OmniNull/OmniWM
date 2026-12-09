@@ -30,7 +30,7 @@ struct ShellDesktopBarInspector: View {
                 }
                 if let row = display.settings(in: editor.settings.workspaceBar.monitorOverrides) {
                     SavedBarOverridesSection(
-                        title: String(localized: "All styles"),
+                        title: "All styles",
                         row: row,
                         shared: true
                     ) { _, change in
@@ -97,9 +97,9 @@ struct ShellDesktopBarInspector: View {
                 ForEach(WorkspaceBarWindowLevel.allCases) { Text($0.displayName).tag($0) }
             }
             DisclosureGroup("Advanced Positioning") {
-                offset(String(localized: "X Offset"), key: "xOffset", value: style?.settings.xOffset ?? bar.xOffset)
+                offset("X Offset", key: "xOffset", value: style?.settings.xOffset ?? bar.xOffset)
                     .help("Horizontal offset (negative = left, positive = right)")
-                offset(String(localized: "Y Offset"), key: "yOffset", value: style?.settings.yOffset ?? bar.yOffset)
+                offset("Y Offset", key: "yOffset", value: style?.settings.yOffset ?? bar.yOffset)
                     .help("Vertical offset (negative = down, positive = up)")
             }
         }
@@ -128,12 +128,12 @@ struct ShellDesktopBarInspector: View {
                 }
                 if (style?.settings.notchMode ?? bar.notchMode).isSplit {
                     slider(
-                        String(localized: "Active Zone Width"),
+                        "Active Zone Width",
                         key: "notchActiveZoneWidth",
                         value: style?.settings.notchActiveZoneWidth ?? bar.notchActiveZoneWidth,
                         range: 100 ... 400,
                         step: 10,
-                        format: { String(localized: "\(Int($0)) px") }
+                        format: { "\(Int($0)) px" }
                     )
                     .help("Width of the zone next to the notch that the focused workspace stays centered in")
                 }
@@ -148,7 +148,7 @@ struct ShellDesktopBarInspector: View {
                     .id(editor.barTarget("fillLeftOfNotchWidth"))
                 }
             }
-            SettingsCaption(localized: "Notch modes apply to the top edge only.")
+            SettingsCaption("Notch modes apply to the top edge only.")
         }
     }
 
@@ -171,7 +171,7 @@ struct ShellDesktopBarInspector: View {
     private func offset(_ label: String, key: String, value: Double) -> some View {
         SettingsNumberStepperRow(
             label: label, value: binding(key, value: value), step: 10,
-            valueText: String(localized: "\(Int(value)) px")
+            valueText: "\(Int(value)) px"
         )
     }
 
@@ -188,12 +188,12 @@ struct ShellDesktopBarInspector: View {
                 Text("Text").tag(WorkspaceBarNotificationBadgeMode.text)
             }
             slider(
-                String(localized: "Refresh Interval"),
+                "Refresh Interval",
                 key: "notificationBadgeRefreshIntervalSeconds",
                 value: style?.notificationBadgeRefreshIntervalSeconds ?? bar.notificationBadgeRefreshIntervalSeconds,
                 range: 1 ... 60,
                 step: 1,
-                format: { String(localized: "\(Int($0)) s") }
+                format: { "\(Int($0)) s" }
             )
             .disabled(bar.resolvedNotificationBadges == .off)
             Toggle(
@@ -222,20 +222,20 @@ struct ShellDesktopBarInspector: View {
             {
                 Toggle("Reveal at Screen Edge", isOn: binding("edgeReveal", value: style?.edgeReveal ?? bar.edgeReveal))
                 slider(
-                    String(localized: "Auto-Hide Reveal Delay"),
+                    "Auto-Hide Reveal Delay",
                     key: "autoHideRevealDelayMilliseconds",
                     value: style?.autoHideRevealDelayMilliseconds ?? bar.autoHideRevealDelayMilliseconds,
                     range: 0 ... 1000,
                     step: 50,
-                    format: { String(localized: "\(Int($0)) ms") }
+                    format: { "\(Int($0)) ms" }
                 )
                 slider(
-                    String(localized: "Auto-Hide Hide Delay"),
+                    "Auto-Hide Hide Delay",
                     key: "autoHideHideDelayMilliseconds",
                     value: style?.autoHideHideDelayMilliseconds ?? bar.autoHideHideDelayMilliseconds,
                     range: 0 ... 1000,
                     step: 50,
-                    format: { String(localized: "\(Int($0)) ms") }
+                    format: { "\(Int($0)) ms" }
                 )
             }
             Picker("Reveal on Modifier Hold", selection: binding(
@@ -246,12 +246,12 @@ struct ShellDesktopBarInspector: View {
             .help("Reveal the workspace bar while holding these modifiers. Can be combined with automatic hiding.")
             if bar.resolvedRevealModifier != .off {
                 slider(
-                    String(localized: "Reveal Hold Delay"),
+                    "Reveal Hold Delay",
                     key: "revealHoldMilliseconds",
                     value: style?.revealHoldMilliseconds ?? bar.revealHoldMilliseconds,
                     range: 0 ... 1000,
                     step: 50,
-                    format: { String(localized: "\(Int($0)) ms") }
+                    format: { "\(Int($0)) ms" }
                 )
             }
             Toggle("Hide in Native Fullscreen", isOn: binding(

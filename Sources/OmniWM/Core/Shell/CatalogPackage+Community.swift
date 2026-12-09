@@ -24,20 +24,20 @@ extension CatalogPackage {
     static func capabilityLines(kind: CatalogKind, capabilities: CatalogCapabilities) -> [String] {
         var lines: [String] = switch kind {
         case .style: [
-                String(localized: "Window and workspace actions"),
-                String(localized: "Clipboard and files you pick or drop"),
-                String(localized: "Opens links")
+                "Window and workspace actions",
+                "Clipboard and files you pick or drop",
+                "Opens links"
             ]
-        case .widget: [String(localized: "Window and workspace actions")]
-        case .palette: [String(localized: "Colors only")]
+        case .widget: ["Window and workspace actions"]
+        case .palette: ["Colors only"]
         }
         if kind == .widget, capabilities.files {
-            lines.append(String(localized: "Files you pick or drop"))
-            lines.append(String(localized: "Opens links"))
+            lines.append("Files you pick or drop")
+            lines.append("Opens links")
         }
-        if kind == .widget, capabilities.clipboard { lines.append(String(localized: "Clipboard")) }
+        if kind == .widget, capabilities.clipboard { lines.append("Clipboard") }
         for host in capabilities.network {
-            lines.append(String(localized: "Network: \(host), after you allow it"))
+            lines.append("Network: \(host), after you allow it")
         }
         return lines
     }
