@@ -217,17 +217,19 @@ private struct WelcomeSetupUndo {
             }
         }
 
-        var blocked: [Int]
-        repeat {
-            blocked = globalIndices.filter { index in
-                restored[index] != currentTriggers[index] && globalIndices.contains { other in
-                    index != other && restored[index].conflicts(with: restored[other])
+        while true {
+            var blocked: [Int] = []
+            for index in globalIndices where restored[index] != currentTriggers[index] {
+                for other in globalIndices where other != index && restored[index].conflicts(with: restored[other]) {
+                    blocked.append(index)
+                    break
                 }
             }
+            guard !blocked.isEmpty else { break }
             for index in blocked {
                 restored[index] = currentTriggers[index]
             }
-        } while !blocked.isEmpty
+        }
 
         for index in globalIndices {
             current.hotkeyBindings[index].binding = restored[index]
