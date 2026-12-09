@@ -155,6 +155,33 @@ final class NiriEdgePicturesTests: XCTestCase {
         XCTAssertTrue(surface.destroyed)
     }
 
+    func testSharedEdgeKeepsStillThroughMotionAndRestWithoutStartingLiveCapture() throws {
+        let surface = Surface()
+        let still = try image()
+        let presenter = NiriEdgePictures(
+            capture: { _, finish in finish(still)
+                return nil
+            },
+            prepareStream: { _, _, _ in
+                XCTFail("A horizontal shared-edge preview should use its still image")
+                return nil
+            },
+            makeSurface: { surface }, activate: { _, _ in }
+        )
+        defer { presenter.reset() }
+        let overflow = CGRect(x: displayFrame.maxX - 80, y: 20, width: 400, height: 240)
+        var edge = plan(pictured: [token: overflow], orientation: .horizontal)
+        edge.diff.showsSharedEdgePreviews = true
+        edge.diff.picturePreparation = NiriPicturePreparation(isSettled: false)
+        presenter.reconcile(edge)
+        XCTAssertEqual(surface.geometry?.panelFrame.width, 80)
+        edge.diff.edgeHiddenFrames[token] = overflow.offsetBy(dx: 20, dy: 0)
+        edge.diff.picturePreparation = NiriPicturePreparation(isSettled: true)
+        presenter.reconcile(edge)
+        XCTAssertEqual(surface.geometry?.panelFrame.width, 60)
+        XCTAssertTrue(presenter.pictures[token]?.content?.image === still)
+    }
+
     func testSharedEdgeLayoutPlanParksAndSelectsThePicturedWindow() throws {
         var focused: [WindowToken] = []
         let controller = WindowAdmissionTestSupport.controller(

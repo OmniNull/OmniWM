@@ -9,7 +9,7 @@ extension NiriEdgePictures {
     func reconcileLiveStreams() {
         guard let prepareStream else { return }
         let suspended = isOverviewOpen() || isUnderMemoryPressure
-        for (token, picture) in pictures {
+        for (token, picture) in pictures where picture.orientation == .vertical {
             guard !suspended, isCaptureEligible(token) else {
                 picture.stream?.stop()
                 picture.stream = nil
@@ -123,9 +123,7 @@ extension NiriEdgePictures {
     }
 
     private func isVisibleForStreaming(_ picture: Picture) -> Bool {
-        let visible = picture.geometry.visibleFrame
-        let span = picture.orientation == .horizontal ? visible.width : visible.height
-        return span >= Self.minimumLivePictureHeight
+        picture.geometry.visibleFrame.height >= Self.minimumLivePictureHeight
             && picture.surface?.isVisibleForCapture == true
     }
 }
