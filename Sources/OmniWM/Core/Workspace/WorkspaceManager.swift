@@ -40,6 +40,7 @@ final class WorkspaceManager {
 
     private(set) lazy var projections = WorkspaceProjectionCache(manager: self)
     var onGapsChanged: (() -> Void)?
+    var onNativeFocusOwnerChanged: ((NativeFocusOwner) -> Void)?
     var onSessionStateChanged: ((SessionSurfaceInvalidationScope) -> Void)?
     var onRuntimeInvalidation:
         ((WorkspaceDescriptor.ID?, InvalidationDomain, SessionSurfaceInvalidationScope) -> Void)?

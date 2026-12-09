@@ -60,18 +60,18 @@ final class AXEventHandler {
         ((AXManagedWindowIdentity, AXManagedWindowIdentity) async -> Bool)?
     var managedWindowIdentityRebindTargetIsAliveProvider: ((pid_t) -> Bool)?
     var lastWindowlessClose: (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)?
-    var frontToBackWindowProvider: () -> [(token: WindowToken, layer: Int)]? = {
+    var frontToBackWindowProvider: () -> [WindowToken]? = {
         guard let windows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
         return windows.compactMap { window in
             guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
-                  let windowId = window[kCGWindowNumber as String] as? Int,
-                  let layer = window[kCGWindowLayer as String] as? Int
+                  let windowId = window[kCGWindowNumber as String] as? Int
             else { return nil }
-            return (WindowToken(pid: pid, windowId: windowId), layer)
+            return WindowToken(pid: pid, windowId: windowId)
         }
     }
+
     var frontmostApplicationPIDProvider: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
     var applicationIsHiddenProvider: @MainActor (pid_t) -> Bool = AXEventHandler.nativeApplicationIsHidden

@@ -23,6 +23,9 @@ extension WorkspaceManager {
                 return self.applyActionPlan(plan, to: token)
             }
         )
+        if nativeFocusOwner != previousFocus.nativeFocusOwner {
+            onNativeFocusOwnerChanged?(nativeFocusOwner)
+        }
         if case let .workspaceAssigned(token, _, destination, _, _) = event,
            entry(for: token)?.target.hostedMetadata?.role == .main
         {

@@ -155,6 +155,13 @@ extension AXEventHandler {
         scheduleWindowRuleReevaluationIfNeeded(targets: [.pid(token.pid)])
     }
 
+    func invalidateWindowlessClose(ifFocusMovedTo owner: NativeFocusOwner) {
+        guard let departure = lastWindowlessClose,
+              owner != .external(pid: departure.token.pid, windowId: nil)
+        else { return }
+        lastWindowlessClose = nil
+    }
+
     private func recoverTopmostFocusAfterClose(_ entry: WindowState, controller: WMController) {
         guard controller.intentLedger.activeManagedRequest == nil,
               !controller.shouldSuppressManagedFocusRecovery,
@@ -165,12 +172,8 @@ extension AXEventHandler {
         let windows = frontToBackWindowProvider()
         let frontmostPID = frontmostApplicationPIDProvider()
         if frontmostPID == entry.pid,
-           windows?.contains(where: { window in
-               guard window.token != entry.token, window.token.pid == entry.pid else { return false }
-               if controller.workspaceManager.entry(for: window.token) != nil {
-                   return isEligibleTopmostFocusWindow(window.token, controller: controller)
-               }
-               return window.layer == 0
+           windows?.contains(where: {
+               $0 != entry.token && $0.pid == entry.pid && isEligibleTopmostFocusWindow($0, controller: controller)
            }) != true
         {
             lastWindowlessClose = (entry.token, entry.workspaceId)
@@ -180,8 +183,8 @@ extension AXEventHandler {
 
         guard !hasRecentMouseFocusIntent(forPID: frontmostPID ?? entry.pid),
               let next = windows?.first(where: {
-                  $0.token != entry.token && isEligibleTopmostFocusWindow($0.token, controller: controller)
-              })?.token
+                  $0 != entry.token && isEligibleTopmostFocusWindow($0, controller: controller)
+              })
         else { return }
         controller.focusWindow(next)
     }

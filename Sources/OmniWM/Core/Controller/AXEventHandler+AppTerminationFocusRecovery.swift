@@ -87,7 +87,7 @@ extension AXEventHandler {
         guard let departure = appTerminationFocusDeparture(controller: controller),
               departure.token.pid == pid,
               !controller.settings.focus.topmostFocusAfterClose
-                  || controller.intentLedger.activeManagedRequest.map({ $0.token.pid == pid }) != false,
+              || (controller.intentLedger.activeManagedRequest?.token.pid ?? pid) == pid,
               let preferredToken = appTerminationFocusCandidate(for: departure, controller: controller)
         else {
             return nil
@@ -142,9 +142,8 @@ extension AXEventHandler {
                   !controller.isSystemModalFocusActive
             else { return nil }
             return frontToBackWindowProvider()?.first {
-                $0.token.pid != departure.token.pid
-                    && isEligibleTopmostFocusWindow($0.token, controller: controller)
-            }?.token
+                $0.pid != departure.token.pid && isEligibleTopmostFocusWindow($0, controller: controller)
+            }
         }
         guard let token = controller.workspaceManager.preferredFocusToken(in: departure.workspaceId),
               token.pid != departure.token.pid
@@ -205,6 +204,7 @@ extension AXEventHandler {
     }
 
     func preservesAppTerminationRecoveryViewport(for token: WindowToken) -> Bool {
+        // Topmost recovery uses normal Niri activation to reveal the selected window.
         guard let controller, !controller.settings.focus.topmostFocusAfterClose else { return false }
         return controller.intentLedger.openAppTerminationFocusRecovery()?.payload.preferredToken == token
     }
