@@ -110,7 +110,7 @@ extension CommunityCatalog {
         return requests
     }
 
-    func fetchIndex() async -> Result<CatalogIndex, any Error>? {
+    func fetchIndex() async -> Result<CommunityCatalogSource.Fetch, any Error>? {
         guard let source else { return nil }
         do {
             return try await .success(service.refresh { try await source.catalog() }.value)

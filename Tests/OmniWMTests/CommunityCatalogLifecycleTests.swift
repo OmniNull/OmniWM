@@ -145,20 +145,20 @@ extension CommunityCatalogTests {
         let service = CommunityCatalogService()
         let loads = Mutex(0)
         let index = CatalogIndex(generatedAt: reference, packages: [])
-        let load: @Sendable () async throws -> CatalogIndex = {
+        let load: @Sendable () async throws -> CommunityCatalogSource.Fetch = {
             loads.withLock { $0 += 1 }
-            return index
+            return CommunityCatalogSource.Fetch(index: index)
         }
 
         let first = service.refresh(load)
         XCTAssertEqual(service.refresh(load), first)
-        let firstIndex = try await first.value
+        let firstIndex = try await first.value.index
         XCTAssertEqual(firstIndex, index)
         XCTAssertEqual(loads.withLock { $0 }, 1)
 
         let next = service.refresh(load)
         XCTAssertNotEqual(next, first)
-        let nextIndex = try await next.value
+        let nextIndex = try await next.value.index
         XCTAssertEqual(nextIndex, index)
         XCTAssertEqual(loads.withLock { $0 }, 2)
     }

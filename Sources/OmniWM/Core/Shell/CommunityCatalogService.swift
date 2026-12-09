@@ -14,7 +14,7 @@ final class CommunityCatalogService {
     @ObservationIgnored let styles = CommunityStyleSession()
     private(set) var updateCount = 0
     @ObservationIgnored var onUpdateCountChange: (@MainActor (Int) -> Void)?
-    @ObservationIgnored private var refreshing: Task<CatalogIndex, any Error>?
+    @ObservationIgnored private var refreshing: Task<CommunityCatalogSource.Fetch, any Error>?
     @ObservationIgnored private var runtimeState: RuntimeStateStore?
     @ObservationIgnored private var countedSource: String?
     @ObservationIgnored let flexRecipes: FlexRecipeStore?
@@ -23,7 +23,9 @@ final class CommunityCatalogService {
         self.flexRecipes = flexRecipes
     }
 
-    func refresh(_ load: @escaping @Sendable () async throws -> CatalogIndex) -> Task<CatalogIndex, any Error> {
+    func refresh(
+        _ load: @escaping @Sendable () async throws -> CommunityCatalogSource.Fetch
+    ) -> Task<CommunityCatalogSource.Fetch, any Error> {
         if let refreshing { return refreshing }
         let task = Task {
             defer { refreshing = nil }

@@ -82,6 +82,9 @@ struct CommunityDetail: View {
             if let url = listing.repositoryURL {
                 Link("View on GitHub", destination: url)
             }
+            if let package = listing.package, let report = CommunityCatalogSource.reportURL(for: package.id) {
+                Link("Report…", destination: report)
+            }
             if catalog.busy.contains(listing.id) {
                 ProgressView().controlSize(.small)
             }

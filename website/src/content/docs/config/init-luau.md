@@ -591,7 +591,7 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Updating** a recipe that's on loads the new version first and shows what it adds; the old version keeps running until you confirm. Updating one that's off replaces its files, and removing one, which turns it off first, moves them to `flex/.backups/`.
 - Up to 8 recipes can be on at once. Each runs in its own Luau VM with a 16 MiB heap, and `omniwm.store` keeps each recipe's values separately.
 
-To publish one, put `package.luau` (the same fields as a palette's, with an OmniFlex category) and `init.luau` at the root of a repository, or in `flex/<name>/` in a collection. A recipe carries only Luau files and text; Community refuses executable files.
+To publish one, put `package.luau` (the same fields as a palette's, with an OmniFlex category) and `init.luau` at the root of a repository, or in `flex/<name>/` in a collection. A recipe carries only Luau files, `README.md`, a licence file and previews; Community refuses executable files. [Publish to Community](/omnishell/guides/publish/) covers the rest.
 
 ## Recipes
 

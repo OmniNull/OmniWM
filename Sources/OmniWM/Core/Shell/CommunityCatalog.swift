@@ -207,8 +207,8 @@ final class CommunityCatalog {
             try Task.checkCancellation()
             if let loadedIndex {
                 switch loadedIndex {
-                case let .success(index): self.index = index
-                    problem = nil
+                case let .success(fetch): index = fetch.index
+                    problem = fetch.stale
                 case let .failure(error): problem = Self.message(for: error)
                 }
             } else {
