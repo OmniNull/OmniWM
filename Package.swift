@@ -262,7 +262,7 @@ let package = Package(
         ),
         .testTarget(
             name: "OmniWMCatalogTests",
-            dependencies: ["OmniWMCatalog", "OmniWMCatalogTool"],
+            dependencies: ["OmniWM", "OmniWMCatalog", "OmniWMCatalogTool"],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
                 .treatAllWarnings(as: .error)
