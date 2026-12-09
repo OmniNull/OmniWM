@@ -79,6 +79,7 @@ struct CommunityView: View {
                 Text("Widgets").tag(CatalogKind?.some(.widget))
                 Text("Palettes").tag(CatalogKind?.some(.palette))
                 Text("Apps").tag(CatalogKind?.some(.app))
+                Text("OmniFlex").tag(CatalogKind?.some(.flex))
             }
             .labelsHidden()
             .fixedSize()

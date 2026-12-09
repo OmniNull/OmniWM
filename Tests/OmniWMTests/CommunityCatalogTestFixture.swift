@@ -34,13 +34,14 @@ extension CommunityCatalogTests {
     }
 
     func load(
-        _ packages: [CatalogPackage], removed: [CatalogRemoval] = [], in context: Context
+        _ packages: [CatalogPackage], removed: [CatalogRemoval] = [], in context: Context,
+        flexRecipes: FlexRecipeStore? = nil
     ) async throws -> CommunityCatalog {
         try writeIndex(packages, removed: removed, in: context)
         let catalog = CommunityCatalog(
             configuration: context.configuration,
             source: CommunityCatalogSource(index: context.index),
-            service: context.service, officialSource: nil
+            service: context.service, officialSource: nil, flexRecipes: flexRecipes
         )
         await catalog.load()
         XCTAssertNil(catalog.problem)

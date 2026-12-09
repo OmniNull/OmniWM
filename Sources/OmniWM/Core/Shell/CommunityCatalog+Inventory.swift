@@ -6,6 +6,17 @@ import OmniWMCatalog
 
 extension CommunityCatalog {
     func scanInstalled() async throws -> Installed {
+        var installed = try await scanShell()
+        if let flexRecipes {
+            try flexRecipes.load()
+            for recipe in flexRecipes.recipes {
+                installed.flexReceipts[recipe.name] = recipe.receipt
+            }
+        }
+        return installed
+    }
+
+    private func scanShell() async throws -> Installed {
         try await configuration.edit(refreshMetadata: false, scansSources: false) { shell in
             var installed = Installed()
             let layers = [shell] + ShellProfiles.names(in: shell).map { shell.appendingPathComponent($0) }
@@ -50,6 +61,7 @@ extension CommunityCatalog {
         case .widget: installed.widgetReceipts[package.name]
         case .palette: installed.paletteReceipts[package.name]
         case .app: installed.appReceipts[package.name]
+        case .flex: installed.flexReceipts[package.name]
         }
     }
 
@@ -59,6 +71,7 @@ extension CommunityCatalog {
         case .widget: installed.widgetNames.contains(package.name)
         case .palette: installed.paletteNames.contains(package.name)
         case .app: installed.appNames.contains(package.name)
+        case .flex: installed.flexReceipts[package.name] != nil
         }
     }
 
@@ -74,6 +87,8 @@ extension CommunityCatalog {
         case .app:
             ShellStyleInstaller.appsDirectory(for: configuration.shellDirectory)
                 .appendingPathComponent(package.name, isDirectory: true)
+        case .flex:
+            (flexRecipes ?? .live).root.appendingPathComponent(package.name, isDirectory: true)
         }
     }
 

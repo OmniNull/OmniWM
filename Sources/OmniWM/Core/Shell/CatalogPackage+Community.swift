@@ -31,6 +31,11 @@ extension CatalogPackage {
         case .widget: ["Window and workspace actions"]
         case .app: ["Opens its own window"]
         case .palette: ["Colors only"]
+        case .flex: [
+                "Installs turned off",
+                "When on: shortcuts, modes, window rules, commands and events",
+                "When on: its callbacks can launch programs"
+            ]
         }
         let component = kind == .widget || kind == .app
         if component, capabilities.files {

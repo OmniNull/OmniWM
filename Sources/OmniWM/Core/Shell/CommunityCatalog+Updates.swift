@@ -8,7 +8,9 @@ extension CommunityCatalog {
     func requestUpdate(_ listing: CommunityListing) async {
         guard case .update = status(of: listing), let receipt = receipt(for: listing),
               !isRemoved(listing) else { return }
-        guard listing.kind != .palette else { return await requestPaletteUpdate(listing, receipt: receipt) }
+        guard listing.kind != .palette, listing.kind != .flex else {
+            return await requestDirectUpdate(listing, receipt: receipt)
+        }
         do {
             guard let prepared = try await prepareUpdate(listing, receipt: receipt),
                   receipt == self.receipt(for: listing), isCurrent(listing) else { return }
@@ -33,7 +35,7 @@ extension CommunityCatalog {
         }
         if let prepared = confirmed?.prepared {
             await commit(listing, prepared, confirmedEdits: confirmedEdits)
-        } else if listing.kind == .palette {
+        } else if listing.kind == .palette || listing.kind == .flex {
             await applyUpdate(listing, receipt: receipt, confirmedEdits: confirmedEdits)
         } else {
             do {
@@ -78,11 +80,12 @@ extension CommunityCatalog {
         }
     }
 
-    private func requestPaletteUpdate(_ listing: CommunityListing, receipt: ShellStyleInstaller.Receipt) async {
+    private func requestDirectUpdate(_ listing: CommunityListing, receipt: ShellStyleInstaller.Receipt) async {
         let name = listing.name
         let shell = configuration.shellDirectory
+        let palette = listing.kind == .palette
         let changed = await Task.detached {
-            (try? ShellStyleInstaller.paletteHasChanges(name, in: shell, from: receipt)) ?? true
+            palette && (try? ShellStyleInstaller.paletteHasChanges(name, in: shell, from: receipt)) ?? palette
         }.value
         guard receipt == self.receipt(for: listing) else { return }
         let added = listing.package.map { Self.addedCapabilities($0, since: receipt) } ?? []
@@ -126,14 +129,15 @@ extension CommunityCatalog {
         case let .style(offer):
             update = try await .style(Self.fetchStyle(offer).payload, catalog: nil)
         case let .catalog(package):
-            guard let source, package.kind != .palette else { return nil }
+            guard let source, package.kind != .palette, package.kind != .flex else { return nil }
             let payload = try await source.payload(for: package)
             let catalog = ShellStyleInstaller.Catalog(package)
             update = switch package.kind {
             case .style: .style(payload, catalog: catalog)
             case .app: .app(payload, version: package.version, catalog: catalog)
             case .widget,
-                 .palette: .widget(payload, version: package.version, catalog: catalog)
+                 .palette,
+                 .flex: .widget(payload, version: package.version, catalog: catalog)
             }
         case .installed:
             return nil

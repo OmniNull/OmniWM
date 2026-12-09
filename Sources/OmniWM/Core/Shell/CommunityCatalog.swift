@@ -54,6 +54,7 @@ final class CommunityCatalog {
         var paletteNames: Set<String> = []
         var appReceipts: [String: ShellStyleInstaller.Receipt] = [:]
         var appNames: Set<String> = [ShellAppWindowManager.exampleID]
+        var flexReceipts: [String: ShellStyleInstaller.Receipt] = [:]
     }
 
     static let officialStyleSource: (any ShellStyleSource)? =
@@ -64,6 +65,7 @@ final class CommunityCatalog {
     let service: CommunityCatalogService
     let appVersion: ReleaseVersion?
     let officialSource: (any ShellStyleSource)?
+    let flexRecipes: FlexRecipeStore?
     let updateSourceID: String?
     private(set) var index: CatalogIndex?
     private(set) var sorted: [CommunityListing] = []
@@ -99,13 +101,15 @@ final class CommunityCatalog {
     init(
         configuration: ShellConfigurationCoordinator, source: CommunityCatalogSource? = .current,
         service: CommunityCatalogService = .shared, appVersion: ReleaseVersion? = Bundle.main.releaseVersion,
-        officialSource: (any ShellStyleSource)? = CommunityCatalog.officialStyleSource
+        officialSource: (any ShellStyleSource)? = CommunityCatalog.officialStyleSource,
+        flexRecipes: FlexRecipeStore? = nil
     ) {
         self.configuration = configuration
         self.source = source
         self.service = service
         self.appVersion = appVersion ?? source?.appVersion
         self.officialSource = officialSource
+        self.flexRecipes = flexRecipes
         updateSourceID = Self.sourceID(catalog: source, official: officialSource)
     }
 
@@ -241,6 +245,7 @@ final class CommunityCatalog {
         switch package.kind {
         case .style: configuration.config.profile == package.name
         case .palette: configuration.config.themeName == package.name
+        case .flex: flexRecipes?.recipes.first { $0.name == package.name }?.enabled == true
         case .widget,
              .app: false
         }
@@ -326,7 +331,8 @@ extension CommunityCatalog {
             case .style: _ = try await configuration.selectProfile(listing.name)
             case .palette: _ = try await configuration.selectTheme(listing.name)
             case .widget,
-                 .app: break
+                 .app,
+                 .flex: break
             }
             return nil
         }
@@ -361,6 +367,10 @@ extension CommunityCatalog {
         guard let receipt else { throw ShellStyleInstaller.Failure("\(name) is not installed") }
         if kind == .widget { return try await configuration.removeWidget(name, expected: receipt) }
         if kind == .app { return try await configuration.removeApp(name, expected: receipt) }
+        if kind == .flex {
+            guard let flexRecipes else { throw ShellStyleInstaller.Failure("OmniFlex recipes aren't available here") }
+            return try flexRecipes.remove(name, expected: receipt)
+        }
         return try await configuration.removePalette(name, expected: receipt)
     }
 
@@ -421,30 +431,6 @@ extension CommunityCatalog {
         } catch {
             notice = Self.message(for: error)
             return nil
-        }
-    }
-
-    func placeCatalogPackage(
-        _ package: CatalogPackage, payload: ShellStylePayload, expected: ShellStyleInstaller.Expectation?
-    ) async throws -> URL? {
-        let catalog = ShellStyleInstaller.Catalog(package)
-        switch package.kind {
-        case .style:
-            return try await configuration.installStyle(
-                payload, replacing: expected != nil, catalog: catalog, expected: expected
-            )
-        case .widget:
-            return try await configuration.installWidget(
-                payload, version: package.version, catalog: catalog, expected: expected
-            )
-        case .palette:
-            return try await configuration.installPalette(
-                payload, version: package.version, catalog: catalog, expected: expected
-            )
-        case .app:
-            return try await configuration.installApp(
-                payload, version: package.version, catalog: catalog, expected: expected
-            )
         }
     }
 

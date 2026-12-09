@@ -8,7 +8,7 @@ import OmniWMCatalog
 @MainActor
 @Observable
 final class CommunityCatalogService {
-    static let shared = CommunityCatalogService()
+    static let shared = CommunityCatalogService(flexRecipes: .live)
     static let automaticCheckInterval: TimeInterval = 86400
 
     @ObservationIgnored let styles = CommunityStyleSession()
@@ -17,6 +17,11 @@ final class CommunityCatalogService {
     @ObservationIgnored private var refreshing: Task<CatalogIndex, any Error>?
     @ObservationIgnored private var runtimeState: RuntimeStateStore?
     @ObservationIgnored private var countedSource: String?
+    @ObservationIgnored let flexRecipes: FlexRecipeStore?
+
+    init(flexRecipes: FlexRecipeStore? = nil) {
+        self.flexRecipes = flexRecipes
+    }
 
     func refresh(_ load: @escaping @Sendable () async throws -> CatalogIndex) -> Task<CatalogIndex, any Error> {
         if let refreshing { return refreshing }
@@ -56,7 +61,8 @@ final class CommunityCatalogService {
         }
         runtimeState.communityLastCheckedAt = now
         let catalog = CommunityCatalog(
-            configuration: configuration, source: source, service: self, officialSource: officialSource
+            configuration: configuration, source: source, service: self, officialSource: officialSource,
+            flexRecipes: flexRecipes
         )
         await catalog.load(refreshingStyles: true, includesBrowsedRepositories: false)
     }

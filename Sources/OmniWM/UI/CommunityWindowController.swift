@@ -27,7 +27,7 @@ final class CommunityWindowController {
                 Task { await catalog.load() }
             }
         } else {
-            catalog = CommunityCatalog(configuration: configuration)
+            catalog = CommunityCatalog(configuration: configuration, flexRecipes: .live)
             catalog.onlyUpdates = showingUpdates
             self.catalog = catalog
         }

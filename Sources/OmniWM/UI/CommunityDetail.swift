@@ -179,6 +179,7 @@ extension CatalogKind {
         case .widget: "Widget"
         case .palette: "Palette"
         case .app: "App"
+        case .flex: "OmniFlex Recipe"
         }
     }
 }

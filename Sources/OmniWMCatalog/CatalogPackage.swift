@@ -8,6 +8,7 @@ package enum CatalogKind: String, Codable, CaseIterable, Sendable {
     case widget
     case palette
     case app
+    case flex
 }
 
 package enum CatalogCategory: String, Codable, CaseIterable, Sendable {
@@ -23,6 +24,13 @@ package enum CatalogCategory: String, Codable, CaseIterable, Sendable {
     case light = "Light"
     case dark = "Dark"
     case adaptive = "Adaptive"
+    case shortcutsAndModes = "Shortcuts & Modes"
+    case rulesAndPlacement = "Rules & Placement"
+    case navigationAndFocus = "Navigation & Focus"
+    case layoutAndSizing = "Layout & Sizing"
+    case workspacesAndDisplays = "Workspaces & Displays"
+    case eventsAndAutomation = "Events & Automation"
+    case appLaunching = "App Launching & Integrations"
     case other = "Other"
 
     package init(from decoder: any Decoder) throws {
@@ -48,7 +56,14 @@ package enum CatalogCategory: String, Codable, CaseIterable, Sendable {
              (.utilities, .app),
              (.light, .palette),
              (.dark, .palette),
-             (.adaptive, .palette):
+             (.adaptive, .palette),
+             (.shortcutsAndModes, .flex),
+             (.rulesAndPlacement, .flex),
+             (.navigationAndFocus, .flex),
+             (.layoutAndSizing, .flex),
+             (.workspacesAndDisplays, .flex),
+             (.eventsAndAutomation, .flex),
+             (.appLaunching, .flex):
             true
         default:
             false

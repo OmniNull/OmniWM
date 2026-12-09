@@ -17,7 +17,9 @@ struct CatalogCandidate {
         let paths = Set(source.files.map(\.path))
         if paths.contains(CatalogManifest.styleFile) { return [Self(kind: .style, prefix: "")] }
         if paths.contains(CatalogManifest.widgetFile) { return [Self(kind: .widget, prefix: "")] }
-        if paths.contains(CatalogManifest.paletteManifest) { return [Self(kind: .palette, prefix: "")] }
+        if paths.contains(CatalogManifest.paletteManifest) {
+            return [Self(kind: paths.contains(CatalogManifest.flexEntry) ? .flex : .palette, prefix: "")]
+        }
 
         let rootCollection = source.collection
         return paths.sorted().compactMap { path in
@@ -33,6 +35,8 @@ struct CatalogCandidate {
                 return Self(kind: .app, prefix: components.dropLast().joined(separator: "/") + "/")
             case ("palettes", CatalogManifest.paletteManifest):
                 return Self(kind: .palette, prefix: components.dropLast().joined(separator: "/") + "/")
+            case ("flex", CatalogManifest.paletteManifest):
+                return Self(kind: .flex, prefix: components.dropLast().joined(separator: "/") + "/")
             default:
                 return nil
             }
@@ -45,7 +49,8 @@ struct CatalogCandidate {
         case .style: CatalogManifest.styleFile
         case .widget,
              .app: CatalogManifest.widgetFile
-        case .palette: CatalogManifest.paletteManifest
+        case .palette,
+             .flex: CatalogManifest.paletteManifest
         }
         guard let manifestFile = files[manifestPath] else { throw CatalogToolFailure("Missing \(manifestPath)") }
         let manifestBytes = try await manifestFile.read(limit: CatalogLimits.luauSourceBytes)
@@ -60,6 +65,7 @@ struct CatalogCandidate {
         case .widget: CatalogManifest.widgetCode
         case .app: CatalogManifest.appCode
         case .palette: CatalogPalette.sourceName
+        case .flex: CatalogManifest.flexEntry
         case .style: nil
         }
         if let code, files[code] == nil { throw CatalogToolFailure("Missing \(code)") }
@@ -93,6 +99,7 @@ struct CatalogCandidate {
         var remaining = CatalogLimits.decodedPackageBytes
         for file in source.files where file.path.hasPrefix(prefix) {
             let relative = String(file.path.dropFirst(prefix.count))
+            if kind == .flex, file.kind == .regular, !CatalogVerification.isFlexPath(relative) { continue }
             guard file.kind != .unsupported else {
                 throw CatalogToolFailure(
                     "\(relative) is a symlink, a setuid or setgid file, or another unsupported file"
@@ -117,7 +124,7 @@ struct CatalogCandidate {
         let folderName = prefix.split(separator: "/").last.map(String.init)
             ?? source.root.split(separator: "/").last.map(String.init)
         let name: String?
-        if kind == .palette {
+        if kind == .palette || kind == .flex {
             name = folderName ?? manifest.name
         } else {
             let localFolder = source.localID == nil ? nil : source.folder.lastPathComponent
@@ -283,7 +290,7 @@ struct CatalogCandidate {
 extension CatalogSource {
     fileprivate var collection: String? {
         guard let name = root.split(separator: "/").last,
-              name == "styles" || name == "widgets" || name == "palettes" || name == "apps" else { return nil }
+              ["styles", "widgets", "palettes", "apps", "flex"].contains(name) else { return nil }
         return String(name)
     }
 }

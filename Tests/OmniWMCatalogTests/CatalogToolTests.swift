@@ -151,6 +151,77 @@ final class CatalogToolTests: XCTestCase {
         XCTAssertEqual(source.data, Data(Fixture.paletteColors.utf8))
     }
 
+    func testBuildsAnOmniFlexRecipeFromACollectionAndFromTheRoot() async throws {
+        let name = "focus-keys"
+        let collection = try Fixture()
+        defer { collection.remove() }
+        try collection.writeRecipe(name, at: "flex/\(name)")
+        let index = try await collection.build()
+        let package = try XCTUnwrap(index.packages.first)
+        XCTAssertEqual(index.skipped, [])
+        XCTAssertEqual(package.kind, .flex)
+        XCTAssertEqual(package.name, name)
+        XCTAssertEqual(package.category, .shortcutsAndModes)
+        XCTAssertEqual(
+            Set(try collection.payload(for: package).files.map(\.path)),
+            [CatalogManifest.paletteManifest, CatalogManifest.flexEntry]
+        )
+
+        let root = try Fixture()
+        defer { root.remove() }
+        try root.writeRecipe(name)
+        let rootIndex = try await root.build()
+        XCTAssertEqual(rootIndex.skipped.map(\.reason), [])
+        XCTAssertEqual(rootIndex.packages.map(\.kind), [.flex])
+    }
+
+    func testAnOmniFlexRecipeKeepsOnlyItsOwnFilesAndChecksItsKindMarker() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeRecipe("marked", at: "flex/marked")
+        let marked = fixture.url("flex/marked/\(CatalogManifest.paletteManifest)")
+        try String(contentsOf: marked, encoding: .utf8)
+            .replacingOccurrences(of: "title =", with: "kind = \"flex\", title =")
+            .write(to: marked, atomically: true, encoding: .utf8)
+        try fixture.write("license", at: "flex/marked/LICENSE")
+        try fixture.write("return {}", at: "flex/marked/lib/keys.luau")
+        try fixture.writeRecipe("mislabeled", at: "flex/mislabeled")
+        let mislabeled = fixture.url("flex/mislabeled/\(CatalogManifest.paletteManifest)")
+        try String(contentsOf: mislabeled, encoding: .utf8)
+            .replacingOccurrences(of: "title =", with: "kind = \"palette\", title =")
+            .write(to: mislabeled, atomically: true, encoding: .utf8)
+
+        let index = try await fixture.build()
+
+        let package = try XCTUnwrap(index.packages.first)
+        XCTAssertEqual(index.packages.map(\.name), ["marked"])
+        XCTAssertEqual(
+            Set(try fixture.payload(for: package).files.map(\.path)),
+            [CatalogManifest.paletteManifest, CatalogManifest.flexEntry, "lib/keys.luau"]
+        )
+        XCTAssertEqual(index.skipped.map(\.source), ["\(fixture.id)/flex/mislabeled/"])
+    }
+
+    func testAnOmniFlexRecipeNeedsItsEntryAndCarriesNoProgram() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeRecipe("missing", at: "flex/missing", entry: false)
+        try fixture.writeRecipe("program", at: "flex/program")
+        try fixture.write("tool", at: "flex/program/tool")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: S_IRWXU], ofItemAtPath: fixture.url("flex/program/tool").path
+        )
+        try fixture.writeRecipe("setid", at: "flex/setid")
+        try fixture.write("license", at: "flex/setid/LICENSE")
+        XCTAssertEqual(chmod(fixture.url("flex/setid/LICENSE").path, S_IRUSR | S_IWUSR | S_ISUID), 0)
+        let index = try await fixture.build()
+        XCTAssertEqual(index.packages, [])
+        let reasons = Dictionary(uniqueKeysWithValues: index.skipped.map { ($0.source, $0.reason) })
+        XCTAssertTrue(try XCTUnwrap(reasons["\(fixture.id)/flex/setid/"]).contains("setuid or setgid"))
+        XCTAssertTrue(try XCTUnwrap(reasons["\(fixture.id)/flex/missing/"]).contains(CatalogManifest.flexEntry))
+        XCTAssertTrue(try XCTUnwrap(reasons["\(fixture.id)/flex/program/"]).contains("no provider declares it"))
+    }
+
     func testPaletteCollectionChecksColorSchemaAndKeepsValidSibling() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -438,6 +509,16 @@ extension CatalogToolTests {
                      title = "Fixture palette", license = "GPL-2.0-only", category = "\(CatalogCategory.adaptive.rawValue)" }
             """, at: prefix + CatalogManifest.paletteManifest)
             try write(colors, at: prefix + CatalogPalette.sourceName)
+        }
+
+        func writeRecipe(_ name: String, at path: String? = nil, entry: Bool = true) throws {
+            let prefix = path.map { $0 + "/" } ?? ""
+            try write("""
+            return { format = 1, api = \(CatalogPackage.defaultAPI), name = "\(name)", version = "\(version)",
+                     title = "Fixture recipe", license = "GPL-2.0-only",
+                     category = "\(CatalogCategory.shortcutsAndModes.rawValue)" }
+            """, at: prefix + CatalogManifest.paletteManifest)
+            if entry { try write("return {}", at: prefix + CatalogManifest.flexEntry) }
         }
 
         func indexBytes() throws -> Data {

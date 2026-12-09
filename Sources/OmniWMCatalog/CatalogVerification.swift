@@ -92,6 +92,15 @@ package enum CatalogVerification {
         } && !path.isEmpty
     }
 
+    package static func isPackageVersion(_ value: String) -> Bool {
+        value.range(of: #"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z"#, options: .regularExpression) != nil
+            && value.split(separator: ".").allSatisfy { Int($0) != nil }
+    }
+
+    package static func isFlexPath(_ path: String) -> Bool {
+        path.lowercased().hasSuffix(".luau") || path == "README.md" || path.hasPrefix("previews/")
+    }
+
     package static func pathKey(_ path: String) -> String {
         path.precomposedStringWithCanonicalMapping
             .folding(options: .caseInsensitive, locale: nil)

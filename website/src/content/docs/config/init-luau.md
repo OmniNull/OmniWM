@@ -578,6 +578,12 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Other text:** bundle IDs up to 255 bytes, and notice text up to 512 bytes.
 - **Saved values:** up to 128 keys, 8 levels of tables, 64 entries in each list or table, strings up to 4 KiB, and 64 KiB once saved. A callback can change the store up to 64 times.
 
+## Recipes from Community
+
+**Community** also lists OmniFlex recipes, packages of shortcuts, modes, rules and commands written with this API. Installing one leaves it off, so nothing it declares runs. OmniWM keeps recipe files in its own state folder, `~/.local/state/omniwm/flex/`, and never edits your `init.luau`. Updating a recipe that's off replaces its files, and removing one moves them to `flex/.backups/`.
+
+To publish one, put `package.luau` (the same fields as a palette's, with an OmniFlex category) and `init.luau` at the root of a repository, or in `flex/<name>/` in a collection. A recipe carries only Luau files and text; Community refuses executable files.
+
 ## Recipes
 
 Put these in `init.luau`, and save the file to apply them.

@@ -13,6 +13,7 @@ struct CatalogManifest: Decodable {
     static let appCode = "init.luau"
     static let rootWidgetSettingsFile = "settings.luau"
     static let paletteManifest = "package.luau"
+    static let flexEntry = "init.luau"
 
     private static let paletteKeys: Set<String> = [
         "format", "name", "version", "title", "summary", "description", "author", "license",
@@ -139,6 +140,7 @@ struct CatalogManifest: Decodable {
         do {
             let known: Set<String>? = switch kind {
             case .palette: paletteKeys
+            case .flex: paletteKeys.union(["kind"])
             case .style: styleKeys
             case .widget,
                  .app: nil
@@ -147,6 +149,11 @@ struct CatalogManifest: Decodable {
                let unknown = fields.keys.sorted().first(where: { !known.contains($0) })
             {
                 throw CatalogToolFailure("Unknown \(kind.rawValue) manifest key \(unknown)")
+            }
+            if kind == .flex, let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let marker = fields["kind"], (marker as? String) != kind.rawValue
+            {
+                throw CatalogToolFailure("An OmniFlex recipe's kind must be \"\(kind.rawValue)\"")
             }
             return try JSONDecoder().decode(Self.self, from: data)
         } catch {
@@ -195,11 +202,13 @@ struct CatalogManifest: Decodable {
             guard let names = views?.values, !names.isEmpty, names.allSatisfy(Self.isName),
                   Set(names).count == names.count
             else { throw CatalogToolFailure("A \(kind.rawValue) requires unique view names") }
-        case .palette:
+        case .palette,
+             .flex:
+            let label = kind == .palette ? "palette" : "OmniFlex recipe"
             guard format == 1, api != nil else {
-                throw CatalogToolFailure("A palette requires format 1 and an explicit API")
+                throw CatalogToolFailure("A \(label) requires format 1 and an explicit API")
             }
-            guard name == installName else { throw CatalogToolFailure("Palette name must match its folder") }
+            guard name == installName else { throw CatalogToolFailure("The \(label) name must match its folder") }
         }
         let api = api ?? CatalogPackage.defaultAPI
         guard api > 0 else { throw CatalogToolFailure("api must be a positive integer") }
@@ -230,8 +239,7 @@ struct CatalogManifest: Decodable {
     }
 
     static func isVersion(_ value: String) -> Bool {
-        value.range(of: #"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z"#, options: .regularExpression) != nil
-            && value.split(separator: ".").allSatisfy { Int($0) != nil }
+        CatalogVerification.isPackageVersion(value)
     }
 
     static func provider(in data: Data, path: String) throws -> [String]? {
