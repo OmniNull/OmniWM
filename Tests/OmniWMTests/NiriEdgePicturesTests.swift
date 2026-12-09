@@ -124,7 +124,7 @@ final class NiriEdgePicturesTests: XCTestCase {
         XCTAssertEqual(surface.geometry?.panelFrame.width, 80)
         surface.activation?()
         XCTAssertEqual(selected, token)
-        let target = overflow.offsetBy(dx: -overflow.width, dy: 0)
+        let target = CGRect(x: displayFrame.maxX - overflow.width, y: 0, width: overflow.width, height: overflow.height)
         var reveal = plan(revealed: [token: target], orientation: .horizontal, scale: 2)
         reveal.diff.showsSharedEdgePreviews = true
         presenter.reconcile(reveal)
@@ -134,15 +134,23 @@ final class NiriEdgePicturesTests: XCTestCase {
         presenter.frameApplicationEnded(token: token, targetFrame: target)
         XCTAssertFalse(surface.hidden)
         presenter.reconcile(edge)
-        captureState.nativeFrame = target.offsetBy(dx: 0.5, dy: 0)
+        let overlapping = target.offsetBy(dx: 0.5, dy: 0)
+        captureState.nativeFrame = overlapping
         presenter.frameApplicationEnded(token: token, targetFrame: target)
         XCTAssertFalse(surface.hidden)
         presenter.reconcile(reveal)
+        XCTAssertTrue(axFrameMatches(overlapping, target: target, components: .all))
+        presenter.frameApplicationEnded(token: token, targetFrame: target, confirmedFrame: overlapping)
+        XCTAssertNil(presenter.pictures[token]?.confirmedRevealFrame)
+        XCTAssertFalse(surface.hidden)
+        captureState.nativeFrame = CGRect(
+            x: target.minX - 0.5, y: target.minY - 1.25, width: target.width, height: target.height + 0.75
+        )
         presenter.frameApplicationEnded(token: token, targetFrame: target)
         XCTAssertTrue(surface.hidden)
         presenter.reconcile(edge)
         presenter.reconcile(reveal)
-        let accepted = target.insetBy(dx: 4, dy: 0)
+        let accepted = target.insetBy(dx: 4, dy: 0).offsetBy(dx: 0, dy: -2)
         captureState.nativeFrame = overflow
         presenter.frameApplicationEnded(token: token, targetFrame: target, confirmedFrame: accepted)
         XCTAssertFalse(surface.hidden)

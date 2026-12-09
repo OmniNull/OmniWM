@@ -251,9 +251,7 @@ final class NiriEdgePictures {
         guard let picture = pictures[token], picture.revealFrame == targetFrame else { return }
         if picture.orientation == .horizontal {
             guard applied else { return }
-            if let confirmedFrame, picture.displayFrame.contains(confirmedFrame),
-               !confirmedFrame.intersection(targetFrame).isEmpty
-            {
+            if let confirmedFrame, isEligibleRevealFrame(confirmedFrame, picture: picture) {
                 picture.confirmedRevealFrame = confirmedFrame
             }
             guard nativeWindowReachedReveal(token, picture: picture) else { return }
@@ -263,9 +261,17 @@ final class NiriEdgePictures {
 
     private func nativeWindowReachedReveal(_ token: WindowToken, picture: Picture) -> Bool {
         guard let target = picture.confirmedRevealFrame ?? picture.revealFrame, let actual = observedNativeFrame(token),
-              actual.approximatelyEqual(to: target, tolerance: FrameTolerance.frameWrite)
+              axFrameMatches(actual, target: target, components: .all)
         else { return false }
-        return !picture.geometry.otherDisplayFrames.contains { !actual.intersection($0).isEmpty }
+        return isEligibleRevealFrame(actual, picture: picture)
+    }
+
+    private func isEligibleRevealFrame(_ frame: CGRect, picture: Picture) -> Bool {
+        let visible = frame.intersection(picture.geometry.visibleFrame)
+        return !visible.isEmpty && !picture.geometry.otherDisplayFrames.contains { display in
+            let overlap = frame.intersection(display)
+            return !overlap.isEmpty
+        }
     }
 
     private func observeNativeReveal(_ token: WindowToken, picture: Picture) {
