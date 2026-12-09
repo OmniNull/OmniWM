@@ -3169,8 +3169,10 @@ final class RuntimeArchitectureTests: XCTestCase {
         ) {
             didRun = true
         }
-        let action = try XCTUnwrap(controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions
-            .first)
+        let action = try XCTUnwrap(
+            controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions
+                .first
+        )
         _ = controller.workspaceManager.rememberFocus(token, in: workspaceId)
 
         action.runIfCurrent(using: controller.workspaceManager)
@@ -3208,8 +3210,10 @@ final class RuntimeArchitectureTests: XCTestCase {
         ) {
             didRun = true
         }
-        let action = try XCTUnwrap(controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions
-            .first)
+        let action = try XCTUnwrap(
+            controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions
+                .first
+        )
         controller.workspaceManager.invalidateLayout(for: [workspaceId])
 
         action.runIfCurrent(using: controller.workspaceManager)

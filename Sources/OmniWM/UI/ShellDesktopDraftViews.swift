@@ -54,10 +54,12 @@ struct ShellDesktopTextDraft: View {
                     .onSubmit { Task { await editor.saveDraft(key) } }
                     .onExitCommand { editor.cancelDraft(key) }
                 if !valid {
-                    Text(multiline
-                        ? "Use at most \(maximum) characters per line."
-                        : "Use at most \(maximum) characters.")
-                        .font(.caption).foregroundStyle(.red)
+                    Text(
+                        multiline
+                            ? "Use at most \(maximum) characters per line."
+                            : "Use at most \(maximum) characters."
+                    )
+                    .font(.caption).foregroundStyle(.red)
                 }
                 ShellDesktopDraftActions(editor: editor, key: key, valid: valid)
             }

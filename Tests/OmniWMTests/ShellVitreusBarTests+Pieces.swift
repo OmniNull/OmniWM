@@ -311,8 +311,10 @@ extension ShellVitreusBarTests {
         let morph = try XCTUnwrap(widget.surface.morph(paint.morph))
         XCTAssertEqual(morph.anchor, CGPoint(x: 0.5, y: 0))
         XCTAssertEqual(morph.stops.map(\.height), [0, 1])
-        let entry = try XCTUnwrap(ShellLayerScene.engineQueue
-            .sync { widget.surface.scene.shapeTracks.entries[tab.slot] })
+        let entry = try XCTUnwrap(
+            ShellLayerScene.engineQueue
+                .sync { widget.surface.scene.shapeTracks.entries[tab.slot] }
+        )
         let longest = entry.animations.map(\.animation.duration).max() ?? 0
         if animations {
             let plan = try XCTUnwrap(entry.plan)

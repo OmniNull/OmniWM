@@ -28,8 +28,10 @@ final class NativeFullscreenSlotProjectionTests: XCTestCase {
             displayContext: displayContext(for: fixture.monitor)
         )
         let first = try XCTUnwrap(fixture.controller.surfaceReconciler.appliedScene.placeholders.first)
-        let identity = try XCTUnwrap(fixture.controller.nativeFullscreenPlaceholderManager
-            .panelIdentity(for: fixture.token))
+        let identity = try XCTUnwrap(
+            fixture.controller.nativeFullscreenPlaceholderManager
+                .panelIdentity(for: fixture.token)
+        )
         XCTAssertEqual(first.windowTitle, "First document")
         XCTAssertTrue(manager.updateManagedReplacementTitle("Second document", for: fixture.token))
         fixture.controller.surfaceReconciler.reconcileNow()

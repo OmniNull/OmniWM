@@ -136,8 +136,10 @@ final class ShellServiceVMFixture {
         let output = try XCTUnwrap(omni_instance_output(instance, OMNI_VIEW_BAR, &length))
         let nodeOffset = MemoryLayout<omni_wire_header>.stride
         let bytes = UnsafeRawBufferPointer(start: output, count: length)
-        let root = try XCTUnwrap(length >= nodeOffset + MemoryLayout<omni_wire_node>.stride
-            ? bytes.loadUnaligned(fromByteOffset: nodeOffset, as: omni_wire_node.self) : nil)
+        let root = try XCTUnwrap(
+            length >= nodeOffset + MemoryLayout<omni_wire_node>.stride
+                ? bytes.loadUnaligned(fromByteOffset: nodeOffset, as: omni_wire_node.self) : nil
+        )
         XCTAssertNotEqual(root.action & OMNI_ACTION_HANDLER, 0)
         let source = hasSurface ? UInt64(omni_instance_display_id(instance)) + 1 : 0
         let status: omni_status

@@ -42,8 +42,10 @@ final class ShellStyleInstallerTests: XCTestCase {
             XCTAssertEqual(receipt.files, Dictionary(uniqueKeysWithValues: files.map {
                 ($0.path, SHA256.hash(data: $0.data).map { String(format: "%02x", $0) }.joined())
             }))
-            XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: target.path)
-                .contains(ShellStyleRepository.previewsFolder))
+            XCTAssertFalse(
+                try FileManager.default.contentsOfDirectory(atPath: target.path)
+                    .contains(ShellStyleRepository.previewsFolder)
+            )
         }
         XCTAssertTrue(entries(in: shell).allSatisfy { !$0.hasPrefix(".install-") })
         XCTAssertTrue(entries(in: shell).allSatisfy { !$0.hasPrefix(ShellStyleInstaller.backupsFolder) })
@@ -134,8 +136,10 @@ final class ShellStyleInstallerTests: XCTestCase {
             ShellStyleRepository.checkout(executable: built)?.folder.standardizedFileURL,
             styles.standardizedFileURL
         )
-        XCTAssertNil(ShellStyleRepository
-            .checkout(executable: checkout.appendingPathComponent("OmniWM.app/Contents/MacOS/OmniWM")))
+        XCTAssertNil(
+            ShellStyleRepository
+                .checkout(executable: checkout.appendingPathComponent("OmniWM.app/Contents/MacOS/OmniWM"))
+        )
         XCTAssertNil(ShellStyleRepository.checkout(executable: root.appendingPathComponent(".build/release/OmniWM")))
         XCTAssertNil(ShellStyleRepository.checkout(executable: nil))
     }

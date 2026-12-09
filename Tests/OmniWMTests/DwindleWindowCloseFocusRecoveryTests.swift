@@ -699,8 +699,10 @@ final class DwindleWindowCloseFocusRecoveryTests: XCTestCase {
         )
         XCTAssertNil(controller.workspaceManager.entry(for: fixture.closingToken))
         XCTAssertNil(controller.niriEngine?.findNode(for: fixture.closingToken, in: fixture.localWorkspaceId))
-        XCTAssertFalse(controller.dwindleEngine?
-            .containsWindow(fixture.closingToken, in: fixture.localWorkspaceId) ?? false)
+        XCTAssertFalse(
+            controller.dwindleEngine?
+                .containsWindow(fixture.closingToken, in: fixture.localWorkspaceId) ?? false
+        )
         XCTAssertNil(controller.intentLedger.openSameAppCloseProbe())
         XCTAssertEqual(controller.workspaceManager.invariantViolationCountsDump(), "clean")
     }

@@ -144,7 +144,8 @@ struct HiddenBarSettingsTab: View {
                 valueText: "\(Int(settings.hiddenBar.resolvedRehideIntervalSeconds)) s"
             )
             .id("Rehide Delay")
-            SettingsCaption("How long a clicked icon stays revealed. The countdown pauses while its menu is open."
+            SettingsCaption(
+                "How long a clicked icon stays revealed. The countdown pauses while its menu is open."
             )
         }
         .id("Hidden Icons Bar")

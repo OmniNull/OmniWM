@@ -338,8 +338,10 @@ final class ShellComponentLoadingTests: XCTestCase {
             try ShellProfiles.eject("component", config: config, shellDirectory: shell),
             shell.appendingPathComponent("widgets/component", isDirectory: true)
         )
-        XCTAssertTrue(FileManager.default
-            .fileExists(atPath: shell.appendingPathComponent("widgets/component/component.manifest.luau").path))
+        XCTAssertTrue(
+            FileManager.default
+                .fileExists(atPath: shell.appendingPathComponent("widgets/component/component.manifest.luau").path)
+        )
         XCTAssertEqual(
             try ShellProfiles.eject("lib/lake/policy.luau", config: config, shellDirectory: shell),
             shell.appendingPathComponent("lib/lake/policy.luau")

@@ -234,8 +234,10 @@ private final class RuleApplyAudit {
             precondition(fixture.key(command, measured: true) == .executed)
             try await fixture.measureWorker(seed: false)
             if kind == .refused {
-                precondition(fixture.script.diagnostic?
-                    .contains("rule apply: the process has no managed windows.") == true)
+                precondition(
+                    fixture.script.diagnostic?
+                        .contains("rule apply: the process has no managed windows.") == true
+                )
             } else if let diagnostic = fixture.script.diagnostic {
                 throw ScriptARCError(diagnostic)
             }

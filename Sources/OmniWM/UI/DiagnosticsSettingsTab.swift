@@ -28,9 +28,11 @@ func privateAPIProbePresentationStatus(for report: PrivateAPIProbeReport) -> Dia
     let failures = report.selfTests.filter { $0.outcome == .failed }.count
     let checks = "\(report.selfTests.count) checks, \(failures) failures"
     guard let foreign = report.foreign else {
-        return .failure(failures == 0
-            ? "Inconclusive: \(checks) · no unmanaged foreign window probed"
-            : "\(checks) · no unmanaged foreign window probed")
+        return .failure(
+            failures == 0
+                ? "Inconclusive: \(checks) · no unmanaged foreign window probed"
+                : "\(checks) · no unmanaged foreign window probed"
+        )
     }
     let moved = foreign.skylightMoved ? "yes" : "no"
     let restored = foreign.restored ? "yes" : "no"

@@ -355,8 +355,10 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
         let frame = CGRect(x: 100, y: 100, width: 600, height: 500)
         let fixture = makeFixture(frames: [frame, frame], tabbed: true)
         let renderer = makeRenderer(makeLayout(fixture))
-        XCTAssertTrue(descendants(of: renderer.root)
-            .contains { ($0 as? CATextLayer)?.string as? String == "1 / 2" })
+        XCTAssertTrue(
+            descendants(of: renderer.root)
+                .contains { ($0 as? CATextLayer)?.string as? String == "1 / 2" }
+        )
         let filtered = makeLayout(fixture, query: "Window 1")
         let state = OverviewRenderState(
             searchQuery: "Window 1", selectedWindowHandle: nil, hoveredWindowHandle: nil, closeButtonHovered: false,
@@ -364,8 +366,10 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
         )
         renderer.updateLayout(filtered, state: state, caretAnimated: false)
         renderer.updatePresentation(filtered, state: state)
-        XCTAssertFalse(descendants(of: renderer.root)
-            .contains { ($0 as? CATextLayer)?.string as? String == "1 / 2" })
+        XCTAssertFalse(
+            descendants(of: renderer.root)
+                .contains { ($0 as? CATextLayer)?.string as? String == "1 / 2" }
+        )
     }
 
     func testCombinedTabControlHasSeparateStepAndPickerTargets() throws {
@@ -388,8 +392,10 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
             fixture.handles[2]
         )
         let renderer = makeRenderer(layout)
-        XCTAssertTrue(renderer.tabControlLayers[control.handle]?.superlayer === renderer.windowLayers[control.handle]?
-            .root)
+        XCTAssertTrue(
+            renderer.tabControlLayers[control.handle]?.superlayer === renderer.windowLayers[control.handle]?
+                .root
+        )
     }
 
     func testTabPickerUsesMatchingTitlesAndCheckedPreviewWithoutActivating() throws {
@@ -435,8 +441,10 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
                     var selected: [WindowHandle] = []
                     view.onTabSelected = { selected.append($0) }
                     for symbol in ["‹", "›"] {
-                        let text = try XCTUnwrap(control.sublayers?.compactMap { $0 as? CATextLayer }
-                            .first { $0.string as? String == symbol })
+                        let text = try XCTUnwrap(
+                            control.sublayers?.compactMap { $0 as? CATextLayer }
+                                .first { $0.string as? String == symbol }
+                        )
                         let point = text.convert(
                             CGPoint(x: text.bounds.midX, y: text.bounds.midY),
                             to: view.layerRenderer.root
@@ -453,14 +461,18 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
                     }
                     XCTAssertEqual(selected, [fixture.handles[activeIndex == 0 ? 1 : count - 2]])
                     XCTAssertFalse(view.isTabPickerOpen)
-                    let countText = try XCTUnwrap(control.sublayers?.compactMap { $0 as? CATextLayer }
-                        .first { $0.string as? String == "\(activeIndex + 1) / \(count)" })
+                    let countText = try XCTUnwrap(
+                        control.sublayers?.compactMap { $0 as? CATextLayer }
+                            .first { $0.string as? String == "\(activeIndex + 1) / \(count)" }
+                    )
                     let point = countText.convert(
                         CGPoint(x: countText.bounds.midX, y: countText.bounds.midY),
                         to: view.layerRenderer.root
                     )
-                    XCTAssertNil(try XCTUnwrap(view.layerRenderer.tabControl(at: point, layout: layout))
-                        .steppedHandle(at: point))
+                    XCTAssertNil(
+                        try XCTUnwrap(view.layerRenderer.tabControl(at: point, layout: layout))
+                            .steppedHandle(at: point)
+                    )
                 }
             }
         }

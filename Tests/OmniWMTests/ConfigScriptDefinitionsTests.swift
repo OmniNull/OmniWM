@@ -425,10 +425,14 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         XCTAssertTrue(definitions.contains(
             "callback: ConfigFunction, options: { \(keyOptions), read reads: { read [number]: ConfigRead }? }?"
         ))
-        XCTAssertTrue(definitions
-            .contains("{ read mode: (name: string, options: { read oneShot: boolean? }?) -> ConfigAction }"))
-        XCTAssertTrue(definitions
-            .contains("command: (name: string, callback: ConfigFunction, options: ConfigCommandOptions?) -> ()"))
+        XCTAssertTrue(
+            definitions
+                .contains("{ read mode: (name: string, options: { read oneShot: boolean? }?) -> ConfigAction }")
+        )
+        XCTAssertTrue(
+            definitions
+                .contains("command: (name: string, callback: ConfigFunction, options: ConfigCommandOptions?) -> ()")
+        )
         XCTAssertTrue(definitions.contains("read dispatch: (action: ConfigAction) -> ()"))
         XCTAssertTrue(definitions.contains(#"read dispatch: (kind: "window", action: "focus", id: string) -> ()"#))
         XCTAssertTrue(definitions.contains("callbackOptions: ConfigReadOptions) -> ConfigTimer"))

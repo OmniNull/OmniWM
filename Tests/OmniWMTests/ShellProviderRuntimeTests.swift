@@ -185,8 +185,10 @@ final class ShellProviderRuntimeTests: XCTestCase {
             harness.onApproval = nil
             let firstApproval = try XCTUnwrap(harness.approvals.last)
             XCTAssertEqual(firstApproval.sha256, known.sha256)
-            XCTAssertFalse(FileManager.default
-                .fileExists(atPath: harness.directory.appendingPathComponent("launches").path))
+            XCTAssertFalse(
+                FileManager.default
+                    .fileExists(atPath: harness.directory.appendingPathComponent("launches").path)
+            )
             harness.drain()
             XCTAssertEqual(harness.statuses.values.first, .notApproved)
             let first = try await launch(harness)
@@ -230,8 +232,10 @@ final class ShellProviderRuntimeTests: XCTestCase {
             await fulfillment(of: [again], timeout: failureBound)
             harness.onApproval = nil
             XCTAssertEqual(harness.approvals, [approval, approval])
-            XCTAssertFalse(FileManager.default
-                .fileExists(atPath: harness.directory.appendingPathComponent("launches").path))
+            XCTAssertFalse(
+                FileManager.default
+                    .fileExists(atPath: harness.directory.appendingPathComponent("launches").path)
+            )
         }
     }
 
@@ -287,8 +291,10 @@ final class ShellProviderRuntimeTests: XCTestCase {
             }
             await harness.provider.reconcile(configuration)
             await fulfillment(of: [unavailable], timeout: failureBound)
-            XCTAssertFalse(FileManager.default
-                .fileExists(atPath: harness.directory.appendingPathComponent("launches").path))
+            XCTAssertFalse(
+                FileManager.default
+                    .fileExists(atPath: harness.directory.appendingPathComponent("launches").path)
+            )
             let ready = expectation(description: "restored already-approved bytes launch")
             harness.onDelivery = { delivery in
                 if case let .event(name, _)? = delivery.control, name == "ready" { ready.fulfill() }

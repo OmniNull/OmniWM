@@ -2857,12 +2857,14 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
                                 frame: target, currentFrameHint: start
                             ))
                         } else {
-                            XCTAssertNotNil(try fixture.controller.axManager
-                                .stageFrameWrite(for: AXFrameApplicationTarget(
-                                    pid: token.pid,
-                                    window: XCTUnwrap(fixture.entry(token).axRef),
-                                    frame: target
-                                )))
+                            XCTAssertNotNil(
+                                try fixture.controller.axManager
+                                    .stageFrameWrite(for: AXFrameApplicationTarget(
+                                        pid: token.pid,
+                                        window: XCTUnwrap(fixture.entry(token).axRef),
+                                        frame: target
+                                    ))
+                            )
                         }
                         if queuedBeforeMouseDown {
                             XCTAssertFalse(fixture.handler.receiveTapMouseDown(at: press, modifiers: []))
@@ -3289,8 +3291,10 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
                     if captures {
                         XCTAssertTrue(fixture.handler.receiveTapOtherMouseButton(type: .otherMouseUp, button: 2))
                         reported.frame = grown(start, right: 140)
-                        XCTAssertTrue(try fixture.handler
-                            .handleNativeTitleBarDragFrameChanged(for: fixture.entry(token)))
+                        XCTAssertTrue(
+                            try fixture.handler
+                                .handleNativeTitleBarDragFrameChanged(for: fixture.entry(token))
+                        )
                         XCTAssertEqual(
                             fixture.controller.layoutRefreshController.layoutState.pendingRefresh?.affectedWorkspaceIds,
                             [fixture.workspaceId]

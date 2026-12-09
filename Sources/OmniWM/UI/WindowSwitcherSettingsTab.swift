@@ -42,7 +42,8 @@ struct WindowSwitcherSettingsTab: View {
                         "The window switcher could not capture keyboard input. Check Input Monitoring permission and restart OmniWM."
                     )
                 }
-                SettingsCaption("Previews require Screen Recording permission. Disable matching shortcuts in AltTab."
+                SettingsCaption(
+                    "Previews require Screen Recording permission. Disable matching shortcuts in AltTab."
                 )
             }
         }

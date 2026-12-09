@@ -40,7 +40,9 @@ final class SettingsRoutingCodecTests: XCTestCase {
         XCTAssertEqual(decoded.routing.mode, .macOS)
         XCTAssertTrue(decoded.mouseWarp.enabled)
         XCTAssertTrue(decoded.routing.arrangements.isEmpty)
-        XCTAssertTrue(String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
-            .contains("arrangements = {}"))
+        XCTAssertTrue(
+            String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
+                .contains("arrangements = {}")
+        )
     }
 }

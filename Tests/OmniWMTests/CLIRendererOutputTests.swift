@@ -247,8 +247,10 @@ final class CLIRendererOutputTests: XCTestCase {
             kind: .query,
             result: IPCResult(workspaces: IPCWorkspacesQueryResult(workspaces: [IPCWorkspaceQuerySnapshot(id: "niri")]))
         )
-        XCTAssertFalse(try String(decoding: CLIRenderer.responseOutput(omitted, format: .tsv).data, as: UTF8.self)
-            .contains("COLUMNS"))
+        XCTAssertFalse(
+            try String(decoding: CLIRenderer.responseOutput(omitted, format: .tsv).data, as: UTF8.self)
+                .contains("COLUMNS")
+        )
     }
 
     func testDisplayFullscreenGapsColumnUsesTrueFalseAndIsOmittedWhenUnrequested() throws {

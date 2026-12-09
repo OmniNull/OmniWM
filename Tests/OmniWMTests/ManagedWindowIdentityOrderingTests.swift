@@ -198,12 +198,16 @@ final class ManagedWindowIdentityOrderingTests: XCTestCase {
         ))
         try enqueue(fixture.predecessor, from: fixture.original, dispatch: false, fixture: fixture)
         try enqueue(fixture.successor, from: fixture.original, dispatch: false, fixture: fixture)
-        let predecessorOrder = try XCTUnwrap(fixture.handler
-            .admissionRetryStateByWindowId[UInt32(fixture.predecessor.windowId)]?
-            .identityRebindSource?.requestOrder)
-        let successorOrder = try XCTUnwrap(fixture.handler
-            .admissionRetryStateByWindowId[UInt32(fixture.successor.windowId)]?
-            .identityRebindSource?.requestOrder)
+        let predecessorOrder = try XCTUnwrap(
+            fixture.handler
+                .admissionRetryStateByWindowId[UInt32(fixture.predecessor.windowId)]?
+                .identityRebindSource?.requestOrder
+        )
+        let successorOrder = try XCTUnwrap(
+            fixture.handler
+                .admissionRetryStateByWindowId[UInt32(fixture.successor.windowId)]?
+                .identityRebindSource?.requestOrder
+        )
         XCTAssertLessThan(predecessorOrder, successorOrder)
         XCTAssertTrue(fixture.handler.retryAdmissionAfterFrameChange(windowId: UInt32(fixture.successor.windowId)))
         XCTAssertTrue(fixture.handler.retryAdmissionAfterFrameChange(windowId: UInt32(fixture.predecessor.windowId)))
@@ -635,13 +639,15 @@ final class ManagedWindowIdentityOrderingTests: XCTestCase {
         let original = WindowToken(pid: pid, windowId: Int(monitorId + 2))
         let predecessor = WindowToken(pid: pid, windowId: Int(monitorId + 3))
         let successor = WindowToken(pid: pid, windowId: Int(monitorId + 4))
-        let refs = Dictionary(uniqueKeysWithValues: [original, predecessor, successor].enumerated()
-            .map { index, token in
-                (
-                    token,
-                    AXWindowRef(element: AXUIElementCreateApplication(pid + pid_t(index)), windowId: token.windowId)
-                )
-            })
+        let refs = Dictionary(
+            uniqueKeysWithValues: [original, predecessor, successor].enumerated()
+                .map { index, token in
+                    (
+                        token,
+                        AXWindowRef(element: AXUIElementCreateApplication(pid + pid_t(index)), windowId: token.windowId)
+                    )
+                }
+        )
         let frame = CGRect(x: 120, y: 80, width: 720, height: 520)
         let metadata = ManagedReplacementMetadata(
             bundleId: "com.mitchellh.ghostty",

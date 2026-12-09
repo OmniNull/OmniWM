@@ -60,8 +60,10 @@ extension MouseEventHandler {
         _ = resolveScriptGeometryPressTarget(windowID, controller: controller)
         guard press.released, let start = state.leftPressLocation else { return }
         let displacement = max(abs(location.x - start.x), abs(location.y - start.y))
-        releaseScriptGeometryPressIfNeeded(pointerWasDragged: state.leftPressWasDragged || displacement > FrameTolerance
-            .frameWrite)
+        releaseScriptGeometryPressIfNeeded(
+            pointerWasDragged: state.leftPressWasDragged || displacement > FrameTolerance
+                .frameWrite
+        )
     }
 
     func blocksScriptGeometryObservation(for token: WindowToken, generation: UInt64) -> Bool {

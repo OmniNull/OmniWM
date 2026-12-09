@@ -279,10 +279,12 @@ extension MouseEventHandler {
         }
         defer {
             TrackpadScrollTrace.record(.workspaceFallback(
-                cumulative: Double((axis == .horizontal
+                cumulative: Double(
+                    (axis == .horizontal
                         ? state.gestureLastAverageX - state.gestureStartX
                         : state.gestureLastAverageY - state.gestureStartY)
-                    * GestureEventSnapshot.normalizedPositionToGestureUnits),
+                        * GestureEventSnapshot.normalizedPositionToGestureUnits
+                ),
                 velocity: state.workspaceSwipeTracker.velocity(), allowFlick: allowFlick,
                 fired: state.workspaceSwipeFired
             ))

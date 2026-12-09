@@ -346,8 +346,10 @@ extension ScriptARCFixture {
         """)
         await queueWithNewListener.waitForAuditPark()
         previousRegistration.publishNative(.windowActive, .init(), controller: controller)
-        precondition(!queueWithNewListener.hasPendingWork && queueWithNewListener.isParked && script
-            .diagnostic == nil)
+        precondition(
+            !queueWithNewListener.hasPendingWork && queueWithNewListener.isParked && script
+                .diagnostic == nil
+        )
         _ = manager.setManagedFocus(nativeWindow, in: workspace, onMonitor: manager.monitors.first?.id)
         checkNativeFocusOrder(token: nativeWindow, nativeFirst: true)
         checkNativeFocusOrder(token: nativeWindow, nativeFirst: false)

@@ -53,8 +53,10 @@ final class SettingsFormulaTests: XCTestCase {
         settings.gaps.size = try XCTUnwrap(draft.finish(at: original))
         XCTAssertNil(draft.finish(at: original))
         let first = try fixture.question
-        XCTAssertTrue(first.message
-            .contains("Line 2 calculates gaps.size. Replace 4 * 2 with \(Int(try XCTUnwrap(positions.last)))?"))
+        XCTAssertTrue(
+            first.message
+                .contains("Line 2 calculates gaps.size. Replace 4 * 2 with \(Int(try XCTUnwrap(positions.last)))?")
+        )
         XCTAssertEqual(try fixture.source, source)
         fixture.storage.confirmation.answer(first.id, replace: false)
         XCTAssertEqual(settings.gaps.size, original)

@@ -749,8 +749,10 @@ final class ShellNotificationWidgetTests: XCTestCase {
         widget.layoutPopout()
         XCTAssertTrue(widget.surface.textInputs.isEmpty)
         XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Fixture body"))
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT)
-            .contains("Action submitted. Close Notification Center to continue."))
+        XCTAssertTrue(
+            widget.strings(OMNI_VIEW_POPOUT)
+                .contains("Action submitted. Close Notification Center to continue.")
+        )
         try click("Reply", in: widget)
         XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, "")
         try edit("Discard when the retained item disappears", in: widget)
@@ -912,8 +914,10 @@ final class ShellNotificationWidgetTests: XCTestCase {
                                 let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: leaf))
                                 XCTAssertTrue(bounds.contains(frame), name)
                             }
-                            let target = try XCTUnwrap(widget.surface.layout.core
-                                .elements { $0.action == OMNI_ACTION_POPOUT }.first)
+                            let target = try XCTUnwrap(
+                                widget.surface.layout.core
+                                    .elements { $0.action == OMNI_ACTION_POPOUT }.first
+                            )
                             let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: target))
                             widget.surface.press(at: CGPoint(x: frame.midX, y: frame.midY))
                             widget.surface.release(at: CGPoint(x: frame.midX, y: frame.midY))
@@ -950,8 +954,10 @@ final class ShellNotificationWidgetTests: XCTestCase {
                 )
                 XCTAssertFalse(strings.contains("Refresh"))
                 for action in ["notifications settings"] {
-                    let target = try XCTUnwrap(widget.surface.layout.core
-                        .elements { widget.text.string($0.action) == action }.first)
+                    let target = try XCTUnwrap(
+                        widget.surface.layout.core
+                            .elements { widget.text.string($0.action) == action }.first
+                    )
                     let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: target))
                     XCTAssertTrue(CGRect(origin: .zero, size: widget.surface.size).contains(frame), profile)
                     widget.surface.press(at: CGPoint(x: frame.midX, y: frame.midY))

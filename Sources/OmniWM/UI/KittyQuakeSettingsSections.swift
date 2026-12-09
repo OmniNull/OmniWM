@@ -59,7 +59,8 @@ struct KittyQuakeSettingsSections: View {
                     SettingsCaption(KittyQuickAccessTerminal.Problem.opacityNeedsRestart.message)
                 }
 
-                SettingsCaption("Opacity changes apply live as you drag."
+                SettingsCaption(
+                    "Opacity changes apply live as you drag."
                 )
             }
         }

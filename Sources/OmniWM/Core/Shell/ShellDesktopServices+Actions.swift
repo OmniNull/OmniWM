@@ -99,8 +99,10 @@ extension ShellDesktopServices {
                 guard current(operation) else { throw ShellResourceFailure("cancelled") }
                 finish(
                     operation,
-                    result: ShellDesktopResult(error: platform
-                        .clipboardCopy(content) ? nil : "clipboard_copy_failed")
+                    result: ShellDesktopResult(
+                        error: platform
+                            .clipboardCopy(content) ? nil : "clipboard_copy_failed"
+                    )
                 )
             } catch { finish(operation, result: ShellDesktopResult(error: String(describing: error))) }
         }

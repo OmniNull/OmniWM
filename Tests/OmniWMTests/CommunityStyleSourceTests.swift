@@ -235,8 +235,10 @@ extension ShellDesktopEditorTests {
     }
 
     func revisedManifest(_ data: Data, replacing version: String, with next: String) -> Data {
-        Data(String(decoding: data, as: UTF8.self)
-            .replacingOccurrences(of: "version = \"\(version)\"", with: "version = \"\(next)\"").utf8)
+        Data(
+            String(decoding: data, as: UTF8.self)
+                .replacingOccurrences(of: "version = \"\(version)\"", with: "version = \"\(next)\"").utf8
+        )
     }
 
     private func heldGitHub() -> HeldGitHubRequest {

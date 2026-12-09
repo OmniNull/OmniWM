@@ -226,8 +226,10 @@ final class CommandPaletteShellModesTests: XCTestCase {
         XCTAssertEqual(data.placeholder, "Search…")
         XCTAssertEqual(data.rows.count, palette.unifiedResults.lines.count)
         XCTAssertEqual(Set(data.rows.map(\.id)).count, data.rows.count)
-        let titles = Dictionary(uniqueKeysWithValues: items
-            .map { (CommandPaletteSelectionID.clipboard($0.id), $0.title) })
+        let titles = Dictionary(
+            uniqueKeysWithValues: items
+                .map { (CommandPaletteSelectionID.clipboard($0.id), $0.title) }
+        )
         for (line, row) in zip(palette.unifiedResults.lines, data.rows) {
             switch line {
             case .topHitsHeading:

@@ -244,8 +244,10 @@ final class ShellLakePolicyTests: XCTestCase {
         let fixture = try Fixture(count: 12)
         fixture.set(
             "vars",
-            .object(Dictionary(uniqueKeysWithValues: (0 ..< 12)
-                    .map { (String(UnicodeScalar(97 + $0)!), .text("done")) }))
+            .object(Dictionary(
+                uniqueKeysWithValues: (0 ..< 12)
+                    .map { (String(UnicodeScalar(97 + $0)!), .text("done")) }
+            ))
         )
         var count = 0
         for _ in 0 ..< 12 {

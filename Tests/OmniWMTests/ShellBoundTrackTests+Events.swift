@@ -32,8 +32,10 @@ extension ShellBoundTrackTests {
                 let start = try XCTUnwrap(starts.first)
                 XCTAssertEqual(pulse.shape(at: start - 0.001).rect.width, 0)
                 XCTAssertGreaterThan(pulse.shape(at: start + 0.03).rect.width, 1)
-                XCTAssertTrue(pulse.animations
-                    .contains { ($0.animation as? CAKeyframeAnimation)?.values?.isEmpty == false })
+                XCTAssertTrue(
+                    pulse.animations
+                        .contains { ($0.animation as? CAKeyframeAnimation)?.values?.isEmpty == false }
+                )
             }
             return [
                 entry.generation,

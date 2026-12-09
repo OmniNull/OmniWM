@@ -78,8 +78,10 @@ final class WindowRebootRestoreNiriSlotTests: XCTestCase {
         session.layout(session.second)
         session.layout(session.third)
         session.manager.flushPersistedWindowRestoreCatalogNow()
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings
+                .loadPersistedWindowRestoreCatalog()
+        )
 
         let moved = fixture.admit(
             pid: 951, windowId: 551, title: "moved", bundleId: "com.example.moved", to: fixture.first

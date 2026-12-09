@@ -259,8 +259,10 @@ final class ShellDesktopServicesTests: XCTestCase {
         ))
         await completed.wait()
         XCTAssertEqual(platform.opens.count, 1)
-        XCTAssertNotNil(try ShellServiceValue.decode(XCTUnwrap(ledger.takeBatch().first).payload).fields?["error"]?
-            .string)
+        XCTAssertNotNil(
+            try ShellServiceValue.decode(XCTUnwrap(ledger.takeBatch().first).payload).fields?["error"]?
+                .string
+        )
     }
 
     func testReservationRejectionAndInvalidFileURLNeverPresentOrOpen() async throws {

@@ -78,14 +78,22 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         controller.settings.updateBinding(for: "openCommandPalette", newBinding: binding)
         let items = CommandPaletteSearch.buildCommandItems(from: controller)
 
-        XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "adjacent monitor")
-            .contains { $0.id == "moveWindowToMonitor.left" })
-        XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "container and column")
-            .contains { $0.id == "moveColumnToFirst" })
-        XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "dwindle")
-            .contains { $0.id == "moveColumn.up" })
-        XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: binding.humanReadableString)
-            .contains { $0.id == "openCommandPalette" })
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: "adjacent monitor")
+                .contains { $0.id == "moveWindowToMonitor.left" }
+        )
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: "container and column")
+                .contains { $0.id == "moveColumnToFirst" }
+        )
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: "dwindle")
+                .contains { $0.id == "moveColumn.up" }
+        )
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: binding.humanReadableString)
+                .contains { $0.id == "openCommandPalette" }
+        )
         XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "not-a-real-command-phrase").isEmpty)
     }
 

@@ -346,9 +346,10 @@ struct WelcomeView: View {
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .background(.background)
         .onChange(of: step) { headingFocused = true }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             displayCount = Monitor.current().count
         }
     }

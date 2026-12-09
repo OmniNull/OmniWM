@@ -72,8 +72,10 @@ final class HostedAppInstanceTests: XCTestCase {
         let handle = try XCTUnwrap(fixture.controller.workspaceManager.handle(for: first.token))
         _ = fixture.controller.workspaceNavigationHandler.moveWindow(handle: handle, toWorkspaceId: destination)
         first.window.miniaturize(nil)
-        XCTAssertTrue(try XCTUnwrap(fixture.controller.workspaceManager.entry(for: first.token)).observedState
-            .isMinimized)
+        XCTAssertTrue(
+            try XCTUnwrap(fixture.controller.workspaceManager.entry(for: first.token)).observedState
+                .isMinimized
+        )
         let originalWindows = fixture.created
         fixture.focusedWindows.removeAll()
 

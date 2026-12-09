@@ -233,8 +233,10 @@ final class ShellGlassTrackTests: XCTestCase {
             for item in items where item.key == "omni.glass.transform" {
                 let animation = try XCTUnwrap(item.animation as? CAKeyframeAnimation)
                 let transform = try XCTUnwrap(animation.values?.last as? NSValue).caTransform3DValue
-                XCTAssertTrue([transform.m11, transform.m12, transform.m21, transform.m22, transform.m41, transform.m42]
-                    .allSatisfy(\.isFinite))
+                XCTAssertTrue(
+                    [transform.m11, transform.m12, transform.m21, transform.m22, transform.m41, transform.m42]
+                        .allSatisfy(\.isFinite)
+                )
             }
             let pixels = try fixture.renderer.render(paused: fixture.begin + 0.401)
             XCTAssertTrue(stride(from: 3, to: pixels.count, by: 4).allSatisfy { pixels[$0] == 0 })

@@ -176,7 +176,8 @@ struct QuakeTerminalSettingsTab: View {
                         radius: settings.quakeTerminal.backgroundBlurRadius,
                         opacity: settings.quakeTerminal.opacity
                     ) {
-                        SettingsCaption("Blur only shows through a translucent terminal - lower the opacity to see it."
+                        SettingsCaption(
+                            "Blur only shows through a translucent terminal - lower the opacity to see it."
                         )
                     }
                 }

@@ -129,8 +129,10 @@ final class ShellAppCatalogTests: XCTestCase {
         )
         XCTAssertEqual(snapshot.definitions[bundled.id]?.folder, bundled.folder)
         XCTAssertTrue(snapshot.problems.contains { $0.contains(second.folder.path) && $0.contains(first.folder.path) })
-        XCTAssertTrue(snapshot.problems
-            .contains { $0.contains(collision.folder.path) && $0.contains(bundled.folder.path) })
+        XCTAssertTrue(
+            snapshot.problems
+                .contains { $0.contains(collision.folder.path) && $0.contains(bundled.folder.path) }
+        )
         XCTAssertEqual(snapshot.problems.count, [second.folder, collision.folder].count)
     }
 

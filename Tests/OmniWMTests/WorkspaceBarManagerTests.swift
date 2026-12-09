@@ -56,8 +56,10 @@ final class WorkspaceBarManagerTests: XCTestCase {
             """
             .utf8
         )
-        .write(to: controller.settings.settingsFileURL.deletingLastPathComponent()
-            .appendingPathComponent("shell/shell.luau"))
+        .write(
+            to: controller.settings.settingsFileURL.deletingLastPathComponent()
+                .appendingPathComponent("shell/shell.luau")
+        )
         let manager = makeManager()
         defer { manager.cleanup() }
 
@@ -185,8 +187,10 @@ final class WorkspaceBarManagerTests: XCTestCase {
             """
             .utf8
         )
-        .write(to: widget.deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("shell.luau"))
+        .write(
+            to: widget.deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("shell.luau")
+        )
         let manager = makeManager()
         defer { manager.cleanup() }
         func width(after bar: DesiredBarSurface, is expected: CGFloat) async throws -> NSRect? {

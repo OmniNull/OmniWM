@@ -19,8 +19,10 @@ import XCTest
                     do {
                         let configuration = fixture.controller.workspaceBarManager.shellConfiguration
                         _ = try await configuration.selectProfile("default")
-                        let original = try Data(contentsOf: configuration.shellDirectory
-                            .appendingPathComponent("shell.luau"))
+                        let original = try Data(
+                            contentsOf: configuration.shellDirectory
+                                .appendingPathComponent("shell.luau")
+                        )
                         let navigation = SettingsNavigationModel()
                         navigation.proceed(to: SettingsRoute(
                             section: .styles, itemID: state == .widget ? "clock" : nil

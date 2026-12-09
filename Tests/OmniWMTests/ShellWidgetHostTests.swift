@@ -168,9 +168,11 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         try FileManager.default.createDirectory(at: widget, withIntermediateDirectories: true)
         try Data("function render(ctx) return ui.text{ text = \"hello\" } end".utf8)
             .write(to: widget.appendingPathComponent("init.luau"))
-        try Data("return { profiles = { default = { leading = {}, center = {}, trailing = { \"test\" } } } }\n"
-            .utf8)
-            .write(to: config.appendingPathComponent("shell/shell.luau"))
+        try Data(
+            "return { profiles = { default = { leading = {}, center = {}, trailing = { \"test\" } } } }\n"
+                .utf8
+        )
+        .write(to: config.appendingPathComponent("shell/shell.luau"))
         controller = WMController(settings: settings)
     }
 
@@ -402,8 +404,10 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         function popout(ctx) return ui.box{ w = 50, h = 30 } end
         """.utf8).write(to: drawer.appendingPathComponent("init.luau"))
         try Data("return { profiles = { default = { trailing = { \"test\", \"drawer\" } } } }\n".utf8)
-            .write(to: drawer.deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("shell.luau"))
+            .write(
+                to: drawer.deletingLastPathComponent().deletingLastPathComponent()
+                    .appendingPathComponent("shell.luau")
+            )
         controller.settings.workspaceBar.autoHide = true
         var pointer = display.frame.center
         controller.currentMouseLocation = { pointer }
@@ -859,8 +863,10 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         XCTAssertEqual(host.systemStatsWidget, "stats")
         XCTAssertTrue(host.shows("stats", on: display.id))
         XCTAssertFalse(host.shows("stats", on: other.id))
-        let anchor = try XCTUnwrap(host.widgets["stats"]?.instances[ShellBarKey(monitor: display.id)]?.surface?
-            .screenAnchor)
+        let anchor = try XCTUnwrap(
+            host.widgets["stats"]?.instances[ShellBarKey(monitor: display.id)]?.surface?
+                .screenAnchor
+        )
         XCTAssertTrue(screen.frame.contains(CGPoint(x: anchor.frame.midX, y: anchor.frame.midY)))
 
         XCTAssertFalse(manager.toggleShellSystemStats(preferring: [other]))
@@ -2438,9 +2444,11 @@ final class ShellWidgetClickTests: XCTestCase {
                 try FileManager.default.createDirectory(
                     at: source.deletingLastPathComponent(), withIntermediateDirectories: true
                 )
-                try Data("local look = require(\"../lib/look\")\nfunction render(ctx) return look.bar(ctx, {}) end"
-                    .utf8)
-                    .write(to: source)
+                try Data(
+                    "local look = require(\"../lib/look\")\nfunction render(ctx) return look.bar(ctx, {}) end"
+                        .utf8
+                )
+                .write(to: source)
             }
             try Data("""
             return { profiles = { default = { leading = {}, center = {}, trailing = { "test", "clock" } } } }

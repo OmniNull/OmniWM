@@ -45,8 +45,10 @@ extension KeyedDecodingContainer where Key == IPCCommandCodingKeys {
         case .scratchpadIndex:
             return try [.integer(decode(IPCScratchpadIndexArguments.self, forKey: .arguments).scratchpadIndex)]
         case .visibleContainerCount:
-            return try [.integer(decode(IPCVisibleContainerCountArguments.self, forKey: .arguments)
-                    .visibleContainerCount)]
+            return try [.integer(
+                decode(IPCVisibleContainerCountArguments.self, forKey: .arguments)
+                    .visibleContainerCount
+            )]
         case .switcherScope: throw IPCCommandRequestConstructionError.invalidArgumentType
         }
     }

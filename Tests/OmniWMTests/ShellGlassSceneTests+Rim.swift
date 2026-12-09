@@ -329,8 +329,10 @@ extension ShellGlassSceneTests {
             XCTAssertEqual(follower.beginTime, leader.beginTime)
             XCTAssertEqual(follower.fromValue as? NSNumber, leader.fromValue as? NSNumber)
             let canvas = try XCTUnwrap(body.sdfLayers[1].animation(forKey: width) as? CASpringAnimation)
-            let bandCanvas = try XCTUnwrap(body.canvasLayers.first { $0.compositingFilter != nil }?
-                .animation(forKey: width) as? CASpringAnimation)
+            let bandCanvas = try XCTUnwrap(
+                body.canvasLayers.first { $0.compositingFilter != nil }?
+                    .animation(forKey: width) as? CASpringAnimation
+            )
             XCTAssertEqual(bandCanvas.beginTime, canvas.beginTime)
             let pixels = try renderer.render(paused: leader.beginTime + 0.03)
             let row = (0 ..< 96).map { Self.luminance(pixels, x: $0, y: 20) }

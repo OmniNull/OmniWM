@@ -118,9 +118,10 @@ struct MonitorSettingsTab: View {
             guard pending else { return }
             presentRequestedMonitorSetupIfNeeded()
         }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             refreshConnectedMonitors()
         }
         .sheet(isPresented: $isMonitorSetupPresented) {

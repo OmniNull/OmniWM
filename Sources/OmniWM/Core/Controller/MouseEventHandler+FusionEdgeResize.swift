@@ -181,8 +181,10 @@ extension MouseEventHandler {
             hasBelow: below != nil,
             horizontal: horizontal
         )
-        var spans = Dictionary(uniqueKeysWithValues: others
-            .map { (ObjectIdentifier($0), horizontal ? $0.currentHeightForSizing() : $0.currentWidthForSizing()) })
+        var spans = Dictionary(
+            uniqueKeysWithValues: others
+                .map { (ObjectIdentifier($0), horizontal ? $0.currentHeightForSizing() : $0.currentWidthForSizing()) }
+        )
         for (neighbour, change) in [(above, up), (below, down)] {
             guard let neighbour else { continue }
             let resized = (horizontal ? neighbour.frame.height : neighbour.frame.width) - change

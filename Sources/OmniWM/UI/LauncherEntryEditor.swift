@@ -138,9 +138,11 @@ struct LauncherEntryEditor: View {
             field("Run In") {
                 Picker("Run In", selection: $entry.terminal) {
                     ForEach(LauncherTerminal.allCases, id: \.self) { terminal in
-                        Text(terminal == .defaultTerminal
-                            ? "Default — \(configuration.terminal.title)" : terminal.title)
-                            .tag(terminal)
+                        Text(
+                            terminal == .defaultTerminal
+                                ? "Default — \(configuration.terminal.title)" : terminal.title
+                        )
+                        .tag(terminal)
                     }
                 }
             }
@@ -148,10 +150,12 @@ struct LauncherEntryEditor: View {
             field(entry.kind == .command ? "Command Shell" : "Environment Shell") {
                 Picker("Shell", selection: $entry.shell) {
                     ForEach(LauncherShell.allCases, id: \.self) { shell in
-                        Text(shell == .defaultShell
-                            ? "Default — \(inheritedShellName ?? configuration.shell.title)" : shell
-                            .title)
-                            .tag(shell)
+                        Text(
+                            shell == .defaultShell
+                                ? "Default — \(inheritedShellName ?? configuration.shell.title)" : shell
+                                .title
+                        )
+                        .tag(shell)
                     }
                 }
                 .onChange(of: entry.shell) { _, _ in entry.shellExecutable = "" }

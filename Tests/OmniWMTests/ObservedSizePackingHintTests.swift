@@ -30,10 +30,14 @@ final class ObservedSizePackingHintTests: XCTestCase {
         XCTAssertEqual(fixture.controller.niriEngine?.columns(in: fixture.workspaceId).count, 1)
 
         let trace = NiriLayoutTrace.shared.dump()
-        XCTAssertTrue(trace
-            .contains("move ws=\(fixture.workspaceId.uuidString) right win=709202 outcome=atWorkspaceEdge"))
-        XCTAssertTrue(trace
-            .contains("move ws=\(fixture.workspaceId.uuidString) left win=709202 outcome=movedWithinWorkspace"))
+        XCTAssertTrue(
+            trace
+                .contains("move ws=\(fixture.workspaceId.uuidString) right win=709202 outcome=atWorkspaceEdge")
+        )
+        XCTAssertTrue(
+            trace
+                .contains("move ws=\(fixture.workspaceId.uuidString) left win=709202 outcome=movedWithinWorkspace")
+        )
     }
 
     func testDirectionalMoveSwapsColumnsWhenStackingDisabled() throws {

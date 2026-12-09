@@ -93,13 +93,11 @@ extension LayoutRefreshController {
             let mergedScope = mergedWorkspaceRefreshScope(
                 WorkspaceRefreshScope(
                     affectedWorkspaceIds: pendingRefresh.affectedWorkspaceIds,
-                    additionalAffectedWorkspaceIds:
-                    pendingRefresh.additionalAffectedWorkspaceIds
+                    additionalAffectedWorkspaceIds: pendingRefresh.additionalAffectedWorkspaceIds
                 ),
                 WorkspaceRefreshScope(
                     affectedWorkspaceIds: refresh.affectedWorkspaceIds,
-                    additionalAffectedWorkspaceIds:
-                    refresh.additionalAffectedWorkspaceIds
+                    additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds
                 )
             )
             pendingRefresh.affectedWorkspaceIds = mergedScope.affectedWorkspaceIds
@@ -200,8 +198,7 @@ extension LayoutRefreshController {
             kind: refresh.kind,
             reason: refresh.reason,
             affectedWorkspaceIds: refresh.affectedWorkspaceIds,
-            additionalAffectedWorkspaceIds:
-            refresh.additionalAffectedWorkspaceIds,
+            additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds,
             workspaceMonitorRelocations: refresh.workspaceMonitorRelocations,
             reconcilesWorkspaceMonitorState: refresh.reconcilesWorkspaceMonitorState,
             suppressesWindowActivation: refresh.suppressesWindowActivation

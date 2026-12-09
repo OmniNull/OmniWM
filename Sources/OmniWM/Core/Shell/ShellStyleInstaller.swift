@@ -185,8 +185,10 @@ enum ShellStyleInstaller {
             guard paths.insert(CatalogVerification.pathKey(file.path)).inserted else {
                 throw Failure("\(name)/\(file.path) appears twice")
             }
-            folders.formUnion(components.indices.dropLast().map { components[...$0].joined(separator: "/") }
-                .map(CatalogVerification.pathKey))
+            folders.formUnion(
+                components.indices.dropLast().map { components[...$0].joined(separator: "/") }
+                    .map(CatalogVerification.pathKey)
+            )
         }
         if let clash = paths.intersection(folders).first {
             throw Failure("\(name)/\(clash) is both a file and a folder")

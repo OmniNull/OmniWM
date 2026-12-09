@@ -237,8 +237,10 @@ final class ShellDocumentationExampleTests: XCTestCase {
         XCTAssertEqual(descriptor.options["label"]?.defaultValue, .string("Desk"))
         let fixture = try Fixture(
             root: examples.appendingPathComponent("tutorial-island/widgets/tutorial-root/init.luau"),
-            modules: ["profile/widgets/demo-clock/component.luau": examples
-                .appendingPathComponent("widgets/demo-clock/component.luau")]
+            modules: [
+                "profile/widgets/demo-clock/component.luau": examples
+                    .appendingPathComponent("widgets/demo-clock/component.luau")
+            ]
         )
         fixture.configure(resolution)
         fixture.set("clock", .text("9:41 AM"))

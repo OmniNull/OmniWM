@@ -23,8 +23,10 @@ final class MouseMoveModifierTests: XCTestCase {
             ] {
                 XCTAssertFalse(handler.dispatchMouseDown(
                     at: point, modifiers: flags, windowIdUnderPointer: fixture.moved.windowId,
-                    windowServerFramesAtMouseDown: [fixture.moved: ScreenCoordinateSpace
-                        .toWindowServer(rect: fixture.startFrame)]
+                    windowServerFramesAtMouseDown: [
+                        fixture.moved: ScreenCoordinateSpace
+                            .toWindowServer(rect: fixture.startFrame)
+                    ]
                 ))
                 handler.dispatchMouseDragged(at: CGPoint(x: point.x + fixture.startFrame.width / 8, y: point.y))
                 XCTAssertFalse(handler.state.isMoving)

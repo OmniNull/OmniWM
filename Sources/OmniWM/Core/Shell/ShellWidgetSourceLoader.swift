@@ -189,8 +189,10 @@ actor ShellWidgetSourceLoader {
         let componentFiles = components.flatMap { component in
             let prefix = (layer.isEmpty ? "" : layer + "/") + "widgets/" + component.widget + "/"
             return entries(in: component.folder, directories: false).map { file in
-                let name = String(file.standardizedFileURL.path
-                    .dropFirst(component.folder.standardizedFileURL.path.count + 1))
+                let name = String(
+                    file.standardizedFileURL.path
+                        .dropFirst(component.folder.standardizedFileURL.path.count + 1)
+                )
                 return (file, prefix + name)
             }
         }

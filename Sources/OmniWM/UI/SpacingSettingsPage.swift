@@ -197,9 +197,10 @@ struct SpacingSettingsPage: View {
         }
         .formStyle(.grouped)
         .onAppear { connectedMonitors = Monitor.current() }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             connectedMonitors = Monitor.current()
         }
     }

@@ -98,8 +98,10 @@ extension ShellVitreusFrameTests {
             bytesPerRow: width * 4,
             space: space,
             bitmapInfo: CGBitmapInfo.byteOrder32Little
-                .union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst
-                        .rawValue)),
+                .union(CGBitmapInfo(
+                    rawValue: CGImageAlphaInfo.premultipliedFirst
+                        .rawValue
+                )),
             provider: provider,
             decode: nil,
             shouldInterpolate: false,

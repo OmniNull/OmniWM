@@ -13,10 +13,12 @@ struct MonitorSetupLaunchSection: View {
             HStack(alignment: .center, spacing: 12) {
                 Label {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(isComplete
-                            ? "Multi-monitor setup is complete"
-                            : "Set up multiple displays")
-                            .fontWeight(.medium)
+                        Text(
+                            isComplete
+                                ? "Multi-monitor setup is complete"
+                                : "Set up multiple displays"
+                        )
+                        .fontWeight(.medium)
                         Text(
                             isComplete
                                 ? "Run the guide again after moving, replacing, or adding a display."
@@ -27,12 +29,14 @@ struct MonitorSetupLaunchSection: View {
                         .foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: isComplete
-                        ? "checkmark.circle.fill"
-                        : "sparkles")
-                        .foregroundStyle(
-                            isComplete ? Color.green : Color.accentColor
-                        )
+                    Image(
+                        systemName: isComplete
+                            ? "checkmark.circle.fill"
+                            : "sparkles"
+                    )
+                    .foregroundStyle(
+                        isComplete ? Color.green : Color.accentColor
+                    )
                 }
 
                 Spacer()

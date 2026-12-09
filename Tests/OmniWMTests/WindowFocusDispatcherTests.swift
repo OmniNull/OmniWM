@@ -109,13 +109,15 @@ final class WindowFocusDispatcherTests: XCTestCase {
         XCTAssertTrue(line.hasPrefix("scope=worker-retry-raise"))
         XCTAssertTrue(line.contains(" pid=7 win=71 posted_ns=\(postedNs) "))
         XCTAssertTrue(line.hasSuffix(" raised=false"))
-        let fields = Dictionary(uniqueKeysWithValues: line.split(separator: " ").compactMap { part -> (
-            String,
-            String
-        )? in
-            let pair = part.split(separator: "=", maxSplits: 1)
-            return pair.count == 2 ? (String(pair[0]), String(pair[1])) : nil
-        })
+        let fields = Dictionary(
+            uniqueKeysWithValues: line.split(separator: " ").compactMap { part -> (
+                String,
+                String
+            )? in
+                let pair = part.split(separator: "=", maxSplits: 1)
+                return pair.count == 2 ? (String(pair[0]), String(pair[1])) : nil
+            }
+        )
         let started = try XCTUnwrap(fields["start_ns"].flatMap { UInt64($0) })
         let waited = try XCTUnwrap(fields["waited_ns"].flatMap { UInt64($0) })
         let raiseStarted = try XCTUnwrap(fields["raise_start_ns"].flatMap { UInt64($0) })

@@ -427,8 +427,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                             )
                         }
                         if name == "workspaces", ProcessInfo.processInfo.environment["OMNIWM_STEP_POPOUT"] == "1" {
-                            let group = try XCTUnwrap(widget.tree()
-                                .first { widget.text.string($0.content.target) == "window 1" })
+                            let group = try XCTUnwrap(
+                                widget.tree()
+                                    .first { widget.text.string($0.content.target) == "window 1" }
+                            )
                             widget.invoke(group.content.action)
                             widget.layoutPopout()
                             try ShellBundledWidgetTests.writeSnapshot(
@@ -474,8 +476,13 @@ final class ShellStyleLayoutTests: XCTestCase {
             let strings = widget.strings()
             XCTAssertEqual(strings.first, selected.id + ":" + selected.name + ":" + selected.short)
             for entry in entries {
-                XCTAssertTrue(strings
-                    .contains(entry.id + ":" + entry.name + ":" + entry.short + ":" + String(entry.id == selected.id)))
+                XCTAssertTrue(
+                    strings
+                        .contains(
+                            entry.id + ":" + entry.name + ":" + entry
+                                .short + ":" + String(entry.id == selected.id)
+                        )
+                )
                 XCTAssertTrue(strings.contains("input-source select " + entry.id))
                 XCTAssertNotNil(ShellAction("input-source select " + entry.id))
             }
@@ -537,14 +544,20 @@ final class ShellStyleLayoutTests: XCTestCase {
                     let time = try XCTUnwrap(ShellFormatter.date(seconds, template: "jmm", zone: zone))
                     let offset = try XCTUnwrap(ShellFormatter.offset(seconds, zone: zone))
                     let hour = Int((Int64(seconds) + Int64(offset)) % 86400) / 3600
-                    XCTAssertTrue(strings
-                        .contains("state=\(label):\(label.prefix(3).uppercased()):\(time):\(hour >= 6 && hour < 19)"))
+                    XCTAssertTrue(
+                        strings
+                            .contains(
+                                "state=\(label):\(label.prefix(3).uppercased()):\(time):\(hour >= 6 && hour < 19)"
+                            )
+                    )
                 }
                 XCTAssertTrue(strings.contains("model=UTC:" + "Today"))
                 XCTAssertTrue(strings.contains("model=Honolulu:" + honoluluDay + ", −10 h"))
                 XCTAssertTrue(strings.contains("model=Kathmandu:" + "Today" + ", +5:45 h"))
-                XCTAssertTrue(strings
-                    .contains("model=Kiritimati:" + kiritimatiDay + ", +14 h"))
+                XCTAssertTrue(
+                    strings
+                        .contains("model=Kiritimati:" + kiritimatiDay + ", +14 h")
+                )
             }
         }
         for settings in [ShellServiceValue.object([:]), .object(["zones": .array([])])] {
@@ -1021,8 +1034,10 @@ final class ShellStyleLayoutTests: XCTestCase {
             let strings = widget.strings()
             XCTAssertTrue(strings.contains("level=\(level)"))
             XCTAssertTrue(strings.contains("help=Harbour Home"))
-            XCTAssertTrue(strings
-                .contains("detail=" + "Signal" + ":\(rssi) dBm · " + quality))
+            XCTAssertTrue(
+                strings
+                    .contains("detail=" + "Signal" + ":\(rssi) dBm · " + quality)
+            )
         }
         for connected in [false, true] {
             for power in [false, true] {
@@ -1056,8 +1071,10 @@ final class ShellStyleLayoutTests: XCTestCase {
             )
             widget.render(bar)
             let strings = widget.strings()
-            XCTAssertTrue(strings
-                .contains("detail=" + "Band" + ":5 GHz" + (channel == nil ? "" : " · 36")))
+            XCTAssertTrue(
+                strings
+                    .contains("detail=" + "Band" + ":5 GHz" + (channel == nil ? "" : " · 36"))
+            )
             XCTAssertTrue(strings.contains("detail=" + "Security" + ":WPA3 Personal"))
         }
         networkFixture(widget)
@@ -1422,8 +1439,10 @@ final class ShellStyleLayoutTests: XCTestCase {
             networkFixture(widget)
             widget.render(fixture(config, height: 60, vertical: false))
             let title = (part == "network" ? "Wi-Fi" : "Bluetooth")
-            let entry = try XCTUnwrap(widget.surface.layout.core
-                .elements { widget.text.string($0.help) == title && $0.action != 0 }.first)
+            let entry = try XCTUnwrap(
+                widget.surface.layout.core
+                    .elements { widget.text.string($0.help) == title && $0.action != 0 }.first
+            )
             let content = widget.surface.layout.core.content(of: entry)
             let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: entry))
             let point = CGPoint(x: frame.midX, y: frame.midY)
@@ -1445,8 +1464,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                 XCTAssertTrue(missing.contains("Unavailable"))
                 for (key, value) in [("Download", Int64(1_840_000)), ("Upload", Int64(312_000))] {
                     XCTAssertTrue(missing.contains(key))
-                    XCTAssertTrue(missing
-                        .contains(ByteCountFormatter.string(fromByteCount: value, countStyle: .file) + "/s"))
+                    XCTAssertTrue(
+                        missing
+                            .contains(ByteCountFormatter.string(fromByteCount: value, countStyle: .file) + "/s")
+                    )
                 }
                 try clickCommand("wifi settings", widget: widget, context: "network unavailable")
                 var stats = omni_render_stats()
@@ -1528,8 +1549,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                 XCTAssertTrue(strings.contains("charging=\(charging)"))
                 XCTAssertTrue(strings.contains("low=\(level <= 20 && !charging)"))
                 XCTAssertTrue(strings.contains("tint=\(charging ? "success" : tint)"))
-                XCTAssertTrue(strings
-                    .contains("symbol=\(charging ? "battery.100percent.bolt" : "battery.\(symbol)percent")"))
+                XCTAssertTrue(
+                    strings
+                        .contains("symbol=\(charging ? "battery.100percent.bolt" : "battery.\(symbol)percent")")
+                )
                 XCTAssertTrue(strings.contains("percent=" + percent(Double(level) / 100)))
                 XCTAssertTrue(strings.contains("reserve=" + percent(1)))
             }
@@ -1558,11 +1581,13 @@ final class ShellStyleLayoutTests: XCTestCase {
                 let duration = "\(Int(minutes) / 60)h \(Int(minutes) % 60)m"
                 XCTAssertTrue(strings.contains(timeKey + "=" + duration))
             } else {
-                XCTAssertFalse(strings
-                    .contains {
-                        $0.hasPrefix("Time Remaining" + "=") || $0
-                            .hasPrefix("Time to Full" + "=")
-                    })
+                XCTAssertFalse(
+                    strings
+                        .contains {
+                            $0.hasPrefix("Time Remaining" + "=") || $0
+                                .hasPrefix("Time to Full" + "=")
+                        }
+                )
             }
         }
         widget.set("power") { $0.null() }
@@ -3184,8 +3209,10 @@ final class ShellStyleLayoutTests: XCTestCase {
             XCTAssertNotEqual(deps & ShellDataKey.media.bit, 0, state)
             XCTAssertEqual(deps & ShellDataKey.lyrics.bit, 0, state)
             let strings = widget.strings(OMNI_VIEW_POPOUT)
-            XCTAssertTrue(strings.contains(state == "idle"
-                    ? "Nothing is playing" : "Northern Lights"), state)
+            XCTAssertTrue(strings.contains(
+                state == "idle"
+                    ? "Nothing is playing" : "Northern Lights"
+            ), state)
             if state == "idle" {
                 let actions = widget.renderPopout().map { widget.text.string($0.content.action) }
                 for command in ["media previous", "media toggle", "media next"] {
@@ -3875,8 +3902,10 @@ final class ShellStyleLayoutTests: XCTestCase {
             } else if position == "bottom" {
                 bounds.size.height -= 14
             }
-            let apple = try XCTUnwrap(elements
-                .first { widget.text.string(widget.surface.layout.core.content(of: $0).text) == "applelogo" })
+            let apple = try XCTUnwrap(
+                elements
+                    .first { widget.text.string(widget.surface.layout.core.content(of: $0).text) == "applelogo" }
+            )
             let header = widget.surface.layout.core.parent(of: widget.surface.layout.core.parent(of: apple))
             let headerFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: header))
             XCTAssertEqual(headerFrame.minX - bounds.minX, 12, position)
@@ -3995,13 +4024,15 @@ final class ShellStyleLayoutTests: XCTestCase {
         XCTAssertEqual(try ShellStyleFixture.prepare(into: shell), [])
         let cases = [("0/0", 0), ("\"4\"", 3), ("math.huge", 6), ("2.7", 2), ("9", 6), ("-1", 0), ("5", 5)]
         for (value, expected) in cases {
-            try Data("""
-            return {
-                profiles = { default = { widgets = { scratchpads = { shownWindows = \(value) } } } },
-            }
+            try Data(
+                """
+                return {
+                    profiles = { default = { widgets = { scratchpads = { shownWindows = \(value) } } } },
+                }
 
-            """.utf8)
-                .write(to: shell.appendingPathComponent("shell.luau"))
+                """.utf8
+            )
+            .write(to: shell.appendingPathComponent("shell.luau"))
             let config = ShellConfig.resolve(shellDirectory: shell)
             XCTAssertEqual(config.scratchpadIcons, expected, value)
             let widget = try makeWidget("scratchpads", config: config, shell: shell)
@@ -4117,15 +4148,19 @@ final class ShellStyleLayoutTests: XCTestCase {
                         let tree = widget.tree()
                         let focused = try XCTUnwrap(tree.first { widget.text.string($0.content.target) == "window 0" })
                         XCTAssertEqual(focused.paint.scale, 1.1, context)
-                        let glyph = try XCTUnwrap(tree
-                            .first { $0.content.iconSource == .window && widget.text.string($0.content.iconRef) == "0"
-                            })
+                        let glyph = try XCTUnwrap(
+                            tree
+                                .first { $0.content.iconSource == .window && widget.text.string($0.content.iconRef) == "0"
+                                }
+                        )
                         XCTAssertTrue(glyph.paint.shadow.isVisible, context)
                         for workspace in bar.workspaces {
-                            let pill = try XCTUnwrap(tree
-                                .first {
-                                    $0.content.drop && widget.text.string($0.content.target) == "workspace \(workspace.id)"
-                                })
+                            let pill = try XCTUnwrap(
+                                tree
+                                    .first {
+                                        $0.content.drop && widget.text.string($0.content.target) == "workspace \(workspace.id)"
+                                    }
+                            )
                             XCTAssertTrue(pill.content.menu, context)
                             XCTAssertEqual(
                                 widget.text.string(pill.content.action),
@@ -4157,8 +4192,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                         widget.surface.press(at: rowPoint)
                         widget.surface.release(at: rowPoint)
                         XCTAssertEqual(widget.clicks.last?.action, "window focus 1_0", context)
-                        let close = try XCTUnwrap(widget.surface.layout.core
-                            .elements { $0.action == OMNI_ACTION_POPOUT }.first)
+                        let close = try XCTUnwrap(
+                            widget.surface.layout.core
+                                .elements { $0.action == OMNI_ACTION_POPOUT }.first
+                        )
                         let closeFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: close))
                         let closePoint = CGPoint(x: closeFrame.midX, y: closeFrame.midY)
                         widget.surface.press(at: closePoint)
@@ -4174,9 +4211,13 @@ final class ShellStyleLayoutTests: XCTestCase {
                 bar.style.backgrounds = false
                 widget.render(bar)
                 if profile == "wayline" {
-                    XCTAssertTrue(try XCTUnwrap(widget.tree()
-                            .first { $0.content.drop && widget.text.string($0.content.target) == "workspace 1" }).paint
-                                                .stroke.isVisible)
+                    XCTAssertTrue(
+                        try XCTUnwrap(
+                            widget.tree()
+                                .first { $0.content.drop && widget.text.string($0.content.target) == "workspace 1" }
+                        ).paint
+                            .stroke.isVisible
+                    )
                 }
                 bar.style.accents = false
                 bar.drag = ShellBarDrag(sources: ["1"], workspaces: ["3"], icons: ["0"])
@@ -4188,15 +4229,19 @@ final class ShellStyleLayoutTests: XCTestCase {
                     1.5
                 )
                 XCTAssertEqual(
-                    try XCTUnwrap(dragged
-                        .first { $0.content.drop && widget.text.string($0.content.target) == "workspace 3" }).paint
-                                            .strokeWidth,
+                    try XCTUnwrap(
+                        dragged
+                            .first { $0.content.drop && widget.text.string($0.content.target) == "workspace 3" }
+                    ).paint
+                        .strokeWidth,
                     1.5
                 )
                 XCTAssertEqual(
-                    try XCTUnwrap(dragged
-                        .first { $0.content.iconSource == .window && widget.text.string($0.content.iconRef) == "1" })
-                        .paint.opacity,
+                    try XCTUnwrap(
+                        dragged
+                            .first { $0.content.iconSource == .window && widget.text.string($0.content.iconRef) == "1" }
+                    )
+                    .paint.opacity,
                     0.35
                 )
                 bar.drag = nil
@@ -4297,8 +4342,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                                 XCTAssertTrue(widget.surface.openContextMenu(at: point, option: false), context)
                                 XCTAssertEqual(menuTargets.last, "scratchpad \(scratchpad.id)", context)
                             }
-                            let focused = try XCTUnwrap(tree
-                                .first { widget.text.string($0.content.target) == "scratchpad 1" })
+                            let focused = try XCTUnwrap(
+                                tree
+                                    .first { widget.text.string($0.content.target) == "scratchpad 1" }
+                            )
                             XCTAssertEqual(focused.paint.scale, 1.04, context)
                             XCTAssertTrue(focused.paint.stroke.isVisible, context)
                             XCTAssertEqual(focused.paint.strokeWidth, 1.2, context)
@@ -5369,10 +5416,14 @@ final class ShellStyleLayoutTests: XCTestCase {
                     XCTAssertEqual(Set(targets.map { widget.text.string($0.target) }), [
                         "workspace 1", "workspace 2", "workspace 3", "window 0", "window 1", "window 2", "window 3"
                     ], "\(profile) vertical=\(vertical) labels=\(labels)")
-                    let group = try XCTUnwrap(widget.tree()
-                        .first { widget.text.string($0.content.target) == "window 1" })
-                    XCTAssertTrue(group.content.menu && group.content.preview && group.content.drag && group.content
-                        .opensPopout)
+                    let group = try XCTUnwrap(
+                        widget.tree()
+                            .first { widget.text.string($0.content.target) == "window 1" }
+                    )
+                    XCTAssertTrue(
+                        group.content.menu && group.content.preview && group.content.drag && group.content
+                            .opensPopout
+                    )
                     if profile == "wayline", labels {
                         let label = try XCTUnwrap(widget.surface.layout.core.elements {
                             widget.text.string($0.text) == "1"
@@ -5406,8 +5457,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                         widget.surface.release(at: point)
                         XCTAssertEqual(widget.clicks.last?.action, "window focus \(window.id)")
                     }
-                    let close = try XCTUnwrap(widget.surface.layout.core.elements { $0.action == OMNI_ACTION_POPOUT }
-                        .first)
+                    let close = try XCTUnwrap(
+                        widget.surface.layout.core.elements { $0.action == OMNI_ACTION_POPOUT }
+                            .first
+                    )
                     let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: close))
                     let point = CGPoint(x: frame.midX, y: frame.midY)
                     widget.surface.press(at: point)
@@ -5417,10 +5470,14 @@ final class ShellStyleLayoutTests: XCTestCase {
                         bar.style.accents = false
                         bar.style.backgrounds = true
                         widget.render(bar)
-                        let selected = try XCTUnwrap(widget.tree()
-                            .first { $0.content.drop && widget.text.string($0.content.target) == "workspace 1" })
-                        let inactive = try XCTUnwrap(widget.tree()
-                            .first { $0.content.drop && widget.text.string($0.content.target) == "workspace 2" })
+                        let selected = try XCTUnwrap(
+                            widget.tree()
+                                .first { $0.content.drop && widget.text.string($0.content.target) == "workspace 1" }
+                        )
+                        let inactive = try XCTUnwrap(
+                            widget.tree()
+                                .first { $0.content.drop && widget.text.string($0.content.target) == "workspace 2" }
+                        )
                         XCTAssertTrue(selected.paint.stroke.isVisible)
                         XCTAssertNotEqual(selected.paint.stroke, inactive.paint.stroke)
                     }
@@ -5710,8 +5767,11 @@ final class ShellStyleLayoutTests: XCTestCase {
             bluetoothFixture(widget)
             statusFixture(widget, name: "input-source")
             widget.set("settings") {
-                ShellServiceValue.object(Dictionary(uniqueKeysWithValues:
-                    ["audio", "keyboard", "network", "bluetooth", "battery"].map { ($0, .bool(true)) }
+                ShellServiceValue.object(Dictionary(
+                    uniqueKeysWithValues: ["audio", "keyboard", "network", "bluetooth", "battery"].map { (
+                        $0,
+                        .bool(true)
+                    ) }
                 )).write(to: &$0)
             }
             widget.set("bar") { fixture(config, height: 60, vertical: false).write(to: &$0) }

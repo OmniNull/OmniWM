@@ -192,8 +192,10 @@ final class ScriptARCFixture {
     func dormant(report: Bool) {
         let manager = controller.workspaceManager
         precondition(controller.configScript === script && script.callbackQueue == nil && script.eventObservers == nil)
-        precondition(controller.axEventHandler.scriptWindowTitleObserver == nil && manager
-            .scriptWindowMinimizeObserver == nil)
+        precondition(
+            controller.axEventHandler.scriptWindowTitleObserver == nil && manager
+                .scriptWindowMinimizeObserver == nil
+        )
         precondition(manager.scriptWindowModeObserver == nil && manager.scriptWindowFullscreenObserver == nil)
         precondition(manager.scriptTopologyObserver == nil && controller.scriptModeObserver == nil)
         title("ARC fixture renamed window B", native: false, measured: true)

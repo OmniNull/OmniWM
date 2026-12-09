@@ -110,10 +110,12 @@ final class ShellNotificationCompletenessTests: XCTestCase {
         let commands = widget.renderPopout().map { widget.text.string($0.content.action) }
         XCTAssertTrue(commands.contains("notifications dismiss \(bundle) \(id)"))
         XCTAssertFalse(commands.contains("notifications dismiss-all"))
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT)
-            .contains(
-                "Some notification details could not be read. Some sources cannot be cleared. Clear supported notifications individually."
-            ))
+        XCTAssertTrue(
+            widget.strings(OMNI_VIEW_POPOUT)
+                .contains(
+                    "Some notification details could not be read. Some sources cannot be cleared. Clear supported notifications individually."
+                )
+        )
     }
 
     func testRequiredTableFailuresStillDisableDismissal() async throws {
@@ -343,8 +345,10 @@ final class ShellNotificationCompletenessTests: XCTestCase {
         let widget = try ShellRenderedWidget("notifications")
         widget.set("notifications") { value.write(into: &$0) }
         _ = widget.renderPopout()
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT)
-            .contains("Some notification details could not be read. Notifications can still be cleared."))
+        XCTAssertTrue(
+            widget.strings(OMNI_VIEW_POPOUT)
+                .contains("Some notification details could not be read. Notifications can still be cleared.")
+        )
         let controller = await controller(value)
         defer { controller.setListening(false) }
         XCTAssertTrue(controller.diagnosticsSummary.contains("membershipComplete=true metadataComplete=false"))
@@ -427,8 +431,10 @@ final class ShellNotificationCompletenessTests: XCTestCase {
         let widget = try ShellRenderedWidget("notifications")
         widget.set("notifications") { value.write(into: &$0) }
         _ = widget.renderPopout()
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT)
-            .contains("Some notification data could not be read. The list is incomplete."))
+        XCTAssertTrue(
+            widget.strings(OMNI_VIEW_POPOUT)
+                .contains("Some notification data could not be read. The list is incomplete.")
+        )
     }
 
     private func assertDismissals(_ value: ShellNotificationsData) async throws {

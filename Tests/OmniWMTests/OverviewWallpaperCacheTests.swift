@@ -113,8 +113,10 @@ final class OverviewWallpaperCacheTests: XCTestCase {
     func testUnavailableCaptureFallsBackToFileAndRetriesNextSession() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: url) }
-        try XCTUnwrap(NSBitmapImageRep(cgImage: makeSolidImage(gray: 1))
-            .representation(using: .png, properties: [:])).write(to: url)
+        try XCTUnwrap(
+            NSBitmapImageRep(cgImage: makeSolidImage(gray: 1))
+                .representation(using: .png, properties: [:])
+        ).write(to: url)
         let frame = CGRect(x: 0, y: 0, width: 400, height: 200)
         var desktop: CGImage?
         var captures = 0

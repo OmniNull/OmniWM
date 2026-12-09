@@ -30,10 +30,12 @@ struct AppThemeReloader: Sendable {
         var problems: [String] = []
         for app in apps {
             guard app.reloadsOnSignal else {
-                problems.append(app.version.map {
-                    "Ghostty \($0) doesn’t reload on a signal; update it, or reload its config with ⌘⇧,"
-                } ??
-                    "OmniWM can’t tell which Ghostty version is running, so it didn’t signal it; reload its config with ⌘⇧,")
+                problems.append(
+                    app.version.map {
+                        "Ghostty \($0) doesn’t reload on a signal; update it, or reload its config with ⌘⇧,"
+                    } ??
+                        "OmniWM can’t tell which Ghostty version is running, so it didn’t signal it; reload its config with ⌘⇧,"
+                )
                 continue
             }
             let error = environment.signal(app.process, SIGUSR2)

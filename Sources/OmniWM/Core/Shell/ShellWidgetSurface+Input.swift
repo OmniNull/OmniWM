@@ -399,9 +399,11 @@ extension ShellWidgetSurface {
         guard target != previewed || frame != previewFrame else { return }
         previewed = target
         previewFrame = frame
-        onPreview?(target.slot >= 0
-            ? ShellPreviewEvent(target: layout.core.content(of: target).target, anchor: anchor(of: target))
-            : ShellPreviewEvent(target: 0, anchor: nil))
+        onPreview?(
+            target.slot >= 0
+                ? ShellPreviewEvent(target: layout.core.content(of: target).target, anchor: anchor(of: target))
+                : ShellPreviewEvent(target: 0, anchor: nil)
+        )
     }
 
     private func updateTooltip(at point: CGPoint?) {

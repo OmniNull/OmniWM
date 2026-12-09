@@ -8,13 +8,15 @@ import XCTest
 final class WindowGesturePersistenceTests: XCTestCase {
     func testWindowGestureKeysAreAdditiveWithinCurrentSchema() throws {
         let canonical = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
-        let data = Data(canonical.components(separatedBy: "\n")
-            .filter {
-                !$0.trimmingCharacters(in: .whitespaces).hasPrefix("windowMove") && !$0
-                    .trimmingCharacters(in: .whitespaces).hasPrefix("windowResize")
-                    && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("windowGestureSensitivity")
-            }
-            .joined(separator: "\n").utf8)
+        let data = Data(
+            canonical.components(separatedBy: "\n")
+                .filter {
+                    !$0.trimmingCharacters(in: .whitespaces).hasPrefix("windowMove") && !$0
+                        .trimmingCharacters(in: .whitespaces).hasPrefix("windowResize")
+                        && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("windowGestureSensitivity")
+                }
+                .joined(separator: "\n").utf8
+        )
 
         let result = try SettingsLuauDocument(data)
 
@@ -67,9 +69,11 @@ final class WindowGesturePersistenceTests: XCTestCase {
     func testMouseResizeModifierDefaultsOffAndRoundTrips() throws {
         let key = "mouseResizeModifier"
         let canonical = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
-        let omitted = Data(canonical.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("\(key) = ") }
-            .joined(separator: "\n").utf8)
+        let omitted = Data(
+            canonical.components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("\(key) = ") }
+                .joined(separator: "\n").utf8
+        )
         let defaults = try SettingsLuauFixture.decode(omitted)
         XCTAssertEqual(defaults.gestures.mouseResizeModifier, .off)
 
@@ -101,9 +105,11 @@ final class WindowGesturePersistenceTests: XCTestCase {
         }
 
         let canonical = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
-        let omitted = Data(canonical.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("dwindleGroupDragAcrossDisplays") }
-            .joined(separator: "\n").utf8)
+        let omitted = Data(
+            canonical.components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("dwindleGroupDragAcrossDisplays") }
+                .joined(separator: "\n").utf8
+        )
         let result = try SettingsLuauDocument(omitted)
 
         XCTAssertEqual(result.export.gestures.dwindleGroupDragAcrossDisplays, .group)
@@ -211,8 +217,10 @@ final class WindowGesturePersistenceTests: XCTestCase {
 
     private func replacingDefault(_ key: String, with value: String) throws -> Data {
         let canonical = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
-        return Data(canonical.components(separatedBy: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces).hasPrefix("\(key) = ") ? "\(key) = \(value)," : $0 }
-            .joined(separator: "\n").utf8)
+        return Data(
+            canonical.components(separatedBy: "\n")
+                .map { $0.trimmingCharacters(in: .whitespaces).hasPrefix("\(key) = ") ? "\(key) = \(value)," : $0 }
+                .joined(separator: "\n").utf8
+        )
     }
 }

@@ -99,7 +99,8 @@ extension ShellDesktopBarInspector {
                         range: 0 ... 60, step: 1,
                         valueText: fps == 0 ? "Still" : "\(fps) fps"
                     )
-                    SettingsCaption("Lower frame rates reduce effect rendering. Zero keeps a still background."
+                    SettingsCaption(
+                        "Lower frame rates reduce effect rendering. Zero keeps a still background."
                     )
                 }
                 Button("Reset Effect to Style Defaults") { editor.reset(table: "barShader") }

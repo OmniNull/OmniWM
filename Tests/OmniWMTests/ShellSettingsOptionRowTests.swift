@@ -51,12 +51,14 @@ final class ShellSettingsOptionRowTests: XCTestCase {
 
     private func snapshot(_ option: ShellComponentOption, key: String) throws -> Data {
         _ = NSApplication.shared
-        let host = NSHostingView(rootView: Form {
-            ShellSettingsOptionRow(key: key, option: option, value: nil) { _ in }
-        }
-        .formStyle(.grouped)
-        .environment(\.locale, chinese)
-        .transaction { $0.animation = nil })
+        let host = NSHostingView(
+            rootView: Form {
+                ShellSettingsOptionRow(key: key, option: option, value: nil) { _ in }
+            }
+            .formStyle(.grouped)
+            .environment(\.locale, chinese)
+            .transaction { $0.animation = nil }
+        )
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 600, height: 180),
             styleMask: [.titled], backing: .buffered, defer: false

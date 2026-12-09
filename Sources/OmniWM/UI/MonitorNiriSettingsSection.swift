@@ -136,8 +136,10 @@ struct MonitorNiriSettingsSection: View {
                 onChange: { newValue in updateSetting { $0.overscrollVisibleStripPercent = Int(newValue) } },
                 onReset: { updateSetting { $0.overscrollVisibleStripPercent = nil } }
             )
-            .disabled(!(ms?.allowOverscroll ?? settings.niri.allowOverscroll) &&
-                (monitor.monitor != nil || ms?.overscrollVisibleStripPercent == nil))
+            .disabled(
+                !(ms?.allowOverscroll ?? settings.niri.allowOverscroll) &&
+                    (monitor.monitor != nil || ms?.overscrollVisibleStripPercent == nil)
+            )
 
             SingleWindowFitControls(
                 label: "Single Window",

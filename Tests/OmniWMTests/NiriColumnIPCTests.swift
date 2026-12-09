@@ -171,8 +171,10 @@ final class NiriColumnIPCTests: XCTestCase {
         )
         let omitted = fixture.router.windowsResult(IPCQueryRequest(name: .windows, fields: ["window-id"]))
         XCTAssertTrue(omitted.windows.allSatisfy { $0.columnIndex == nil })
-        XCTAssertFalse(String(decoding: try IPCWire.makeEncoder().encode(omitted), as: UTF8.self)
-            .contains("columnIndex"))
+        XCTAssertFalse(
+            String(decoding: try IPCWire.makeEncoder().encode(omitted), as: UTF8.self)
+                .contains("columnIndex")
+        )
 
         let workspaces = fixture.router.workspacesResult(
             IPCQueryRequest(name: .workspaces, fields: ["raw-name", "columns"])
@@ -180,8 +182,10 @@ final class NiriColumnIPCTests: XCTestCase {
         let columns = try XCTUnwrap(workspaces.first { $0.rawName == "86" }?.columns)
         XCTAssertEqual(columns.map(\.index), [1, 2, 3])
         XCTAssertEqual(columns.map(\.viewport), [.intersecting, .intersecting, .after])
-        XCTAssertTrue(String(decoding: try IPCWire.makeEncoder().encode(columns[0]), as: UTF8.self)
-            .contains("\"viewport\":\"intersecting\""))
+        XCTAssertTrue(
+            String(decoding: try IPCWire.makeEncoder().encode(columns[0]), as: UTF8.self)
+                .contains("\"viewport\":\"intersecting\"")
+        )
         XCTAssertNil(fixture.router.workspacesResult(
             IPCQueryRequest(name: .workspaces, fields: ["raw-name"])
         ).workspaces.first?.columns)

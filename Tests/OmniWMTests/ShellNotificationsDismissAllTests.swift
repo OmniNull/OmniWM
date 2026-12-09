@@ -273,8 +273,10 @@ final class ShellNotificationsDismissAllTests: XCTestCase {
         XCTAssertEqual(decoded.fields?["dismissAll"], controller.current.dismissAll)
         let expected = try initial.items.map { item in
             var fields = try XCTUnwrap(item.fields)
-            fields["actionsSupported"] = .bool(try ShellNotificationsCommand
-                .validBundle(XCTUnwrap(fields["bundle"]?.string)))
+            fields["actionsSupported"] = .bool(
+                try ShellNotificationsCommand
+                    .validBundle(XCTUnwrap(fields["bundle"]?.string))
+            )
             return ShellServiceValue.object(fields)
         }
         XCTAssertEqual(decoded.fields?["items"], .array(expected))

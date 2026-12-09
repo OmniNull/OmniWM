@@ -54,7 +54,8 @@ struct FootQuakeSettingsSections: View {
                 )
                 .id("Dim Screen")
 
-                SettingsCaption("Darkens the rest of the screen while foot's Quake terminal has keyboard focus."
+                SettingsCaption(
+                    "Darkens the rest of the screen while foot's Quake terminal has keyboard focus."
                 )
             }
             .id("foot Appearance")

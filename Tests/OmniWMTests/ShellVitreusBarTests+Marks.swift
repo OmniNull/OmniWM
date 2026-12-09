@@ -415,8 +415,9 @@ extension ShellVitreusBarTests {
         let image = try XCTUnwrap(CGImage(
             width: width, height: 90 * scale, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
             space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
-            bitmapInfo: CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:
-                CGImageAlphaInfo.premultipliedFirst.rawValue)), provider: provider, decode: nil,
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(
+                rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
+            )), provider: provider, decode: nil,
             shouldInterpolate: false, intent: .defaultIntent
         ))
         try ShellVitreusDeskTests.write(image, name: name)

@@ -520,8 +520,10 @@ final class HotkeyChordTests: XCTestCase {
     func testCapsLockHyperRemapperPreservesOriginalMappingsThroughApplyAndRestore() {
         let existing = HIDKeyboardModifierMapping(source: 0x70000006E, destination: 0x70000006E)
         for original in [[], [existing]] {
-            let store = UserKeyMappingStoreStub(value: original.isEmpty ? nil : CapsLockHyperMapping
-                .propertyValue(for: original))
+            let store = UserKeyMappingStoreStub(
+                value: original.isEmpty ? nil : CapsLockHyperMapping
+                    .propertyValue(for: original)
+            )
             let remapper = store.makeRemapper()
             XCTAssertTrue(remapper.apply())
             XCTAssertEqual(store.mappings, original + [CapsLockHyperMapping.omniMapping])

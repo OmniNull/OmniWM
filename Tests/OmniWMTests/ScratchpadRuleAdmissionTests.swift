@@ -95,8 +95,10 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
         XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
         XCTAssertEqual(manager.workspace(for: token), fixture.workspaceId)
         XCTAssertEqual(manager.floatingState(for: token)?.lastFrame, candidate.observedFrame)
-        XCTAssertNil(fixture.controller.layoutRefreshController
-            .pendingRevealTransactionId(forWindowId: token.windowId))
+        XCTAssertNil(
+            fixture.controller.layoutRefreshController
+                .pendingRevealTransactionId(forWindowId: token.windowId)
+        )
         XCTAssertEqual(hiddenTransitions(of: token, in: manager), 0)
         XCTAssertEqual(parkIntents(of: token), 0)
     }

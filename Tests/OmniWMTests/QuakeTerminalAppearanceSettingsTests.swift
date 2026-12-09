@@ -117,8 +117,10 @@ final class QuakeTerminalAppearanceSettingsTests: XCTestCase {
             )
 
         XCTAssertThrowsError(try SettingsLuauFixture.decode(Data(source.utf8))) { error in
-            XCTAssertTrue(SettingsLuauError.diagnosticDescription(for: error)
-                .contains("quakeTerminal.backgroundEffect"))
+            XCTAssertTrue(
+                SettingsLuauError.diagnosticDescription(for: error)
+                    .contains("quakeTerminal.backgroundEffect")
+            )
         }
     }
 

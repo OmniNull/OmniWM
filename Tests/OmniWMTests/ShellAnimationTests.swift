@@ -32,9 +32,11 @@ final class ShellAnimationTests: XCTestCase {
         var size = 0
         let bytes = try XCTUnwrap(omni_instance_output(instance, OMNI_VIEW_BAR, &size))
         let nodes = (1 ... 7).map { index in
-            UnsafeRawPointer(bytes + MemoryLayout<omni_wire_header>.stride + index * MemoryLayout<omni_wire_node>
-                .stride)
-                .loadUnaligned(as: omni_wire_node.self)
+            UnsafeRawPointer(
+                bytes + MemoryLayout<omni_wire_header>.stride + index * MemoryLayout<omni_wire_node>
+                    .stride
+            )
+            .loadUnaligned(as: omni_wire_node.self)
         }
         XCTAssertEqual(
             nodes.map { ShellMotion(wire: $0.motion) },

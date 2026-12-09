@@ -157,8 +157,10 @@ final class ShellPickerFocusTests: XCTestCase {
         let end = try fixture.source().beginFocus(fixture.child)
         let presentation = try XCTUnwrap(fixture.host.pickerFocus)
         XCTAssertTrue(OwnedWindowRegistry.shared.contains(window: fixture.child))
-        XCTAssertTrue(OwnedWindowRegistry.shared.visibleWindows(suppressesManagedFocusRecovery: true)
-            .contains { $0 === fixture.child })
+        XCTAssertTrue(
+            OwnedWindowRegistry.shared.visibleWindows(suppressesManagedFocusRecovery: true)
+                .contains { $0 === fixture.child }
+        )
         fixture.parent.resignKey()
         fixture.widget.surface.blurDeclaredFocus()
         fixture.host.handleIslandOutsidePress(

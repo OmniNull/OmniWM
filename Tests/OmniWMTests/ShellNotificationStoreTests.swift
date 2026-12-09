@@ -12,8 +12,10 @@ final class ShellNotificationStoreTests: XCTestCase {
     private let hidden = ShellNotificationPreferences.hiddenFromNotificationCenter
 
     func testAlertStyleDoesNotDetermineHistoryMembershipAndMissingMembersStillFail() throws {
-        let base = try XCTUnwrap(PropertyListSerialization
-            .propertyList(from: fixture("rich-base"), format: nil) as? [String: Any])
+        let base = try XCTUnwrap(
+            PropertyListSerialization
+                .propertyList(from: fixture("rich-base"), format: nil) as? [String: Any]
+        )
         try database { url, db in
             var members = Data()
             var expected: Set<String> = []
@@ -361,8 +363,10 @@ final class ShellNotificationStoreTests: XCTestCase {
     }
 
     func testTwentyLevelUserInfoRemainsStructuredInDatabaseSnapshot() throws {
-        var root = try XCTUnwrap(PropertyListSerialization
-            .propertyList(from: fixture("rich-base"), format: nil) as? [String: Any])
+        var root = try XCTUnwrap(
+            PropertyListSerialization
+                .propertyList(from: fixture("rich-base"), format: nil) as? [String: Any]
+        )
         var request = try XCTUnwrap(root["req"] as? [String: Any])
         var nested: [String: Any] = ["leaf": "deeply preserved"]
         for _ in 0 ..< 20 { nested = ["next": nested] }
@@ -382,8 +386,10 @@ final class ShellNotificationStoreTests: XCTestCase {
     }
 
     func testUnsupportedTextShapeIsExplicitlyIncompleteWithRawValuePreserved() throws {
-        var root = try XCTUnwrap(PropertyListSerialization
-            .propertyList(from: fixture("rich-base"), format: nil) as? [String: Any])
+        var root = try XCTUnwrap(
+            PropertyListSerialization
+                .propertyList(from: fixture("rich-base"), format: nil) as? [String: Any]
+        )
         var request = try XCTUnwrap(root["req"] as? [String: Any])
         request["titl"] = ["unresolved localization", "argument"]
         root["req"] = request

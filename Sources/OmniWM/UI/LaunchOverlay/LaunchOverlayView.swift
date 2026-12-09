@@ -144,8 +144,10 @@ struct LaunchOverlayLayout {
     private static func textMetrics(fontSize: CGFloat) -> TextMetrics {
         let prefixFont = NSFont.systemFont(ofSize: fontSize, weight: .regular)
         let wordFont = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
-        let prefixWidth = ceil((LaunchTextChoreography.prefix as NSString).size(withAttributes: [.font: prefixFont])
-            .width)
+        let prefixWidth = ceil(
+            (LaunchTextChoreography.prefix as NSString).size(withAttributes: [.font: prefixFont])
+                .width
+        )
         let wordWidth = ceil(
             LaunchTextChoreography.words
                 .map { ($0 as NSString).size(withAttributes: [.font: wordFont]).width }

@@ -429,8 +429,10 @@ final class DwindleLayoutHistoryTests: XCTestCase {
         XCTAssertEqual(node.frameAnimation?.toFrame, target)
         XCTAssertEqual(node.presentedFrame(at: sampleTime), presented)
         XCTAssertTrue(node.hasActiveAnimations(at: sampleTime))
-        XCTAssertTrue(try XCTUnwrap(fixture.engine.existingState(for: fixture.workspace)).pendingMovementFrameSeeds
-            .isEmpty)
+        XCTAssertTrue(
+            try XCTUnwrap(fixture.engine.existingState(for: fixture.workspace)).pendingMovementFrameSeeds
+                .isEmpty
+        )
     }
 
     func testStructuralReplaySeedsCurrentPresentedOriginsForTheExistingTransitionOwner() throws {

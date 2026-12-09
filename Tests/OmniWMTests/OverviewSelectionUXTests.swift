@@ -318,9 +318,11 @@ final class OverviewSelectionUXTests: XCTestCase {
         defer { controller.windowActionHandler.releaseOverviewController() }
 
         XCTAssertTrue(controller.isOverviewOpen())
-        let panel = try XCTUnwrap(controller.ownedWindowRegistry.visibleWindows(kind: .overview)
-            .compactMap { $0 as? OverviewWindow }
-            .first { $0.monitorId == fixture.monitors[0].id })
+        let panel = try XCTUnwrap(
+            controller.ownedWindowRegistry.visibleWindows(kind: .overview)
+                .compactMap { $0 as? OverviewWindow }
+                .first { $0.monitorId == fixture.monitors[0].id }
+        )
         let view = try XCTUnwrap(panel.contentView?.subviews.compactMap { $0 as? OverviewView }.first)
         XCTAssertEqual(view.layout.workspaceSections.map(\.workspaceId), Array(fixture.workspaceIds.prefix(3)))
 
@@ -558,8 +560,10 @@ final class OverviewSelectionUXTests: XCTestCase {
             fixture.input.pageStrip(pill, on: monitorId)
             let renderer = views[0].layerRenderer
             XCTAssertTrue(renderer.isReflowing)
-            XCTAssertTrue(renderer.windowLayers.values
-                .contains { $0.root.animation(forKey: "overview.position") != nil })
+            XCTAssertTrue(
+                renderer.windowLayers.values
+                    .contains { $0.root.animation(forKey: "overview.position") != nil }
+            )
             fixture.input.handleScroll(.init(
                 deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: false, location: .zero
             ), on: monitorId)

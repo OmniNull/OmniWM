@@ -103,8 +103,10 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         )
         let labels = { widget.tree().filter { $0.kind == .label }.map { widget.text.string($0.content.text) } }
         widget.render(bar(scratchpads: [scratchpad]))
-        let label = try XCTUnwrap(widget.tree()
-            .first { $0.kind == .label && widget.text.string($0.content.text) == "Terminal sessions" })
+        let label = try XCTUnwrap(
+            widget.tree()
+                .first { $0.kind == .label && widget.text.string($0.content.text) == "Terminal sessions" }
+        )
         XCTAssertEqual(label.content.maxWidth, Float(WorkspaceBarScratchpadLayout.compactLabelMaximumWidth))
         XCTAssertFalse(labels().contains("T"))
         widget.render(bar(scratchpads: [scratchpad]) { $0.vertical = true })
@@ -179,8 +181,10 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
                     $0.accents = accents
                     $0.backgrounds = false
                 })
-                let pill = try XCTUnwrap(widget.tree()
-                    .first { widget.text.string($0.content.target) == "scratchpad 1" })
+                let pill = try XCTUnwrap(
+                    widget.tree()
+                        .first { widget.text.string($0.content.target) == "scratchpad 1" }
+                )
                 XCTAssertEqual(role(pill.paint.stroke) == .accent, accents, "compact \(compact)")
             }
         }
@@ -298,8 +302,10 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         XCTAssertEqual(widget.clicks.last?.action, "window focus web_19")
 
         widget.render(group(20) { $0.textColor = "#FF0000" })
-        XCTAssertTrue(widget.renderPopout().filter { titles.contains(widget.text.string($0.content.text)) }
-            .allSatisfy { role($0.content.color) == .foreground })
+        XCTAssertTrue(
+            widget.renderPopout().filter { titles.contains(widget.text.string($0.content.text)) }
+                .allSatisfy { role($0.content.color) == .foreground }
+        )
         widget.render(group(1) { _ in })
         XCTAssertTrue(widget.renderPopout().isEmpty || widget.renderPopout().allSatisfy { $0.content.text == 0 })
     }

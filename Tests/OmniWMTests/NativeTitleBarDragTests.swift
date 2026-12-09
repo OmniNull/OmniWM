@@ -289,8 +289,10 @@ final class NativeTitleBarDragTests: NiriInteractionTestCase {
                 at: fixture.frame.center,
                 modifiers: [],
                 windowIdUnderPointer: fixture.token.windowId,
-                windowServerFramesAtMouseDown: [fixture.token: ScreenCoordinateSpace
-                    .toWindowServer(rect: fixture.frame)]
+                windowServerFramesAtMouseDown: [
+                    fixture.token: ScreenCoordinateSpace
+                        .toWindowServer(rect: fixture.frame)
+                ]
             )
         )
         fixture.handler.dispatchMouseUp(at: fixture.frame.center)

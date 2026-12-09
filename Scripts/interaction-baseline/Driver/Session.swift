@@ -227,9 +227,11 @@ final class Session {
                 } catch {
                     afterDeadline = "query failed: \(error)"
                 }
-                throw DriverError("\(step): not reached in time, scene setup stopped;"
-                    + " last sample: \(describe(snapshots));"
-                    + " sample after the deadline at \(uptimeNs()) ns: \(afterDeadline)")
+                throw DriverError(
+                    "\(step): not reached in time, scene setup stopped;"
+                        + " last sample: \(describe(snapshots));"
+                        + " sample after the deadline at \(uptimeNs()) ns: \(afterDeadline)"
+                )
             }
         }
     }

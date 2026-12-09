@@ -209,7 +209,8 @@ struct RuleWindowBehaviorSection: View {
             .pickerStyle(.segmented)
             .settingsField(.appRules, row: row, leaf: "layout")
 
-            SettingsCaption("Settings left on Automatic or off can come from other rules that match the same window."
+            SettingsCaption(
+                "Settings left on Automatic or off can come from other rules that match the same window."
             )
 
             Toggle("Assign to Workspace", isOn: assignToWorkspaceEnabled)

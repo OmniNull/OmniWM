@@ -212,9 +212,11 @@ final class WindowSwitcherPanel: NSPanel {
         scopeButton.bezelStyle = .rounded
         scopeButton.toolTip = "Press S to change workspace scope"
         effectView.addSubview(scopeButton)
-        let count = NSTextField(labelWithString: content.items.isEmpty
-            ? "No windows in this workspace"
-            : "\(selectedIndex + 1) of \(content.items.count)")
+        let count = NSTextField(
+            labelWithString: content.items.isEmpty
+                ? "No windows in this workspace"
+                : "\(selectedIndex + 1) of \(content.items.count)"
+        )
         count.alignment = .right
         count.font = .systemFont(ofSize: 11)
         count.textColor = .secondaryLabelColor

@@ -200,8 +200,10 @@ final class CommunityCatalogTests: XCTestCase {
         let backups = context.shell.appendingPathComponent(ShellStyleInstaller.backupsFolder, isDirectory: true)
         let backup = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: backups.path).first)
         XCTAssertEqual(
-            try Data(contentsOf: backups.appendingPathComponent(backup)
-                .appendingPathComponent(ShellComponentCatalog.sourceName)),
+            try Data(
+                contentsOf: backups.appendingPathComponent(backup)
+                    .appendingPathComponent(ShellComponentCatalog.sourceName)
+            ),
             editedBytes
         )
     }

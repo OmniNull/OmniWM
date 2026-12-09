@@ -16,8 +16,11 @@ final class ConfigScriptCommandParserTests: XCTestCase {
         .sizeChange: ["+10%", "50%", "-5", "x", ""]
     ]
 
-    private static let groupsByWord = Dictionary(uniqueKeysWithValues:
-        ConfigScriptCommandParser.inventory().enumerated().map { index, group in (group.word, index) }
+    private static let groupsByWord = Dictionary(
+        uniqueKeysWithValues: ConfigScriptCommandParser.inventory().enumerated().map { index, group in (
+            group.word,
+            index
+        ) }
     )
 
     func testEveryManifestCommandAndArgumentParsesLikeTheCLIParser() throws {

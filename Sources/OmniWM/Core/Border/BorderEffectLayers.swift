@@ -106,10 +106,14 @@ extension BorderEffectLayers {
         let ringFrame = geometry.targetFrame.insetBy(dx: -geometry.width, dy: -geometry.width)
         let outerRadii = radii == .zero ? .zero : radii.adding(geometry.width)
         let path = CGMutablePath()
-        path.addPath(cornerContour?.path(in: geometry.targetFrame, outset: geometry.width)
-            ?? Self.roundedRectPath(in: ringFrame, radii: outerRadii))
-        path.addPath(cornerContour?.path(in: geometry.targetFrame)
-            ?? Self.roundedRectPath(in: geometry.targetFrame, radii: radii))
+        path.addPath(
+            cornerContour?.path(in: geometry.targetFrame, outset: geometry.width)
+                ?? Self.roundedRectPath(in: ringFrame, radii: outerRadii)
+        )
+        path.addPath(
+            cornerContour?.path(in: geometry.targetFrame)
+                ?? Self.roundedRectPath(in: geometry.targetFrame, radii: radii)
+        )
         let surfaceBounds = CGRect(origin: .zero, size: geometry.surfaceFrame.size)
         let points = Self.gradientUnitPoints(for: gradient?.direction ?? .topLeftToBottomRight)
         gradientStrokeLayer.isHidden = false

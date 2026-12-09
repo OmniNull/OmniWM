@@ -207,12 +207,16 @@ final class ShellCurveTests: XCTestCase {
             from: 0,
             on: layer
         ))
-        XCTAssertNil(ShellAnimation(motion: .ease, speed: 1, curve: ShellCurve(wire: 13, custom: nil))
-            .keyframes("opacity", from: 0, on: layer))
+        XCTAssertNil(
+            ShellAnimation(motion: .ease, speed: 1, curve: ShellCurve(wire: 13, custom: nil))
+                .keyframes("opacity", from: 0, on: layer)
+        )
         XCTAssertNil(animation.keyframes("path", from: CGPath(rect: .zero, transform: nil), on: CAShapeLayer()))
         XCTAssertEqual(
-            points(ShellAnimation(motion: .ease, speed: 1, curve: ShellCurve(wire: 13, custom: nil)).make("opacity")
-                .timingFunction!),
+            points(
+                ShellAnimation(motion: .ease, speed: 1, curve: ShellCurve(wire: 13, custom: nil)).make("opacity")
+                    .timingFunction!
+            ),
             [0, 0, 0.38, 1.21, 0.22, 1, 1, 1]
         )
     }

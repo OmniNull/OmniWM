@@ -517,8 +517,10 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
 
             fixture.controller.motionPolicy.animationsEnabled = true
             XCTAssertTrue(fixture.doubleClick(at: try fixture.secondaryEdge(fixture.tokens[1])))
-            let startTime = try XCTUnwrap(fixture.tokens[0 ..< 2].map { try fixture.secondarySpring($0).startTime }
-                .min())
+            let startTime = try XCTUnwrap(
+                fixture.tokens[0 ..< 2].map { try fixture.secondarySpring($0).startTime }
+                    .min()
+            )
             fixture.sampleLayout(at: startTime)
 
             XCTAssertTrue(try fixture.column(fixture.tokens[0]).isTabbed)
@@ -1364,8 +1366,10 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         let height = column.height
         XCTAssertTrue(fixture.doubleClick(at: try fixture.leftEdge(token)))
         XCTAssertTrue(column.isTabbed)
-        XCTAssertTrue(fixture.engine
-            .projectedActiveWindow(in: column, workspaceId: fixture.workspaceId) === (try fixture.window(token)))
+        XCTAssertTrue(
+            fixture.engine
+                .projectedActiveWindow(in: column, workspaceId: fixture.workspaceId) === (try fixture.window(token))
+        )
         XCTAssertTrue(fixture.doubleClick(at: try fixture.rightEdge(token)))
         XCTAssertFalse(column.isTabbed)
         XCTAssertFalse(fixture.doubleClick(at: try fixture.titleBar(token), modifiers: .maskShift))
@@ -1395,8 +1399,10 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
             let widths = windows.map(\.windowWidth)
             XCTAssertTrue(fixture.doubleClick(at: try fixture.secondaryEdge(token, trailing: trailing)))
             XCTAssertTrue(column.isTabbed)
-            XCTAssertTrue(fixture.engine
-                .projectedActiveWindow(in: column, workspaceId: fixture.workspaceId) === windows[1])
+            XCTAssertTrue(
+                fixture.engine
+                    .projectedActiveWindow(in: column, workspaceId: fixture.workspaceId) === windows[1]
+            )
             XCTAssertEqual(windows.map(\.windowWidth), widths)
             XCTAssertTrue(fixture.controller.niriLayoutHandler.stepLayoutHistory(.undo))
             fixture.relayout()

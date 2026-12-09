@@ -47,8 +47,10 @@ final class CloseWindowCommandTests: XCTestCase {
         XCTAssertTrue(CLIParser.usageText.contains("omniwmctl window close <opaque-id>"))
         XCTAssertTrue(CLIParser.usageText.contains("close-focused-window"))
         XCTAssertTrue(CLICompletionSelector.suggestions(words: ["omniwmctl", "window", ""]).contains("close"))
-        XCTAssertTrue(CLICompletionSelector.suggestions(words: ["omniwmctl", "command", ""])
-            .contains("close-focused-window"))
+        XCTAssertTrue(
+            CLICompletionSelector.suggestions(words: ["omniwmctl", "command", ""])
+                .contains("close-focused-window")
+        )
     }
 
     func testWindowActionFailedMapsToErrorAndRejectedExitCode() {

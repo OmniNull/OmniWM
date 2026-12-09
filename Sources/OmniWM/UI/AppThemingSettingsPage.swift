@@ -49,7 +49,8 @@ struct AppThemingSettingsPage: View {
                     "Follow Palette takes terminal colors from a wallpaper palette’s accents, so the terminal matches the wallpaper, though red and green may not look red and green in diffs. Standard Hues keeps familiar red, green, yellow, blue, magenta and cyan for ls and git, tinted toward the accent. A theme with its own terminal hues keeps them with Follow Palette."
                 )
                 HStack {
-                    SettingsCaption("Apps update the moment OmniWM’s palette or macOS light and dark changes."
+                    SettingsCaption(
+                        "Apps update the moment OmniWM’s palette or macOS light and dark changes."
                     )
                     Spacer()
                     if service?.isRunning == true { ProgressView().controlSize(.small) }

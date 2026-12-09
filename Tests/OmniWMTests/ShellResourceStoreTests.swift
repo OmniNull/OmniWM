@@ -270,8 +270,10 @@ final class ShellResourceStoreTests: XCTestCase {
         XCTAssertNotNil(result?.error)
         XCTAssertTrue(store.catalog.knows(accepted, owner: owner))
         XCTAssertFalse(store.catalog.knows(failed, owner: owner))
-        XCTAssertFalse(FileManager.default
-            .fileExists(atPath: store.namespaceDirectory(namespace).appendingPathComponent(failed.string).path))
+        XCTAssertFalse(
+            FileManager.default
+                .fileExists(atPath: store.namespaceDirectory(namespace).appendingPathComponent(failed.string).path)
+        )
         let manifest = try Data(contentsOf: store.namespaceDirectory(namespace).appendingPathComponent("manifest.json"))
         XCTAssertTrue(String(decoding: manifest, as: UTF8.self).contains(accepted.string))
         XCTAssertFalse(String(decoding: manifest, as: UTF8.self).contains(failed.string))

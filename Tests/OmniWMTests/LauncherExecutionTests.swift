@@ -201,8 +201,10 @@ final class LauncherExecutionTests: XCTestCase {
         )
         let cwdResult = try await LauncherHelperTestSupport.run(cwd, inheriting: [:])
         XCTAssertEqual(cwdResult.status, 0)
-        let reportedDirectory = try XCTUnwrap(String(decoding: cwdResult.output, as: UTF8.self)
-            .split(separator: "\n").first)
+        let reportedDirectory = try XCTUnwrap(
+            String(decoding: cwdResult.output, as: UTF8.self)
+                .split(separator: "\n").first
+        )
         var actualDirectory = stat()
         var expectedDirectory = stat()
         XCTAssertEqual(stat(String(reportedDirectory), &actualDirectory), 0)

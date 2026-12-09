@@ -42,8 +42,10 @@ extension ShellVitreusVisualiserTests {
                         )
                         XCTAssertEqual(
                             column.base.y,
-                            printed(layout == "fbottom" ? bottom - fraction * (bottom - top) : top + fraction *
-                                (bottom - top))
+                            printed(
+                                layout == "fbottom" ? bottom - fraction * (bottom - top) : top + fraction *
+                                    (bottom - top)
+                            )
                         )
                         XCTAssertEqual(column.direction, CGVector(dx: placement == "left" ? 1 : -1, dy: 0))
                     } else {

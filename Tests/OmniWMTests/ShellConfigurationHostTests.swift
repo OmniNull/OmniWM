@@ -412,8 +412,10 @@ final class ShellConfigurationHostTests: XCTestCase {
             name: "lake",
             generation: 8,
             outbox: ShellWidgetOutbox { _ in },
-            store: ShellStore(directoryURL: fixture.directory
-                .appendingPathComponent("state"))
+            store: ShellStore(
+                directoryURL: fixture.directory
+                    .appendingPathComponent("state")
+            )
         )
         let failure = await restarted.load(restartSource)
         XCTAssertNil(failure)
@@ -444,8 +446,10 @@ final class ShellConfigurationHostTests: XCTestCase {
         ]
         fixture.host.config.leading = ["lake", "replacement"]
         fixture.state.fingerprint = fixture.host.fingerprint(of: fixture.state.sourceURL)
-        let folder = try XCTUnwrap(ShellConfig.widgetFolders(in: fixture.shell)
-            .first { $0.lastPathComponent == "replacement" })
+        let folder = try XCTUnwrap(
+            ShellConfig.widgetFolders(in: fixture.shell)
+                .first { $0.lastPathComponent == "replacement" }
+        )
         let replacement = ShellWidgetHost.WidgetState(
             name: "replacement",
             sourceURL: folder.appendingPathComponent("init.luau")
@@ -459,8 +463,10 @@ final class ShellConfigurationHostTests: XCTestCase {
             name: "replacement",
             generation: 8,
             outbox: outbox,
-            store: ShellStore(directoryURL: fixture.directory
-                .appendingPathComponent("state"))
+            store: ShellStore(
+                directoryURL: fixture.directory
+                    .appendingPathComponent("state")
+            )
         )
         let initial = expectation(description: "both original role trees publish")
         initial.expectedFulfillmentCount = 2

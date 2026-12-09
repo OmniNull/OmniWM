@@ -54,8 +54,10 @@ final class ShellWindowPackageTests: XCTestCase {
 
         let value = await package.windowSnapshot(context.id)
         let snapshot = try XCTUnwrap(value)
-        XCTAssertTrue(snapshot.nodes
-            .contains { $0.width == Float(context.width) && $0.height == Float(context.height) })
+        XCTAssertTrue(
+            snapshot.nodes
+                .contains { $0.width == Float(context.width) && $0.height == Float(context.height) }
+        )
         XCTAssertTrue(snapshot.nodes.contains { $0.action != 0 })
         await package.close()
     }
@@ -87,8 +89,10 @@ final class ShellWindowPackageTests: XCTestCase {
         let resizedValue = await package.windowSnapshot(original.id)
         let snapshot = try XCTUnwrap(resizedValue)
         XCTAssertGreaterThan(snapshot.sequence, initial.sequence)
-        XCTAssertTrue(snapshot.nodes
-            .contains { $0.width == Float(resized.width) && $0.height == Float(resized.height) })
+        XCTAssertTrue(
+            snapshot.nodes
+                .contains { $0.width == Float(resized.width) && $0.height == Float(resized.height) }
+        )
         await package.close()
     }
 
@@ -114,8 +118,10 @@ final class ShellWindowPackageTests: XCTestCase {
 
         let value = await package.windowSnapshot(original.id)
         let snapshot = try XCTUnwrap(value)
-        XCTAssertTrue(snapshot.nodes
-            .contains { $0.width == Float(resized.width) && $0.height == Float(resized.height) })
+        XCTAssertTrue(
+            snapshot.nodes
+                .contains { $0.width == Float(resized.width) && $0.height == Float(resized.height) }
+        )
         XCTAssertTrue(snapshot.nodes.contains {
             $0.width == Float(original.width) && $0.height == Float(resized.height / 2)
         })

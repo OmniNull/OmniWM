@@ -112,8 +112,10 @@ extension ShellVitreusBarTests {
             root.isGeometryFlipped = true
             let holder = CALayer()
             holder.anchorPoint = .zero
-            holder.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale)
-                .translatedBy(x: -crop.minX, y: -crop.minY))
+            holder.setAffineTransform(
+                CGAffineTransform(scaleX: scale, y: scale)
+                    .translatedBy(x: -crop.minX, y: -crop.minY)
+            )
             let owner = ContourOwner(
                 layer: scene.container,
                 parent: scene.container.superlayer,
@@ -237,8 +239,10 @@ extension ShellVitreusBarTests {
             XCTAssertGreaterThan(entry.duration, 0.2)
             for slot in paths {
                 let layer = try XCTUnwrap(scene.layers[slot] as? CAShapeLayer)
-                let animation = try XCTUnwrap(layer
-                    .animation(forKey: ShellLayerScene.pathTrackKey) as? CAKeyframeAnimation)
+                let animation = try XCTUnwrap(
+                    layer
+                        .animation(forKey: ShellLayerScene.pathTrackKey) as? CAKeyframeAnimation
+                )
                 XCTAssertEqual(animation.beginTime, position.beginTime)
                 XCTAssertEqual(animation.duration, position.duration)
                 XCTAssertEqual(animation.keyTimes, position.keyTimes)
@@ -357,8 +361,10 @@ extension ShellVitreusBarTests {
             let drawn = try Self.contourBounds(outlinePixels, width: Int(root.frame.width))
             overhangs.append((elapsed, overhang(drawn, around: sample)))
             for path in paths {
-                let animation = try XCTUnwrap(path
-                    .animation(forKey: ShellLayerScene.pathTrackKey) as? CAKeyframeAnimation)
+                let animation = try XCTUnwrap(
+                    path
+                        .animation(forKey: ShellLayerScene.pathTrackKey) as? CAKeyframeAnimation
+                )
                 let values = try XCTUnwrap(animation.values as? [CGPath])
                 let index = try XCTUnwrap(entry.samples.firstIndex { $0.time == elapsed })
                 XCTAssertGreaterThan(values[index].boundingBoxOfPath.width, 0)
@@ -427,8 +433,9 @@ extension ShellVitreusBarTests {
         let image = try XCTUnwrap(CGImage(
             width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
             space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
-            bitmapInfo: CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:
-                CGImageAlphaInfo.premultipliedFirst.rawValue)), provider: provider, decode: nil,
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(
+                rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
+            )), provider: provider, decode: nil,
             shouldInterpolate: false, intent: .defaultIntent
         ))
         try ShellVitreusDeskTests.write(image, name: name)

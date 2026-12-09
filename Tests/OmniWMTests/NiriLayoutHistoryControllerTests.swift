@@ -394,8 +394,10 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
         let other = try XCTUnwrap(fixture.controller.workspaceManager.workspaceId(named: "2"))
         try moveWindow(fixture, 0, to: other)
         try moveWindow(fixture, 1, to: other)
-        let arrived = try XCTUnwrap(fixture.engine.findNode(for: fixture.tokens[0], in: other)?
-            .parent as? NiriContainer)
+        let arrived = try XCTUnwrap(
+            fixture.engine.findNode(for: fixture.tokens[0], in: other)?
+                .parent as? NiriContainer
+        )
 
         XCTAssertTrue(fixture.controller.niriLayoutHandler.stepLayoutHistory(.undo))
         XCTAssertEqual(fixture.controller.workspaceManager.workspace(for: fixture.tokens[1]), fixture.workspaceId)

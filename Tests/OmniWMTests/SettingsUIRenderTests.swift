@@ -314,8 +314,10 @@ import XCTest
                     root, fixture: fixture, windowClass: windowClasses[1], name: "gesture-proposal-tab-round-trip",
                     requiredText: ["Cancel"],
                     beforeCapture: { _ in
-                        let window = try XCTUnwrap(NSApp.windows
-                            .first { $0.isVisible && $0.title == "OmniWM Settings" })
+                        let window = try XCTUnwrap(
+                            NSApp.windows
+                                .first { $0.isVisible && $0.title == "OmniWM Settings" }
+                        )
                         navigation.selectTab("mouse")
                         await self.display(window, appearance: window.effectiveAppearance)
                         gestures.dwindleGroupDragAcrossDisplays = .window
@@ -350,8 +352,10 @@ import XCTest
                         @MainActor func scrollViews(in view: NSView) -> [NSScrollView] {
                             ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap { scrollViews(in: $0) }
                         }
-                        let window = try XCTUnwrap(NSApp.windows
-                            .first { $0.isVisible && $0.title == "OmniWM Settings" })
+                        let window = try XCTUnwrap(
+                            NSApp.windows
+                                .first { $0.isVisible && $0.title == "OmniWM Settings" }
+                        )
                         let content = try XCTUnwrap(window.contentView)
                         let scroll = try XCTUnwrap(scrollViews(in: content).first { view in
                             view.convert(view.bounds, to: content).minX >= 220
@@ -434,10 +438,12 @@ import XCTest
             defer { NSApp.appearance = originalAppearance
                 _ = NSApp.setActivationPolicy(originalActivationPolicy)
             }
-            let hostingController = NSHostingController(rootView: content
-                .environment(\.locale, Locale(identifier: "en"))
-                .environment(\.colorScheme, windowClass.dark ? .dark : .light)
-                .transaction { $0.animation = nil })
+            let hostingController = NSHostingController(
+                rootView: content
+                    .environment(\.locale, Locale(identifier: "en"))
+                    .environment(\.colorScheme, windowClass.dark ? .dark : .light)
+                    .transaction { $0.animation = nil }
+            )
             let window = NSWindow(contentViewController: hostingController)
             window.styleMask = [.titled, .closable, .resizable]
             window.title = "OmniWM Settings"

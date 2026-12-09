@@ -25,7 +25,8 @@ struct ShellDrawerEditorForm: View {
                     Button("Add Drawer…", systemImage: "plus") { adding = true }
                         .disabled(editor.drawerCandidates(nil).isEmpty)
                     if !editor.drawersLoad {
-                        SettingsCaption("Drawers load only while the Workspace Bar or Dynamic Island is on."
+                        SettingsCaption(
+                            "Drawers load only while the Workspace Bar or Dynamic Island is on."
                         )
                     }
                 }
@@ -48,10 +49,12 @@ struct ShellDrawerEditorForm: View {
                     Text(ShellBarLayout.title(of: drawer.id)).fontWeight(.medium)
                     let edge = ShellWidgetSettingsModel.title(drawer.edge.rawValue)
                     let count = editor.drawerMembers(drawer.id).count
-                    Text(count == 1
-                        ? "\(edge) · 1 widget"
-                        : "\(edge) · \(count) widgets")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(
+                        count == 1
+                            ? "\(edge) · 1 widget"
+                            : "\(edge) · \(count) widgets"
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if editor.isStyleDrawer(drawer.id) {

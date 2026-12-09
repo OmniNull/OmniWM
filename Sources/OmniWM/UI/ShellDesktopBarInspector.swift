@@ -164,8 +164,10 @@ struct ShellDesktopBarInspector: View {
 
     private var automaticFillWidth: Double {
         let main = editor.monitors.first(where: \.isMain) ?? editor.monitors.first
-        return Double(main.map(WorkspaceBarGeometry.automaticFillLeftOfNotchWidth) ?? WorkspaceBarGeometry
-            .minimumIslandWidth)
+        return Double(
+            main.map(WorkspaceBarGeometry.automaticFillLeftOfNotchWidth) ?? WorkspaceBarGeometry
+                .minimumIslandWidth
+        )
     }
 
     private func offset(_ label: String, key: String, value: Double) -> some View {

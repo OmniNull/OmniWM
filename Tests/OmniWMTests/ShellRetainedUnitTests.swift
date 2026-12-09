@@ -230,8 +230,10 @@ final class ShellRetainedUnitTests: XCTestCase {
         for value in [2.0, 3.0] {
             fixture.number(.seconds, value)
             let steps = fixture.update(ShellDataKey.seconds.bit)
-            XCTAssertTrue(steps
-                .contains { $0.kind == OMNI_RENDER_COMPONENT_VIEW && $0.unit_status == OMNI_ERR_RUNTIME })
+            XCTAssertTrue(
+                steps
+                    .contains { $0.kind == OMNI_RENDER_COMPONENT_VIEW && $0.unit_status == OMNI_ERR_RUNTIME }
+            )
             XCTAssertEqual(try fixture.captions(), ["1"])
         }
         fixture.number(.seconds, 4)

@@ -142,8 +142,10 @@ final class AppSelfUpdaterTests: XCTestCase {
         for (requirement, offered) in offers {
             XCTAssertEqual(AppSelfUpdater(bundleURL: installed) { requirement }.canInstall, offered, requirement)
         }
-        XCTAssertFalse(AppSelfUpdater(bundleURL: installed) { throw AppSelfUpdateError.untrustedSignature(-1) }
-            .canInstall)
+        XCTAssertFalse(
+            AppSelfUpdater(bundleURL: installed) { throw AppSelfUpdateError.untrustedSignature(-1) }
+                .canInstall
+        )
     }
 
     func testInstallIsNotOfferedWhenTheBundleOrItsFolderIsReadOnly() throws {

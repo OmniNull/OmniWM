@@ -3286,8 +3286,10 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         var state = fixture.manager.niriViewportState(for: fixture.workspaceId)
         state.clearOffsetTransition()
         func minX(_ state: ViewportState) throws -> CGFloat {
-            try XCTUnwrap(fixture.engine.liveColumnStrip(context: context, state: state)
-                .first { $0.column === tabbed }).minX
+            try XCTUnwrap(
+                fixture.engine.liveColumnStrip(context: context, state: state)
+                    .first { $0.column === tabbed }
+            ).minX
         }
         let shown = try minX(state)
         let offsetBefore = state.viewOffset

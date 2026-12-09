@@ -685,8 +685,10 @@ final class ShellBundledWidgetTests: XCTestCase {
                 let folder = widgets.appendingPathComponent(name)
                 let entry = folder.appendingPathComponent("init.luau")
                 guard FileManager.default.fileExists(atPath: entry.path) else {
-                    XCTAssertTrue(FileManager.default
-                        .fileExists(atPath: folder.appendingPathComponent("component.luau").path))
+                    XCTAssertTrue(
+                        FileManager.default
+                            .fileExists(atPath: folder.appendingPathComponent("component.luau").path)
+                    )
                     continue
                 }
                 let source = try String(contentsOf: entry, encoding: .utf8)

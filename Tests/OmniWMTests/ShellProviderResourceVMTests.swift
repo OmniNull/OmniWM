@@ -136,8 +136,10 @@ final class ShellProviderResourceVMTests: XCTestCase {
         }
 
         func release(_ owner: omni_owner_token, ids: [omni_resource_id]) {
-            XCTAssertTrue(ids
-                .withUnsafeBufferPointer { omni_vm_release_resources(vm, owner, $0.baseAddress, $0.count) })
+            XCTAssertTrue(
+                ids
+                    .withUnsafeBufferPointer { omni_vm_release_resources(vm, owner, $0.baseAddress, $0.count) }
+            )
         }
 
         func pick(_ request: Request, ids: [omni_resource_id]) {

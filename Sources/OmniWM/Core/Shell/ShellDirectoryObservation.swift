@@ -227,8 +227,10 @@ final class ShellDirectoryObservation {
     }
 
     private func receive(paths: [String], flags: [FSEventStreamEventFlags]) {
-        let rescan = UInt32(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged
-            | kFSEventStreamEventFlagMount | kFSEventStreamEventFlagUnmount)
+        let rescan = UInt32(
+            kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged
+                | kFSEventStreamEventFlagMount | kFSEventStreamEventFlagUnmount
+        )
         guard flags.contains(where: { $0 & rescan != 0 }) || paths.contains(where: {
             let path = $0.hasSuffix("/") && $0 != "/" ? String($0.dropLast()) : $0
             return watchedPaths.contains(path) || watchedPaths.contains((path as NSString).deletingLastPathComponent)
@@ -368,8 +370,10 @@ extension ShellDirectoryObservation {
             paths as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
             0.1,
-            UInt32(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents |
-                kFSEventStreamCreateFlagWatchRoot)
+            UInt32(
+                kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents |
+                    kFSEventStreamCreateFlagWatchRoot
+            )
         )
     }
 }

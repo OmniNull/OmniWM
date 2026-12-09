@@ -322,8 +322,10 @@ import XCTest
 
         private func synchronizeWindowServer() throws {
             let sky = SkyLight.shared
-            let transaction = try XCTUnwrap(sky.transactions.transactionCreate(sky.getMainConnectionID())?
-                .takeRetainedValue())
+            let transaction = try XCTUnwrap(
+                sky.transactions.transactionCreate(sky.getMainConnectionID())?
+                    .takeRetainedValue()
+            )
             let synchronous: Int32 = 1
             sky.transactions.transactionCommit(transaction, synchronous)
         }

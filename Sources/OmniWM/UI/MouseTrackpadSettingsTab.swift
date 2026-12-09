@@ -54,9 +54,10 @@ struct MouseTrackpadSettingsTab: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             missionControlGestureProbe.refresh()
         }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             connectedMonitors = Monitor.current()
         }
     }
@@ -141,7 +142,8 @@ struct MouseTrackpadSettingsTab: View {
             .settingsField(.focusLockModifier)
             .disabled(!settings.focus.followsMouse)
 
-            SettingsCaption("Hold this modifier to move the cursor over other windows without changing focus."
+            SettingsCaption(
+                "Hold this modifier to move the cursor over other windows without changing focus."
             )
         }
         .id("Focus Follows Mouse")

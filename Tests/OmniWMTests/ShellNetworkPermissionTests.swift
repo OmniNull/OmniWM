@@ -283,8 +283,8 @@ final class ShellNetworkPermissionTests: XCTestCase {
         )
         XCTAssertEqual(settings.shellPermissions.decisions.widgets, [allowed])
         settings.shellPermissions.setNetwork(nil, hosts: allowed.allowed, for: principal)
-        XCTAssertEqual(settings.configNotice, .invalidRejected(reason:
-            "Changing a formula requires confirmation in Settings. " +
+        XCTAssertEqual(settings.configNotice, .invalidRejected(
+            reason: "Changing a formula requires confirmation in Settings. " +
                 "Edit the file directly or choose the value in the Settings window."
         ))
         XCTAssertEqual(settings.shellPermissions.decisions.widgets, [allowed])
@@ -302,8 +302,10 @@ final class ShellNetworkPermissionTests: XCTestCase {
 
     func testManagedPolicyReadsOnlyForcedValuesAndFailsClosedOnInvalidOnes() {
         XCTAssertEqual(ShellManagedPolicy(reading: ManagedPreferences(values: [:])), ShellManagedPolicy())
-        XCTAssertNil(ShellAppManagedPreferences(domain: "com.barut.OmniWM.tests.\(UUID().uuidString)")
-            .forcedValue(ShellManagedPolicy.Key.allowedHosts.rawValue))
+        XCTAssertNil(
+            ShellAppManagedPreferences(domain: "com.barut.OmniWM.tests.\(UUID().uuidString)")
+                .forcedValue(ShellManagedPolicy.Key.allowedHosts.rawValue)
+        )
         let valid = ShellManagedPolicy(reading: ManagedPreferences(values: [
             "ShellNetworkAllowedHosts": ["API.Example.", "lrclib.net"],
             "ShellNetworkBlockedHosts": ["bad.example", "127.0.0.1", "2001:DB8::1"],

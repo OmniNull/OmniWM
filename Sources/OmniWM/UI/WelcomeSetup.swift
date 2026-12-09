@@ -235,10 +235,12 @@ private struct WelcomeSetupUndo {
     }
 
     private func restoreWorkspaceLayouts(in current: inout [WorkspaceConfiguration]) {
-        let reusedIDs = Set([before.workspaceConfigurations, after.workspaceConfigurations, current]
-            .flatMap { rows -> [UUID] in
-                Dictionary(grouping: rows, by: \.id).compactMap { id, group in group.count > 1 ? id : nil }
-            })
+        let reusedIDs = Set(
+            [before.workspaceConfigurations, after.workspaceConfigurations, current]
+                .flatMap { rows -> [UUID] in
+                    Dictionary(grouping: rows, by: \.id).compactMap { id, group in group.count > 1 ? id : nil }
+                }
+        )
         func layouts(_ rows: [WorkspaceConfiguration]) -> [WorkspaceKey: LayoutType] {
             Dictionary(rows.map { (key($0), $0.layoutType) }, uniquingKeysWith: { first, _ in first })
         }

@@ -338,8 +338,10 @@ final class StatusBarLayoutTests: XCTestCase {
     }
 
     private func expectedGlyph(_ symbol: String) throws -> NSImage {
-        try XCTUnwrap(NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: StatusBarController.layoutSymbolPointSize, weight: .regular)))
+        try XCTUnwrap(
+            NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: StatusBarController.layoutSymbolPointSize, weight: .regular))
+        )
     }
 
     private func samples(_ image: NSImage) throws -> [UInt8] {

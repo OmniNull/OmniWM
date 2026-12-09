@@ -44,8 +44,10 @@ final class SettingsFileModelTests: XCTestCase {
             XCTAssertEqual(try SettingsLuauFixture.decode(source).animationSpeed, expected)
         }
         for literal in ["math.huge", "(0 / 0)"] {
-            XCTAssertThrowsError(try SettingsLuauDocument(Data("return { general = { animationSpeed = \(literal) } }"
-                    .utf8)))
+            XCTAssertThrowsError(try SettingsLuauDocument(Data(
+                "return { general = { animationSpeed = \(literal) } }"
+                    .utf8
+            )))
         }
     }
 
@@ -59,8 +61,10 @@ final class SettingsFileModelTests: XCTestCase {
         }
 
         let omitted = try canonicalDefaultLines { lines in
-            let index = try XCTUnwrap(lines
-                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("workspaceAutoBackAndForth = ") })
+            let index = try XCTUnwrap(
+                lines
+                    .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("workspaceAutoBackAndForth = ") }
+            )
             lines.remove(at: index)
         }
         let result = try SettingsLuauDocument(omitted)
@@ -82,8 +86,10 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertFalse(settings.toExport().workspaceSwitchWrapAround)
 
         let omitted = try canonicalDefaultLines { lines in
-            let index = try XCTUnwrap(lines
-                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("workspaceSwitchWrapAround = ") })
+            let index = try XCTUnwrap(
+                lines
+                    .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("workspaceSwitchWrapAround = ") }
+            )
             lines.remove(at: index)
         }
         let result = try SettingsLuauDocument(omitted)
@@ -106,8 +112,10 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertTrue(settings.toExport().restoreReopenedAppWindows)
 
         let omitted = try canonicalDefaultLines { lines in
-            let index = try XCTUnwrap(lines
-                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("restoreReopenedAppWindows = ") })
+            let index = try XCTUnwrap(
+                lines
+                    .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("restoreReopenedAppWindows = ") }
+            )
             lines.remove(at: index)
         }
         settings.applyExport(try SettingsLuauDocument(omitted).export)
@@ -124,10 +132,12 @@ final class SettingsFileModelTests: XCTestCase {
         }
 
         let omitted = try canonicalDefaultLines { lines in
-            let index = try XCTUnwrap(lines
-                .firstIndex {
-                    $0.trimmingCharacters(in: .whitespaces).hasPrefix("pausePalettePasteDuringSecureInput = ")
-                })
+            let index = try XCTUnwrap(
+                lines
+                    .firstIndex {
+                        $0.trimmingCharacters(in: .whitespaces).hasPrefix("pausePalettePasteDuringSecureInput = ")
+                    }
+            )
             lines.remove(at: index)
         }
         let result = try SettingsLuauDocument(omitted)
@@ -163,8 +173,10 @@ final class SettingsFileModelTests: XCTestCase {
         }
 
         let omitted = try canonicalDefaultLines { lines in
-            let index = try XCTUnwrap(lines
-                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("slideWorkspaceSwitches = ") })
+            let index = try XCTUnwrap(
+                lines
+                    .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("slideWorkspaceSwitches = ") }
+            )
             lines.remove(at: index)
         }
         let result = try SettingsLuauDocument(omitted)
@@ -181,8 +193,10 @@ final class SettingsFileModelTests: XCTestCase {
         settings.applyExport(try SettingsLuauDocument(data).export)
         XCTAssertTrue(settings.workspaces.focusBorderFadeIn)
         let omitted = try canonicalDefaultLines { lines in
-            let index = try XCTUnwrap(lines
-                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("focusBorderFadeIn = ") })
+            let index = try XCTUnwrap(
+                lines
+                    .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("focusBorderFadeIn = ") }
+            )
             lines.remove(at: index)
         }
         settings.applyExport(try SettingsLuauDocument(omitted).export)
@@ -201,8 +215,10 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertEqual(settings.workspaces.focusBorderFadeInDuration, chosen)
 
         func durationLine(_ lines: [String]) throws -> Int {
-            try XCTUnwrap(lines
-                .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("focusBorderFadeInDuration = ") })
+            try XCTUnwrap(
+                lines
+                    .firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("focusBorderFadeInDuration = ") }
+            )
         }
         let beyondRange = FocusBorderFadeDuration.range.upperBound * 2
         let tooLong = try canonicalDefaultLines { lines in
@@ -262,8 +278,10 @@ final class SettingsFileModelTests: XCTestCase {
         for id in ["consumeOrExpelWindowLeft", "consumeOrExpelWindowRight"] {
             let source = Data("return { hotkeys = { { id = '\(id)', binding = 'Option+H' } } }".utf8)
             XCTAssertThrowsError(try SettingsLuauFixture.decode(source)) { error in
-                XCTAssertTrue(error.localizedDescription
-                    .contains(HotkeyBindingResolutionError.unassignableActionID(id).localizedDescription))
+                XCTAssertTrue(
+                    error.localizedDescription
+                        .contains(HotkeyBindingResolutionError.unassignableActionID(id).localizedDescription)
+                )
             }
         }
     }
@@ -295,8 +313,10 @@ final class SettingsFileModelTests: XCTestCase {
         let row = "{ id = '\(firstID)', binding = 'Option+H' }"
         let source = Data("return { hotkeys = { \(row), \(row) } }".utf8)
         XCTAssertThrowsError(try SettingsLuauFixture.decode(source)) { error in
-            XCTAssertTrue(error.localizedDescription
-                .contains(HotkeyBindingResolutionError.duplicateActionID(firstID).localizedDescription))
+            XCTAssertTrue(
+                error.localizedDescription
+                    .contains(HotkeyBindingResolutionError.duplicateActionID(firstID).localizedDescription)
+            )
         }
     }
 

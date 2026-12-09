@@ -173,7 +173,8 @@ struct AppThemingPlaceholderHelp: View {
                     SettingsCaption(
                         "Names: every OmniWM palette role, such as background, foreground, accent or accentContainer, plus ansi0 to ansi15."
                     )
-                    SettingsCaption("Variants: default follows macOS light and dark; light and dark pick one."
+                    SettingsCaption(
+                        "Variants: default follows macOS light and dark; light and dark pick one."
                     )
                     SettingsCaption(
                         "Formats: hex, hex_stripped, rgb, rgba, red, green, blue and alpha. {{mode}} is light or dark."

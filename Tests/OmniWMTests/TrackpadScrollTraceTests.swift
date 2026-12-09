@@ -23,13 +23,15 @@ final class TrackpadScrollTraceTests: XCTestCase {
         let line = try XCTUnwrap(recorder.dump().split(separator: "\n").first {
             $0.contains("workspace-presentation renderer=preview action=released")
         })
-        let values = Dictionary(uniqueKeysWithValues: line.split(separator: " ").compactMap { field -> (
-            String,
-            String
-        )? in
-            let pair = field.split(separator: "=", maxSplits: 1)
-            return pair.count == 2 ? (String(pair[0]), String(pair[1])) : nil
-        })
+        let values = Dictionary(
+            uniqueKeysWithValues: line.split(separator: " ").compactMap { field -> (
+                String,
+                String
+            )? in
+                let pair = field.split(separator: "=", maxSplits: 1)
+                return pair.count == 2 ? (String(pair[0]), String(pair[1])) : nil
+            }
+        )
         XCTAssertEqual(
             try XCTUnwrap(values["velocity"].flatMap(Double.init)),
             180 / WorkspaceSwipeMotion.travelUnits / (recognitionTime - 1)

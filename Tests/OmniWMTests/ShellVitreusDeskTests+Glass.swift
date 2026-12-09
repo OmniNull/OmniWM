@@ -260,8 +260,10 @@ extension ShellVitreusDeskTests {
         try ShellLayerScene.engineQueue.sync {
             let departures = scene.presence.retained.values.flatMap(\.animations.values)
             XCTAssertTrue(Set(departures.map(\.slot)).isSuperset(of: [band, section.slot]))
-            let fall = try XCTUnwrap(departures
-                .first { $0.slot == section.slot && $0.key == ShellLayerScene.departureKey })
+            let fall = try XCTUnwrap(
+                departures
+                    .first { $0.slot == section.slot && $0.key == ShellLayerScene.departureKey }
+            )
             XCTAssertEqual(fall.layer.opacity, 0)
             XCTAssertEqual(fall.layer.transform.m42, 12 * du, accuracy: .floatRounding(operations: 2, at: 12 * du))
             XCTAssertNotNil(fall.layer.animation(forKey: ShellLayerScene.departureKey))

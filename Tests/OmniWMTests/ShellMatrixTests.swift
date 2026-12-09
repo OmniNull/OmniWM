@@ -144,8 +144,10 @@ final class ShellMatrixTests: XCTestCase {
         var data = bar()
         data.workspaces = [ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [item])]
         rendered.render(data)
-        let picker = try XCTUnwrap(rendered.tree()
-            .first { rendered.text.string($0.content.target) == "window terminals" })
+        let picker = try XCTUnwrap(
+            rendered.tree()
+                .first { rendered.text.string($0.content.target) == "window terminals" }
+        )
         rendered.invoke(picker.content.action)
         rendered.layoutPopout()
         let scroll = try XCTUnwrap(rendered.surface.layout.core.elements { $0.scrolls }.first)
@@ -422,9 +424,11 @@ final class ShellBarShaderConfigTests: XCTestCase {
             (filename + "values = {math.huge}", values), (filename + "values = {1e100}", values),
             (filename + "values = {'green'}", values)
         ] {
-            try Data("return { profiles = { default = { leading = { 'clock' }, barShader = { \(declaration) } } } }"
-                .utf8)
-                .write(to: shell.appendingPathComponent("shell.luau"))
+            try Data(
+                "return { profiles = { default = { leading = { 'clock' }, barShader = { \(declaration) } } } }"
+                    .utf8
+            )
+            .write(to: shell.appendingPathComponent("shell.luau"))
             var problems: [String] = []
             let config = try XCTUnwrap(ShellConfig.load(shellDirectory: shell, problems: &problems), declaration)
             XCTAssertEqual(config.leading, ["clock"], declaration)

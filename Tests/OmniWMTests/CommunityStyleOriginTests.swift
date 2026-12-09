@@ -198,8 +198,10 @@ extension ShellDesktopEditorTests {
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: context.local.shell.appending(path: ShellStyleInstaller.backupsFolder).path
         ))
-        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: context.local.shell.path)
-            .contains { $0.hasPrefix(".install-") })
+        XCTAssertFalse(
+            try FileManager.default.contentsOfDirectory(atPath: context.local.shell.path)
+                .contains { $0.hasPrefix(".install-") }
+        )
     }
 
     func testAnActiveCommunityGitHubUpdateKeepsProfileSettingsAndUnsavedEditorText() async throws {

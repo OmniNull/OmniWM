@@ -113,8 +113,10 @@ enum ShellWireDecoder {
             scale: wire.scale,
             shadow: Color(packed: wire.shadow, role: wire.shadow_role),
             shadowRadius: wire.shadow_radius,
-            material: UInt8(truncatingIfNeeded: (UInt32(wire.flags) & OMNI_NODE_MATERIAL_MASK) >>
-                OMNI_NODE_MATERIAL_SHIFT),
+            material: UInt8(
+                truncatingIfNeeded: (UInt32(wire.flags) & OMNI_NODE_MATERIAL_MASK) >>
+                    OMNI_NODE_MATERIAL_SHIFT
+            ),
             blurRadius: wire.blur_radius,
             saturation: wire.saturation,
             enter: Enter(

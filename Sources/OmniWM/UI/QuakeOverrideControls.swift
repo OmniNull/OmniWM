@@ -26,12 +26,16 @@ struct QuakePlacementOverrideControls: View {
                 }
             }
             .id("\(provider.displayName) Position")
-            .settingsField(provider == .kitty ? .quakeTerminalKittyPlacementPosition :
-                .quakeTerminalFootPlacementPosition)
+            .settingsField(
+                provider == .kitty ? .quakeTerminalKittyPlacementPosition :
+                    .quakeTerminalFootPlacementPosition
+            )
 
             SettingsSliderRow(
-                field: .init(provider == .kitty ? .quakeTerminalKittyPlacementWidthPercent :
-                    .quakeTerminalFootPlacementWidthPercent),
+                field: .init(
+                    provider == .kitty ? .quakeTerminalKittyPlacementWidthPercent :
+                        .quakeTerminalFootPlacementWidthPercent
+                ),
                 label: "Width",
                 value: Binding(
                     get: { [placement] in placement.wrappedValue?.widthPercent ?? current.widthPercent },
@@ -44,8 +48,10 @@ struct QuakePlacementOverrideControls: View {
             .id("\(provider.displayName) Width")
 
             SettingsSliderRow(
-                field: .init(provider == .kitty ? .quakeTerminalKittyPlacementHeightPercent :
-                    .quakeTerminalFootPlacementHeightPercent),
+                field: .init(
+                    provider == .kitty ? .quakeTerminalKittyPlacementHeightPercent :
+                        .quakeTerminalFootPlacementHeightPercent
+                ),
                 label: "Height",
                 value: Binding(
                     get: { [placement] in placement.wrappedValue?.heightPercent ?? current.heightPercent },

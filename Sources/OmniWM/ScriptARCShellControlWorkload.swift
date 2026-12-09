@@ -227,8 +227,10 @@ private final class ShellControlAudit {
             precondition(fixture.key(command, measured: true) == .executed)
             try await fixture.measureWorker(seed: false)
             if kind == .triggerRefused {
-                precondition(fixture.script.diagnostic?
-                    .contains("shell trigger: the widget has no available trigger.") == true)
+                precondition(
+                    fixture.script.diagnostic?
+                        .contains("shell trigger: the widget has no available trigger.") == true
+                )
             } else if let diagnostic = fixture.script.diagnostic {
                 throw ScriptARCError(diagnostic)
             }

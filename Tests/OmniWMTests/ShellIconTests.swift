@@ -39,8 +39,10 @@ final class ShellIconTests: XCTestCase {
     func testDataKeysMatchTheAuthoringDefinitions() throws {
         let url = try XCTUnwrap(ShellWidgetHost.definitionsURL)
         let source = try String(contentsOf: url, encoding: .utf8)
-        let body = try XCTUnwrap(source.components(separatedBy: "export type Data = {").last?
-            .components(separatedBy: "\n}").first)
+        let body = try XCTUnwrap(
+            source.components(separatedBy: "export type Data = {").last?
+                .components(separatedBy: "\n}").first
+        )
         let keys = body.split(separator: "\n").compactMap { line -> String? in
             guard line.hasPrefix("    "), !line.hasPrefix("     "), line.contains(":") else { return nil }
             return line.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) }

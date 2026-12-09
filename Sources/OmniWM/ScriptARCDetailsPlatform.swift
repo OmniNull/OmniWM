@@ -25,8 +25,10 @@ package func runScriptARCDetailsPlatform(directory: URL) async throws {
     fixture.seedSnapshotFrames(count)
     let queue = try await fixture.acceptTitleScript("omniwm.command('Inspect', function() end)")
     await queue.waitUntilParked()
-    precondition(controller.windowMarkRegistry.set("platform-audit-title", for: fixture.snapshotCachedTitleToken)
-        == .inserted)
+    precondition(
+        controller.windowMarkRegistry.set("platform-audit-title", for: fixture.snapshotCachedTitleToken)
+            == .inserted
+    )
     controller.appInfoCache.evict(pid: fixture.token.pid)
     for offset in 0 ..< count {
         AXWindowService.invalidateCachedTitle(windowId: UInt32(fixture.token.windowId + offset))

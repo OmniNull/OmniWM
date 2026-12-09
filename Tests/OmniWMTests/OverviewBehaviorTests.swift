@@ -1703,8 +1703,10 @@ final class OverviewBehaviorTests: XCTestCase {
         guard case .opening = overview.state else { return XCTFail("Expected release animation") }
         XCTAssertFalse(overview.isInteractiveTransitionActive)
 
-        let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-            .compactMap { $0 as? OverviewView }.first)
+        let view = try XCTUnwrap(
+            overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                .compactMap { $0 as? OverviewView }.first
+        )
         let offset = view.layout.scrollOffset
         let selected = overview.selectedWindowHandle
         let active = manager.activeWorkspace(on: monitorId)?.id
@@ -1750,8 +1752,10 @@ final class OverviewBehaviorTests: XCTestCase {
         for _ in 0 ..< 2 {
             overview.toggle()
             guard case .opening = overview.state else { return XCTFail("Expected keyboard opening") }
-            let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-                .compactMap { $0 as? OverviewView }.first)
+            let view = try XCTUnwrap(
+                overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                    .compactMap { $0 as? OverviewView }.first
+            )
             let offset = view.layout.scrollOffset
             overview.input.handleScroll(event, on: monitorId)
             XCTAssertNotEqual(view.layout.scrollOffset, offset)
@@ -2264,8 +2268,10 @@ final class OverviewBehaviorTests: XCTestCase {
         harness.clock.time = 10
         try harness.completeLastTransition()
         let originalSelection = try XCTUnwrap(overview.selectedWindowHandle)
-        let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-            .compactMap { $0 as? OverviewView }.first)
+        let view = try XCTUnwrap(
+            overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                .compactMap { $0 as? OverviewView }.first
+        )
         let pressedHandle = try XCTUnwrap(view.layout.allWindows.first { $0.handle !== originalSelection }?.handle)
         var activatedHandles: [WindowHandle] = []
         overview.onActivateWindow = { handle, _ in activatedHandles.append(handle) }
@@ -2309,8 +2315,10 @@ final class OverviewBehaviorTests: XCTestCase {
                 harness.clock.time = 10
                 try harness.completeLastTransition()
             }
-            let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-                .compactMap { $0 as? OverviewView }.first)
+            let view = try XCTUnwrap(
+                overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                    .compactMap { $0 as? OverviewView }.first
+            )
             let target = try XCTUnwrap(view.layout.allWindows.first { $0.workspaceId == destination }?.handle)
             let watermark = fixture.controller.intentLedger.newestFocusIntentId()
 
@@ -2355,8 +2363,10 @@ final class OverviewBehaviorTests: XCTestCase {
         overview.open()
         harness.clock.time = 10
         try harness.completeLastTransition()
-        let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-            .compactMap { $0 as? OverviewView }.first)
+        let view = try XCTUnwrap(
+            overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                .compactMap { $0 as? OverviewView }.first
+        )
         let target = try XCTUnwrap(view.layout.allWindows.first { $0.workspaceId == destination }?.handle)
 
         overview.input.selectAndActivateWindow(target)
@@ -2384,8 +2394,10 @@ final class OverviewBehaviorTests: XCTestCase {
         overview.open()
         harness.clock.time = 10
         try harness.completeLastTransition()
-        let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-            .compactMap { $0 as? OverviewView }.first)
+        let view = try XCTUnwrap(
+            overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                .compactMap { $0 as? OverviewView }.first
+        )
         let target = try XCTUnwrap(view.layout.allWindows.first { $0.workspaceId == destination }?.handle)
         if overview.selectedWindowHandle !== target { overview.input.cycleSelection(forward: true) }
         XCTAssertEqual(overview.selectedWindowHandle, target)

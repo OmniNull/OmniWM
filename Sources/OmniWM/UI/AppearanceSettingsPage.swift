@@ -73,7 +73,8 @@ struct AppearanceSettingsPage: View {
                 )
                 .id("Tiling Animation Speed")
                 .disabled(!controller.motionPolicy.animationsEnabled)
-                SettingsCaption("1× is the default. Higher values make window and workspace transitions faster."
+                SettingsCaption(
+                    "1× is the default. Higher values make window and workspace transitions faster."
                 )
 
                 AppWindowCornerSettings(preferences: windowCornerPreferences)

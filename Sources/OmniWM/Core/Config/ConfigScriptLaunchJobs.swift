@@ -164,8 +164,10 @@ extension ConfigScriptController {
             throw ConfigScriptDispatchRefusal(reason: "the callback belongs to an earlier session")
         }
         if let refusal = controller.automationRefusal {
-            throw ConfigScriptDispatchRefusal(reason: refusal == .ignoredOverview
-                ? "Overview is open" : "automation is disabled")
+            throw ConfigScriptDispatchRefusal(
+                reason: refusal == .ignoredOverview
+                    ? "Overview is open" : "automation is disabled"
+            )
         }
         guard activeLaunchCount < ConfigScriptLaunchJobs.limit else {
             throw ConfigScriptDispatchRefusal(

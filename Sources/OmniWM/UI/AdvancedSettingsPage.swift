@@ -40,8 +40,10 @@ struct AdvancedSettingsPage: View {
                     }
                 }
                 let widgets =
-                    Array(Set(configuration.config.directories
-                            .flatMap { ShellConfig.widgetFolders(in: $0).map(\.lastPathComponent) })).sorted()
+                    Array(Set(
+                        configuration.config.directories
+                            .flatMap { ShellConfig.widgetFolders(in: $0).map(\.lastPathComponent) }
+                    )).sorted()
                 Picker("Widget Source", selection: $widget) {
                     Text("Choose a widget").tag(String?.none)
                     ForEach(widgets, id: \.self) { name in
@@ -70,7 +72,8 @@ struct AdvancedSettingsPage: View {
                         case let .appManaged(url, onPath):
                             LabeledContent("Installed CLI", value: url.path)
                             if !onPath {
-                                SettingsCaption("Add the CLI directory to your PATH to use omniwmctl in Terminal."
+                                SettingsCaption(
+                                    "Add the CLI directory to your PATH to use omniwmctl in Terminal."
                                 )
                             }
                             Button("Remove CLI from PATH…") { menu.removeCLI() }

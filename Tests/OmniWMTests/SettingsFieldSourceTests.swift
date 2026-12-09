@@ -90,8 +90,10 @@ final class SettingsFieldSourceTests: XCTestCase {
         let computed = try XCTUnwrap(entries.first { $0.name == "Computed" })
         XCTAssertTrue(sources.sites(for: [.launcherEntries], member: .row(plain.id.uuidString)).isEmpty)
         XCTAssertTrue(sources.sites(for: [.launcherEntries], member: .row(nil)).isEmpty)
-        XCTAssertTrue(sources.sites(for: [.launcherEntries], member: .row(computed.id.uuidString), leaves: ["path"])
-            .isEmpty)
+        XCTAssertTrue(
+            sources.sites(for: [.launcherEntries], member: .row(computed.id.uuidString), leaves: ["path"])
+                .isEmpty
+        )
         let name = try XCTUnwrap(sources.sites(
             for: [.launcherEntries],
             member: .row(computed.id.uuidString),

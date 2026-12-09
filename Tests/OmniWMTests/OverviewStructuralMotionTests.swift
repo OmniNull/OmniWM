@@ -170,8 +170,10 @@ final class OverviewStructuralMotionTests: XCTestCase {
             let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
             for _ in 0 ..< 2 {
                 for symbol in ["‹", "›"] {
-                    let text = try XCTUnwrap(control.sublayers?.compactMap { $0 as? CATextLayer }
-                        .first { $0.string as? String == symbol })
+                    let text = try XCTUnwrap(
+                        control.sublayers?.compactMap { $0 as? CATextLayer }
+                            .first { $0.string as? String == symbol }
+                    )
                     let glyph = OverviewLayerMotion.displayedFrame(of: text)
                     let frame = OverviewLayerMotion.displayedFrame(of: control)
                     let content = OverviewLayerMotion.displayedFrame(of: fixture.renderer.content)
@@ -248,8 +250,10 @@ final class OverviewStructuralMotionTests: XCTestCase {
 
         XCTAssertFalse(card.root.isHidden)
         XCTAssertFalse(chrome.isHidden)
-        XCTAssertTrue(fixture.renderer.visibleContentRect(for: layout, state: fixture.state)
-            .contains(card.displayedFrame))
+        XCTAssertTrue(
+            fixture.renderer.visibleContentRect(for: layout, state: fixture.state)
+                .contains(card.displayedFrame)
+        )
     }
 
     @MainActor

@@ -142,11 +142,13 @@ import XCTest
         ) async throws {
             let appearance = try XCTUnwrap(NSAppearance(named: dark ? .darkAqua : .aqua))
             NSApp.appearance = appearance
-            let host = NSHostingController(rootView: Form { compoundDraft(kind, editor: editor) }
-                .formStyle(.grouped)
-                .environment(\.locale, Locale(identifier: "en"))
-                .environment(\.colorScheme, dark ? .dark : .light)
-                .transaction { $0.animation = nil })
+            let host = NSHostingController(
+                rootView: Form { compoundDraft(kind, editor: editor) }
+                    .formStyle(.grouped)
+                    .environment(\.locale, Locale(identifier: "en"))
+                    .environment(\.colorScheme, dark ? .dark : .light)
+                    .transaction { $0.animation = nil }
+            )
             let window = NSWindow(contentViewController: host)
             window.styleMask = [.titled, .closable, .resizable]
             window.title = "Compound editor"
@@ -189,11 +191,13 @@ import XCTest
             NSApp.appearance = appearance
             let navigation = SettingsNavigationModel()
             navigation.proceed(to: SettingsRoute(section: .styles))
-            let host = NSHostingController(rootView: ShellDesktopEditorPage(editor: fixture.editor)
-                .environment(navigation)
-                .environment(\.locale, Locale(identifier: "en"))
-                .environment(\.colorScheme, dark ? .dark : .light)
-                .transaction { $0.animation = nil })
+            let host = NSHostingController(
+                rootView: ShellDesktopEditorPage(editor: fixture.editor)
+                    .environment(navigation)
+                    .environment(\.locale, Locale(identifier: "en"))
+                    .environment(\.colorScheme, dark ? .dark : .light)
+                    .transaction { $0.animation = nil }
+            )
             let window = NSWindow(contentViewController: host)
             window.styleMask = [.titled, .closable, .resizable]
             window.title = "Styles & Widgets"

@@ -173,8 +173,10 @@ final class DwindleEdgeExpansionTests: XCTestCase {
                         Fixture.extra,
                         contentExtent: fixture.minimum - fixture.engine.settings.innerGap / 2 - rail
                     )
-                    let tile = try XCTUnwrap(fixture.engine.findNode(for: fixture.neighbor, in: fixture.workspace)?
-                        .tile)
+                    let tile = try XCTUnwrap(
+                        fixture.engine.findNode(for: fixture.neighbor, in: fixture.workspace)?
+                            .tile
+                    )
                     XCTAssertTrue(tile.activate(fixture.neighbor))
                 } else {
                     fixture.insert(Fixture.extra, beside: fixture.target, direction: fixture.horizontal ? .up : .right)

@@ -74,8 +74,10 @@ enum EncodingCheck {
         for form in forms {
             let label = form.words.joined(separator: " ")
             let line = try requestLine(ctl: ctl, words: form.words, socketPath: socketPath, listener: listener)
-            let ours = try IPCWire.encodeRequestLine(form.request(IPCWire.decodeRequest(from: line).id)
-                .authorizing(with: token))
+            let ours = try IPCWire.encodeRequestLine(
+                form.request(IPCWire.decodeRequest(from: line).id)
+                    .authorizing(with: token)
+            )
             if ours.dropLast() == line {
                 print("match   \(label)")
             } else {

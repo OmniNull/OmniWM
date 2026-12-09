@@ -128,8 +128,10 @@ extension CrossDisplayDragTests {
         }
         let context = try XCTUnwrap(fixture.handler.liveColumnContext(for: fixture.target))
         func minX(_ token: WindowToken, _ state: ViewportState) throws -> CGFloat {
-            try XCTUnwrap(fixture.niri.liveColumnStrip(context: context, state: state)
-                .first { $0.column.windowNodes.first?.token == token }).minX
+            try XCTUnwrap(
+                fixture.niri.liveColumnStrip(context: context, state: state)
+                    .first { $0.column.windowNodes.first?.token == token }
+            ).minX
         }
         let entered = try XCTUnwrap(fixture.niri.liveColumnStrip(
             context: context,

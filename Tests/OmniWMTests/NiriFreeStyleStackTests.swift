@@ -268,8 +268,10 @@ final class NiriFreeStyleStackTests: XCTestCase {
         let order = target.windowNodes.map(\.token)
         let shown = try XCTUnwrap(order.firstIndex(of: fixture.tokens[1]))
         XCTAssertEqual(order[shown + 1], fixture.tokens[0])
-        XCTAssertTrue(fixture.engine.projectedActiveWindow(in: target, workspaceId: fixture.workspaceId) === fixture
-            .window(1))
+        XCTAssertTrue(
+            fixture.engine.projectedActiveWindow(in: target, workspaceId: fixture.workspaceId) === fixture
+                .window(1)
+        )
         XCTAssertTrue(fixture.window(0).isHiddenInTabbedMode)
 
         fixture.engine.recordLayoutChange(in: fixture.workspaceId, since: before)

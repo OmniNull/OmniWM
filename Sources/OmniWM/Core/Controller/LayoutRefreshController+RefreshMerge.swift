@@ -87,21 +87,18 @@ extension LayoutRefreshController.RefreshMerge {
             var mergedScope = controller.mergedWorkspaceRefreshScope(
                 LayoutRefreshController.WorkspaceRefreshScope(
                     affectedWorkspaceIds: pendingRefresh.affectedWorkspaceIds,
-                    additionalAffectedWorkspaceIds:
-                    pendingRefresh.additionalAffectedWorkspaceIds
+                    additionalAffectedWorkspaceIds: pendingRefresh.additionalAffectedWorkspaceIds
                 ),
                 LayoutRefreshController.WorkspaceRefreshScope(
                     affectedWorkspaceIds: existingAffectedWorkspaceIds,
-                    additionalAffectedWorkspaceIds:
-                    existingAdditionalAffectedWorkspaceIds
+                    additionalAffectedWorkspaceIds: existingAdditionalAffectedWorkspaceIds
                 )
             )
             mergedScope = controller.mergedWorkspaceRefreshScope(
                 mergedScope,
                 LayoutRefreshController.WorkspaceRefreshScope(
                     affectedWorkspaceIds: refresh.affectedWorkspaceIds,
-                    additionalAffectedWorkspaceIds:
-                    refresh.additionalAffectedWorkspaceIds
+                    additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds
                 )
             )
             pendingRefresh.affectedWorkspaceIds = mergedScope.affectedWorkspaceIds
@@ -255,8 +252,7 @@ extension LayoutRefreshController.RefreshMerge {
             kind: .immediateRelayout,
             reason: refresh.reason,
             affectedWorkspaceIds: refresh.affectedWorkspaceIds,
-            additionalAffectedWorkspaceIds:
-            refresh.additionalAffectedWorkspaceIds,
+            additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds,
             workspaceMonitorRelocations: refresh.workspaceMonitorRelocations,
             reconcilesWorkspaceMonitorState: refresh.reconcilesWorkspaceMonitorState,
             suppressesWindowActivation: refresh.suppressesWindowActivation
@@ -274,8 +270,7 @@ extension LayoutRefreshController.RefreshMerge {
             kind: .relayout,
             reason: refresh.reason,
             affectedWorkspaceIds: refresh.affectedWorkspaceIds,
-            additionalAffectedWorkspaceIds:
-            refresh.additionalAffectedWorkspaceIds,
+            additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds,
             workspaceMonitorRelocations: refresh.workspaceMonitorRelocations,
             reconcilesWorkspaceMonitorState: refresh.reconcilesWorkspaceMonitorState,
             suppressesWindowActivation: refresh.suppressesWindowActivation
@@ -308,8 +303,7 @@ extension LayoutRefreshController.RefreshMerge {
             kind: .relayout,
             reason: refresh.reason,
             affectedWorkspaceIds: refresh.affectedWorkspaceIds,
-            additionalAffectedWorkspaceIds:
-            refresh.additionalAffectedWorkspaceIds,
+            additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds,
             reconcilesWorkspaceMonitorState: refresh.reconcilesWorkspaceMonitorState,
             suppressesWindowActivation: refresh.suppressesWindowActivation
         )
@@ -328,8 +322,7 @@ extension LayoutRefreshController.RefreshMerge {
             kind: .relayout,
             reason: pendingRefresh.reason,
             affectedWorkspaceIds: pendingRefresh.affectedWorkspaceIds,
-            additionalAffectedWorkspaceIds:
-            pendingRefresh.additionalAffectedWorkspaceIds,
+            additionalAffectedWorkspaceIds: pendingRefresh.additionalAffectedWorkspaceIds,
             reconcilesWorkspaceMonitorState: pendingRefresh.reconcilesWorkspaceMonitorState,
             suppressesWindowActivation: pendingRefresh.suppressesWindowActivation
         )

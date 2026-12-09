@@ -131,9 +131,11 @@ extension AXEventHandler {
         case let .alreadyTracked(trackedToken):
             noteManagedWindowSubscriptionIdentityChanged()
             discardCreatePlacementContext(windowId: windowId)
-            return .finished(controller.workspaceManager.entry(for: trackedToken) == nil
-                ? .rejected(verifiedManagedParentToken: verifiedManagedParentToken)
-                : .handled)
+            return .finished(
+                controller.workspaceManager.entry(for: trackedToken) == nil
+                    ? .rejected(verifiedManagedParentToken: verifiedManagedParentToken)
+                    : .handled
+            )
         case .identityRebindPending:
             return .finished(.handled)
         case let .pending(pendingToken, pendingAXRef, reason):

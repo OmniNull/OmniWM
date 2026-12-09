@@ -33,9 +33,10 @@ extension ShellDesktopEditor {
         setDraft(ShellEditorDraft(key: key, profile: selectedStyle, original: value, value: value))
     }
 
-    private func textOption(_ key: ShellEditorDraft
-        .Key) -> (setting: ShellComponentOption, value: ShellComponentValue?)?
-    {
+    private func textOption(
+        _ key: ShellEditorDraft
+            .Key
+    ) -> (setting: ShellComponentOption, value: ShellComponentValue?)? {
         if let id = key.component {
             guard let component = component(id), let setting = componentDescriptor(id)?.options[key.option] else {
                 return nil

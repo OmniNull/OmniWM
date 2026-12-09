@@ -19,8 +19,10 @@ import XCTest
                     do {
                         let configuration = fixture.controller.workspaceBarManager.shellConfiguration
                         try await prepareDrawerFixture(fixture, state: state)
-                        let original = try Data(contentsOf: configuration.shellDirectory
-                            .appendingPathComponent("shell.luau"))
+                        let original = try Data(
+                            contentsOf: configuration.shellDirectory
+                                .appendingPathComponent("shell.luau")
+                        )
                         try await renderDrawerState(fixture, state: state, windowClass: windowClass)
                         XCTAssertEqual(
                             try Data(contentsOf: configuration.shellDirectory.appendingPathComponent("shell.luau")),

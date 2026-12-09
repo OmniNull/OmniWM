@@ -27,7 +27,8 @@ struct TrackpadGesturesSettingsPanel: View {
 
     var body: some View {
         Section("Trackpad Gestures") {
-            SettingsCaption("Choose fingers for each action. You can configure a gesture before turning it on."
+            SettingsCaption(
+                "Choose fingers for each action. You can configure a gesture before turning it on."
             )
             ForEach(GestureAssignmentAction.allCases) { action in
                 gestureRow(action)
@@ -224,9 +225,11 @@ struct TrackpadGesturesSettingsPanel: View {
                 }
             }
             .settingsField(.gesturesTrackpadScrollStyle)
-            SettingsCaption(settings.gestures.trackpadScrollStyle == .momentum
-                ? "Free inertial scrolling with rubber-band edges."
-                : "Scroll snaps to the nearest column.")
+            SettingsCaption(
+                settings.gestures.trackpadScrollStyle == .momentum
+                    ? "Free inertial scrolling with rubber-band edges."
+                    : "Scroll snaps to the nearest column."
+            )
             Picker("Mouse scroll modifier", selection: Bindable(settings.gestures).scrollModifierKey) {
                 ForEach(ScrollModifierKey.allCases, id: \.self) { key in
                     Text(key.localizedDisplayName).tag(key)
@@ -265,9 +268,11 @@ struct TrackpadGesturesSettingsPanel: View {
             SettingsCaption("Increase either speed to cover the same distance with less finger travel.")
             Toggle("Invert Direction (Natural)", isOn: Bindable(settings.gestures).invertDirection)
                 .settingsField(.gesturesInvertDirection)
-            SettingsCaption(settings.gestures.invertDirection
-                ? "Affects column scrolling and workspace swipes. Swipe right = scroll right."
-                : "Affects column scrolling and workspace swipes. Swipe right = scroll left.")
+            SettingsCaption(
+                settings.gestures.invertDirection
+                    ? "Affects column scrolling and workspace swipes. Swipe right = scroll right."
+                    : "Affects column scrolling and workspace swipes. Swipe right = scroll left."
+            )
         }
     }
 

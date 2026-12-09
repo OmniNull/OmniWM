@@ -203,8 +203,10 @@ final class IslandNavigationSnapshotTests: XCTestCase {
     }
 
     private func navigation(on monitor: Monitor, fixture: Fixture) throws -> IslandNavigationSnapshot {
-        try XCTUnwrap(WorldView(controller: fixture.controller).islandSurfaces()
-            .first { $0.monitor.id == monitor.id }?.navigation)
+        try XCTUnwrap(
+            WorldView(controller: fixture.controller).islandSurfaces()
+                .first { $0.monitor.id == monitor.id }?.navigation
+        )
     }
 
     private func makeFixture() throws -> Fixture {

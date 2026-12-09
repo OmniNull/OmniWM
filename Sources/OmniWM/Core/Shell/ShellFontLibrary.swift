@@ -41,10 +41,12 @@ final class ShellFontLibrary: Sendable {
             includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]
         )) ?? []
-        return Array(entries
-            .filter { ["ttf", "otf"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .prefix(fileLimit))
+        return Array(
+            entries
+                .filter { ["ttf", "otf"].contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                .prefix(fileLimit)
+        )
     }
 
     func fonts(in folders: [URL]) -> ShellFontSet {
@@ -121,8 +123,10 @@ final class ShellFontLibrary: Sendable {
             Log.shell.error("Skipped the style font \(file.path): \(problem ?? "it could not be read")")
             return nil
         }
-        let names = Set(descriptors
-            .compactMap { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String })
+        let names = Set(
+            descriptors
+                .compactMap { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String }
+        )
         return names.sorted().filter { name in
             guard (1 ... Int(OMNI_FONT_NAME_LIMIT)).contains(name.utf8.count), !name.unicodeScalars.contains(where: {
                 $0.value < 32 || $0.value == 127

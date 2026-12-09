@@ -263,7 +263,9 @@ final class GestureAssignmentEditor {
         monitors: [Monitor]
     ) -> TrackpadGestureConflict? {
         let context = GestureAssignmentContext(settings: settings, monitors: monitors)
-        return context.conflict(in: GestureAssignmentEdit(action: action, change: .enabled(true))
-            .applying(to: context.gestures))
+        return context.conflict(
+            in: GestureAssignmentEdit(action: action, change: .enabled(true))
+                .applying(to: context.gestures)
+        )
     }
 }

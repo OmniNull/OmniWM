@@ -73,8 +73,10 @@ final class NativeMenuBarHiderTests: XCTestCase {
         }
 
         func entry(_ bundleID: String) throws -> [String: Any] {
-            let entries = try XCTUnwrap(PropertyListSerialization
-                .propertyList(from: data, format: nil) as? [[String: Any]])
+            let entries = try XCTUnwrap(
+                PropertyListSerialization
+                    .propertyList(from: data, format: nil) as? [[String: Any]]
+            )
             let index = try XCTUnwrap(stride(from: 0, to: entries.count, by: 2).first {
                 (entries[$0]["bundle"] as? [String: String])?["_0"] == bundleID
             })

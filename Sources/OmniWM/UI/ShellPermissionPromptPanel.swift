@@ -75,7 +75,8 @@ struct ShellPermissionPromptView: View {
                     information
                 }
             }
-            SettingsCaption("OmniWM remembers your choice. You can change it in Settings › Network & Permissions."
+            SettingsCaption(
+                "OmniWM remembers your choice. You can change it in Settings › Network & Permissions."
             )
             HStack {
                 Spacer()

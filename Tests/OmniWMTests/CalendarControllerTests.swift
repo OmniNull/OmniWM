@@ -161,8 +161,10 @@ final class CalendarControllerTests: XCTestCase {
         XCTAssertFalse(widget.strings().contains("Standup c"))
 
         data("notDetermined", [])
-        XCTAssertTrue(widget.renderPopout().map { widget.text.string($0.content.action) }
-            .contains("calendar authorize"))
+        XCTAssertTrue(
+            widget.renderPopout().map { widget.text.string($0.content.action) }
+                .contains("calendar authorize")
+        )
         data("denied", [])
         XCTAssertTrue(widget.renderPopout().map { widget.text.string($0.content.action) }.contains("calendar settings"))
     }

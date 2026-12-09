@@ -112,9 +112,10 @@ struct MonitorSetupGuide: View {
             identificationOverlayController.hide()
             headingFocused = true
         }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             refreshLiveMonitors()
         }
         .onDisappear {
