@@ -459,7 +459,7 @@ final class ShellWidgetHost {
         Bundle.module.url(forResource: "omniwm.d", withExtension: "luau")
     }
 
-    static func shellDirectory(in configDirectory: URL) -> URL {
+    nonisolated static func shellDirectory(in configDirectory: URL) -> URL {
         configDirectory.appendingPathComponent("shell", isDirectory: true)
     }
 }

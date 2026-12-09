@@ -6,6 +6,12 @@ import Foundation
 enum ShellPackageNetworkUpdate: Sendable {
     case style(ShellStylePayload, catalog: ShellStyleInstaller.Catalog?)
     case widget(ShellStylePayload, version: String, catalog: ShellStyleInstaller.Catalog)
+    case app(ShellStylePayload, version: String, catalog: ShellStyleInstaller.Catalog)
+
+    var appID: String? {
+        if case let .app(payload, _, _) = self { return payload.name }
+        return nil
+    }
 }
 
 struct ShellNetworkHostDelta: Sendable, Equatable {
@@ -39,6 +45,14 @@ struct ShellNetworkHostDelta: Sendable, Equatable {
     }
 
     typealias Hosts = [ShellWidgetPrincipal: Set<String>]
+
+    func retires(_ key: ShellNetworkApproval.Key) -> Bool {
+        let principal = key.subject.principal
+        for change in changes where change.principal == principal {
+            if !key.hosts.isDisjoint(with: change.added) || !key.hosts.isDisjoint(with: change.removed) { return true }
+        }
+        return false
+    }
 
     static func ordered(_ lhs: ShellWidgetPrincipal, _ rhs: ShellWidgetPrincipal) -> Bool {
         (lhs.role.rawValue, lhs.name, lhs.source) < (rhs.role.rawValue, rhs.name, rhs.source)

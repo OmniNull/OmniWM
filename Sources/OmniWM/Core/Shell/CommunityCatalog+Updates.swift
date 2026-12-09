@@ -97,9 +97,12 @@ extension CommunityCatalog {
             guard let source, package.kind != .palette else { return nil }
             let payload = try await source.payload(for: package)
             let catalog = ShellStyleInstaller.Catalog(package)
-            update = package.kind == .style
-                ? .style(payload, catalog: catalog)
-                : .widget(payload, version: package.version, catalog: catalog)
+            update = switch package.kind {
+            case .style: .style(payload, catalog: catalog)
+            case .app: .app(payload, version: package.version, catalog: catalog)
+            case .widget,
+                 .palette: .widget(payload, version: package.version, catalog: catalog)
+            }
         case .installed:
             return nil
         }

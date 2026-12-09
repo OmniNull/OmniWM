@@ -95,6 +95,29 @@ enum ShellNetworkDeclarations {
         )
     }
 
+    static func appHosts(target: URL, contents: URL) throws -> PackageHosts {
+        let id = target.lastPathComponent
+        let receipt = try ShellStyleInstaller.receipt(in: contents)
+        let app = try ShellComponentCatalog.load(id, folder: contents, sourceFile: ShellAppDefinition.sourceFile)
+        let owned = contents.resolvingSymlinksInPath().standardizedFileURL.path
+        let dependencies = try ShellComponentCatalog.resolve(
+            app.uses.map { ShellComponentInstance(id: $0, widget: $0) },
+            directories: [contents] + [ShellDefaults.bundled].compactMap(\.self)
+        ).descriptors.filter { $0.folder.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(owned + "/") }
+        var hosts: ShellNetworkHostDelta.Hosts = [:]
+        for descriptor in [app] + dependencies {
+            let folder = descriptor.folder.resolvingSymlinksInPath().standardizedFileURL.path
+            let installed = folder == owned
+                ? target : target.appendingPathComponent(String(folder.dropFirst(owned.count + 1)), isDirectory: true)
+            let principal = ShellWidgetPrincipal(role: .component, name: descriptor.widget, folder: installed)
+            let consent = ShellConsentIdentity(principal: principal, receipt: receipt)
+            guard consent.stable else { continue }
+            hosts[consent.principal, default: []]
+                .formUnion(ShellHTTPPolicy.declaredHosts(descriptor.capabilities.network))
+        }
+        return PackageHosts(hosts: hosts, sessions: [])
+    }
+
     private static func profiles(for package: Package, in shell: URL) throws -> [String] {
         var profiles = Set(ShellProfiles.names(in: shell))
         if let selected = try ShellProfiles.selected(in: shell) { profiles.insert(selected) }

@@ -240,6 +240,71 @@ final class CatalogToolTests: XCTestCase {
         }
     }
 
+    func testBuildsAppsFromTheirFolderAndKeepsThemOutOfWidgets() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let app = "apps/notes"
+        try fixture.writeApp(at: app)
+        try fixture.writeApp(at: "widgets/windowed")
+        try fixture.writeApp(at: "apps/headless", window: false)
+        try fixture.writeApp(at: "apps/sourceless", code: false)
+
+        let index = try await fixture.build()
+        let package = try XCTUnwrap(index.packages.first)
+        XCTAssertEqual(index.packages.map(\.id), ["\(fixture.id)/\(app)"])
+        XCTAssertEqual(package.kind, .app)
+        XCTAssertEqual(package.name, "notes")
+        XCTAssertEqual(package.category, .productivity)
+        let expectedSkips = [
+            "widgets/windowed": "An app belongs in apps/",
+            "apps/headless": "An app requires a window",
+            "apps/sourceless": "Missing \(CatalogManifest.appCode)"
+        ]
+        XCTAssertEqual(index.skipped.count, expectedSkips.count)
+        for (path, reason) in expectedSkips {
+            let skip = try XCTUnwrap(index.skipped.first { $0.source == "\(fixture.id)/\(path)/" })
+            XCTAssertTrue(skip.reason.contains(reason), skip.reason)
+        }
+    }
+
+    func testAnAppListsItsDependencyHostsAndADependencyProgramIsRefused() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeApp(at: "apps/notes")
+        try fixture.write(
+            "return { views = { 'bar' }, capabilities = { network = { \"\(fixture.host)\" } } }",
+            at: "apps/notes/widgets/feed/\(CatalogManifest.widgetFile)"
+        )
+        try fixture.write("return {}", at: "apps/notes/widgets/feed/\(CatalogManifest.widgetCode)")
+        try fixture.writeApp(at: "apps/runner")
+        try fixture.write(
+            "return { views = { 'bar' }, provider = { command = { 'run' } } }",
+            at: "apps/runner/widgets/tool/\(CatalogManifest.widgetFile)"
+        )
+
+        let index = try await fixture.build()
+
+        XCTAssertEqual(index.packages.map(\.id), ["\(fixture.id)/apps/notes"])
+        XCTAssertEqual(index.packages.first?.capabilities.network, [fixture.host])
+        let skip = try XCTUnwrap(index.skipped.first { $0.source == "\(fixture.id)/apps/runner/" })
+        XCTAssertEqual(index.skipped.count, 1)
+        XCTAssertTrue(skip.reason.contains("Provider declaration"), skip.reason)
+    }
+
+    func testBuildsAWindowedComponentAtTheSourceRootAsAnApp() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeApp(at: "")
+
+        let index = try await fixture.build()
+        XCTAssertEqual(index.packages.map(\.id), [fixture.id])
+        XCTAssertEqual(index.packages.first?.kind, .app)
+        let payload = try fixture.payload(for: XCTUnwrap(index.packages.first))
+        XCTAssertEqual(
+            Set(payload.files.map(\.path)), [CatalogManifest.widgetFile, CatalogManifest.appCode]
+        )
+    }
+
     func testConflictingVersionPreservesPublishedBytes() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -323,6 +388,16 @@ extension CatalogToolTests {
                      category = "\(category)", capabilities = { network = { "\(host)" }, files = true }\(extra) }
             """, at: "\(path)/\(CatalogManifest.widgetFile)")
             try write("return {}", at: "\(path)/\(CatalogManifest.widgetCode)")
+        }
+
+        func writeApp(at path: String, window: Bool = true, code: Bool = true) throws {
+            let prefix = path.isEmpty ? "" : path + "/"
+            let declaration = window ? ", window = { width = 320, height = 240 }" : ""
+            try write("""
+            return { version = "\(version)", views = { "window" }, license = "GPL-2.0-only",
+                     category = "\(CatalogCategory.productivity.rawValue)"\(declaration) }
+            """, at: prefix + CatalogManifest.widgetFile)
+            if code { try write("return {}", at: prefix + CatalogManifest.appCode) }
         }
 
         func writePalette(_ name: String, at path: String? = nil, colors: String = Self.paletteColors) throws {

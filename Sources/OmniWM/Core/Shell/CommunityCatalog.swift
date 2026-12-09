@@ -51,6 +51,8 @@ final class CommunityCatalog {
         var widgetNames: Set<String> = []
         var paletteReceipts: [String: ShellStyleInstaller.Receipt] = [:]
         var paletteNames: Set<String> = []
+        var appReceipts: [String: ShellStyleInstaller.Receipt] = [:]
+        var appNames: Set<String> = [ShellAppWindowManager.exampleID]
     }
 
     static let officialStyleSource: (any ShellStyleSource)? =
@@ -77,6 +79,7 @@ final class CommunityCatalog {
     private(set) var problem: String?
     private(set) var busy: Set<String> = []
     var notice: String?
+    @ObservationIgnored var openApp: ((String) async -> Bool)?
     var confirmingInstall: CommunityListing?
     var confirmingReplace: CommunityListing?
     var pendingUpdate: PendingUpdate?
@@ -236,7 +239,8 @@ final class CommunityCatalog {
         switch package.kind {
         case .style: configuration.config.profile == package.name
         case .palette: configuration.config.themeName == package.name
-        case .widget: false
+        case .widget,
+             .app: false
         }
     }
 
@@ -301,12 +305,15 @@ extension CommunityCatalog {
     }
 
     func use(_ listing: CommunityListing) async {
-        guard listing.kind != .widget, let receipt = receipt(for: listing), listing.owns(receipt) else { return }
+        guard listing.kind == .style || listing.kind == .palette, let receipt = receipt(for: listing),
+              listing.owns(receipt)
+        else { return }
         await perform(listing.id) { [self] in
             switch listing.kind {
             case .style: _ = try await configuration.selectProfile(listing.name)
             case .palette: _ = try await configuration.selectTheme(listing.name)
-            case .widget: break
+            case .widget,
+                 .app: break
             }
             return nil
         }
@@ -340,6 +347,7 @@ extension CommunityCatalog {
         if kind == .style { return try await configuration.removeStyle(name, expected: receipt) }
         guard let receipt else { throw ShellStyleInstaller.Failure("\(name) is not installed") }
         if kind == .widget { return try await configuration.removeWidget(name, expected: receipt) }
+        if kind == .app { return try await configuration.removeApp(name, expected: receipt) }
         return try await configuration.removePalette(name, expected: receipt)
     }
 
@@ -409,6 +417,10 @@ extension CommunityCatalog {
             )
         case .palette:
             return try await configuration.installPalette(
+                payload, version: package.version, catalog: catalog, expected: expected
+            )
+        case .app:
+            return try await configuration.installApp(
                 payload, version: package.version, catalog: catalog, expected: expected
             )
         }

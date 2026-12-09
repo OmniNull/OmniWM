@@ -77,6 +77,7 @@ struct CommunityView: View {
                 Text("Styles").tag(CatalogKind?.some(.style))
                 Text("Widgets").tag(CatalogKind?.some(.widget))
                 Text("Palettes").tag(CatalogKind?.some(.palette))
+                Text("Apps").tag(CatalogKind?.some(.app))
             }
             .labelsHidden()
             .fixedSize()

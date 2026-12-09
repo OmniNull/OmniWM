@@ -28,6 +28,18 @@ extension CommunityCatalog {
                     installed.widgetReceipts[folder.lastPathComponent] = receipt
                 }
             }
+            let apps = try? FileManager.default.contentsOfDirectory(
+                at: ShellStyleInstaller.appsDirectory(for: shell), includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )
+            for folder in apps ?? []
+                where (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            {
+                installed.appNames.insert(folder.lastPathComponent)
+                if let receipt = try? ShellStyleInstaller.receipt(in: folder) {
+                    installed.appReceipts[folder.lastPathComponent] = receipt
+                }
+            }
             return (false, installed)
         }
     }
@@ -37,6 +49,7 @@ extension CommunityCatalog {
         case .style: configuration.styles.first { $0.name == package.name }?.receipt
         case .widget: installed.widgetReceipts[package.name]
         case .palette: installed.paletteReceipts[package.name]
+        case .app: installed.appReceipts[package.name]
         }
     }
 
@@ -45,6 +58,7 @@ extension CommunityCatalog {
         case .style: configuration.styles.contains { $0.name == package.name }
         case .widget: installed.widgetNames.contains(package.name)
         case .palette: installed.paletteNames.contains(package.name)
+        case .app: installed.appNames.contains(package.name)
         }
     }
 
@@ -57,6 +71,9 @@ extension CommunityCatalog {
                 .appendingPathComponent(package.name, isDirectory: true)
         case .palette:
             ShellStyleInstaller.paletteFile(package.name, in: configuration.shellDirectory)
+        case .app:
+            ShellStyleInstaller.appsDirectory(for: configuration.shellDirectory)
+                .appendingPathComponent(package.name, isDirectory: true)
         }
     }
 

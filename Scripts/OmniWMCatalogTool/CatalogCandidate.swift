@@ -29,6 +29,8 @@ struct CatalogCandidate {
                 return Self(kind: .style, prefix: components.dropLast().joined(separator: "/") + "/")
             case ("widgets", CatalogManifest.widgetFile):
                 return Self(kind: .widget, prefix: components.dropLast().joined(separator: "/") + "/")
+            case ("apps", CatalogManifest.widgetFile):
+                return Self(kind: .app, prefix: components.dropLast().joined(separator: "/") + "/")
             case ("palettes", CatalogManifest.paletteManifest):
                 return Self(kind: .palette, prefix: components.dropLast().joined(separator: "/") + "/")
             default:
@@ -41,21 +43,27 @@ struct CatalogCandidate {
         let files = try selectedFiles(in: source)
         let manifestPath = switch kind {
         case .style: CatalogManifest.styleFile
-        case .widget: CatalogManifest.widgetFile
+        case .widget,
+             .app: CatalogManifest.widgetFile
         case .palette: CatalogManifest.paletteManifest
         }
         guard let manifestFile = files[manifestPath] else { throw CatalogToolFailure("Missing \(manifestPath)") }
-        if kind == .widget, files[CatalogManifest.widgetCode] == nil {
-            throw CatalogToolFailure("Missing \(CatalogManifest.widgetCode)")
-        }
-        if kind == .palette, files[CatalogPalette.sourceName] == nil {
-            throw CatalogToolFailure("Missing \(CatalogPalette.sourceName)")
-        }
         let manifestBytes = try await manifestFile.read(limit: CatalogLimits.luauSourceBytes)
         let document = try CatalogManifest.literal(manifestFile, data: manifestBytes)
         let markers = try JSONDecoder().decode(CatalogManifest.Markers.self, from: document)
         if markers.provider { throw CatalogToolFailure("Provider declaration in \(manifestPath)") }
-        if kind == .widget, markers.window { throw CatalogToolFailure("Apps are outside this catalog") }
+        if kind == .widget, markers.window {
+            guard prefix.isEmpty else { throw CatalogToolFailure("An app belongs in apps/<id>/, not widgets/") }
+            return try await Self(kind: .app, prefix: prefix).build(from: source)
+        }
+        if kind == .app, !markers.window { throw CatalogToolFailure("An app requires a window") }
+        let code: String? = switch kind {
+        case .widget: CatalogManifest.widgetCode
+        case .app: CatalogManifest.appCode
+        case .palette: CatalogPalette.sourceName
+        case .style: nil
+        }
+        if let code, files[code] == nil { throw CatalogToolFailure("Missing \(code)") }
 
         let manifest = try CatalogManifest.decode(document, path: manifestPath, kind: kind)
         let name = try installName(manifest: manifest, source: source)
@@ -72,7 +80,7 @@ struct CatalogCandidate {
         try CatalogVerification.validate(payload)
         let data = try CatalogCodec.encode(payload)
         let package = listing(for: payload, data: data, details: Details(
-            source: source, manifest: manifest, metadata: metadata, previews: previews, styleHosts: content.styleHosts
+            source: source, manifest: manifest, metadata: metadata, previews: previews, nestedHosts: content.nestedHosts
         ))
         return Built(package: package, data: data)
     }
@@ -128,9 +136,9 @@ struct CatalogCandidate {
 
     private func contentFiles(
         _ files: [String: CatalogSourceFile], manifestPath: String, manifestBytes: Data
-    ) async throws -> (files: [CatalogPayloadFile], styleHosts: Set<String>) {
+    ) async throws -> (files: [CatalogPayloadFile], nestedHosts: Set<String>) {
         var content: [CatalogPayloadFile] = []
-        var styleHosts: Set<String> = []
+        var nestedHosts: Set<String> = []
         let decoder = JSONDecoder()
         content.reserveCapacity(files.count)
         for (path, file) in files.sorted(by: { $0.key < $1.key }) {
@@ -142,11 +150,11 @@ struct CatalogCandidate {
                 let limit = path.lowercased().hasSuffix(".luau") ? CatalogLimits.luauSourceBytes : CatalogLimits
                     .decodedPackageBytes
                 bytes = try await file.read(limit: limit)
-                styleHosts.formUnion(try checkContents(path: path, file: file, bytes: bytes, decoder: decoder))
+                nestedHosts.formUnion(try checkContents(path: path, file: file, bytes: bytes, decoder: decoder))
             }
             content.append(CatalogPayloadFile(path: path, data: bytes, executable: false))
         }
-        return (content, styleHosts)
+        return (content, nestedHosts)
     }
 
     private func checkContents(
@@ -161,8 +169,8 @@ struct CatalogCandidate {
             }
             return []
         }
-        guard kind == .style else { return [] }
-        if path == CatalogManifest.styleSettingsFile {
+        guard kind == .style || kind == .app else { return [] }
+        if kind == .style, path == CatalogManifest.styleSettingsFile {
             guard let document = try? CatalogManifest.literal(file, data: bytes) else { return [] }
             return try decoder.decode(CatalogManifest.StyleSettings.self, from: document).instanceHosts
         }
@@ -176,7 +184,9 @@ struct CatalogCandidate {
             let declaration = try decoder.decode(CatalogManifest.NetworkDeclaration.self, from: document)
             return declaration.capabilities?.network?.values ?? []
         }
-        if path.hasSuffix("/\(CatalogManifest.rootWidgetSettingsFile)"), path.split(separator: "/").count == 3 {
+        if kind == .style, path.hasSuffix("/\(CatalogManifest.rootWidgetSettingsFile)"),
+           path.split(separator: "/").count == 3
+        {
             let document = try CatalogManifest.literal(file, data: bytes)
             return try decoder.decode(CatalogManifest.NetworkDeclaration.self, from: document).hosts
         }
@@ -199,7 +209,7 @@ struct CatalogCandidate {
         let manifest: CatalogManifest
         let metadata: ValidatedManifest
         let previews: [URL]
-        let styleHosts: Set<String>
+        let nestedHosts: Set<String>
     }
 
     private func listing(for payload: CatalogPayload, data: Data, details: Details) -> CatalogPackage {
@@ -228,9 +238,9 @@ struct CatalogCandidate {
             firstListedAt: details.source.date,
             lastPublishedAt: details.source.date,
             capabilities: CatalogCapabilities(
-                network: kind == .style ? details.styleHosts.union(hosts).sorted() : hosts,
-                files: kind == .widget && declared?.files == true,
-                clipboard: kind == .widget && declared?.clipboard == true
+                network: kind == .style || kind == .app ? details.nestedHosts.union(hosts).sorted() : hosts,
+                files: (kind == .widget || kind == .app) && declared?.files == true,
+                clipboard: (kind == .widget || kind == .app) && declared?.clipboard == true
             ),
             previews: details.previews,
             files: payload.files.map {
@@ -244,7 +254,7 @@ struct CatalogCandidate {
 extension CatalogSource {
     fileprivate var collection: String? {
         guard let name = root.split(separator: "/").last,
-              name == "styles" || name == "widgets" || name == "palettes" else { return nil }
+              name == "styles" || name == "widgets" || name == "palettes" || name == "apps" else { return nil }
         return String(name)
     }
 }

@@ -96,7 +96,7 @@ struct NetworkPermissionsPage: Equatable {
             )
         }
         let declaredPrincipals = Set(declarations.map(\.principal))
-        for (principal, versions) in Dictionary(grouping: apps, by: \.principal)
+        for (principal, versions) in Dictionary(grouping: apps, by: { $0.effectiveNetworkSubject.principal })
             where !declaredPrincipals.contains(principal)
         {
             let declared = versions.flatMap(\.capabilities.network)

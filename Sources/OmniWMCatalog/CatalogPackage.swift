@@ -7,6 +7,7 @@ package enum CatalogKind: String, Codable, CaseIterable, Sendable {
     case style
     case widget
     case palette
+    case app
 }
 
 package enum CatalogCategory: String, Codable, CaseIterable, Sendable {
@@ -36,11 +37,15 @@ package enum CatalogCategory: String, Codable, CaseIterable, Sendable {
              (.bar, .style),
              (.island, .style),
              (.system, .widget),
+             (.system, .app),
              (.workspacesAndWindows, .widget),
              (.media, .widget),
+             (.media, .app),
              (.network, .widget),
              (.productivity, .widget),
+             (.productivity, .app),
              (.utilities, .widget),
+             (.utilities, .app),
              (.light, .palette),
              (.dark, .palette),
              (.adaptive, .palette):

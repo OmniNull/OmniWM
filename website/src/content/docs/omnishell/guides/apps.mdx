@@ -21,6 +21,10 @@ Put each app in its own folder:
 
 The folder name is the app's ID. OmniWM notices new apps and edits on its own. Windows already open keep the version they started with.
 
+## Get apps from Community
+
+**Community** also lists apps. Installing one puts it in `~/.config/omniwm/apps/<id>/`; an ID that is already there, or `example`, is refused. Choose **Open** to start it. Its network permissions follow the package, as a widget's do: a host it newly declares or stops declaring asks again. Updating or removing an app leaves its open windows on the version they opened with, images included.
+
 ## Declare the windows
 
 The `window` table in `component.manifest.luau` declares the main window. All four sizes are required, in content points. Its `view` defaults to `window`. This example also declares a confirmation sheet under `window.children`.

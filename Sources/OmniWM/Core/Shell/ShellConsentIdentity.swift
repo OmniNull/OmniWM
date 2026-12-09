@@ -36,6 +36,13 @@ extension ShellConsentIdentity {
 
     static func receiptURL(for source: URL, in resolvedShell: URL) -> URL? {
         let path = source.resolvingSymlinksInPath().standardizedFileURL.path
+        let apps = ShellStyleInstaller.appsDirectory(for: resolvedShell).resolvingSymlinksInPath().standardizedFileURL
+        if path.hasPrefix(apps.path + "/") {
+            let parts = path.dropFirst(apps.path.count + 1).split(separator: "/")
+            guard parts.count >= 2, ShellComponentCatalog.validName(String(parts[0])) else { return nil }
+            return apps.appendingPathComponent(String(parts[0]), isDirectory: true)
+                .appendingPathComponent(ShellStyleInstaller.receiptName)
+        }
         let prefix = resolvedShell.path + "/"
         guard path.hasPrefix(prefix) else { return nil }
         let parts = path.dropFirst(prefix.count).split(separator: "/")

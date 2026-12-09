@@ -17,7 +17,7 @@ final class ShellAppCatalog {
     @ObservationIgnored private var revision: UInt64 = 0
 
     init(configDirectory: URL, bundle: Bundle = .module) {
-        directory = configDirectory.appendingPathComponent("apps", isDirectory: true)
+        directory = configDirectory.appendingPathComponent(ShellStyleInstaller.appsFolder, isDirectory: true)
         let example = ShellAppDefinition.example(in: bundle)
         bundled = example?.folder
         if let example { definitions[example.id] = example }

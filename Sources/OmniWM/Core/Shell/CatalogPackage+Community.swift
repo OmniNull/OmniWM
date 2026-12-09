@@ -29,13 +29,15 @@ extension CatalogPackage {
                 "Opens links"
             ]
         case .widget: ["Window and workspace actions"]
+        case .app: ["Opens its own window"]
         case .palette: ["Colors only"]
         }
-        if kind == .widget, capabilities.files {
+        let component = kind == .widget || kind == .app
+        if component, capabilities.files {
             lines.append("Files you pick or drop")
-            lines.append("Opens links")
+            if kind == .widget { lines.append("Opens links") }
         }
-        if kind == .widget, capabilities.clipboard { lines.append("Clipboard") }
+        if component, capabilities.clipboard { lines.append("Clipboard") }
         for host in capabilities.network {
             lines.append("Network: \(host), after you allow it")
         }

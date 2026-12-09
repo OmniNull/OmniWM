@@ -149,6 +149,30 @@ extension ShellConfigurationCoordinator {
         }
     }
 
+    func installApp(
+        _ payload: ShellStylePayload, version: String, catalog: ShellStyleInstaller.Catalog,
+        expected: ShellStyleInstaller.Expectation?
+    ) async throws -> URL? {
+        let package = ShellPackageNetworkUpdate.app(payload, version: version, catalog: catalog)
+        if let expected {
+            let prepared = try await prepareNetworkUpdate(package, expected: expected.receipt)
+            return try await commitNetworkUpdate(prepared, confirmedEdits: expected.confirmedEdits)
+        }
+        return try await commitNetworkPlacement(.install(package))
+    }
+
+    func removeApp(_ id: String, expected: ShellStyleInstaller.Receipt) async throws -> URL {
+        try await ordered { [self] in
+            guard !changingApps.contains(id) else {
+                throw ShellStyleInstaller.Failure("Recover the previous package operation before removing \(id).")
+            }
+            beginAppChange(id)
+            defer { endAppChange(id) }
+            return try await persistence()
+                .perform { try ShellStyleInstaller.removeApp(id, from: $0, expected: expected) }
+        }
+    }
+
     func removePalette(_ name: String, expected: ShellStyleInstaller.Receipt) async throws -> URL {
         try await edit { directory in
             guard try ShellStyleInstaller.paletteReceipt(name, in: directory) == expected else {

@@ -41,16 +41,23 @@ actor ShellAppCatalogLoader {
             }
             owners[id] = folder
             do {
-                let definition = try ShellAppDefinition.load(id: id, folder: folder)
-                let source = try definition.source(validatingViews: true)
-                let package = ShellWidgetPackage(name: "app-validation.\(id)", generation: 1, outbox: .init { _ in })
-                let failure = await package.validateReload(source)
-                await package.close()
-                if let failure { throw failure }
-                result.definitions[id] = definition
+                result.definitions[id] = try await Self.validate(id: id, folder: folder)
             } catch is CancellationError { throw CancellationError() }
             catch { result.problems.append("\(folder.path): \(error.localizedDescription)") }
         }
         return result
+    }
+}
+
+extension ShellAppCatalogLoader {
+    static func validate(id: String, folder: URL) async throws -> ShellAppDefinition {
+        var definition = try ShellAppDefinition.load(id: id, folder: folder)
+        let source = try definition.source(validatingViews: true)
+        let package = ShellWidgetPackage(name: "app-validation.\(id)", generation: 1, outbox: .init { _ in })
+        let failure = await package.validateReload(source)
+        await package.close()
+        if let failure { throw failure }
+        definition.descriptors = source.componentDescriptors
+        return definition
     }
 }

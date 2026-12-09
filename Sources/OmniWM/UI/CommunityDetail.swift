@@ -65,7 +65,9 @@ struct CommunityDetail: View {
                 .buttonStyle(.borderedProminent)
                 removeButton
             case .installed:
-                if listing.kind != .widget {
+                if listing.kind == .app {
+                    Button("Open") { Task { await open(listing) } }
+                } else if listing.kind != .widget {
                     if catalog.isActive(listing) {
                         Text("In Use").foregroundStyle(.secondary)
                     } else {
@@ -93,6 +95,13 @@ struct CommunityDetail: View {
             }
         }
         .disabled(catalog.busy.contains(listing.id))
+    }
+
+    private func open(_ listing: CommunityListing) async {
+        guard await catalog.openApp?(listing.name) == true else {
+            catalog.notice = "\(listing.name) couldn't open. Check that its files load."
+            return
+        }
     }
 
     @ViewBuilder
@@ -164,6 +173,7 @@ extension CatalogKind {
         case .style: "Style"
         case .widget: "Widget"
         case .palette: "Palette"
+        case .app: "App"
         }
     }
 }

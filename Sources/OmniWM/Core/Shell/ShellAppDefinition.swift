@@ -13,6 +13,8 @@ struct ShellAppDefinition: Equatable, Sendable {
     var component: ShellComponentDescriptor?
     var icon = "app"
     var children: [String: ShellAppChildDefinition] = [:]
+    var home: URL?
+    var descriptors: [ShellComponentDescriptor] = []
 
     static var example: Self? {
         example(in: .module)
@@ -24,16 +26,90 @@ struct ShellAppDefinition: Equatable, Sendable {
         return try? load(id: ShellAppWindowManager.exampleID, folder: entry.deletingLastPathComponent())
     }
 
-    static func load(id: String, folder: URL) throws -> Self {
-        let component = try ShellComponentCatalog.load(id, folder: folder, sourceFile: "init.luau")
+    static let sourceFile = "init.luau"
+
+    static func load(id: String, folder: URL, home: URL? = nil) throws -> Self {
+        var component = try ShellComponentCatalog.load(id, folder: folder, sourceFile: sourceFile)
         guard let window = component.window else {
             throw ShellComponentCatalog.Failure("\(id)/component.manifest.luau: missing window")
         }
-        return Self(
+        var binder = try ShellAppConsentBinder(folder: folder, home: home)
+        component = try binder.bind(component, file: folder.appendingPathComponent(sourceFile))
+        try binder.validate()
+        var definition = Self(
             id: id, title: component.title, contentSize: window.contentSize,
             minimumContentSize: window.minimumContentSize, folder: folder,
             view: window.view, component: component, icon: component.icon, children: window.children
         )
+        definition.home = home
+        return definition
+    }
+}
+
+struct ShellAppConsentBinder {
+    private let folder: URL
+    private let home: URL?
+    private var preparation: ShellConsentIdentity.Preparation?
+    private let receipt: ShellStyleInstaller.Receipt?
+    private let fingerprint: SettingsFileAccess.Fingerprint?
+
+    init(folder: URL, home: URL?) throws {
+        self.folder = folder
+        self.home = home
+        guard home != nil else {
+            let config = folder.deletingLastPathComponent().deletingLastPathComponent()
+            preparation = ShellConsentIdentity.Preparation(shellDirectory: ShellWidgetHost.shellDirectory(in: config))
+            receipt = nil
+            fingerprint = nil
+            return
+        }
+        let url = folder.appendingPathComponent(ShellStyleInstaller.receiptName)
+        preparation = nil
+        fingerprint = SettingsFileAccess.currentFingerprint(at: url)
+        receipt = try ShellStyleInstaller.readReceipt(at: url)
+    }
+
+    func principal(role: ShellWidgetPrincipal.Role, name: String, folder content: URL) -> ShellWidgetPrincipal {
+        guard let home else { return ShellWidgetPrincipal(role: role, name: name, folder: content) }
+        let base = folder.resolvingSymlinksInPath().standardizedFileURL.path
+        let path = content.resolvingSymlinksInPath().standardizedFileURL.path
+        let mapped = if path == base {
+            home
+        } else if path.hasPrefix(base + "/") {
+            home.appendingPathComponent(String(path.dropFirst(base.count + 1)), isDirectory: true)
+        } else {
+            content
+        }
+        return ShellWidgetPrincipal(role: role, name: name, folder: mapped)
+    }
+
+    mutating func identities(
+        file: URL, principal: ShellWidgetPrincipal
+    ) throws -> (consent: ShellConsentIdentity, network: ShellNetworkSubject) {
+        if var preparation {
+            defer { self.preparation = preparation }
+            return try preparation.identities(for: file, principal: principal)
+        }
+        let consent = ShellConsentIdentity(principal: principal, receipt: receipt)
+        if consent.stable { return (consent, .saved(consent.principal)) }
+        guard let fingerprint else {
+            throw ShellScriptFailure(kind: .compile, message: "The receipt in \(folder.path) can't be read")
+        }
+        return (consent, .session(consent.principal, fingerprint))
+    }
+
+    mutating func bind(_ descriptor: ShellComponentDescriptor, file: URL) throws -> ShellComponentDescriptor {
+        var descriptor = descriptor
+        let identities = try identities(
+            file: file, principal: principal(role: .component, name: descriptor.widget, folder: descriptor.folder)
+        )
+        descriptor.consent = identities.consent
+        descriptor.networkSubject = identities.network
+        return descriptor
+    }
+
+    func validate() throws {
+        try preparation?.validate()
     }
 }
 

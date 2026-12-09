@@ -32,6 +32,7 @@ extension WorkspaceBarManager {
                 refreshShellPermissionConsumers()
             }
             shellHost?.retireNetworkApprovals(delta)
+            controller?.shellAppWindowManager.retireNetworkApprovals(delta)
             if let shellHost, let subject = shellHost.hiddenBarMenuNetworkSubject,
                delta.retiredSessions.contains(subject)
                || delta.changes.contains(where: { $0.principal == subject.principal && !$0.removed.isEmpty })

@@ -64,7 +64,7 @@ enum ShellStyleInstaller {
         let expected: Expectation?
     }
 
-    private struct Destination {
+    struct Destination {
         let parent: URL
         let shell: URL
         let backupName: String
@@ -165,7 +165,7 @@ enum ShellStyleInstaller {
         return manifest
     }
 
-    private static func validatePaths(_ payload: ShellStylePayload) throws {
+    static func validatePaths(_ payload: ShellStylePayload) throws {
         let name = payload.name
         var paths: Set<String> = []
         var folders: Set<String> = []
@@ -244,7 +244,7 @@ enum ShellStyleInstaller {
         return finishBackup(staging, named: destination.backupName, in: backups, day: day)
     }
 
-    private static func stage(
+    static func stage(
         _ payload: ShellStylePayload, version: String, catalog: Catalog?, parent: URL, check: (URL) throws -> Void
     ) throws -> URL {
         let staging = parent.appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
@@ -333,7 +333,7 @@ enum ShellStyleInstaller {
 }
 
 extension ShellStyleInstaller {
-    private static func widgetDestination(
+    static func widgetDestination(
         _ payload: ShellStylePayload, in shell: URL, updating: Bool
     ) throws -> Destination {
         guard ShellComponentCatalog.validName(payload.name) else {
@@ -394,30 +394,6 @@ extension ShellStyleInstaller {
         }
     }
 
-    private struct NetworkPlacement {
-        let payload: ShellStylePayload
-        let version: String
-        let catalog: Catalog?
-        let destination: Destination
-        let isWidget: Bool
-
-        var target: URL {
-            destination.parent.appendingPathComponent(payload.name, isDirectory: true)
-        }
-
-        func stage() throws -> URL {
-            try ShellStyleInstaller.stage(payload, version: version, catalog: catalog, parent: destination.parent) {
-                if isWidget { _ = try ShellComponentCatalog.load(payload.name, folder: $0) }
-            }
-        }
-
-        func hosts(at contents: URL) throws -> ShellNetworkDeclarations.PackageHosts {
-            try ShellNetworkDeclarations.hosts(
-                for: .init(target: target, contents: contents, isWidget: isWidget), in: destination.shell
-            )
-        }
-    }
-
     static func prepareNetworkUpdate(
         _ update: ShellPackageNetworkUpdate, expected: Receipt, in shell: URL
     ) throws -> ShellPreparedNetworkUpdate {
@@ -472,24 +448,6 @@ extension ShellStyleInstaller {
         } catch {
             try? FileManager.default.removeItem(at: staging)
             throw error
-        }
-    }
-
-    private static func networkPlacement(
-        _ update: ShellPackageNetworkUpdate, in shell: URL, updating: Bool
-    ) throws -> NetworkPlacement {
-        switch update {
-        case let .style(payload, catalog):
-            let manifest = try validate(payload)
-            return NetworkPlacement(
-                payload: payload, version: manifest.version, catalog: catalog,
-                destination: Destination(parent: shell, shell: shell, backupName: payload.name), isWidget: false
-            )
-        case let .widget(payload, version, catalog):
-            let destination = try widgetDestination(payload, in: shell, updating: updating)
-            return NetworkPlacement(
-                payload: payload, version: version, catalog: catalog, destination: destination, isWidget: true
-            )
         }
     }
 }

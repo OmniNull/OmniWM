@@ -15,7 +15,10 @@ final class CommunityWindowController {
         presenter = HostedWindowPresenter(ownedWindowRegistry: ownedWindowRegistry)
     }
 
-    func show(configuration: ShellConfigurationCoordinator, showingUpdates: Bool = false) {
+    func show(
+        configuration: ShellConfigurationCoordinator, showingUpdates: Bool = false,
+        openApp: ((String) async -> Bool)? = nil
+    ) {
         let catalog: CommunityCatalog
         if let existing = self.catalog {
             catalog = existing
@@ -28,6 +31,7 @@ final class CommunityWindowController {
             catalog.onlyUpdates = showingUpdates
             self.catalog = catalog
         }
+        if let openApp { catalog.openApp = openApp }
         presenter.present(
             title: "Community",
             styleMask: [.titled, .closable, .miniaturizable, .resizable],

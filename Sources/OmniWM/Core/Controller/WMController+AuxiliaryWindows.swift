@@ -283,7 +283,11 @@ extension WMController {
     func openCommunityWindow(showingUpdates: Bool = false) {
         CommunityWindowController.shared.show(
             configuration: workspaceBarManager.shellConfiguration, showingUpdates: showingUpdates
-        )
+        ) { [weak self] id in
+            guard let self else { return false }
+            await shellAppCatalog.refresh()
+            return shellAppWindowManager.open(id)
+        }
     }
 
     func checkCommunityUpdates(runtimeState: RuntimeStateStore) async {

@@ -58,6 +58,8 @@ final class ShellAppRuntime {
     private let permissions: ShellNetworkPermissions
     private var text = ShellTextStore()
     private var epoch = 0
+    private var snapshot: ShellAppSnapshot?
+    var networkApprovalAdmissionHeld = false
     private var mailbox: AsyncStream<ShellWidgetMessage>.Continuation?
     private var loading: Task<Void, Never>?
     private lazy var outbox = ShellWidgetOutbox { [weak self] deliveries in
@@ -74,10 +76,12 @@ final class ShellAppRuntime {
         definition: ShellAppDefinition,
         window: NSWindow,
         resources: ShellResources,
-        permissions: ShellNetworkPermissions = ShellNetworkPermissions()
+        permissions: ShellNetworkPermissions = ShellNetworkPermissions(),
+        snapshot: consuming ShellAppSnapshot? = nil
     ) {
         self.definition = definition
         self.permissions = permissions
+        self.snapshot = snapshot
         primary = Slot(
             id: id,
             viewName: definition.view,
@@ -170,7 +174,12 @@ final class ShellAppRuntime {
         onRender = nil
         onApprovalsChange = nil
         onWindowRequest = nil
+        snapshot = nil
         ShellWidgetHost.close(package)
+    }
+
+    func retireNetworkApprovals(_ delta: ShellNetworkHostDelta) {
+        networkApprovals = networkApprovals.filter { !delta.retires($0.key) }
     }
 
     func receive(_ delivery: ShellWidgetDelivery) {
@@ -209,7 +218,9 @@ final class ShellAppRuntime {
     }
 
     private func recordApprovals(of delivery: ShellWidgetDelivery) {
-        for approval in delivery.networkApprovals where permissions.isPending(approval.key) {
+        for approval in delivery.networkApprovals
+            where !networkApprovalAdmissionHeld && permissions.acceptsDelivery(approval)
+        {
             networkApprovals[approval.key] = approval
         }
         for approval in delivery.providerApprovals where permissions.decide(approval) == .notApproved {

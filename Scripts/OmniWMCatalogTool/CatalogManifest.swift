@@ -10,6 +10,7 @@ struct CatalogManifest: Decodable {
     static let styleSettingsFile = "shell.luau"
     static let widgetFile = "component.manifest.luau"
     static let widgetCode = "component.luau"
+    static let appCode = "init.luau"
     static let rootWidgetSettingsFile = "settings.luau"
     static let paletteManifest = "package.luau"
 
@@ -108,7 +109,8 @@ struct CatalogManifest: Decodable {
             let known: Set<String>? = switch kind {
             case .palette: paletteKeys
             case .style: styleKeys
-            case .widget: nil
+            case .widget,
+                 .app: nil
             }
             if let known, let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                let unknown = fields.keys.sorted().first(where: { !known.contains($0) })
@@ -154,13 +156,14 @@ struct CatalogManifest: Decodable {
             guard let title, !title.isEmpty, let summary, !summary.isEmpty else {
                 throw CatalogToolFailure("A style requires a title and summary")
             }
-        case .widget:
+        case .widget,
+             .app:
             guard name == nil || name == installName else {
-                throw CatalogToolFailure("Widget name must match its folder")
+                throw CatalogToolFailure("\(kind == .app ? "App" : "Widget") name must match its folder")
             }
             guard let names = views?.values, !names.isEmpty, names.allSatisfy(Self.isName),
                   Set(names).count == names.count
-            else { throw CatalogToolFailure("A widget requires unique view names") }
+            else { throw CatalogToolFailure("A \(kind.rawValue) requires unique view names") }
         case .palette:
             guard format == 1, api != nil else {
                 throw CatalogToolFailure("A palette requires format 1 and an explicit API")
