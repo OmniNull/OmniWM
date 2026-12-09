@@ -47,7 +47,7 @@ extension NiriLayoutHandler {
                 ? activeWindow.flatMap { controller?.niriEdgePictures.presentation(for: $0.token) } : nil
             commands.append(tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
-                leadingInset: overlayLeadingInset(engine: engine, column: column, activeWindow: activeWindow)
+                leadingOffset: overlayLeadingOffset(engine: engine, column: column, activeWindow: activeWindow)
             ))
         }
         return commands
@@ -83,7 +83,7 @@ extension NiriLayoutHandler {
             let geometry = tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
                 nativeFrame: column.renderedFrame ?? column.frame,
-                leadingInset: overlayLeadingInset(engine: engine, column: column, activeWindow: activeWindow)
+                leadingOffset: overlayLeadingOffset(engine: engine, column: column, activeWindow: activeWindow)
             )
 
             infos.append(
@@ -111,14 +111,14 @@ extension NiriLayoutHandler {
         visibleFrame: CGRect,
         picture: NiriEdgePicturePresentation?,
         nativeFrame: CGRect? = nil,
-        leadingInset: CGFloat = 0
+        leadingOffset: CGFloat = 0
     ) -> TabRailGeometryCommand {
         var frame = column.edgeHiddenFrame.map { picture == nil ? CGRect.zero : $0 }
             ?? nativeFrame ?? column.renderedFrame ?? .zero
-        if leadingInset > 0, frame.width > leadingInset {
+        if leadingOffset != 0, frame.width > leadingOffset {
             frame = CGRect(
-                x: frame.minX + leadingInset, y: frame.minY,
-                width: frame.width - leadingInset, height: frame.height
+                x: frame.minX + leadingOffset, y: frame.minY,
+                width: frame.width - leadingOffset, height: frame.height
             )
         }
         let isValid = !frame.isNull && !frame.isInfinite && frame.width > 0 && frame.height > 0
@@ -131,14 +131,14 @@ extension NiriLayoutHandler {
         )
     }
 
-    private func overlayLeadingInset(
+    private func overlayLeadingOffset(
         engine: NiriLayoutEngine, column: NiriContainer, activeWindow: NiriWindow?
     ) -> CGFloat {
         guard engine.renderStyle.tabIndicatorWidth == 0,
               let windowFrame = activeWindow?.renderedFrame ?? activeWindow?.frame,
               let columnFrame = column.renderedFrame ?? column.frame
         else { return 0 }
-        return max(0, windowFrame.minX - columnFrame.minX)
+        return windowFrame.minX - columnFrame.minX
     }
 
     private static func blankTab(_ tab: TabRailTabInfo) -> TabRailTabInfo {
