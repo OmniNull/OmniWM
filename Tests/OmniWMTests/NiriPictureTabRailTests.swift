@@ -225,6 +225,15 @@ final class NiriPictureTabRailTests: XCTestCase {
                 }
             }
         }
+
+        let presented = try XCTUnwrap(active.renderedFrame).offsetBy(dx: -6, dy: 0)
+        active.renderedFrame = presented
+        let movingInfo = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
+        let movingCommand = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
+            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor
+        ).first)
+        XCTAssertEqual(movingInfo.tileFrame.minX, presented.minX)
+        XCTAssertEqual(movingCommand.tileFrame.minX, presented.minX)
     }
 
     private func layout(

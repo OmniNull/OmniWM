@@ -47,7 +47,7 @@ extension NiriLayoutHandler {
                 ? activeWindow.flatMap { controller?.niriEdgePictures.presentation(for: $0.token) } : nil
             commands.append(tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
-                leadingInset: overlayLeadingInset(column: column, activeWindow: activeWindow)
+                leadingInset: overlayLeadingInset(engine: engine, column: column, activeWindow: activeWindow)
             ))
         }
         return commands
@@ -83,7 +83,7 @@ extension NiriLayoutHandler {
             let geometry = tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
                 nativeFrame: column.renderedFrame ?? column.frame,
-                leadingInset: overlayLeadingInset(column: column, activeWindow: activeWindow)
+                leadingInset: overlayLeadingInset(engine: engine, column: column, activeWindow: activeWindow)
             )
 
             infos.append(
@@ -131,10 +131,12 @@ extension NiriLayoutHandler {
         )
     }
 
-    private func overlayLeadingInset(column: NiriContainer, activeWindow: NiriWindow?) -> CGFloat {
-        guard controller?.settings.tabRailModeUntracked == .overlay,
-              let windowFrame = activeWindow?.frame,
-              let columnFrame = column.frame
+    private func overlayLeadingInset(
+        engine: NiriLayoutEngine, column: NiriContainer, activeWindow: NiriWindow?
+    ) -> CGFloat {
+        guard engine.renderStyle.tabIndicatorWidth == 0,
+              let windowFrame = activeWindow?.renderedFrame ?? activeWindow?.frame,
+              let columnFrame = column.renderedFrame ?? column.frame
         else { return 0 }
         return max(0, windowFrame.minX - columnFrame.minX)
     }
