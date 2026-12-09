@@ -977,6 +977,16 @@
         }
       }
     },
+    "Show Previews at Shared Display Edges" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать часть окна у соседнего монитора"
+          }
+        }
+      }
+    },
     "Peripheral Vision" : {
       "localizations" : {
         "ar" : {

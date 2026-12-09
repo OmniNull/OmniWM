@@ -17,6 +17,10 @@ extension NiriLayoutHandler {
         engine.renderStyle.tabIndicatorWidth = controller.tabRailStyle.reservedWidth
         engine.animationClock = controller.animationClock
         engine.edgePicturesAvailable = ScreenCapturePermissionMonitor.shared.isGranted
+        engine.sharedEdgePictureTokens = { [weak controller] workspaceId, monitor in
+            guard let controller, controller.settings.niri.showSharedEdgePreviews else { return [] }
+            return controller.niriEdgePictures.readyTokens(in: workspaceId, on: monitor)
+        }
         controller.niriEngine = engine
 
         syncMonitorsToNiriEngine()

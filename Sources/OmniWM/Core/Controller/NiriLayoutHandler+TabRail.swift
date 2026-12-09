@@ -42,10 +42,9 @@ extension NiriLayoutHandler {
                 ))
                 continue
             }
-            let picture = monitor.orientation == .vertical
-                ? engine.projectedActiveWindow(in: column, workspaceId: workspaceId).flatMap {
-                    controller?.niriEdgePictures.presentation(for: $0.token)
-                } : nil
+            let picture = engine.projectedActiveWindow(in: column, workspaceId: workspaceId).flatMap {
+                controller?.niriEdgePictures.presentation(for: $0.token)
+            }
             commands.append(tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture
             ))
@@ -78,8 +77,7 @@ extension NiriLayoutHandler {
             ).map { tab in
                 tab.token.map { engine.isLiveDraggedWindow($0, in: workspaceId) } == true ? Self.blankTab(tab) : tab
             }
-            let picture = engine.monitor(for: monitor.id)?.orientation == .vertical
-                ? controller.niriEdgePictures.presentation(for: activeWindow.token) : nil
+            let picture = controller.niriEdgePictures.presentation(for: activeWindow.token)
             let geometry = tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
                 nativeFrame: column.renderedFrame ?? column.frame

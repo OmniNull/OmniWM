@@ -81,6 +81,9 @@ final class NiriEdgePictures {
     final class Picture {
         let workspaceId: WorkspaceDescriptor.ID
         let displayId: CGDirectDisplayID
+        let orientation: Monitor.Orientation
+        var revealCheck: Task<Void, Never>?
+        var captureRetry: Task<Void, Never>?
         let displayFrame: CGRect
         let scale: CGFloat
         var geometry: NiriEdgePictureGeometry
@@ -97,6 +100,7 @@ final class NiriEdgePictures {
         ) {
             self.workspaceId = workspaceId
             displayId = monitor.displayId
+            orientation = monitor.orientation
             displayFrame = monitor.frame
             scale = monitor.scale
             self.geometry = geometry
@@ -110,6 +114,7 @@ final class NiriEdgePictures {
     private let activate: @MainActor (WindowToken, WorkspaceDescriptor.ID) -> Void
     let orderingWindowId: @MainActor () -> Int?
     let displayFrames: @MainActor () -> [CGRect]
+    let observedNativeFrame: @MainActor (WindowToken) -> CGRect?
     var spareSurfaces: [any NiriEdgePictureSurface] = []
     var pictures: [WindowToken: Picture] = [:]
     var capturedPictures: [WindowToken: NiriCapturedPicture] = [:]
@@ -127,12 +132,14 @@ final class NiriEdgePictures {
         makeSurface: @escaping @MainActor () -> any NiriEdgePictureSurface = { NiriEdgePictureWindow() },
         orderingWindowId: @escaping @MainActor () -> Int? = { nil },
         displayFrames: @escaping @MainActor () -> [CGRect] = { [] },
+        observedNativeFrame: @escaping @MainActor (WindowToken) -> CGRect? = { _ in nil },
         isCaptureEligible: @escaping @MainActor (WindowToken) -> Bool = { _ in true },
         isOverviewOpen: @escaping @MainActor () -> Bool = { false },
         activate: @escaping @MainActor (WindowToken, WorkspaceDescriptor.ID) -> Void
     ) {
         self.orderingWindowId = orderingWindowId
         self.displayFrames = displayFrames
+        self.observedNativeFrame = observedNativeFrame
         self.isCaptureEligible = isCaptureEligible
         self.isOverviewOpen = isOverviewOpen
         self.capture = capture
@@ -142,7 +149,10 @@ final class NiriEdgePictures {
     }
 
     isolated deinit {
-        for picture in pictures.values { picture.stream?.stop()
+        for picture in pictures.values {
+            picture.stream?.stop()
+            picture.captureRetry?.cancel()
+            picture.revealCheck?.cancel()
             picture.surface?.destroy()
         }
         removeCaptureObservers?()
@@ -161,14 +171,14 @@ final class NiriEdgePictures {
     func reconcile(_ plan: WorkspaceLayoutPlan) {
         defer { reconcileLiveStreams() }
         let resting = !plan.isInteractiveResize && plan.diff.picturePreparation?.isSettled == true
-        let enabled = plan.isActiveWorkspace && plan.monitor.orientation == .vertical
+        let enabled = plan.isActiveWorkspace && (plan.monitor.orientation == .vertical || plan.diff.showsSharedEdgePreviews)
         let desired = enabled ? plan.diff.edgeHiddenFrames : [:]
         preparePictures(plan, enabled: enabled)
         guard !desired.isEmpty || pictures.values.contains(where: { $0.workspaceId == plan.workspaceId })
         else { return }
         let otherDisplays = displayFrames().filter { $0 != plan.monitor.frame }
         for (token, picture) in pictures where picture.workspaceId == plan.workspaceId {
-            guard enabled, picture.displayId == plan.monitor.displayId,
+            guard enabled, picture.orientation == plan.monitor.orientation, picture.displayId == plan.monitor.displayId,
                   picture.displayFrame == plan.monitor.frame, picture.scale == plan.monitor.scale
             else { remove(token)
                 continue
@@ -181,10 +191,15 @@ final class NiriEdgePictures {
             else { retirePicture(token)
                 continue
             }
+            if picture.orientation == .horizontal, picture.surface == nil {
+                retirePicture(token)
+                continue
+            }
             picture.revealFrame = change.frame
             picture.isResting = false
             picture.geometry = geometry
             present(token, picture: picture)
+            if picture.orientation == .horizontal { observeNativeReveal(token, picture: picture) }
         }
         for (token, frame) in desired {
             guard let geometry = NiriEdgePictureGeometry(
@@ -197,6 +212,8 @@ final class NiriEdgePictures {
                 if picture.workspaceId != plan.workspaceId {
                     remove(token)
                 } else {
+                    picture.revealCheck?.cancel()
+                    picture.revealCheck = nil
                     picture.revealFrame = nil
                     picture.isResting = resting
                     picture.geometry = geometry
@@ -208,13 +225,43 @@ final class NiriEdgePictures {
             picture.isResting = resting
             pictures[token] = picture
             preparePicture(token, picture: picture, plan: plan)
+            if picture.orientation == .horizontal, picture.content == nil, pictures[token] === picture {
+                retryMissingStill(token, picture: picture, key: NiriPictureCaptureKey(plan: plan, size: frame.size))
+            }
         }
     }
 
     func frameApplicationEnded(token: WindowToken, targetFrame: CGRect, applied: Bool = true) {
         finishPendingCapture(token, targetFrame: targetFrame, applied: applied)
         guard let picture = pictures[token], picture.revealFrame == targetFrame else { return }
+        if picture.orientation == .horizontal {
+            guard applied, nativeWindowReachedReveal(token, picture: picture) else { return }
+        }
         retirePicture(token)
+    }
+
+    private func nativeWindowReachedReveal(_ token: WindowToken, picture: Picture) -> Bool {
+        guard let target = picture.revealFrame, let actual = observedNativeFrame(token),
+              actual.approximatelyEqual(to: target, tolerance: 1 / max(1, picture.scale))
+        else { return false }
+        return !picture.geometry.otherDisplayFrames.contains { !actual.intersection($0).isEmpty }
+    }
+
+    private func observeNativeReveal(_ token: WindowToken, picture: Picture) {
+        guard picture.revealCheck == nil else { return }
+        picture.revealCheck = Task { @MainActor [weak self, weak picture] in
+            var delay = 16
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !Task.isCancelled, let self, let picture, pictures[token] === picture,
+                      picture.revealFrame != nil else { return }
+                if nativeWindowReachedReveal(token, picture: picture) {
+                    retirePicture(token)
+                    return
+                }
+                delay = min(500, delay * 2)
+            }
+        }
     }
 
     func retainCurrentContexts(
@@ -245,6 +292,8 @@ final class NiriEdgePictures {
 
     func remove(_ token: WindowToken) {
         let picture = pictures.removeValue(forKey: token)
+        picture?.captureRetry?.cancel()
+        picture?.revealCheck?.cancel()
         picture?.stream?.stop()
         if let surface = picture?.surface {
             surface.observeVisibility(nil)
@@ -315,6 +364,13 @@ extension WMController {
             prepareStream: NiriPictureStreamSession.prepareNative,
             orderingWindowId: { [weak self] in self?.workspaceManager.nativeManagedFocusToken?.windowId },
             displayFrames: { [weak self] in self?.workspaceManager.monitors.map(\.frame) ?? [] },
+            observedNativeFrame: { [weak self] token in
+                guard self?.workspaceManager.entry(for: token)?.axRef != nil,
+                      let id = UInt32(exactly: token.windowId),
+                      let bounds = SkyLight.shared.getWindowBounds(id)
+                else { return nil }
+                return ScreenCoordinateSpace.toAppKit(rect: bounds)
+            },
             isCaptureEligible: { [weak self] token in
                 self?.workspaceManager.entry(for: token)?.axRef != nil && ScreenCapturePermissionMonitor.shared
                     .isGranted
@@ -331,7 +387,7 @@ extension WMController {
         niriEdgePictures.retainCurrentContexts { token, workspaceId, displayId, displayFrame in
             guard let monitor = workspaceManager.monitor(for: workspaceId),
                   monitor.displayId == displayId, monitor.frame == displayFrame,
-                  settings.monitors.effectiveOrientation(for: monitor) == .vertical,
+                  settings.monitors.effectiveOrientation(for: monitor) == .vertical || settings.niri.showSharedEdgePreviews,
                   workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId,
                   workspaceManager.entry(for: token)?.workspaceId == workspaceId,
                   workspaceManager.layoutReason(for: token) != .nativeFullscreen

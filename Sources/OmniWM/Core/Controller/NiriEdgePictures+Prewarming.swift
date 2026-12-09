@@ -5,6 +5,14 @@ import AppKit
 import QuartzCore
 
 extension NiriEdgePictures {
+    func readyTokens(in workspaceId: WorkspaceDescriptor.ID, on monitor: NiriMonitor) -> Set<WindowToken> {
+        readyTokens.filter { token in
+            guard let key = capturedPictures[token]?.key else { return false }
+            return key.workspaceId == workspaceId && key.displayId == monitor.displayId
+                && key.displayFrame == monitor.frame && key.scale == monitor.scale
+        }
+    }
+
     func needsMotionPreparation(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
         warmStates[workspaceId]?.isMoving != true
     }
@@ -119,6 +127,22 @@ extension NiriEdgePictures {
         }
     }
 
+    func retryMissingStill(_ token: WindowToken, picture: Picture, key: NiriPictureCaptureKey) {
+        picture.captureRetry = Task { @MainActor [weak self, weak picture] in
+            var delay = 1
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self, let picture, pictures[token] === picture,
+                      picture.content == nil, picture.revealFrame == nil, isCaptureEligible(token)
+                else { return }
+                if !isUnderMemoryPressure, capturedPictures[token]?.task == nil {
+                    requestPicture(token, key: key, refresh: true)
+                }
+                delay = min(30, delay * 2)
+            }
+        }
+    }
+
     func finishPendingCapture(_ token: WindowToken, targetFrame: CGRect, applied: Bool) {
         guard let pending = pendingCaptures[token], pending.targetFrame == targetFrame else { return }
         pendingCaptures[token] = nil
@@ -133,6 +157,8 @@ extension NiriEdgePictures {
 
     func retirePicture(_ token: WindowToken) {
         guard let picture = pictures.removeValue(forKey: token) else { return }
+        picture.captureRetry?.cancel()
+        picture.revealCheck?.cancel()
         picture.stream?.stop()
         if let surface = picture.surface {
             surface.observeVisibility(nil)

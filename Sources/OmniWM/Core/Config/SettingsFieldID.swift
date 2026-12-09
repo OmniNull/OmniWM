@@ -139,6 +139,7 @@ enum SettingsFieldID: String, CaseIterable {
     case niriKeepSizeOnUnstack = "niri.keepSizeOnUnstack"
     case niriKeepSizesOnDisplayMove = "niri.keepSizesOnDisplayMove"
     case niriKeepSizesOnSettingsChange = "niri.keepSizesOnSettingsChange"
+    case niriShowSharedEdgePreviews = "niri.showSharedEdgePreviews"
     case niriKeepStripEndsOnScreen = "niri.keepStripEndsOnScreen"
     case niriMoveWindowStacksIntoColumn = "niri.moveWindowStacksIntoColumn"
     case niriOverscrollVisibleStripPercent = "niri.overscrollVisibleStripPercent"

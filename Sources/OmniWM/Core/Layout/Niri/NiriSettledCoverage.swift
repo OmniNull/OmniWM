@@ -5,6 +5,22 @@ import CoreGraphics
 import Foundation
 
 enum NiriMonitorPlaneGeometry {
+    static func sharedHorizontalEdge(of source: CGRect, with other: CGRect) -> AxisHideEdge? {
+        guard min(source.maxY, other.maxY) > max(source.minY, other.minY) else { return nil }
+        if source.minX == other.maxX { return .minimum }
+        if source.maxX == other.minX { return .maximum }
+        return nil
+    }
+
+    static func crossesSharedHorizontalEdge(
+        _ frame: CGRect, source: HiddenPlacementMonitorContext, monitors: [HiddenPlacementMonitorContext]
+    ) -> Bool {
+        !frame.intersection(source.frame).isEmpty && monitors.contains {
+            $0.id != source.id && sharedHorizontalEdge(of: source.frame, with: $0.frame) != nil
+                && !frame.intersection($0.frame).isEmpty
+        }
+    }
+
     static func clampedFrame(
         _ frame: CGRect,
         screenClampRect: CGRect,
@@ -150,6 +166,7 @@ struct NiriSettledCoverageEvaluator {
         let orientation: Monitor.Orientation
         let scale: CGFloat
         var edgePicturesAvailable = true
+        var readySharedEdgeColumns: Set<Int> = []
 
         fileprivate func renderedContainerRect(
             position: CGFloat,
@@ -186,8 +203,17 @@ struct NiriSettledCoverageEvaluator {
         fileprivate func visibleContainerRect(
             _ renderedRect: CGRect,
             within revealFrame: CGRect,
-            isActive: Bool
+            isActive: Bool,
+            hasSharedEdgePicture: Bool = false
         ) -> CGRect? {
+            if orientation == .horizontal, hasSharedEdgePicture,
+               NiriMonitorPlaneGeometry.crossesSharedHorizontalEdge(
+                   renderedRect, source: sourceMonitor, monitors: monitors
+               )
+            {
+                let visible = renderedRect.intersection(workingFrame)
+                return visible.isEmpty ? nil : visible
+            }
             if orientation == .vertical, !edgePicturesAvailable, !isActive,
                renderedRect.maxY > sourceMonitor.frame.maxY,
                monitors.contains(where: { $0.id != sourceMonitor.id })
@@ -310,7 +336,8 @@ struct NiriSettledCoverageEvaluator {
             )
 
             if let visibleRect = input.visibleContainerRect(
-                renderedRect, within: revealFrame, isActive: index == input.activeIndex
+                renderedRect, within: revealFrame, isActive: index == input.activeIndex,
+                hasSharedEdgePicture: input.readySharedEdgeColumns.contains(index)
             ) {
                 let start = primaryOrigin(of: visibleRect, orientation: input.orientation)
                 let end = primaryMaximum(of: visibleRect, orientation: input.orientation)
@@ -449,6 +476,20 @@ extension NiriLayoutEngine {
             }
 
             let activeIndex = projectedState.activeColumnIndex.clamped(to: 0 ... containers.count - 1)
+            var readyColumns: Set<Int> = []
+            if context.orientation == .horizontal, edgePicturesAvailable,
+               let ready = sharedEdgePictureTokens?(context.workspaceId, sourceMonitor), !ready.isEmpty
+            {
+                for (index, column) in containers.enumerated() {
+                    let windows = projectedWindows(in: column, workspaceId: context.workspaceId)
+                    if column.isTabbed {
+                        if let tab = projectedActiveWindow(in: column, workspaceId: context.workspaceId),
+                           ready.contains(tab.token) { readyColumns.insert(index) }
+                    } else if !windows.isEmpty, windows.allSatisfy({ ready.contains($0.token) }) {
+                        readyColumns.insert(index)
+                    }
+                }
+            }
             let offset = settledCoverageOffset(
                 for: .init(
                     containerSpans: spans,
@@ -461,7 +502,7 @@ extension NiriLayoutEngine {
                     monitors: monitors.values.map(HiddenPlacementMonitorContext.init),
                     orientation: context.orientation,
                     scale: sourceMonitor.scale,
-                    edgePicturesAvailable: edgePicturesAvailable
+                    edgePicturesAvailable: edgePicturesAvailable, readySharedEdgeColumns: readyColumns
                 )
             )
             guard abs(offset - projectedState.viewOffset) > 0.0001 else { return false }

@@ -136,6 +136,7 @@ struct SettingsExport: Equatable {
         var keepSizesOnDisplayMove: Bool?
         var keepSizesOnSettingsChange: Bool?
         var keepStripEndsOnScreen: Bool?
+        var showSharedEdgePreviews: Bool?
     }
 
     struct Dwindle: Codable, Equatable {

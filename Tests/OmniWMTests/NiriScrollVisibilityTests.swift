@@ -352,6 +352,46 @@ final class NiriScrollVisibilityTests: XCTestCase {
         )
     }
 
+    func testSharedHorizontalEdgeShowsOnlyThePartOnTheSourceDisplay() throws {
+        let screen = CGRect(x: 0, y: 0, width: 900, height: 400)
+        let source = HiddenPlacementMonitorContext(id: .init(displayId: 1), frame: screen, visibleFrame: screen)
+        let area = WorkingAreaContext(workingFrame: screen, viewFrame: screen, scale: 2)
+        let geometry = NiriLayoutGeometry(
+            workingArea: area, gaps: LayoutGaps(horizontal: 0, vertical: 0), orientation: .horizontal
+        )
+        let engine = NiriLayoutEngine()
+        let workspace = WorkspaceDescriptor.ID()
+        let tokens = (1 ... 3).map { WindowToken(pid: 1, windowId: $0) }
+        for token in tokens { _ = engine.addWindow(token: token, to: workspace, afterSelection: nil) }
+        for column in engine.columns(in: workspace) { column.cachedWidth = 600 }
+        var state = ViewportState()
+        state.activeColumnIndex = 1
+        for right in [true, false] {
+            let adjacent = screen.offsetBy(dx: right ? screen.width : -screen.width, dy: 100)
+            let neighbor = HiddenPlacementMonitorContext(id: .init(displayId: 2), frame: adjacent, visibleFrame: adjacent)
+            let pictured = right ? tokens[2] : tokens[0]
+            let open = right ? tokens[0] : tokens[2]
+            for settled in [false, true] {
+                var result = LayoutResult(frames: [:], hiddenHandles: [:])
+                engine.calculateLayoutInto(
+                    result: &result, state: state, workspaceId: workspace, geometry: geometry, animationTime: 0,
+                    hiddenPlacementMonitor: source, hiddenPlacementMonitors: [source, neighbor],
+                    viewOffsetOverride: -150, isSettled: settled,
+                    edgePictures: .init(isAvailable: true, readyTokens: Set(tokens))
+                )
+                XCTAssertEqual(result.hiddenHandles[pictured], right ? .right : .left)
+                XCTAssertNil(result.hiddenHandles[open])
+                XCTAssertEqual(Set(result.edgeHiddenFrames.keys), [pictured])
+                let frame = try XCTUnwrap(result.edgeHiddenFrames[pictured])
+                let picture = try XCTUnwrap(NiriEdgePictureGeometry(
+                    frame: frame, displayFrame: screen, otherDisplayFrames: [adjacent]
+                ))
+                XCTAssertEqual(picture.panelFrame, CGRect(x: right ? 750 : 0, y: 0, width: 150, height: 400))
+                XCTAssertTrue(picture.panelFrame.intersection(adjacent).isEmpty)
+            }
+        }
+    }
+
     func testHorizontalNeighborOverflowStaysHiddenWhileOpenEdgesRemainVisible() throws {
         let scenarios: [(neighborX: CGFloat, liveOffset: CGFloat, side: HideSide)] = [
             (1_000, -200, .right),

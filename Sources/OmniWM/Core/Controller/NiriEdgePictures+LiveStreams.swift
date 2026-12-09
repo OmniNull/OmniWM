@@ -102,6 +102,7 @@ extension NiriEdgePictures {
 
     func streamFailed(_ session: NiriPictureStreamSession, picture: Picture) {
         guard isCurrentStream(session, picture: picture) else { return }
+        ScreenCapturePermissionMonitor.shared.refresh()
         session.stop(failed: true)
     }
 
@@ -122,7 +123,9 @@ extension NiriEdgePictures {
     }
 
     private func isVisibleForStreaming(_ picture: Picture) -> Bool {
-        picture.geometry.visibleFrame.height >= Self.minimumLivePictureHeight
+        let visible = picture.geometry.visibleFrame
+        let span = picture.orientation == .horizontal ? visible.width : visible.height
+        return span >= Self.minimumLivePictureHeight
             && picture.surface?.isVisibleForCapture == true
     }
 }
