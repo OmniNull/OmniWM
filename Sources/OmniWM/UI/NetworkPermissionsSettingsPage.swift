@@ -18,7 +18,7 @@ struct NetworkPermissionsSettingsPage: View {
         let decisions = settings.shellPermissions.decisions
         let permissions = controller.workspaceBarManager.shellPermissions.snapshot
         let page = NetworkPermissionsPage(
-            config: configuration.config, schemas: configuration.widgetSchemas, catalog: configuration.catalog,
+            declarations: configuration.networkDeclarations, catalog: configuration.catalog,
             apps: controller.shellAppWindowManager.permissionDescriptors,
             permissions: permissions, pending: controller.workspaceBarManager.shellPermissionPrompts?.pending ?? []
         )
@@ -36,16 +36,16 @@ struct NetworkPermissionsSettingsPage: View {
                 widgetsSection(page.widgets)
                 ForEach(page.widgets) { widget in
                     NetworkPermissionsWidgetSection(widget: widget, permissions: settings.shellPermissions)
-                        .id(widget.anchor)
+                        .id(widget.id)
                 }
                 programsSection(page.programs, managed: permissions.managed)
                 linksSection(decisions.effectiveLinks)
                 servicesSection(decisions.services, permissions: permissions)
             }
             .formStyle(.grouped)
-            .onChange(of: page.widgets.map(\.anchor) + page.programs.map(\.anchor), initial: true) { _, anchors in
-                guard let anchor = navigation.route.anchor, anchors.contains(anchor) else { return }
-                proxy.scrollTo(anchor, anchor: .top)
+            .onChange(of: scrollTarget(in: page), initial: true) { _, target in
+                guard let target else { return }
+                proxy.scrollTo(target, anchor: .top)
                 navigation.reflect(SettingsRoute(section: .network))
             }
         }
@@ -55,6 +55,13 @@ struct NetworkPermissionsSettingsPage: View {
             loaded = true
         }
         .shellSettingsError($problem, title: "Unable to Refresh Shell Settings")
+    }
+
+    private func scrollTarget(in page: NetworkPermissionsPage) -> String? {
+        guard let anchor = navigation.route.anchor else { return nil }
+        let live = page.widgets.first { $0.anchor == anchor && $0.hosts.contains(where: \.declared) }
+        return live?.id ?? page.widgets.first { $0.anchor == anchor }?.id
+            ?? page.programs.first { $0.anchor == anchor }?.anchor
     }
 
     private func policyErrorSection(_ keys: [ShellManagedPolicy.Key]) -> some View {
@@ -178,7 +185,12 @@ private struct NetworkPermissionsWidgetSection: View {
             }
             ForEach(widget.hosts) { host in
                 LabeledContent {
-                    if host.state == .blockedByOrganization {
+                    if !host.declared {
+                        HStack(spacing: 8) {
+                            Text(host.state == .denied ? "Denied" : "Allowed").foregroundStyle(.secondary)
+                            Button("Reset") { permissions.setNetwork(nil, hosts: [host.name], for: widget.principal) }
+                        }
+                    } else if host.state == .blockedByOrganization {
                         Label("Blocked", systemImage: "lock.fill").foregroundStyle(.secondary)
                     } else {
                         Picker("Access", selection: Binding(
@@ -194,7 +206,9 @@ private struct NetworkPermissionsWidgetSection: View {
                     }
                 } label: {
                     Text(verbatim: host.name).font(.body.monospaced())
-                    if host.declaredByShellConfig {
+                    if !host.declared {
+                        Text("Not currently declared")
+                    } else if host.declaredByShellConfig {
                         Text("Declared by your shell.luau")
                     }
                 }

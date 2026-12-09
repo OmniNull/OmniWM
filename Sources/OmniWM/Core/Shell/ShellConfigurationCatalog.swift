@@ -19,6 +19,12 @@ struct ShellConfigurationCatalog: Equatable, Sendable {
 }
 
 actor ShellConfigurationCatalogLoader {
+    struct Metadata: Sendable {
+        var schemas: [String: ShellRootSettings] = [:]
+        var catalog: ShellConfigurationCatalog?
+        var network: [ShellNetworkDeclaration] = []
+    }
+
     let queue = DispatchSerialQueue(label: "com.barut.OmniWM.shell.catalog", qos: .utility)
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
@@ -43,5 +49,9 @@ actor ShellConfigurationCatalogLoader {
             if let source { result[widget] = try ShellRootSettings.load(widget, directories: [source]) }
         }
         return result
+    }
+
+    func networkDeclarations(in shell: URL, configuration: ShellConfig) throws -> [ShellNetworkDeclaration] {
+        try ShellNetworkDeclarations.load(in: shell, configuration: configuration)
     }
 }

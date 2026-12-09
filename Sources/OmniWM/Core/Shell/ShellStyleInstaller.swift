@@ -111,20 +111,12 @@ enum ShellStyleInstaller {
         _ payload: ShellStylePayload, version: String, into shell: URL, catalog: Catalog,
         expected: Expectation? = nil, day: String = ShellDefaults.today
     ) throws -> URL? {
-        guard ShellComponentCatalog.validName(payload.name) else {
-            throw Failure("\(payload.name) is not a valid widget name")
-        }
-        try validatePaths(payload)
-        let widgets = shell.appendingPathComponent(widgetsFolder, isDirectory: true)
-        let target = widgets.appendingPathComponent(payload.name, isDirectory: true)
-        if let clash = widgetFolder(payload.name, in: shell, excluding: expected == nil ? nil : target) {
-            throw Failure("A widget named \(payload.name) is already in \(clash.path)")
-        }
-        try FileManager.default.createDirectory(at: widgets, withIntermediateDirectories: true)
+        let destination = try widgetDestination(payload, in: shell, updating: expected != nil)
+        try FileManager.default.createDirectory(at: destination.parent, withIntermediateDirectories: true)
         return try place(
             payload,
             Placement(version: version, catalog: catalog, replacing: expected != nil, expected: expected),
-            Destination(parent: widgets, shell: shell, backupName: "\(widgetsFolder)-\(payload.name)"),
+            destination,
             day: day
         ) { staging in
             _ = try ShellComponentCatalog.load(payload.name, folder: staging)
@@ -239,23 +231,41 @@ enum ShellStyleInstaller {
             }
         }
         let backups = exists ? try backupsFolder(in: destination.shell) : nil
-        let staging = parent.appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        let staging = try stage(
+            payload, version: placement.version, catalog: placement.catalog, parent: parent, check: check
+        )
         do {
-            try write(payload, version: placement.version, catalog: placement.catalog, into: staging)
-            try check(staging)
             try rename(staging, to: target, flags: exists ? RENAME_SWAP : RENAME_EXCL)
         } catch {
             try? FileManager.default.removeItem(at: staging)
             throw error
         }
         guard let backups else { return nil }
-        let backup = backupURL(for: destination.backupName, in: backups, day: day)
+        return finishBackup(staging, named: destination.backupName, in: backups, day: day)
+    }
+
+    private static func stage(
+        _ payload: ShellStylePayload, version: String, catalog: Catalog?, parent: URL, check: (URL) throws -> Void
+    ) throws -> URL {
+        let staging = parent.appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        do {
+            try write(payload, version: version, catalog: catalog, into: staging)
+            try check(staging)
+            return staging
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+
+    private static func finishBackup(_ staging: URL, named name: String, in backups: URL, day: String) -> URL {
+        let backup = backupURL(for: name, in: backups, day: day)
         do {
             try rename(staging, to: backup, flags: RENAME_EXCL)
             return backup
         } catch {
-            Log.shell.error("Kept the previous \(payload.name) at \(staging.path): \(error.localizedDescription)")
+            Log.shell.error("Kept the previous \(name) at \(staging.path): \(error.localizedDescription)")
             return staging
         }
     }
@@ -317,6 +327,133 @@ enum ShellStyleInstaller {
         guard renamex_np(source.path, target.path, UInt32(flags)) == 0 else {
             throw Failure(
                 "\(target.lastPathComponent) could not be moved into place: \(String(cString: strerror(errno)))"
+            )
+        }
+    }
+}
+
+extension ShellStyleInstaller {
+    private static func widgetDestination(
+        _ payload: ShellStylePayload, in shell: URL, updating: Bool
+    ) throws -> Destination {
+        guard ShellComponentCatalog.validName(payload.name) else {
+            throw Failure("\(payload.name) is not a valid widget name")
+        }
+        try validatePaths(payload)
+        let widgets = shell.appendingPathComponent(widgetsFolder, isDirectory: true)
+        let target = widgets.appendingPathComponent(payload.name, isDirectory: true)
+        if let clash = widgetFolder(payload.name, in: shell, excluding: updating ? target : nil) {
+            throw Failure("A widget named \(payload.name) is already in \(clash.path)")
+        }
+        return Destination(parent: widgets, shell: shell, backupName: "\(widgetsFolder)-\(payload.name)")
+    }
+
+    struct NetworkSwap: Sendable {
+        let target: URL
+        let staging: URL
+        let backups: URL
+        let backupName: String
+        let day: String
+
+        func rollback() throws {
+            try ShellStyleInstaller.rename(staging, to: target, flags: RENAME_SWAP)
+            try? FileManager.default.removeItem(at: staging)
+        }
+
+        func finalize() -> URL? {
+            ShellStyleInstaller.finishBackup(staging, named: backupName, in: backups, day: day)
+        }
+    }
+
+    private struct NetworkPlacement {
+        let payload: ShellStylePayload
+        let version: String
+        let catalog: Catalog?
+        let destination: Destination
+        let isWidget: Bool
+
+        var target: URL {
+            destination.parent.appendingPathComponent(payload.name, isDirectory: true)
+        }
+
+        func stage() throws -> URL {
+            try ShellStyleInstaller.stage(payload, version: version, catalog: catalog, parent: destination.parent) {
+                if isWidget { _ = try ShellComponentCatalog.load(payload.name, folder: $0) }
+            }
+        }
+
+        func hosts(at contents: URL) throws -> ShellNetworkDeclarations.PackageHosts {
+            try ShellNetworkDeclarations.hosts(
+                for: .init(target: target, contents: contents, isWidget: isWidget), in: destination.shell
+            )
+        }
+    }
+
+    static func prepareNetworkUpdate(
+        _ update: ShellPackageNetworkUpdate, expected: Receipt, in shell: URL
+    ) throws -> ShellPreparedNetworkUpdate {
+        let placement = try networkPlacement(update, in: shell)
+        let target = placement.target
+        try confirm(expected, in: target, name: placement.payload.name)
+        let staging = try placement.stage()
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let before = try placement.hosts(at: target)
+        let after = try placement.hosts(at: staging)
+        let editedLocally = try hasChanges(in: target, from: expected)
+        try confirm(expected, in: target, name: placement.payload.name)
+        return ShellPreparedNetworkUpdate(
+            delta: .comparing(before.hosts, with: after.hosts, retiredSessions: before.sessions),
+            editedLocally: editedLocally, update: update, expected: expected, target: target,
+            before: before.hosts, after: after.hosts
+        )
+    }
+
+    static func swapNetworkUpdate(
+        _ prepared: ShellPreparedNetworkUpdate, confirmedEdits: Bool, in shell: URL, day: String = ShellDefaults.today
+    ) throws -> NetworkSwap {
+        let placement = try networkPlacement(prepared.update, in: shell)
+        let target = placement.target
+        let name = placement.payload.name
+        guard target == prepared.target else { throw Failure("The destination of \(name) changed. Review it again.") }
+        try confirm(prepared.expected, in: target, name: name)
+        let staging = try placement.stage()
+        do {
+            let before = try placement.hosts(at: target)
+            let after = try placement.hosts(at: staging)
+            guard before.hosts == prepared.before, after.hosts == prepared.after,
+                  before.sessions == prepared.delta.retiredSessions
+            else { throw Failure("The network declarations for \(name) changed. Review the update again.") }
+            let backups = try backupsFolder(in: shell)
+            if !confirmedEdits, try hasChanges(in: target, from: prepared.expected) {
+                throw Failure("You changed \(name)'s files. Update it again to confirm.")
+            }
+            try confirm(prepared.expected, in: target, name: name)
+            try rename(staging, to: target, flags: RENAME_SWAP)
+            return NetworkSwap(
+                target: target, staging: staging, backups: backups, backupName: placement.destination.backupName,
+                day: day
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+
+    private static func networkPlacement(
+        _ update: ShellPackageNetworkUpdate,
+        in shell: URL
+    ) throws -> NetworkPlacement {
+        switch update {
+        case let .style(payload, catalog):
+            let manifest = try validate(payload)
+            return NetworkPlacement(
+                payload: payload, version: manifest.version, catalog: catalog,
+                destination: Destination(parent: shell, shell: shell, backupName: payload.name), isWidget: false
+            )
+        case let .widget(payload, version, catalog):
+            let destination = try widgetDestination(payload, in: shell, updating: true)
+            return NetworkPlacement(
+                payload: payload, version: version, catalog: catalog, destination: destination, isWidget: true
             )
         }
     }

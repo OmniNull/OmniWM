@@ -133,6 +133,7 @@ extension ShellConfig {
 
     static func load(
         _ shellDirectory: URL, profile: String? = nil, personal: [String: SettingsLuauValue]? = nil,
+        stagedStyle: URL? = nil,
         skippingBrokenLayers: Bool = false, problems: inout [String], inputs: inout SourceFiles
     ) -> ShellConfig? {
         var config = ShellConfig()
@@ -141,6 +142,7 @@ extension ShellConfig {
         else { return nil }
         if let profile { top["profile"] = .string(profile) }
         selectProfile(top, in: shellDirectory, for: &config, inputs: &inputs, &problems)
+        if let stagedStyle, config.profile == profile { config.directories[1] = stagedStyle }
         var table: [String: SettingsLuauValue] = [:]
         for directory in config.directories.reversed() where directory != shellDirectory {
             guard let next = layer(in: directory, packageRoot: directory, files: &inputs, &problems) ??

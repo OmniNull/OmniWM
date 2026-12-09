@@ -9,6 +9,10 @@ import OmniWMScriptHost
 extension ShellWidgetHost {
     func load(_ state: WidgetState) {
         guard let outbox else { return }
+        guard !configurationCoordinator.packageAdmissionHeld else {
+            state.fingerprint.removeAll()
+            return
+        }
         let source: ShellWidgetSource
         do {
             source = try widgetSource(of: state)
@@ -24,6 +28,7 @@ extension ShellWidgetHost {
         let retiring = Array(Self.retiringTasks.values)
         nextGeneration += 1
         state.loadingGeneration = nextGeneration
+        state.loadingAdmissionGeneration = configurationCoordinator.packageAdmissionGeneration
         let package = ShellWidgetPackage(
             name: state.name, generation: nextGeneration, outbox: outbox, permissions: permissions,
             latestData: latestData, resourceStore: resourceStore,
@@ -45,12 +50,10 @@ extension ShellWidgetHost {
     }
 
     private func loadPackage(_ package: ShellWidgetPackage, source: ShellWidgetSource, for state: WidgetState) async {
+        guard acceptsLoad(package, for: state) else { return }
         if state.package != nil {
             let failure = await package.validateReload(source)
-            guard self.widgets[state.name] === state, state.loadingGeneration == package.generation else {
-                Self.close(package)
-                return
-            }
+            guard acceptsLoad(package, for: state) else { return }
             if let failure {
                 self.finishLoad(
                     state: state,
@@ -69,14 +72,27 @@ extension ShellWidgetHost {
             self.publishToggleNames()
             Self.close(previous)
             await previous?.close()
-            guard self.widgets[state.name] === state, state.loadingGeneration == package.generation else {
-                Self.close(package)
-                return
-            }
+            guard acceptsLoad(package, for: state) else { return }
         }
         let failure = await package.load(source)
         let declaration = await package.declaration
         self.finishLoad(state: state, package: package, source: source, failure: failure, declaration: declaration)
+    }
+
+    private func acceptsLoad(_ package: ShellWidgetPackage, for state: WidgetState) -> Bool {
+        guard widgets[state.name] === state, state.loadingGeneration == package.generation else {
+            Self.close(package)
+            return false
+        }
+        let held = configurationCoordinator.packageAdmissionHeld
+        guard !held, state.loadingAdmissionGeneration == configurationCoordinator.packageAdmissionGeneration else {
+            state.loadingPackage = nil
+            state.fingerprint.removeAll()
+            Self.close(package)
+            if !held { load(state) }
+            return false
+        }
+        return true
     }
 
     func sourceInput(of sourceURL: URL, name: String) -> ShellWidgetSourceLoader.Input {
@@ -123,10 +139,7 @@ extension ShellWidgetHost {
         failure: ShellScriptFailure?,
         declaration: ShellWidgetDeclaration
     ) {
-        guard widgets[state.name] === state, package.generation == state.loadingGeneration else {
-            Self.close(package)
-            return
-        }
+        guard acceptsLoad(package, for: state) else { return }
         state.loadingPackage = nil
         guard source.isIslandRoot == (!state.isBarComponent && state.name == config.island?.root) else {
             Self.close(package)
@@ -186,6 +199,9 @@ extension ShellWidgetHost {
         if latest.components != source.components || latest.modules.map(\.path) != source.modules.map(\.path)
             || latest.consent != source.consent
             || latest.componentDescriptors.map(\.consent) != source.componentDescriptors.map(\.consent)
+            || latest.effectiveNetworkSubject != source.effectiveNetworkSubject
+            || latest.componentDescriptors.map(\.effectiveNetworkSubject) != source.componentDescriptors
+            .map(\.effectiveNetworkSubject)
         {
             state.mailbox?.yield(.components(latest))
         }

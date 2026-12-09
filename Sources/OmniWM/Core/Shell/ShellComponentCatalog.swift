@@ -115,7 +115,12 @@ struct ShellComponentDescriptor: Equatable, Sendable {
     let folder: URL
     let principal: ShellWidgetPrincipal
     var consent: ShellConsentIdentity?
+    var networkSubject: ShellNetworkSubject?
     var window: ShellAppWindowDeclaration?
+
+    var effectiveNetworkSubject: ShellNetworkSubject {
+        networkSubject ?? .saved(principal)
+    }
 
     init(
         widget: String, title: String, icon: String, views: [String], uses: [String],

@@ -107,7 +107,7 @@ actor ShellWidgetSourceLoader {
     static func build(_ input: Input) throws -> ShellWidgetSource {
         var preparation = ShellConsentIdentity.Preparation(shellDirectory: input.shellDirectory)
         let principal = input.principal
-        let consent = try preparation.identity(for: input.sourceURL, principal: principal)
+        let identities = try preparation.identities(for: input.sourceURL, principal: principal)
         let main = if input.isBarComponent {
             "function render() return ui.component{ id = \(SettingsLuauValue.quoted(input.name)), view = \"bar\" } end"
         } else {
@@ -115,11 +115,7 @@ actor ShellWidgetSourceLoader {
         }
         guard input.contained else {
             var source = ShellWidgetSource(chunk: "=\(input.name)", main: main, modules: [])
-            source.isIslandRoot = input.isIslandRoot
-            source.profile = input.profile
-            source.principal = principal
-            source.consent = consent
-            source.fontFolders = ShellFontLibrary.folders(input.directories)
+            setRootMetadata(input, principal: principal, identities: identities, on: &source)
             try preparation.validate()
             return source
         }
@@ -137,16 +133,12 @@ actor ShellWidgetSourceLoader {
             .filter { input.isBarComponent || $0.url.standardizedFileURL != input.sourceURL.standardizedFileURL }
             .map { ShellWidgetSource.Module(path: $0.path, source: try read($0.url)) }
         var source = ShellWidgetSource(chunk: "@" + input.relativePath(input.sourceURL), main: main, modules: modules)
-        source.isIslandRoot = input.isIslandRoot
+        setRootMetadata(input, principal: principal, identities: identities, on: &source)
         source.moduleLimit = limit
         source.components = resolution?.instances ?? []
         source.componentDescriptors = descriptors
         source.assetPackages = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.widget, $0.folder) })
         source.assetPackages[input.name] = input.sourceURL.deletingLastPathComponent()
-        source.profile = input.profile
-        source.principal = principal
-        source.consent = consent
-        source.fontFolders = ShellFontLibrary.folders(input.directories)
         if !input.isBarComponent {
             let settings = try? ShellRootSettings.load(input.name, folder: input.sourceURL.deletingLastPathComponent())
             source.network = settings?.network ?? []
@@ -156,16 +148,31 @@ actor ShellWidgetSourceLoader {
         return source
     }
 
+    private static func setRootMetadata(
+        _ input: Input, principal: ShellWidgetPrincipal,
+        identities: (consent: ShellConsentIdentity, network: ShellNetworkSubject),
+        on source: inout ShellWidgetSource
+    ) {
+        source.isIslandRoot = input.isIslandRoot
+        source.profile = input.profile
+        source.principal = principal
+        source.consent = identities.consent
+        source.networkSubject = identities.network
+        source.fontFolders = ShellFontLibrary.folders(input.directories)
+    }
+
     private static func bindConsent(
         to descriptors: consuming [ShellComponentDescriptor], using preparation: inout ShellConsentIdentity.Preparation
     ) throws -> [ShellComponentDescriptor] {
         var descriptors = descriptors
         for index in descriptors.indices {
             let descriptor = descriptors[index]
-            descriptors[index].consent = try preparation.identity(
+            let identities = try preparation.identities(
                 for: descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName),
                 principal: descriptor.principal
             )
+            descriptors[index].consent = identities.consent
+            descriptors[index].networkSubject = identities.network
         }
         return descriptors
     }

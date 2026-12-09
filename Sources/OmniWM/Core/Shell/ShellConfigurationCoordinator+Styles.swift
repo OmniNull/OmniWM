@@ -4,6 +4,22 @@
 import Foundation
 
 extension ShellConfigurationCoordinator {
+    func edit<Value: Sendable>(
+        refreshMetadata: Bool = true,
+        scansSources: Bool = true,
+        _ operation: @escaping @Sendable (URL) throws -> (changed: Bool, value: Value)
+    ) async throws -> Value {
+        try await ordered { [self] in
+            let result = try await persistence().perform(operation)
+            if result.changed { try await saved(refreshMetadata: refreshMetadata, scanInputs: scansSources) }
+            return result.value
+        }
+    }
+
+    func sharedWeather() async throws -> ShellWeatherLocation? {
+        try await persistence().perform { try ShellProfiles.sharedWeather(in: $0) }
+    }
+
     @discardableResult
     func selectProfile(_ name: String) async throws -> Bool {
         try await editFile(scansSources: false) { try ShellProfiles.select(name, in: $0) }
@@ -62,7 +78,11 @@ extension ShellConfigurationCoordinator {
         _ payload: ShellStylePayload, replacing: Bool, catalog: ShellStyleInstaller.Catalog? = nil,
         expected: ShellStyleInstaller.Expectation? = nil
     ) async throws -> URL? {
-        try await edit { directory in
+        if replacing, let expected {
+            let prepared = try await prepareNetworkUpdate(.style(payload, catalog: catalog), expected: expected.receipt)
+            return try await commitNetworkUpdate(prepared, confirmedEdits: expected.confirmedEdits)
+        }
+        return try await edit { directory in
             (true, try ShellStyleInstaller.install(
                 payload, into: directory, replacing: replacing, catalog: catalog, expected: expected
             ))
@@ -72,7 +92,11 @@ extension ShellConfigurationCoordinator {
     func replaceStyle(
         _ payload: ShellStylePayload, expectedReceipt: ShellStyleInstaller.Receipt?
     ) async throws -> URL? {
-        try await edit { directory in
+        if let expectedReceipt, let origin = payload.origin, expectedReceipt.origin == origin {
+            let prepared = try await prepareNetworkUpdate(.style(payload, catalog: nil), expected: expectedReceipt)
+            return try await commitNetworkUpdate(prepared, confirmedEdits: true)
+        }
+        return try await edit { directory in
             let target = directory.appendingPathComponent(payload.name, isDirectory: true)
             guard FileManager.default.fileExists(atPath: target.path),
                   try ShellStyleInstaller.receipt(in: target) == expectedReceipt
@@ -121,7 +145,13 @@ extension ShellConfigurationCoordinator {
         _ payload: ShellStylePayload, version: String, catalog: ShellStyleInstaller.Catalog,
         expected: ShellStyleInstaller.Expectation?
     ) async throws -> URL? {
-        try await edit { directory in
+        if let expected {
+            let prepared = try await prepareNetworkUpdate(
+                .widget(payload, version: version, catalog: catalog), expected: expected.receipt
+            )
+            return try await commitNetworkUpdate(prepared, confirmedEdits: expected.confirmedEdits)
+        }
+        return try await edit { directory in
             (true, try ShellStyleInstaller.installWidget(
                 payload, version: version, into: directory, catalog: catalog, expected: expected
             ))

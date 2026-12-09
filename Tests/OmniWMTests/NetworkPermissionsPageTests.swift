@@ -39,9 +39,21 @@ final class NetworkPermissionsPageTests: XCTestCase {
         )
     }
 
+    private func declaration(
+        _ principal: ShellWidgetPrincipal,
+        title: String,
+        purpose: String? = nil,
+        hosts: [String],
+        overrides: [String] = []
+    ) -> ShellNetworkDeclaration {
+        ShellNetworkDeclaration(
+            principal: principal, title: title, purpose: purpose,
+            declaredHosts: Set(hosts), overrideHosts: Set(overrides)
+        )
+    }
+
     private func page(
-        config: ShellConfig = ShellConfig(),
-        schemas: [ShellRootSettings] = [],
+        declarations: [ShellNetworkDeclaration] = [],
         descriptors: [ShellComponentDescriptor] = [],
         apps: [ShellComponentDescriptor] = [],
         decisions: ShellPermissionDecisions = ShellPermissionDecisions(),
@@ -49,8 +61,7 @@ final class NetworkPermissionsPageTests: XCTestCase {
         pending: [ShellPermissionPrompts.Request] = []
     ) -> NetworkPermissionsPage {
         NetworkPermissionsPage(
-            config: config,
-            schemas: Dictionary(uniqueKeysWithValues: schemas.map { ($0.widget, $0) }),
+            declarations: declarations,
             catalog: catalog(descriptors),
             apps: apps,
             permissions: ShellNetworkPermissions(decisions: decisions, managed: managed).snapshot,
@@ -59,14 +70,9 @@ final class NetworkPermissionsPageTests: XCTestCase {
     }
 
     func testWidgetsListEveryDeclaringPrincipalWithItsHostStates() {
-        var config = ShellConfig()
-        var island = ShellIslandConfig(root: "lake")
-        var instance = ShellComponentInstance(id: "ci", widget: "ci-status")
-        instance.capabilities = ShellComponentCapabilities(network: ["git.example.com"])
-        island.components = [instance]
-        config.island = island
         let ci = descriptor("ci-status", network: ["API.GitHub.com."], purpose: "Shows build status")
         let weather = schema("weather", network: ["blocked.example", "api.example", "org.example"], purpose: "Forecast")
+        let lake = schema("lake", network: ["root.example"])
         var decisions = ShellPermissionDecisions()
         decisions.setNetwork(.allowed, hosts: ["api.example"], for: weather.principal(.bar))
         decisions.setNetwork(.denied, hosts: ["git.example.com"], for: ci.principal)
@@ -75,8 +81,17 @@ final class NetworkPermissionsPageTests: XCTestCase {
         managed.blockedHosts = ["blocked.example"]
 
         let page = self.page(
-            config: config,
-            schemas: [weather, schema("lake", network: ["root.example"]), schema("clock", network: [])],
+            declarations: [
+                declaration(
+                    ci.principal, title: ci.title, purpose: ci.capabilities.purpose, hosts: ci.capabilities.network,
+                    overrides: ["git.example.com"]
+                ),
+                declaration(lake.principal(.root), title: ShellBarLayout.title(of: lake.widget), hosts: lake.network),
+                declaration(
+                    weather.principal(.bar), title: ShellBarLayout.title(of: weather.widget), purpose: weather.purpose,
+                    hosts: weather.network
+                )
+            ],
             descriptors: [ci, descriptor("battery")],
             decisions: decisions,
             managed: managed
@@ -97,12 +112,6 @@ final class NetworkPermissionsPageTests: XCTestCase {
     }
 
     func testAnAppNamedLikeAWidgetKeepsItsOwnRowsWithoutTheWidgetsExtensions() throws {
-        var config = ShellConfig()
-        var island = ShellIslandConfig(root: "lake")
-        var instance = ShellComponentInstance(id: "ci", widget: "ci-status")
-        instance.capabilities = ShellComponentCapabilities(network: ["git.example.com"])
-        island.components = [instance]
-        config.island = island
         let widget = descriptor("ci-status", network: ["widget.example"], provider: ["widget.sh"])
         let app = ShellComponentDescriptor(
             widget: widget.widget, title: "CI App", icon: "app", views: [], uses: [], options: [:],
@@ -110,7 +119,14 @@ final class NetworkPermissionsPageTests: XCTestCase {
             providerCommand: ["app.sh"], folder: URL(fileURLWithPath: "/shell/apps/ci-status", isDirectory: true)
         )
 
-        let page = self.page(config: config, descriptors: [widget], apps: [app, widget, app])
+        let page = self.page(
+            declarations: [declaration(
+                widget.principal, title: widget.title, hosts: widget.capabilities.network,
+                overrides: ["git.example.com"]
+            )],
+            descriptors: [widget],
+            apps: [app, widget, app]
+        )
 
         XCTAssertEqual(page.widgets.count, 2)
         XCTAssertEqual(Set(page.widgets.map(\.id)).count, page.widgets.count)
@@ -130,7 +146,10 @@ final class NetworkPermissionsPageTests: XCTestCase {
         var managed = ShellManagedPolicy()
         managed.allowedHosts = ["org.example"]
         XCTAssertEqual(
-            page(schemas: [weather], decisions: decisions, managed: managed).widgets[0].hosts.map(\.state),
+            page(
+                declarations: [declaration(weather.principal(.bar), title: "Weather", hosts: weather.network)],
+                decisions: decisions, managed: managed
+            ).widgets[0].hosts.map(\.state),
             [.denied]
         )
     }
@@ -149,8 +168,11 @@ final class NetworkPermissionsPageTests: XCTestCase {
             principal: idle.principal, command: ["idle.sh"], sha256: "bb"
         ))
         let descriptors = [converter, mixed, idle, descriptor("plain")]
+        let declarations = [declaration(mixed.principal, title: mixed.title, hosts: mixed.capabilities.network)]
 
-        let page = self.page(descriptors: descriptors, decisions: decisions, pending: [.program(pending)])
+        let page = self.page(
+            declarations: declarations, descriptors: descriptors, decisions: decisions, pending: [.program(pending)]
+        )
         XCTAssertEqual(
             page.programs.map(\.anchor),
             ["component:converter", "program.component:mixed", "component:idle"]
@@ -180,9 +202,14 @@ final class NetworkPermissionsPageTests: XCTestCase {
         decisions.setProgram(.allowed, for: approved)
         let permissions = ShellNetworkPermissions(decisions: decisions)
         let installed = catalog([converter])
+        let declarations = [declaration(
+            converter.principal,
+            title: converter.title,
+            hosts: converter.capabilities.network
+        )]
         let page = {
             NetworkPermissionsPage(
-                config: ShellConfig(), schemas: [:], catalog: installed, apps: [],
+                declarations: declarations, catalog: installed, apps: [],
                 permissions: permissions.snapshot, pending: []
             )
         }
@@ -209,6 +236,46 @@ final class NetworkPermissionsPageTests: XCTestCase {
         XCTAssertEqual(after.programs.map(\.state), [.blockedByOrganization])
         XCTAssertEqual(permissions.snapshot.access(.weather), .blocked)
         XCTAssertEqual(permissions.snapshot.managed.invalidKeys, [.blockedServices])
+    }
+
+    func testSavedDecisionsForHostsNoLongerDeclaredStayListedAndResetAlone() {
+        let weather = schema("weather", network: ["api.example"])
+        let retired = ShellWidgetPrincipal(role: .component, name: "retired", source: "origin:9/widget/widgets/retired")
+        let settings = ShellPermissionSettings()
+        settings.setNetwork(.allowed, hosts: ["api.example"], for: weather.principal(.bar))
+        settings.setNetwork(.denied, hosts: ["old.example"], for: weather.principal(.bar))
+        settings.setNetwork(.allowed, hosts: ["gone.example"], for: retired)
+        let declarations = [declaration(weather.principal(.bar), title: "Weather", hosts: weather.network)]
+
+        let page = self.page(declarations: declarations, decisions: settings.decisions)
+        XCTAssertEqual(page.widgets.map(\.principal), [weather.principal(.bar), retired])
+        XCTAssertEqual(page.widgets[0].hosts, [
+            .init(name: "api.example", declaredByShellConfig: false, state: .allowed),
+            .init(name: "old.example", declaredByShellConfig: false, state: .denied, declared: false)
+        ])
+        XCTAssertEqual(page.widgets[1].hosts, [
+            .init(name: "gone.example", declaredByShellConfig: false, state: .allowed, declared: false)
+        ])
+
+        settings.setNetwork(nil, hosts: ["old.example"], for: weather.principal(.bar))
+        let after = self.page(declarations: declarations, decisions: settings.decisions)
+        XCTAssertEqual(
+            after.widgets[0].hosts,
+            [.init(name: "api.example", declaredByShellConfig: false, state: .allowed)]
+        )
+        XCTAssertEqual(after.widgets[1].principal, retired)
+    }
+
+    func testAnUndeclaredDecisionShowsItsStoredChoiceUnderAManagedBlock() {
+        let weather = schema("weather", network: [])
+        var decisions = ShellPermissionDecisions()
+        decisions.setNetwork(.denied, hosts: ["old.example"], for: weather.principal(.bar))
+        var managed = ShellManagedPolicy()
+        managed.blockedHosts = ["old.example"]
+
+        XCTAssertEqual(self.page(decisions: decisions, managed: managed).widgets.map(\.hosts), [[
+            .init(name: "old.example", declaredByShellConfig: false, state: .denied, declared: false)
+        ]])
     }
 
     func testResetProgramRemovesOnlyThatProgramsDecision() {

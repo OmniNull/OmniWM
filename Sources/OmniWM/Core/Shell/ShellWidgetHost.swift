@@ -259,6 +259,7 @@ final class ShellWidgetHost {
         var mailbox: AsyncStream<ShellWidgetMessage>.Continuation?
         var generation = 0
         var loadingGeneration = 0
+        var loadingAdmissionGeneration: UInt64 = 0
         var renderedGeneration = 0
         var renderedEpoch = 0
         var fingerprint: [String: SettingsFileAccess.Fingerprint] = [:]
@@ -274,6 +275,7 @@ final class ShellWidgetHost {
         var declaredHosts: Set<String> = []
         var componentDescriptors: [ShellComponentDescriptor] = []
         var rootConsent: ShellConsentIdentity?
+        var rootNetworkSubject: ShellNetworkSubject?
         let isBarComponent: Bool
 
         init(name: String, sourceURL: URL) {
@@ -383,6 +385,7 @@ final class ShellWidgetHost {
     var popout: ShellPopout?
     var hiddenBarMenu: ShellHiddenBarMenu?
     var hiddenBarMenuHosts: Set<String> = []
+    var hiddenBarMenuNetworkSubject: ShellNetworkSubject?
     var onHiddenBarMenuClose: (@MainActor () -> Void)?
     var closingPopout: ShellPopout?
     var drawer: ShellEdgeDrawer?

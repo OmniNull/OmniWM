@@ -437,6 +437,7 @@ final class ShellNetworkPermissionTests: XCTestCase {
             providerCommand: nil, folder: URL(fileURLWithPath: principal.source)
         )]
         var clockSource = ShellWidgetSource(chunk: "", main: "", modules: [])
+        clockSource.principal = other
         clockSource.network = ["a.example"]
         host.config.island = ShellIslandConfig(
             root: "lake", components: [ShellComponentInstance(id: "ci", widget: principal.name)]

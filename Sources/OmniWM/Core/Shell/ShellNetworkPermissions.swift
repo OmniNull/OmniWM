@@ -27,6 +27,18 @@ extension ShellWidgetPrincipal {
     }
 }
 
+enum ShellNetworkSubject: Hashable, Sendable {
+    case saved(ShellWidgetPrincipal)
+    case session(ShellWidgetPrincipal, SettingsFileAccess.Fingerprint)
+
+    var principal: ShellWidgetPrincipal {
+        switch self {
+        case let .saved(principal),
+             let .session(principal, _): principal
+        }
+    }
+}
+
 enum ShellNetworkDecision: Equatable, Sendable {
     case allowed
     case denied
@@ -45,12 +57,32 @@ enum ShellNetworkDecision: Equatable, Sendable {
 
 struct ShellNetworkApproval: Equatable, Sendable {
     struct Key: Hashable, Sendable {
-        let principal: ShellWidgetPrincipal
+        let subject: ShellNetworkSubject
         let hosts: Set<String>
+
+        init(subject: ShellNetworkSubject, hosts: Set<String>) {
+            self.subject = subject
+            self.hosts = hosts
+        }
+
+        init(principal: ShellWidgetPrincipal, hosts: Set<String>) {
+            self.init(subject: .saved(principal), hosts: hosts)
+        }
+
+        var principal: ShellWidgetPrincipal {
+            subject.principal
+        }
     }
 
     let key: Key
     let purpose: String?
+    let admissionEpoch: UInt64
+
+    init(key: Key, purpose: String?, admissionEpoch: UInt64 = 0) {
+        self.key = key
+        self.purpose = purpose
+        self.admissionEpoch = admissionEpoch
+    }
 }
 
 struct ShellProviderApproval: Hashable, Sendable {
@@ -113,10 +145,26 @@ final class ShellHTTPDeclarations: Sendable {
     func declares(_ key: ShellNetworkApproval.Key) -> Bool {
         policies.withLock { policies in
             policies.values.contains { policy in
-                guard case let .widget(principal, hosts, _) = policy else { return false }
-                return principal == key.principal && hosts.isSuperset(of: key.hosts)
+                guard case let .widget(subject, hosts, _) = policy else { return false }
+                return subject == key.subject && hosts.isSuperset(of: key.hosts)
             }
         }
+    }
+}
+
+extension ShellHTTPPolicy {
+    static func declaredHosts(_ hosts: some Sequence<String>, extending: [String] = []) -> Set<String> {
+        var result = Set(hosts.lazy.map(canonicalHost))
+        result.formUnion(extending.lazy.map(canonicalHost))
+        return result
+    }
+
+    static func componentHosts(
+        _ descriptor: ShellComponentDescriptor,
+        instance: ShellComponentInstance
+    ) -> Set<String> {
+        guard instance.enabled else { return [] }
+        return declaredHosts(descriptor.capabilities.network, extending: instance.capabilities?.network ?? [])
     }
 }
 
@@ -126,19 +174,43 @@ final class ShellNetworkPermissions: Observable, Sendable {
         var denied: Set<String> = []
     }
 
+    struct Pending: Sendable {
+        let revision: UInt64
+        let hosts: Set<String>
+        let admissionEpoch: UInt64
+    }
+
     struct Snapshot: Equatable, Sendable {
         var revision: UInt64 = 0
+        fileprivate var admissionEpoch: UInt64 = 0
         var widgets: [ShellWidgetPrincipal: Hosts] = [:]
+        fileprivate var sessions: [ShellNetworkSubject: Hosts] = [:]
         var programs: [ShellProviderApproval.Key: ShellPermissionDecisions.Program] = [:]
         var links: [ShellWidgetPrincipal: Bool] = [:]
         var services = ShellPermissionDecisions.Services()
         var managed = ShellManagedPolicy()
 
         func decide(_ host: String, for principal: ShellWidgetPrincipal) -> ShellNetworkDecision {
-            if managed.blocks(host) { return .blocked }
-            let user = widgets[principal]
+            guard !managed.blocks(host) else { return .blocked }
+            return decideUnblocked(host, hosts: widgets[principal])
+        }
+
+        func decide(_ host: String, for subject: borrowing ShellNetworkSubject) -> ShellNetworkDecision {
+            guard !managed.blocks(host) else { return .blocked }
+            let user = switch subject {
+            case let .saved(principal): widgets[principal]
+            case let .session(principal, fingerprint): sessions[.session(principal, fingerprint)]
+            }
+            return decideUnblocked(host, hosts: user)
+        }
+
+        private func decideUnblocked(_ host: String, hosts user: Hosts?) -> ShellNetworkDecision {
             if user?.denied.contains(host) == true { return .denied }
             return managed.allowedHosts.contains(host) || user?.allowed.contains(host) == true ? .allowed : .notApproved
+        }
+
+        fileprivate func isPending(_ key: ShellNetworkApproval.Key) -> Bool {
+            key.hosts.allSatisfy { decide($0, for: key.subject) == .notApproved }
         }
 
         func decide(_ approval: ShellProviderApproval) -> ShellNetworkDecision {
@@ -178,6 +250,10 @@ final class ShellNetworkPermissions: Observable, Sendable {
         state.withLock { $0.decide(host, for: principal) }
     }
 
+    func decide(_ host: String, for subject: borrowing ShellNetworkSubject) -> ShellNetworkDecision {
+        state.withLock { $0.decide(host, for: subject) }
+    }
+
     func decide(_ approval: ShellProviderApproval) -> ShellNetworkDecision {
         state.withLock { $0.decide(approval) }
     }
@@ -209,11 +285,73 @@ final class ShellNetworkPermissions: Observable, Sendable {
         _ hosts: Set<String>,
         for principal: ShellWidgetPrincipal
     ) -> (revision: UInt64, hosts: Set<String>) {
-        state.withLock { state in (state.revision, hosts.filter { state.decide($0, for: principal) == .notApproved }) }
+        let pending = undecided(hosts, for: .saved(principal))
+        return (pending.revision, pending.hosts)
+    }
+
+    func undecided(
+        _ hosts: Set<String>,
+        for subject: borrowing ShellNetworkSubject
+    ) -> Pending {
+        state.withLock { state in
+            Pending(
+                revision: state.revision,
+                hosts: hosts.filter { state.decide($0, for: subject) == .notApproved },
+                admissionEpoch: state.admissionEpoch
+            )
+        }
     }
 
     func isPending(_ key: ShellNetworkApproval.Key) -> Bool {
-        undecided(key.hosts, for: key.principal).hosts == key.hosts
+        state.withLock { $0.isPending(key) }
+    }
+
+    func acceptsDelivery(_ approval: ShellNetworkApproval) -> Bool {
+        state.withLock { $0.admissionEpoch == approval.admissionEpoch && $0.isPending(approval.key) }
+    }
+
+    func invalidateApprovalDeliveries() {
+        state.withLock {
+            $0.revision &+= 1
+            $0.admissionEpoch &+= 1
+        }
+    }
+
+    @discardableResult
+    func retireSessionDecisions(_ subjects: Set<ShellNetworkSubject>) -> Bool {
+        guard !subjects.isEmpty else { return false }
+        let changed = state.withLock { state in
+            let count = state.sessions.count
+            for subject in subjects {
+                state.sessions.removeValue(forKey: subject)
+            }
+            guard state.sessions.count != count else { return false }
+            state.revision &+= 1
+            return true
+        }
+        if changed { registrar.withMutation(of: self, keyPath: \.snapshot) {} }
+        return changed
+    }
+
+    @discardableResult
+    func setSessionNetwork(
+        _ decision: ShellPermissionDecisions.HostDecision, for key: ShellNetworkApproval.Key
+    ) -> Bool {
+        guard case .session = key.subject else { return false }
+        let changed = state.withLock { state in
+            var hosts = state.sessions[key.subject] ?? Hosts()
+            let pending = key.hosts.filter { state.decide($0, for: key.subject) == .notApproved }
+            guard !pending.isEmpty else { return false }
+            switch decision {
+            case .allowed: hosts.allowed.formUnion(pending)
+            case .denied: hosts.denied.formUnion(pending)
+            }
+            state.sessions[key.subject] = hosts
+            state.revision &+= 1
+            return true
+        }
+        if changed { registrar.withMutation(of: self, keyPath: \.snapshot) {} }
+        return changed
     }
 
     @discardableResult

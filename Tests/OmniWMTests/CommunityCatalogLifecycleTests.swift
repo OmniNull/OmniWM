@@ -37,7 +37,9 @@ extension CommunityCatalogTests {
         let pending = try XCTUnwrap(catalog.pendingUpdate)
         XCTAssertEqual(pending.listing, .catalog(second))
         XCTAssertFalse(pending.editedLocally)
-        XCTAssertEqual(pending.addedCapabilities, ["Network: \(host), after you allow it"])
+        XCTAssertEqual(pending.addedCapabilities, [])
+        XCTAssertEqual(pending.addedHosts.map(\.added), [[host]])
+        XCTAssertEqual(pending.addedHosts.map(\.principal.role), [.component])
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: widgetFolder(context))?.version, firstVersion)
     }
 
@@ -57,7 +59,11 @@ extension CommunityCatalogTests {
 
         await catalog.requestUpdate(.catalog(second))
 
-        XCTAssertEqual(catalog.pendingUpdate?.addedCapabilities, second.capabilityLines)
+        XCTAssertEqual(
+            catalog.pendingUpdate?.addedCapabilities,
+            CatalogPackage.capabilityLines(kind: .widget, capabilities: CatalogCapabilities())
+        )
+        XCTAssertEqual(catalog.pendingUpdate?.addedHosts, [])
         XCTAssertEqual(catalog.pendingUpdate?.editedLocally, false)
     }
 

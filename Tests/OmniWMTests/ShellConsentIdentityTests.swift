@@ -18,6 +18,7 @@ final class ShellConsentIdentityTests: XCTestCase {
         XCTAssertEqual(source.consent, ShellConsentIdentity(
             role: .root, name: Fixture.widget, key: "origin:\(catalog)", thirdParty: true, stable: true
         ))
+        XCTAssertEqual(source.effectiveNetworkSubject, .saved(try XCTUnwrap(source.consent).principal))
         XCTAssertEqual(source.principal?.source, fixture.rootFolder.resolvingSymlinksInPath().path)
     }
 
@@ -65,6 +66,60 @@ final class ShellConsentIdentityTests: XCTestCase {
         XCTAssertEqual(try fixture.build().consent, local)
     }
 
+    func testASavedOriginDecisionFollowsARepositoryRenameWithoutFollowingAReplacement() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let host = "api.example"
+        let origin = ShellStyleInstaller.Origin(repository: 78, kind: "style", path: "styles/copper")
+        let replacement = ShellStyleInstaller.Origin(repository: 79, kind: origin.kind, path: origin.path)
+        let originalSource = "github:example/copper@main"
+        try fixture.writeReceipt(source: originalSource, origin: origin)
+        let original = try fixture.build()
+        let subject = try XCTUnwrap(original.effectiveNetworkSubject)
+        var decisions = ShellPermissionDecisions()
+        decisions.setNetwork(.allowed, hosts: [host], for: subject.principal)
+        let permissions = ShellNetworkPermissions(decisions: decisions)
+
+        try fixture.writeReceipt(source: "github:example/copper-renamed@main", origin: origin)
+        let renamed = try fixture.build()
+        XCTAssertEqual(renamed.effectiveNetworkSubject, subject)
+        XCTAssertEqual(permissions.decide(host, for: try XCTUnwrap(renamed.effectiveNetworkSubject)), .allowed)
+
+        try fixture.writeReceipt(source: originalSource, origin: replacement)
+        let replaced = try fixture.build()
+        XCTAssertEqual(replaced.principal, original.principal)
+        XCTAssertEqual(permissions.decide(host, for: try XCTUnwrap(replaced.effectiveNetworkSubject)), .notApproved)
+    }
+
+    func testALegacyReceiptKeepsSessionConsentAcrossReloadsUntilItIsReplaced() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let host = "api.example"
+        try fixture.writeReceipt(source: "github:example/copper@main")
+        let original = try fixture.build()
+        let folder = try XCTUnwrap(original.principal)
+        let subject = try XCTUnwrap(original.effectiveNetworkSubject)
+        var decisions = ShellPermissionDecisions()
+        decisions.setNetwork(.allowed, hosts: [host], for: folder)
+        let permissions = ShellNetworkPermissions(decisions: decisions)
+        XCTAssertEqual(permissions.decide(host, for: subject), .notApproved)
+
+        XCTAssertTrue(permissions.setSessionNetwork(.allowed, for: .init(subject: subject, hosts: [host])))
+        let reloaded = try XCTUnwrap(fixture.build().effectiveNetworkSubject)
+        XCTAssertEqual(reloaded, subject)
+        XCTAssertEqual(permissions.decide(host, for: reloaded), .allowed)
+        XCTAssertEqual(ShellNetworkPermissions(decisions: decisions).decide(host, for: reloaded), .notApproved)
+
+        try fixture.writeReceipt(source: "github:example/replacement@main")
+        let replaced = try fixture.build()
+        XCTAssertEqual(replaced.principal, folder)
+        let next = try XCTUnwrap(replaced.effectiveNetworkSubject)
+        XCTAssertNotEqual(next, subject)
+        XCTAssertEqual(permissions.decide(host, for: next), .notApproved)
+        XCTAssertTrue(permissions.retireSessionDecisions([subject]))
+        XCTAssertEqual(permissions.decide(host, for: subject), .notApproved)
+    }
+
     func testComponentsUseTheReceiptOfTheSelectedSourcePackage() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -91,6 +146,13 @@ final class ShellConsentIdentityTests: XCTestCase {
             key: "origin:\(widgetOrigin.repository)/\(widgetOrigin.kind)/\(widgetOrigin.path)",
             thirdParty: true, stable: true
         ))
+        XCTAssertEqual(
+            bundledDescriptor.effectiveNetworkSubject,
+            .saved(try XCTUnwrap(bundledDescriptor.consent).principal)
+        )
+        XCTAssertEqual(
+            separateDescriptor.effectiveNetworkSubject, .saved(try XCTUnwrap(separateDescriptor.consent).principal)
+        )
         XCTAssertEqual(separateDescriptor.principal.source, separate.resolvingSymlinksInPath().path)
     }
 

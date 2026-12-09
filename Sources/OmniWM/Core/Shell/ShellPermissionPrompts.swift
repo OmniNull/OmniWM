@@ -50,16 +50,24 @@ final class ShellPermissionPrompts {
     private(set) var active: Request?
     private(set) var queue: [Request] = []
     @ObservationIgnored private let settings: ShellPermissionSettings
+    @ObservationIgnored private let runtimePermissions: ShellNetworkPermissions?
+    @ObservationIgnored private let onSessionDecisionsChange: @MainActor () -> Void
     @ObservationIgnored private let present: Present
     @ObservationIgnored private var dismissActive: (@MainActor () -> Void)?
     @ObservationIgnored private var presentation = 0
     @ObservationIgnored private var suspended = false
+    @ObservationIgnored private var networkAdmissionHeld = false
     @ObservationIgnored private weak var host: ShellWidgetHost?
     @ObservationIgnored private var appNetwork: [ShellNetworkApproval] = []
     @ObservationIgnored private var appPrograms: [ShellProviderApproval] = []
 
-    init(settings: ShellPermissionSettings, present: @escaping Present) {
+    init(
+        settings: ShellPermissionSettings, runtimePermissions: ShellNetworkPermissions? = nil,
+        onSessionDecisionsChange: @escaping @MainActor () -> Void = {}, present: @escaping Present
+    ) {
         self.settings = settings
+        self.runtimePermissions = runtimePermissions
+        self.onSessionDecisionsChange = onSessionDecisionsChange
         self.present = present
     }
 
@@ -115,14 +123,29 @@ final class ShellPermissionPrompts {
         presentNext()
     }
 
+    func setNetworkAdmissionHeld(_ held: Bool) {
+        guard networkAdmissionHeld != held else { return }
+        networkAdmissionHeld = held
+        if held, let active, case .network = active {
+            cancelActive()
+            queue.insert(active, at: 0)
+        }
+        presentNext()
+    }
+
     private func presentNext() {
-        guard active == nil, !suspended, !queue.isEmpty else { return }
-        let request = queue.removeFirst()
+        guard active == nil, !suspended, let index = queue.firstIndex(where: canPresent) else { return }
+        let request = queue.remove(at: index)
         presentation &+= 1
         let token = presentation
         active = request
         let dismiss = present(request) { [weak self] allowed in self?.answer(token, allowed: allowed) }
         if presentation == token, active != nil { dismissActive = dismiss }
+    }
+
+    private func canPresent(_ request: Request) -> Bool {
+        if networkAdmissionHeld, case .network = request { return false }
+        return true
     }
 
     private func answer(_ token: Int, allowed: Bool) {
@@ -132,7 +155,11 @@ final class ShellPermissionPrompts {
         let decision: ShellPermissionDecisions.HostDecision = allowed ? .allowed : .denied
         switch request {
         case let .network(approval):
-            settings.setNetwork(decision, hosts: approval.key.hosts, for: approval.key.principal)
+            if case let .saved(principal) = approval.key.subject {
+                settings.setNetwork(decision, hosts: approval.key.hosts, for: principal)
+            } else if runtimePermissions?.setSessionNetwork(decision, for: approval.key) == true {
+                onSessionDecisionsChange()
+            }
         case let .program(approval):
             settings.setProgram(decision, for: approval)
         case let .link(principal):

@@ -49,7 +49,8 @@ extension CommunityCatalogTests {
         api: Int = CatalogPackage.defaultAPI, minOmniWM: String? = nil
     ) throws -> CatalogPackage {
         try publish(
-            id: widgetID, kind: .widget, name: widget, version: version, files: widgetFiles(version: version),
+            id: widgetID, kind: .widget, name: widget, version: version,
+            files: widgetFiles(version: version, network: capabilities.network),
             in: context, capabilities: capabilities, api: api, minOmniWM: minOmniWM
         )
     }
@@ -94,10 +95,12 @@ extension CommunityCatalogTests {
         )
     }
 
-    func widgetFiles(version: String) -> [CatalogPayloadFile] {
-        [
+    func widgetFiles(version: String, network: [String] = []) -> [CatalogPayloadFile] {
+        let hosts = network.map { "\"\($0)\"" }.joined(separator: ", ")
+        let capabilities = network.isEmpty ? "" : ", capabilities = { network = { \(hosts) } }"
+        return [
             CatalogPayloadFile(path: ShellComponentCatalog.manifestName, data: Data("""
-            return { title = "Clock", views = { "bar" }, version = "\(version)", license = "MIT" }
+            return { title = "Clock", views = { "bar" }, version = "\(version)", license = "MIT"\(capabilities) }
             """.utf8)),
             CatalogPayloadFile(path: ShellComponentCatalog.sourceName, data: Data("""
             return { views = { bar = function(ctx) return ui.text{ text = "\(version)" } end } }

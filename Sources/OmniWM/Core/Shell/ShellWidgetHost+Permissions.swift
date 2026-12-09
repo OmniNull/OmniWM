@@ -3,12 +3,12 @@
 
 extension ShellWidgetHost {
     private struct ApprovalDeclarations {
-        var hosts: [ShellWidgetPrincipal: Set<String>] = [:]
+        var hosts: [ShellNetworkSubject: Set<String>] = [:]
         var programs: Set<ShellProviderApproval.Key> = []
         var links: Set<ShellWidgetPrincipal> = []
 
         func declares(_ key: ShellNetworkApproval.Key) -> Bool {
-            hosts[key.principal]?.isSuperset(of: key.hosts) == true
+            hosts[key.subject]?.isSuperset(of: key.hosts) == true
         }
     }
 
@@ -25,10 +25,21 @@ extension ShellWidgetHost {
     }
 
     func recordNetworkApprovals(_ approvals: [ShellNetworkApproval]) {
-        guard !approvals.isEmpty else { return }
+        guard !approvals.isEmpty, !configurationCoordinator.packageAdmissionHeld else { return }
         let declarations = approvalDeclarations()
-        for approval in approvals where declarations.declares(approval.key) && permissions.isPending(approval.key) {
+        for approval in approvals where declarations.declares(approval.key) && permissions.acceptsDelivery(approval) {
             networkApprovals[approval.key] = approval
+        }
+    }
+
+    func retireNetworkApprovals(_ delta: ShellNetworkHostDelta) {
+        guard !networkApprovals.isEmpty else { return }
+        networkApprovals = networkApprovals.filter { key, _ in
+            guard !delta.retiredSessions.contains(key.subject) else { return false }
+            guard case let .saved(principal) = key.subject,
+                  let change = delta.changes.first(where: { $0.principal == principal })
+            else { return true }
+            return key.hosts.isDisjoint(with: change.removed)
         }
     }
 
@@ -60,6 +71,7 @@ extension ShellWidgetHost {
 
     func setDeclarations(_ source: ShellWidgetSource, of state: WidgetState) {
         state.rootConsent = source.consent
+        state.rootNetworkSubject = source.effectiveNetworkSubject
         state.declaredHosts = source.declaredHosts
         state.componentDescriptors = source.componentDescriptors
         pruneApprovals()
@@ -67,8 +79,9 @@ extension ShellWidgetHost {
 
     func title(of principal: ShellWidgetPrincipal) -> String {
         guard principal.role == .component else { return ShellBarLayout.title(of: principal.name) }
-        return widgets.values.lazy.flatMap(\.componentDescriptors).first { $0.principal == principal }?.title
-            ?? principal.name
+        return widgets.values.lazy.flatMap(\.componentDescriptors).first {
+            $0.principal == principal || $0.effectiveNetworkSubject.principal == principal
+        }?.title ?? principal.name
     }
 
     private func approvalDeclarations() -> ApprovalDeclarations {
@@ -76,7 +89,9 @@ extension ShellWidgetHost {
         for state in widgets.values {
             let input = sourceInput(of: state.sourceURL, name: state.name)
             let enabled = input.componentInstances?.filter(\.enabled) ?? []
-            result.hosts[input.principal, default: []].formUnion(state.declaredHosts)
+            if let subject = state.rootNetworkSubject, !state.declaredHosts.isEmpty {
+                result.hosts[subject, default: []].formUnion(state.declaredHosts)
+            }
             let running = state.package != nil || state.loadingPackage != nil
             if running, let consent = state.rootConsent, consent.thirdParty, consent.stable {
                 result.links.insert(consent.principal)
@@ -87,17 +102,17 @@ extension ShellWidgetHost {
                 if running, let consent = descriptor.consent, consent.thirdParty, consent.stable {
                     result.links.insert(consent.principal)
                 }
-                let extended = instances.flatMap { $0.capabilities?.network ?? [] }
-                result.hosts[descriptor.principal, default: []]
-                    .formUnion((descriptor.capabilities.network + extended).map(ShellHTTPPolicy.canonicalHost))
+                for instance in instances {
+                    result.hosts[descriptor.effectiveNetworkSubject, default: []]
+                        .formUnion(ShellHTTPPolicy.componentHosts(descriptor, instance: instance))
+                }
                 if descriptor.capabilities.provider, let command = descriptor.providerCommand {
                     result.programs.insert(ShellProviderApproval.Key(principal: descriptor.principal, command: command))
                 }
             }
         }
-        if let menu = config.widget("hidden-bar-menu") ?? ShellConfig.bundledWidget("hidden-bar-menu") {
-            result.hosts[sourceInput(of: menu, name: "hidden-bar-menu").principal, default: []]
-                .formUnion(hiddenBarMenuHosts)
+        if let subject = hiddenBarMenuNetworkSubject {
+            result.hosts[subject, default: []].formUnion(hiddenBarMenuHosts)
         }
         return result
     }

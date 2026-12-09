@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+extension WorkspaceBarManager {
+    func configureShellPermissions(settings: SettingsStore) {
+        settings.shellPermissions.onDecisionsChange = { [weak self, weak settings] in
+            guard let settings else { return }
+            self?.updateShellPermissions(settings)
+        }
+        configurePackageNetworkUpdates(settings: settings)
+        if shellPermissionPrompts == nil {
+            shellPermissionPrompts = ShellPermissionPrompts(
+                settings: settings.shellPermissions,
+                runtimePermissions: shellPermissions,
+                onSessionDecisionsChange: { [weak self] in self?.refreshShellPermissionConsumers() },
+                present: { [weak self] in
+                    ShellPermissionPromptPanel.present(
+                        $0, title: self?.shellPermissionTitle(of: $0.principal) ?? $0.principal.name, answer: $1
+                    )
+                }
+            )
+        }
+    }
+
+    private func configurePackageNetworkUpdates(settings: SettingsStore) {
+        shellConfiguration.commitNetworkDecisions = { [weak self, weak settings] delta in
+            guard let self, let settings else {
+                throw ShellStyleInstaller.Failure("Network permissions are unavailable. Try the update again.")
+            }
+            var draft = settings.toExport()
+            draft.shellPermissions.removeNetworkAllows(delta)
+            try settings.commitSettingsDraft(draft)
+            if shellPermissions.retireSessionDecisions(delta.retiredSessions) {
+                refreshShellPermissionConsumers()
+            }
+            shellHost?.retireNetworkApprovals(delta)
+            if let shellHost, let subject = shellHost.hiddenBarMenuNetworkSubject,
+               delta.retiredSessions.contains(subject)
+               || delta.changes.contains(where: { $0.principal == subject.principal && !$0.removed.isEmpty })
+            {
+                shellHost.closeHiddenBarMenu()
+            }
+        }
+        shellConfiguration.onPackageAdmissionChange = { [weak self] held in
+            self?.updatePackageAdmission(held: held)
+        }
+    }
+
+    private func updatePackageAdmission(held: Bool) {
+        if !held {
+            shellPermissions.invalidateApprovalDeliveries()
+            if let shellHost {
+                shellHost.resumeAfterNetworkUpdate()
+                controller?.commandPaletteController.prewarmShell(from: self)
+            } else if !shellConfiguration.config.directories.isEmpty {
+                shellConfigurationSaved(shellConfiguration.config)
+            }
+        }
+        shellPermissionPrompts?.setNetworkAdmissionHeld(held)
+    }
+
+    func refreshShellPermissionConsumers() {
+        shellHost?.permissionsChanged()
+        controller?.shellAppWindowManager.permissionsChanged()
+    }
+}

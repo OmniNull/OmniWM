@@ -16,7 +16,7 @@ extension ShellConsentIdentity {
         ShellWidgetPrincipal(role: role, name: name, source: key)
     }
 
-    private init(principal: ShellWidgetPrincipal, receipt: ShellStyleInstaller.Receipt?) {
+    init(principal: ShellWidgetPrincipal, receipt: ShellStyleInstaller.Receipt?) {
         let origin = receipt?.origin
         role = principal.role
         name = principal.name
@@ -67,24 +67,43 @@ extension ShellConsentIdentity {
         }
 
         mutating func identity(for source: URL, principal: ShellWidgetPrincipal) throws -> ShellConsentIdentity {
+            try identities(for: source, principal: principal).consent
+        }
+
+        mutating func identities(
+            for source: URL, principal: ShellWidgetPrincipal
+        ) throws -> (consent: ShellConsentIdentity, network: ShellNetworkSubject) {
             guard let url = ShellConsentIdentity.receiptURL(for: source, in: shell) else {
-                return ShellConsentIdentity(principal: principal, receipt: nil)
+                return (ShellConsentIdentity(principal: principal, receipt: nil), .saved(principal))
             }
-            if let cached = receipts[url] {
-                return ShellConsentIdentity(principal: principal, receipt: cached.receipt)
+            let state = try receiptState(at: url)
+            let consent = ShellConsentIdentity(principal: principal, receipt: state.receipt)
+            if consent.stable { return (consent, .saved(consent.principal)) }
+            guard let fingerprint = state.fingerprint else {
+                throw changedReceipt(at: url)
             }
+            return (consent, .session(consent.principal, fingerprint))
+        }
+
+        private mutating func receiptState(at url: URL) throws -> ReceiptState {
+            if let cached = receipts[url] { return cached }
             let fingerprint = SettingsFileAccess.currentFingerprint(at: url)
             let receipt = try ShellStyleInstaller.readReceipt(at: url)
-            receipts[url] = ReceiptState(receipt: receipt, fingerprint: fingerprint)
-            return ShellConsentIdentity(principal: principal, receipt: receipt)
+            let state = ReceiptState(receipt: receipt, fingerprint: fingerprint)
+            receipts[url] = state
+            return state
         }
 
         func validate() throws {
             for (url, state) in receipts where SettingsFileAccess.currentFingerprint(at: url) != state.fingerprint {
-                throw ShellScriptFailure(
-                    kind: .compile, message: "The receipt at \(url.path) changed while preparing the widget source"
-                )
+                throw changedReceipt(at: url)
             }
+        }
+
+        private func changedReceipt(at url: URL) -> ShellScriptFailure {
+            ShellScriptFailure(
+                kind: .compile, message: "The receipt at \(url.path) changed while preparing the widget source"
+            )
         }
     }
 }

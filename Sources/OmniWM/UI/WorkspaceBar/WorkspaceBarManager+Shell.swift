@@ -49,6 +49,7 @@ extension WorkspaceBarManager {
     }
 
     func shellConfigurationSaved(_ config: ShellConfig) {
+        guard !shellConfiguration.packageAdmissionHeld else { return }
         if let shellHost {
             shellHost.applyConfig(config, problems: shellConfiguration.configProblems)
         } else {
@@ -280,8 +281,7 @@ extension WorkspaceBarManager {
             decisions: settings.shellPermissions.decisions,
             managed: reloadingManagedPolicy ? ShellManagedPolicy.current() : nil
         ) else { return }
-        shellHost?.permissionsChanged()
-        controller?.shellAppWindowManager.permissionsChanged()
+        refreshShellPermissionConsumers()
     }
 
     func shellPermissionTitle(of principal: ShellWidgetPrincipal) -> String? {

@@ -210,6 +210,7 @@ extension ShellWidgetHost {
         onSelect: @escaping @MainActor (String) -> Void,
         onClose: @escaping @MainActor () -> Void
     ) -> Bool {
+        guard !configurationCoordinator.packageAdmissionHeld else { return false }
         closeHiddenBarMenu()
         let center = CGPoint(x: anchor.frame.midX, y: anchor.frame.midY)
         guard let screen = popout?.screen ?? NSScreen.screens.first(where: { $0.frame.contains(center) }),
@@ -223,6 +224,7 @@ extension ShellWidgetHost {
         do {
             let source = try widgetSource(of: state)
             hiddenBarMenuHosts = source.declaredHosts
+            hiddenBarMenuNetworkSubject = source.effectiveNetworkSubject
             pruneApprovals()
             onHiddenBarMenuClose = onClose
             hiddenBarMenu = ShellHiddenBarMenu(
@@ -263,11 +265,12 @@ extension ShellWidgetHost {
     }
 
     func refreshHiddenBarMenuHosts() {
-        guard !hiddenBarMenuHosts.isEmpty, hiddenBarMenu == nil else { return }
+        guard !configurationCoordinator.packageAdmissionHeld,
+              !hiddenBarMenuHosts.isEmpty, hiddenBarMenu == nil else { return }
         let url = config.widget("hidden-bar-menu") ?? ShellConfig.bundledWidget("hidden-bar-menu")
-        hiddenBarMenuHosts = url.flatMap {
-            try? widgetSource(of: WidgetState(name: "hidden-bar-menu", sourceURL: $0)).declaredHosts
-        } ?? []
+        let source = url.flatMap { try? widgetSource(of: WidgetState(name: "hidden-bar-menu", sourceURL: $0)) }
+        hiddenBarMenuHosts = source?.declaredHosts ?? []
+        hiddenBarMenuNetworkSubject = source?.effectiveNetworkSubject
     }
 
     func togglePopout(

@@ -27,8 +27,10 @@ final class CommunityCatalog {
     struct PendingUpdate: Identifiable {
         let listing: CommunityListing
         let addedCapabilities: [String]
+        let addedHosts: [ShellNetworkHostDelta.Change]
         let editedLocally: Bool
         let receipt: ShellStyleInstaller.Receipt
+        let prepared: ShellPreparedNetworkUpdate?
 
         var id: String {
             listing.id
@@ -263,41 +265,6 @@ extension CommunityCatalog {
         await perform(listing.id) { [self] in try await place(listing, expected: nil) }
     }
 
-    func requestUpdate(_ listing: CommunityListing) async {
-        guard case .update = status(of: listing), let receipt = receipt(for: listing),
-              !isRemoved(listing) else { return }
-        let location = location(of: listing)
-        let kind = listing.kind
-        let name = listing.name
-        let shell = configuration.shellDirectory
-        let changed = await Task.detached {
-            if kind == .palette {
-                return (try? ShellStyleInstaller.paletteHasChanges(name, in: shell, from: receipt)) ?? true
-            }
-            return (try? ShellStyleInstaller.hasChanges(in: location, from: receipt)) ?? true
-        }.value
-        guard receipt == self.receipt(for: listing) else { return }
-        let added = listing.package.map { Self.addedCapabilities($0, since: receipt) } ?? []
-        if changed || !added.isEmpty {
-            pendingUpdate = PendingUpdate(
-                listing: listing, addedCapabilities: added, editedLocally: changed, receipt: receipt
-            )
-        } else {
-            await applyUpdate(listing, receipt: receipt, confirmedEdits: false)
-        }
-    }
-
-    func update(_ listing: CommunityListing, confirmedEdits: Bool) async {
-        let confirmed = pendingUpdate
-        pendingUpdate = nil
-        guard case .update = status(of: listing), let receipt = receipt(for: listing) else { return }
-        if let confirmed, confirmed.listing != listing || confirmed.receipt != receipt {
-            notice = "\(listing.name) changed. Review the update again."
-            return
-        }
-        await applyUpdate(listing, receipt: receipt, confirmedEdits: confirmedEdits)
-    }
-
     func requestReplace(_ listing: CommunityListing) {
         guard canReplace(listing) else { return }
         replacingReceipt = receipt(for: listing)
@@ -349,7 +316,7 @@ extension CommunityCatalog {
         sorted = mergedListings().sorted(by: ordered)
     }
 
-    private func perform(_ id: String, _ operation: () async throws -> URL?) async {
+    func perform(_ id: String, _ operation: () async throws -> URL?) async {
         guard busy.insert(id).inserted else { return }
         defer { busy.remove(id) }
         do {
@@ -376,10 +343,15 @@ extension CommunityCatalog {
         return try await configuration.removePalette(name, expected: receipt)
     }
 
-    static func addedCapabilities(_ package: CatalogPackage, since receipt: ShellStyleInstaller.Receipt) -> [String] {
-        let current = package.capabilityLines
+    static func addedCapabilities(
+        _ package: CatalogPackage, since receipt: ShellStyleInstaller.Receipt, network: Bool = true
+    ) -> [String] {
+        let shown = { (capabilities: CatalogCapabilities) in
+            network ? capabilities : CatalogCapabilities(files: capabilities.files, clipboard: capabilities.clipboard)
+        }
+        let current = CatalogPackage.capabilityLines(kind: package.kind, capabilities: shown(package.capabilities))
         guard let previous = receipt.capabilities else { return current }
-        let installed = CatalogPackage.capabilityLines(kind: package.kind, capabilities: previous)
+        let installed = CatalogPackage.capabilityLines(kind: package.kind, capabilities: shown(previous))
         var added: [String] = []
         for line in current where !installed.contains(line) {
             added.append(line)
@@ -408,15 +380,7 @@ extension CommunityCatalog {
         return !isRemoved(listing) && incompatibility(of: listing) == nil
     }
 
-    private func applyUpdate(
-        _ listing: CommunityListing, receipt: ShellStyleInstaller.Receipt, confirmedEdits: Bool
-    ) async {
-        guard !isRemoved(listing) else { return }
-        let expected = ShellStyleInstaller.Expectation(receipt: receipt, confirmedEdits: confirmedEdits)
-        await perform(listing.id) { [self] in try await place(listing, expected: expected) }
-    }
-
-    private func place(_ listing: CommunityListing, expected: ShellStyleInstaller.Expectation?) async throws -> URL? {
+    func place(_ listing: CommunityListing, expected: ShellStyleInstaller.Expectation?) async throws -> URL? {
         switch listing {
         case let .style(offer):
             let payload = try await stylePayload(offer)
@@ -450,7 +414,7 @@ extension CommunityCatalog {
         }
     }
 
-    private func stylePayload(_ offer: CommunityStyleOffer) async throws -> ShellStylePayload {
+    func stylePayload(_ offer: CommunityStyleOffer) async throws -> ShellStylePayload {
         try await Task.detached { try await offer.provider.payload(for: offer.listing) }.value
     }
 

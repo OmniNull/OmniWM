@@ -5,7 +5,7 @@ import Darwin
 import Foundation
 
 enum SettingsFileAccess {
-    struct Fingerprint: Equatable, Sendable {
+    struct Fingerprint: Hashable, Sendable {
         let deviceID: UInt64
         let inode: UInt64
         let modificationTimeNanoseconds: Int64

@@ -47,6 +47,7 @@ struct CommunityView: View {
                 intro: "This version can also:",
                 note: pending.editedLocally
                     ? "You changed its files. Your copy is kept as a backup." : nil,
+                hosts: pending.addedHosts,
                 action: "Update"
             ) { confirmed in
                 if confirmed {
@@ -218,6 +219,7 @@ private struct CommunityConfirmation: View {
     let lines: [String]
     let intro: String
     let note: String?
+    var hosts: [ShellNetworkHostDelta.Change] = []
     let action: String
     let finish: (Bool) -> Void
 
@@ -239,6 +241,15 @@ private struct CommunityConfirmation: View {
                     ForEach(lines, id: \.self) { Text("• \($0)").foregroundStyle(.secondary) }
                 }
             }
+            if !hosts.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("New network access, asked the first time it's used:").font(.callout)
+                    ForEach(hosts, id: \.principal) { change in
+                        Text("• \(Self.label(change.principal)): \(change.added.joined(separator: ", "))")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
             HStack {
                 Spacer()
@@ -248,6 +259,14 @@ private struct CommunityConfirmation: View {
         }
         .padding(20)
         .frame(width: 380)
+    }
+
+    private static func label(_ principal: ShellWidgetPrincipal) -> String {
+        switch principal.role {
+        case .root: "\(principal.name) (style)"
+        case .bar: "\(principal.name) (bar)"
+        case .component: "\(principal.name) (widget)"
+        }
     }
 }
 

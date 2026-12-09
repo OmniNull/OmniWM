@@ -212,6 +212,7 @@ actor ShellWidgetPackage {
     var loadedMain = ""
     var componentDescriptors: [ShellComponentDescriptor] = []
     var rootConsent: ShellConsentIdentity?
+    var rootNetworkSubject: ShellNetworkSubject?
     var rootPurpose: String?
     var hasComponents = false
     var reloadRequested = false
@@ -281,6 +282,7 @@ actor ShellWidgetPackage {
         storeProfile = source.profile
         httpDeclarations.update(source, components: [], permissions: permissions)
         rootConsent = source.consent
+        rootNetworkSubject = source.effectiveNetworkSubject
         rootPurpose = source.purpose
         guard omni_vm_set_service_generation(vm, services.generation) == OMNI_OK else {
             script = nil

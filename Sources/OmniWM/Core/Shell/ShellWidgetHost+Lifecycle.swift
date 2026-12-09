@@ -8,7 +8,7 @@ import OmniWMScriptHost
 
 extension ShellWidgetHost {
     func start() {
-        guard !started else { return }
+        guard !started, !configurationCoordinator.packageAdmissionHeld else { return }
         do {
             try SettingsFileAccess.ensureDirectoryExists(at: widgetsDirectory)
         } catch {
@@ -130,7 +130,13 @@ extension ShellWidgetHost {
         bars = [:]
         hasBarComponentPackages = false
         placedSlots = [:]
+        clearPermissionApprovals()
+    }
+
+    private func clearPermissionApprovals() {
         networkApprovals = [:]
+        hiddenBarMenuHosts = []
+        hiddenBarMenuNetworkSubject = nil
         providerApprovals = [:]
     }
 
@@ -189,7 +195,7 @@ extension ShellWidgetHost {
         reloadConfiguration: Bool = true, reusing inputs: SettingsFileVersions? = nil,
         barSnapshot: [ShellBarKey: ShellBarData]? = nil
     ) {
-        guard started, outbox != nil else { return }
+        guard started, outbox != nil, !configurationCoordinator.packageAdmissionHeld else { return }
         let (packages, directories) = discoverPackages()
         hasBarComponentPackages = packages.values.contains { $0.lastPathComponent == ShellComponentCatalog.sourceName }
         let barSnapshot = packages.isEmpty ? [:] : barSnapshot ?? barData()

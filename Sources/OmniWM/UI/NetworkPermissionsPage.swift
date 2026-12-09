@@ -28,6 +28,7 @@ struct NetworkPermissionsPage: Equatable {
         let name: String
         let declaredByShellConfig: Bool
         let state: HostState
+        var declared = true
 
         var id: String {
             name
@@ -48,7 +49,7 @@ struct NetworkPermissionsPage: Equatable {
         let principal: ShellWidgetPrincipal
         let title: String
         let purpose: String?
-        let hosts: [Host]
+        var hosts: [Host]
 
         var anchor: String {
             NetworkPermissionsPage.anchor(principal.role, principal.name)
@@ -78,38 +79,34 @@ struct NetworkPermissionsPage: Equatable {
     }
 
     init(
-        config: ShellConfig,
-        schemas: [String: ShellRootSettings],
+        declarations: [ShellNetworkDeclaration],
         catalog: ShellConfigurationCatalog?,
         apps: [ShellComponentDescriptor],
         permissions: ShellNetworkPermissions.Snapshot,
         pending: [ShellPermissionPrompts.Request]
     ) {
-        let installed = catalog?.entries.compactMap(\.descriptor) ?? []
-        let installedPrincipals = Set(installed.map(\.principal))
-        let descriptors = installed + apps
-        let instances = config.island?.components ?? []
-        var widgets = schemas.values.filter { !$0.network.isEmpty }.map { schema in
-            let principal = ShellWidgetPrincipal(
-                role: schema.widget == config.island?.root ? .root : .bar, name: schema.widget, source: schema.source
-            )
-            return Widget(
-                principal: principal, title: ShellBarLayout.title(of: schema.widget), purpose: schema.purpose,
-                hosts: Self.hosts(declared: schema.network, extended: [], for: principal, permissions)
+        let descriptors = (catalog?.entries.compactMap(\.descriptor) ?? []) + apps
+        var widgets = declarations.map { declaration in
+            Widget(
+                principal: declaration.principal, title: declaration.title, purpose: declaration.purpose,
+                hosts: Self.hosts(
+                    declared: Array(declaration.declaredHosts), extended: Array(declaration.overrideHosts),
+                    for: declaration.principal, permissions
+                )
             )
         }
-        for (principal, versions) in Dictionary(grouping: descriptors, by: \.principal) {
-            let descriptor = versions[0]
-            let extended = !installedPrincipals.contains(principal) ? [] : instances
-                .filter { $0.widget == descriptor.widget }
-                .flatMap { $0.capabilities?.network ?? [] }
+        let declaredPrincipals = Set(declarations.map(\.principal))
+        for (principal, versions) in Dictionary(grouping: apps, by: \.principal)
+            where !declaredPrincipals.contains(principal)
+        {
             let declared = versions.flatMap(\.capabilities.network)
-            guard !declared.isEmpty || !extended.isEmpty else { continue }
+            guard !declared.isEmpty else { continue }
             widgets.append(Widget(
-                principal: principal, title: descriptor.title, purpose: descriptor.capabilities.purpose,
-                hosts: Self.hosts(declared: declared, extended: extended, for: principal, permissions)
+                principal: principal, title: versions[0].title, purpose: versions[0].capabilities.purpose,
+                hosts: Self.hosts(declared: declared, extended: [], for: principal, permissions)
             ))
         }
+        Self.addUndeclared(permissions, to: &widgets)
         self.widgets = widgets.sorted { ($0.title, $0.id) < ($1.title, $1.id) }
         let widgetAnchors = Set(self.widgets.map(\.anchor))
         var listedPrograms: Set<ShellProviderApproval.Key> = []
@@ -123,6 +120,29 @@ struct NetworkPermissionsPage: Equatable {
                 title: descriptor.title,
                 state: Self.state(of: key, permissions, pending: pending)
             )
+        }
+    }
+
+    private static func addUndeclared(_ permissions: ShellNetworkPermissions.Snapshot, to widgets: inout [Widget]) {
+        var rows: [ShellWidgetPrincipal: Int] = [:]
+        for (index, widget) in widgets.enumerated() {
+            rows[widget.principal] = index
+        }
+        for (principal, saved) in permissions.widgets {
+            let listed = rows[principal].map { Set(widgets[$0].hosts.map(\.name)) } ?? []
+            let undeclared = saved.allowed.union(saved.denied).subtracting(listed).sorted().map { host in
+                Host(
+                    name: host, declaredByShellConfig: false,
+                    state: saved.denied.contains(host) ? .denied : .allowed, declared: false
+                )
+            }
+            guard !undeclared.isEmpty else { continue }
+            if let index = rows[principal] {
+                widgets[index].hosts += undeclared
+            } else {
+                let title = principal.role == .component ? principal.name : ShellBarLayout.title(of: principal.name)
+                widgets.append(Widget(principal: principal, title: title, purpose: nil, hosts: undeclared))
+            }
         }
     }
 

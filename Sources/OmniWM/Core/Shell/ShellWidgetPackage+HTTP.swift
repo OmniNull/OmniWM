@@ -120,22 +120,23 @@ extension ShellWidgetPackage {
     }
 
     private func requireApproval(_ policy: ShellHTTPPolicy, url: String) throws {
-        guard case let .widget(principal, hosts, permissions) = policy.current, let url = URL(string: url),
-              policy.decide(url) == .notApproved else { return }
-        let pending = permissions.undecided(hosts, for: principal)
+        let resolved = policy.current
+        guard case let .widget(subject, hosts, permissions) = resolved, let url = URL(string: url),
+              resolved.decideResolved(url) == .notApproved else { return }
+        let pending = permissions.undecided(hosts, for: subject)
         if pending.revision != networkApprovalRevision {
             networkApprovalRevision = pending.revision
             networkApprovals.removeAll()
         }
-        let key = ShellNetworkApproval.Key(principal: principal, hosts: pending.hosts)
+        let key = ShellNetworkApproval.Key(subject: subject, hosts: pending.hosts)
         if !pending.hosts.isEmpty, networkApprovals.insert(key).inserted {
-            let purpose = principal.role == .component
-                ? componentDescriptors.first(where: { $0.principal == principal })?.capabilities.purpose
+            let purpose = subject.principal.role == .component
+                ? componentDescriptors.first(where: { $0.effectiveNetworkSubject == subject })?.capabilities.purpose
                 : rootPurpose
             outbox.networkApproval(
                 name: name,
                 generation: generation,
-                approval: ShellNetworkApproval(key: key, purpose: purpose)
+                approval: ShellNetworkApproval(key: key, purpose: purpose, admissionEpoch: pending.admissionEpoch)
             )
         }
         throw ShellHTTPFailure("network_not_approved")

@@ -746,7 +746,7 @@ return {
 
 ### shellPermissions.widgets
 
-Each row requires `role` (`root`, `bar` or `component`), `name` and `source` (the canonical resolved widget folder). `allowed` and `denied` are host arrays, both empty by default. A host absent from both is **Not asked**. Reset removes its user decision. One principal’s choices apply across its instances, displays and profiles; an override or symlink retarget to another source folder has separate decisions.
+Each row requires `role` (`root`, `bar` or `component`), `name` and `source`: the package's origin (`origin:<repository id>/<kind>/<path>`) for a widget or style installed from Community or GitHub, otherwise the canonical resolved widget folder. `allowed` and `denied` are host arrays, both empty by default. A host absent from both is **Not asked**. Reset removes its user decision. A saved host that its widget no longer declares stays listed as **Not currently declared**, with its own Reset. One principal’s choices apply across its instances, displays and profiles; an override or symlink retarget to another source folder has separate decisions.
 
 ```lua
 return {
