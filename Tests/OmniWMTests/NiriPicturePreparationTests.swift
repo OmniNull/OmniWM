@@ -55,7 +55,7 @@ final class NiriPicturePreparationTests: XCTestCase {
                 hasCompletedInitialRefresh: true, useScrollAnimationPath: false, removalSeed: nil, gap: gap,
                 niriWorkingFrame: frame, fullscreenLayoutFrame: frame, displayRefreshRate: 60,
                 isActiveWorkspace: true, quietArrivalTokens: [],
-                edgePictures: NiriEdgePictureState(isAvailable: true, parkedAboveTokens: parked)
+                edgePictures: NiriEdgePictureState(isAvailable: orientation == .vertical, parkedAboveTokens: parked)
             )
         }
     }

@@ -5,15 +5,22 @@ import AppKit
 import QuartzCore
 
 extension NiriLayoutHandler {
+    func readySharedEdgeTokens(in workspaceId: WorkspaceDescriptor.ID) -> Set<WindowToken> {
+        guard let controller, controller.settings.niri.showSharedEdgePreviews,
+              let monitor = controller.niriEngine?.monitorForWorkspace(workspaceId), monitor.orientation == .horizontal
+        else { return [] }
+        return controller.niriEdgePictures.readyTokens(in: workspaceId, on: monitor)
+    }
+
     func edgePictureState(for input: WorkspaceRefreshInput) -> NiriEdgePictureState {
         guard input.isActiveWorkspace, let controller else { return .none }
         if input.monitor.orientation == .horizontal {
-            guard controller.settings.niri.showSharedEdgePreviews,
+            guard controller.settings.niri.showSharedEdgePreviews, controller.niriEngine?.edgePicturesAvailable == true,
                   controller.workspaceManager.monitors.contains(where: {
                       NiriMonitorPlaneGeometry.sharedHorizontalEdge(of: input.monitor.frame, with: $0.frame) != nil
                   }) else { return .none }
         }
-        let available = ScreenCapturePermissionMonitor.shared.isGranted
+        let available = controller.niriEngine?.edgePicturesAvailable ?? ScreenCapturePermissionMonitor.shared.isGranted
         let cached = controller.niriEdgePictures.readyTokens
         var ready: Set<WindowToken> = []
         var parkedAbove: Set<WindowToken> = []

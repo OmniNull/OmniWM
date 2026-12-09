@@ -12,13 +12,14 @@ enum NiriMonitorPlaneGeometry {
         return nil
     }
 
-    static func crossesSharedHorizontalEdge(
+    static func sharedHorizontalOverflowEdge(
         _ frame: CGRect, source: HiddenPlacementMonitorContext, monitors: [HiddenPlacementMonitorContext]
-    ) -> Bool {
-        !frame.intersection(source.frame).isEmpty && monitors.contains {
-            $0.id != source.id && sharedHorizontalEdge(of: source.frame, with: $0.frame) != nil
-                && !frame.intersection($0.frame).isEmpty
+    ) -> AxisHideEdge? {
+        guard !source.frame.contains(frame), !frame.intersection(source.frame).isEmpty else { return nil }
+        for monitor in monitors where monitor.id != source.id && !frame.intersection(monitor.frame).isEmpty {
+            if let edge = sharedHorizontalEdge(of: source.frame, with: monitor.frame) { return edge }
         }
+        return nil
     }
 
     static func clampedFrame(
@@ -207,11 +208,11 @@ struct NiriSettledCoverageEvaluator {
             hasSharedEdgePicture: Bool = false
         ) -> CGRect? {
             if orientation == .horizontal, hasSharedEdgePicture,
-               NiriMonitorPlaneGeometry.crossesSharedHorizontalEdge(
+               NiriMonitorPlaneGeometry.sharedHorizontalOverflowEdge(
                    renderedRect, source: sourceMonitor, monitors: monitors
-               )
+               ) != nil
             {
-                let visible = renderedRect.intersection(workingFrame)
+                let visible = renderedRect.intersection(sourceMonitor.frame).intersection(workingFrame)
                 return visible.isEmpty ? nil : visible
             }
             if orientation == .vertical, !edgePicturesAvailable, !isActive,
@@ -477,9 +478,8 @@ extension NiriLayoutEngine {
 
             let activeIndex = projectedState.activeColumnIndex.clamped(to: 0 ... containers.count - 1)
             var readyColumns: Set<Int> = []
-            if context.orientation == .horizontal, edgePicturesAvailable,
-               let ready = sharedEdgePictureTokens?(context.workspaceId, sourceMonitor), !ready.isEmpty
-            {
+            let ready = context.readySharedEdgeTokens
+            if context.orientation == .horizontal, edgePicturesAvailable, !ready.isEmpty {
                 for (index, column) in containers.enumerated() {
                     let windows = projectedWindows(in: column, workspaceId: context.workspaceId)
                     if column.isTabbed {

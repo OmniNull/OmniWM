@@ -103,6 +103,10 @@ struct NiriWorkspaceSnapshot {
     let isActiveWorkspace: Bool
     let quietArrivalTokens: Set<WindowToken>
     var edgePictures: NiriEdgePictureState = .none
+
+    var showsSharedEdgePreviews: Bool {
+        monitor.orientation == .horizontal && edgePictures.isAvailable
+    }
 }
 
 struct DwindleWorkspaceSnapshot {

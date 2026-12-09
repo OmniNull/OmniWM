@@ -401,7 +401,7 @@ extension ServiceLifecycleManager {
         guard let controller else { return }
         controller.niriEdgePictures.frameApplicationEnded(
             token: WindowToken(pid: result.pid, windowId: result.windowId),
-            targetFrame: result.targetFrame
+            targetFrame: result.targetFrame, confirmedFrame: result.confirmedFrame
         )
         controller.axEventHandler.releaseFocusLossRescan(windowId: result.windowId)
         controller.axEventHandler.clearTerminalFrameFailure(windowId: result.windowId)

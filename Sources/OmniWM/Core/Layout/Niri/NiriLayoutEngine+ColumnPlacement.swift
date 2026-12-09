@@ -260,9 +260,9 @@ extension NiriLayoutEngine {
             edgePictures: pass.context.orientation == .horizontal
                 ? NiriColumnPictureState(isAvailable: pass.context.edgePictures.isAvailable)
                 : pass.context.edgePictures.columnState(
-                column, activeTab: column.column.isTabbed ? projectedActiveWindow(in: column) : nil,
-                isActive: index == pass.activeIndex, isSettled: pass.isSettled
-            )
+                    column, activeTab: column.column.isTabbed ? projectedActiveWindow(in: column) : nil,
+                    isActive: index == pass.activeIndex, isSettled: pass.isSettled
+                )
         )
         if pass.context.recordsPresentationGeometry {
             column.column.edgeHiddenFrame = visibility.isEdgeHidden ? visibility.visibleRect : nil

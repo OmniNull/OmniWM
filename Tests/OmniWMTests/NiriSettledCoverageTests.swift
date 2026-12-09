@@ -153,9 +153,9 @@ final class NiriSettledCoverageTests: NiriInteractionTestCase {
         let source = monitorContext(displayId: 1, frame: screen)
         let fragment = CGRect(x: -40, y: 100, width: 90, height: 80)
         func crosses(_ frame: CGRect, neighbor: CGRect) -> Bool {
-            NiriMonitorPlaneGeometry.crossesSharedHorizontalEdge(
+            NiriMonitorPlaneGeometry.sharedHorizontalOverflowEdge(
                 frame, source: source, monitors: [source, monitorContext(displayId: 2, frame: neighbor)]
-            )
+            ) != nil
         }
         let adjacent = screen.offsetBy(dx: screen.width, dy: 100)
         XCTAssertTrue(crosses(fragment, neighbor: adjacent))

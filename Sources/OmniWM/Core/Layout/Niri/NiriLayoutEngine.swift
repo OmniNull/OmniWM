@@ -42,7 +42,6 @@ final class NiriLayoutEngine {
     var shrinkToFit = false
 
     var edgePicturesAvailable = true
-    var sharedEdgePictureTokens: ((WorkspaceDescriptor.ID, NiriMonitor) -> Set<WindowToken>)?
 
     var renderStyle: NiriRenderStyle = .default
 

@@ -9,7 +9,10 @@ struct NiriEdgePictureGeometry: Equatable {
     let visibleFrame: CGRect
     let otherDisplayFrames: [CGRect]
 
-    init?(frame: CGRect, displayFrame: CGRect, otherDisplayFrames: [CGRect] = []) {
+    private let clipsToSourceDisplay: Bool
+
+    init?(frame: CGRect, displayFrame: CGRect, otherDisplayFrames: [CGRect] = [], clipsToSourceDisplay: Bool = false) {
+        self.clipsToSourceDisplay = clipsToSourceDisplay
         let visible = frame.intersection(displayFrame)
         guard frame.size.hasFinitePositiveDimensions(), frame.origin.x.isFinite, frame.origin.y.isFinite,
               !visible.isNull, !visible.isEmpty else { return nil }
@@ -27,7 +30,7 @@ struct NiriEdgePictureGeometry: Equatable {
     }
 
     var requiresDisplayClip: Bool {
-        Self.overlapsDisplay(frame, otherDisplayFrames: otherDisplayFrames)
+        clipsToSourceDisplay || Self.overlapsDisplay(frame, otherDisplayFrames: otherDisplayFrames)
     }
 
     var panelFrame: CGRect {
@@ -46,6 +49,7 @@ struct NiriEdgePicturePresentation: Equatable {
     let windowId: UInt32
     var otherDisplayFrames: [CGRect] = []
     var isMoving = false
+    var clipsToSourceDisplay = false
 }
 
 @MainActor
@@ -90,7 +94,13 @@ final class NiriEdgePictures {
         var content: NiriPictureContent?
         var stream: NiriPictureStreamSession?
         var surface: (any NiriEdgePictureSurface)?
-        var revealFrame: CGRect?
+        var revealFrame: CGRect? {
+            didSet {
+                if revealFrame != oldValue { confirmedRevealFrame = nil }
+            }
+        }
+
+        var confirmedRevealFrame: CGRect?
         var isResting = false
 
         init(
@@ -186,7 +196,8 @@ final class NiriEdgePictures {
             if desired[token] != nil { continue }
             guard let change = plan.diff.frameChanges.first(where: { $0.token == token }),
                   let geometry = NiriEdgePictureGeometry(
-                      frame: change.frame, displayFrame: plan.monitor.frame, otherDisplayFrames: otherDisplays
+                      frame: change.frame, displayFrame: plan.monitor.frame, otherDisplayFrames: otherDisplays,
+                      clipsToSourceDisplay: plan.diff.showsSharedEdgePreviews
                   )
             else { retirePicture(token)
                 continue
@@ -203,7 +214,8 @@ final class NiriEdgePictures {
         }
         for (token, frame) in desired {
             guard let geometry = NiriEdgePictureGeometry(
-                frame: frame, displayFrame: plan.monitor.frame, otherDisplayFrames: otherDisplays
+                frame: frame, displayFrame: plan.monitor.frame, otherDisplayFrames: otherDisplays,
+                clipsToSourceDisplay: plan.diff.showsSharedEdgePreviews
             )
             else { retirePicture(token)
                 continue
@@ -231,18 +243,25 @@ final class NiriEdgePictures {
         }
     }
 
-    func frameApplicationEnded(token: WindowToken, targetFrame: CGRect, applied: Bool = true) {
+    func frameApplicationEnded(
+        token: WindowToken, targetFrame: CGRect, applied: Bool = true, confirmedFrame: CGRect? = nil
+    ) {
         finishPendingCapture(token, targetFrame: targetFrame, applied: applied)
         guard let picture = pictures[token], picture.revealFrame == targetFrame else { return }
         if picture.orientation == .horizontal {
-            guard applied, nativeWindowReachedReveal(token, picture: picture) else { return }
+            guard applied else { return }
+            if let confirmedFrame, picture.displayFrame.contains(confirmedFrame),
+               !confirmedFrame.intersection(targetFrame).isEmpty {
+                picture.confirmedRevealFrame = confirmedFrame
+            }
+            guard nativeWindowReachedReveal(token, picture: picture) else { return }
         }
         retirePicture(token)
     }
 
     private func nativeWindowReachedReveal(_ token: WindowToken, picture: Picture) -> Bool {
-        guard let target = picture.revealFrame, let actual = observedNativeFrame(token),
-              actual.approximatelyEqual(to: target, tolerance: 1 / max(1, picture.scale))
+        guard let target = picture.confirmedRevealFrame ?? picture.revealFrame, let actual = observedNativeFrame(token),
+              actual.approximatelyEqual(to: target, tolerance: FrameTolerance.frameWrite)
         else { return false }
         return !picture.geometry.otherDisplayFrames.contains { !actual.intersection($0).isEmpty }
     }
@@ -339,7 +358,8 @@ final class NiriEdgePictures {
         guard let picture = pictures[token], let windowId = picture.surface?.windowId else { return nil }
         return NiriEdgePicturePresentation(
             frame: picture.geometry.frame, displayFrame: picture.displayFrame, scale: picture.scale, windowId: windowId,
-            otherDisplayFrames: picture.geometry.otherDisplayFrames, isMoving: !picture.isResting
+            otherDisplayFrames: picture.geometry.otherDisplayFrames, isMoving: !picture.isResting,
+            clipsToSourceDisplay: picture.orientation == .horizontal
         )
     }
 

@@ -142,12 +142,13 @@ struct NiriLayoutViewport {
                 }
             }
         }
-        if orientation == .horizontal, edgePictures.isAvailable, case .hidden = visibilityState,
+        if orientation == .horizontal, edgePictures.isAvailable,
            let source = hiddenPlacementMonitor,
-           NiriMonitorPlaneGeometry.crossesSharedHorizontalEdge(
+           let edge = NiriMonitorPlaneGeometry.sharedHorizontalOverflowEdge(
                visibilityRect, source: source, monitors: hiddenPlacementMonitors
            )
         {
+            visibilityState = .hidden(edge)
             isEdgeHidden = true
         }
         return NiriColumnVisibility(

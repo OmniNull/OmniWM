@@ -226,7 +226,7 @@ extension NiriLayoutHandler {
                     motion: motion,
                     workingFrame: workingFrame,
                     gaps: gaps,
-                    orientation: orientation
+                    orientation: orientation, readySharedEdgeTokens: readySharedEdgeTokens(in: wsId)
                 ),
                 state: &state
             )
@@ -262,7 +262,7 @@ extension NiriLayoutHandler {
                         motion: motion,
                         workingFrame: workingFrame,
                         gaps: gaps,
-                        orientation: orientation
+                        orientation: orientation, readySharedEdgeTokens: readySharedEdgeTokens(in: wsId)
                     ),
                     state: &state
                 )
