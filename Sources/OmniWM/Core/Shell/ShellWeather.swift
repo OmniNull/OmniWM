@@ -40,6 +40,8 @@ struct ShellWeatherDay: Equatable, Sendable {
 }
 
 struct ShellWeather: Equatable, Sendable {
+    static let rainProbabilityRange: ClosedRange<Double> = 0 ... 100
+
     var temp: Double
     var feels: Double?
     var high: Double?
@@ -243,7 +245,7 @@ enum ShellWeatherClient {
             feels: report.current.feelsLike,
             high: report.daily?.high.first ?? nil,
             low: report.daily?.low.first ?? nil,
-            rain: report.daily?.rain.first ?? nil,
+            rain: rainProbability(report.daily?.rain.first ?? nil),
             wind: report.current.windSpeed,
             humidity: report.current.humidity,
             sunrise: report.daily?.sunrise?.first ?? nil,
@@ -254,6 +256,11 @@ enum ShellWeatherClient {
             hours: report.hourly.map { hours($0, zone: zone, locale: locale) } ?? [],
             days: report.daily.map { days($0, zone: zone, locale: locale) } ?? []
         )
+    }
+
+    private static func rainProbability(_ value: Double?) -> Double? {
+        let range = ShellWeather.rainProbabilityRange
+        return value.map { min(max($0, range.lowerBound), range.upperBound) }
     }
 
     private static func hours(_ hourly: WeatherHourly, zone: TimeZone, locale: Locale) -> [ShellWeatherHour] {
@@ -271,7 +278,7 @@ enum ShellWeatherClient {
                 temp: temp,
                 code: code,
                 day: (index < hourly.isDay.count ? hourly.isDay[index] : 1) == 1,
-                rain: hourly.rain.flatMap { index < $0.count ? $0[index] : nil }
+                rain: rainProbability(hourly.rain.flatMap { index < $0.count ? $0[index] : nil })
             )
         }
     }
@@ -296,7 +303,7 @@ enum ShellWeatherClient {
                 high: high,
                 low: low,
                 code: code,
-                rain: index < daily.rain.count ? daily.rain[index] : nil
+                rain: rainProbability(index < daily.rain.count ? daily.rain[index] : nil)
             )
         }
     }
