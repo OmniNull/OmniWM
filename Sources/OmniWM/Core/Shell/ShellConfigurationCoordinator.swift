@@ -61,6 +61,7 @@ final class ShellConfigurationCoordinator {
     @ObservationIgnored var onPackageAdmissionChange: (@MainActor (Bool) -> Void)?
     @ObservationIgnored var changingApps: Set<String> = []
     @ObservationIgnored var onAppPackageChange: (@MainActor (String, Bool) -> Void)?
+    @ObservationIgnored var onProviderAdmissionChange: (@MainActor (_ committed: Bool) -> Void)?
     @ObservationIgnored var commitNetworkDecisions: (@MainActor (ShellNetworkHostDelta) throws -> Void)?
 
     init(

@@ -740,7 +740,7 @@ return {
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `widgets` *(optional)* | array of tables | `{}` | Remembered per-host Allow and Deny for widget principals |
-| `programs` *(optional)* | array of tables | `{}` | Native program trust or denial, bound to the source, command and executable digest |
+| `programs` *(optional)* | array of tables | `{}` | Native program trust or denial, bound to the source, installed version, command and executable digest |
 | `links` *(optional)* | array of tables | `{}` | Whether a widget from Community or GitHub may open links without a click |
 | `services` *(optional)* | table | both on | Global `weather` and `lyrics` switches |
 
@@ -768,7 +768,7 @@ Hosts are exact names or IP literals, not URLs, with no wildcard or subdomain gr
 
 ### shellPermissions.programs
 
-Each row requires `name`, `source` and a `command` string array. `sha256` is optional; when present it is the approved executable digest. `denied` defaults to `false` and overrides approval for that source/command until Reset. The UI writes the observed digest for both Allow and Deny. Use the trust prompt to record the actual digest; this illustrative row denies a program without inventing an approval hash:
+Each row requires `name`, `source` and a `command` string array. `source` is the package's origin for a program installed from Community or GitHub, otherwise its resolved component folder. `version` and `payload` record the installed package version and its files' identity; a program from a newer version, or from different files, needs its own row. `sha256` is optional; when present it is the approved executable digest. `denied` defaults to `false` and overrides approval for that row until Reset. A program installed from GitHub before OmniWM recorded package origins keeps its answer only until OmniWM quits. The UI writes the observed digest for both Allow and Deny. Use the trust prompt to record the actual digest; this illustrative row denies a program without inventing an approval hash:
 
 ```lua
 return {

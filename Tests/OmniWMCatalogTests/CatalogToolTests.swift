@@ -226,10 +226,10 @@ final class CatalogToolTests: XCTestCase {
         let index = try await fixture.build()
         XCTAssertEqual(index.packages.map(\.id), ["\(fixture.id)/\(valid)"])
         let expectedSkips = [
-            native: "Provider declaration",
-            nested: "widgets/child/\(CatalogManifest.widgetFile)",
-            "widgets/executable": "run is a symlink, executable or other unsupported file",
-            "widgets/linked": "alias is a symlink, executable or other unsupported file",
+            native: "declares run, which isn't an executable file",
+            nested: "widgets/child provider command must name a program",
+            "widgets/executable": "run is executable, but no provider declares it",
+            "widgets/linked": "alias is a symlink",
             "styles/preview": missingPreview,
             "widgets/oversized": "extra.luau exceeds the Luau source limit"
         ]
@@ -288,7 +288,38 @@ final class CatalogToolTests: XCTestCase {
         XCTAssertEqual(index.packages.first?.capabilities.network, [fixture.host])
         let skip = try XCTUnwrap(index.skipped.first { $0.source == "\(fixture.id)/apps/runner/" })
         XCTAssertEqual(index.skipped.count, 1)
-        XCTAssertTrue(skip.reason.contains("Provider declaration"), skip.reason)
+        XCTAssertTrue(skip.reason.contains("declares run"), skip.reason)
+    }
+
+    func testAProgramPackageIsSkippedWithoutAFloorAndListedWithItsMetadataWithOne() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let widget = "widgets/uptime"
+        let program = "run"
+        let bytes = Data("program bytes".utf8)
+        try fixture.writeWidget(
+            at: widget,
+            version: fixture.version,
+            extra: ", provider = { command = { \"\(program)\", \"--fast\" } }"
+        )
+        try fixture.write(String(decoding: bytes, as: UTF8.self), at: "\(widget)/\(program)")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: fixture.url("\(widget)/\(program)").path
+        )
+
+        let refused = try await fixture.build()
+        XCTAssertEqual(refused.packages, [])
+        XCTAssertTrue(try XCTUnwrap(refused.skipped.first).reason.contains("once an OmniWM release supports them"))
+
+        let floor = "9.1.0"
+        let listed = try await fixture.build(programsFloor: floor)
+        let package = try XCTUnwrap(listed.packages.first)
+        XCTAssertEqual(package.capabilities.programs, [
+            CatalogProgram(path: program, argv: [program, "--fast"], sha256: CatalogVerification.sha256(bytes))
+        ])
+        XCTAssertEqual(package.minOmniWM, floor)
+        XCTAssertEqual(try fixture.payload(for: package).files.first { $0.path == program }?.executable, true)
     }
 
     func testBuildsAWindowedComponentAtTheSourceRootAsAnApp() async throws {
@@ -420,8 +451,11 @@ extension CatalogToolTests {
             )
         }
 
-        func build() async throws -> CatalogIndex {
-            try await CatalogBuilder(generatedAt: date).build(sourcesFile: sourcesFile, output: output)
+        func build(programsFloor: String? = nil) async throws -> CatalogIndex {
+            try await CatalogBuilder(generatedAt: date, programsFloor: programsFloor).build(
+                sourcesFile: sourcesFile,
+                output: output
+            )
         }
 
         func remove() {

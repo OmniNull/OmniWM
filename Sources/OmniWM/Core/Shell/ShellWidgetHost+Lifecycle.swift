@@ -135,6 +135,7 @@ extension ShellWidgetHost {
 
     private func clearPermissionApprovals() {
         networkApprovals = [:]
+        hiddenBarMenuProgramKeys = []
         hiddenBarMenuHosts = []
         hiddenBarMenuNetworkSubject = nil
         providerApprovals = [:]

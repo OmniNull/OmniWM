@@ -12,13 +12,8 @@ extension CommunityCatalog {
         do {
             guard let prepared = try await prepareUpdate(listing, receipt: receipt),
                   receipt == self.receipt(for: listing), isCurrent(listing) else { return }
-            let added = listing.package.map { Self.addedCapabilities($0, since: receipt, network: false) } ?? []
-            let hosts = prepared.delta.changes.filter { !$0.added.isEmpty }
-            if prepared.editedLocally || !added.isEmpty || !hosts.isEmpty {
-                pendingUpdate = PendingUpdate(
-                    listing: listing, addedCapabilities: added, addedHosts: hosts,
-                    editedLocally: prepared.editedLocally, receipt: receipt, prepared: prepared
-                )
+            if let pending = try pending(listing, prepared, receipt: receipt) {
+                if confirmationSlotIsFree { pendingUpdate = pending }
             } else {
                 await commit(listing, prepared, confirmedEdits: false)
             }
@@ -43,6 +38,11 @@ extension CommunityCatalog {
         } else {
             do {
                 guard let prepared = try await prepareUpdate(listing, receipt: receipt) else { return }
+                let programs = try ShellPackagePrograms.validate(prepared.update)
+                guard programs.isEmpty else {
+                    if confirmationSlotIsFree { pendingUpdate = try pending(listing, prepared, receipt: receipt) }
+                    return
+                }
                 await commit(listing, prepared, confirmedEdits: confirmedEdits)
             } catch {
                 notice = Self.message(for: error)
@@ -52,12 +52,30 @@ extension CommunityCatalog {
 }
 
 extension CommunityCatalog {
+    static func addedCapabilities(
+        _ package: CatalogPackage, since receipt: ShellStyleInstaller.Receipt, network: Bool = true
+    ) -> [String] {
+        let shown = { (capabilities: CatalogCapabilities) in
+            network ? capabilities : CatalogCapabilities(files: capabilities.files, clipboard: capabilities.clipboard)
+        }
+        let current = CatalogPackage.capabilityLines(kind: package.kind, capabilities: shown(package.capabilities))
+        guard let previous = receipt.capabilities else { return current }
+        let installed = CatalogPackage.capabilityLines(kind: package.kind, capabilities: shown(previous))
+        var added: [String] = []
+        for line in current where !installed.contains(line) {
+            added.append(line)
+        }
+        return added
+    }
+
     private func applyUpdate(
         _ listing: CommunityListing, receipt: ShellStyleInstaller.Receipt, confirmedEdits: Bool
     ) async {
-        guard !isRemoved(listing) else { return }
+        guard !isRemoved(listing), case let .catalog(package) = listing, let source else { return }
         let expected = ShellStyleInstaller.Expectation(receipt: receipt, confirmedEdits: confirmedEdits)
-        await perform(listing.id) { [self] in try await place(listing, expected: expected) }
+        await perform(listing.id) { [self] in
+            try await placeCatalogPackage(package, payload: source.payload(for: package), expected: expected)
+        }
     }
 
     private func requestPaletteUpdate(_ listing: CommunityListing, receipt: ShellStyleInstaller.Receipt) async {
@@ -69,13 +87,27 @@ extension CommunityCatalog {
         guard receipt == self.receipt(for: listing) else { return }
         let added = listing.package.map { Self.addedCapabilities($0, since: receipt) } ?? []
         if changed || !added.isEmpty {
+            guard confirmationSlotIsFree else { return }
             pendingUpdate = PendingUpdate(
-                listing: listing, addedCapabilities: added, addedHosts: [], editedLocally: changed,
+                listing: listing, addedCapabilities: added, addedHosts: [], programs: [], editedLocally: changed,
                 receipt: receipt, prepared: nil
             )
         } else {
             await applyUpdate(listing, receipt: receipt, confirmedEdits: false)
         }
+    }
+
+    private func pending(
+        _ listing: CommunityListing, _ prepared: ShellPreparedNetworkUpdate, receipt: ShellStyleInstaller.Receipt
+    ) throws -> PendingUpdate? {
+        let added = listing.package.map { Self.addedCapabilities($0, since: receipt, network: false) } ?? []
+        let hosts = prepared.delta.changes.filter { !$0.added.isEmpty }
+        let programs = try ShellPackagePrograms.validate(prepared.update).map(\.path)
+        guard prepared.editedLocally || !added.isEmpty || !hosts.isEmpty || !programs.isEmpty else { return nil }
+        return PendingUpdate(
+            listing: listing, addedCapabilities: added, addedHosts: hosts, programs: programs,
+            editedLocally: prepared.editedLocally, receipt: receipt, prepared: prepared
+        )
     }
 
     private func isCurrent(_ listing: CommunityListing) -> Bool {
@@ -92,7 +124,7 @@ extension CommunityCatalog {
         let update: ShellPackageNetworkUpdate
         switch listing {
         case let .style(offer):
-            update = try await .style(stylePayload(offer), catalog: nil)
+            update = try await .style(Self.fetchStyle(offer).payload, catalog: nil)
         case let .catalog(package):
             guard let source, package.kind != .palette else { return nil }
             let payload = try await source.payload(for: package)

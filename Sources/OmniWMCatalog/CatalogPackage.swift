@@ -66,15 +66,42 @@ package struct CatalogRepository: Codable, Equatable, Sendable {
     }
 }
 
+package struct CatalogProgram: Codable, Hashable, Sendable {
+    package let path: String
+    package let argv: [String]
+    package let sha256: String
+
+    package init(path: String, argv: [String], sha256: String) {
+        self.path = path
+        self.argv = argv
+        self.sha256 = sha256
+    }
+}
+
 package struct CatalogCapabilities: Codable, Equatable, Sendable {
     package let network: [String]
     package let files: Bool
     package let clipboard: Bool
+    package let programs: [CatalogProgram]
 
-    package init(network: [String] = [], files: Bool = false, clipboard: Bool = false) {
+    package init(
+        network: [String] = [],
+        files: Bool = false,
+        clipboard: Bool = false,
+        programs: [CatalogProgram] = []
+    ) {
         self.network = network
         self.files = files
         self.clipboard = clipboard
+        self.programs = programs
+    }
+
+    package init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        network = try container.decodeIfPresent([String].self, forKey: .network) ?? []
+        files = try container.decodeIfPresent(Bool.self, forKey: .files) ?? false
+        clipboard = try container.decodeIfPresent(Bool.self, forKey: .clipboard) ?? false
+        programs = try container.decodeIfPresent([CatalogProgram].self, forKey: .programs) ?? []
     }
 }
 

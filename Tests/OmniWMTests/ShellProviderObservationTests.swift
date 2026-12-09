@@ -183,6 +183,76 @@ final class ShellProviderObservationTests: XCTestCase {
         XCTAssertEqual(watchDescriptorCount(under: directory), 0)
     }
 
+    func testAProviderAliasRetargetCannotUseTheOldFolderAllowForIdenticalBytes() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = try fixture(directory.appendingPathComponent("first"))
+        let second = try fixture(directory.appendingPathComponent("second"))
+        let link = directory.appendingPathComponent("component", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: first.folder)
+        let stale = try ShellProviderConfiguration.fixture(widget: first.widget, folder: link, command: first.command)
+        let permissions = ShellNetworkPermissions()
+        permissions.approveProvider(stale)
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: second.folder)
+        let requested = expectation(description: "The new folder needs its own decision")
+        let owner = ShellServiceOwner(generation: 787, owner: 1, epoch: 1)
+        let inbox = ShellProviderInbox()
+        let provider = ShellProvider(owner: owner, inbox: inbox, permissions: permissions, trustNeeded: { approval in
+            XCTAssertEqual(approval.key, second.approvalKey)
+            XCTAssertEqual(approval.sha256, first.sha256)
+            requested.fulfill()
+        })
+        addTeardownBlock { await provider.close() }
+
+        await provider.reconcile(stale)
+
+        XCTAssertEqual(inbox.binding(for: owner)?.status, .notApproved)
+        await fulfillment(of: [requested], timeout: failureBound)
+
+        var decisions = ShellPermissionDecisions()
+        for configuration in [stale, second] {
+            let digest = try XCTUnwrap(configuration.sha256)
+            decisions.setProgram(.allowed, for: ShellProviderApproval(key: configuration.approvalKey, sha256: digest))
+        }
+        permissions.update(decisions: decisions)
+        await provider.reconcile(stale)
+        XCTAssertEqual(inbox.binding(for: owner)?.status, .notApproved)
+        do {
+            _ = try await provider.launchDeclaration(stale)
+            XCTFail("Both Allows still require preparing the newly selected folder")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "provider_not_approved")
+        }
+    }
+
+    func testRevalidatingAnOldDescriptorRetainsTheOriginallySelectedFolder() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = try fixture(directory.appendingPathComponent("first"))
+        let second = try fixture(directory.appendingPathComponent("second"))
+        let link = directory.appendingPathComponent("component", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: first.folder)
+        let descriptor = ShellComponentDescriptor(
+            widget: first.widget, title: first.widget, icon: "", views: ["compact"], uses: [], options: [:],
+            capabilities: ShellComponentCapabilities(provider: true), providerCommand: first.command, folder: link
+        )
+        let permissions = ShellNetworkPermissions()
+        permissions.approveProvider(first)
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: second.folder)
+
+        let configuration = try ShellProviderConfiguration(
+            instance: ShellComponentInstance(id: first.instance, widget: first.widget),
+            descriptor: descriptor, permissions: permissions
+        )
+
+        XCTAssertEqual(configuration.folder.path, first.folder.path)
+        XCTAssertEqual(configuration.watchedFolder, link)
+        XCTAssertEqual(configuration.approvalKey, first.approvalKey)
+        XCTAssertEqual(configuration.sha256, first.sha256)
+    }
+
     func testComponentLinkRetargetingStillObservesAnInitiallyMissingExecutable() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

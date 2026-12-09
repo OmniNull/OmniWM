@@ -223,6 +223,11 @@ extension ShellWidgetHost {
         let state = WidgetState(name: "hidden-bar-menu", sourceURL: url)
         do {
             let source = try widgetSource(of: state)
+            let enabled = Set(source.components.lazy.filter(\.enabled).map(\.widget))
+            hiddenBarMenuProgramKeys = Set(
+                source.componentDescriptors.lazy.filter { enabled.contains($0.widget) }
+                    .compactMap(\.providerApprovalKey)
+            )
             hiddenBarMenuHosts = source.declaredHosts
             hiddenBarMenuNetworkSubject = source.effectiveNetworkSubject
             pruneApprovals()
@@ -259,6 +264,10 @@ extension ShellWidgetHost {
         if let menu { releaseShellFocus(from: menu.popout.surface, restore: true) }
         hiddenBarMenu = nil
         menu?.close()
+        if !hiddenBarMenuProgramKeys.isEmpty {
+            hiddenBarMenuProgramKeys.removeAll()
+            pruneApprovals()
+        }
         let onClose = onHiddenBarMenuClose
         onHiddenBarMenuClose = nil
         onClose?()

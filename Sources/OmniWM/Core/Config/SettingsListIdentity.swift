@@ -106,7 +106,10 @@ enum SettingsListIdentity {
         case ["shellPermissions", "widgets"]:
             return .list([row["role"], row["name"], row["source"]].compactMap { $0 })
         case ["shellPermissions", "programs"]:
-            return .list([row["name"], row["source"], row["command"]].compactMap { $0 })
+            let declaration = [row["name"], row["source"], row["command"]].compactMap { $0 }
+            return .list(declaration + [
+                .list([row["version"]].compactMap { $0 }), .list([row["payload"]].compactMap { $0 })
+            ])
         case ["shellPermissions", "links"]:
             return .list([row["role"], row["name"], row["source"]].compactMap { $0 })
         default:

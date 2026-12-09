@@ -35,6 +35,8 @@ Open **Community** from the OmniWM status menu, or with the **Community** button
 
 For another public repository, choose **Add from GitHub…**, paste its main-page URL (`https://github.com/owner/repository`), and choose **Load**. Only install styles from authors you trust: a style runs code in OmniWM. Each browse uses one snapshot of the repository's default branch. Official styles use your app's release tag; development builds can use the checkout.
 
+A package that carries a program shows **Contains a program** in its row and details, and the Install, Update and Replace sheets name each program. A program runs with your full user rights, outside OmniShell's sandbox; processes it starts, and their effects, can outlast an update or removal; network and link permissions don't limit it. If GitHub couldn't list a whole repository, or is limiting requests, its styles show **Programs not checked**, and the sheet checks the downloaded files instead. Official styles never carry programs.
+
 Other GitHub repositories with installed styles appear under **Added from GitHub**. Browsing alone does not save one; removing its last installed style removes its link.
 
 **Update** appears when the same source offers a newer style version. If you edited its files, **Back Up and Update** asks first. A same-named style from another source offers **Replace…**, showing both sources. Replacements and removals keep the previous copy in your shell folder's `.backups/`.

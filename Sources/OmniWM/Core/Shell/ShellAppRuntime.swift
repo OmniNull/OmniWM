@@ -182,6 +182,10 @@ final class ShellAppRuntime {
         networkApprovals = networkApprovals.filter { !delta.retires($0.key) }
     }
 
+    func retireProgramApprovals() {
+        providerApprovals = providerApprovals.filter { $0.value.acceptsPrompt }
+    }
+
     func receive(_ delivery: ShellWidgetDelivery) {
         guard !closed, delivery.generation == Self.generation else { return }
         recordApprovals(of: delivery)
@@ -213,7 +217,8 @@ final class ShellAppRuntime {
     func permissionsChanged() {
         guard !closed else { return }
         networkApprovals = networkApprovals.filter { permissions.isPending($0.key) }
-        providerApprovals = providerApprovals.filter { permissions.decide($0.value) == .notApproved }
+        providerApprovals = providerApprovals
+            .filter { $0.value.acceptsPrompt && permissions.decide($0.value) == .notApproved }
         package.permissionsChanged()
     }
 
@@ -223,7 +228,9 @@ final class ShellAppRuntime {
         {
             networkApprovals[approval.key] = approval
         }
-        for approval in delivery.providerApprovals where permissions.decide(approval) == .notApproved {
+        for approval in delivery.providerApprovals
+            where approval.acceptsPrompt && permissions.decide(approval) == .notApproved
+        {
             providerApprovals[approval.key] = approval
         }
     }

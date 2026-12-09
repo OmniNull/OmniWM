@@ -32,6 +32,11 @@ struct CommunityDetail: View {
                         }
                     }
                 }
+                if let programs = listing.programs {
+                    if !programs.isEmpty { CommunityProgramNotice(programs: programs) }
+                } else {
+                    CommunityProgramLabel(programs: nil)
+                }
                 actions
                 if let reason = catalog.blockedUpdate(of: listing) {
                     Text("Can't update: \(reason)").font(.callout).foregroundStyle(.secondary)
@@ -81,7 +86,7 @@ struct CommunityDetail: View {
                 Text(from.map { "A copy from \($0) is installed." } ?? "Your own copy with this name is installed.")
                     .foregroundStyle(.secondary)
                 if catalog.canReplace(listing) {
-                    Button("Replace…") { catalog.requestReplace(listing) }
+                    Button("Replace…") { Task { await catalog.requestReplace(listing) } }
                 }
                 removeButton
             case let .incompatible(reason):

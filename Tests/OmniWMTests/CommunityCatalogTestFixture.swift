@@ -142,3 +142,10 @@ extension CommunityCatalogTests {
         try await context.configuration.refresh()
     }
 }
+
+extension CommunityCatalog {
+    func installConfirmed(_ listing: CommunityListing) async {
+        await requestInstall(listing)
+        await install(listing)
+    }
+}

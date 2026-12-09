@@ -15,7 +15,7 @@ extension CommunityCatalogTests {
         let context = try await context()
         let first = try publish(kind: .app, name: app, version: firstVersion, files: appFiles(), in: context)
         var catalog = try await load([first], in: context)
-        await catalog.install(.catalog(first))
+        await catalog.installConfirmed(.catalog(first))
         let installed = ShellStyleInstaller.appsDirectory(for: context.shell).appendingPathComponent(app)
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: installed)?.version, firstVersion)
         let second = try publish(
@@ -30,7 +30,7 @@ extension CommunityCatalogTests {
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: installed)?.version, firstVersion)
     }
 
-    func testAnAppThatDeclaresAProgramIsRefusedThroughCommunity() async throws {
+    func testAnAppThatDeclaresAMissingProgramIsRefusedThroughCommunity() async throws {
         let context = try await context()
         let package = try publish(
             kind: .app,
@@ -41,16 +41,42 @@ extension CommunityCatalogTests {
         )
         let catalog = try await load([package], in: context)
 
-        await catalog.install(.catalog(package))
+        await catalog.installConfirmed(.catalog(package))
 
-        XCTAssertTrue(catalog.notice?.contains("program") == true)
+        XCTAssertTrue(catalog.notice?.contains("declares \(tool), which isn't an executable file") == true)
         let installed = ShellStyleInstaller.appsDirectory(for: context.shell).appendingPathComponent(app)
         XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
     }
 
+    func testAnAppThatShipsItsDeclaredProgramInstallsItExecutable() async throws {
+        let context = try await context()
+        let program = CatalogPayloadFile(path: tool, data: Data("tool".utf8), executable: true)
+        let package = try publish(
+            kind: .app,
+            name: app,
+            version: firstVersion,
+            files: appFiles(program: true) + [program],
+            in: context,
+            capabilities: CatalogCapabilities(programs: [
+                CatalogProgram(path: tool, argv: [tool], sha256: CatalogVerification.sha256(program.data))
+            ])
+        )
+        let catalog = try await load([package], in: context)
+
+        await catalog.installConfirmed(.catalog(package))
+
+        XCTAssertNil(catalog.notice)
+        let installed = ShellStyleInstaller.appsDirectory(for: context.shell).appendingPathComponent(app)
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: installed.appendingPathComponent(tool).path))
+    }
+
+    private var tool: String {
+        "tool"
+    }
+
     private func appFiles(declaresMissingView: Bool = false, program: Bool = false) -> [CatalogPayloadFile] {
         let views = declaresMissingView ? #"{ "window", "history" }"# : #"{ "window" }"#
-        let provider = program ? #", provider = { command = { "tool" } }"# : ""
+        let provider = program ? #", provider = { command = { "\#(tool)" } }"# : ""
         return [
             CatalogPayloadFile(path: ShellComponentCatalog.manifestName, data: Data("""
             return { title = "Notes", views = \(views), license = "MIT",

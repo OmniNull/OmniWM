@@ -278,6 +278,37 @@ final class NetworkPermissionsPageTests: XCTestCase {
         ]])
     }
 
+    func testProgramRowsKeepRetiredVersionsSeparateAndRevocable() throws {
+        var current = descriptor("converter", provider: ["provider.pl"])
+        let command = try XCTUnwrap(current.providerCommand)
+        let principal = ShellWidgetPrincipal(
+            role: .component,
+            name: current.widget,
+            source: "origin:9/widget/converter"
+        )
+        let old = ShellProviderApproval.Key(
+            subject: .saved(principal), command: command, version: "1.0.0", payload: "old payload"
+        )
+        let new = ShellProviderApproval.Key(
+            subject: .saved(principal), command: command, version: "2.0.0", payload: "new payload"
+        )
+        current.providerApprovalKey = new
+        let oldApproval = ShellProviderApproval(key: old, sha256: "old executable")
+        let newApproval = ShellProviderApproval(key: new, sha256: "new executable")
+        let settings = ShellPermissionSettings()
+        settings.setProgram(.allowed, for: oldApproval)
+        settings.setProgram(.allowed, for: newApproval)
+
+        let programs = page(descriptors: [current], decisions: settings.decisions).programs
+        XCTAssertEqual(programs.map(\.id), [new, old])
+        XCTAssertEqual(programs.map(\.key.version), [new.version, old.version])
+        XCTAssertEqual(programs.map(\.declared), [true, false])
+        XCTAssertEqual(programs.map(\.state), [.allowed(newApproval), .allowed(oldApproval)])
+
+        settings.resetProgram(old)
+        XCTAssertEqual(page(descriptors: [current], decisions: settings.decisions).programs, [programs[0]])
+    }
+
     func testResetProgramRemovesOnlyThatProgramsDecision() {
         let settings = ShellPermissionSettings()
         let principal = descriptor("converter", provider: ["provider.pl"]).principal
@@ -290,14 +321,14 @@ final class NetworkPermissionsPageTests: XCTestCase {
     }
 }
 
-private extension ShellRootSettings {
-    func principal(_ role: ShellWidgetPrincipal.Role) -> ShellWidgetPrincipal {
+extension ShellRootSettings {
+    fileprivate func principal(_ role: ShellWidgetPrincipal.Role) -> ShellWidgetPrincipal {
         ShellWidgetPrincipal(role: role, name: widget, source: source)
     }
 }
 
-private extension ShellProviderApproval {
-    func withDigest(_ digest: String) -> ShellProviderApproval {
+extension ShellProviderApproval {
+    fileprivate func withDigest(_ digest: String) -> ShellProviderApproval {
         ShellProviderApproval(principal: principal, command: command, sha256: digest)
     }
 }

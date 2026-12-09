@@ -56,6 +56,9 @@ actor ShellProvider {
     var executableWatchPaths: Set<String> = []
     var lifecycle: ShellProviderLifecycle
     var process: Process?
+    var runningPackageGeneration: ShellProviderLaunchGate.Generation?
+    var retiringPackageGeneration: ShellProviderLaunchGate.Generation?
+    var retirementWaiters: [CheckedContinuation<Void, Never>] = []
     var inputFD: Int32?
     var outputFD: Int32?
     var diagnosticFD: Int32?
@@ -96,7 +99,11 @@ actor ShellProvider {
 
     func reconcile(_ configuration: ShellProviderConfiguration?) {
         let changed = declaration != configuration
+        let previousGeneration = declaration?.launchGeneration
         declaration = configuration
+        if previousGeneration != configuration?.launchGeneration, previousGeneration != runningPackageGeneration {
+            ShellProviderLaunchGate.unregister(self, for: previousGeneration)
+        }
         guard let configuration else {
             stopExecutableWatches()
             lastReportedApproval = nil
@@ -148,7 +155,9 @@ actor ShellProvider {
     }
 
     func close() async {
+        let generation = declaration?.launchGeneration
         declaration = nil
+        if generation != runningPackageGeneration { ShellProviderLaunchGate.unregister(self, for: generation) }
         stopExecutableWatches()
         perform(lifecycle.close())
         await ShellProviderObservation.shared.finishCancellations()

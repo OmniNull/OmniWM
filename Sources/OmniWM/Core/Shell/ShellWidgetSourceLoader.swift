@@ -166,13 +166,7 @@ actor ShellWidgetSourceLoader {
     ) throws -> [ShellComponentDescriptor] {
         var descriptors = descriptors
         for index in descriptors.indices {
-            let descriptor = descriptors[index]
-            let identities = try preparation.identities(
-                for: descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName),
-                principal: descriptor.principal
-            )
-            descriptors[index].consent = identities.consent
-            descriptors[index].networkSubject = identities.network
+            descriptors[index] = try preparation.bind(descriptors[index])
         }
         return descriptors
     }
@@ -238,15 +232,22 @@ actor ShellWidgetSourceLoader {
                 }
             }
         }
+        for url in receiptFiles(input, components: components) {
+            result[url.path] = SettingsFileAccess.currentFingerprint(at: url)
+        }
+        return result
+    }
+
+    private static func receiptFiles(_ input: Input, components: [ShellComponentDescriptor]) -> Set<URL> {
         let shell = input.shellDirectory.resolvingSymlinksInPath().standardizedFileURL
         var receipts: Set<URL> = []
         if let url = ShellConsentIdentity.receiptURL(for: input.sourceURL, in: shell) { receipts.insert(url) }
         for descriptor in components {
             let source = descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName)
             if let url = ShellConsentIdentity.receiptURL(for: source, in: shell) { receipts.insert(url) }
+            if let url = ShellConsentIdentity.providerReceiptURL(for: descriptor, in: shell) { receipts.insert(url) }
         }
-        for url in receipts { result[url.path] = SettingsFileAccess.currentFingerprint(at: url) }
-        return result
+        return receipts
     }
 
     static func entries(in folder: URL, directories: Bool, sharedLibrary: Bool = false) -> [URL] {

@@ -96,33 +96,67 @@ extension ShellConfigurationCoordinator {
         if let removalGuard, !(await removalGuard(name)) {
             throw ShellStyleInstaller.Failure("Save or discard your changes to this style in Settings first.")
         }
-        return try await edit { directory in
-            let target = directory.appendingPathComponent(name, isDirectory: true)
-            if let expected { try ShellStyleInstaller.confirm(expected, in: target, name: name) }
-            if let selected = try ShellProfiles.selected(in: directory), selected == name
-                || ShellConfig.isName(selected)
-                && ShellStyleInstaller.isSameItem(directory.appendingPathComponent(selected), target)
-            {
-                _ = try ShellProfiles.select(ShellDefaults.profile, in: directory)
+        guard ShellProfiles.isStyleName(name) else {
+            throw ShellStyleInstaller.Failure("\(name) is not installed")
+        }
+        return try await ordered { [self] in
+            let target = shellDirectory.appendingPathComponent(name, isDirectory: true)
+            let writer = persistence()
+            if let expected {
+                try await writer.perform { _ in try ShellStyleInstaller.confirm(expected, in: target, name: name) }
             }
-            return (true, try ShellStyleInstaller.remove(name, from: directory, expected: expected))
+            let backup = try await retireProviders(at: target) {
+                try await writer.perform { directory in
+                    if let expected { try ShellStyleInstaller.confirm(expected, in: target, name: name) }
+                    if let selected = try ShellProfiles.selected(in: directory), selected == name
+                        || ShellConfig.isName(selected)
+                        && ShellStyleInstaller.isSameItem(directory.appendingPathComponent(selected), target)
+                    {
+                        _ = try ShellProfiles.select(ShellDefaults.profile, in: directory)
+                    }
+                    return try ShellStyleInstaller.remove(name, from: directory, expected: expected)
+                }
+            }
+            try await saved(refreshMetadata: true, scanInputs: true)
+            return backup
         }
     }
 
     func removeWidget(_ name: String, expected: ShellStyleInstaller.Receipt) async throws -> URL {
-        try await edit { directory in
-            let config = try ShellConfigurationInputs.load(in: directory).config
-            let widgets = directory.appendingPathComponent(ShellStyleInstaller.widgetsFolder, isDirectory: true)
+        guard ShellComponentCatalog.validName(name) else {
+            throw ShellStyleInstaller.Failure("\(name) is not installed")
+        }
+        return try await ordered { [self] in
+            let widgets = shellDirectory.appendingPathComponent(ShellStyleInstaller.widgetsFolder, isDirectory: true)
             let target = widgets.appendingPathComponent(name, isDirectory: true)
-            let references = config.widgetReferences + (config.island?.components.map(\.widget) ?? [])
-            for reference in references
-                where ShellStyleInstaller.isSameItem(widgets.appendingPathComponent(reference), target)
-            {
-                throw ShellStyleInstaller.Failure(
-                    "Take \(name) off the bar, drawers and island of your current style first."
-                )
+            let writer = persistence()
+            try await writer.perform {
+                try Self.checkWidgetRemoval(name, expected: expected, at: target, in: $0)
             }
-            return (true, try ShellStyleInstaller.removeWidget(name, from: directory, expected: expected))
+            let backup = try await retireProviders(at: target) {
+                try await writer.perform { directory in
+                    try Self.checkWidgetRemoval(name, expected: expected, at: target, in: directory)
+                    return try ShellStyleInstaller.removeWidget(name, from: directory, expected: expected)
+                }
+            }
+            try await saved(refreshMetadata: true, scanInputs: true)
+            return backup
+        }
+    }
+
+    private nonisolated static func checkWidgetRemoval(
+        _ name: String, expected: ShellStyleInstaller.Receipt, at target: URL, in directory: URL
+    ) throws {
+        try ShellStyleInstaller.confirm(expected, in: target, name: name)
+        let config = try ShellConfigurationInputs.load(in: directory).config
+        let widgets = target.deletingLastPathComponent()
+        let references = config.widgetReferences + (config.island?.components.map(\.widget) ?? [])
+        for reference in references
+            where ShellStyleInstaller.isSameItem(widgets.appendingPathComponent(reference), target)
+        {
+            throw ShellStyleInstaller.Failure(
+                "Take \(name) off the bar, drawers and island of your current style first."
+            )
         }
     }
 
@@ -162,14 +196,21 @@ extension ShellConfigurationCoordinator {
     }
 
     func removeApp(_ id: String, expected: ShellStyleInstaller.Receipt) async throws -> URL {
-        try await ordered { [self] in
+        guard ShellComponentCatalog.validName(id) else {
+            throw ShellStyleInstaller.Failure("\(id) is not installed")
+        }
+        return try await ordered { [self] in
             guard !changingApps.contains(id) else {
                 throw ShellStyleInstaller.Failure("Recover the previous package operation before removing \(id).")
             }
+            let target = ShellStyleInstaller.appsDirectory(for: shellDirectory).appendingPathComponent(id)
+            let writer = persistence()
+            try await writer.perform { _ in try ShellStyleInstaller.confirm(expected, in: target, name: id) }
             beginAppChange(id)
             defer { endAppChange(id) }
-            return try await persistence()
-                .perform { try ShellStyleInstaller.removeApp(id, from: $0, expected: expected) }
+            return try await retireProviders(at: target) {
+                try await writer.perform { try ShellStyleInstaller.removeApp(id, from: $0, expected: expected) }
+            }
         }
     }
 

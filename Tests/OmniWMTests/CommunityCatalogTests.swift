@@ -80,7 +80,7 @@ final class CommunityCatalogTests: XCTestCase {
         let package = try publishWidget(firstVersion, in: context)
         let catalog = try await load([package], in: context)
 
-        await catalog.install(.catalog(package))
+        await catalog.installConfirmed(.catalog(package))
 
         XCTAssertNil(catalog.notice)
         let folder = widgetFolder(context)
@@ -108,7 +108,7 @@ final class CommunityCatalogTests: XCTestCase {
         let catalog = try await load([first], in: context)
 
         XCTAssertEqual(catalog.status(of: .catalog(first)), .available)
-        await catalog.install(.catalog(first))
+        await catalog.installConfirmed(.catalog(first))
         XCTAssertNil(catalog.notice)
         XCTAssertEqual(catalog.status(of: .catalog(first)), .installed)
         let installed = ShellStyleInstaller.paletteFile(name, in: context.shell)
@@ -146,7 +146,7 @@ final class CommunityCatalogTests: XCTestCase {
         let package = try publishWidget(firstVersion, in: context)
         let catalog = try await load([package], in: context)
 
-        await catalog.install(.catalog(package))
+        await catalog.installConfirmed(.catalog(package))
 
         XCTAssertEqual(catalog.status(of: .catalog(package)), .otherCopy(from: nil))
         XCTAssertFalse(FileManager.default.fileExists(atPath: widgetFolder(context).path))
@@ -167,7 +167,7 @@ final class CommunityCatalogTests: XCTestCase {
         try bytes.write(to: asset)
         let catalog = try await load([package], in: context)
 
-        await catalog.install(.catalog(package))
+        await catalog.installConfirmed(.catalog(package))
 
         let failure = CatalogVerification.Failure.assetHash
         XCTAssertEqual(
@@ -181,7 +181,7 @@ final class CommunityCatalogTests: XCTestCase {
         let context = try await context()
         let first = try publishWidget(firstVersion, in: context)
         var catalog = try await load([first], in: context)
-        await catalog.install(.catalog(first))
+        await catalog.installConfirmed(.catalog(first))
         let edited = widgetFolder(context).appendingPathComponent(ShellComponentCatalog.sourceName)
         let editedBytes = try Data(contentsOf: edited) + Data("\n".utf8)
         try editedBytes.write(to: edited)
@@ -212,7 +212,7 @@ final class CommunityCatalogTests: XCTestCase {
         let context = try await context()
         let first = try publishWidget(firstVersion, in: context)
         var catalog = try await load([first], in: context)
-        await catalog.install(.catalog(first))
+        await catalog.installConfirmed(.catalog(first))
         let second = try publishWidget(secondVersion, in: context)
         catalog = try await load([second], in: context)
         let folder = widgetFolder(context)
@@ -230,7 +230,7 @@ final class CommunityCatalogTests: XCTestCase {
         let context = try await context()
         let package = try publishWidget(firstVersion, in: context)
         let catalog = try await load([package], in: context)
-        await catalog.install(.catalog(package))
+        await catalog.installConfirmed(.catalog(package))
         try await place(widget, in: context)
 
         await catalog.remove(.catalog(package))
@@ -250,7 +250,7 @@ final class CommunityCatalogTests: XCTestCase {
             files: styleFiles(version: firstVersion), in: context
         )
         let catalog = try await load([package], in: context)
-        await catalog.install(.catalog(package))
+        await catalog.installConfirmed(.catalog(package))
         XCTAssertNil(catalog.notice)
         try await context.configuration.selectProfile(style)
         XCTAssertEqual(context.configuration.config.profile, style)
@@ -273,7 +273,7 @@ final class CommunityCatalogTests: XCTestCase {
             files: styleFiles(version: firstVersion), in: context
         )
         let catalog = try await load([package], in: context)
-        await catalog.install(.catalog(package))
+        await catalog.installConfirmed(.catalog(package))
         let caseSensitive = try XCTUnwrap(
             context.shell.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
                 .volumeSupportsCaseSensitiveNames
@@ -291,7 +291,7 @@ final class CommunityCatalogTests: XCTestCase {
         let context = try await context()
         let package = try publishWidget(firstVersion, in: context)
         let catalog = try await load([package], in: context)
-        await catalog.install(.catalog(package))
+        await catalog.installConfirmed(.catalog(package))
         let caseSensitive = try XCTUnwrap(
             context.shell.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
                 .volumeSupportsCaseSensitiveNames

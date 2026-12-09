@@ -457,8 +457,10 @@ export type OmniWMSettings = {
             command: { string },
             denied: boolean?,
             name: string,
+            payload: string?,
             sha256: string?,
             source: string,
+            version: string?,
         } }?,
         services: {
             lyrics: boolean?,

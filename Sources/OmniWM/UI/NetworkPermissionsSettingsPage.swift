@@ -10,6 +10,11 @@ struct NetworkPermissionsSettingsPage: View {
     @State private var problem: String?
     @State private var loaded = false
 
+    private enum ScrollTarget: Hashable {
+        case widget(String)
+        case program(ShellProviderApproval.Key)
+    }
+
     private var configuration: ShellConfigurationCoordinator {
         controller.workspaceBarManager.shellConfiguration
     }
@@ -36,7 +41,7 @@ struct NetworkPermissionsSettingsPage: View {
                 widgetsSection(page.widgets)
                 ForEach(page.widgets) { widget in
                     NetworkPermissionsWidgetSection(widget: widget, permissions: settings.shellPermissions)
-                        .id(widget.id)
+                        .id(ScrollTarget.widget(widget.id))
                 }
                 programsSection(page.programs, managed: permissions.managed)
                 linksSection(decisions.effectiveLinks)
@@ -57,11 +62,13 @@ struct NetworkPermissionsSettingsPage: View {
         .shellSettingsError($problem, title: "Unable to Refresh Shell Settings")
     }
 
-    private func scrollTarget(in page: NetworkPermissionsPage) -> String? {
+    private func scrollTarget(in page: NetworkPermissionsPage) -> ScrollTarget? {
         guard let anchor = navigation.route.anchor else { return nil }
         let live = page.widgets.first { $0.anchor == anchor && $0.hosts.contains(where: \.declared) }
-        return live?.id ?? page.widgets.first { $0.anchor == anchor }?.id
-            ?? page.programs.first { $0.anchor == anchor }?.anchor
+        if let widget = live ?? page.widgets.first(where: { $0.anchor == anchor }) {
+            return .widget(widget.id)
+        }
+        return page.programs.first { $0.anchor == anchor }.map { .program($0.id) }
     }
 
     private func policyErrorSection(_ keys: [ShellManagedPolicy.Key]) -> some View {
@@ -98,8 +105,12 @@ struct NetworkPermissionsSettingsPage: View {
     ) -> some View {
         Section("Programs") {
             ForEach(programs) { program in
-                NetworkPermissionsProgramRow(program: program, permissions: settings.shellPermissions)
-                    .id(program.anchor)
+                NetworkPermissionsProgramRow(
+                    program: program, permissions: settings.shellPermissions,
+                    runtimePermissions: controller.workspaceBarManager.shellPermissions,
+                    onSessionDecisionsChange: controller.workspaceBarManager.refreshShellPermissionConsumers
+                )
+                .id(ScrollTarget.program(program.id))
             }
             if programs.isEmpty, loaded, configuration.metadataError == nil {
                 SettingsCaption("No installed widget includes a native program.")
@@ -260,37 +271,57 @@ private struct NetworkPermissionsLinkRow: View {
 private struct NetworkPermissionsProgramRow: View {
     let program: NetworkPermissionsPage.Program
     let permissions: ShellPermissionSettings
+    let runtimePermissions: ShellNetworkPermissions
+    let onSessionDecisionsChange: @MainActor () -> Void
 
     var body: some View {
         let key = program.key
-        let rowIndex = permissions.decisions.programs.firstIndex {
-            $0.name == key.principal.name && $0.source == key.principal.source && $0.command == key.command
-        }
+        let rowIndex = permissions.decisions.programs.firstIndex { $0.key == key }
         LabeledContent {
             HStack(spacing: 8) {
-                switch program.state {
-                case .notAsked:
-                    Text("Not asked").foregroundStyle(.secondary)
-                case let .needsApproval(approval):
-                    Text("Needs approval").foregroundStyle(.secondary)
-                    Button("Deny") { permissions.setProgram(.denied, for: approval) }
-                    Button("Allow") { permissions.setProgram(.allowed, for: approval) }
-                case let .allowed(approval):
-                    Text("Allowed").foregroundStyle(.secondary)
-                    Button("Revoke") { permissions.setProgram(.denied, for: approval) }
-                case .denied:
-                    Text("Denied").foregroundStyle(.secondary)
-                    Button("Reset") { permissions.resetProgram(program.key) }
-                case .blockedByOrganization:
-                    Label("Blocked", systemImage: "lock.fill").foregroundStyle(.secondary)
+                trustControls
+                if !program.declared || program.state == .denied {
+                    Button("Reset") {
+                        permissions.resetProgram(
+                            key, runtimePermissions: runtimePermissions,
+                            onSessionDecisionsChange: onSessionDecisionsChange
+                        )
+                    }
                 }
             }
         } label: {
             Text(verbatim: program.title)
-            Text(verbatim: program.key.command.joined(separator: " ")).font(.caption.monospaced())
-            Text(verbatim: program.key.principal.source).font(.caption.monospaced()).textSelection(.enabled)
+            if let version = key.version { Text("Version \(version)").font(.caption) }
+            if !program.declared { Text("Not currently declared").font(.caption).foregroundStyle(.secondary) }
+            Text(verbatim: key.command.joined(separator: " ")).font(.caption.monospaced())
+            Text(verbatim: key.principal.source).font(.caption.monospaced()).textSelection(.enabled)
         }
         .settingsField(.shellPermissionsPrograms, index: rowIndex)
+    }
+
+    @ViewBuilder private var trustControls: some View {
+        switch program.state {
+        case .notAsked:
+            Text("Not asked").foregroundStyle(.secondary)
+        case let .needsApproval(approval):
+            Text("Needs approval").foregroundStyle(.secondary)
+            Button("Deny") { setTrust(.denied, for: approval) }
+            Button("Allow") { setTrust(.allowed, for: approval) }
+        case let .allowed(approval):
+            Text("Allowed").foregroundStyle(.secondary)
+            if program.declared { Button("Revoke") { setTrust(.denied, for: approval) } }
+        case .denied:
+            Text("Denied").foregroundStyle(.secondary)
+        case .blockedByOrganization:
+            Label("Blocked", systemImage: "lock.fill").foregroundStyle(.secondary)
+        }
+    }
+
+    private func setTrust(_ decision: ShellPermissionDecisions.HostDecision, for approval: ShellProviderApproval) {
+        permissions.setProgram(
+            decision, for: approval, runtimePermissions: runtimePermissions,
+            onSessionDecisionsChange: onSessionDecisionsChange
+        )
     }
 }
 

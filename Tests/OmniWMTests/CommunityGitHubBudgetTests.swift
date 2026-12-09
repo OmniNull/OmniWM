@@ -171,8 +171,13 @@ final class CommunityGitHubBudgetTests: XCTestCase {
         let manifest = "\(fixture.raw)/\(ShellStyleManifest.fileName)"
         XCTAssertEqual(Array(fixture.requests.dropFirst(requestCount)), [manifest])
         let listing = try XCTUnwrap(listings.first)
-        await assertThrottled(until: reset) { _ = try await source.payload(for: listing) }
-        XCTAssertEqual(Array(fixture.requests.dropFirst(requestCount)), [manifest])
+        let payload = try await source.payload(for: listing)
+        XCTAssertEqual(payload.files, fixture.files.sorted { $0.path < $1.path })
+        XCTAssertFalse(fixture.requests.dropFirst(requestCount).contains { $0.hasPrefix(fixture.api) })
+        let unpinned = ShellGitHubStyleSource(
+            owner: fixture.owner, repository: fixture.repository, ref: fixture.commit, session: fixture.session
+        ).withBudget(budget)
+        await assertThrottled(until: reset) { _ = try await unpinned.payload(for: listing) }
     }
 
     @MainActor

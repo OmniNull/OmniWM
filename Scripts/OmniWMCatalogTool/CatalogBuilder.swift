@@ -10,6 +10,7 @@ struct CatalogBuilder {
 
     let generatedAt: Date
     var token: String?
+    var programsFloor: String?
 
     func build(sourcesFile: URL, output: URL) async throws -> CatalogIndex {
         let sourceJSON = try readLiteral(sourcesFile)
@@ -24,12 +25,15 @@ struct CatalogBuilder {
             let source = try await spec.load(generatedAt: generatedAt, token: token)
             let candidates = CatalogCandidate.discover(in: source)
             if candidates.isEmpty {
-                skipped.append(CatalogSkip(source: source.label, reason: "No style, widget, or palette manifest found"))
+                skipped.append(CatalogSkip(
+                    source: source.label,
+                    reason: "No style, widget, app or palette manifest found"
+                ))
             }
             for candidate in candidates where !removedIDs.contains(candidate.identity(in: source)) {
                 let built: CatalogCandidate.Built
                 do {
-                    built = try await candidate.build(from: source)
+                    built = try await candidate.build(from: source, programsFloor: programsFloor)
                 } catch {
                     try Task.checkCancellation()
                     skipped.append(CatalogSkip(

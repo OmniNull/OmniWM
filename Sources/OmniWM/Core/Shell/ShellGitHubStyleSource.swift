@@ -62,6 +62,20 @@ struct ShellGitHubStyleSource: ShellStyleSource {
         let source: ShellGitHubStyleSource
         let listings: [ShellStyleListing]
         let problems: [String]
+
+        fileprivate func scanningPrograms(in sha: String) async throws -> Self {
+            var source = source
+            source.tree = try await source.scannedTree(sha)
+            let scanned = source
+            return Browse(source: scanned, listings: listings.map { listing in
+                var listing = listing
+                listing.programs = ShellGitHubStyleSource.programs(
+                    in: scanned.tree,
+                    under: scanned.isRootStyle ? "" : "\(ShellGitHubStyleSource.folder)/\(listing.name)/"
+                )
+                return listing
+            }, problems: problems)
+        }
     }
 
     private struct Metadata: Decodable {
@@ -88,7 +102,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
         let sha: String
     }
 
-    private struct TreeItem: Decodable {
+    fileprivate struct TreeItem: Decodable {
         let path: String
         let mode: String
         let type: String
@@ -121,6 +135,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     private let repositoryID: Int64?
     private var trackingRef: String?
     private var rootTree: String?
+    fileprivate var tree: [TreeItem]?
     private var budget: CommunityGitHubBudget?
 
     init(owner: String, repository: String, ref: String, session: URLSession = .shared, repositoryID: Int64? = nil) {
@@ -172,6 +187,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
             repositoryID: metadata.id
         ).withBudget(budget)
         source.trackingRef = metadata.defaultBranch
+        let browse: Browse
         do {
             let data = try await source.fetch(
                 source.raw.appending(path: ShellStyleManifest.fileName),
@@ -182,12 +198,13 @@ struct ShellGitHubStyleSource: ShellStyleSource {
                 throw ShellStyleInstaller.Failure("\(manifest.name) is not a valid style name")
             }
             source.rootTree = commit.commit.tree.sha
-            return try Browse(source: source, listings: [ShellStyleListing(
+            browse = try Browse(source: source, listings: [ShellStyleListing(
                 name: manifest.name, manifest: manifest, folder: source.raw, revision: source.rootTree
             )], problems: [])
         } catch is MissingManifest {
-            return try await source.collection(toleratingInvalid: true)
+            browse = try await source.collection(toleratingInvalid: true)
         }
+        return try await browse.scanningPrograms(in: commit.commit.tree.sha)
     }
 
     func styles() async throws -> [ShellStyleListing] {
@@ -200,12 +217,9 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     }
 
     func payload(for listing: ShellStyleListing) async throws -> ShellStylePayload {
-        guard let revision = listing.revision
-        else { throw ShellStyleInstaller.Failure("\(listing.name) has no revision") }
-        let tree = try await decode(Tree.self, from: api("git/trees/\(revision)", .init(name: "recursive", value: "1")))
-        guard !tree.truncated else { throw ShellStyleInstaller.Failure("GitHub listed only part of \(listing.name)") }
+        let items = try await items(of: listing)
         var files: [ShellStyleFile] = []
-        for item in tree.tree where Self.installs(item.path) {
+        for item in items where Self.installs(item.path) {
             if item.type == "tree" { continue }
             guard item.type == "blob", ["100644", "100755"].contains(item.mode) else {
                 throw ShellStyleInstaller.Failure("\(listing.name)/\(item.path) is not a regular file")
@@ -310,5 +324,41 @@ struct ShellGitHubStyleSource: ShellStyleSource {
             throw ShellStyleInstaller.Failure(detail ?? "GitHub could not send \(url.path)")
         }
         return data
+    }
+}
+
+extension ShellGitHubStyleSource {
+    fileprivate func scannedTree(_ sha: String) async throws -> [TreeItem]? {
+        do {
+            let tree = try await decode(Tree.self, from: api("git/trees/\(sha)", .init(name: "recursive", value: "1")))
+            return tree.truncated ? nil : tree.tree
+        } catch is CommunityGitHubBudget.Throttled {
+            return nil
+        }
+    }
+
+    private func items(of listing: ShellStyleListing) async throws -> [TreeItem] {
+        if let tree {
+            let prefix = isRootStyle ? "" : "\(stylePath(listing.name))/"
+            return tree.compactMap { item in
+                guard item.path.hasPrefix(prefix) else { return nil }
+                return TreeItem(path: String(item.path.dropFirst(prefix.count)), mode: item.mode, type: item.type)
+            }
+        }
+        guard let revision = listing.revision
+        else { throw ShellStyleInstaller.Failure("\(listing.name) has no revision") }
+        let tree = try await decode(Tree.self, from: api("git/trees/\(revision)", .init(name: "recursive", value: "1")))
+        guard !tree.truncated else { throw ShellStyleInstaller.Failure("GitHub listed only part of \(listing.name)") }
+        return tree.tree
+    }
+
+    fileprivate static func programs(in tree: [TreeItem]?, under prefix: String) -> [String]? {
+        guard let tree else { return nil }
+        var paths: [String] = []
+        for item in tree where item.type == "blob" && item.mode == "100755" && item.path.hasPrefix(prefix) {
+            let path = String(item.path.dropFirst(prefix.count))
+            if installs(path) { paths.append(path) }
+        }
+        return paths
     }
 }

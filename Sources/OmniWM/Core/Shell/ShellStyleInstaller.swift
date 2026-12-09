@@ -50,6 +50,7 @@ enum ShellStyleInstaller {
         var commit: String?
         var origin: Origin?
         var capabilities: CatalogCapabilities?
+        var payload: String?
     }
 
     struct Expectation: Sendable {
@@ -162,6 +163,7 @@ enum ShellStyleInstaller {
         }
         let manifest = try ShellStyleManifest.parse(data)
         guard manifest.name == name else { throw Failure("\(name): its manifest names \(manifest.name)") }
+        _ = try ShellPackagePrograms.validate(payload, kind: .style)
         return manifest
     }
 
@@ -296,7 +298,8 @@ enum ShellStyleInstaller {
     ) throws {
         let receipt = Receipt(
             source: payload.source, version: version, files: hashes, catalog: catalog?.id, kind: catalog?.kind,
-            commit: catalog?.commit, origin: catalog?.origin ?? payload.origin, capabilities: catalog?.capabilities
+            commit: catalog?.commit, origin: catalog?.origin ?? payload.origin, capabilities: catalog?.capabilities,
+            payload: ShellPackagePrograms.identity(of: payload.files)
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -340,6 +343,7 @@ extension ShellStyleInstaller {
             throw Failure("\(payload.name) is not a valid widget name")
         }
         try validatePaths(payload)
+        _ = try ShellPackagePrograms.validate(payload, kind: .widget)
         let widgets = shell.appendingPathComponent(widgetsFolder, isDirectory: true)
         let target = widgets.appendingPathComponent(payload.name, isDirectory: true)
         if let clash = widgetFolder(payload.name, in: shell, excluding: updating ? target : nil) {

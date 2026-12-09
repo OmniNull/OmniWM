@@ -19,7 +19,7 @@ extension ShellDesktopEditorTests {
         XCTAssertTrue(style.isOfficial)
         XCTAssertEqual(catalog.status(of: style), .otherCopy(from: nil))
 
-        catalog.requestReplace(style)
+        await catalog.requestReplace(style)
         XCTAssertEqual(catalog.confirmingReplace, style)
         await catalog.replace(style)
         XCTAssertEqual(catalog.status(of: style), .installed)
@@ -35,6 +35,56 @@ extension ShellDesktopEditorTests {
         XCTAssertNotNil(try document(local)["profiles"]?[style.name]?["workspaceBar"])
     }
 
+    func testADevelopmentCheckoutStyleWithAProgramIsLabeledAndShowsItOnTheSheet() async throws {
+        let local = try await fixture()
+        let root = local.shell.deletingLastPathComponent().appending(path: "checkout-programs")
+        let style = root.appending(path: local.editor.selectedStyle, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: ShellStyleFixture.source(local.editor.selectedStyle), to: style)
+        for file in ShellGitHubStyleBrowseFixture.programFiles {
+            let url = style.appending(path: file.path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try file.data.write(to: url)
+            if file.executable { XCTAssertEqual(chmod(url.path, S_IRWXU), 0) }
+        }
+        let catalog = styleCatalog(local.configuration, official: ShellStyleRepository(folder: root))
+        await catalog.load()
+        let listing = try offeredStyle(in: catalog, named: local.editor.selectedStyle)
+        let programs = ShellGitHubStyleBrowseFixture.programFiles.filter(\.executable).map(\.path)
+        XCTAssertTrue(listing.isOfficial)
+        XCTAssertEqual(listing.programs, programs)
+
+        await catalog.requestReplace(listing)
+        XCTAssertEqual(catalog.confirmingReplace, listing)
+        XCTAssertEqual(catalog.programs(confirming: listing), programs)
+        await catalog.replace(listing)
+
+        XCTAssertNil(catalog.prepared)
+        XCTAssertEqual(catalog.status(of: listing), .installed)
+    }
+
+    func testAReleaseTagStyleWithAProgramIsRefusedBeforeItsSheet() async throws {
+        let local = try await fixture()
+        let remote = try githubFixture(root: false, program: true)
+        let official = ShellGitHubStyleSource(
+            owner: remote.owner, repository: remote.repository, ref: remote.commit, session: remote.session
+        )
+        let catalog = styleCatalog(local.configuration, official: official)
+        await catalog.load()
+        let listing = try offeredStyle(in: catalog, named: remote.name)
+        XCTAssertTrue(listing.isOfficial)
+        XCTAssertEqual(listing.programs, [])
+
+        await catalog.requestInstall(listing)
+
+        XCTAssertNil(catalog.confirmingInstall)
+        XCTAssertNil(catalog.prepared)
+        XCTAssertTrue(try XCTUnwrap(catalog.notice).contains("official styles never include programs"))
+        XCTAssertEqual(catalog.status(of: listing), .available)
+    }
+
     func testCommunityCheckoutUpdatesUnchangedFilesAndAsksBeforeReplacingLocalEdits() async throws {
         let local = try await fixture()
         let root = local.shell.deletingLastPathComponent().appending(path: "checkout-styles")
@@ -44,7 +94,7 @@ extension ShellDesktopEditorTests {
         let catalog = styleCatalog(local.configuration, official: ShellStyleRepository(folder: root))
         await catalog.load()
         var style = try offeredStyle(in: catalog, named: local.editor.selectedStyle)
-        catalog.requestReplace(style)
+        await catalog.requestReplace(style)
         await catalog.replace(style)
         XCTAssertEqual(catalog.status(of: style), .installed)
 
@@ -203,8 +253,8 @@ extension ShellDesktopEditorTests {
         })
     }
 
-    func githubFixture() throws -> ShellGitHubStyleBrowseFixture {
-        let remote = try ShellGitHubStyleBrowseFixture()
+    func githubFixture(root: Bool = true, program: Bool = false) throws -> ShellGitHubStyleBrowseFixture {
+        let remote = try ShellGitHubStyleBrowseFixture(root: root, program: program)
         addTeardownBlock { remote.session.invalidateAndCancel() }
         return remote
     }

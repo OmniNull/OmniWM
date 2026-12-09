@@ -24,6 +24,8 @@ enum ScriptARCRunner {
                     try await runScriptARCPlacementAdmissions(
                         in: directory, baseline: CommandLine.arguments.contains("--placement-baseline")
                     )
+                } else if CommandLine.arguments.contains("--provider-approval") {
+                    try await runScriptARCProviderApproval(in: directory)
                 } else if CommandLine.arguments.contains("--details-platform") {
                     try await runScriptARCDetailsPlatform(directory: directory)
                 } else {

@@ -14,7 +14,7 @@ extension CommunityCatalogTests {
             kind: .style, name: style, version: firstVersion, files: files, in: context
         )
         let catalog = try await load([installed], in: context)
-        await catalog.install(.catalog(installed))
+        await catalog.installConfirmed(.catalog(installed))
         let folder = context.shell.appending(path: style, directoryHint: .isDirectory)
         let receipt = try XCTUnwrap(ShellStyleInstaller.receipt(in: folder))
         XCTAssertEqual(receipt.catalog, installed.id)
@@ -30,7 +30,7 @@ extension CommunityCatalogTests {
         XCTAssertFalse(catalog.canReplace(listing))
         XCTAssertFalse(catalog.canRemove(listing))
 
-        catalog.requestReplace(listing)
+        await catalog.requestReplace(listing)
         XCTAssertNil(catalog.confirmingReplace)
         await catalog.remove(listing)
 

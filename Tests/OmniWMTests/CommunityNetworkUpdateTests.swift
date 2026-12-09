@@ -12,7 +12,7 @@ extension CommunityCatalogTests {
         let capabilities = CatalogCapabilities(network: [host])
         let first = try publishWidget(firstVersion, in: context, capabilities: capabilities)
         var catalog = try await load([first], in: context)
-        await catalog.install(.catalog(first))
+        await catalog.installConfirmed(.catalog(first))
         let second = try publishWidget(secondVersion, in: context, capabilities: capabilities)
         catalog = try await load([second], in: context)
 
@@ -27,7 +27,7 @@ extension CommunityCatalogTests {
         let context = try await context()
         let first = try publishWidget(firstVersion, in: context)
         var catalog = try await load([first], in: context)
-        await catalog.install(.catalog(first))
+        await catalog.installConfirmed(.catalog(first))
         let second = try publishWidget(secondVersion, in: context, capabilities: CatalogCapabilities(network: [host]))
         catalog = try await load([second], in: context)
         await catalog.requestUpdate(.catalog(second))
@@ -49,7 +49,7 @@ extension CommunityCatalogTests {
         let thirdVersion = "1.2.0"
         let first = try publishWidget(firstVersion, in: context)
         var catalog = try await load([first], in: context)
-        await catalog.install(.catalog(first))
+        await catalog.installConfirmed(.catalog(first))
         let second = try publishWidget(secondVersion, in: context, capabilities: CatalogCapabilities(network: [host]))
         catalog = try await load([second], in: context)
         await catalog.requestUpdate(.catalog(second))

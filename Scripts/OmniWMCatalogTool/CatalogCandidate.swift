@@ -39,7 +39,7 @@ struct CatalogCandidate {
         }
     }
 
-    func build(from source: CatalogSource) async throws -> Built {
+    func build(from source: CatalogSource, programsFloor: String? = nil) async throws -> Built {
         let files = try selectedFiles(in: source)
         let manifestPath = switch kind {
         case .style: CatalogManifest.styleFile
@@ -51,10 +51,9 @@ struct CatalogCandidate {
         let manifestBytes = try await manifestFile.read(limit: CatalogLimits.luauSourceBytes)
         let document = try CatalogManifest.literal(manifestFile, data: manifestBytes)
         let markers = try JSONDecoder().decode(CatalogManifest.Markers.self, from: document)
-        if markers.provider { throw CatalogToolFailure("Provider declaration in \(manifestPath)") }
         if kind == .widget, markers.window {
             guard prefix.isEmpty else { throw CatalogToolFailure("An app belongs in apps/<id>/, not widgets/") }
-            return try await Self(kind: .app, prefix: prefix).build(from: source)
+            return try await Self(kind: .app, prefix: prefix).build(from: source, programsFloor: programsFloor)
         }
         if kind == .app, !markers.window { throw CatalogToolFailure("An app requires a window") }
         let code: String? = switch kind {
@@ -70,6 +69,8 @@ struct CatalogCandidate {
         let metadata = try manifest.validate(kind: kind, name: name)
         let previews = try previewURLs(manifest.previews?.values ?? [], from: files)
         let content = try await contentFiles(files, manifestPath: manifestPath, manifestBytes: manifestBytes)
+        let programs = try programs(in: content.files)
+        let floor = try programs.isEmpty ? manifest.minOmniWM : Self.floor(manifest.minOmniWM, programsFloor)
         let payload = CatalogPayload(
             id: identity(in: source),
             kind: kind,
@@ -77,10 +78,12 @@ struct CatalogCandidate {
             version: metadata.version,
             files: content.files
         )
-        try CatalogVerification.validate(payload)
+        try CatalogVerification.validate(payload, programs: Set(programs.map(\.path)))
         let data = try CatalogCodec.encode(payload)
         let package = listing(for: payload, data: data, details: Details(
-            source: source, manifest: manifest, metadata: metadata, previews: previews, nestedHosts: content.nestedHosts
+            source: source, manifest: manifest, metadata: metadata, previews: previews,
+            nestedHosts: content.nestedHosts,
+            programs: programs, minOmniWM: floor
         ))
         return Built(package: package, data: data)
     }
@@ -90,8 +93,10 @@ struct CatalogCandidate {
         var remaining = CatalogLimits.decodedPackageBytes
         for file in source.files where file.path.hasPrefix(prefix) {
             let relative = String(file.path.dropFirst(prefix.count))
-            guard file.kind == .regular else {
-                throw CatalogToolFailure("\(relative) is a symlink, executable or other unsupported file")
+            guard file.kind != .unsupported else {
+                throw CatalogToolFailure(
+                    "\(relative) is a symlink, a setuid or setgid file, or another unsupported file"
+                )
             }
             guard CatalogVerification.isRelativePath(relative), files[relative] == nil else {
                 throw CatalogToolFailure("Invalid or duplicate path \(relative)")
@@ -152,7 +157,7 @@ struct CatalogCandidate {
                 bytes = try await file.read(limit: limit)
                 nestedHosts.formUnion(try checkContents(path: path, file: file, bytes: bytes, decoder: decoder))
             }
-            content.append(CatalogPayloadFile(path: path, data: bytes, executable: false))
+            content.append(CatalogPayloadFile(path: path, data: bytes, executable: file.kind == .executable))
         }
         return (content, nestedHosts)
     }
@@ -178,9 +183,6 @@ struct CatalogCandidate {
         guard lower.hasPrefix("widgets/") else { return [] }
         if lower.hasSuffix("/\(CatalogManifest.widgetFile)") {
             let document = try CatalogManifest.literal(file, data: bytes)
-            if try decoder.decode(CatalogManifest.Markers.self, from: document).provider {
-                throw CatalogToolFailure("Provider declaration in \(path)")
-            }
             let declaration = try decoder.decode(CatalogManifest.NetworkDeclaration.self, from: document)
             return declaration.capabilities?.network?.values ?? []
         }
@@ -191,6 +193,30 @@ struct CatalogCandidate {
             return try decoder.decode(CatalogManifest.NetworkDeclaration.self, from: document).hosts
         }
         return []
+    }
+
+    private func programs(in files: [CatalogPayloadFile]) throws -> [CatalogProgram] {
+        let byPath = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        var declarations: [CatalogPrograms.Declaration] = []
+        for folder in CatalogPrograms.componentFolders(in: byPath.keys, kind: kind) {
+            let path = folder.isEmpty ? CatalogPrograms.manifestName : "\(folder)/\(CatalogPrograms.manifestName)"
+            guard let manifest = byPath[path] else { continue }
+            guard let argv = try CatalogManifest.provider(in: manifest.data, path: path) else { continue }
+            declarations.append(.init(folder: folder, argv: argv))
+        }
+        return try CatalogPrograms.validate(declarations, files: files.map {
+            CatalogPrograms.File(path: $0.path, data: $0.data, executable: $0.executable)
+        })
+    }
+
+    private static func floor(_ declared: String?, _ programsFloor: String?) throws -> String {
+        guard let programsFloor else {
+            throw CatalogToolFailure("Packages with programs are listed once an OmniWM release supports them")
+        }
+        guard let declared, CatalogManifest.versionOrder(declared, programsFloor) == .orderedDescending else {
+            return programsFloor
+        }
+        return declared
     }
 
     func identity(in source: CatalogSource) -> String {
@@ -210,6 +236,8 @@ struct CatalogCandidate {
         let metadata: ValidatedManifest
         let previews: [URL]
         let nestedHosts: Set<String>
+        let programs: [CatalogProgram]
+        let minOmniWM: String?
     }
 
     private func listing(for payload: CatalogPayload, data: Data, details: Details) -> CatalogPackage {
@@ -232,7 +260,7 @@ struct CatalogCandidate {
             path: packagePath(in: details.source),
             commit: details.source.commit,
             tree: details.source.tree,
-            minOmniWM: details.manifest.minOmniWM,
+            minOmniWM: details.minOmniWM,
             api: details.metadata.api,
             stars: details.source.stars,
             firstListedAt: details.source.date,
@@ -240,7 +268,8 @@ struct CatalogCandidate {
             capabilities: CatalogCapabilities(
                 network: kind == .style || kind == .app ? details.nestedHosts.union(hosts).sorted() : hosts,
                 files: (kind == .widget || kind == .app) && declared?.files == true,
-                clipboard: (kind == .widget || kind == .app) && declared?.clipboard == true
+                clipboard: (kind == .widget || kind == .app) && declared?.clipboard == true,
+                programs: details.programs
             ),
             previews: details.previews,
             files: payload.files.map {

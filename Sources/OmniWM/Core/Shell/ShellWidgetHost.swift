@@ -384,6 +384,7 @@ final class ShellWidgetHost {
     var placedSlots: [Monitor.ID: [WorkspaceBarShellWidget]] = [:]
     var popout: ShellPopout?
     var hiddenBarMenu: ShellHiddenBarMenu?
+    var hiddenBarMenuProgramKeys: Set<ShellProviderApproval.Key> = []
     var hiddenBarMenuHosts: Set<String> = []
     var hiddenBarMenuNetworkSubject: ShellNetworkSubject?
     var onHiddenBarMenuClose: (@MainActor () -> Void)?

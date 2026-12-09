@@ -15,6 +15,10 @@ struct CommunityStyleOffer: Equatable, Sendable {
         provider.source
     }
 
+    var isReleaseTag: Bool {
+        official && provider is ShellGitHubStyleSource
+    }
+
     var id: String {
         path.isEmpty ? repositoryName : "\(repositoryName)/\(path)"
     }
@@ -152,6 +156,14 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         case .style: CatalogPackage.capabilityLines(kind: .style, capabilities: .init())
         case let .installed(copy):
             CatalogPackage.capabilityLines(kind: .style, capabilities: copy.receipt.capabilities ?? .init())
+        }
+    }
+
+    var programs: [String]? {
+        switch self {
+        case let .catalog(package): package.capabilities.programs.map(\.path)
+        case let .style(offer): offer.isReleaseTag ? [] : offer.listing.programs
+        case let .installed(copy): copy.receipt.capabilities?.programs.map(\.path) ?? []
         }
     }
 

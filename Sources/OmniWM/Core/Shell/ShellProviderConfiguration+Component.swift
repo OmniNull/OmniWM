@@ -32,11 +32,11 @@ extension ShellProviderConfiguration {
         }
     }
 
-    init(
+    convenience init(
         instance: ShellComponentInstance, descriptor: ShellComponentDescriptor,
         permissions: ShellNetworkPermissions
     ) throws {
-        guard descriptor.authorizesProvider(instance), let command = descriptor.providerCommand else {
+        guard descriptor.authorizesProvider(instance), let approvalKey = descriptor.providerApprovalKey else {
             throw ShellProviderProtocol.Failure(message: "provider_denied")
         }
         let encoder = JSONEncoder()
@@ -45,10 +45,11 @@ extension ShellProviderConfiguration {
             widget: instance.widget,
             instance: instance.id,
             folder: descriptor.folder,
-            command: command,
             options: try encoder.encode(Options(values: instance.options)),
-            sha256: permissions.approvedDigest(for: descriptor.principal, command: command),
-            principal: descriptor.principal
+            sha256: permissions.approvedDigest(for: approvalKey),
+            approvalKey: approvalKey,
+            launchGeneration: descriptor.providerLaunchGeneration,
+            preparedFolder: URL(fileURLWithPath: descriptor.principal.source, isDirectory: true)
         )
     }
 }

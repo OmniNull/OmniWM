@@ -36,6 +36,7 @@ extension ShellStyleInstaller {
             throw Failure("\(payload.name) is not a valid app id")
         }
         try validatePaths(payload)
+        _ = try ShellPackagePrograms.validate(payload, kind: .app)
         return Destination(
             parent: appsDirectory(for: shell), shell: shell, backupName: "\(appsFolder)-\(payload.name)"
         )

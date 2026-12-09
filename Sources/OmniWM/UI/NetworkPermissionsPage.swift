@@ -65,9 +65,10 @@ struct NetworkPermissionsPage: Equatable {
         let key: ShellProviderApproval.Key
         let title: String
         let state: ProgramState
+        var declared = true
 
-        var id: String {
-            ([anchor, key.principal.source] + key.command).joined(separator: "\n")
+        var id: ShellProviderApproval.Key {
+            key
         }
     }
 
@@ -108,17 +109,39 @@ struct NetworkPermissionsPage: Equatable {
         }
         Self.addUndeclared(permissions, to: &widgets)
         self.widgets = widgets.sorted { ($0.title, $0.id) < ($1.title, $1.id) }
-        let widgetAnchors = Set(self.widgets.map(\.anchor))
-        var listedPrograms: Set<ShellProviderApproval.Key> = []
-        programs = descriptors.compactMap { descriptor in
-            guard descriptor.capabilities.provider, let command = descriptor.providerCommand else { return nil }
-            let key = ShellProviderApproval.Key(principal: descriptor.principal, command: command)
-            guard listedPrograms.insert(key).inserted else { return nil }
-            let anchor = Self.anchor(.component, descriptor.widget)
+        programs = Self.programRows(
+            descriptors, widgetAnchors: Set(self.widgets.map(\.anchor)), permissions: permissions, pending: pending
+        )
+    }
+
+    private static func programRows(
+        _ descriptors: [ShellComponentDescriptor],
+        widgetAnchors: Set<String>,
+        permissions: ShellNetworkPermissions.Snapshot,
+        pending: [ShellPermissionPrompts.Request]
+    ) -> [Program] {
+        func rowAnchor(_ key: ShellProviderApproval.Key) -> String {
+            let anchor = Self.anchor(key.principal.role, key.principal.name)
+            return widgetAnchors.contains(anchor) ? "program." + anchor : anchor
+        }
+        var listed: Set<ShellProviderApproval.Key> = []
+        let current = descriptors.compactMap { descriptor -> Program? in
+            guard let key = descriptor.providerApprovalKey, listed.insert(key).inserted else { return nil }
             return Program(
-                anchor: widgetAnchors.contains(anchor) ? "program." + anchor : anchor, key: key,
-                title: descriptor.title,
-                state: Self.state(of: key, permissions, pending: pending)
+                anchor: rowAnchor(key), key: key, title: descriptor.title,
+                state: state(of: key, permissions, pending: pending)
+            )
+        }
+        let retired = permissions.programs.filter { !listed.contains($0.key) }.sorted { lhs, rhs in
+            let left = (lhs.key.principal.name, lhs.key.principal.source, lhs.key.version ?? "", lhs.key.payload ?? "")
+            let right = (rhs.key.principal.name, rhs.key.principal.source, rhs.key.version ?? "", rhs.key.payload ?? "")
+            if left != right { return left < right }
+            return lhs.key.command.lexicographicallyPrecedes(rhs.key.command)
+        }
+        return current + retired.map { key, saved in
+            Program(
+                anchor: rowAnchor(key), key: key, title: key.principal.name,
+                state: state(of: key, saved: saved), declared: false
             )
         }
     }
@@ -171,12 +194,18 @@ struct NetworkPermissionsPage: Equatable {
         pending: [ShellPermissionPrompts.Request]
     ) -> ProgramState {
         guard permissions.managed.providersAllowed else { return .blockedByOrganization }
-        for case let .program(approval) in pending where approval.key == key {
+        for case let .program(approval) in pending where approval.key == key && approval.acceptsPrompt {
             return .needsApproval(approval)
         }
-        guard let stored = permissions.programs[key] else { return .notAsked }
-        if stored.denied { return .denied }
-        guard let digest = stored.sha256 else { return .notAsked }
-        return .allowed(ShellProviderApproval(principal: key.principal, command: key.command, sha256: digest))
+        guard let saved = permissions.program(for: key) else { return .notAsked }
+        return state(of: key, saved: saved)
+    }
+
+    private static func state(
+        of key: ShellProviderApproval.Key, saved: ShellNetworkPermissions.ProgramTrust
+    ) -> ProgramState {
+        if saved.denied { return .denied }
+        guard let digest = saved.sha256 else { return .notAsked }
+        return .allowed(ShellProviderApproval(key: key, sha256: digest))
     }
 }

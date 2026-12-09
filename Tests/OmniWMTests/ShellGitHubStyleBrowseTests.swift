@@ -12,6 +12,7 @@ struct ShellGitHubStyleBrowseFixture {
         let data: Data
         var status = 200
         var error: URLError?
+        var headers: [String: String] = [:]
     }
 
     private struct State {
@@ -47,7 +48,7 @@ struct ShellGitHubStyleBrowseFixture {
                 url: url,
                 statusCode: reply.status,
                 httpVersion: nil,
-                headerFields: nil
+                headerFields: reply.headers
             )
             else { return }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -110,19 +111,22 @@ struct ShellGitHubStyleBrowseFixture {
         "\(api)/git/trees/\(revision)?recursive=1"
     }
 
+    var rootTreeURL: String {
+        "\(api)/git/trees/\(rootTree)?recursive=1"
+    }
+
     var requests: [String] {
         GitHub.state.withLock { $0.requests }
     }
 
-    init(root: Bool = true) throws {
+    init(root: Bool = true, program: Bool = false) throws {
         self.root = root
         let manifest = Self.manifest(name: name, previews: [preview])
         files = [
             ShellStyleFile(path: ShellStyleManifest.fileName, data: manifest, executable: false),
             ShellStyleFile(path: "shell.luau", data: Data("return { workspaceBar = {} }\n".utf8), executable: false),
-            ShellStyleFile(path: "lib/pieces.luau", data: Data("return {}".utf8), executable: false),
-            ShellStyleFile(path: "bin/helper", data: Data("fixture executable".utf8), executable: true)
-        ]
+            ShellStyleFile(path: "lib/pieces.luau", data: Data("return {}".utf8), executable: false)
+        ] + (program ? Self.programFiles : [])
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [GitHub.self]
         session = URLSession(configuration: configuration)
@@ -139,14 +143,41 @@ struct ShellGitHubStyleBrowseFixture {
             item(path: "lib/.hidden")
         ]
         try reply(["tree": items, "truncated": false], at: treeURL)
+        if !root { try replyRootTree(items) }
     }
 
-    func reply(_ data: Data, at address: String, status: Int = 200, error: URLError? = nil) {
-        GitHub.state.withLock { $0.replies[address] = Reply(data: data, status: status, error: error) }
+    static let helperFolder = "widgets/helper"
+    static let helper = "bin/helper"
+    static let programFiles = [
+        ShellStyleFile(path: "\(helperFolder)/\(ShellComponentCatalog.manifestName)", data: Data(
+            "return { views = { \"bar\" }, provider = { command = { \"\(helper)\" } } }".utf8
+        ), executable: false),
+        ShellStyleFile(
+            path: "\(helperFolder)/\(ShellComponentCatalog.sourceName)", data: Data("return {}".utf8), executable: false
+        ),
+        ShellStyleFile(path: "\(helperFolder)/\(helper)", data: Data("fixture executable".utf8), executable: true)
+    ]
+
+    var programs: [String] {
+        files.filter(\.executable).map(\.path)
     }
 
-    func reply(_ object: Any, at address: String, status: Int = 200) throws {
-        reply(try JSONSerialization.data(withJSONObject: object), at: address, status: status)
+    func replyRootTree(_ items: [[String: String]], truncated: Bool = false) throws {
+        let prefix = root ? "" : "\(ShellGitHubStyleSource.folder)/\(name)/"
+        let prefixed = items.map { item in item.merging(["path": prefix + (item["path"] ?? "")]) { $1 } }
+        try reply(["tree": prefixed, "truncated": truncated], at: rootTreeURL)
+    }
+
+    func reply(
+        _ data: Data, at address: String, status: Int = 200, error: URLError? = nil, headers: [String: String] = [:]
+    ) {
+        GitHub.state.withLock {
+            $0.replies[address] = Reply(data: data, status: status, error: error, headers: headers)
+        }
+    }
+
+    func reply(_ object: Any, at address: String, status: Int = 200, headers: [String: String] = [:]) throws {
+        reply(try JSONSerialization.data(withJSONObject: object), at: address, status: status, headers: headers)
     }
 
     func item(path: String, mode: String = "100644", type: String = "blob") -> [String: String] {
@@ -197,7 +228,7 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
     }
 
     func testRootStyleUsesItsManifestNameAndOnePinnedCommitForAllFiles() async throws {
-        let fixture = try fixture()
+        let fixture = try fixture(program: true)
         let browse = try await ShellGitHubStyleSource.browse(fixture.address, session: fixture.session)
         let listing = try XCTUnwrap(browse.listings.first)
         XCTAssertEqual(browse.listings.map(\.name), [fixture.name])
@@ -209,8 +240,10 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
         XCTAssertEqual(fixture.requests, [
             fixture.api,
             fixture.commitURL,
-            "\(fixture.raw)/\(ShellStyleManifest.fileName)"
+            "\(fixture.raw)/\(ShellStyleManifest.fileName)",
+            fixture.rootTreeURL
         ])
+        XCTAssertEqual(listing.programs, fixture.programs)
         let nextCommit = "snapshot-b"
         try fixture.reply(["sha": nextCommit, "commit": ["tree": ["sha": "root-tree-b"]]], at: fixture.commitURL)
         fixture.reply(Data("changed on branch".utf8), at: "\(fixture.raw)/lib/pieces.luau".replacingOccurrences(
@@ -220,6 +253,9 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
         XCTAssertEqual(payload.files, fixture.files.sorted { $0.path < $1.path })
         XCTAssertEqual(payload.source, "github:\(fixture.owner)/\(fixture.repository)@\(fixture.branch)")
         XCTAssertEqual(payload.origin, fixture.styleOrigin)
+        XCTAssertEqual(fixture.requests.filter { $0.hasPrefix(fixture.api) }.count, [
+            fixture.api, fixture.commitURL, fixture.rootTreeURL
+        ].count)
         XCTAssertFalse(fixture.requests.contains { $0.contains(nextCommit) })
         XCTAssertEqual(fixture.requests.filter { $0.contains("/commits/") }, [fixture.commitURL])
         let shell = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -238,7 +274,7 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
     }
 
     func testCollectionUsesThePinnedFolderTreeAndKeepsGoodSiblings() async throws {
-        let fixture = try fixture(root: false)
+        let fixture = try fixture(root: false, program: true)
         let invalid = "broken", incompatible = "future", mismatch = "wrong-name"
         let entries = [fixture.name, invalid, incompatible, mismatch].map {
             ["name": $0, "type": "dir", "sha": $0 == fixture.name ? fixture.styleTree : "\($0)-tree"]
@@ -264,9 +300,11 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
         let listing = try XCTUnwrap(browse.listings.first)
         XCTAssertEqual(listing.revision, fixture.styleTree)
         XCTAssertEqual(listing.previews.first, URL(string: "\(fixture.folder)/previews/\(fixture.preview)"))
+        XCTAssertEqual(listing.programs, fixture.programs)
         let payload = try await browse.source.payload(for: listing)
         XCTAssertEqual(payload.files, fixture.files.sorted { $0.path < $1.path })
         XCTAssertEqual(payload.origin, fixture.styleOrigin)
+        XCTAssertFalse(fixture.requests.contains(fixture.treeURL))
     }
 
     func testRootManifestTakesPrecedenceOverACollection() async throws {
@@ -323,19 +361,46 @@ final class ShellGitHubStyleBrowseTests: XCTestCase {
 
     func testLinksAndSubmodulesAreNotTurnedIntoRegularFiles() async throws {
         let fixture = try fixture()
-        let browse = try await ShellGitHubStyleSource.browse(fixture.address, session: fixture.session)
-        let listing = try XCTUnwrap(browse.listings.first)
         for item in [
             fixture.item(path: "linked", mode: "120000"),
             fixture.item(path: "submodule", mode: "160000", type: "commit")
         ] {
             try fixture.reply(["tree": [item], "truncated": false], at: fixture.treeURL)
+            let browse = try await ShellGitHubStyleSource.browse(fixture.address, session: fixture.session)
+            let listing = try XCTUnwrap(browse.listings.first)
             await assertRefused { try await browse.source.payload(for: listing) }
         }
     }
 
-    private func fixture(root: Bool = true) throws -> ShellGitHubStyleBrowseFixture {
-        let fixture = try ShellGitHubStyleBrowseFixture(root: root)
+    func testAThrottledTreeAfterTheListingLeavesProgramsUnchecked() async throws {
+        let fixture = try fixture(root: false, program: true)
+        let reference = Date(timeIntervalSinceReferenceDate: 0)
+        let reset = reference.addingTimeInterval(CommunityGitHubBudget.retryWithoutDeadline)
+        try fixture.reply(
+            [["name": fixture.name, "type": "dir", "sha": fixture.styleTree]], at: fixture.collectionURL,
+            headers: ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(reset.timeIntervalSince1970)]
+        )
+        let browse = try await ShellGitHubStyleSource.browse(
+            fixture.address, session: fixture.session, budget: CommunityGitHubBudget(now: { reference })
+        )
+        XCTAssertEqual(browse.listings.map(\.name), [fixture.name])
+        XCTAssertNil(try XCTUnwrap(browse.listings.first).programs)
+        XCTAssertFalse(fixture.requests.contains(fixture.rootTreeURL))
+    }
+
+    func testATruncatedTreeLeavesProgramsUncheckedAndInstallReadsTheStyleTree() async throws {
+        let fixture = try fixture(root: false)
+        try fixture.replyRootTree([], truncated: true)
+        let browse = try await ShellGitHubStyleSource.browse(fixture.address, session: fixture.session)
+        let listing = try XCTUnwrap(browse.listings.first)
+        XCTAssertNil(listing.programs)
+        let payload = try await browse.source.payload(for: listing)
+        XCTAssertEqual(payload.files, fixture.files.sorted { $0.path < $1.path })
+        XCTAssertTrue(fixture.requests.contains(fixture.treeURL))
+    }
+
+    private func fixture(root: Bool = true, program: Bool = false) throws -> ShellGitHubStyleBrowseFixture {
+        let fixture = try ShellGitHubStyleBrowseFixture(root: root, program: program)
         addTeardownBlock { fixture.session.invalidateAndCancel() }
         return fixture
     }

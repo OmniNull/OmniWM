@@ -35,7 +35,19 @@ extension ShellConsentIdentity {
     }
 
     static func receiptURL(for source: URL, in resolvedShell: URL) -> URL? {
-        let path = source.resolvingSymlinksInPath().standardizedFileURL.path
+        receiptURL(forResolvedSource: ShellWidgetPrincipal.source(of: source), in: resolvedShell)
+    }
+
+    static func providerReceiptURL(
+        for descriptor: borrowing ShellComponentDescriptor, in resolvedShell: URL
+    ) -> URL? {
+        guard descriptor.providerCommand != nil else { return nil }
+        return receiptURL(
+            forResolvedSource: descriptor.principal.source + "/" + ShellComponentCatalog.sourceName, in: resolvedShell
+        )
+    }
+
+    private static func receiptURL(forResolvedSource path: String, in resolvedShell: URL) -> URL? {
         let apps = ShellStyleInstaller.appsDirectory(for: resolvedShell).resolvingSymlinksInPath().standardizedFileURL
         if path.hasPrefix(apps.path + "/") {
             let parts = path.dropFirst(apps.path.count + 1).split(separator: "/")
@@ -80,13 +92,37 @@ extension ShellConsentIdentity {
         mutating func identities(
             for source: URL, principal: ShellWidgetPrincipal
         ) throws -> (consent: ShellConsentIdentity, network: ShellNetworkSubject) {
-            guard let url = ShellConsentIdentity.receiptURL(for: source, in: shell) else {
-                return (ShellConsentIdentity(principal: principal, receipt: nil), .saved(principal))
+            let url = ShellConsentIdentity.receiptURL(for: source, in: shell)
+            let state = try url.map { try receiptState(at: $0) }
+            return try identities(principal: principal, receiptAt: url, state: state)
+        }
+
+        mutating func bind(
+            _ descriptor: consuming ShellComponentDescriptor, file: URL? = nil
+        ) throws -> ShellComponentDescriptor {
+            var descriptor = descriptor
+            let source = file ?? descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName)
+            let url = ShellConsentIdentity.receiptURL(for: source, in: shell)
+            let state = try url.map { try receiptState(at: $0) }
+            let identities = try identities(principal: descriptor.principal, receiptAt: url, state: state)
+            descriptor.consent = identities.consent
+            descriptor.networkSubject = identities.network
+            if let owner = ShellConsentIdentity.providerReceiptURL(for: descriptor, in: shell) {
+                let programState = try receiptState(at: owner)
+                let scope = try self.identities(principal: descriptor.principal, receiptAt: owner, state: programState)
+                descriptor.bindProviderApproval(
+                    subject: scope.network, receipt: programState.receipt, package: owner.deletingLastPathComponent()
+                )
             }
-            let state = try receiptState(at: url)
-            let consent = ShellConsentIdentity(principal: principal, receipt: state.receipt)
+            return descriptor
+        }
+
+        private func identities(
+            principal: ShellWidgetPrincipal, receiptAt url: URL?, state: ReceiptState?
+        ) throws -> (consent: ShellConsentIdentity, network: ShellNetworkSubject) {
+            let consent = ShellConsentIdentity(principal: principal, receipt: state?.receipt)
             if consent.stable { return (consent, .saved(consent.principal)) }
-            guard let fingerprint = state.fingerprint else {
+            guard let fingerprint = state?.fingerprint else {
                 throw changedReceipt(at: url)
             }
             return (consent, .session(consent.principal, fingerprint))
@@ -107,9 +143,10 @@ extension ShellConsentIdentity {
             }
         }
 
-        private func changedReceipt(at url: URL) -> ShellScriptFailure {
+        private func changedReceipt(at url: URL?) -> ShellScriptFailure {
             ShellScriptFailure(
-                kind: .compile, message: "The receipt at \(url.path) changed while preparing the widget source"
+                kind: .compile,
+                message: "The receipt at \(url?.path ?? shell.path) changed while preparing the widget source"
             )
         }
     }

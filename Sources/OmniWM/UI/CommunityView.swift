@@ -35,9 +35,9 @@ struct CommunityView: View {
             CommunityConfirmation(
                 title: "Install \(listing.title)?", listing: listing,
                 lines: listing.capabilityLines, intro: "It can:",
-                note: nil, action: "Install"
+                note: nil, programs: catalog.programs(confirming: listing), action: "Install"
             ) { confirmed in
-                if confirmed { Task { await catalog.install(listing) } } else { catalog.confirmingInstall = nil }
+                if confirmed { Task { await catalog.install(listing) } } else { catalog.cancelConfirmation() }
             }
         }
         .sheet(item: $catalog.pendingUpdate) { pending in
@@ -48,6 +48,7 @@ struct CommunityView: View {
                 note: pending.editedLocally
                     ? "You changed its files. Your copy is kept as a backup." : nil,
                 hosts: pending.addedHosts,
+                programs: pending.programs,
                 action: "Update"
             ) { confirmed in
                 if confirmed {
@@ -61,9 +62,9 @@ struct CommunityView: View {
             CommunityConfirmation(
                 title: "Replace your copy of \(listing.title)?", listing: listing,
                 lines: listing.capabilityLines, intro: "It can:",
-                note: replacementNote(for: listing), action: "Replace"
+                note: replacementNote(for: listing), programs: catalog.programs(confirming: listing), action: "Replace"
             ) { confirmed in
-                if confirmed { Task { await catalog.replace(listing) } } else { catalog.confirmingReplace = nil }
+                if confirmed { Task { await catalog.replace(listing) } } else { catalog.cancelConfirmation() }
             }
         }
     }
@@ -221,6 +222,7 @@ private struct CommunityConfirmation: View {
     let intro: String
     let note: String?
     var hosts: [ShellNetworkHostDelta.Change] = []
+    var programs: [String] = []
     let action: String
     let finish: (Bool) -> Void
 
@@ -251,6 +253,7 @@ private struct CommunityConfirmation: View {
                     }
                 }
             }
+            if !programs.isEmpty { CommunityProgramNotice(programs: programs) }
             if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
             HStack {
                 Spacer()
@@ -388,6 +391,7 @@ private struct CommunityRow: View {
                 }
             }
             Text(listing.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            CommunityProgramLabel(programs: listing.programs)
         }
         .padding(.vertical, 3)
     }

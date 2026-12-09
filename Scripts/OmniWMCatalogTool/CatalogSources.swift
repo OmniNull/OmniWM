@@ -114,7 +114,7 @@ struct CatalogSourceFile {
     let url: URL
 
     func read(limit: Int) async throws -> Data {
-        guard kind == .regular else { throw CatalogToolFailure("\(path) is not a non-executable regular file") }
+        guard kind != .unsupported else { throw CatalogToolFailure("\(path) is not a regular file") }
         guard size >= 0, size <= limit else { throw CatalogToolFailure("\(path) exceeds the file size limit") }
         let data = if url.isFileURL {
             try readLocal()
@@ -131,7 +131,7 @@ struct CatalogSourceFile {
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
         var info = stat()
-        guard fstat(descriptor, &info) == 0, Kind(mode: info.st_mode) == .regular, info.st_size == size else {
+        guard fstat(descriptor, &info) == 0, Kind(mode: info.st_mode) == kind, info.st_size == size else {
             throw CatalogToolFailure("\(path) changed while reading its source")
         }
         return try handle.read(upToCount: size + 1) ?? Data()

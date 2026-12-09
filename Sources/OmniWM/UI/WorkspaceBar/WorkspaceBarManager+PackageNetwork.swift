@@ -40,6 +40,13 @@ extension WorkspaceBarManager {
                 shellHost.closeHiddenBarMenu()
             }
         }
+        shellConfiguration.onProviderAdmissionChange = { [weak self] committed in
+            if committed {
+                self?.shellHost?.retireProgramApprovals()
+                self?.controller?.shellAppWindowManager.retireProgramApprovals()
+            }
+            self?.shellPermissionPrompts?.refresh()
+        }
         shellConfiguration.onPackageAdmissionChange = { [weak self] held in
             self?.updatePackageAdmission(held: held)
         }

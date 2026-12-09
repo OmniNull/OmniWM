@@ -32,7 +32,10 @@ final class ShellPermissionPrompts {
             case let .network(approval):
                 [principal.name, principal.role.rawValue, principal.source, "network"] + approval.key.hosts.sorted()
             case let .program(approval):
-                [principal.name, principal.role.rawValue, principal.source, "program"] + approval.command
+                [
+                    principal.name, principal.role.rawValue, principal.source, "program",
+                    approval.key.version ?? "", approval.key.payload ?? ""
+                ] + approval.command
             case .link:
                 [principal.name, principal.role.rawValue, principal.source, "link"]
             }
@@ -87,7 +90,7 @@ final class ShellPermissionPrompts {
         refresh()
     }
 
-    private func refresh() {
+    func refresh() {
         update(
             network: (host.map { Array($0.networkApprovals.values) } ?? []) + appNetwork,
             programs: (host.map { Array($0.providerApprovals.values) } ?? []) + appPrograms,
@@ -103,7 +106,7 @@ final class ShellPermissionPrompts {
         let requests = network.map(Request.network) + programs.map(Request.program) + links.map(Request.link)
         let current = Dictionary(requests.map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })
         queue = queue.compactMap { current[$0.key] }
-        if let active, current[active.key] != active {
+        if let active, current[active.key] != active || !canPresent(active) {
             cancelActive()
             if let latest = current[active.key] { queue.insert(latest, at: 0) }
         }
@@ -144,12 +147,21 @@ final class ShellPermissionPrompts {
     }
 
     private func canPresent(_ request: Request) -> Bool {
-        if networkAdmissionHeld, case .network = request { return false }
-        return true
+        switch request {
+        case .network: !networkAdmissionHeld
+        case let .program(approval): approval.acceptsPrompt
+        case .link: true
+        }
     }
 
     private func answer(_ token: Int, allowed: Bool) {
         guard token == presentation, let request = active else { return }
+        guard canPresent(request) else {
+            cancelActive()
+            queue.insert(request, at: 0)
+            presentNext()
+            return
+        }
         active = nil
         dismissActive = nil
         let decision: ShellPermissionDecisions.HostDecision = allowed ? .allowed : .denied
@@ -161,7 +173,10 @@ final class ShellPermissionPrompts {
                 onSessionDecisionsChange()
             }
         case let .program(approval):
-            settings.setProgram(decision, for: approval)
+            settings.setProgram(
+                decision, for: approval, runtimePermissions: runtimePermissions,
+                onSessionDecisionsChange: onSessionDecisionsChange
+            )
         case let .link(principal):
             settings.setLink(decision, for: principal)
         }

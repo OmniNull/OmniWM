@@ -16,7 +16,7 @@ Contributors can try a checkout style as described in [Trying a Style](../websit
 └── fonts/              Font files and their notices
 ```
 
-Every style has `style.luau` and `README.md`; the other folders are optional. Keep upstream notices in the style folder and font notices beside their fonts. Write manifest, option and widget text in English. Use Luau's `string.format` to substitute values into text and `ctx.format` for values such as byte counts and local dates.
+Every style has `style.luau` and `README.md`; the other folders are optional. Styles in this folder never carry programs: no executable files, links or `provider` declarations. The test suite, which every release runs, checks this. Keep upstream notices in the style folder and font notices beside their fonts. Write manifest, option and widget text in English. Use Luau's `string.format` to substitute values into text and `ctx.format` for values such as byte counts and local dates.
 
 To publish a style, put this folder's contents at the root of a public GitHub repository, or put several styles under `styles/<name>/`. A root `style.luau` takes precedence over the collection. In a collection, each manifest's `name` must match its folder. List preview file names in the manifest's `previews` field and keep the pictures in `previews/`.
 

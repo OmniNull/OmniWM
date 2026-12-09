@@ -80,23 +80,20 @@ extension ShellComponentCatalog {
                 if sources[name]?.contains(folder) != true { sources[name, default: []].append(folder) }
             }
         }
-        return sources.keys.sorted().map { name in
+        guard let shell = directories.first else { return [] }
+        var preparation = ShellConsentIdentity.Preparation(shellDirectory: shell)
+        let entries = sources.keys.sorted().map { name in
+            let folders = sources[name] ?? []
             do {
-                return try Entry(
-                    widget: name,
-                    sources: sources[name] ?? [],
-                    descriptor: load(name, directories: directories),
-                    error: nil
-                )
+                var descriptor = try load(name, directories: directories)
+                if descriptor.providerCommand != nil { descriptor = try preparation.bind(descriptor) }
+                return Entry(widget: name, sources: folders, descriptor: descriptor, error: nil)
             } catch {
-                return Entry(
-                    widget: name,
-                    sources: sources[name] ?? [],
-                    descriptor: nil,
-                    error: error.localizedDescription
-                )
+                return Entry(widget: name, sources: folders, descriptor: nil, error: error.localizedDescription)
             }
         }
+        try preparation.validate()
+        return entries
     }
 
     static let metadataByteLimit = 4 << 20

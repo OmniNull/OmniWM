@@ -146,6 +146,20 @@ final class ShellProviderInbox: Sendable {
         }
     }
 
+    func latestIdentity(for owner: ShellServiceOwner) -> ShellProviderIdentity? {
+        state.withLock { $0.entries[owner]?.identity }
+    }
+
+    func withApprovalConfiguration<Value: Sendable>(
+        for owner: ShellServiceOwner, _ body: (borrowing ShellProviderConfiguration) -> Value?
+    ) -> Value? {
+        state.withLock {
+            guard let entry = $0.entries[owner], entry.status != .notApproved,
+                  let configuration = entry.configuration else { return nil }
+            return body(configuration)
+        }
+    }
+
     func binding(for owner: ShellServiceOwner) -> Binding? {
         state.withLock {
             $0.entries[owner].map {

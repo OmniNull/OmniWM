@@ -43,9 +43,11 @@ extension CommunityCatalogTests {
         XCTAssertTrue(catalog.loading)
 
         let newCommit = "\(remote.commit)-next"
+        let newTree = "\(remote.rootTree)-next"
+        try remote.reply(["sha": newCommit, "commit": ["tree": ["sha": newTree]]], at: remote.commitURL)
         try remote.reply(
-            ["sha": newCommit, "commit": ["tree": ["sha": "\(remote.rootTree)-next"]]],
-            at: remote.commitURL
+            ["tree": [[String: String]](), "truncated": false],
+            at: remote.rootTreeURL.replacingOccurrences(of: remote.rootTree, with: newTree)
         )
         let raw = try XCTUnwrap(URL(string: remote.raw)).deletingLastPathComponent()
         let newManifestURL = raw.appending(path: newCommit).appending(path: ShellStyleManifest.fileName)

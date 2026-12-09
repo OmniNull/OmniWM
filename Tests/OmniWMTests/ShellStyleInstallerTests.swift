@@ -163,6 +163,36 @@ final class ShellStyleInstallerTests: XCTestCase {
         XCTAssertThrowsError(try probe.files(of: "probe"))
     }
 
+    func testCheckoutIntakeKeepsTheExecutableBitAndRefusesSetuidAndSetgidFiles() throws {
+        let styles = root.appendingPathComponent("styles", isDirectory: true)
+        let style = styles.appendingPathComponent("probe", isDirectory: true)
+        try FileManager.default.createDirectory(at: style, withIntermediateDirectories: true)
+        try probeManifest().data.write(to: style.appendingPathComponent(ShellStyleManifest.fileName))
+        let tool = style.appendingPathComponent("tool")
+        try Data("tool".utf8).write(to: tool)
+        let probe = ShellStyleRepository(folder: styles)
+        let executable = S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH
+        XCTAssertEqual(chmod(tool.path, executable), 0)
+        XCTAssertEqual(try probe.files(of: "probe").first { $0.path == "tool" }?.executable, true)
+        for bit in [S_ISUID, S_ISGID] {
+            XCTAssertEqual(chmod(tool.path, executable | bit), 0)
+            XCTAssertThrowsError(try probe.files(of: "probe"))
+        }
+    }
+
+    func testTheInstallerRefusesAnUndeclaredProgramAndKeepsADeclaredOneExecutable() throws {
+        let listing = try XCTUnwrap(repository.styles().first)
+        let files = try repository.files(of: listing.name)
+        let undeclared = ShellStyleFile(path: "tool", data: Data("tool".utf8), executable: true)
+        XCTAssertThrowsError(try install(listing, files: files + [undeclared]))
+        XCTAssertEqual(entries(in: shell), [])
+        try install(listing, files: files + ShellGitHubStyleBrowseFixture.programFiles)
+        let helper = shell.appendingPathComponent(
+            "\(listing.name)/\(ShellGitHubStyleBrowseFixture.helperFolder)/\(ShellGitHubStyleBrowseFixture.helper)"
+        )
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: helper.path))
+    }
+
     func testABackupsFileStopsAReplacementBeforeAnythingIsPublished() throws {
         let listing = try XCTUnwrap(repository.styles().first)
         let files = try repository.files(of: listing.name)

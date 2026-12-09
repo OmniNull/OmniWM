@@ -189,7 +189,7 @@ let package = Package(
                 "ScriptARCOneShotModeWorkload.swift", "ScriptARCWidgetFlexWorkload.swift",
                 "ScriptARCAppEvents.swift", "ScriptARCWindowGeometry.swift", "ScriptARCShortcutYield.swift",
                 "ScriptARCCalibration.swift", "ScriptARCLaunchCapture.swift", "ScriptARCBatchWorkload.swift",
-                "ScriptARCPlacementAdmission.swift", "ScriptARCGesturePreviews.swift"
+                "ScriptARCPlacementAdmission.swift", "ScriptARCGesturePreviews.swift", "ScriptARCProviderApproval.swift"
             ] : [],
             resources: [
                 .process("Resources"),

@@ -340,3 +340,87 @@ final class ShellPermissionPromptTests: XCTestCase {
         )
     }
 }
+
+extension ShellPermissionPromptTests {
+    func testAProgramAnswerForAnUnstableReceiptStaysInThatSession() throws {
+        let settings = ShellPermissionSettings()
+        let permissions = ShellNetworkPermissions()
+        let presenter = Presenter()
+        var notifications = 0
+        let prompts = ShellPermissionPrompts(
+            settings: settings, runtimePermissions: permissions,
+            onSessionDecisionsChange: { notifications += 1 }, present: presenter.present
+        )
+        let original = program("same executable")
+        let version = "1.0.0"
+        let payload = "same payload"
+        let folder = ShellStyleFixture.temporaryRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? ShellStyleFixture.discard(folder) }
+        let first = folder.appendingPathComponent("first.receipt")
+        let second = folder.appendingPathComponent("second.receipt")
+        let receipt = Data(payload.utf8)
+        try receipt.write(to: first)
+        try receipt.write(to: second)
+        let firstReceipt = try SettingsFileAccess.fileFingerprint(at: first)
+        let installedAgain = try SettingsFileAccess.fileFingerprint(at: second)
+        let key = ShellProviderApproval.Key(
+            subject: .session(ci, firstReceipt), command: original.command, version: version, payload: payload
+        )
+        let newKey = ShellProviderApproval.Key(
+            subject: .session(ci, installedAgain), command: original.command, version: version, payload: payload
+        )
+        let request = ShellProviderApproval(key: key, sha256: original.sha256)
+
+        prompts.update(network: [], programs: [request])
+        let answer = try XCTUnwrap(presenter.answers.last)
+        answer(true)
+
+        XCTAssertEqual(permissions.approvedDigest(for: key), original.sha256)
+        XCTAssertEqual(permissions.decide(request), .allowed)
+        XCTAssertEqual(permissions.decide(newKey, sha256: original.sha256), .notApproved)
+        XCTAssertTrue(settings.decisions.programs.isEmpty)
+        XCTAssertEqual(notifications, presenter.shown.count)
+        XCTAssertTrue(permissions.retireSessionDecisions([key.subject]))
+        XCTAssertEqual(permissions.decide(request), .notApproved)
+    }
+
+    func testProgramAnswersAreFencedAcrossAPlacementWithTheSameKey() async throws {
+        let settings = ShellPermissionSettings()
+        let presenter = Presenter()
+        let prompts = prompts(settings, presenter)
+        let package = ShellStyleFixture.temporaryRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let local = program("same executable")
+        let original = ShellProviderApproval(
+            key: local.key, sha256: local.sha256, launchGeneration: ShellProviderLaunchGate.generation(for: package)
+        )
+        prompts.update(network: [], programs: [original])
+        let answerBeforeHold = try XCTUnwrap(presenter.answers.last)
+
+        let rollback = try ShellProviderLaunchGate.beginHold(at: package)
+        answerBeforeHold(true)
+        XCTAssertTrue(settings.decisions.programs.isEmpty)
+        XCTAssertNil(prompts.active)
+        await rollback.finish(committed: false)
+        prompts.update(network: [], programs: [original])
+        XCTAssertEqual(prompts.active, .program(original))
+        let answerBeforeCommit = try XCTUnwrap(presenter.answers.last)
+
+        let replacement = try ShellProviderLaunchGate.beginHold(at: package)
+        await replacement.finish(committed: true)
+        answerBeforeCommit(true)
+        XCTAssertTrue(settings.decisions.programs.isEmpty)
+        XCTAssertNil(prompts.active)
+
+        let fresh = ShellProviderApproval(
+            key: original.key, sha256: original.sha256,
+            launchGeneration: ShellProviderLaunchGate.generation(for: package)
+        )
+        prompts.update(network: [], programs: [fresh])
+        XCTAssertEqual(prompts.active, .program(fresh))
+        let answer = try XCTUnwrap(presenter.answers.last)
+        answer(true)
+        XCTAssertEqual(settings.decisions.programs.first?.key, fresh.key)
+        XCTAssertEqual(settings.decisions.programs.first?.sha256, fresh.sha256)
+    }
+}

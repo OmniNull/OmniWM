@@ -49,22 +49,21 @@ struct ShellAppDefinition: Equatable, Sendable {
 struct ShellAppConsentBinder {
     private let folder: URL
     private let home: URL?
-    private var preparation: ShellConsentIdentity.Preparation?
+    private var preparation: ShellConsentIdentity.Preparation
     private let receipt: ShellStyleInstaller.Receipt?
     private let fingerprint: SettingsFileAccess.Fingerprint?
 
     init(folder: URL, home: URL?) throws {
         self.folder = folder
         self.home = home
+        let config = (home ?? folder).deletingLastPathComponent().deletingLastPathComponent()
+        preparation = ShellConsentIdentity.Preparation(shellDirectory: ShellWidgetHost.shellDirectory(in: config))
         guard home != nil else {
-            let config = folder.deletingLastPathComponent().deletingLastPathComponent()
-            preparation = ShellConsentIdentity.Preparation(shellDirectory: ShellWidgetHost.shellDirectory(in: config))
             receipt = nil
             fingerprint = nil
             return
         }
         let url = folder.appendingPathComponent(ShellStyleInstaller.receiptName)
-        preparation = nil
         fingerprint = SettingsFileAccess.currentFingerprint(at: url)
         receipt = try ShellStyleInstaller.readReceipt(at: url)
     }
@@ -86,8 +85,7 @@ struct ShellAppConsentBinder {
     mutating func identities(
         file: URL, principal: ShellWidgetPrincipal
     ) throws -> (consent: ShellConsentIdentity, network: ShellNetworkSubject) {
-        if var preparation {
-            defer { self.preparation = preparation }
+        guard home != nil, contains(file) else {
             return try preparation.identities(for: file, principal: principal)
         }
         let consent = ShellConsentIdentity(principal: principal, receipt: receipt)
@@ -98,18 +96,25 @@ struct ShellAppConsentBinder {
         return (consent, .session(consent.principal, fingerprint))
     }
 
-    mutating func bind(_ descriptor: ShellComponentDescriptor, file: URL) throws -> ShellComponentDescriptor {
+    mutating func bind(_ descriptor: consuming ShellComponentDescriptor, file: URL) throws -> ShellComponentDescriptor {
+        guard let home, contains(file) else { return try preparation.bind(descriptor, file: file) }
         var descriptor = descriptor
         let identities = try identities(
             file: file, principal: principal(role: .component, name: descriptor.widget, folder: descriptor.folder)
         )
         descriptor.consent = identities.consent
         descriptor.networkSubject = identities.network
+        descriptor.bindProviderApproval(subject: identities.network, receipt: receipt, package: home)
         return descriptor
     }
 
     func validate() throws {
-        try preparation?.validate()
+        try preparation.validate()
+    }
+
+    private func contains(_ file: URL) -> Bool {
+        let root = ShellWidgetPrincipal.source(of: folder)
+        return ShellWidgetPrincipal.source(of: file).hasPrefix(root + "/")
     }
 }
 

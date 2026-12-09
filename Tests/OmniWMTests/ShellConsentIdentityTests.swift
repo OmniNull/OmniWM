@@ -189,6 +189,84 @@ final class ShellConsentIdentityTests: XCTestCase {
         XCTAssertTrue(reload.modules.isEmpty)
     }
 
+    func testProviderApprovalUsesTheSelectedReceiptVersionAndPayload() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let command = ["provider-bin", "status"]
+        let component = try fixture.component("forecast", in: fixture.style, command: command)
+        let instance = ShellComponentInstance(id: component.lastPathComponent, widget: component.lastPathComponent)
+        let input = fixture.input(components: [instance])
+        let origin = ShellStyleInstaller.Origin(repository: 351, kind: "style", path: "styles/copper")
+        let source = "github:example/copper@main"
+        let version = "2.0.0"
+        let payload = "first-validated-payload"
+        try fixture.writeReceipt(source: source, origin: origin, version: version, payload: payload)
+
+        let old = try ShellWidgetSourceLoader.build(input)
+        let before = try XCTUnwrap(old.componentDescriptors.first)
+        let expected = ShellProviderApproval.Key(
+            subject: before.effectiveNetworkSubject, command: command, version: version, payload: payload
+        )
+        XCTAssertEqual(before.providerApprovalKey, expected)
+        let generation = ShellProviderLaunchGate.generation(for: fixture.style)
+        XCTAssertEqual(before.providerLaunchGeneration, generation)
+        let digest = ShellStyleInstaller.digest(Data("fixture program".utf8))
+        var decisions = ShellPermissionDecisions()
+        decisions.setProgram(.allowed, for: .init(key: expected, sha256: digest))
+        let permissions = ShellNetworkPermissions(decisions: decisions)
+        let configuration = try ShellProviderConfiguration(
+            instance: instance,
+            descriptor: before,
+            permissions: permissions
+        )
+        XCTAssertEqual(configuration.approvalKey, expected)
+        XCTAssertEqual(configuration.launchGeneration, generation)
+        XCTAssertEqual(configuration.sha256, digest)
+
+        let changedPayload = "second-validated-payload"
+        try fixture.writeReceipt(source: source, origin: origin, version: version, payload: changedPayload)
+        let current = try ShellWidgetSourceLoader.build(input)
+        let updated = try XCTUnwrap(current.componentDescriptors.first)
+        XCTAssertEqual(updated.effectiveNetworkSubject, before.effectiveNetworkSubject)
+        XCTAssertEqual(updated.providerApprovalKey, .init(
+            subject: expected.subject, command: expected.command, version: expected.version, payload: changedPayload
+        ))
+        let newConfiguration = try ShellProviderConfiguration(
+            instance: instance, descriptor: updated, permissions: permissions
+        )
+        XCTAssertNil(newConfiguration.sha256)
+        let reload = try XCTUnwrap(ShellComponentReloadPlan.make(
+            source: current,
+            loaded: .init(chunk: old.chunk, main: old.main, modules: Set(old.modules.map(\.path))),
+            previousDescriptors: old.componentDescriptors,
+            matches: { _ in true }
+        ))
+        XCTAssertEqual(reload.widgets, [instance.widget])
+    }
+
+    func testProviderLaunchTracksAReceiptlessTargetAndScopesLegacyApprovalToItsReceipt() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let command = ["provider-bin"]
+        let component = try fixture.component("forecast", in: fixture.style, command: command)
+        let instance = ShellComponentInstance(id: component.lastPathComponent, widget: component.lastPathComponent)
+
+        let local = try XCTUnwrap(fixture.build(components: [instance]).componentDescriptors.first)
+        let generation = ShellProviderLaunchGate.generation(for: fixture.style)
+        XCTAssertEqual(local.providerLaunchGeneration, generation)
+        XCTAssertEqual(local.providerApprovalKey, .init(principal: local.principal, command: command))
+
+        let version = "1.2.3"
+        try fixture.writeReceipt(source: "github:example/copper@main", version: version)
+        let legacy = try XCTUnwrap(fixture.build(components: [instance]).componentDescriptors.first)
+        XCTAssertEqual(legacy.providerLaunchGeneration, generation)
+        guard case .session = legacy.effectiveNetworkSubject
+        else { return XCTFail("Expected a receipt-scoped subject") }
+        XCTAssertEqual(legacy.providerApprovalKey, .init(
+            subject: legacy.effectiveNetworkSubject, command: command, version: version
+        ))
+    }
+
     private struct Fixture {
         static let widget = "bar"
         private static let styleName = "copper"
@@ -222,21 +300,26 @@ final class ShellConsentIdentityTests: XCTestCase {
             try ShellWidgetSourceLoader.build(input(components: components))
         }
 
-        func component(_ name: String, in layer: URL) throws -> URL {
+        func component(_ name: String, in layer: URL, command: [String]? = nil) throws -> URL {
             let folder = layer.appendingPathComponent(ShellStyleInstaller.widgetsFolder, isDirectory: true)
                 .appendingPathComponent(name, isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("return {}".utf8).write(to: folder.appendingPathComponent(ShellComponentCatalog.sourceName))
-            try Data("return { views = { 'bar' } }".utf8)
+            let provider = command.map {
+                let argv = $0.map(SettingsLuauValue.quoted).joined(separator: ", ")
+                return ", capabilities = { provider = true }, provider = { command = { \(argv) } }"
+            } ?? ""
+            try Data("return { views = { 'bar' } \(provider) }".utf8)
                 .write(to: folder.appendingPathComponent(ShellComponentCatalog.manifestName))
             return folder
         }
 
         func writeReceipt(
-            source: String, origin: ShellStyleInstaller.Origin? = nil, catalog: String? = nil, in folder: URL? = nil
+            source: String, origin: ShellStyleInstaller.Origin? = nil, catalog: String? = nil,
+            version: String = "1.0.0", payload: String? = nil, in folder: URL? = nil
         ) throws {
             let receipt = ShellStyleInstaller.Receipt(
-                source: source, version: "1.0.0", files: [:], catalog: catalog, origin: origin
+                source: source, version: version, files: [:], catalog: catalog, origin: origin, payload: payload
             )
             try JSONEncoder().encode(receipt)
                 .write(to: (folder ?? style).appendingPathComponent(ShellStyleInstaller.receiptName), options: .atomic)

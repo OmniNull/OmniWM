@@ -41,15 +41,19 @@ struct CommunityCatalogSource: Sendable {
             throw ShellStyleInstaller.Failure("\(package.title) has no download")
         }
         guard package.asset.size <= CatalogLimits.encodedPackageBytes else { throw Self.tooLarge }
-        let payload = try CatalogVerification.verify(
+        let verified = try CatalogVerification.verify(
             try await fetch(asset, limit: package.asset.size),
             against: package
         )
-        return ShellStylePayload(
-            name: payload.name,
+        let payload = ShellStylePayload(
+            name: verified.name,
             source: "catalog:\(package.id)",
-            files: payload.files.map { ShellStyleFile(path: $0.path, data: $0.data, executable: $0.executable) }
+            files: verified.files.map { ShellStyleFile(path: $0.path, data: $0.data, executable: $0.executable) }
         )
+        guard try Set(ShellPackagePrograms.validate(payload, kind: package.kind)) == Set(package.capabilities.programs)
+        else { throw ShellStyleInstaller.Failure("\(package.title)'s files don't match the programs the catalog lists")
+        }
+        return payload
     }
 
     private static var tooLarge: ShellStyleInstaller.Failure {

@@ -70,17 +70,48 @@ struct CatalogManifest: Decodable {
     }
 
     private enum MarkerKey: CodingKey {
-        case provider, window
+        case window
     }
 
     struct Markers: Decodable {
-        let provider: Bool
         let window: Bool
 
         init(from decoder: Decoder) throws {
-            let fields = try decoder.container(keyedBy: MarkerKey.self)
-            provider = fields.contains(.provider)
-            window = fields.contains(.window)
+            window = try decoder.container(keyedBy: MarkerKey.self).contains(.window)
+        }
+    }
+
+    struct ProviderField: Decodable {
+        struct Provider: Decodable {
+            let command: StringList?
+
+            init(from decoder: Decoder) throws {
+                let fields = try decoder.container(keyedBy: FieldKey.self)
+                if let unknown = fields.allKeys.first(where: { $0.stringValue != FieldKey.command.stringValue }) {
+                    throw CatalogToolFailure("provider has an unknown key \(unknown.stringValue)")
+                }
+                command = try fields.decodeIfPresent(StringList.self, forKey: .command)
+            }
+        }
+
+        let provider: Provider?
+    }
+
+    private struct FieldKey: CodingKey {
+        static let command = FieldKey(stringValue: "command")
+
+        let stringValue: String
+
+        init(stringValue: String) {
+            self.stringValue = stringValue
+        }
+
+        init?(intValue _: Int) {
+            nil
+        }
+
+        var intValue: Int? {
+            nil
         }
     }
 
@@ -186,8 +217,26 @@ struct CatalogManifest: Decodable {
             .contains(value.lowercased())
     }
 
-    private static func isVersion(_ value: String) -> Bool {
+    static func versionOrder(_ lhs: String, _ rhs: String) -> ComparisonResult {
+        for (left, right) in zip(
+            lhs.split(separator: ".").compactMap { Int($0) },
+            rhs.split(separator: ".").compactMap { Int($0) }
+        )
+            where left != right
+        {
+            return left < right ? .orderedAscending : .orderedDescending
+        }
+        return .orderedSame
+    }
+
+    static func isVersion(_ value: String) -> Bool {
         value.range(of: #"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z"#, options: .regularExpression) != nil
+            && value.split(separator: ".").allSatisfy { Int($0) != nil }
+    }
+
+    static func provider(in data: Data, path: String) throws -> [String]? {
+        let document = try LuauLiteralMetadata.json(data, filename: path)
+        return try JSONDecoder().decode(ProviderField.self, from: document).provider.map { $0.command?.values ?? [] }
     }
 }
 

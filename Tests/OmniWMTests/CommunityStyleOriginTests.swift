@@ -9,6 +9,7 @@ import XCTest
 extension ShellDesktopEditorTests {
     func testCommunityAddedRepositoriesExcludeOfficialsAndKeepOtherReceipts() async throws {
         let context = try await originContext()
+        await context.catalog.requestInstall(context.listing)
         await context.catalog.install(context.listing)
         XCTAssertNil(context.catalog.notice)
         let repository = try ShellGitHubStyleSource.Repository(context.remote.address)
@@ -25,6 +26,39 @@ extension ShellDesktopEditorTests {
         )
     }
 
+    func testCommunityShowsTheCheckedProgramsOnTheInstallAndUpdateSheets() async throws {
+        let context = try await originContext(program: true)
+        let programs = context.remote.programs
+        XCTAssertEqual(context.listing.programs, programs)
+        await context.catalog.requestInstall(context.listing)
+        XCTAssertEqual(context.catalog.confirmingInstall, context.listing)
+        XCTAssertEqual(context.catalog.programs(confirming: context.listing), programs)
+        await context.catalog.install(context.listing)
+        XCTAssertNil(context.catalog.notice)
+        XCTAssertNil(context.catalog.prepared)
+        for program in programs {
+            XCTAssertTrue(FileManager.default.isExecutableFile(atPath: context.installed.appending(path: program).path))
+        }
+
+        let newer = try await publishOffer(context, version: nextVersion(context.version)).listing
+        await context.catalog.requestUpdate(newer)
+        XCTAssertEqual(context.catalog.pendingUpdate?.programs, programs)
+        XCTAssertEqual(context.catalog.status(of: newer), .update(installed: context.version))
+        await context.catalog.update(newer, confirmedEdits: false)
+        XCTAssertEqual(context.catalog.status(of: newer), .installed)
+    }
+
+    func testCommunityShowsTheCheckedProgramsOnTheReplaceSheet() async throws {
+        let context = try await originContext(program: true)
+        try await installCopy(context, source: "github:another/collection@main")
+        await context.catalog.requestReplace(context.listing)
+        XCTAssertEqual(context.catalog.confirmingReplace, context.listing)
+        XCTAssertEqual(context.catalog.programs(confirming: context.listing), context.remote.programs)
+        await context.catalog.replace(context.listing)
+        XCTAssertNil(context.catalog.prepared)
+        XCTAssertEqual(context.catalog.status(of: context.listing), .installed)
+    }
+
     func testCommunityRestoresDeduplicatesAndDropsGitHubOriginsWithTheirLastStyle() async throws {
         let context = try await originContext()
         let source = trackingSource(context.remote)
@@ -39,6 +73,7 @@ extension ShellDesktopEditorTests {
         XCTAssertTrue(context.catalog.addedRepositories.isEmpty)
 
         let sibling = context.listing.name + "-sibling"
+        await context.catalog.requestInstall(context.listing)
         await context.catalog.install(context.listing)
         try await installCopy(context, named: sibling, source: source)
         XCTAssertEqual(context.catalog.addedRepositories, [repository])
@@ -99,7 +134,7 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(context.remote.requests, requests)
         XCTAssertNil(context.catalog.pendingUpdate)
 
-        context.catalog.requestReplace(context.listing)
+        await context.catalog.requestReplace(context.listing)
         XCTAssertEqual(context.catalog.confirmingReplace, context.listing)
         XCTAssertEqual(try Data(contentsOf: context.installed.appending(path: marker.path)), oldData)
         await context.catalog.replace(context.listing)
@@ -118,6 +153,7 @@ extension ShellDesktopEditorTests {
 
     func testCommunityTreatsAnUnreceiptedStyleAsALocalReplacement() async throws {
         let context = try await originContext()
+        await context.catalog.requestInstall(context.listing)
         await context.catalog.install(context.listing)
         let receipt = context.installed.appending(path: ShellStyleInstaller.receiptName)
         try FileManager.default.removeItem(at: receipt)
@@ -125,7 +161,7 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(context.catalog.status(of: context.listing), .otherCopy(from: nil))
         XCTAssertTrue(context.catalog.addedRepositories.isEmpty)
 
-        context.catalog.requestReplace(context.listing)
+        await context.catalog.requestReplace(context.listing)
         XCTAssertEqual(context.catalog.confirmingReplace, context.listing)
         await context.catalog.replace(context.listing)
 
@@ -136,6 +172,7 @@ extension ShellDesktopEditorTests {
 
     func testCommunityUpdatesGitHubStylesAndAsksBeforeBackingUpLocalEdits() async throws {
         let context = try await originContext()
+        await context.catalog.requestInstall(context.listing)
         await context.catalog.install(context.listing)
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: context.installed)?.origin, context.remote.styleOrigin)
         let next = try nextVersion(context.version)
@@ -184,6 +221,7 @@ extension ShellDesktopEditorTests {
 
     func testAFailedCommunityGitHubDownloadKeepsInstalledFilesAndTheReceiptUntouched() async throws {
         let context = try await originContext()
+        await context.catalog.requestInstall(context.listing)
         await context.catalog.install(context.listing)
         let receipt = try XCTUnwrap(ShellStyleInstaller.receipt(in: context.installed))
         let newer = try await publishOffer(context, version: nextVersion(context.version))
@@ -207,6 +245,7 @@ extension ShellDesktopEditorTests {
     func testAnActiveCommunityGitHubUpdateKeepsProfileSettingsAndUnsavedEditorText() async throws {
         let context = try await originContext()
         context.local.editor.attach(SettingsNavigationModel())
+        await context.catalog.requestInstall(context.listing)
         await context.catalog.install(context.listing)
         await context.catalog.use(context.listing)
         let selected = await context.local.editor.selectStyle(context.listing.name)
@@ -257,9 +296,9 @@ extension ShellDesktopEditorTests {
         let raw: String
     }
 
-    private func originContext() async throws -> CommunityStyleContext {
+    private func originContext(program: Bool = false) async throws -> CommunityStyleContext {
         let local = try await fixture()
-        let remote = try githubFixture()
+        let remote = try githubFixture(program: program)
         let catalog = styleCatalog(local.configuration)
         await catalog.addRepository(remote.address, session: remote.session)
         let listing = try offeredStyle(in: catalog, named: remote.name)

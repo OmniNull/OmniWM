@@ -28,6 +28,7 @@ final class CommunityCatalog {
         let listing: CommunityListing
         let addedCapabilities: [String]
         let addedHosts: [ShellNetworkHostDelta.Change]
+        let programs: [String]
         let editedLocally: Bool
         let receipt: ShellStyleInstaller.Receipt
         let prepared: ShellPreparedNetworkUpdate?
@@ -82,6 +83,7 @@ final class CommunityCatalog {
     @ObservationIgnored var openApp: ((String) async -> Bool)?
     var confirmingInstall: CommunityListing?
     var confirmingReplace: CommunityListing?
+    var prepared: PreparedPackage?
     var pendingUpdate: PendingUpdate?
     var query = ""
     var kind: CatalogKind?
@@ -255,23 +257,28 @@ final class CommunityCatalog {
 
 extension CommunityCatalog {
     func requestInstall(_ listing: CommunityListing) async {
-        guard canInstall(listing) else { return }
-        if listing.isOfficial {
-            await install(listing)
-        } else {
+        guard canInstall(listing), let prepared = await prepare(listing), canInstall(listing) else { return }
+        if listing.isOfficial, prepared.programs.isEmpty {
+            await install(prepared)
+        } else if confirmationSlotIsFree {
+            self.prepared = prepared
             confirmingInstall = listing
         }
     }
 
     func install(_ listing: CommunityListing) async {
+        guard confirmingInstall == listing, let prepared = takePrepared(listing) else { return }
         confirmingInstall = nil
-        guard canInstall(listing) else { return }
-        await perform(listing.id) { [self] in try await place(listing, expected: nil) }
+        await install(prepared)
     }
 
-    func requestReplace(_ listing: CommunityListing) {
+    func requestReplace(_ listing: CommunityListing) async {
         guard canReplace(listing) else { return }
-        replacingReceipt = receipt(for: listing)
+        let receipt = receipt(for: listing)
+        guard let prepared = await prepare(listing), canReplace(listing), receipt == self.receipt(for: listing),
+              confirmationSlotIsFree else { return }
+        self.prepared = prepared
+        replacingReceipt = receipt
         confirmingReplace = listing
     }
 
@@ -280,12 +287,18 @@ extension CommunityCatalog {
         let receipt = replacingReceipt
         confirmingReplace = nil
         replacingReceipt = nil
-        guard case let .style(offer) = listing, canReplace(listing),
+        guard let prepared = takePrepared(listing), canReplace(listing),
               receipt == self.receipt(for: listing) else { return }
         await perform(listing.id) { [self] in
-            let payload = try await stylePayload(offer)
-            return try await configuration.replaceStyle(payload, expectedReceipt: receipt)
+            try await configuration.replaceStyle(prepared.payload, expectedReceipt: receipt)
         }
+    }
+
+    func cancelConfirmation() {
+        confirmingInstall = nil
+        confirmingReplace = nil
+        replacingReceipt = nil
+        prepared = nil
     }
 
     func canRemove(_ listing: CommunityListing) -> Bool {
@@ -351,22 +364,6 @@ extension CommunityCatalog {
         return try await configuration.removePalette(name, expected: receipt)
     }
 
-    static func addedCapabilities(
-        _ package: CatalogPackage, since receipt: ShellStyleInstaller.Receipt, network: Bool = true
-    ) -> [String] {
-        let shown = { (capabilities: CatalogCapabilities) in
-            network ? capabilities : CatalogCapabilities(files: capabilities.files, clipboard: capabilities.clipboard)
-        }
-        let current = CatalogPackage.capabilityLines(kind: package.kind, capabilities: shown(package.capabilities))
-        guard let previous = receipt.capabilities else { return current }
-        let installed = CatalogPackage.capabilityLines(kind: package.kind, capabilities: shown(previous))
-        var added: [String] = []
-        for line in current where !installed.contains(line) {
-            added.append(line)
-        }
-        return added
-    }
-
     static func message(for error: any Error) -> String {
         switch error {
         case let failure as CatalogVerification.Failure:
@@ -388,23 +385,48 @@ extension CommunityCatalog {
         return !isRemoved(listing) && incompatibility(of: listing) == nil
     }
 
-    func place(_ listing: CommunityListing, expected: ShellStyleInstaller.Expectation?) async throws -> URL? {
-        switch listing {
-        case let .style(offer):
-            let payload = try await stylePayload(offer)
-            return try await configuration.installStyle(payload, replacing: expected != nil, expected: expected)
-        case let .catalog(package):
-            return try await placeCatalogPackage(package, expected: expected)
-        case .installed:
+    private func install(_ prepared: PreparedPackage) async {
+        guard canInstall(prepared.listing) else { return }
+        await perform(prepared.listing.id) { [self] in
+            switch prepared.listing {
+            case .style:
+                return try await configuration.installStyle(prepared.payload, replacing: false, expected: nil)
+            case let .catalog(package):
+                return try await placeCatalogPackage(package, payload: prepared.payload, expected: nil)
+            case .installed:
+                return nil
+            }
+        }
+    }
+
+    private func prepare(_ listing: CommunityListing) async -> PreparedPackage? {
+        guard busy.insert(listing.id).inserted else { return nil }
+        defer { busy.remove(listing.id) }
+        do {
+            switch listing {
+            case let .style(offer):
+                let fetched = try await Self.fetchStyle(offer)
+                return PreparedPackage(listing: listing, payload: fetched.payload, programs: fetched.programs)
+            case let .catalog(package):
+                guard let source else { return nil }
+                return try await PreparedPackage(
+                    listing: listing, payload: source.payload(for: package),
+                    programs: package.capabilities.programs.map(\.path)
+                )
+            case .installed:
+                return nil
+            }
+        } catch is CancellationError {
+            return nil
+        } catch {
+            notice = Self.message(for: error)
             return nil
         }
     }
 
-    private func placeCatalogPackage(
-        _ package: CatalogPackage, expected: ShellStyleInstaller.Expectation?
+    func placeCatalogPackage(
+        _ package: CatalogPackage, payload: ShellStylePayload, expected: ShellStyleInstaller.Expectation?
     ) async throws -> URL? {
-        guard let source else { return nil }
-        let payload = try await source.payload(for: package)
         let catalog = ShellStyleInstaller.Catalog(package)
         switch package.kind {
         case .style:
@@ -424,10 +446,6 @@ extension CommunityCatalog {
                 payload, version: package.version, catalog: catalog, expected: expected
             )
         }
-    }
-
-    func stylePayload(_ offer: CommunityStyleOffer) async throws -> ShellStylePayload {
-        try await Task.detached { try await offer.provider.payload(for: offer.listing) }.value
     }
 
     private func accepts(_ package: CommunityListing, words: [String]) -> Bool {

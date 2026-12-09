@@ -29,12 +29,33 @@ final class ShellPermissionSettings {
         decisions
     }
 
-    func setProgram(_ decision: ShellPermissionDecisions.HostDecision?, for approval: ShellProviderApproval) {
-        decisions.setProgram(decision, for: approval)
+    func setProgram(
+        _ decision: ShellPermissionDecisions.HostDecision?, for approval: ShellProviderApproval,
+        runtimePermissions: ShellNetworkPermissions? = nil, onSessionDecisionsChange: @MainActor () -> Void = {}
+    ) {
+        guard approval.acceptsPrompt else { return }
+        if case .saved = approval.key.subject {
+            decisions.setProgram(decision, for: approval)
+        } else if let decision {
+            if runtimePermissions?.setSessionProgram(decision, for: approval) == true { onSessionDecisionsChange() }
+        } else {
+            resetProgram(
+                approval.key,
+                runtimePermissions: runtimePermissions,
+                onSessionDecisionsChange: onSessionDecisionsChange
+            )
+        }
     }
 
-    func resetProgram(_ key: ShellProviderApproval.Key) {
-        decisions.removeProgram(key)
+    func resetProgram(
+        _ key: ShellProviderApproval.Key, runtimePermissions: ShellNetworkPermissions? = nil,
+        onSessionDecisionsChange: @MainActor () -> Void = {}
+    ) {
+        if case .saved = key.subject {
+            decisions.removeProgram(key)
+        } else if runtimePermissions?.resetSessionProgram(key) == true {
+            onSessionDecisionsChange()
+        }
     }
 
     func setLink(_ decision: ShellPermissionDecisions.HostDecision?, for principal: ShellWidgetPrincipal) {
@@ -77,6 +98,15 @@ struct ShellPermissionDecisions: Codable, Equatable, Sendable {
         var command: [String]
         var sha256: String?
         var denied = false
+        var version: String?
+        var payload: String?
+
+        var key: ShellProviderApproval.Key {
+            ShellProviderApproval.Key(
+                subject: .saved(ShellWidgetPrincipal(role: .component, name: name, source: source)),
+                command: command, version: version, payload: payload
+            )
+        }
     }
 
     struct Link: Codable, Equatable, Sendable {
@@ -101,22 +131,20 @@ struct ShellPermissionDecisions: Codable, Equatable, Sendable {
     var services = Services()
 
     mutating func setProgram(_ decision: HostDecision?, for approval: ShellProviderApproval) {
-        let index = removeProgram(approval.key)
+        let key = approval.key
+        guard case let .saved(principal) = key.subject, principal.role == .component else { return }
+        let index = removeProgram(key)
         guard let decision else { return }
         programs.insert(Program(
-            name: approval.principal.name, source: approval.principal.source,
-            command: approval.command, sha256: approval.sha256, denied: decision == .denied
+            name: principal.name, source: principal.source, command: key.command,
+            sha256: approval.sha256, denied: decision == .denied, version: key.version, payload: key.payload
         ), at: index ?? programs.endIndex)
     }
 
     @discardableResult
     mutating func removeProgram(_ key: ShellProviderApproval.Key) -> Int? {
-        let matches = { (program: Program) in
-            program.name == key.principal.name && program.source == key.principal.source
-                && program.command == key.command
-        }
-        let index = programs.firstIndex(where: matches)
-        programs.removeAll(where: matches)
+        let index = programs.firstIndex { $0.key == key }
+        programs.removeAll { $0.key == key }
         return index
     }
 
@@ -194,6 +222,8 @@ extension ShellPermissionDecisions.Program {
         command = try container.decode([String].self, forKey: .command)
         sha256 = try container.decodeIfPresent(String.self, forKey: .sha256)
         denied = try container.decodeIfPresent(Bool.self, forKey: .denied) ?? false
+        version = try container.decodeIfPresent(String.self, forKey: .version)
+        payload = try container.decodeIfPresent(String.self, forKey: .payload)
     }
 }
 

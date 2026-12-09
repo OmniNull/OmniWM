@@ -17,7 +17,8 @@ struct CatalogToolFailure: LocalizedError {
 
 @main
 enum CatalogMain {
-    static let usage = "Usage: omniwm-catalog --sources <file.luau> --out <folder> [--generated-at <ISO-8601>]"
+    static let usage =
+        "Usage: omniwm-catalog --sources <file.luau> --out <folder> [--generated-at <ISO-8601>] [--programs-min-omniwm <x.y.z>]"
 
     static func main() async {
         let arguments = Array(CommandLine.arguments.dropFirst())
@@ -29,7 +30,8 @@ enum CatalogMain {
             let options = try Options(arguments)
             let builder = CatalogBuilder(
                 generatedAt: options.generatedAt,
-                token: ProcessInfo.processInfo.environment["GITHUB_TOKEN"]
+                token: ProcessInfo.processInfo.environment["GITHUB_TOKEN"],
+                programsFloor: options.programsFloor
             )
             let index = try await builder.build(sourcesFile: options.sources, output: options.output)
             print("Wrote \(index.packages.count) packages to \(options.output.path); skipped \(index.skipped.count)")
@@ -46,12 +48,14 @@ enum CatalogMain {
         let sources: URL
         let output: URL
         let generatedAt: Date
+        let programsFloor: String?
 
         init(_ arguments: [String]) throws {
             var values: [String: String] = [:]
             var remaining = arguments.makeIterator()
             while let key = remaining.next() {
-                guard ["--sources", "--out", "--generated-at"].contains(key), values[key] == nil,
+                guard ["--sources", "--out", "--generated-at", "--programs-min-omniwm"].contains(key),
+                      values[key] == nil,
                       let value = remaining.next(), !value.isEmpty, !value.hasPrefix("--")
                 else { throw CatalogToolFailure(CatalogMain.usage) }
                 values[key] = value
@@ -61,6 +65,13 @@ enum CatalogMain {
             }
             sources = URL(fileURLWithPath: sourcesPath)
             output = URL(fileURLWithPath: outputPath, isDirectory: true)
+            if let floor = values["--programs-min-omniwm"] {
+                guard CatalogManifest.isVersion(floor)
+                else { throw CatalogToolFailure("--programs-min-omniwm must look like 1.2.3") }
+                programsFloor = floor
+            } else {
+                programsFloor = nil
+            }
             if let timestamp = values["--generated-at"] {
                 generatedAt = try Date(timestamp, strategy: .iso8601)
             } else {

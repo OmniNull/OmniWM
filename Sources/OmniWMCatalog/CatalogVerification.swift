@@ -63,12 +63,12 @@ package enum CatalogVerification {
         guard payload.id == package.id, payload.kind == package.kind,
               payload.name == package.name, payload.version == package.version
         else { throw Failure.identityMismatch }
-        try validate(payload)
+        try validate(payload, programs: Set(package.capabilities.programs.map(\.path)))
         try verifyFiles(payload.files, against: package.files)
         return payload
     }
 
-    package static func validate(_ payload: CatalogPayload) throws {
+    package static func validate(_ payload: CatalogPayload, programs: Set<String> = []) throws {
         guard payload.format == CatalogPayload.currentFormat
         else { throw Failure.unsupportedPayloadFormat(payload.format) }
         guard payload.files.count <= CatalogLimits.filesPerPackage else { throw Failure.tooManyFiles }
@@ -77,7 +77,7 @@ package enum CatalogVerification {
         var remainingBytes = CatalogLimits.decodedPackageBytes
         for file in payload.files {
             try insertPath(file.path, paths: &paths, directories: &directories)
-            guard !file.executable else { throw Failure.executableFile(file.path) }
+            guard !file.executable || programs.contains(file.path) else { throw Failure.executableFile(file.path) }
             if file.path.lowercased().hasSuffix(".luau"), file.data.count > CatalogLimits.luauSourceBytes {
                 throw Failure.luauSourceTooLarge(file.path)
             }

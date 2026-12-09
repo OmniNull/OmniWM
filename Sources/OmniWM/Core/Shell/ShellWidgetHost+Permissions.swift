@@ -14,7 +14,8 @@ extension ShellWidgetHost {
 
     func permissionsChanged() {
         networkApprovals = networkApprovals.filter { permissions.isPending($0.key) }
-        providerApprovals = providerApprovals.filter { permissions.decide($0.value) == .notApproved }
+        providerApprovals = providerApprovals
+            .filter { $0.value.acceptsPrompt && permissions.decide($0.value) == .notApproved }
         linkApprovals = linkApprovals.filter { permissions.decideLink(for: $0) == nil }
         feed?.permissionsChanged()
         for state in widgets.values {
@@ -43,6 +44,10 @@ extension ShellWidgetHost {
         }
     }
 
+    func retireProgramApprovals() {
+        providerApprovals = providerApprovals.filter { $0.value.acceptsPrompt }
+    }
+
     func allowsLink(_ consent: ShellConsentIdentity) -> Bool {
         guard consent.stable else { return false }
         let principal = consent.principal
@@ -55,7 +60,8 @@ extension ShellWidgetHost {
         guard !approvals.isEmpty else { return }
         let programs = approvalDeclarations().programs
         for approval in approvals
-            where programs.contains(approval.key) && permissions.decide(approval) == .notApproved
+            where approval.acceptsPrompt && programs.contains(approval.key)
+            && permissions.decide(approval) == .notApproved
         {
             providerApprovals[approval.key] = approval
         }
@@ -65,7 +71,8 @@ extension ShellWidgetHost {
         guard !networkApprovals.isEmpty || !providerApprovals.isEmpty || !linkApprovals.isEmpty else { return }
         let declarations = approvalDeclarations()
         networkApprovals = networkApprovals.filter { declarations.declares($0.key) }
-        providerApprovals = providerApprovals.filter { declarations.programs.contains($0.key) }
+        providerApprovals = providerApprovals
+            .filter { $0.value.acceptsPrompt && declarations.programs.contains($0.key) }
         linkApprovals.formIntersection(declarations.links)
     }
 
@@ -106,14 +113,15 @@ extension ShellWidgetHost {
                     result.hosts[descriptor.effectiveNetworkSubject, default: []]
                         .formUnion(ShellHTTPPolicy.componentHosts(descriptor, instance: instance))
                 }
-                if descriptor.capabilities.provider, let command = descriptor.providerCommand {
-                    result.programs.insert(ShellProviderApproval.Key(principal: descriptor.principal, command: command))
+                if let key = descriptor.providerApprovalKey {
+                    result.programs.insert(key)
                 }
             }
         }
         if let subject = hiddenBarMenuNetworkSubject {
             result.hosts[subject, default: []].formUnion(hiddenBarMenuHosts)
         }
+        result.programs.formUnion(hiddenBarMenuProgramKeys)
         return result
     }
 }
