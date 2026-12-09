@@ -421,13 +421,11 @@ extension WMController {
               let monitor = workspaceManager.monitor(for: workspaceId),
               workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
         else { return }
-        var state = workspaceManager.niriViewportState(for: workspaceId)
-        niriLayoutHandler.activateNode(
-            node, in: workspaceId, state: &state,
-            options: NodeActivationOptions(focusOrigin: .pointerSelection)
-        )
-        workspaceManager.applySessionPatch(
-            .init(workspaceId: workspaceId, viewportState: state, rememberedFocusToken: nil)
-        )
+        let options = NodeActivationOptions(focusOrigin: .pointerSelection)
+        let state = workspaceManager.withNiriViewportState(for: workspaceId) { state in
+            niriLayoutHandler.prepareNodeActivation(node, in: workspaceId, state: &state, options: options)
+            return state
+        }
+        niriLayoutHandler.completeNodeActivation(node, in: workspaceId, state: state, options: options)
     }
 }

@@ -156,7 +156,16 @@ final class NiriEdgePicturesTests: XCTestCase {
     }
 
     func testSharedEdgeLayoutPlanParksAndSelectsThePicturedWindow() throws {
-        let controller = WindowAdmissionTestSupport.controller(prefix: "SharedEdgePlans")
+        var focused: [WindowToken] = []
+        let controller = WindowAdmissionTestSupport.controller(
+            prefix: "SharedEdgePlans",
+            windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { pid, id, _ in focused.append(WindowToken(pid: pid, windowId: Int(id))) },
+                raiseWindow: { _ in }
+            )
+        )
+        controller.setAnimationsEnabled(false, persist: false)
         let manager = controller.workspaceManager
         let owner = Monitor(
             id: .init(displayId: 901), displayId: 901, frame: displayFrame, visibleFrame: displayFrame,
@@ -243,8 +252,17 @@ final class NiriEdgePicturesTests: XCTestCase {
         XCTAssertEqual(widths[1], widths[2])
         XCTAssertEqual(widths[2], widths[3])
         let panel = try XCTUnwrap(controller.niriEdgePictures.pictures[tokens[2]]?.surface as? Surface)
-        panel.activation?()
-        XCTAssertEqual(manager.niriViewportState(for: workspace).selectedNodeId, destination.id)
+        controller.layoutRefreshController.resetState()
+        try LayoutRefreshTestSupport.withBlocked(controller, in: workspace, reason: .layoutCommand) {
+            panel.activation?()
+            let landing = manager.niriViewportState(for: workspace)
+            XCTAssertEqual(landing.selectedNodeId, destination.id)
+            XCTAssertEqual(landing.activeColumnIndex, 2)
+            let focus = try XCTUnwrap(controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions.last)
+            XCTAssertTrue(focus.isCurrent(using: manager))
+            focus.runIfCurrent(using: manager)
+            XCTAssertEqual(focused.last, destination.token)
+        }
     }
 
     func testParkedHorizontalPictureRecoversAfterAnEmptyCaptureWithoutScrolling() async throws {
