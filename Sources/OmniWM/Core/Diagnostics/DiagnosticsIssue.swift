@@ -53,6 +53,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case tomlImported(TOMLImportNotice)
         case configScriptFailed(message: String)
         case configScriptShortcutConflict(message: String)
+        case flexRecipesAwaitingReview(count: Int)
+        case flexRecipeRegistryFailed(message: String)
     }
 
     let kind: Kind
@@ -95,6 +97,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .tomlImported: "toml-imported"
         case .configScriptFailed: "config-script-failed"
         case .configScriptShortcutConflict: "config-script-shortcut-conflict"
+        case .flexRecipesAwaitingReview: "flex-recipes-awaiting-review"
+        case .flexRecipeRegistryFailed: "flex-recipe-registry-failed"
         }
     }
 
@@ -112,7 +116,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
              .settingsInvalidRejected,
              .tomlImported,
              .configScriptFailed,
-             .configScriptShortcutConflict:
+             .configScriptShortcutConflict,
+             .flexRecipesAwaitingReview,
+             .flexRecipeRegistryFailed:
             .warning
         }
     }
@@ -132,6 +138,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             notice.shellFailed ? "shell.toml couldn't be converted" : "TOML settings converted to Luau"
         case .configScriptFailed: "init.luau error"
         case .configScriptShortcutConflict: "Shortcuts overridden by init.luau"
+        case .flexRecipesAwaitingReview: "OmniFlex recipes waiting for review"
+        case .flexRecipeRegistryFailed: "flex/recipes.json can't be read"
         }
     }
 
@@ -168,6 +176,12 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case let .configScriptFailed(message),
              let .configScriptShortcutConflict(message):
             message
+        case let .flexRecipesAwaitingReview(count):
+            count == 1
+                ? "1 OmniFlex recipe in your config is on but hasn't been reviewed on this Mac, so it isn't running."
+                : "\(count) OmniFlex recipes in your config are on but haven't been reviewed on this Mac, so they aren't running."
+        case let .flexRecipeRegistryFailed(message):
+            "\(message) The recipes that were running keep running."
         }
     }
 
@@ -203,6 +217,10 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "Fix the reported problem and save the file."
         case .configScriptShortcutConflict:
             "To restore a Settings shortcut, remove the overlapping binding from init.luau."
+        case .flexRecipesAwaitingReview:
+            "Open Community from the status menu, select each recipe and choose Review…."
+        case .flexRecipeRegistryFailed:
+            "Fix flex/recipes.json in your config folder. The change applies when you save it."
         }
     }
 
@@ -223,7 +241,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
              .settingsTOMLImportFailed,
              .tomlImported,
              .configScriptFailed,
-             .configScriptShortcutConflict:
+             .configScriptShortcutConflict,
+             .flexRecipesAwaitingReview,
+             .flexRecipeRegistryFailed:
             nil
         }
     }
@@ -270,6 +290,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             }
         case .configScriptFailed: "init.luau error"
         case .configScriptShortcutConflict: "Shortcuts overridden by init.luau"
+        case .flexRecipesAwaitingReview: "OmniFlex recipes waiting for review"
+        case .flexRecipeRegistryFailed: "flex/recipes.json can't be read"
         }
     }
 
@@ -311,6 +333,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             return notice.message
         case let .configScriptFailed(message),
              let .configScriptShortcutConflict(message):
+            return message
+        case .flexRecipesAwaitingReview,
+             .flexRecipeRegistryFailed:
             return message
         }
     }
@@ -358,6 +383,10 @@ extension DiagnosticsIssue {
             "Fix the reported problem and save the file."
         case .configScriptShortcutConflict:
             "To restore a Settings shortcut, remove the overlapping binding from init.luau."
+        case .flexRecipesAwaitingReview:
+            "Open Community from the status menu, select each recipe and choose Review…."
+        case .flexRecipeRegistryFailed:
+            "Fix flex/recipes.json in your config folder. The change applies when you save it."
         }
     }
 }

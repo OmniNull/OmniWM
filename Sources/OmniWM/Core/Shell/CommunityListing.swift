@@ -43,21 +43,34 @@ struct CommunityInstalledStyle: Equatable, Sendable {
     }
 }
 
+struct CommunityLocalRecipe: Equatable, Sendable {
+    let name: String
+    let version: String
+    let receipt: ShellStyleInstaller.Receipt?
+}
+
 enum CommunityListing: Identifiable, Equatable, Sendable {
     case catalog(CatalogPackage)
     case style(CommunityStyleOffer)
     case installed(CommunityInstalledStyle)
+    case recipe(CommunityLocalRecipe)
 
     var id: String {
         switch self {
         case let .catalog(package): package.id
         case let .style(offer): offer.id
         case let .installed(copy): "installed:style:\(copy.style.name)"
+        case let .recipe(local): "installed:flex:\(local.name)"
         }
     }
 
     var kind: CatalogKind {
-        package?.kind ?? .style
+        switch self {
+        case let .catalog(package): package.kind
+        case .style,
+             .installed: .style
+        case .recipe: .flex
+        }
     }
 
     var name: String {
@@ -65,6 +78,7 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         case let .catalog(package): package.name
         case let .style(offer): offer.listing.name
         case let .installed(copy): copy.style.name
+        case let .recipe(local): local.name
         }
     }
 
@@ -113,6 +127,7 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         case let .catalog(package): package.version
         case let .style(offer): offer.listing.manifest.version
         case let .installed(copy): copy.receipt.version
+        case let .recipe(local): local.version
         }
     }
 
@@ -120,7 +135,8 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         switch self {
         case let .catalog(package): package.previews
         case let .style(offer): offer.listing.previews
-        case .installed: []
+        case .installed,
+             .recipe: []
         }
     }
 
@@ -129,6 +145,7 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         case let .catalog(package): package.repository.fullName
         case let .style(offer): offer.repositoryName
         case let .installed(copy): copy.repositoryName
+        case .recipe: nil
         }
     }
 
@@ -142,6 +159,8 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
             offer.repositoryURL
         case let .installed(copy):
             copy.repositoryName.flatMap { Self.githubURL($0, ref: nil, path: "") }
+        case .recipe:
+            nil
         }
     }
 
@@ -156,6 +175,8 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         case .style: CatalogPackage.capabilityLines(kind: .style, capabilities: .init())
         case let .installed(copy):
             CatalogPackage.capabilityLines(kind: .style, capabilities: copy.receipt.capabilities ?? .init())
+        case let .recipe(local):
+            CatalogPackage.capabilityLines(kind: .flex, capabilities: local.receipt?.capabilities ?? .init())
         }
     }
 
@@ -164,6 +185,7 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         case let .catalog(package): package.capabilities.programs.map(\.path)
         case let .style(offer): offer.isReleaseTag ? [] : offer.listing.programs
         case let .installed(copy): copy.receipt.capabilities?.programs.map(\.path) ?? []
+        case .recipe: []
         }
     }
 
@@ -177,6 +199,7 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         case .catalog: nil
         case let .style(offer): offer.listing.manifest
         case let .installed(copy): copy.style.manifest
+        case .recipe: nil
         }
     }
 }
@@ -220,6 +243,8 @@ extension CommunityListing {
             receipt.catalog == nil && Self.sameStyleSource(offer.source, receipt.source)
         case let .installed(copy):
             receipt == copy.receipt
+        case let .recipe(local):
+            receipt == local.receipt
         }
     }
 

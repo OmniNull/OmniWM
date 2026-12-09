@@ -14,6 +14,7 @@ sidebar:
 | `shell/widgets/<name>/` | An OmniShell widget for the bar or an island | [Build your first widget](/omnishell/guides/first-widget/) |
 | `shell/<style>/` | An OmniShell style: its palette, bar look and widgets | [Build your first style](/omnishell/guides/first-style/) |
 | `apps/<id>/` | An OmniShell app that opens in its own window | [Build an app](/omnishell/guides/apps/) |
+| `flex/` | OmniFlex recipes installed from Community, and `recipes.json`, which says which are on | [Recipes from Community](/config/init-luau/#recipes-from-community) |
 
 ## settings.luau
 
@@ -85,6 +86,13 @@ The Settings window is a managed floating window. It opens on the active workspa
 Volatile runtime state is kept out of the config file so `settings.luau` stays clean for dotfile management. Clipboard history, update-check timestamps, the persisted window restore catalog (including Niri column and Dwindle tree placements), the Quake terminal's custom frame, and the last palette mode live in `${XDG_STATE_HOME:-$HOME/.local/state}/omniwm`. `XDG_STATE_HOME` is honored only when it is an absolute path beginning with `/`; otherwise OmniWM uses `~/.local/state/omniwm`.
 
 The separate **OmniWM Dev** app uses `omniwm-dev` instead of `omniwm` for both its config and state directories. See [Building from Source](/developers/building/) for the development build workflow.
+
+## Dotfiles
+
+To carry your setup to another Mac, commit `settings.luau`, `init.luau`, `shell/`, `apps/` and `flex/` from your config folder. Ignore `.backups/`, `.install-*` and `omniwm-config.d.luau`; OmniWM rewrites the definitions file for the app you run.
+
+Some things stay on each Mac. Values your scripts save with `omniwm.store` live in the state folder. So does the record of which Community recipes you reviewed on that Mac, so on a new Mac each recipe that's on waits in Community for **Review…** before it runs.
+
 
 ## What's in the file
 

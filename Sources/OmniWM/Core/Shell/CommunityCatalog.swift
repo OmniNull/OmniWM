@@ -54,7 +54,6 @@ final class CommunityCatalog {
         var paletteNames: Set<String> = []
         var appReceipts: [String: ShellStyleInstaller.Receipt] = [:]
         var appNames: Set<String> = [ShellAppWindowManager.exampleID]
-        var flexReceipts: [String: ShellStyleInstaller.Receipt] = [:]
     }
 
     static let officialStyleSource: (any ShellStyleSource)? =
@@ -145,6 +144,9 @@ final class CommunityCatalog {
         for (name, receipt) in installed.paletteReceipts {
             add(name, .palette, receipt)
         }
+        for recipe in flexRecipes?.recipes ?? [] {
+            add(recipe.name, .flex, recipe.receipt)
+        }
         return entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
@@ -179,7 +181,8 @@ final class CommunityCatalog {
         for package in sorted where accepts(package, words: words) {
             matches.append(package)
         }
-        return matches
+        let locals = localRecipes(besides: sorted).filter { accepts($0, words: words) }
+        return locals.isEmpty ? matches : (matches + locals).sorted(by: ordered)
     }
 
     func load() async {
@@ -247,7 +250,7 @@ final class CommunityCatalog {
         switch package.kind {
         case .style: configuration.config.profile == package.name
         case .palette: configuration.config.themeName == package.name
-        case .flex: flexRecipes?.recipes.first { $0.name == package.name }?.enabled == true
+        case .flex: flexRecipes?.rows.first { $0.name == package.name }?.enabled == true
         case .widget,
              .app: false
         }
@@ -377,7 +380,10 @@ extension CommunityCatalog {
         if kind == .app { return try await configuration.removeApp(name, expected: receipt) }
         if kind == .flex {
             guard let flexRecipes else { throw ShellStyleInstaller.Failure("OmniFlex recipes aren't available here") }
-            if flexRecipes.recipes.first(where: { $0.name == name })?.enabled == true {
+            guard let current = flexRecipes.recipes.first(where: { $0.name == name }), current.receipt == receipt else {
+                throw ShellStyleInstaller.Failure("\(name) changed. Review it again.")
+            }
+            if current.enabled {
                 guard let flexRuntime else { throw ShellStyleInstaller.Failure("Turn \(name) off first.") }
                 try flexRuntime.turnOff(name)
             }
@@ -415,7 +421,8 @@ extension CommunityCatalog {
                 return try await configuration.installStyle(prepared.payload, replacing: false, expected: nil)
             case let .catalog(package):
                 return try await placeCatalogPackage(package, payload: prepared.payload, expected: nil)
-            case .installed:
+            case .installed,
+                 .recipe:
                 return nil
             }
         }
@@ -435,7 +442,8 @@ extension CommunityCatalog {
                     listing: listing, payload: source.payload(for: package),
                     programs: package.capabilities.programs.map(\.path)
                 )
-            case .installed:
+            case .installed,
+                 .recipe:
                 return nil
             }
         } catch is CancellationError {

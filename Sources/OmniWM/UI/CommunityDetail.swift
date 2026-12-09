@@ -60,47 +60,24 @@ struct CommunityDetail: View {
             .foregroundStyle(tint)
     }
 
+    @ViewBuilder
+    private var recipeActions: some View {
+        if catalog.isActive(listing) {
+            Button("Turn Off") { Task { await catalog.turnOff(listing) } }
+        } else {
+            Button("Turn On") { Task { await catalog.requestTurnOn(listing) } }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
     private var actions: some View {
         HStack(spacing: 8) {
-            switch catalog.status(of: listing) {
-            case .available:
-                Button("Install") { Task { await catalog.requestInstall(listing) } }
+            if catalog.awaitsRecipeReview(listing) {
+                Button("Review…") { Task { await catalog.requestTurnOn(listing) } }
                     .buttonStyle(.borderedProminent)
-            case let .update(installed):
-                Button(listing.version.map { "Update from \(installed) to \($0)" } ?? "Update") {
-                    Task { await catalog.requestUpdate(listing) }
-                }
-                .buttonStyle(.borderedProminent)
-                removeButton
-            case .installed:
-                if listing.kind == .flex {
-                    if catalog.isActive(listing) {
-                        Button("Turn Off") { Task { await catalog.turnOff(listing) } }
-                    } else {
-                        Button("Turn On") { Task { await catalog.requestTurnOn(listing) } }
-                            .buttonStyle(.borderedProminent)
-                    }
-                } else if listing.kind == .app {
-                    Button("Open") { Task { await open(listing) } }
-                } else if listing.kind != .widget {
-                    if catalog.isActive(listing) {
-                        Text("In Use").foregroundStyle(.secondary)
-                    } else {
-                        Button(listing.kind == .style ? "Use Style" : "Use Palette") {
-                            Task { await catalog.use(listing) }
-                        }
-                    }
-                }
-                removeButton
-            case let .otherCopy(from):
-                Text(from.map { "A copy from \($0) is installed." } ?? "Your own copy with this name is installed.")
-                    .foregroundStyle(.secondary)
-                if catalog.canReplace(listing) {
-                    Button("Replace…") { Task { await catalog.requestReplace(listing) } }
-                }
-                removeButton
-            case let .incompatible(reason):
-                Text(reason).foregroundStyle(.secondary)
+                Button("Keep Off") { Task { await catalog.turnOff(listing) } }
+            } else {
+                statusActions
             }
             if let url = listing.repositoryURL {
                 Link("View on GitHub", destination: url)
@@ -110,6 +87,66 @@ struct CommunityDetail: View {
             }
         }
         .disabled(catalog.busy.contains(listing.id))
+    }
+
+    @ViewBuilder
+    private var statusActions: some View {
+        switch catalog.status(of: listing) {
+        case .available:
+            availableActions
+        case let .update(installed):
+            updateActions(from: installed)
+        case .installed:
+            installedActions
+        case let .otherCopy(from):
+            Text(from.map { "A copy from \($0) is installed." } ?? "Your own copy with this name is installed.")
+                .foregroundStyle(.secondary)
+            if catalog.canReplace(listing) {
+                Button("Replace…") { Task { await catalog.requestReplace(listing) } }
+            }
+            removeButton
+        case let .incompatible(reason):
+            Text(reason).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var availableActions: some View {
+        if listing.package != nil || listing.kind != .flex {
+            Button("Install") { Task { await catalog.requestInstall(listing) } }
+                .buttonStyle(.borderedProminent)
+        }
+        if catalog.recipeRow(for: listing) != nil {
+            Button("Remove from Config") { Task { await catalog.removeMissingRecipe(listing) } }
+        }
+    }
+
+    private func updateActions(from installed: String) -> some View {
+        HStack(spacing: 8) {
+            Button(listing.version.map { "Update from \(installed) to \($0)" } ?? "Update") {
+                Task { await catalog.requestUpdate(listing) }
+            }
+            .buttonStyle(.borderedProminent)
+            removeButton
+        }
+    }
+
+    @ViewBuilder
+    private var installedActions: some View {
+        if listing.kind == .flex {
+            recipeActions
+        } else if listing.kind == .app {
+            Button("Open") { Task { await open(listing) } }
+        } else if listing.kind != .widget {
+            if catalog.isActive(listing) {
+                Text("In Use").foregroundStyle(.secondary)
+            } else {
+                Button(listing.kind == .style ? "Use Style" : "Use Palette") {
+                    Task { await catalog.use(listing) }
+                }
+            }
+        }
+        removeButton
     }
 
     private func open(_ listing: CommunityListing) async {

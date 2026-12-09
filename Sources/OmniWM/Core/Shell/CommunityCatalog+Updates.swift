@@ -81,7 +81,13 @@ extension CommunityCatalog {
     }
 
     private func requestDirectUpdate(_ listing: CommunityListing, receipt: ShellStyleInstaller.Receipt) async {
-        if recipe(for: listing)?.enabled == true { return await requestRecipeUpdate(listing, receipt: receipt) }
+        if recipe(for: listing)?.enabled == true {
+            guard recipeState(listing).running else {
+                notice = "Review \(listing.name) or keep it off before you update it."
+                return
+            }
+            return await requestRecipeUpdate(listing, receipt: receipt)
+        }
         let name = listing.name
         let shell = configuration.shellDirectory
         let palette = listing.kind == .palette
@@ -140,7 +146,8 @@ extension CommunityCatalog {
                  .palette,
                  .flex: .widget(payload, version: package.version, catalog: catalog)
             }
-        case .installed:
+        case .installed,
+             .recipe:
             return nil
         }
         return try await configuration.prepareNetworkUpdate(update, expected: receipt)

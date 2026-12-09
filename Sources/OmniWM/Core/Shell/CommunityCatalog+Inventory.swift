@@ -6,13 +6,8 @@ import OmniWMCatalog
 
 extension CommunityCatalog {
     func scanInstalled() async throws -> Installed {
-        var installed = try await scanShell()
-        if let flexRecipes {
-            try flexRecipes.load()
-            for recipe in flexRecipes.recipes {
-                installed.flexReceipts[recipe.name] = recipe.receipt
-            }
-        }
+        let installed = try await scanShell()
+        try flexRecipes?.loadIfNeeded()
         return installed
     }
 
@@ -61,7 +56,7 @@ extension CommunityCatalog {
         case .widget: installed.widgetReceipts[package.name]
         case .palette: installed.paletteReceipts[package.name]
         case .app: installed.appReceipts[package.name]
-        case .flex: installed.flexReceipts[package.name]
+        case .flex: flexRecipes?.recipes.first { $0.name == package.name }?.receipt
         }
     }
 
@@ -71,7 +66,7 @@ extension CommunityCatalog {
         case .widget: installed.widgetNames.contains(package.name)
         case .palette: installed.paletteNames.contains(package.name)
         case .app: installed.appNames.contains(package.name)
-        case .flex: installed.flexReceipts[package.name] != nil
+        case .flex: flexRecipes?.recipes.contains { $0.name == package.name } == true
         }
     }
 
@@ -112,7 +107,8 @@ extension CommunityCatalog {
             minimum = package.minOmniWM
         case let .style(offer):
             minimum = offer.listing.manifest.minimumOmniWM
-        case .installed: return nil
+        case .installed,
+             .recipe: return nil
         }
         guard let minimum, let required = ReleaseVersion(minimum), let appVersion, appVersion < required else {
             return nil

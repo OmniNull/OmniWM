@@ -67,7 +67,7 @@ final class ConfigScriptRecipeTests: XCTestCase {
         XCTAssertEqual(fixture.script.acceptedCommands.map(\.name), [user])
     }
 
-    func testSettingsClashRefusesPreparationAndAnEditPersistsOff() async throws {
+    func testASettingsClashRefusesPreparationAndALaterClashStopsTheRecipeButKeepsItOn() async throws {
         let fixture = Fixture(test: self)
         let chord = "Control+Option+J"
         let binding = HotkeyBinding(
@@ -90,10 +90,13 @@ final class ConfigScriptRecipeTests: XCTestCase {
         fixture.settings.hotkeyBindings = [binding]
         let resolution = fixture.script.resolveBindings(for: [binding])
         XCTAssertEqual(resolution.bindings, [binding])
-        XCTAssertTrue(fixture.script.recipeDiagnostics[recipe.name]?.contains("turned off") == true)
-        let reopened = FlexRecipeStore(stateDirectory: fixture.store.stateDirectory)
+        XCTAssertTrue(fixture.script.recipeDiagnostics[recipe.name]?.contains("stopped on this Mac") == true)
+        XCTAssertFalse(fixture.script.recipeState(recipe.name).running)
+        let reopened = FlexRecipeStore(
+            configDirectory: fixture.store.configDirectory, stateDirectory: fixture.store.stateDirectory
+        )
         try reopened.load()
-        XCTAssertTrue(reopened.enabled.isEmpty)
+        XCTAssertEqual(reopened.enabled.map(\.name), [recipe.name])
     }
 
     func testAnEnabledUpdateChangesTheRegistryAndRoutesTogether() async throws {
@@ -150,19 +153,22 @@ final class ConfigScriptRecipeTests: XCTestCase {
         let recipe = try fixture.install([
             FlexRecipeStore.entryName: "omniwm.keymap.set('\(chord)', omniwm.cmd.focus('left'))"
         ])
+        try fixture.store.approve(recipe)
         try fixture.store.setEnabled(recipe.name, true)
         let file = fixture.settings.settingsFileURL.deletingLastPathComponent()
             .appending(path: ConfigScriptController.fileName)
         let user = "omniwm.keymap.set('\(chord)', omniwm.cmd.focus('right'))"
         try Data(user.utf8).write(to: file)
-        let finished = expectation(description: "Conflicting startup recipe is turned off")
-        fixture.store.onChange = { finished.fulfill() }
-        defer { fixture.store.onChange = nil }
+        let loaded = expectation(description: "The user root loads before recipes restore")
+        fixture.script.onReloadProcessed = { loaded.fulfill() }
+        defer { fixture.script.onReloadProcessed = nil }
 
         fixture.script.start()
-        await fulfillment(of: [finished], timeout: failureBound)
+        await fulfillment(of: [loaded], timeout: failureBound)
+        await fixture.script.recipeRuntime.startup?.value
 
-        XCTAssertTrue(fixture.store.enabled.isEmpty)
+        XCTAssertEqual(fixture.store.enabled.map(\.name), [recipe.name])
+        XCTAssertFalse(fixture.script.recipeState(recipe.name).running)
         XCTAssertEqual(fixture.script.effectiveBindings.map(\.command), [.focus(.right)])
         XCTAssertTrue(fixture.script.recipeDiagnostics[recipe.name]?.contains("is already in use") == true)
     }
@@ -180,8 +186,8 @@ final class ConfigScriptRecipeTests: XCTestCase {
             FlexRecipeStore.entryName: "omniwm.command('\(next)', function() end)"
         ], version: "1.1.0")
         let prepared = try await fixture.script.prepareRecipe(staged)
-        let registry = fixture.store.stateDirectory.appending(path: FlexRecipeStore.registryName)
-        let original = fixture.store.stateDirectory.appending(path: "saved-registry.json")
+        let registry = fixture.store.registryURL
+        let original = fixture.store.root.appending(path: "saved-registry.json")
         try FileManager.default.moveItem(at: registry, to: original)
         try FileManager.default.createDirectory(at: registry, withIntermediateDirectories: false)
 
@@ -217,6 +223,7 @@ final class ConfigScriptRecipeTests: XCTestCase {
     func testTurningARecipeOffBeforeItsStartupRestoreKeepsItOff() async throws {
         let fixture = Fixture(test: self)
         let installed = try fixture.install([FlexRecipeStore.entryName: "omniwm.command('Restored', function() end)"])
+        try fixture.store.approve(installed)
         try fixture.store.setEnabled(installed.name, true)
 
         fixture.script.startRecipesAfterUserLoad()
@@ -230,7 +237,7 @@ final class ConfigScriptRecipeTests: XCTestCase {
     }
 
     @MainActor
-    private struct Fixture {
+    struct Fixture {
         let controller: WMController
         let script: ConfigScriptController
         let store: FlexRecipeStore
@@ -271,7 +278,7 @@ final class ConfigScriptRecipeTests: XCTestCase {
             _ sources: [String: String], version: String = "1.0.0", name: String = "probe"
         ) throws -> FlexRecipe {
             let recipe = try stage(sources, version: version, name: name)
-            try store.replace(store.recipes + [recipe])
+            try store.add(recipe)
             return recipe
         }
 
@@ -411,7 +418,7 @@ extension ConfigScriptRecipeTests {
         )
     }
 
-    func testFailedUserStartupStillRestoresRecipeAndBadRecipeDoesNotWithdrawIt() async throws {
+    func testFailedUserStartupStillRestoresRecipeAndABrokenRecipeStaysOnWithItsProblem() async throws {
         let fixture = Fixture(test: self)
         defer { fixture.script.stop() }
         let command = "Restore arrangement"
@@ -419,22 +426,25 @@ extension ConfigScriptRecipeTests {
             FlexRecipeStore.entryName: "omniwm.command('\(command)', function() end)"
         ], name: "working")
         let bad = try fixture.install([FlexRecipeStore.entryName: "error('Broken recipe')"], name: "broken")
-        try fixture.store.setEnabled(good.name, true)
-        try fixture.store.setEnabled(bad.name, true)
+        for recipe in [good, bad] {
+            try fixture.store.approve(recipe)
+            try fixture.store.setEnabled(recipe.name, true)
+        }
         let file = fixture.settings.settingsFileURL.deletingLastPathComponent()
             .appending(path: ConfigScriptController.fileName)
         try Data("error('Broken user config')".utf8).write(to: file)
-        let finished = expectation(description: "The invalid recipe is turned off")
-        fixture.store.onChange = { [weak store = fixture.store] in
-            if store?.enabled.map(\.name) == [good.name] { finished.fulfill() }
-        }
-        defer { fixture.store.onChange = nil }
+        let loaded = expectation(description: "The user root's first attempt finishes")
+        fixture.script.onReloadProcessed = { loaded.fulfill() }
+        defer { fixture.script.onReloadProcessed = nil }
 
         fixture.script.start()
-        await fulfillment(of: [finished], timeout: failureBound)
+        await fulfillment(of: [loaded], timeout: failureBound)
+        await fixture.script.recipeRuntime.startup?.value
 
         XCTAssertEqual(fixture.script.acceptedCommands.map(\.name), [command])
-        XCTAssertEqual(fixture.store.enabled.map(\.name), [good.name])
+        XCTAssertEqual(fixture.store.enabled.map(\.name), [good.name, bad.name])
+        XCTAssertTrue(fixture.script.recipeState(good.name).running)
+        XCTAssertFalse(fixture.script.recipeState(bad.name).running)
         XCTAssertTrue(fixture.script.diagnostic?.contains("Broken user config") == true)
         XCTAssertTrue(fixture.script.recipeDiagnostics[bad.name]?.contains("Broken recipe") == true)
         XCTAssertNil(fixture.script.recipeDiagnostics[good.name])

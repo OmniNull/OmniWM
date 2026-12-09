@@ -206,6 +206,21 @@ extension CommunityCatalog {
         return listings
     }
 
+    func localRecipes(besides listings: [CommunityListing]) -> [CommunityListing] {
+        guard let flexRecipes, !flexRecipes.rows.isEmpty else { return [] }
+        var listed: Set<String> = []
+        for listing in listings where listing.kind == .flex {
+            if let receipt = receipt(for: listing), listing.owns(receipt) { listed.insert(listing.name) }
+        }
+        let removals = removalsByID
+        return flexRecipes.rows.compactMap { row in
+            guard !listed.contains(row.name) else { return nil }
+            let receipt = flexRecipes.recipes.first { $0.name == row.name }?.receipt
+            if let receipt, removal(for: row.name, kind: .flex, receipt: receipt, in: removals) != nil { return nil }
+            return .recipe(CommunityLocalRecipe(name: row.name, version: row.version, receipt: receipt))
+        }
+    }
+
     private func merge(
         _ listing: CommunityListing, into entries: inout [String: CommunityListing], removals: [String: CatalogRemoval]
     ) {

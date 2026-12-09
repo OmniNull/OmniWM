@@ -38,7 +38,7 @@ final class WMController {
     @ObservationIgnored var initialPlacementPolicies = ConfigPlacementPolicies()
     var configScript: ConfigScriptController?
     let configScriptLoader = ConfigScriptLoader()
-    @ObservationIgnored lazy var flexRecipeStore = FlexRecipeStore.shared(for: settings.runtimeStateDirectory)
+    @ObservationIgnored lazy var flexRecipeStore = FlexRecipeStore.shared(for: settings)
     func enqueueConfigFunction(_ function: Int) -> ExternalCommandResult {
         do {
             return try ConfigScriptController.enqueue(function, from: &_configScript, controller: self)

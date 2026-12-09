@@ -10,7 +10,7 @@ struct FlexRecipeRuntime {
     let switchVersion: @MainActor (PreparedFlexRecipe) throws -> URL
     let turnOff: @MainActor (String) throws -> Void
     let discard: @MainActor (PreparedFlexRecipe) -> Void
-    let diagnostic: @MainActor (String) -> String?
+    let state: @MainActor (String) -> FlexRecipeState
 
     @MainActor
     static func running(in controller: WMController) -> Self {
@@ -25,7 +25,7 @@ struct FlexRecipeRuntime {
             switchVersion: { try script().switchRecipe($0) },
             turnOff: { try script().turnOffRecipe($0) },
             discard: { try? script().discardRecipe($0) },
-            diagnostic: { name in (try? script())?.recipeDiagnostics[name] }
+            state: { name in (try? script())?.recipeState(name) ?? FlexRecipeState() }
         )
     }
 }
@@ -51,13 +51,35 @@ extension CommunityCatalog {
         return flexRecipes?.recipes.first { $0.name == listing.name }
     }
 
+    func recipeRow(for listing: CommunityListing) -> FlexRecipeStore.Row? {
+        guard listing.kind == .flex else { return nil }
+        return flexRecipes?.rows.first { $0.name == listing.name }
+    }
+
+    func recipeState(_ listing: CommunityListing) -> FlexRecipeState {
+        guard listing.kind == .flex, let flexRuntime else { return FlexRecipeState() }
+        return flexRuntime.state(listing.name)
+    }
+
+    func awaitsRecipeReview(_ listing: CommunityListing) -> Bool {
+        guard let recipe = recipe(for: listing), recipe.enabled, listing.owns(recipe.receipt) else { return false }
+        return !recipeState(listing).running
+    }
+
     func recipeProblem(_ listing: CommunityListing) -> String? {
         guard listing.kind == .flex else { return nil }
-        return flexRuntime?.diagnostic(listing.name)
+        let state = recipeState(listing)
+        if state
+            .awaitingReview
+        {
+            return "On in your config, waiting for review on this Mac. Choose Review… to run it here."
+        }
+        return state.problem ?? flexRecipes?.problems[listing.name]
     }
 
     func requestTurnOn(_ listing: CommunityListing) async {
-        guard let flexRuntime, let recipe = recipe(for: listing), !recipe.enabled,
+        guard let flexRuntime, let recipe = recipe(for: listing), listing.owns(recipe.receipt),
+              !recipe.enabled || !flexRuntime.state(recipe.name).running,
               confirmationSlotIsFree else { return }
         await whileBusy(listing.id) {
             do {
@@ -101,6 +123,7 @@ extension CommunityCatalog {
     func confirmRecipe(_ confirmation: RecipeConfirmation) async {
         guard confirmingRecipe?.prepared === confirmation.prepared, let flexRuntime else { return }
         if case .update = confirmation.action, !isCurrent(confirmation.listing) { return cancelRecipe() }
+        defer { flexRuntime.discard(confirmation.prepared) }
         confirmingRecipe = nil
         await perform(confirmation.listing.id) { [self] in
             switch confirmation.action {
@@ -127,9 +150,18 @@ extension CommunityCatalog {
     }
 
     func turnOff(_ listing: CommunityListing) async {
-        guard let flexRuntime, recipe(for: listing)?.enabled == true else { return }
+        guard let flexRuntime, let recipe = recipe(for: listing), recipe.enabled, listing.owns(recipe.receipt)
+        else { return }
         await perform(listing.id) {
             try flexRuntime.turnOff(listing.name)
+            return nil
+        }
+    }
+
+    func removeMissingRecipe(_ listing: CommunityListing) async {
+        guard let flexRecipes, recipeRow(for: listing) != nil, recipe(for: listing) == nil else { return }
+        await perform(listing.id) {
+            try flexRecipes.removeMissing(listing.name)
             return nil
         }
     }

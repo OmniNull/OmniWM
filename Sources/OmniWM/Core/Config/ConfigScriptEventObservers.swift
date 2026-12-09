@@ -16,7 +16,7 @@ final class ConfigScriptEventObservers {
     private(set) var kinds: Set<ConfigScriptEventKind>
     private(set) var nativeDemand: NativeDemand = []
     private var subscription: Set<ConfigScriptEventKind>
-    private var recipeOrder: Int?
+    private(set) var recipeOrder: Int?
     private let usesSharedHost: Bool
     private var attached = true
     private var additional: [ConfigScriptEventObservers] = []

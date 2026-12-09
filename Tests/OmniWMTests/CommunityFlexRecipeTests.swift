@@ -13,7 +13,10 @@ extension CommunityCatalogTests {
 
     func testAnOmniFlexRecipeInstallsTurnedOffUpdatesAndIsRemovedToBackups() async throws {
         let context = try await context()
-        let store = FlexRecipeStore(stateDirectory: context.root.appendingPathComponent("state", isDirectory: true))
+        let store = FlexRecipeStore(
+            configDirectory: context.root.appendingPathComponent("config", isDirectory: true),
+            stateDirectory: context.root.appendingPathComponent("state", isDirectory: true)
+        )
         let first = try publish(
             kind: .flex, name: recipe, version: firstVersion, files: recipeFiles(firstVersion), in: context
         )

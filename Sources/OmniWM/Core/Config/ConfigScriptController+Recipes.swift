@@ -24,6 +24,17 @@ struct ConfigRecipeRuntime {
     var didStart = false
     var startup: Task<Void, Never>?
     var stopped = false
+    var observation: SettingsFileObservation?
+    var registryRevision: UInt64 = 0
+    var registryError: String?
+    var awaitingReview: Set<String> = []
+    var resumesAfterPreparation = false
+}
+
+struct FlexRecipeState: Equatable {
+    var running = false
+    var awaitingReview = false
+    var problem: String?
 }
 
 @MainActor
@@ -58,7 +69,7 @@ extension ConfigScriptController {
         }
     }
 
-    private func prepareInstalledRecipe(_ recipe: FlexRecipe, restoring: Bool = false) async throws
+    func prepareInstalledRecipe(_ recipe: FlexRecipe, restoring: Bool = false) async throws
         -> PreparedFlexRecipe
     {
         guard !awaitingInitialUserLoad, restoring || recipeRuntime.startup == nil else {
@@ -74,7 +85,11 @@ extension ConfigScriptController {
         else { throw FlexRecipeStore.Failure("Another OmniFlex generation is pending. Try again when it finishes.") }
         let revision = recipeRuntime.preparationRevision
         recipeRuntime.preparing = recipe.name
-        defer { recipeRuntime.preparing = nil }
+        defer {
+            recipeRuntime.preparing = nil
+            resumeRegistryPassIfNeeded()
+        }
+        onRecipePreparationStarted?(recipe.name)
         let scriptStore = recipeRuntime.accepted[recipe.name]?.prepared.store
             ?? ConfigScriptStore(fileURL: recipeStore.storeURL(for: recipe.name))
         let root = try ConfigScriptRoot(recipe: recipe, store: scriptStore)
@@ -127,7 +142,7 @@ extension ConfigScriptController {
         guard prepared.recipe == prepared.installed,
               recipeRuntime.accepted[prepared.recipe.name] == nil
         else { throw prepared.failure("The recipe changed. Prepare it again.") }
-        _ = try commitRecipe(prepared, replacingVersion: false)
+        _ = try commitRecipe(prepared, replacingVersion: false, approving: true)
     }
 
     @discardableResult
@@ -136,7 +151,7 @@ extension ConfigScriptController {
               let newVersion = ReleaseVersion(prepared.recipe.version), oldVersion < newVersion,
               recipeRuntime.accepted[prepared.recipe.name] != nil
         else { throw prepared.failure("The enabled version changed. Prepare the update again.") }
-        return try commitRecipe(prepared, replacingVersion: true)
+        return try commitRecipe(prepared, replacingVersion: true, approving: true)
     }
 
     func userRecipePublication(base: [HotkeyBinding]? = nil) -> ConfigScriptRecipePublication {
@@ -156,20 +171,39 @@ extension ConfigScriptController {
     func discardRecipe(_ prepared: PreparedFlexRecipe) {
         guard recipeRuntime.prepared === prepared else { return }
         recipeRuntime.prepared = nil
+        resumeRegistryPassIfNeeded()
     }
 
     func turnOffRecipe(_ name: String) throws {
         guard let recipeStore else { throw FlexRecipeStore.Failure("\(name) is not installed.") }
         try saveRecipeChange(in: recipeStore) {
-            try recipeStore.setEnabled(name, false)
+            try reconcilingStaleRegistry { try recipeStore.setEnabled(name, false) }
         } publish: {
             if self.recipeRuntime.preparing == name { self.recipeRuntime.preparationRevision &+= 1 }
             if self.recipeRuntime.prepared?.recipe.name == name { self.recipeRuntime.prepared = nil }
             if self.retireRecipe(name) {
                 self.reconcileRecipes()
             }
+            self.recipeRuntime.awaitingReview.remove(name)
             self.recipeDiagnostics[name] = nil
+            self.recipeStatesChanged()
         }
+        resumeRegistryPassIfNeeded()
+    }
+
+    func recipeState(_ name: String) -> FlexRecipeState {
+        _ = recipeStateRevision
+        return FlexRecipeState(
+            running: recipeRuntime.accepted[name] != nil,
+            awaitingReview: recipeRuntime.awaitingReview.contains(name),
+            problem: recipeDiagnostics[name]
+        )
+    }
+
+    var recipeAttention: DiagnosticsIssue.Kind? {
+        if let error = recipeRuntime.registryError { return .flexRecipeRegistryFailed(message: error) }
+        let waiting = recipeRuntime.awaitingReview.count
+        return waiting == 0 ? nil : .flexRecipesAwaitingReview(count: waiting)
     }
 
     private func checkRecipe(_ prepared: PreparedFlexRecipe, requirePreviewMask: Bool) throws {
@@ -182,8 +216,8 @@ extension ConfigScriptController {
         else { throw prepared.failure("The recipe changed. Prepare it again.") }
     }
 
-    private func commitRecipe(
-        _ prepared: PreparedFlexRecipe, replacingVersion: Bool, requirePreviewMask: Bool = true
+    func commitRecipe(
+        _ prepared: PreparedFlexRecipe, replacingVersion: Bool, approving: Bool, requirePreviewMask: Bool = true
     ) throws -> URL {
         guard let recipeStore, recipeRuntime.prepared === prepared,
               let index = recipeStore.recipes.firstIndex(where: { $0.name == prepared.recipe.name })
@@ -193,23 +227,35 @@ extension ConfigScriptController {
         else { throw prepared.failure("At most \(FlexRecipeStore.maximumEnabled) OmniFlex recipes can be on at once.") }
         try checkRecipe(prepared, requirePreviewMask: requirePreviewMask)
         let publication = try joinedRecipePublication(replacing: prepared)
-        var recipes = recipeStore.recipes
-        recipes[index] = prepared.recipe
-        recipes[index].enabled = true
+        var recipe = prepared.recipe
+        recipe.enabled = true
         try saveRecipeChange(in: recipeStore) {
-            if replacingVersion {
-                try recipeStore.replace(recipes)
-            } else {
-                try recipeStore.setEnabled(prepared.recipe.name, true)
+            try reconcilingStaleRegistry {
+                if replacingVersion {
+                    try recipeStore.replace(recipe, approving: approving)
+                } else {
+                    try recipeStore.setEnabled(recipe.name, true, approving: approving ? recipe : nil)
+                }
             }
         } publish: {
             self.recipeRuntime.prepared = nil
+            self.recipeRuntime.awaitingReview.remove(recipe.name)
             self.activateRecipe(prepared, at: index)
             self.applyRecipePublication(publication)
-            self.recipeDiagnostics[prepared.recipe.name] = nil
+            self.recipeDiagnostics[recipe.name] = nil
             self.publishRecipeReloaded(prepared)
         }
+        resumeRegistryPassIfNeeded()
         return prepared.installed.folder
+    }
+
+    private func reconcilingStaleRegistry(_ save: () throws -> Void) throws {
+        do {
+            try save()
+        } catch let failure as FlexRecipeStore.Failure where failure == .registryChanged {
+            recipeRegistryMayHaveChanged()
+            throw failure
+        }
     }
 
     private func saveRecipeChange(
@@ -247,94 +293,25 @@ extension ConfigScriptController {
         var publication = userRecipePublication(base: base)
         let mask = settings.hyperKeyModifiers.carbonMask
         guard let recipeStore else { return }
-        let current = Set(recipeStore.recipes.map(\.name))
-        for name in Array(recipeRuntime.accepted.keys) where !current.contains(name) { retireRecipe(name) }
-        var next = recipeStore.recipes
-        var clashes: [String: String] = [:]
-        for index in next.indices {
-            let name = next[index].name
-            guard let accepted = recipeRuntime.accepted[name] else { continue }
+        let wanted = Set(recipeStore.enabled.map(\.name))
+        for name in Array(recipeRuntime.accepted.keys) where !wanted.contains(name) { retireRecipe(name) }
+        for recipe in recipeStore.recipes {
+            guard let accepted = recipeRuntime.accepted[recipe.name] else { continue }
             do {
                 try publication.add(accepted.prepared, settings: settings, hyperMask: mask)
             } catch {
-                retireRecipe(name)
-                next[index].enabled = false
-                clashes[name] = error.localizedDescription
+                retireRecipe(recipe.name)
+                recipeDiagnostics[recipe.name] = error.localizedDescription
+                    + " The recipe was stopped on this Mac. Resolve the clash, then use Review… in Community to start it again."
             }
         }
-        if clashes.isEmpty {
-            applyRecipePublication(publication, base: base, notifyBindings: notifyBindings)
-            return
-        }
-        do {
-            try saveRecipeChange(in: recipeStore) {
-                try recipeStore.replace(next)
-            } publish: {
-                for (name, message) in clashes { self.recipeDiagnostics[name] = message + " The recipe was turned off."
-                }
-                self.applyRecipePublication(publication, base: base, notifyBindings: notifyBindings)
-            }
-        } catch {
-            applyRecipePublication(publication, base: base, notifyBindings: notifyBindings)
-            for (name, message) in clashes {
-                recipeDiagnostics[name] = message + " The recipe was withdrawn for this session. Off could not be saved: "
-                    + error.localizedDescription
-            }
-        }
-    }
-
-    func startRecipesAfterUserLoad() {
-        guard let recipeStore, !recipeRuntime.didStart else { return }
-        recipeRuntime.didStart = true
-        do {
-            try recipeStore.load()
-        } catch {
-            Log.config.error("OmniFlex recipes: \(error.localizedDescription)")
-            return
-        }
-        let enabled = recipeStore.enabled
-        guard !enabled.isEmpty else { return }
-        recipeRuntime.startup = Task { [weak self] in
-            defer {
-                if !Task.isCancelled { self?.recipeRuntime.startup = nil }
-            }
-            for recipe in enabled {
-                guard let self, !Task.isCancelled else { return }
-                await restoreEnabledRecipe(recipe, in: recipeStore)
-            }
-        }
-    }
-
-    private func restoreEnabledRecipe(_ recipe: FlexRecipe, in store: FlexRecipeStore) async {
-        do {
-            guard recipeRuntime.accepted.count < FlexRecipeStore.maximumEnabled else {
-                throw FlexRecipeStore.Failure("The enabled OmniFlex recipe limit is reached.")
-            }
-            let prepared = try await prepareInstalledRecipe(recipe, restoring: true)
-            guard store.recipes.first(where: { $0.name == recipe.name }) == recipe else {
-                return discardRecipe(prepared)
-            }
-            _ = try commitRecipe(prepared, replacingVersion: false, requirePreviewMask: false)
-        } catch is CancellationError {
-            return
-        } catch {
-            guard store.recipes.first(where: { $0.name == recipe.name }) == recipe else { return }
-            let diagnostic = error.localizedDescription
-            do {
-                try saveRecipeChange(in: store) {
-                    try store.setEnabled(recipe.name, false)
-                } publish: {
-                    self.recipeDiagnostics[recipe.name] = diagnostic
-                }
-            } catch {
-                recipeDiagnostics[recipe.name] = diagnostic + " Off could not be saved: " + error.localizedDescription
-            }
-        }
+        applyRecipePublication(publication, base: base, notifyBindings: notifyBindings)
     }
 
     @discardableResult
     func retireRecipe(_ name: String) -> Bool {
         guard let old = recipeRuntime.accepted.removeValue(forKey: name) else { return false }
+        recipeStateRevision &+= 1
         let prefix = "recipe:\(name):"
         let ids = Set(effectiveBindings.lazy.filter { $0.id.hasPrefix(prefix) }.map(\.id))
         let modes = Set(old.prepared.evaluation.namedModes.map(\.id))
@@ -396,6 +373,7 @@ extension ConfigScriptController {
             queue.activate(owner: self, controller: wmController, timerSetup: timers.setup)
         }
         recipeRuntime.accepted[name] = accepted
+        recipeStateRevision &+= 1
     }
 
     private func publishRecipeReloaded(_ prepared: PreparedFlexRecipe) {

@@ -54,6 +54,9 @@ final class ConfigScriptController {
     @ObservationIgnored private(set) var userEvaluation: ConfigScriptEvaluation?
     @ObservationIgnored private var recipeSettingsRuleIDs: [UUID] = []
     var recipeDiagnostics: [String: String] = [:]
+    var recipeStateRevision: UInt64 = 0
+    @ObservationIgnored var onRecipeRegistryProcessed: (@MainActor () -> Void)?
+    @ObservationIgnored var onRecipePreparationStarted: (@MainActor (String) -> Void)?
     @ObservationIgnored private(set) var diagnostic: String?
     @ObservationIgnored private var shortcutInputs: ShortcutInputs?
     @ObservationIgnored private var shortcutResolution = ConfigScriptShortcutResolution()
@@ -135,13 +138,7 @@ final class ConfigScriptController {
         job?.cancel()
         job = nil
         requested = nil
-        recipeRuntime.stopped = true
-        recipeRuntime.preparationRevision &+= 1
-        recipeRuntime.didStart = false
-        recipeRuntime.startup?.cancel()
-        recipeRuntime.startup = nil
-        recipeRuntime.prepared = nil
-        for name in Array(recipeRuntime.accepted.keys) { retireRecipe(name) }
+        stopRecipeRuntime()
         joinedPressRoutes = nil
         joinedPressQueues = .init(repeating: nil)
         userEvaluation = nil
