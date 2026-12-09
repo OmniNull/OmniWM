@@ -434,11 +434,11 @@ BATCH_PARENT_USER_CODE_COSTS = {
     ),
     "key/cmd-in-callback": (
         (3, 6, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 10, 1),
-        (6, 13, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 6, 11, 0),
+        (6, 13, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 10, 0),
     ),
     "key/cmd-prebuilt": (
         (3, 5, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 8, 1),
-        (6, 13, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 6, 11, 0),
+        (6, 13, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 10, 0),
     ),
     "key/cmd-build-argument": (
         (2, 6, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 11, 1),
@@ -451,14 +451,14 @@ NAMED_KEY_PAIRS = (("named/hit", "window/hit"), ("named/ref-hit", "window/ref-hi
                    ("named/tap-press", "window/tap-press"), ("named/tap-release", "window/tap-release"))
 ROUTES.update((*(route for pair in NAMED_KEY_PAIRS for route in pair), "named/miss", "named/luau", "named/luau-control"))
 HELD_KEY_COSTS = {
-    "held/window-press": (7, 8, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 8, 0),
+    "held/window-press": (7, 8, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 0),
     "held/window-repeat": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "held/settings-sided-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "held/settings-sided-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
     "held/settings-sided-repeat": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "held/named-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
-    "held/named-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
-    "held/sided-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
-    "held/sided-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "held/named-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
+    "held/named-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
+    "held/sided-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
+    "held/sided-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
     "held/unbound-repeat": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 }
 ROUTES.update(HELD_KEY_COSTS)
@@ -469,31 +469,31 @@ RELEASE_KEY_COSTS = {
     "held/sided-release": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     "release/named-press": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     "release/named-repeat": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "release/named-release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "release/named-release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
     "release/sided-press": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     "release/sided-repeat": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "release/sided-release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "release/sided-release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
     "release/retired-release": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "release/carbon-native-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
-    "release/carbon-native-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "release/carbon-native-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
+    "release/carbon-native-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
     "release/carbon-native-release": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "release/carbon-mixed-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
-    "release/carbon-mixed-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "release/carbon-mixed-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
+    "release/carbon-mixed-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
     "release/carbon-mixed-release": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     "release/carbon-press": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     "release/carbon-repeat": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "release/carbon-release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "release/carbon-release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
 }
 ROUTES.update(RELEASE_KEY_COSTS)
 ONE_SHOT_KEY_COSTS = {
     "oneshot/escape": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0),
-    "oneshot/ordinary-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "oneshot/ordinary-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
     "oneshot/miss": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "oneshot/press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 0),
-    "oneshot/held-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 0),
-    "oneshot/held-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 0),
+    "oneshot/press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 0),
+    "oneshot/held-press": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 0),
+    "oneshot/held-repeat": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0),
     "oneshot/release-press": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-    "oneshot/release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 0),
+    "oneshot/release": (4, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 0),
 }
 ROUTES.update(ONE_SHOT_KEY_COSTS)
 MODE_CHORD_COSTS = {
