@@ -53,11 +53,35 @@ struct ShellWidgetDelivery: Sendable {
         requests.compactMap { $0.kind == .flexCommand ? ShellWidgetFlexCommand(name: $0.text) : nil }
     }
 
+    struct ServiceEffects: Sendable {
+        var desktop: [ShellDesktopSubmission] = []
+        var network: [ShellNetworkApproval] = []
+        var providers: [ShellProviderApproval] = []
+
+        var isEmpty: Bool {
+            desktop.isEmpty && network.isEmpty && providers.isEmpty
+        }
+
+        mutating func append(_ next: borrowing ServiceEffects) {
+            desktop.append(contentsOf: next.desktop)
+            network.append(contentsOf: next.network)
+            providers.append(contentsOf: next.providers)
+        }
+    }
+
     var configurationRequests: [ShellConfigurationRequest] = []
-    var desktopRequests: [ShellDesktopSubmission] = []
     var windowRequests: [ShellWindowRequest] = []
-    var networkApprovals: [ShellNetworkApproval] = []
-    var providerApprovals: [ShellProviderApproval] = []
+    var serviceEffects: ServiceEffects?
+
+    mutating func updateServiceEffects(_ update: (inout ServiceEffects) -> Void) {
+        if serviceEffects == nil { serviceEffects = ServiceEffects() }
+        update(&serviceEffects!)
+    }
+
+    mutating func cancelDesktop(_ id: ShellServiceID) {
+        serviceEffects?.desktop.removeAll { $0.request.id == id }
+        if serviceEffects?.isEmpty == true { serviceEffects = nil }
+    }
 
     init(generation: Int) {
         self.generation = generation
@@ -177,7 +201,7 @@ final class ShellWidgetOutbox: Sendable {
     func desktop(name: String, generation: Int, request: ShellDesktopSubmission) {
         let needsDelivery = state.withLock { state in
             return Self.update(name: name, generation: generation, in: &state) { delivery in
-                delivery.desktopRequests.append(request)
+                delivery.updateServiceEffects { $0.desktop.append(request) }
             }
         }
         if needsDelivery { deliver() }
@@ -205,7 +229,7 @@ final class ShellWidgetOutbox: Sendable {
     func networkApproval(name: String, generation: Int, approval: ShellNetworkApproval) {
         let needsDelivery = state.withLock { state in
             return Self.update(name: name, generation: generation, in: &state) { delivery in
-                delivery.networkApprovals.append(approval)
+                delivery.updateServiceEffects { $0.network.append(approval) }
             }
         }
         if needsDelivery { deliver() }
@@ -214,7 +238,9 @@ final class ShellWidgetOutbox: Sendable {
     func providerApproval(name: String, generation: Int, approval: ShellProviderApproval) {
         let needsDelivery = state.withLock { state in
             Self.update(name: name, generation: generation, in: &state) { delivery in
-                if !delivery.providerApprovals.contains(approval) { delivery.providerApprovals.append(approval) }
+                delivery.updateServiceEffects { effects in
+                    if !effects.providers.contains(approval) { effects.providers.append(approval) }
+                }
             }
         }
         if needsDelivery { deliver() }
@@ -223,10 +249,10 @@ final class ShellWidgetOutbox: Sendable {
     func cancelDesktop(name: String, generation: Int, id: ShellServiceID) {
         state.withLock { state in
             if state.pending[name]?.generation == generation {
-                state.pending[name]?.desktopRequests.removeAll { $0.request.id == id }
+                state.pending[name]?.cancelDesktop(id)
             }
             let key = InvocationKey(name: name, generation: generation)
-            state.invoking[key]?.desktopRequests.removeAll { $0.request.id == id }
+            state.invoking[key]?.cancelDesktop(id)
         }
     }
 
@@ -305,10 +331,11 @@ final class ShellWidgetOutbox: Sendable {
         delivery.reload = delivery.reload || next.reload
         delivery.requests += next.requests
         delivery.configurationRequests += next.configurationRequests
-        delivery.desktopRequests += next.desktopRequests
         delivery.windowRequests += next.windowRequests
-        delivery.networkApprovals += next.networkApprovals
-        delivery.providerApprovals += next.providerApprovals
+        if let effects = next.serviceEffects {
+            if delivery.serviceEffects == nil { delivery.serviceEffects = effects }
+            else { delivery.serviceEffects?.append(effects) }
+        }
     }
 
     private static func update(

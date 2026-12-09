@@ -200,7 +200,7 @@ final class ShellPermissionSnapshotTests: XCTestCase {
         let delivered = expectation(description: "provider approvals reach the main-actor registry")
         var approvals: [ShellProviderApproval] = []
         let outbox = ShellWidgetOutbox { batch in
-            approvals += batch["test"]?.providerApprovals ?? []
+            approvals += batch["test"]?.serviceEffects?.providers ?? []
             delivered.fulfill()
         }
         outbox.providerApproval(name: "test", generation: 1, approval: approval())

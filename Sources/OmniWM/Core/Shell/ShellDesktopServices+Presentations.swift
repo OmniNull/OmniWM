@@ -57,12 +57,14 @@ extension ShellDesktopServices {
         }
     }
 
-    func picked(_ operation: Operation, result: Result<[URL], ShellResourceFailure>) {
+    func picked(
+        _ operation: Operation, result: Result<[URL], ShellResourceFailure>, source: ShellDesktopSource
+    ) {
         let id = operation.request.id
-        guard operations[id] === operation, picker == id else { return }
-        picker = nil
+        guard operations[id] === operation, operation.reservation?.kind == .picker else { return }
+        releasePresentation(operation)
         operation.cancelPresentation = nil
-        guard current(operation) else {
+        guard current(operation), operation.sourceID == nil || source.isCurrent() else {
             finish(operation, result: ShellDesktopResult(error: "cancelled"))
             return
         }

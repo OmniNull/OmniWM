@@ -24,6 +24,7 @@ final class PanelDismissalMonitor {
 
     private var panels: [NSPanel] = []
     private var isExemptWindow: ((NSWindow) -> Bool)?
+    private var promptExemption: UInt64?
     private var containsPanelPoint: ((NSPanel, CGPoint) -> Bool)?
     private var onEscape: (() -> Void)?
     private var shouldHandleEscape: (() -> Bool)?
@@ -89,6 +90,18 @@ final class PanelDismissalMonitor {
         self.panels = panels
     }
 
+    func allowInteraction(with window: NSWindow) -> () -> Void {
+        guard let previous = isExemptWindow else { return {} }
+        let token = ShellInvocation.next()
+        promptExemption = token
+        isExemptWindow = { [weak window] candidate in window === candidate || previous(candidate) }
+        return { [weak self] in
+            guard let self, promptExemption == token else { return }
+            promptExemption = nil
+            isExemptWindow = previous
+        }
+    }
+
     func stop() {
         for monitor in eventMonitors {
             NSEvent.removeMonitor(monitor)
@@ -100,6 +113,7 @@ final class PanelDismissalMonitor {
         }
         panels = []
         isExemptWindow = nil
+        promptExemption = nil
         containsPanelPoint = nil
         onEscape = nil
         shouldHandleEscape = nil

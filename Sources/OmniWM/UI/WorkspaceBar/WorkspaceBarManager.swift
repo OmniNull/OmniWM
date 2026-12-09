@@ -61,6 +61,7 @@ final class WorkspaceBarManager {
     }
 
     let shellPermissions = ShellNetworkPermissions()
+    lazy var shellDesktopPresentations = ShellDesktopPresentations()
     var commandPaletteResources: ShellResources?
     var commandPaletteTheme: ShellTheme?
     var commandPaletteColorsObserver: NSObjectProtocol?

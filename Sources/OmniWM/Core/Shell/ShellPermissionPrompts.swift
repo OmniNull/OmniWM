@@ -63,6 +63,7 @@ final class ShellPermissionPrompts {
     @ObservationIgnored private weak var host: ShellWidgetHost?
     @ObservationIgnored private var appNetwork: [ShellNetworkApproval] = []
     @ObservationIgnored private var appPrograms: [ShellProviderApproval] = []
+    @ObservationIgnored private var surfaceLinks: [UInt64: Set<ShellWidgetPrincipal>] = [:]
 
     init(
         settings: ShellPermissionSettings, runtimePermissions: ShellNetworkPermissions? = nil,
@@ -90,11 +91,41 @@ final class ShellPermissionPrompts {
         refresh()
     }
 
+    static func allowsBackgroundLink(
+        _ consent: ShellConsentIdentity, permissions: ShellNetworkPermissions,
+        prompts: ShellPermissionPrompts?, from generation: UInt64
+    ) -> Bool {
+        guard consent.stable else { return false }
+        let principal = consent.principal
+        if let allowed = permissions.decideLink(for: principal) { return allowed }
+        if let prompts, prompts.surfaceLinks[generation, default: []].insert(principal).inserted {
+            prompts.refresh()
+        }
+        return false
+    }
+
+    func hasLinkRequest(_ principal: ShellWidgetPrincipal, from generation: UInt64) -> Bool {
+        surfaceLinks[generation]?.contains(principal) == true
+    }
+
+    func retireLinks(from generation: UInt64) {
+        if surfaceLinks.removeValue(forKey: generation) != nil { refresh() }
+    }
+
+    func linksChanged(_ permissions: ShellNetworkPermissions) {
+        surfaceLinks = surfaceLinks.compactMapValues { principals in
+            let pending = principals.filter { permissions.decideLink(for: $0) == nil }
+            return pending.isEmpty ? nil : pending
+        }
+        refresh()
+    }
+
     func refresh() {
+        let links = (host.map { Array($0.linkApprovals) } ?? []) + surfaceLinks.values.flatMap { $0 }
         update(
             network: (host.map { Array($0.networkApprovals.values) } ?? []) + appNetwork,
             programs: (host.map { Array($0.providerApprovals.values) } ?? []) + appPrograms,
-            links: host.map { Array($0.linkApprovals) } ?? []
+            links: links.filter { runtimePermissions?.decideLink(for: $0) == nil }
         )
     }
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
+
 extension WorkspaceBarManager {
     func configureShellPermissions(settings: SettingsStore) {
         refreshShellPermissionStyleReceipts(settings.shellPermissions)
@@ -17,13 +19,24 @@ extension WorkspaceBarManager {
                 settings: settings.shellPermissions,
                 runtimePermissions: shellPermissions,
                 onSessionDecisionsChange: { [weak self] in self?.refreshShellPermissionConsumers() },
-                present: { [weak self] in
+                present: { [weak self] request, answer in
                     ShellPermissionPromptPanel.present(
-                        $0, title: self?.shellPermissionTitle(of: $0.principal) ?? $0.principal.name, answer: $1
+                        request, title: self?.shellPermissionTitle(of: request.principal) ?? request.principal.name,
+                        allowInteraction: { self?.allowMenuInteraction(with: $0, for: request) }, answer: answer
                     )
                 }
             )
         }
+    }
+
+    private func allowMenuInteraction(
+        with window: NSWindow, for request: ShellPermissionPrompts.Request
+    ) -> (() -> Void)? {
+        guard case let .link(principal) = request, let menu = shellHost?.hiddenBarMenu,
+              let generation = menu.tracePackage?.services.generation,
+              shellPermissionPrompts?.hasLinkRequest(principal, from: generation) == true
+        else { return nil }
+        return menu.allowPromptInteraction(with: window)
     }
 
     func refreshShellPermissionStyleReceipts(_ permissions: ShellPermissionSettings) {
@@ -79,5 +92,6 @@ extension WorkspaceBarManager {
     func refreshShellPermissionConsumers() {
         shellHost?.permissionsChanged()
         controller?.shellAppWindowManager.permissionsChanged()
+        shellPermissionPrompts?.linksChanged(shellPermissions)
     }
 }

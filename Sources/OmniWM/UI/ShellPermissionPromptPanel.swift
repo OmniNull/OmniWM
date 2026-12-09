@@ -8,14 +8,18 @@ import SwiftUI
 final class ShellPermissionPromptPanel {
     private let panel: NSPanel
     private let registry: OwnedWindowRegistry
+    private let endInteraction: (() -> Void)?
     private var closed = false
 
     static func present(
         _ request: ShellPermissionPrompts.Request,
         title: String,
+        allowInteraction: ((NSPanel) -> (() -> Void)?)? = nil,
         answer: @escaping @MainActor (Bool) -> Void
     ) -> @MainActor () -> Void {
-        let prompt = ShellPermissionPromptPanel(request: request, title: title, registry: .shared, answer: answer)
+        let prompt = ShellPermissionPromptPanel(
+            request: request, title: title, registry: .shared, allowInteraction: allowInteraction, answer: answer
+        )
         return { prompt.close() }
     }
 
@@ -23,10 +27,15 @@ final class ShellPermissionPromptPanel {
         request: ShellPermissionPrompts.Request,
         title: String,
         registry: OwnedWindowRegistry,
+        allowInteraction: ((NSPanel) -> (() -> Void)?)?,
         answer: @escaping @MainActor (Bool) -> Void
     ) {
-        panel = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = NSPanel(
+            contentRect: .zero, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false
+        )
+        self.panel = panel
         self.registry = registry
+        endInteraction = allowInteraction?(panel)
         let availableHeight = (panel.screen ?? NSScreen.main).map {
             panel.contentRect(forFrameRect: $0.visibleFrame).height
         } ?? 600
@@ -56,6 +65,7 @@ final class ShellPermissionPromptPanel {
     private func close() {
         guard !closed else { return }
         closed = true
+        endInteraction?()
         registry.windowWillClose(panel)
         panel.close()
     }

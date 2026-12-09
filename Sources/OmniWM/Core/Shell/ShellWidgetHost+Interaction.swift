@@ -250,6 +250,7 @@ extension ShellWidgetHost {
                 onDismiss: dismiss
             )
             if let menu = hiddenBarMenu {
+                menu.desktopHost = self
                 connectSurfaceFocus(menu.popout.surface) { [weak self, weak menu] in self?.hiddenBarMenu === menu }
             }
             return true

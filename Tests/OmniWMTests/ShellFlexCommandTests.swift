@@ -239,7 +239,7 @@ extension ShellFlexCommandTests {
                 true, false, false
             ])
             for (invocation, clicked) in [(mouse, true), (keyboard, false), (synthetic, false)] {
-                let request = try XCTUnwrap(invocation.delivery.desktopRequests.first)
+                let request = try XCTUnwrap(invocation.delivery.serviceEffects?.desktop.first)
                 guard case let .openURL(destination) = request.request.action else {
                     return XCTFail("Expected the handler's URL request")
                 }

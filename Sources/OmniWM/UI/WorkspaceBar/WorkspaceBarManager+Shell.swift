@@ -174,6 +174,7 @@ extension WorkspaceBarManager {
         host.onPaletteChange = { [weak self] theme in
             self?.controller?.appThemePaletteDidChange(theme)
         }
+        host.desktopPrompts = shellPermissionPrompts
         shellPermissionPrompts?.observe(host)
         setShellLocked(controller?.isLockScreenActive == true)
         host.start()
@@ -185,6 +186,7 @@ extension WorkspaceBarManager {
             configDirectory: configDirectory,
             configurationCoordinator: shellConfiguration,
             resources: makeShellResources(),
+            desktopPresentations: shellDesktopPresentations,
             focusPolicyEngine: controller?.focusPolicyEngine,
             sessionToken: shellSessionToken,
             permissions: shellPermissions,

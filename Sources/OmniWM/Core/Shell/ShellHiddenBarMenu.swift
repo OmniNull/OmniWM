@@ -7,6 +7,7 @@ import OmniWMScriptHost
 @MainActor
 final class ShellHiddenBarMenu {
     let popout: ShellPopout
+    weak var desktopHost: ShellWidgetHost?
 
     private weak var parent: ShellPopout?
     private let onSelect: (String) -> Void
@@ -138,9 +139,14 @@ final class ShellHiddenBarMenu {
         mailbox?.yield(.permissions)
     }
 
+    func allowPromptInteraction(with window: NSWindow) -> () -> Void {
+        (parent ?? popout).allowInteraction(with: window)
+    }
+
     func close() {
         guard !closed else { return }
         closed = true
+        if let package { desktopHost?.desktopPrompts?.retireLinks(from: package.services.generation) }
         ShellWidgetHost.retireTraceCapture(package)
         mailbox?.finish()
         mailbox = nil
@@ -163,7 +169,6 @@ final class ShellHiddenBarMenu {
             return
         }
         var event = click.event
-        event.mouseClick = false
         let id = ShellInvocation.next()
         event.invocationID = id
         event.sourceID = popout.surface.sourceID
@@ -197,10 +202,13 @@ final class ShellHiddenBarMenu {
         }
     }
 
-    private func receive(_ batch: [String: ShellWidgetDelivery]) {
+    func receive(_ batch: [String: ShellWidgetDelivery]) {
         guard !closed, let delivery = batch[popout.widget] else { return }
-        if !delivery.networkApprovals.isEmpty { onNetworkApprovals(delivery.networkApprovals) }
-        if !delivery.providerApprovals.isEmpty { onProviderApprovals(delivery.providerApprovals) }
+        if let effects = delivery.serviceEffects {
+            if !effects.desktop.isEmpty, let package { deliverDesktop(effects.desktop, package: package) }
+            if !effects.network.isEmpty { onNetworkApprovals(effects.network) }
+            if !effects.providers.isEmpty { onProviderApprovals(effects.providers) }
+        }
         guard delivery.failure == nil else {
             fail()
             return
@@ -222,6 +230,14 @@ final class ShellHiddenBarMenu {
             if !popout.apply(tree.nodes, text: text, gestureAcknowledgement: acknowledgement) { fail() }
         } else {
             popout.surface.acknowledgeGesture(through: acknowledgement)
+        }
+    }
+
+    private func deliverDesktop(_ requests: borrowing [ShellDesktopSubmission], package: ShellWidgetPackage) {
+        if let desktopHost {
+            desktopHost.deliverDesktop(requests, for: self, package: package)
+        } else {
+            for index in requests.indices { ShellDesktopServices.refuse(requests[index], in: package) }
         }
     }
 

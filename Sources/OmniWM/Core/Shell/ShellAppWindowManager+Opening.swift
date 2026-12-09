@@ -86,6 +86,7 @@ extension ShellAppWindowManager {
             }
             return handleWindowRequest(request, runtime: session, parent: token)
         }
+        configureDesktop(for: session)
         session.start()
         focusAdmittedWindow(token, in: workspace)
         return true

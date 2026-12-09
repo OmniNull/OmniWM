@@ -228,13 +228,11 @@ extension ShellWidgetHost {
         layoutChanged: inout Bool,
         recovered: inout Bool
     ) {
-        if let package = [state.package, state.loadingPackage].compactMap({ $0 })
-            .first(where: { $0.generation == delivery.generation })
-        {
-            deliverDesktop(delivery.desktopRequests, package: package)
-            recordNetworkApprovals(delivery.networkApprovals)
-            recordProviderApprovals(delivery.providerApprovals)
-        }
+        if let effects = delivery.serviceEffects { deliverServiceEffects(
+            effects,
+            generation: delivery.generation,
+            for: state
+        ) }
         guard delivery.generation == state.generation else { return }
         let previousDemand = demand(of: state)
         defer {
@@ -269,6 +267,17 @@ extension ShellWidgetHost {
         state.text.ingest(delivery.strings, count: delivery.stringCount)
         applyTrees(delivery, for: state, layoutChanged: &layoutChanged)
         acknowledge(delivery, for: state, excludingTrees: true)
+    }
+
+    private func deliverServiceEffects(
+        _ effects: borrowing ShellWidgetDelivery.ServiceEffects, generation: Int, for state: WidgetState
+    ) {
+        guard let package = [state.package, state.loadingPackage].compactMap({ $0 })
+            .first(where: { $0.generation == generation })
+        else { return }
+        if !effects.desktop.isEmpty { deliverDesktop(effects.desktop, package: package) }
+        recordNetworkApprovals(effects.network)
+        recordProviderApprovals(effects.providers)
     }
 
     private func applyTrees(

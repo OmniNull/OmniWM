@@ -289,8 +289,11 @@ final class ShellWidgetHost {
     let widgetsDirectory: URL
     let resources: ShellResources
     let resourceStore: ShellResourceStore
+    private let desktopPresentations: ShellDesktopPresentations?
     lazy var desktopServices: ShellDesktopServices = {
-        let services = ShellDesktopServices(resources: resourceStore)
+        let services = ShellDesktopServices(
+            resources: resourceStore, presentations: desktopPresentations ?? ShellDesktopPresentations()
+        )
         services.linkAccess = { [weak self] consent in self?.allowsLink(consent) ?? false }
         return services
     }()
@@ -312,6 +315,7 @@ final class ShellWidgetHost {
     }
 
     var onApprovalsChange: (@MainActor () -> Void)?
+    weak var desktopPrompts: ShellPermissionPrompts?
     var config = ShellConfig()
     let configurationCatalogLoader = ShellConfigurationCatalogLoader()
     var configurationCatalog: ShellConfigurationCatalog?
@@ -415,6 +419,7 @@ final class ShellWidgetHost {
         configurationCoordinator: ShellConfigurationCoordinator? = nil,
         resources: ShellResources,
         resourceStore: ShellResourceStore? = nil,
+        desktopPresentations: ShellDesktopPresentations? = nil,
         focusPolicyEngine: FocusPolicyEngine? = nil,
         sessionToken: String = "",
         permissions: ShellNetworkPermissions = ShellNetworkPermissions(),
@@ -436,6 +441,7 @@ final class ShellWidgetHost {
         )
         widgetsDirectory = shellDirectory.appendingPathComponent("widgets", isDirectory: true)
         self.resources = resources
+        self.desktopPresentations = desktopPresentations
         self
             .resourceStore = resourceStore ??
             ShellResourceStore(directory: OmniWMStoragePaths.live.stateDirectory.appendingPathComponent(

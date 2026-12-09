@@ -5,6 +5,8 @@ import Foundation
 
 @MainActor
 final class ShellDesktopServices {
+    typealias LinkAccess = @MainActor (ShellConsentIdentity) -> Bool
+
     @MainActor
     final class Operation {
         let request: ShellDesktopRequest
@@ -13,6 +15,9 @@ final class ShellDesktopServices {
         let fence: ShellResourceOperation
         let clicked: Bool
         let consent: ShellConsentIdentity?
+        let sourceID: UInt64?
+        let linkAccess: LinkAccess?
+        var reservation: ShellDesktopPresentations.Reservation?
         var cancelPresentation: ShellDesktopPlatform.CancelPresentation?
         var pin: ShellResourceStore.Pin?
         var finishing = false
@@ -23,7 +28,9 @@ final class ShellDesktopServices {
             bridge: ShellDesktopResourceBridge,
             fence: ShellResourceOperation,
             clicked: Bool,
-            consent: ShellConsentIdentity?
+            consent: ShellConsentIdentity?,
+            sourceID: UInt64?,
+            linkAccess: LinkAccess?
         ) {
             self.request = request
             self.ledger = ledger
@@ -31,19 +38,25 @@ final class ShellDesktopServices {
             self.fence = fence
             self.clicked = clicked
             self.consent = consent
+            self.sourceID = sourceID
+            self.linkAccess = linkAccess
         }
     }
 
     let resources: ShellResourceStore
     let platform: ShellDesktopPlatform
     var operations: [ShellServiceID: Operation] = [:]
-    var picker: ShellServiceID?
-    var preview: ShellServiceID?
-    var linkAccess: (@MainActor (ShellConsentIdentity) -> Bool)?
+    let presentations: ShellDesktopPresentations
+    var linkAccess: LinkAccess?
 
-    init(resources: ShellResourceStore, platform: ShellDesktopPlatform = .appKit) {
+    init(
+        resources: ShellResourceStore,
+        platform: ShellDesktopPlatform? = nil,
+        presentations: ShellDesktopPresentations = ShellDesktopPresentations()
+    ) {
         self.resources = resources
-        self.platform = platform
+        self.presentations = presentations
+        self.platform = platform ?? presentations.platform
     }
 
     @discardableResult
@@ -56,7 +69,9 @@ final class ShellDesktopServices {
         resolveAnchor: (@MainActor () async throws -> ShellDesktopAnchor)? = nil,
         registered: Bool = false,
         clicked: Bool = false,
-        consent: ShellConsentIdentity? = nil
+        consent: ShellConsentIdentity? = nil,
+        sourceID: UInt64? = nil,
+        linkAccess: LinkAccess? = nil
     ) -> Bool {
         let fence = ShellResourceOperation()
         let cancel: @Sendable () -> Void = { [weak self] in
@@ -85,7 +100,8 @@ final class ShellDesktopServices {
             return true
         }
         let operation = Operation(
-            request: request, ledger: ledger, bridge: bridge, fence: fence, clicked: clicked, consent: consent
+            request: request, ledger: ledger, bridge: bridge, fence: fence, clicked: clicked,
+            consent: consent, sourceID: sourceID, linkAccess: linkAccess
         )
         operations[request.id] = operation
         guard current(operation) else {
@@ -112,11 +128,18 @@ final class ShellDesktopServices {
 
     private func allowsLink(_ operation: Operation) -> Bool {
         guard !operation.clicked, let consent = operation.consent, consent.thirdParty else { return true }
-        return linkAccess?(consent) ?? false
+        return (operation.linkAccess ?? linkAccess)?(consent) ?? false
     }
 
     func cancel(_ id: ShellServiceID) {
         operations[id]?.cancelPresentation?()
+    }
+
+    func cancelPresentations(from sourceID: UInt64) {
+        let presentations = operations.values.compactMap {
+            $0.sourceID == sourceID ? $0.cancelPresentation : nil
+        }
+        for cancel in presentations { cancel() }
     }
 
     func current(_ operation: Operation) -> Bool {
@@ -164,7 +187,13 @@ final class ShellDesktopServices {
         let id = operation.request.id
         guard operations[id] === operation else { return }
         operations.removeValue(forKey: id)
-        if preview == id { preview = nil }
+        releasePresentation(operation)
+    }
+
+    func releasePresentation(_ operation: Operation) {
+        guard let reservation = operation.reservation else { return }
+        operation.reservation = nil
+        presentations.release(reservation)
     }
 
     static func urlError(_ url: URL) -> String? {

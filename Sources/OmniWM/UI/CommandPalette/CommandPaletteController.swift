@@ -150,6 +150,8 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     @ObservationIgnored var shellLauncherToolbarCache: CommandPaletteShellLauncherToolbar?
     @ObservationIgnored var shellFilePreviewCache: CommandPaletteShellFilePreviewCache?
     @ObservationIgnored var launcherQuickLook: ShellDesktopPlatform.Presentation?
+    @ObservationIgnored var launcherPreviewReservation: ShellDesktopPresentations.Reservation?
+    @ObservationIgnored var shellDesktopFocus: UInt64?
     @ObservationIgnored weak var deferredShellSource: WorkspaceBarManager?
 
     enum DismissReason {
@@ -443,11 +445,14 @@ extension CommandPaletteController {
                 syncLauncherPaths(event.modifierFlags)
                 return event
             }
-            guard !isPresentingModalPrompt, !nativeMenu.isTracking,
-                  launcherQuickLook == nil || event.window === presentation.panel
-            else { return event }
+            guard handlesLocalKey(event) else { return event }
             return handleKeyDown(event) ? nil : event
         }
+    }
+
+    func handlesLocalKey(_ event: NSEvent) -> Bool {
+        !isPresentingModalPrompt && !nativeMenu.isTracking
+            && ((launcherQuickLook == nil && shellDesktopFocus == nil) || event.window === presentation.panel)
     }
 
     private func removeEventMonitor() {
@@ -479,7 +484,7 @@ extension CommandPaletteController {
 
     func windowDidResignKey(_: Notification) {
         guard isVisible, !isProgrammaticDismiss, !isConfirmingClipboardClear, !isPresentingModalPrompt,
-              !nativeMenu.isTracking, launcherQuickLook == nil
+              !nativeMenu.isTracking, launcherQuickLook == nil, shellDesktopFocus == nil
         else {
             return
         }

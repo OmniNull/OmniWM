@@ -13,6 +13,7 @@ final class ShellAppRuntime {
         let surface: ShellWidgetSurface
         var context: ShellWindowContext
         var renderedSequence = 0
+        var desktopFocus: UInt64?
 
         init(id: UUID, viewName: String, window: NSWindow, resources: ShellResources, folder: URL) {
             let size = window.contentRect(forFrameRect: window.frame).size
@@ -42,6 +43,10 @@ final class ShellAppRuntime {
     }
 
     var onWindowRequest: ((ShellWindowRequest) -> String?)?
+    var beginDesktopFocus: ((NSWindow, NSWindow?, Slot) throws -> ShellDesktopSource.FocusEnd)?
+    var desktopPresentations: ShellDesktopPresentations?
+    weak var desktopPrompts: ShellPermissionPrompts?
+    var desktopServices: ShellDesktopServices?
     private(set) var closed = false
     private(set) var failure: ShellScriptFailure?
     var onRender: (() -> Void)?
@@ -55,7 +60,7 @@ final class ShellAppRuntime {
         didSet { if providerApprovals != oldValue { onApprovalsChange?() } }
     }
 
-    private let permissions: ShellNetworkPermissions
+    let permissions: ShellNetworkPermissions
     private var text = ShellTextStore()
     private var epoch = 0
     private var snapshot: ShellAppSnapshot?
@@ -104,7 +109,6 @@ final class ShellAppRuntime {
         surface.onAction = { [weak self, weak surface] click in
             guard let self, !closed, let surface, slots[rootID]?.surface === surface else { return }
             var event = click.event
-            event.mouseClick = false
             event.sourceID = surface.sourceID
             mailbox?.yield(.invoke(
                 .window(rootID), .window, action: click.action,
@@ -119,6 +123,7 @@ final class ShellAppRuntime {
         slot.surface.onAction = nil
         slot.surface.onUnhandledEscape = nil
         slot.surface.setVisible(false)
+        desktopServices?.cancelPresentations(from: slot.surface.sourceID)
         mailbox?.yield(.removeWindow(rootID))
     }
 
@@ -159,7 +164,9 @@ final class ShellAppRuntime {
     func setVisible(_ visible: Bool, rootID: UUID? = nil) {
         let key = rootID ?? id
         guard !closed, let slot = slots[key] else { return }
+        let hidesSurface = !visible && slot.context.visible
         slot.surface.setVisible(visible)
+        if hidesSurface { desktopServices?.cancelPresentations(from: slot.surface.sourceID) }
         update(key, width: slot.context.width, height: slot.context.height, visible: visible)
     }
 
@@ -174,6 +181,8 @@ final class ShellAppRuntime {
         onRender = nil
         onApprovalsChange = nil
         onWindowRequest = nil
+        beginDesktopFocus = nil
+        desktopPrompts?.retireLinks(from: package.services.generation)
         snapshot = nil
         ShellWidgetHost.close(package)
     }
@@ -188,7 +197,10 @@ final class ShellAppRuntime {
 
     func receive(_ delivery: ShellWidgetDelivery) {
         guard !closed, delivery.generation == Self.generation else { return }
-        recordApprovals(of: delivery)
+        if let effects = delivery.serviceEffects {
+            if !effects.desktop.isEmpty { deliverDesktop(effects.desktop) }
+            recordApprovals(effects)
+        }
         failure = delivery.failure
         if delivery.epoch != epoch {
             epoch = delivery.epoch
@@ -222,13 +234,13 @@ final class ShellAppRuntime {
         package.permissionsChanged()
     }
 
-    private func recordApprovals(of delivery: ShellWidgetDelivery) {
-        for approval in delivery.networkApprovals
+    private func recordApprovals(_ effects: borrowing ShellWidgetDelivery.ServiceEffects) {
+        for approval in effects.network
             where !networkApprovalAdmissionHeld && permissions.acceptsDelivery(approval)
         {
             networkApprovals[approval.key] = approval
         }
-        for approval in delivery.providerApprovals
+        for approval in effects.providers
             where approval.acceptsPrompt && permissions.decide(approval) == .notApproved
         {
             providerApprovals[approval.key] = approval

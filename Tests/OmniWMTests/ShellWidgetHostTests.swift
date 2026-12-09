@@ -107,6 +107,46 @@ final class ShellWidgetOutboxTests: XCTestCase {
         XCTAssertEqual(current.requests.map(\.text), ["later", "later", "later"])
     }
 
+    func testServiceEffectsKeepTheirOrderAndDiscardOnlyCancelledDesktopRequests() async throws {
+        let name = "widget"
+        let generation = 1
+        let principal = ShellWidgetPrincipal(role: .bar, name: name, source: "fixture")
+        let network = ShellNetworkApproval(key: .init(principal: principal, hosts: ["example.com"]), purpose: nil)
+        let provider = ShellProviderApproval(principal: principal, command: ["helper"], sha256: "fixture")
+        let owner = ShellServiceOwner(generation: ShellInvocation.next(), owner: 0, epoch: 0)
+        func submission() -> ShellDesktopSubmission {
+            ShellDesktopSubmission(
+                request: .init(id: .init(owner: owner, request: ShellInvocation.next()), action: .clipboardRead),
+                component: nil, origin: nil, clicked: false, consent: nil
+            )
+        }
+        let first = submission()
+        let cancelled = submission()
+        let second = submission()
+        let delivered = expectation(description: "combined delivery")
+        let sink = Sink()
+        let outbox = ShellWidgetOutbox { batch in
+            sink.batches.append(batch)
+            delivered.fulfill()
+        }
+        outbox.desktop(name: name, generation: generation, request: first)
+        outbox.beginInvoke(name: name, generation: generation)
+        outbox.desktop(name: name, generation: generation, request: cancelled)
+        outbox.networkApproval(name: name, generation: generation, approval: network)
+        outbox.providerApproval(name: name, generation: generation, approval: provider)
+        outbox.cancelDesktop(name: name, generation: generation, id: cancelled.request.id)
+        outbox.desktop(name: name, generation: generation, request: second)
+        outbox.finishInvoke(
+            name: name, generation: generation, key: ShellTreeKey(bar: ShellBarKey(monitor: .fallback), view: .bar),
+            invocationID: ShellInvocation.next(), failed: false
+        )
+        await fulfillment(of: [delivered], timeout: failureBound)
+        let effects = try XCTUnwrap(sink.batches.first?[name]?.serviceEffects)
+        XCTAssertEqual(effects.desktop.map(\.request.id), [first.request.id, second.request.id])
+        XCTAssertEqual(effects.network, [network])
+        XCTAssertEqual(effects.providers, [provider])
+    }
+
     func testEpochChangeReplacesTreesAndStringsWhilePreservingSideEffects() async throws {
         let bar = ShellBarKey(monitor: .init(displayId: 1))
         let firstKey = ShellTreeKey(bar: bar, view: .bar)
