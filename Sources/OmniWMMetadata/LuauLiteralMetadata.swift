@@ -28,10 +28,30 @@ package enum LuauLiteralMetadata {
                 )
             }
         }
-        guard status == OMNI_OK else {
-            let reason = String(decoding: error.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
-            throw Failure(message: "\(filename):\(line): \(reason)")
+        if status != OMNI_OK {
+            throw failure(filename: filename, line: Int(line), error: error)
         }
         return json
+    }
+
+    package static func checkCompilation(_ data: Data, filename: String) throws {
+        var line: CInt = 1
+        var error = [CChar](repeating: 0, count: Int(OMNI_CONFIG_ERROR_CAPACITY))
+        let status = data.withUnsafeBytes { bytes in
+            error.withUnsafeMutableBufferPointer { buffer in
+                omni_metadata_compile_luau(
+                    omni_config_span(data: bytes.bindMemory(to: CChar.self).baseAddress, length: bytes.count),
+                    &line, buffer.baseAddress, buffer.count
+                )
+            }
+        }
+        if status != OMNI_OK {
+            throw failure(filename: filename, line: Int(line), error: error)
+        }
+    }
+
+    private static func failure(filename: String, line: Int, error: [CChar]) -> Failure {
+        let reason = String(decoding: error.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+        return Failure(message: "\(filename):\(line): \(reason)")
     }
 }

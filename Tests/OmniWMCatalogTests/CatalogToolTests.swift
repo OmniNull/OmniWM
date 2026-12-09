@@ -183,7 +183,9 @@ final class CatalogToolTests: XCTestCase {
         try String(contentsOf: marked, encoding: .utf8)
             .replacingOccurrences(of: "title =", with: "kind = \"flex\", title =")
             .write(to: marked, atomically: true, encoding: .utf8)
-        try fixture.write("license", at: "flex/marked/LICENSE")
+        let licence = "LICENSE"
+        try fixture.write("license", at: "flex/marked/\(licence)")
+        try fixture.write("not part of the recipe", at: "flex/marked/docs/COPYING")
         try fixture.write("return {}", at: "flex/marked/lib/keys.luau")
         try fixture.writeRecipe("mislabeled", at: "flex/mislabeled")
         let mislabeled = fixture.url("flex/mislabeled/\(CatalogManifest.paletteManifest)")
@@ -197,7 +199,7 @@ final class CatalogToolTests: XCTestCase {
         XCTAssertEqual(index.packages.map(\.name), ["marked"])
         XCTAssertEqual(
             Set(try fixture.payload(for: package).files.map(\.path)),
-            [CatalogManifest.paletteManifest, CatalogManifest.flexEntry, "lib/keys.luau"]
+            [CatalogManifest.paletteManifest, CatalogManifest.flexEntry, "lib/keys.luau", licence]
         )
         XCTAssertEqual(index.skipped.map(\.source), ["\(fixture.id)/flex/mislabeled/"])
     }

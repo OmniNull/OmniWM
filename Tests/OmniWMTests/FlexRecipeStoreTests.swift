@@ -326,12 +326,23 @@ final class FlexRecipeStoreTests: XCTestCase {
         let (store, _) = try makeStore()
         await XCTAssertThrowsErrorAsync(try await store.install(payload("escape"), version: "../1.0.0", catalog: nil))
         let extra = payload("extra")
-        let withLicense = ShellStylePayload(name: extra.name, source: extra.source, files: extra.files + [
-            ShellStyleFile(path: "LICENSE", data: Data("license".utf8), executable: false)
+        let withExtraFile = ShellStylePayload(name: extra.name, source: extra.source, files: extra.files + [
+            ShellStyleFile(path: "docs/COPYING", data: Data("licence notice".utf8), executable: false)
         ])
-        await XCTAssertThrowsErrorAsync(try await store.install(withLicense, version: "1.0.0", catalog: nil))
+        await XCTAssertThrowsErrorAsync(try await store.install(withExtraFile, version: "1.0.0", catalog: nil))
         XCTAssertEqual(store.recipes, [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.root.path))
+    }
+
+    func testInstallsATopLevelRecipeLicenceFile() async throws {
+        let (store, _) = try makeStore()
+        let recipePayload = payload("licensed")
+        let licence = ShellStyleFile(path: "COPYING", data: Data("licence notice".utf8), executable: false)
+        let licensed = ShellStylePayload(
+            name: recipePayload.name, source: recipePayload.source, files: recipePayload.files + [licence]
+        )
+        let recipe = try await store.install(licensed, version: "1.0.0", catalog: nil)
+        XCTAssertEqual(try Data(contentsOf: recipe.folder.appending(path: licence.path)), licence.data)
     }
 
     private func payload(_ name: String) -> ShellStylePayload {

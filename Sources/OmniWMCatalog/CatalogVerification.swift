@@ -5,6 +5,8 @@ import CryptoKit
 import Foundation
 
 package enum CatalogVerification {
+    package static let licenseFileNames = ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"]
+
     package enum Failure: LocalizedError, Equatable {
         case unsupportedIndexFormat(Int)
         case unsupportedPayloadFormat(Int)
@@ -99,6 +101,7 @@ package enum CatalogVerification {
 
     package static func isFlexPath(_ path: String) -> Bool {
         path.lowercased().hasSuffix(".luau") || path == "README.md" || path.hasPrefix("previews/")
+            || licenseFileNames.contains(path)
     }
 
     package static func pathKey(_ path: String) -> String {

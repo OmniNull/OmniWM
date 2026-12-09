@@ -13,7 +13,7 @@ struct CatalogBuilder {
     var programsFloor: String?
 
     func build(sourcesFile: URL, output: URL) async throws -> CatalogIndex {
-        let sourceJSON = try readLiteral(sourcesFile)
+        let sourceJSON = try Self.readLiteral(sourcesFile)
         let specs = try JSONDecoder().decode([CatalogSourceSpec].self, from: sourceJSON)
         let removed = try removals(nextTo: sourcesFile)
         let removedIDs = Set(removed.map(\.id))
@@ -58,7 +58,7 @@ struct CatalogBuilder {
         let file = sourcesFile.deletingLastPathComponent().appending(path: Self.removedFile)
         let document: Data
         do {
-            document = try readLiteral(file)
+            document = try Self.readLiteral(file)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
             return []
         }
@@ -75,7 +75,7 @@ struct CatalogBuilder {
         return entries
     }
 
-    private func readLiteral(_ file: URL) throws -> Data {
+    static func readLiteral(_ file: URL) throws -> Data {
         let data = try Data(contentsOf: file, options: .mappedIfSafe)
         guard data.count <= CatalogLimits.luauSourceBytes else {
             throw CatalogToolFailure("\(file.lastPathComponent) exceeds the Luau source limit")
@@ -85,7 +85,7 @@ struct CatalogBuilder {
 }
 
 extension CatalogSource {
-    fileprivate var label: String {
+    var label: String {
         if let localID { return "\(localID)/" }
         return root.isEmpty ? "\(repository.fullName)/" : "\(repository.fullName)/\(root)/"
     }

@@ -149,7 +149,7 @@ extension FlexRecipeStore {
         try ShellStyleInstaller.validatePaths(payload)
         let paths = Set(payload.files.map(\.path))
         if let path = paths.sorted().first(where: { !CatalogVerification.isFlexPath($0) }) {
-            throw Failure("\(payload.name)/\(path) isn't a Luau file, README.md or a preview")
+            throw Failure("\(payload.name)/\(path) isn't a Luau file, README.md, a licence file or a preview")
         }
         for required in [manifestName, entryName] where !paths.contains(required) {
             throw Failure("\(payload.name) has no \(required)")

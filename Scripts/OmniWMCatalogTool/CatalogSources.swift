@@ -22,11 +22,10 @@ struct CatalogSourceSpec: Decodable {
            CatalogGitHubSource.validRepository(github), CatalogGitHubSource.validSHA(commit),
            path.map(CatalogVerification.isRelativePath) ?? true
         {
-            return try await CatalogGitHubSource.load(
+            return try await CatalogGitHubClient(token: token, publishingReserve: 0).load(
                 github,
                 commit: commit.lowercased(),
-                root: path ?? "",
-                token: token
+                root: path ?? ""
             )
         }
         throw CatalogToolFailure(
@@ -112,15 +111,27 @@ struct CatalogSourceFile {
     let kind: Kind
     let size: Int
     let url: URL
+    let client: CatalogGitHubClient?
+
+    init(path: String, kind: Kind, size: Int, url: URL, client: CatalogGitHubClient? = nil) {
+        self.path = path
+        self.kind = kind
+        self.size = size
+        self.url = url
+        self.client = client
+    }
 
     func read(limit: Int) async throws -> Data {
         guard kind != .unsupported else { throw CatalogToolFailure("\(path) is not a regular file") }
         guard size >= 0, size <= limit else { throw CatalogToolFailure("\(path) exceeds the file size limit") }
-        let data = if url.isFileURL {
-            try readLocal()
-        } else {
-            try await CatalogSourceHTTP.read(url, limit: size)
+        if let client {
+            let data = try await client.read(url, limit: size)
+            guard data.count == size else {
+                throw CatalogGitHubError.unavailable("\(path) differs from the listed file size")
+            }
+            return data
         }
+        let data = try readLocal()
         guard data.count == size else { throw CatalogToolFailure("\(path) differs from the listed file size") }
         return data
     }
@@ -135,163 +146,5 @@ struct CatalogSourceFile {
             throw CatalogToolFailure("\(path) changed while reading its source")
         }
         return try handle.read(upToCount: size + 1) ?? Data()
-    }
-}
-
-private enum CatalogGitHubSource {
-    private struct Repository: Decodable {
-        let id: Int64
-        let fullName: String
-        let stargazersCount: Int
-    }
-
-    private struct Commit: Decodable {
-        let sha: String
-        let tree: TreeReference
-        let committer: Committer
-    }
-
-    private struct TreeReference: Decodable {
-        let sha: String
-    }
-
-    private struct Committer: Decodable {
-        let date: Date
-    }
-
-    private struct TreeEntry: Decodable {
-        let path: String
-        let mode: String
-        let type: String
-        let size: Int?
-    }
-
-    private struct Tree: Decodable {
-        let tree: [TreeEntry]
-        let truncated: Bool
-
-        func files(root: String, folder: URL) throws -> [CatalogSourceFile] {
-            guard !root.isEmpty else { return collect(prefix: "", folder: folder) }
-            guard tree.contains(where: { $0.path == root && $0.type == "tree" }) else {
-                throw CatalogToolFailure("GitHub tree has no directory \(root)")
-            }
-            return collect(prefix: root + "/", folder: folder)
-        }
-
-        private func collect(prefix: String, folder: URL) -> [CatalogSourceFile] {
-            tree.compactMap { entry in
-                guard entry.type != "tree", entry.path.hasPrefix(prefix) else { return nil }
-                let path = String(entry.path.dropFirst(prefix.count))
-                let kind: CatalogSourceFile.Kind = switch (entry.type, entry.mode, entry.size) {
-                case ("blob", "100644", .some): .regular
-                case ("blob", "100755", .some): .executable
-                default: .unsupported
-                }
-                return CatalogSourceFile(
-                    path: path,
-                    kind: kind,
-                    size: entry.size ?? 0,
-                    url: folder.appending(path: path)
-                )
-            }
-        }
-    }
-
-    private static let base = URL(string: "https://api.github.com/repos")!
-    private static let raw = URL(string: "https://raw.githubusercontent.com")!
-    private static let metadataLimit = 16 << 20
-
-    static func validRepository(_ name: String) -> Bool {
-        let parts = name.split(separator: "/", omittingEmptySubsequences: false)
-        let allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._".utf8
-        return parts.count == 2 && parts.allSatisfy {
-            !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.allSatisfy { allowed.contains($0) }
-        }
-    }
-
-    static func validSHA(_ value: String) -> Bool {
-        let allowed = "0123456789abcdefABCDEF".utf8
-        return value.utf8.count == 40 && value.utf8.allSatisfy { allowed.contains($0) }
-    }
-
-    static func load(_ name: String, commit sha: String, root: String, token: String?) async throws -> CatalogSource {
-        let repository: Repository = try await decode(base.appending(path: name), token: token)
-        guard repository.id > 0, validRepository(repository.fullName) else {
-            throw CatalogToolFailure("\(name) returned invalid GitHub repository metadata")
-        }
-        let api = base.appending(path: repository.fullName)
-        let commit: Commit = try await decode(api.appending(path: "git/commits/\(sha)"), token: token)
-        guard commit.sha == sha, validSHA(commit.tree.sha) else {
-            throw CatalogToolFailure("\(name) did not resolve the requested commit and tree")
-        }
-        let treeURL = api.appending(path: "git/trees/\(commit.tree.sha)")
-            .appending(queryItems: [URLQueryItem(name: "recursive", value: "1")])
-        let tree: Tree = try await decode(treeURL, token: token)
-        guard !tree.truncated
-        else { throw CatalogToolFailure("GitHub returned a truncated tree for \(name) at \(sha)") }
-        let rawRoot = raw.appending(path: "\(repository.fullName)/\(sha)")
-        let folder = root.isEmpty ? rawRoot : rawRoot.appending(path: root)
-        return CatalogSource(
-            repository: CatalogRepository(id: repository.id, fullName: repository.fullName),
-            commit: sha,
-            tree: commit.tree.sha,
-            date: commit.committer.date,
-            stars: repository.stargazersCount,
-            root: root,
-            localID: nil,
-            folder: folder,
-            files: try tree.files(root: root, folder: folder)
-        )
-    }
-
-    private static func decode<T: Decodable>(_ url: URL, token: String?) async throws -> T {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(T.self, from: await CatalogSourceHTTP.read(url, limit: metadataLimit, token: token))
-    }
-}
-
-private final class CatalogSourceHTTP: NSObject, URLSessionTaskDelegate, Sendable {
-    private static let session = URLSession(
-        configuration: .ephemeral,
-        delegate: CatalogSourceHTTP(),
-        delegateQueue: nil
-    )
-
-    func urlSession(
-        _: URLSession, task: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping @Sendable (URLRequest?) -> Void
-    ) {
-        guard let original = task.originalRequest?.url, let url = request.url,
-              url.scheme == "https", url.host == original.host, url.port == original.port
-        else {
-            completionHandler(nil)
-            return
-        }
-        completionHandler(request)
-    }
-
-    static func read(_ url: URL, limit: Int, token: String? = nil) async throws -> Data {
-        var request = URLRequest(url: url)
-        request.setValue("omniwm-catalog", forHTTPHeaderField: "User-Agent")
-        if url.host == "api.github.com" {
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            if let token, !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        }
-        let (temporaryFile, response) = try await session.download(for: request)
-        let files = FileManager.default
-        defer { try? files.removeItem(at: temporaryFile) }
-        let status = (response as? HTTPURLResponse)?.statusCode
-        guard status == 200 else {
-            let code = status.map { String($0) } ?? "unknown"
-            throw CatalogToolFailure("GitHub could not send \(url.path) (HTTP \(code))")
-        }
-        let attributes = try files.attributesOfItem(atPath: temporaryFile.path)
-        guard let size = (attributes[.size] as? NSNumber)?.intValue, size <= limit else {
-            throw CatalogToolFailure("\(url.path) exceeds the download size limit")
-        }
-        return try Data(contentsOf: temporaryFile, options: .mappedIfSafe)
     }
 }

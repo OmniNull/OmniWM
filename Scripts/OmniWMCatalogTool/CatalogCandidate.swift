@@ -3,6 +3,7 @@
 
 import Foundation
 import OmniWMCatalog
+import OmniWMMetadata
 
 struct CatalogCandidate {
     struct Built {
@@ -43,8 +44,12 @@ struct CatalogCandidate {
         }
     }
 
-    func build(from source: CatalogSource, programsFloor: String? = nil) async throws -> Built {
-        let files = try selectedFiles(in: source)
+    func build(
+        from source: CatalogSource,
+        programsFloor: String? = nil,
+        publicCatalog: Bool = false
+    ) async throws -> Built {
+        let files = try selectedFiles(in: source, publicCatalog: publicCatalog)
         let manifestPath = switch kind {
         case .style: CatalogManifest.styleFile
         case .widget,
@@ -58,23 +63,21 @@ struct CatalogCandidate {
         let markers = try JSONDecoder().decode(CatalogManifest.Markers.self, from: document)
         if kind == .widget, markers.window {
             guard prefix.isEmpty else { throw CatalogToolFailure("An app belongs in apps/<id>/, not widgets/") }
-            return try await Self(kind: .app, prefix: prefix).build(from: source, programsFloor: programsFloor)
+            return try await Self(kind: .app, prefix: prefix).build(
+                from: source, programsFloor: programsFloor, publicCatalog: publicCatalog
+            )
         }
         if kind == .app, !markers.window { throw CatalogToolFailure("An app requires a window") }
-        let code: String? = switch kind {
-        case .widget: CatalogManifest.widgetCode
-        case .app: CatalogManifest.appCode
-        case .palette: CatalogPalette.sourceName
-        case .flex: CatalogManifest.flexEntry
-        case .style: nil
-        }
-        if let code, files[code] == nil { throw CatalogToolFailure("Missing \(code)") }
+        if let requiredEntry, files[requiredEntry] == nil { throw CatalogToolFailure("Missing \(requiredEntry)") }
 
         let manifest = try CatalogManifest.decode(document, path: manifestPath, kind: kind)
         let name = try installName(manifest: manifest, source: source)
         let metadata = try manifest.validate(kind: kind, name: name)
+        if publicCatalog { try CatalogLicense.validate(metadata.license) }
         let previews = try previewURLs(manifest.previews?.values ?? [], from: files)
-        let content = try await contentFiles(files, manifestPath: manifestPath, manifestBytes: manifestBytes)
+        let content = try await contentFiles(
+            files, manifestPath: manifestPath, manifestBytes: manifestBytes, checkCompilation: publicCatalog
+        )
         let programs = try programs(in: content.files)
         let floor = try programs.isEmpty ? manifest.minOmniWM : Self.floor(manifest.minOmniWM, programsFloor)
         let payload = CatalogPayload(
@@ -94,30 +97,14 @@ struct CatalogCandidate {
         return Built(package: package, data: data)
     }
 
-    private func selectedFiles(in source: CatalogSource) throws -> [String: CatalogSourceFile] {
-        var files: [String: CatalogSourceFile] = [:]
-        var remaining = CatalogLimits.decodedPackageBytes
-        for file in source.files where file.path.hasPrefix(prefix) {
-            let relative = String(file.path.dropFirst(prefix.count))
-            if kind == .flex, file.kind == .regular, !CatalogVerification.isFlexPath(relative) { continue }
-            guard file.kind != .unsupported else {
-                throw CatalogToolFailure(
-                    "\(relative) is a symlink, a setuid or setgid file, or another unsupported file"
-                )
-            }
-            guard CatalogVerification.isRelativePath(relative), files[relative] == nil else {
-                throw CatalogToolFailure("Invalid or duplicate path \(relative)")
-            }
-            guard files.count < CatalogLimits.filesPerPackage, file.size >= 0, file.size <= remaining else {
-                throw CatalogToolFailure("Package exceeds the file count or decoded size limit")
-            }
-            if relative.lowercased().hasSuffix(".luau"), file.size > CatalogLimits.luauSourceBytes {
-                throw CatalogToolFailure("\(relative) exceeds the Luau source limit")
-            }
-            files[relative] = file
-            remaining -= file.size
+    private var requiredEntry: String? {
+        switch kind {
+        case .widget: CatalogManifest.widgetCode
+        case .app: CatalogManifest.appCode
+        case .palette: CatalogPalette.sourceName
+        case .flex: CatalogManifest.flexEntry
+        case .style: nil
         }
-        return files
     }
 
     private func installName(manifest: CatalogManifest, source: CatalogSource) throws -> String {
@@ -147,7 +134,7 @@ struct CatalogCandidate {
     }
 
     private func contentFiles(
-        _ files: [String: CatalogSourceFile], manifestPath: String, manifestBytes: Data
+        _ files: [String: CatalogSourceFile], manifestPath: String, manifestBytes: Data, checkCompilation: Bool
     ) async throws -> (files: [CatalogPayloadFile], nestedHosts: Set<String>) {
         var content: [CatalogPayloadFile] = []
         var nestedHosts: Set<String> = []
@@ -155,13 +142,11 @@ struct CatalogCandidate {
         content.reserveCapacity(files.count)
         for (path, file) in files.sorted(by: { $0.key < $1.key }) {
             if path.hasPrefix("previews/") { continue }
-            let bytes: Data
-            if path == manifestPath {
-                bytes = manifestBytes
-            } else {
-                let limit = path.lowercased().hasSuffix(".luau") ? CatalogLimits.luauSourceBytes : CatalogLimits
-                    .decodedPackageBytes
-                bytes = try await file.read(limit: limit)
+            let isLuau = path.lowercased().hasSuffix(".luau")
+            let limit = isLuau ? CatalogLimits.luauSourceBytes : CatalogLimits.decodedPackageBytes
+            let bytes = if path == manifestPath { manifestBytes } else { try await file.read(limit: limit) }
+            if checkCompilation, isLuau { try LuauLiteralMetadata.checkCompilation(bytes, filename: path) }
+            if path != manifestPath {
                 nestedHosts.formUnion(try checkContents(path: path, file: file, bytes: bytes, decoder: decoder))
             }
             content.append(CatalogPayloadFile(path: path, data: bytes, executable: file.kind == .executable))
@@ -284,6 +269,56 @@ struct CatalogCandidate {
             },
             asset: CatalogAsset(url: asset, size: data.count, sha256: CatalogVerification.sha256(data))
         )
+    }
+}
+
+extension CatalogCandidate {
+    private func selectedFiles(in source: CatalogSource, publicCatalog: Bool) throws -> [String: CatalogSourceFile] {
+        var selected = SelectedFiles(checkLicenses: publicCatalog || kind == .flex)
+        for file in source.files where file.path.hasPrefix(prefix) {
+            let relative = String(file.path.dropFirst(prefix.count))
+            if kind == .flex, file.kind == .regular, !CatalogVerification.isFlexPath(relative) { continue }
+            try selected.insert(file, as: relative)
+        }
+        if publicCatalog, !CatalogVerification.licenseFileNames.contains(where: { selected.files[$0] != nil }),
+           let inherited = CatalogVerification.licenseFileNames.lazy
+               .compactMap({ name in source.files.first { $0.path == name } }).first
+        {
+            try selected.insert(inherited, as: "LICENSE")
+        }
+        return selected.files
+    }
+
+    private struct SelectedFiles {
+        let checkLicenses: Bool
+        private(set) var files: [String: CatalogSourceFile] = [:]
+        private var remaining = CatalogLimits.decodedPackageBytes
+
+        init(checkLicenses: Bool) {
+            self.checkLicenses = checkLicenses
+        }
+
+        mutating func insert(_ file: CatalogSourceFile, as relative: String) throws {
+            guard file.kind != .unsupported else {
+                throw CatalogToolFailure(
+                    "\(relative) is a symlink, a setuid or setgid file, or another unsupported file"
+                )
+            }
+            if checkLicenses, CatalogVerification.licenseFileNames.contains(relative), file.kind != .regular {
+                throw CatalogToolFailure("\(relative) must be a non-executable licence file")
+            }
+            guard CatalogVerification.isRelativePath(relative), files[relative] == nil else {
+                throw CatalogToolFailure("Invalid or duplicate path \(relative)")
+            }
+            guard files.count < CatalogLimits.filesPerPackage, file.size >= 0, file.size <= remaining else {
+                throw CatalogToolFailure("Package exceeds the file count or decoded size limit")
+            }
+            if relative.lowercased().hasSuffix(".luau"), file.size > CatalogLimits.luauSourceBytes {
+                throw CatalogToolFailure("\(relative) exceeds the Luau source limit")
+            }
+            files[relative] = file
+            remaining -= file.size
+        }
     }
 }
 

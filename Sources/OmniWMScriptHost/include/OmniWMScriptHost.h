@@ -520,6 +520,7 @@ typedef bool (*omni_read_module)(void *context, uint32_t requester, omni_config_
 
 omni_status omni_metadata_parse(omni_config_span source, void *context, omni_settings_table table,
     uint32_t *line, char *error, size_t capacity) OMNI_NOEXCEPT;
+omni_status omni_metadata_compile_luau(omni_config_span source, int *line, char *error, size_t capacity) OMNI_NOEXCEPT;
 
 omni_status omni_settings_evaluate(const char *filename, omni_config_span source, size_t heap_limit, uint64_t budget, bool shellNumbers,
     void *context, omni_settings_field field, omni_settings_formula formula, omni_settings_constructor constructor,
