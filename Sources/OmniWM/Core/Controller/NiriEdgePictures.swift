@@ -181,7 +181,8 @@ final class NiriEdgePictures {
     func reconcile(_ plan: WorkspaceLayoutPlan) {
         defer { reconcileLiveStreams() }
         let resting = !plan.isInteractiveResize && plan.diff.picturePreparation?.isSettled == true
-        let enabled = plan.isActiveWorkspace && (plan.monitor.orientation == .vertical || plan.diff.showsSharedEdgePreviews)
+        let enabled = plan
+            .isActiveWorkspace && (plan.monitor.orientation == .vertical || plan.diff.showsSharedEdgePreviews)
         let desired = enabled ? plan.diff.edgeHiddenFrames : [:]
         preparePictures(plan, enabled: enabled)
         guard !desired.isEmpty || pictures.values.contains(where: { $0.workspaceId == plan.workspaceId })
@@ -251,7 +252,8 @@ final class NiriEdgePictures {
         if picture.orientation == .horizontal {
             guard applied else { return }
             if let confirmedFrame, picture.displayFrame.contains(confirmedFrame),
-               !confirmedFrame.intersection(targetFrame).isEmpty {
+               !confirmedFrame.intersection(targetFrame).isEmpty
+            {
                 picture.confirmedRevealFrame = confirmedFrame
             }
             guard nativeWindowReachedReveal(token, picture: picture) else { return }
@@ -407,7 +409,8 @@ extension WMController {
         niriEdgePictures.retainCurrentContexts { token, workspaceId, displayId, displayFrame in
             guard let monitor = workspaceManager.monitor(for: workspaceId),
                   monitor.displayId == displayId, monitor.frame == displayFrame,
-                  settings.monitors.effectiveOrientation(for: monitor) == .vertical || settings.niri.showSharedEdgePreviews,
+                  settings.monitors.effectiveOrientation(for: monitor) == .vertical || settings.niri
+                      .showSharedEdgePreviews,
                   workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId,
                   workspaceManager.entry(for: token)?.workspaceId == workspaceId,
                   workspaceManager.layoutReason(for: token) != .nativeFullscreen

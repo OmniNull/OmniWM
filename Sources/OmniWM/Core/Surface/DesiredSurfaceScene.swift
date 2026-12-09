@@ -15,7 +15,8 @@ struct BorderPresentation: Equatable {
 
     func displayClip(for frame: CGRect) -> CGRect? {
         if clipsToSourceDisplay { return displayFrame }
-        return NiriEdgePictureGeometry.overlapsDisplay(frame, otherDisplayFrames: otherDisplayFrames) ? displayFrame : nil
+        return NiriEdgePictureGeometry
+            .overlapsDisplay(frame, otherDisplayFrames: otherDisplayFrames) ? displayFrame : nil
     }
 }
 

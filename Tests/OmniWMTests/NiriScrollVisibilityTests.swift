@@ -368,7 +368,11 @@ final class NiriScrollVisibilityTests: XCTestCase {
         state.activeColumnIndex = 1
         for right in [true, false] {
             let adjacent = screen.offsetBy(dx: right ? screen.width : -screen.width, dy: 100)
-            let neighbor = HiddenPlacementMonitorContext(id: .init(displayId: 2), frame: adjacent, visibleFrame: adjacent)
+            let neighbor = HiddenPlacementMonitorContext(
+                id: .init(displayId: 2),
+                frame: adjacent,
+                visibleFrame: adjacent
+            )
             let pictured = right ? tokens[2] : tokens[0]
             let open = right ? tokens[0] : tokens[2]
             for settled in [false, true] {

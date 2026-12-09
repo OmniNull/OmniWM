@@ -285,7 +285,8 @@ final class NiriEdgePicturesTests: XCTestCase {
             let landing = manager.niriViewportState(for: workspace)
             XCTAssertEqual(landing.selectedNodeId, destination.id)
             XCTAssertEqual(landing.activeColumnIndex, 2)
-            let focus = try XCTUnwrap(controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions.last)
+            let focus = try XCTUnwrap(controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions
+                .last)
             XCTAssertTrue(focus.isCurrent(using: manager))
             focus.runIfCurrent(using: manager)
             XCTAssertEqual(focused.last, destination.token)
