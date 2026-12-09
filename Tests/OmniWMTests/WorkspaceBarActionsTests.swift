@@ -349,7 +349,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
             source: source
         ))
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
-        XCTAssertEqual(try columnTokens(in: fixture.ws1, fixture: fixture), [[second.id, first.id]])
+        XCTAssertEqual(try columnTokens(in: fixture.ws1, fixture: fixture), [[first.id, second.id]])
 
         XCTAssertTrue(fixture.controller.commitWorkspaceBarDrop(.niriNewColumn(fixture.ws1, gap: 0), source: source))
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
@@ -388,7 +388,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
         ))
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
 
-        XCTAssertEqual(try columnTokens(in: fixture.ws2, fixture: fixture), [[moved.id, target.id]])
+        XCTAssertEqual(try columnTokens(in: fixture.ws2, fixture: fixture), [[target.id, moved.id]])
         XCTAssertEqual(fixture.controller.workspaceManager.activeWorkspace(on: fixture.mainMonitor.id)?.id, fixture.ws1)
         XCTAssertEqual(fixture.controller.workspaceManager.selectedManagedToken, stayed.id)
 

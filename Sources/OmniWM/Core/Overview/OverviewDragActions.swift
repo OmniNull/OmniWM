@@ -201,10 +201,6 @@ extension OverviewStructuralActions {
         }
     }
 
-    func niriInsertPositionToOverview(_ position: InsertPosition) -> InsertPosition {
-        overviewInsertPositionToNiri(position)
-    }
-
     func placeAdmittedWindow(_ handle: WindowHandle, target: OverviewDragTarget) -> Bool {
         guard let wmController else { return false }
         switch target {

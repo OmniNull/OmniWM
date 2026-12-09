@@ -43,7 +43,7 @@ enum WorkspaceEntryOrdering {
         ordered.reserveCapacity(indices.count)
         for (offset, column) in topology.columns.enumerated() {
             let start = ordered.count
-            for tile in column.tiles {
+            for tile in column.tiles.reversed() {
                 if let index = indexByToken.removeValue(forKey: tile.token) {
                     ordered.append(index)
                 }
