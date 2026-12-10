@@ -159,7 +159,7 @@ Gaps between tiled windows and screen edges (points).
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `size` | float | `16.0` | Stored inner gap between tiled windows. An enabled focus border may raise the runtime-effective gap without rewriting this value. |
-| `fullscreenUsesOuterGaps` | boolean | `false` | Fullscreen layout frames keep the outer gaps. |
+| `fullscreenUsesOuterGaps` | boolean | `false` | Fullscreen layout frames keep the outer gaps. Animated workspace switches also leave the reserved top gap outside the slide. |
 | `outer.left` | float | `0.0` | Outer gap at the left screen edge. |
 | `outer.right` | float | `0.0` | Outer gap at the right screen edge. |
 | `outer.top` | float | `0.0` | Outer gap measured from the physical top edge of each display. The menu bar height is subtracted first and the result is clamped at 0, so a display without a menu bar needs a smaller value than the main display for the same visual gap below the menu bar. |
