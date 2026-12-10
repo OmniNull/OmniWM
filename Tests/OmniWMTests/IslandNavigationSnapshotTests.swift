@@ -38,11 +38,20 @@ final class IslandNavigationSnapshotTests: XCTestCase {
         ))
 
         let snapshot = try navigation(on: fixture.main, fixture: fixture)
+        let bar = fixture.controller.workspaceBarProjection(
+            for: fixture.main,
+            projection: .init(
+                deduplicateAppIcons: false, hideEmptyWorkspaces: false, showFloatingWindows: true,
+                excludedBundleIDs: [], layoutWindowTargets: true
+            )
+        )
+        let barWorkspace = try XCTUnwrap(bar.items.first { $0.id == fixture.first })
 
         XCTAssertEqual(snapshot.workspace, "1")
         XCTAssertEqual(snapshot.name, "Writing")
         XCTAssertEqual(snapshot.layout, "niri")
         XCTAssertEqual(snapshot.windows.map(\.token), [third.id, first.id, second.id, floating.id])
+        XCTAssertEqual(snapshot.windows.map(\.token), barWorkspace.windows.map(\.id))
         XCTAssertEqual(snapshot.windows.map(\.column), [1, 2, 2, 0])
         XCTAssertEqual(Set(snapshot.windows.map(\.token.pid)), [730_000])
         XCTAssertTrue(WorldView(controller: fixture.controller).barSurfaces().isEmpty)

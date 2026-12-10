@@ -18,7 +18,7 @@ extension WMController {
         let columns = engine.projectedColumns(in: workspaceId)
         var placements: [WindowToken: WorkspaceBarDropGeometry.Placement] = [:]
         for (columnIndex, column) in columns.enumerated() {
-            for (row, window) in column.windows.reversed().enumerated() {
+            for (row, window) in NiriMemberOrder.screenOrder(column.windows).enumerated() {
                 placements[window.token] = .init(column: columnIndex, row: row, columnTileCount: column.windows.count)
             }
         }
@@ -70,7 +70,7 @@ extension WMController {
                 niriLayoutHandler.insertWindow(
                     handle: handle,
                     targetHandle: $0,
-                    position: workspaceBarStructuralActions().overviewInsertPositionToNiri(position),
+                    position: NiriMemberOrder.storageInsertPosition(for: position),
                     in: workspaceId
                 )
             } ?? false

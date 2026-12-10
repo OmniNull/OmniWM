@@ -429,7 +429,7 @@ extension WorldView {
         let layout = manager.activeLayoutKind(for: workspace.id)
         if layout == .niri {
             for (index, column) in manager.layoutTopology(for: workspace.id).columns.enumerated() {
-                for tile in column.tiles.reversed() {
+                for tile in NiriMemberOrder.screenOrder(column.tiles) {
                     if let entry = remaining.removeValue(forKey: tile.token) {
                         windows.append(islandWindow(entry, column: index + 1))
                     }
