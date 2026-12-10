@@ -201,7 +201,9 @@ class CIWorkflowTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, status, result.stdout + result.stderr)
                 invocation = ("build --build-tests --build-system swiftbuild --arch arm64 --scratch-path "
-                              ".build/ci (/fixture/GhosttyKit:/fixture/extra)")
+                              ".build/ci -Xswiftc -Xcc -Xswiftc "
+                              "-fmodule-map-file=/fixture/GhosttyKit/Headers/module.modulemap "
+                              "(/fixture/GhosttyKit:/fixture/extra)")
                 self.assertEqual((directory / "build-calls").read_text().splitlines(),
                                  [invocation] * (1 if keep_cache else 2))
                 self.assertEqual(marker.exists(), keep_cache)
@@ -217,7 +219,8 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('[[ "$CHANGES" == success && "$TEST_GROUPS" == skipped ]]', self.jobs["tests"])
         self.assertIn("matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}", self.jobs["test-group"])
         for value in ("./.github/actions/setup-swift", "./.github/actions/setup-lix", "Archive the test runtime",
-                      "actions/upload-artifact@", "Compile the live checks", "OMNIWM_LIVE_CHECKS=1"):
+                      "actions/upload-artifact@", "Compile the live checks",
+                      "run: OMNIWM_LIVE_CHECKS=1 ./Scripts/ci-build-tests.sh"):
             self.assertIn(value, self.jobs["verify"])
         for value in ("./.github/actions/setup-audio", "./.github/actions/setup-swift", "./.github/actions/setup-lix",
                       "actions/download-artifact@", "Restore the test runtime", "swift test --skip-build"):
