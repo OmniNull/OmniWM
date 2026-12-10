@@ -16,6 +16,12 @@ struct MultitouchPalmFilter: Equatable, Sendable {
         case oversizedPalm
     }
 
+    enum Recovery {
+        case pending
+        case finger
+        case restingPalm
+    }
+
     private struct Paths: Equatable, Sendable {
         private var tracked: UInt64 = 0
         private var untracked: Set<Int32> = []
@@ -37,7 +43,7 @@ struct MultitouchPalmFilter: Equatable, Sendable {
 
         mutating func formIntersection(_ other: Self) {
             tracked &= other.tracked
-            untracked.formIntersection(other.untracked)
+            if !untracked.isEmpty { untracked.formIntersection(other.untracked) }
         }
 
         mutating func removeAll() {
@@ -46,14 +52,19 @@ struct MultitouchPalmFilter: Equatable, Sendable {
         }
     }
 
-    private struct RecoverySample: Equatable, Sendable {
-        let pathId: Int32
+    private struct MotionSample: Equatable, Sendable {
         let position: SIMD2<Float>
-        let fingerPaths: SIMD3<Int32>
         let fingerCentre: SIMD2<Float>
     }
 
-    private static let recoveryTravel: Float = 0.012
+    private struct RecoveryAnchor: Equatable, Sendable {
+        let pathId: Int32
+        let fingerPaths: SIMD3<Int32>
+        var recovery: MotionSample
+        var resting: MotionSample
+    }
+
+    static let recoveryTravel: Float = 0.012
     private static let recoveryJitterTolerance: Float = 0.003
     private static let recoveryMotionTolerance: Float = 0.5
     private var generation: UInt = 0
@@ -61,7 +72,7 @@ struct MultitouchPalmFilter: Equatable, Sendable {
     private var oversizedPalms = Paths()
     private var recoveredFingers = Paths()
     private var framePaths = Paths()
-    private var recoveryAnchor: RecoverySample?
+    private var recoveryAnchor: RecoveryAnchor?
 
     mutating func beginFrame(generation: UInt) -> Bool {
         guard generation >= self.generation else { return false }
@@ -87,35 +98,46 @@ struct MultitouchPalmFilter: Equatable, Sendable {
 
     mutating func recoverFinger(
         pathId: Int32, position: SIMD2<Float>, fingerPaths: SIMD3<Int32>, fingerCentre: SIMD2<Float>
-    ) -> Bool {
+    ) -> Recovery {
         guard position.x.isFinite, position.y.isFinite, fingerCentre.x.isFinite, fingerCentre.y.isFinite else {
             recoveryAnchor = nil
-            return false
+            return .pending
         }
         let lower = min(fingerPaths.x, fingerPaths.y)
         let upper = max(fingerPaths.x, fingerPaths.y)
         let paths = SIMD3(min(lower, fingerPaths.z), min(upper, max(lower, fingerPaths.z)), max(upper, fingerPaths.z))
-        let sample = RecoverySample(pathId: pathId, position: position, fingerPaths: paths, fingerCentre: fingerCentre)
+        let sample = MotionSample(position: position, fingerCentre: fingerCentre)
         guard let anchor = recoveryAnchor, anchor.pathId == pathId, anchor.fingerPaths == paths else {
-            recoveryAnchor = sample
-            return false
+            recoveryAnchor = RecoveryAnchor(pathId: pathId, fingerPaths: paths, recovery: sample, resting: sample)
+            return .pending
         }
-        let fingerMotion = fingerCentre - anchor.fingerCentre
-        let fingerTravelSquared = fingerMotion.x * fingerMotion.x + fingerMotion.y * fingerMotion.y
-        let error = position - anchor.position - fingerMotion
-        let errorSquared = error.x * error.x + error.y * error.y
+        let fingerMotion = fingerCentre - anchor.recovery.fingerCentre
+        let fingerTravelSquared = Self.squaredLength(fingerMotion)
+        let error = position - anchor.recovery.position - fingerMotion
+        let jitterSquared = Self.recoveryJitterTolerance * Self.recoveryJitterTolerance
+        let travelSquared = Self.recoveryTravel * Self.recoveryTravel
         let toleratedErrorSquared = max(
-            Self.recoveryJitterTolerance * Self.recoveryJitterTolerance,
-            fingerTravelSquared * Self.recoveryMotionTolerance * Self.recoveryMotionTolerance
+            jitterSquared, fingerTravelSquared * Self.recoveryMotionTolerance * Self.recoveryMotionTolerance
         )
-        guard fingerTravelSquared.isFinite, errorSquared <= toleratedErrorSquared else {
-            recoveryAnchor = sample
-            return false
+        if fingerTravelSquared.isFinite, Self.squaredLength(error) <= toleratedErrorSquared {
+            if fingerTravelSquared >= travelSquared {
+                recoveredFingers.insert(pathId)
+                recoveryAnchor = nil
+                return .finger
+            }
+        } else {
+            recoveryAnchor?.recovery = sample
         }
-        guard fingerTravelSquared >= Self.recoveryTravel * Self.recoveryTravel else { return false }
-        recoveredFingers.insert(pathId)
-        recoveryAnchor = nil
-        return true
+        if Self.squaredLength(position - anchor.resting.position) > jitterSquared {
+            recoveryAnchor?.resting = sample
+            return .pending
+        }
+        let restingTravelSquared = Self.squaredLength(fingerCentre - anchor.resting.fingerCentre)
+        return restingTravelSquared.isFinite && restingTravelSquared >= travelSquared ? .restingPalm : .pending
+    }
+
+    private static func squaredLength(_ vector: SIMD2<Float>) -> Float {
+        vector.x * vector.x + vector.y * vector.y
     }
 
     mutating func clearRecoveryAnchor() {

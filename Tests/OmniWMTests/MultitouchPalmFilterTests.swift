@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class MultitouchPalmFilterTests: XCTestCase {
-    private struct Contact {
+    struct Contact {
         var pathId: Int32
         var state = multitouchTouchingState
         var fingerId: Int32 = 2
@@ -15,10 +15,10 @@ final class MultitouchPalmFilterTests: XCTestCase {
         var y: Float = 0.5
     }
 
-    private static let palmFingerId = multitouchFingerIds.upperBound + 1
-    private static let oversizedMajorAxis = multitouchPalmMajorAxisMillimeters.nextUp
+    static let palmFingerId = multitouchFingerIds.upperBound + 1
+    static let oversizedMajorAxis = multitouchPalmMajorAxisMillimeters.nextUp
 
-    private static func withRawContacts<Result>(
+    static func withRawContacts<Result>(
         _ contacts: [Contact],
         _ body: (UnsafeMutableRawPointer?, Int32) -> Result
     ) -> Result {
@@ -87,13 +87,15 @@ final class MultitouchPalmFilterTests: XCTestCase {
             ]
             XCTAssertEqual(touchCount(Array(contacts.dropFirst()), filter: &filter), 2)
             XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+            let recognitionTravel = TrackpadGestureIntent.recognitionThreshold
+            let gestureUnits = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
             for index in contacts.indices {
-                contacts[index].x += 0.02
+                contacts[index].x += Float(recognitionTravel / gestureUnits)
             }
             let count = touchCount(Array(contacts.reversed()), filter: &filter)
             XCTAssertEqual(
                 TrackpadGestureIntent.resolveMode(
-                    config, fingerCount: count, cumulativeTranslation: CGVector(dx: 18, dy: 0),
+                    config, fingerCount: count, cumulativeTranslation: CGVector(dx: recognitionTravel, dy: 0),
                     columnScrollAxis: .horizontal, columnContextAvailable: true, windowContextAvailable: true
                 ),
                 .columnScroll

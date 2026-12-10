@@ -37,6 +37,7 @@ struct MouseInputState {
         let workspaceAxis: WorkspaceSwipeAxis?
         let overviewAction: OverviewGestureAction?
         let windowGestureTarget: WindowToken?
+        var waitsForFourthContact = false
         let startLocation: CGPoint
         var contactSession: MultitouchContactSession?
     }

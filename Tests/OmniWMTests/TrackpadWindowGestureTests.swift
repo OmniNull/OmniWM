@@ -53,6 +53,51 @@ final class TrackpadWindowGestureTests: XCTestCase {
         }
     }
 
+    private typealias Contact = MultitouchPalmFilterTests.Contact
+
+    @MainActor
+    private struct RawGestureDriver {
+        let handler: MouseEventHandler
+        let location: CGPoint
+        private let mailbox = MultitouchFrameMailbox()
+        private let generation: UInt = 1
+        private let slot = 0
+        private let sampleInterval: TimeInterval = 1 / 120
+        private var timestamp: TimeInterval = 0
+        private var previousActiveCount = 0
+        private var filter = MultitouchPalmFilter()
+
+        init(handler: MouseEventHandler, location: CGPoint) {
+            self.handler = handler
+            self.location = location
+            mailbox.activate(generation: generation)
+        }
+
+        mutating func frame(_ contacts: [Contact]) {
+            timestamp += sampleInterval
+            let frame = MultitouchPalmFilterTests.withRawContacts(contacts) { fingers, count in
+                MultitouchGestureSource.buildRawFrame(
+                    fingers: fingers, count: count, timestamp: timestamp, palmFilter: &filter
+                )
+            }
+            _ = mailbox.offer(frame, generation: generation, slot: slot)
+            let batch = mailbox.take()
+            for delivery in batch.deliveries {
+                let result = MultitouchGestureSource.makeSnapshot(
+                    frame: delivery.frame, location: location, previousActiveCount: previousActiveCount
+                )
+                previousActiveCount = result.activeCount
+                if let snapshot = result.snapshot { handler.receiveTapGestureEvent(snapshot) }
+            }
+            mailbox.recycle(batch.deliveries)
+        }
+    }
+
+    private static var normalizedRecognitionTravel: Float {
+        let gestureUnits = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        return Float(TrackpadGestureIntent.recognitionThreshold / gestureUnits)
+    }
+
     @MainActor
     private struct NiriFixture {
         let controller: WMController
@@ -124,6 +169,97 @@ final class TrackpadWindowGestureTests: XCTestCase {
         func driver(at location: CGPoint) -> GestureDriver {
             GestureDriver(handler: handler, location: location)
         }
+    }
+
+    func testWindowMoveWaitsForFourthContactWhenColumnScrollCanClaimIt() throws {
+        let fingers = multitouchFingerIds.prefix(GestureFingerCount.three.rawValue)
+        let recognitionTravel = Self.normalizedRecognitionTravel
+        let pendingStep = min(recognitionTravel / 2, MultitouchPalmFilter.recoveryTravel) / 2
+        let beforeThreshold = recognitionTravel - pendingStep / 2
+
+        for columnScrollEnabled in [true, false] {
+            let fixture = try makeThreeFingerMoveFixture(columnScrollEnabled: columnScrollEnabled)
+            let handler = fixture.handler
+            var driver = RawGestureDriver(handler: handler, location: fixture.firstFrame.center)
+            var contacts = fingers.map { Contact(pathId: $0, fingerId: $0) }
+            contacts.append(Contact(
+                pathId: multitouchTrackedPathCount,
+                fingerId: MultitouchPalmFilterTests.palmFingerId
+            ))
+            let fourth = contacts.index(before: contacts.endIndex)
+
+            driver.frame(contacts)
+            XCTAssertEqual(handler.tapInputs.gesturePhase, .armed)
+            for index in contacts.indices.dropLast() { contacts[index].x += beforeThreshold }
+            contacts[fourth].x += beforeThreshold / 3
+            driver.frame(contacts)
+
+            for index in contacts.indices { contacts[index].x += pendingStep }
+            driver.frame(contacts)
+            if columnScrollEnabled {
+                XCTAssertEqual(handler.tapInputs.gesturePhase, .armed)
+                XCTAssertFalse(handler.state.isMoving)
+                XCTAssertNil(handler.state.activeGestureMode)
+
+                let recoveryStep = MultitouchPalmFilter.recoveryTravel * 2
+                for index in contacts.indices { contacts[index].x += recoveryStep }
+                driver.frame(contacts)
+                XCTAssertEqual(handler.tapInputs.gesturePhase, .armed)
+                XCTAssertEqual(handler.state.lockedGestureContext?.fingerCount, contacts.count)
+
+                for index in contacts.indices { contacts[index].x += recognitionTravel * 2 }
+                driver.frame(contacts)
+                XCTAssertEqual(handler.tapInputs.gesturePhase, .committed)
+                XCTAssertEqual(handler.state.activeGestureMode, .columnScroll)
+                XCTAssertFalse(handler.state.isMoving)
+            } else {
+                XCTAssertEqual(handler.tapInputs.gesturePhase, .committed)
+                XCTAssertEqual(handler.state.activeGestureMode, .windowMove)
+            }
+            driver.frame([])
+        }
+    }
+
+    func testThreeFingerWindowMoveCommitsWithNoFourthFinger() throws {
+        let fingers = multitouchFingerIds.prefix(GestureFingerCount.three.rawValue)
+        let fourthPath = multitouchTrackedPathCount
+        let restingPalm = Contact(pathId: fourthPath, fingerId: MultitouchPalmFilterTests.palmFingerId)
+        let oversizedPalm = Contact(pathId: fourthPath, majorAxis: MultitouchPalmFilterTests.oversizedMajorAxis)
+        let step = MultitouchPalmFilter.recoveryTravel / 4
+        let stepsToCommit = Int(ceil(Self.normalizedRecognitionTravel / step))
+
+        for palm in [nil, restingPalm, oversizedPalm] {
+            let fixture = try makeThreeFingerMoveFixture(columnScrollEnabled: true)
+            let handler = fixture.handler
+            var driver = RawGestureDriver(handler: handler, location: fixture.firstFrame.center)
+            let initialContacts = fingers.map { Contact(pathId: $0, fingerId: $0) } + (palm.map { [$0] } ?? [])
+            let movingCount = palm?.fingerId == restingPalm.fingerId ? fingers.count : initialContacts.count
+            driver.frame(initialContacts)
+            XCTAssertEqual(handler.tapInputs.gesturePhase, .armed)
+
+            for sample in 1 ... stepsToCommit {
+                var contacts = initialContacts
+                for index in contacts.indices.prefix(movingCount) {
+                    contacts[index].x += Float(sample) * step
+                }
+                driver.frame(contacts)
+            }
+            XCTAssertEqual(handler.tapInputs.gesturePhase, .committed)
+            XCTAssertEqual(handler.state.activeGestureMode, .windowMove)
+            XCTAssertTrue(handler.state.isMoving)
+            driver.frame([])
+        }
+    }
+
+    private func makeThreeFingerMoveFixture(columnScrollEnabled: Bool) throws -> NiriFixture {
+        let fixture = try makeNiriFixture(pid: 9_101)
+        let gestures = fixture.controller.settings.gestures
+        gestures.windowResizeEnabled = false
+        gestures.windowMoveFingerCount = .three
+        gestures.overviewGestureEnabled = false
+        gestures.scrollEnabled = columnScrollEnabled
+        gestures.fingerCount = .four
+        return fixture
     }
 
     func testFourFingerDragOpensALiveLandingBeforeRelease() throws {
