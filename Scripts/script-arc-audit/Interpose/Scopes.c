@@ -188,13 +188,17 @@ void script_arc_record_wake(void (*resume)(void *), void *continuation) {
 
 void script_arc_install(void) { arc_audit_install_scoped(swift_scope); }
 
-void script_arc_begin(void) {
+static void reset_sample(void) {
     require(!atomic_load(&worker) && !atomic_load(&producing) && !atomic_load(&main_producer_task), "overlapping workloads");
     memset(samples, 0, sizeof(samples));
     seed_entries = expected_seeds = wake_count = 0;
     wake_retains = wake_releases = 0;
     followed = false;
     atomic_store(&resumed, false);
+}
+
+void script_arc_begin(void) {
+    reset_sample();
     atomic_store(&producing, true);
 }
 
@@ -223,8 +227,7 @@ void script_arc_follow_main_task(const void *task) {
 
 void script_arc_follow_timer(void) {
     require(!pthread_main_np(), "timer clock ticked on main");
-    script_arc_begin();
-    script_arc_end();
+    reset_sample();
     script_arc_follow(swift_task_getCurrent(), false);
 }
 
