@@ -16,7 +16,7 @@ private struct ShellBoundCostSample: Sendable {
     let sourceSamples: Int
     let values: Int
     let keyframes: Int
-    let animatedShapes: Int
+    let animatedShapes: Set<Int32>
     let calculationMode: String
     var velocity = ShellManipulationMotion.Velocity.zero
     var commandCount = 0
@@ -49,9 +49,9 @@ private final class ShellBoundCostProbe: Sendable {
                 active: active, sceneCommitWallMs: Double(end - begin) / 1_000_000,
                 generation: bound?.generation ?? 0, sourceSamples: bound?.samples.count ?? 0,
                 values: all.reduce(0) { $0 + ($1.values?.count ?? 0) }, keyframes: all.count,
-                animatedShapes: entries.filter {
-                    !$0.value.animations.isEmpty || scene.shapeTracks.follows[$0.key]?.mode == .transform
-                }.count,
+                animatedShapes: Set(entries.compactMap { slot, entry in
+                    !entry.animations.isEmpty || scene.shapeTracks.follows[slot]?.mode == .transform ? slot : nil
+                }),
                 calculationMode: frames.first?.calculationMode.rawValue ?? "none"
             )
         }
@@ -69,6 +69,8 @@ private final class ShellBoundCostArm {
     let stage: ShellGlassSceneTests.FollowStage
     let target: ElementHandle
     let source: Int32
+    let follower: Int32
+    let pulses: [Int32]
     let layout: CGRect
     let active: Bool
     let begin: CFTimeInterval
@@ -76,11 +78,12 @@ private final class ShellBoundCostArm {
 
     init(_ body: String, active: Bool) throws {
         let clock = ShellBoundSurfaceFixture.Clock()
-        let fixture = try ShellBoundTrackTests.Fixture(body, animations: true)
+        let begin = ShellBoundSurfaceFixture.timelineOrigin
+        clock.now = begin
+        let fixture = try ShellBoundTrackTests.Fixture(body, animations: true, clock: { clock.now })
         let helper = ShellManipulationSurfaceTests()
         let target = try fixture.target()
         let layout = CGRect(fixture.surface.layout.core.absoluteFrame(of: target))
-        let begin = clock.now
         self.fixture = fixture
         self.clock = clock
         self.target = target
@@ -88,12 +91,13 @@ private final class ShellBoundCostArm {
         self.active = active
         self.begin = begin
         source = try helper.shape(fixture, "bound").slot
+        follower = try helper.shape(fixture, "follower").slot
+        pulses = try ["up", "down"].map { try helper.shape(fixture, $0).slot }
         stage = try ShellBoundSurfaceFixture.stage(fixture, at: begin)
         motion = try XCTUnwrap(ShellManipulationMotion(
             from: layout, velocity: .init(x: -80, y: 20, width: -30),
             to: layout.offsetBy(dx: -32.5, dy: 0), begin: begin, spring: helper.desk
         ))
-        fixture.surface.clock = { [clock] in clock.now }
     }
 }
 
@@ -223,7 +227,7 @@ extension ShellBoundTrackTests {
         let wires = [active.fixture.script.output, settle.fixture.script.output]
         for arm in [active, settle] {
             let sample = try measureBoundCommit(arm)
-            XCTAssertEqual(sample.animatedShapes, 4)
+            XCTAssertEqual(sample.animatedShapes, Set(arm.pulses + [arm.source, arm.follower]))
             XCTAssertGreaterThan(sample.values, 0)
         }
         var samples: [ShellBoundCostSample] = []
@@ -232,7 +236,7 @@ extension ShellBoundTrackTests {
                 try retargetBoundCost(arm, step: iteration * 5 + 1)
                 let sample = try measureBoundCommit(arm)
                 XCTAssertGreaterThan(abs(sample.velocity.x) + abs(sample.velocity.y) + abs(sample.velocity.width), 1)
-                XCTAssertGreaterThanOrEqual(sample.animatedShapes, 2)
+                XCTAssertTrue(sample.animatedShapes.isSuperset(of: [arm.source, arm.follower]))
                 XCTAssertGreaterThan(sample.sourceSamples, 1)
                 XCTAssertGreaterThan(sample.values, 0)
                 samples.append(sample)
