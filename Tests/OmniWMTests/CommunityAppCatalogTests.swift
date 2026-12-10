@@ -30,6 +30,20 @@ extension CommunityCatalogTests {
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: installed)?.version, firstVersion)
     }
 
+    func testAnInstalledAppRemovedFromTheCatalogIsListedWithItsWarning() async throws {
+        let context = try await context()
+        let package = try publish(kind: .app, name: app, version: firstVersion, files: appFiles(), in: context)
+        let catalog = try await load([package], in: context)
+        await catalog.installConfirmed(.catalog(package))
+        let removal = CatalogRemoval(id: package.id, reason: "Withdrawn", critical: true)
+
+        let reloaded = try await load([], removed: [removal], in: context)
+
+        XCTAssertEqual(reloaded.removedInstalled.map(\.id), [package.id])
+        XCTAssertEqual(reloaded.removedInstalled.map(\.kind), [.app])
+        XCTAssertEqual(reloaded.removedInstalled.map(\.critical), [true])
+    }
+
     func testAnAppThatDeclaresAMissingProgramIsRefusedThroughCommunity() async throws {
         let context = try await context()
         let package = try publish(

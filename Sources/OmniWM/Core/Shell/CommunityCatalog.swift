@@ -144,6 +144,9 @@ final class CommunityCatalog {
         for (name, receipt) in installed.paletteReceipts {
             add(name, .palette, receipt)
         }
+        for (name, receipt) in installed.appReceipts {
+            add(name, .app, receipt)
+        }
         for recipe in flexRecipes?.recipes ?? [] {
             add(recipe.name, .flex, recipe.receipt)
         }
