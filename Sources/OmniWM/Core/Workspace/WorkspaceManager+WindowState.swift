@@ -209,7 +209,7 @@ extension WorkspaceManager {
             referenceMonitorId: resolvedReferenceMonitor?.id,
             restoreToFloating: restoreToFloating
         )
-        guard windowQueries.floatingState(for: token) != state else { return }
+        guard entry.floatingState != state || entry.observedState.frame != frame else { return }
 
         recordReconcileEvent(
             .floatingGeometryUpdated(

@@ -71,7 +71,18 @@ extension CGRect {
 }
 
 enum ScreenCoordinateSpace {
+    struct DisplayGeometry {
+        let id: Monitor.ID
+        let frame: CGRect
+    }
+
+    struct FloatingFrameObservation {
+        let frame: CGRect
+        let display: DisplayGeometry?
+    }
+
     private struct ScreenTransform {
+        let displayId: CGDirectDisplayID
         let appKitFrame: CGRect
         let quartzFrame: CGRect
         let scaleX: CGFloat
@@ -136,6 +147,7 @@ enum ScreenCoordinateSpace {
             let scaleX = quartzFrame.width / max(1.0, appKitFrame.width)
             let scaleY = quartzFrame.height / max(1.0, appKitFrame.height)
             return ScreenTransform(
+                displayId: displayId,
                 appKitFrame: appKitFrame,
                 quartzFrame: quartzFrame,
                 scaleX: scaleX,
@@ -198,6 +210,14 @@ enum ScreenCoordinateSpace {
         let global = globalFrame
         let flippedY = global.maxY - (rect.origin.y + rect.size.height)
         return CGRect(origin: CGPoint(x: rect.origin.x, y: flippedY), size: rect.size)
+    }
+
+    static func floatingFrameObservation(rect: CGRect) -> FloatingFrameObservation? {
+        guard let transform = transformClosestToQuartz(point: rect.center) else { return nil }
+        return FloatingFrameObservation(
+            frame: transform.toAppKit(rect: rect),
+            display: DisplayGeometry(id: Monitor.ID(displayId: transform.displayId), frame: transform.appKitFrame)
+        )
     }
 
     static func toWindowServer(point: CGPoint) -> CGPoint {

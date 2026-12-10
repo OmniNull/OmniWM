@@ -244,7 +244,7 @@ extension AXEventHandler {
                 nil { ConfigScriptEventObservers.invalidateWindowGeometry(Int(windowId), controller: controller) }
             return
         }
-        let focusedObservedFrame = observedFrameForFocusedFrameChange(
+        let focusedObservedFrame = entry.mode == .floating ? nil : observedFrameForFocusedFrameChange(
             windowId: windowId,
             windowServerToken: windowServerToken,
             resolvedToken: windowServerToken
@@ -381,12 +381,13 @@ extension AXEventHandler {
         controller: WMController
     ) {
         if entry.mode == .floating {
-            if let frame = focusedObservedFrame ?? observedFrame(for: entry),
-               !shouldSuppressFrameChangedRelayout(for: entry, observedFrame: frame)
+            if let observation = observedFloatingFrame(for: entry),
+               !shouldSuppressFrameChangedRelayout(for: entry, observedFrame: observation.frame)
             {
                 updateFloatingWindowGeometryAndMonitorMembership(
                     entry: entry,
-                    frame: frame
+                    frame: observation.frame,
+                    sampledDisplay: observation.display
                 )
             }
             return
@@ -469,5 +470,16 @@ extension AXEventHandler {
     func observedFrame(for entry: WindowState) -> CGRect? {
         if let observedFrame = frameObservations.observedFrame { return observedFrame(entry) }
         return entry.axRef.flatMap { observedFrame(for: $0) }
+    }
+
+    private func observedFloatingFrame(
+        for entry: borrowing WindowState
+    ) -> ScreenCoordinateSpace.FloatingFrameObservation? {
+        if let observedFrame = frameObservations.observedFrame {
+            guard let frame = observedFrame(entry) else { return nil }
+            return .init(frame: frame, display: nil)
+        }
+        guard let axRef = entry.axRef else { return nil }
+        return AXWindowService.floatingFrameObservation(axRef)
     }
 }

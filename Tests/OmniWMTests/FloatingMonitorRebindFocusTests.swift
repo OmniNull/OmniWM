@@ -576,6 +576,30 @@ final class FloatingMonitorRebindFocusTests: XCTestCase {
         XCTAssertEqual(manager.workspace(for: scratchpad), fixture.targetWorkspaceId)
     }
 
+    func testCoherentObservationCanMoveAnAnchoredFloatingWindowAcrossDisplays() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let source = fixture.sourceMonitor
+        let target = fixture.targetMonitor
+        let token = addFloatingWindow(
+            pid: 489_009, windowId: 1, to: fixture.sourceWorkspaceId, controller: controller
+        )
+        let sourceFrame = source.frame.insetBy(dx: source.frame.width / 4, dy: source.frame.height / 4)
+        manager.updateFloatingGeometry(frame: sourceFrame, for: token, referenceMonitor: source)
+        let targetFrame = sourceFrame.offsetBy(dx: target.frame.midX - sourceFrame.midX, dy: 0)
+
+        controller.axEventHandler.updateFloatingWindowGeometryAndMonitorMembership(
+            entry: try XCTUnwrap(manager.entry(for: token)),
+            frame: targetFrame,
+            sampledDisplay: .init(id: target.id, frame: target.frame)
+        )
+
+        XCTAssertEqual(manager.workspace(for: token), fixture.targetWorkspaceId)
+        XCTAssertEqual(manager.floatingState(for: token)?.referenceMonitorId, target.id)
+        XCTAssertEqual(manager.floatingState(for: token)?.lastFrame, targetFrame)
+    }
+
     func testReboundFloatingWindowRemainsCoherentAfterTargetMonitorRemoval() throws {
         let fixture = try makeFixture()
         let manager = fixture.controller.workspaceManager

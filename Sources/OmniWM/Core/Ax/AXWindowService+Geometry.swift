@@ -8,8 +8,23 @@ import Foundation
 
 extension AXWindowService {
     static func frame(_ window: AXWindowRef) throws(AXErrorWrapper) -> CGRect {
+        try readFrame(window, convert: ScreenCoordinateSpace.toAppKit(rect:))
+    }
+
+    @MainActor
+    static func floatingFrameObservation(_ window: AXWindowRef) -> ScreenCoordinateSpace.FloatingFrameObservation? {
+        if let frame = SkyLight.shared.getWindowBounds(UInt32(windowId(window))) {
+            return ScreenCoordinateSpace.floatingFrameObservation(rect: frame)
+        }
+        return try? readFrame(window, convert: ScreenCoordinateSpace.floatingFrameObservation(rect:))
+    }
+
+    private static func readFrame<Frame>(
+        _ window: AXWindowRef,
+        convert: (CGRect) -> Frame
+    ) throws(AXErrorWrapper) -> Frame {
         try MainThreadAXSpanTrace
-            .measure(.readFrame, windowId: window.windowId) { () throws(AXErrorWrapper) -> CGRect in
+            .measure(.readFrame, windowId: window.windowId) { () throws(AXErrorWrapper) -> Frame in
                 let attributes = [
                     kAXPositionAttribute as CFString,
                     kAXSizeAttribute as CFString
@@ -35,7 +50,7 @@ extension AXWindowService {
                 guard AXValueGetValue(unsafeDowncast(posRaw, to: AXValue.self), .cgPoint, &pos),
                       AXValueGetValue(unsafeDowncast(sizeRaw, to: AXValue.self), .cgSize, &size)
                 else { throw .cannotGetAttribute }
-                return convertFromAX(CGRect(origin: pos, size: size))
+                return convert(CGRect(origin: pos, size: size))
             }
     }
 
@@ -48,9 +63,5 @@ extension AXWindowService {
     @MainActor
     static func framePreferFast(_ window: AXWindowRef) -> CGRect? {
         fastFrame(window)
-    }
-
-    private static func convertFromAX(_ rect: CGRect) -> CGRect {
-        ScreenCoordinateSpace.toAppKit(rect: rect)
     }
 }
