@@ -99,8 +99,6 @@ extension NiriLayoutHandler {
     ) -> [TabRailInfo] {
         guard let controller else { return [] }
         let overlaysWindow = controller.settings.tabRailModeUntracked == .overlay
-        let usesPictures = engine.monitor(for: monitor.id)?.orientation == .vertical
-            || controller.settings.niri.showSharedEdgePreviewsUntracked
         var infos: [TabRailInfo] = []
         for column in engine.columns(in: workspaceId) where column.isTabbed && !engine.isLiveDraggedColumn(column) {
             let windows = engine.projectedWindows(in: column, workspaceId: workspaceId)
@@ -120,6 +118,8 @@ extension NiriLayoutHandler {
             ).map { tab in
                 tab.token.map { engine.isLiveDraggedWindow($0, in: workspaceId) } == true ? Self.blankTab(tab) : tab
             }
+            let usesPictures = engine.monitor(for: monitor.id)?.orientation == .vertical
+                || controller.settings.niri.showSharedEdgePreviewsUntracked
             let picture = usesPictures ? controller.niriEdgePictures.presentation(for: activeWindow.token) : nil
             let geometry = tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
