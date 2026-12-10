@@ -281,7 +281,10 @@ extension OverviewThumbnailCapture {
                 try Task.checkCancellation()
                 source.control = control
                 try await control.start()
-                guard starts[sourceId] != nil else { return }
+                guard starts[sourceId] != nil else {
+                    control.stop()
+                    return
+                }
                 finishStarting(source, failed: false)
             } catch {
                 guard starts[sourceId] != nil else { return }

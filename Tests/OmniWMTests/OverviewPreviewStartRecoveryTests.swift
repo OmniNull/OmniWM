@@ -96,9 +96,14 @@ final class OverviewPreviewStartRecoveryTests: XCTestCase {
         try await driver.waitForStarts(slots)
         for _ in 0 ..< slots { sleeper.resumeNext() }
         try await driver.waitForStarts(handles.count)
+
         sleeper.resumeNext()
         try await driver.waitForStops(handles.count)
         XCTAssertFalse(capture.hasPendingFirstFrames)
+
+        driver.completeAllStarts()
+        try await driver.waitForStops(handles.count * 2)
+        XCTAssertTrue(driver.streams.allSatisfy { $0.stopCount == 2 })
 
         capture.reconcile(represented: Set(handles), visible: requests)
         try await driver.waitForStarts(handles.count + 1)
