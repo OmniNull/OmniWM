@@ -5,6 +5,35 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing [IPCRuleLayoutSuppression]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCRulesQueryResult) throws {
+        begin(123)
+        var first = true
+        self.key("rules", &first)
+        try self.value(value.rules)
+        if let fieldValue = value.suppressedLayouts {
+            self.key("suppressedLayouts", &first)
+            try self.value(fieldValue)
+        }
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCRuleActionName) throws {
+        try self.value(value.rawValue)
+    }
+
     mutating func value(_ value: borrowing IPCRuleActionOptionDescriptor) throws {
         begin(123)
         var first = true
@@ -234,23 +263,5 @@ extension IPCJSONWriter {
             index += 1
         }
         end(93)
-    }
-
-    mutating func value(_ value: borrowing IPCShellActionName) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCShellActionDescriptor) throws {
-        begin(123)
-        var first = true
-        self.key("arguments", &first)
-        try self.value(value.arguments)
-        self.key("name", &first)
-        try self.value(value.name)
-        self.key("path", &first)
-        try self.value(value.path)
-        self.key("summary", &first)
-        try self.value(value.summary)
-        end(125)
     }
 }

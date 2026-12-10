@@ -22,7 +22,8 @@ extension WMController {
         context: WindowRuleReevaluationContext = .automatic,
         stillWantsExplicitApply: (() -> Bool)? = nil,
         script: ConfigScriptRuleApplyAuthorization? = nil,
-        scriptRetryOwner: ConfigScriptRuleApplyOwner? = nil
+        scriptRetryOwner: ConfigScriptRuleApplyOwner? = nil,
+        didApply: (borrowing WindowDecisionEvaluation) -> Void = { _ in }
     ) async -> WindowRuleReevaluationOutcome {
         guard !targets.isEmpty else { return .none }
         var reevaluation = WindowRuleReevaluation(
@@ -32,6 +33,6 @@ extension WMController {
             script: script,
             scriptRetryOwner: scriptRetryOwner
         )
-        return await reevaluation.run(for: targets)
+        return await reevaluation.run(for: targets, didApply: didApply)
     }
 }

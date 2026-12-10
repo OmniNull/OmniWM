@@ -88,8 +88,9 @@ the match.
   `omniwmctl query windows` shows it as `manualOverride`. `omniwmctl rule apply` keeps the override, with two
   exceptions around scratchpad membership: a window that joins a scratchpad slot is floated and a `forceTile`
   override becomes `forceFloat`; and when the winning rule assigns a workspace, a scratchpad member leaving its
-  slot can lose its override before the rules are re-evaluated. Toggling a window that has one removes it, and the
-  window takes its layout from the rules again.
+  slot can lose its override before the rules are re-evaluated. When an override wins over a conflicting layout,
+  `omniwmctl rule apply` identifies the window and override and continues applying the rule's other effects.
+  Toggling a window that has an override removes it, and the window takes its layout from the rules again.
 - **Assign to Workspace** — use a valid workspace assignment as the initial default whenever the matching app currently has no tracked windows. Additional windows open on the workspace active when creation began. Automatic rule reevaluation leaves managed windows in place, while explicit rule application can move them. Readmission, structural replacements, and unique persisted restore matches preserve their existing placement continuity. With **Restore Windows of Reopened Apps** on (Settings > Workspaces > Reopened Apps, off by default), a window reopened by a relaunched app returns to its saved workspace and Niri column width if its title matches or it is the only saved window of its kind, and no other running process of the app already has a window of that kind. While OmniWM keeps running, it can use the departure for two minutes after the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a reboot. This restore takes precedence over the workspace assignment, and the saved width over **App’s Own Size** and **Keep Existing Window Sizes**. Enable **Apply to Every New Matching Window** to route later
   matching windows to the same workspace when OmniWM starts managing them. Child windows eligible to inherit
   placement from a tracked parent still open on the parent's workspace.

@@ -236,6 +236,11 @@ Both fields are required. `from` is `workspace`, `monitor`, or `all`; `omniwmctl
 
 Optional response fields are omitted when unavailable. For example, a successful response has no `code` key; it does not send `"code": null`.
 
+A successful `rule apply` response has `kind: "rule"` and `result.kind: "rules"`. When an override wins over a
+conflicting rule layout, `result.payload.suppressedLayouts` contains one entry for each affected window with
+its session-scoped opaque `windowId` and `manualOverride` (`force-tile` or `force-float`). Other rule effects
+still apply. The field is omitted when there are no layout suppressions.
+
 A `window mark list` response has `kind: "window-mark"` and `result.kind: "window-marks"`. Its `result.payload.marks` array contains each mark's `name`, `id` (session-scoped opaque window id), `workspace` (`id`, `rawName`, `displayName`, optional `number`), `app` (`name`, optional `bundleId`), and optional window `title`. Other mark actions return `status: "executed"` without a result payload.
 
 A `window-gather` response has `kind: "window-gather"` and, unless OmniWM is disabled or Overview is open, `result.kind: "window-gather"` with this payload:

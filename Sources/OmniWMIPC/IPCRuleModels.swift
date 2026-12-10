@@ -300,10 +300,22 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+public struct IPCRuleLayoutSuppression: Codable, Equatable, Sendable {
+    public let windowId: String
+    public let manualOverride: IPCManualWindowOverride
+
+    public init(windowId: String, manualOverride: IPCManualWindowOverride) {
+        self.windowId = windowId
+        self.manualOverride = manualOverride
+    }
+}
+
 public struct IPCRulesQueryResult: Codable, Equatable, Sendable {
     public let rules: [IPCRuleSnapshot]
+    public let suppressedLayouts: [IPCRuleLayoutSuppression]?
 
-    public init(rules: [IPCRuleSnapshot]) {
+    public init(rules: [IPCRuleSnapshot], suppressedLayouts: [IPCRuleLayoutSuppression]? = nil) {
         self.rules = rules
+        self.suppressedLayouts = suppressedLayouts
     }
 }

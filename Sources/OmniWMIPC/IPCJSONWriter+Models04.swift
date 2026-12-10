@@ -245,15 +245,13 @@ extension IPCJSONWriter {
         end(93)
     }
 
-    mutating func value(_ value: borrowing IPCRulesQueryResult) throws {
+    mutating func value(_ value: borrowing IPCRuleLayoutSuppression) throws {
         begin(123)
         var first = true
-        self.key("rules", &first)
-        try self.value(value.rules)
+        self.key("manualOverride", &first)
+        try self.value(value.manualOverride)
+        self.key("windowId", &first)
+        try self.value(value.windowId)
         end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCRuleActionName) throws {
-        try self.value(value.rawValue)
     }
 }
