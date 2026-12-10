@@ -195,7 +195,8 @@ extension MouseEventHandler {
                 state: &viewportState,
                 workingFrame: geometry.workingFrame,
                 gaps: geometry.innerGap,
-                preservesSelection: state.modifierMouseResize != nil
+                preservesSelection: state.modifierMouseResize != nil,
+                readySharedEdgeTokens: controller.niriLayoutHandler.readySharedEdgeTokens(in: workspaceId)
             )
         }
         settleNiriResize(resizedToken, in: workspaceId)

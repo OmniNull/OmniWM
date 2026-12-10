@@ -79,6 +79,10 @@ final class NiriSettings {
         didSet { onChange?() }
     }
 
+    var showSharedEdgePreviews = NiriSettings.defaults.showSharedEdgePreviews ?? false {
+        didSet { onChange?() }
+    }
+
     var infiniteLoop = NiriSettings.defaults.infiniteLoop {
         didSet { onChange?() }
     }
@@ -176,7 +180,8 @@ final class NiriSettings {
             keepSizeOnUnstack: keepSizeOnUnstack,
             keepSizesOnDisplayMove: keepSizesOnDisplayMove,
             keepSizesOnSettingsChange: keepSizesOnSettingsChange,
-            keepStripEndsOnScreen: keepStripEndsOnScreen
+            keepStripEndsOnScreen: keepStripEndsOnScreen,
+            showSharedEdgePreviews: showSharedEdgePreviews
         )
     }
 
@@ -209,6 +214,7 @@ final class NiriSettings {
         keepSizeOnUnstack = niri.keepSizeOnUnstack ?? baseline.keepSizeOnUnstack ?? false
         keepSizesOnDisplayMove = niri.keepSizesOnDisplayMove ?? baseline.keepSizesOnDisplayMove ?? false
         keepSizesOnSettingsChange = niri.keepSizesOnSettingsChange ?? baseline.keepSizesOnSettingsChange ?? false
+        showSharedEdgePreviews = niri.showSharedEdgePreviews ?? baseline.showSharedEdgePreviews ?? false
         keepStripEndsOnScreen = niri.keepStripEndsOnScreen ?? baseline.keepStripEndsOnScreen ?? false
     }
 

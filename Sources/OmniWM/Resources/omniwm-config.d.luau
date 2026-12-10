@@ -361,6 +361,7 @@ export type OmniWMSettings = {
         moveWindowStacksIntoColumn: boolean?,
         overscrollVisibleStripPercent: number?,
         resizeStepPercent: number?,
+        showSharedEdgePreviews: boolean?,
         shrinkToFit: boolean?,
         singleWindowFit: string?,
         visibleContainerCount: number?,

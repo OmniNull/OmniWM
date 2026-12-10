@@ -87,6 +87,25 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
         }
     }
 
+    func testHorizontalParkShowsStackedWindowsAndOnlyTheActiveTab() throws {
+        let neighbor = CGRect(x: display.maxX, y: display.minY, width: display.width / 3, height: display.height / 4)
+        for tabbed in [false, true] {
+            let result = layout(
+                ready: [], parked: [], position: display.width * 0.8, tokens: [first, second], tabbed: tabbed,
+                span: display.width / 2, active: false, orientation: .horizontal, adjacent: neighbor
+            )
+            XCTAssertEqual(result.hiddenHandles[first], .right)
+            XCTAssertEqual(result.hiddenHandles[second], .right)
+            XCTAssertEqual(Set(result.edgeHiddenFrames.keys), tabbed ? [first] : [first, second])
+            if !tabbed {
+                let firstTile = try XCTUnwrap(result.edgeHiddenFrames[first])
+                let secondTile = try XCTUnwrap(result.edgeHiddenFrames[second])
+                XCTAssertTrue(firstTile.intersection(secondTile).isEmpty)
+                XCTAssertTrue([firstTile, secondTile].contains { $0.intersection(neighbor).isEmpty })
+            }
+        }
+    }
+
     private func layout(
         ready: Set<WindowToken>,
         parked: Set<WindowToken>,
@@ -97,7 +116,8 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
         maximized: Bool = false,
         span: CGFloat? = nil,
         active: Bool = true,
-        available: Bool = true
+        available: Bool = true,
+        orientation: Monitor.Orientation = .vertical, adjacent: CGRect? = nil
     ) -> LayoutResult {
         let column = NiriContainer()
         for token in tokens ?? [first] { column.appendChild(NiriWindow(token: token)) }
@@ -105,17 +125,20 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
         if maximized { column.windowNodes.first?.sizingMode = .maximized }
         let area = WorkingAreaContext(workingFrame: display, viewFrame: display, scale: 1)
         let monitor = HiddenPlacementMonitorContext(id: .init(displayId: 1), frame: display, visibleFrame: display)
+        let monitors = [monitor] + (adjacent.map {
+            [HiddenPlacementMonitorContext(id: .init(displayId: 2), frame: $0, visibleFrame: $0)]
+        } ?? [])
         let context = NiriCalculationContext(
             geometry: NiriLayoutGeometry(
-                workingArea: area, gaps: LayoutGaps(horizontal: 0, vertical: 0), orientation: .vertical
+                workingArea: area, gaps: LayoutGaps(horizontal: 0, vertical: 0), orientation: orientation
             ),
-            time: 0, hiddenPlacementMonitor: monitor, hiddenPlacementMonitors: [monitor],
+            time: 0, hiddenPlacementMonitor: monitor, hiddenPlacementMonitors: monitors,
             edgePictures: NiriEdgePictureState(isAvailable: available, readyTokens: ready, parkedAboveTokens: parked)
         )
         let pass = NiriColumnLayoutPass(
             context: context,
             viewport: NiriLayoutViewport(
-                area: area, orientation: .vertical, workspaceOffset: 0, viewPositions: [position, 0], revealMargin: 0
+                area: area, orientation: orientation, workspaceOffset: 0, viewPositions: [position, 0], revealMargin: 0
             ),
             activeIndex: active ? 0 : 1, viewPosition: 0, selectedNodeId: nil,
             isSettled: settled, tuckContentFrame: settled ? display : nil

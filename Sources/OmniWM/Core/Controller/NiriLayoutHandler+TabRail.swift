@@ -32,7 +32,6 @@ extension NiriLayoutHandler {
     ) -> [TabRailGeometryCommand] {
         guard mode != .hidden else { return [] }
         let overlaysWindow = mode == .overlay
-        let usesPictures = monitor.orientation == .vertical
         var commands: [TabRailGeometryCommand] = []
         let columns = engine.columns(in: workspaceId)
         let columnSpan = columns.span
@@ -48,10 +47,8 @@ extension NiriLayoutHandler {
             }
             var picture: NiriEdgePicturePresentation?
             var leadingOffset: CGFloat = 0
-            if overlaysWindow || usesPictures,
-               let activeWindow = engine.projectedActiveWindow(in: column, workspaceId: workspaceId)
-            {
-                if usesPictures { picture = controller?.niriEdgePictures.presentation(for: activeWindow.token) }
+            if let activeWindow = engine.projectedActiveWindow(in: column, workspaceId: workspaceId) {
+                picture = controller?.niriEdgePictures.presentation(for: activeWindow.token)
                 if overlaysWindow { leadingOffset = overlayLeadingOffset(column: column, activeWindow: activeWindow) }
             }
             commands.append(tabRailGeometry(
@@ -88,8 +85,7 @@ extension NiriLayoutHandler {
             ).map { tab in
                 tab.token.map { engine.isLiveDraggedWindow($0, in: workspaceId) } == true ? Self.blankTab(tab) : tab
             }
-            let picture = engine.monitor(for: monitor.id)?.orientation == .vertical
-                ? controller.niriEdgePictures.presentation(for: activeWindow.token) : nil
+            let picture = controller.niriEdgePictures.presentation(for: activeWindow.token)
             let geometry = tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
                 nativeFrame: column.renderedFrame ?? column.frame,

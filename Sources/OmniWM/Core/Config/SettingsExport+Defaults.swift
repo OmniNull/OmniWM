@@ -133,7 +133,8 @@ extension SettingsExport.Niri {
             keepSizeOnUnstack: false,
             keepSizesOnDisplayMove: false,
             keepSizesOnSettingsChange: false,
-            keepStripEndsOnScreen: false
+            keepStripEndsOnScreen: false,
+            showSharedEdgePreviews: false
         )
     }
 }

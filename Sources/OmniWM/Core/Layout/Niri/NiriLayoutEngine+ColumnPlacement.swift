@@ -257,10 +257,12 @@ extension NiriLayoutEngine {
             for: prepared, at: (index: index, isActive: index == pass.activeIndex), viewPosition: pass.viewPosition,
             hiddenPlacementMonitor: pass.context.hiddenPlacementMonitor,
             hiddenPlacementMonitors: pass.context.hiddenPlacementMonitors,
-            edgePictures: pass.context.orientation == .vertical ? pass.context.edgePictures.columnState(
-                column, activeTab: column.column.isTabbed ? projectedActiveWindow(in: column) : nil,
-                isActive: index == pass.activeIndex, isSettled: pass.isSettled
-            ) : .none
+            edgePictures: pass.context.orientation == .horizontal
+                ? NiriColumnPictureState(isAvailable: pass.context.edgePictures.isAvailable)
+                : pass.context.edgePictures.columnState(
+                    column, activeTab: column.column.isTabbed ? projectedActiveWindow(in: column) : nil,
+                    isActive: index == pass.activeIndex, isSettled: pass.isSettled
+                )
         )
         if pass.context.recordsPresentationGeometry {
             column.column.edgeHiddenFrame = visibility.isEdgeHidden ? visibility.visibleRect : nil
@@ -313,7 +315,7 @@ extension NiriLayoutEngine {
                 at: pass.context.time,
                 orientation: pass.context.orientation
             ).roundedToPhysicalPixels(scale: pass.context.area.scale)
-            guard frame.intersects(pass.context.area.viewFrame) else { continue }
+            guard !frame.intersection(pass.context.area.viewFrame).isEmpty else { continue }
             result[window.token] = frame
         }
     }
