@@ -52,6 +52,151 @@ extension NiriLayoutHandler {
         }
     }
 
+    private enum WidthPresetFrameUpdate {
+        case attempt(width: CGFloat, column: NiriContainer)
+        case awaitingWrite
+    }
+
+    func applyWidthPresetRechecks(
+        to changes: inout [LayoutFrameChange],
+        context: NiriLayoutDiffContext
+    ) {
+        guard context.engine.widthPresetRecheckWorkspaces.contains(context.workspaceId) else { return }
+        let rechecks = widthPresetFrameUpdates(context: context)
+        guard !rechecks.isEmpty else { return }
+        changes.removeAll { change in
+            if case .awaitingWrite = rechecks[change.token] { return true }
+            return false
+        }
+        for index in changes.indices {
+            let change = changes[index]
+            guard change.components == .all, case let .attempt(width, column) = rechecks[change.token],
+                  width + FrameTolerance.frameWrite < change.frame.width
+            else { continue }
+            var frame = change.frame
+            if column.centreCycle != nil {
+                column.centreCycle?.widthRecheckMidpoint = frame.midX - context.engine.tabContentInset(for: column) / 2
+                frame.origin.x += (frame.width - width) / 2
+            }
+            frame.size.width = width
+            column.widthPresetRecheck?.plannedWindows.insert(change.token)
+            changes[index] = LayoutFrameChange(
+                token: change.token, frame: frame, forceApply: true, rechecksObservedWidth: true
+            )
+        }
+    }
+
+    private func widthPresetFrameUpdates(
+        context: NiriLayoutDiffContext
+    ) -> [WindowToken: WidthPresetFrameUpdate] {
+        guard let controller, let monitor = controller.workspaceManager.monitor(for: context.workspaceId),
+              context.engine.interactiveMove?.workspaceId != context.workspaceId,
+              context.engine.interactiveResize?.workspaceId != context.workspaceId
+        else { return [:] }
+
+        var updates: [WindowToken: WidthPresetFrameUpdate] = [:]
+        var hasRecheck = false
+        for column in context.engine.columns(in: context.workspaceId) {
+            guard let recheck = column.widthPresetRecheck else { continue }
+            guard recheck.workspaceId == context.workspaceId, column.liveSlotSpan == nil,
+                  context.canRestoreHiddenWorkspaceWindows
+            else {
+                column.widthPresetRecheck = nil
+                continue
+            }
+            let windows = context.engine.projectedWindows(in: column, workspaceId: context.workspaceId)
+            var hasPendingWrite = false
+            for window in windows where recheck.plannedWindows.contains(window.token)
+                && window.sizingMode == .normal && !window.isHiddenInTabbedMode
+                && controller.axManager.isAwaitingWidthRecheck(window.token.windowId)
+            {
+                updates[window.token] = .awaitingWrite
+                hasPendingWrite = true
+            }
+            if let settled = context.settledContext {
+                let hasAttempt = settled.monitor.orientation == .horizontal && planWidthPresetRecheck(
+                    column, projection: (windows, context.engine.tabContentInset(for: column)),
+                    geometry: (monitor, settled.monitor), controller: controller, updates: &updates
+                )
+                if !hasPendingWrite, !hasAttempt {
+                    column.widthPresetRecheck = nil
+                    column.centreCycle?.widthRecheckMidpoint = nil
+                    continue
+                }
+            }
+            hasRecheck = true
+        }
+        if !hasRecheck {
+            context.engine.widthPresetRecheckWorkspaces.remove(context.workspaceId)
+        }
+        return updates
+    }
+
+    private func planWidthPresetRecheck(
+        _ column: NiriContainer,
+        projection: (windows: [NiriWindow], contentInset: CGFloat),
+        geometry: (monitor: Monitor, snapshot: LayoutMonitorSnapshot),
+        controller: WMController,
+        updates: inout [WindowToken: WidthPresetFrameUpdate]
+    ) -> Bool {
+        let snapshot = geometry.snapshot
+        let gap = controller.innerGap(for: geometry.monitor, scale: snapshot.scale)
+        let working = controller.niriWorkingFrame(
+            snapshot.workingFrame, roomGapLimits: snapshot.roomGapLimits, gap: gap
+        )
+        let proposed = column.width.rawPixels(availableSpan: working.width, gaps: gap) - projection.contentInset
+        let bounds = (
+            workArea: snapshot.workingFrame.size,
+            cappedAxes: geometry.monitor.neighborAxes(among: controller.workspaceManager.monitors)
+        )
+        var minimumWidth: CGFloat = 1
+        var maximumWidth: CGFloat = .infinity
+        var learnedWidths: [WindowToken: CGFloat] = [:]
+        for window in projection.windows where window.deferredMinimumOrientation != .horizontal {
+            let recheckConstraints = widthPresetRecheckConstraints(
+                for: window, proposedWidth: proposed, bounds: bounds, controller: controller
+            )
+            let constraints = recheckConstraints ?? window.constraints
+            minimumWidth = max(minimumWidth, constraints.minSize.width)
+            if constraints.hasMaxWidth {
+                maximumWidth = min(maximumWidth, constraints.maxSize.width)
+            }
+            if recheckConstraints != nil { learnedWidths[window.token] = window.constraints.minSize.width }
+        }
+        let width = max(minimumWidth, min(proposed, maximumWidth))
+        let plannedWindows = column.widthPresetRecheck?.plannedWindows ?? []
+        var hasAttempt = false
+        for (token, minimum) in learnedWidths where !plannedWindows.contains(token)
+            && width + FrameTolerance.frameWrite < minimum
+        {
+            updates[token] = .attempt(width: width, column: column)
+            hasAttempt = true
+        }
+        return hasAttempt
+    }
+
+    private func widthPresetRecheckConstraints(
+        for window: NiriWindow,
+        proposedWidth: CGFloat,
+        bounds: (workArea: CGSize, cappedAxes: MonitorNeighborAxes),
+        controller: WMController
+    ) -> WindowSizeConstraints? {
+        let manager = controller.workspaceManager
+        let token = window.token
+        guard window.sizingMode == .normal, !window.isHiddenInTabbedMode,
+              window.deferredMinimumOrientation == nil,
+              let entry = manager.entry(for: token), entry.axRef != nil,
+              entry.layoutReason == .standard, entry.hiddenState == nil,
+              !manager.isWindowSuppressedByMacOS(entry),
+              let learned = manager.observedSizeEvidence(for: token)?.minSize.width,
+              proposedWidth + FrameTolerance.frameWrite < min(learned, window.constraints.minSize.width)
+        else { return nil }
+        let constraints = controller.layoutRefreshController.cachedLayoutConstraints(
+            for: token, bounds: bounds, includesObservedMinimumWidth: false
+        )
+        return constraints.isFixed ? nil : constraints
+    }
+
     private func fittingVisibleColumns(
         around column: @autoclosure () -> NiriContainer?,
         engine: NiriLayoutEngine,

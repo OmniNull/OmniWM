@@ -22,9 +22,13 @@ extension NiriLayoutEngine {
             requestAutoFit(in: workspaceId)
         }
         guard node.constraints != normalized else { return }
+        let loweredWidthMinimum = normalized.minSize.width < node.constraints.minSize.width
         node.constraints = normalized
         requestAutoFit(in: workspaceId)
         guard let column else { return }
+        if loweredWidthMinimum, column.presetWidthIdx != nil {
+            column.invalidateCachedPrimarySpan(orientation: .horizontal)
+        }
         clampColumnHeightToBounds(column, in: workspaceId, motion: motion)
         clampColumnWidthToBounds(column, in: workspaceId, motion: motion)
     }

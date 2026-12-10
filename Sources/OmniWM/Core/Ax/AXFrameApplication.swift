@@ -169,6 +169,7 @@ struct AXFrameApplyResult: Equatable, Sendable {
     let writeResult: AXFrameWriteResult
     let didAttemptWrite: Bool
     let traceRequestId: UInt64
+    var rechecksObservedWidth = false
 
     init(
         requestId: AXFrameRequestId = 0,
@@ -228,5 +229,6 @@ struct AXFrameApplyResult: Equatable, Sendable {
             && lhs.currentFrameHint == rhs.currentFrameHint
             && lhs.writeResult == rhs.writeResult
             && lhs.didAttemptWrite == rhs.didAttemptWrite
+            && lhs.rechecksObservedWidth == rhs.rechecksObservedWidth
     }
 }

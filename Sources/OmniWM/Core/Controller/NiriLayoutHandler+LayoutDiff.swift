@@ -168,6 +168,9 @@ extension NiriLayoutHandler {
                 token: token, frame: frame, node: workspace?.nodesByToken[token], context: context
             ))
         }
+        if context.engine.hasWidthPresetRechecks {
+            applyWidthPresetRechecks(to: &diff.frameChanges, context: context)
+        }
         return diff
     }
 

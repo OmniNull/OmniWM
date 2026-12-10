@@ -20,6 +20,13 @@ extension WMController {
         }
         let target = result.targetFrame.size
         var evidence = workspaceManager.observedSizeEvidence(for: entry.token) ?? ObservedSizeEvidence()
+        if result.rechecksObservedWidth {
+            Self.relaxContradictedAxis(
+                minimum: &evidence.minSize.width,
+                hint: &evidence.hints.width,
+                accepted: observed.width
+            )
+        }
         Self.learnStableGrowth(
             minimum: &evidence.minSize.width,
             hint: &evidence.hints.width,
@@ -47,12 +54,11 @@ extension WMController {
         let target = refusal.targetFrame.size
         let observed = refusal.observedFrame.size
         var evidence = workspaceManager.observedSizeEvidence(for: entry.token) ?? ObservedSizeEvidence()
+        let width = refusal.rechecksObservedWidth ? evidence.minSize.width : Self.updatedObservedMinimumAxis(
+            existing: evidence.minSize.width, target: target.width, observed: observed.width
+        )
         let observedMin = CGSize(
-            width: Self.updatedObservedMinimumAxis(
-                existing: evidence.minSize.width,
-                target: target.width,
-                observed: observed.width
-            ),
+            width: width,
             height: Self.updatedObservedMinimumAxis(
                 existing: evidence.minSize.height,
                 target: target.height,
