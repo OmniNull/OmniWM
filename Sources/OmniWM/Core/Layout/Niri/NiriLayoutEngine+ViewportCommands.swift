@@ -5,7 +5,9 @@ import AppKit
 
 extension NiriLayoutEngine {
     @discardableResult
-    func centerColumn(context: NiriInteractionContext, state: inout ViewportState) -> Bool {
+    func alignColumn(
+        _ alignment: ColumnAlignment, context: NiriInteractionContext, state: inout ViewportState
+    ) -> Bool {
         assertSanctionedMutation()
         resolvePrimaryContainerSpans(
             in: context.workspaceId,
@@ -15,22 +17,30 @@ extension NiriLayoutEngine {
         )
         let scale = displayScale(in: context.workspaceId)
         let viewFrame = monitorForWorkspace(context.workspaceId)?.frame
+        let centersAlways = effectiveSettings(in: context.workspaceId).centerFocusedColumn == .always
         return withProjectedViewport(
             state: &state,
             context: context
         ) { columns, projectedState in
+            guard alignment == .center
+                || !centersAlways
+                && singleWindowLayoutContext(in: context.workspaceId) == nil
+                && !centresWholeStrip(columns, context: context)
+            else { return false }
             let singleOrigin = singleWindowGestureOrigin(context: context)
             projectedState.rebaseOffset(by: singleOrigin)
             defer { projectedState.rebaseOffset(by: -singleOrigin) }
             let activeIndex = projectedState.activeColumnIndex.clamped(to: 0 ... columns.count - 1)
             projectedState.activeColumnIndex = activeIndex
             cancelInteractiveResize(for: columns[activeIndex], in: context.workspaceId)
-            let targetOffset = projectedState.computeCenteredOffset(
+            let targetOffset = projectedState.computeAlignedOffset(
+                alignment,
                 containerIndex: activeIndex,
                 containers: columns,
                 context: context,
                 viewFrame: viewFrame,
-                scale: scale
+                scale: scale,
+                edgePeeks: edgePeekSpans(in: context.workspaceId)
             )
             projectedState.preservesGestureOffset = false
             projectedState.animateToOffset(
@@ -116,7 +126,8 @@ extension NiriLayoutEngine {
             return target
         }
         guard state.preservesGestureOffset else { return nil }
-        return state.computeCenteredOffset(
+        return state.computeAlignedOffset(
+            .center,
             containerIndex: state.activeColumnIndex,
             containers: columns,
             context: context,

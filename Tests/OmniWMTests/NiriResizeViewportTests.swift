@@ -336,7 +336,7 @@ final class NiriResizeViewportTests: XCTestCase {
         for index in [0, fixture.columns.count - 1] {
             fixture.state.activeColumnIndex = index
             fixture.state.selectedNodeId = fixture.columns[index].windowNodes.first?.id
-            XCTAssertTrue(fixture.engine.centerColumn(context: context, state: &fixture.state))
+            XCTAssertTrue(fixture.engine.alignColumn(.center, context: context, state: &fixture.state))
             XCTAssertEqual(fixture.state.viewOffset, centeredOffset)
 
             XCTAssertFalse(applyRelayoutViewportPasses(&fixture))

@@ -287,7 +287,7 @@ final class NiriOverscrollLayoutTests: XCTestCase {
     func testCenterColumnCentersLoneWindowOnBothAxes() throws {
         for orientation in [Monitor.Orientation.horizontal, .vertical] {
             try assertCenteringCentersLoneWindow(
-                { engine, context, state in engine.centerColumn(context: context, state: &state) },
+                { engine, context, state in engine.alignColumn(.center, context: context, state: &state) },
                 orientation: orientation
             )
         }
@@ -326,7 +326,8 @@ final class NiriOverscrollLayoutTests: XCTestCase {
                 XCTAssertTrue(engine.centerVisibleColumns(context: context, state: &state))
                 XCTAssertFalse(state.preservesGestureOffset)
                 XCTAssertNotEqual(state.viewOffset, overscrolled)
-                let expected = state.computeCenteredOffset(
+                let expected = state.computeAlignedOffset(
+                    .center,
                     containerIndex: state.activeColumnIndex, containers: engine.columns(in: workspaceId),
                     context: context, viewFrame: frame
                 )
@@ -347,7 +348,7 @@ final class NiriOverscrollLayoutTests: XCTestCase {
         let before = state
         XCTAssertFalse(engine.centerVisibleColumns(context: context, state: &state))
         XCTAssertEqual(state, before)
-        XCTAssertFalse(engine.centerColumn(context: context, state: &state))
+        XCTAssertFalse(engine.alignColumn(.center, context: context, state: &state))
         XCTAssertEqual(state, before)
     }
 

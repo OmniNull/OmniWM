@@ -170,6 +170,7 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Toggle Native Fullscreen | `Unassigned` | `Shared` |
 | Balance Sizes | `Option + Shift + B` | `Shared` |
 | Set Visible Containers to Off / 1-5 | `Unassigned` | `Shared` |
+| Center Focused Column: Never / Always / On Overflow | `Unassigned` | `Shared` |
 | Cycle Size Forward | `Option + .` | `Shared` |
 | Cycle Size Backward | `Option + ,` | `Shared` |
 | Move to Root | `Unassigned` | `Dwindle` |
@@ -206,6 +207,7 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Cycle Window Primary Span Forward / Backward | `Unassigned` | `Niri` |
 | Cycle Window Secondary Span Forward / Backward | `Unassigned` | `Niri` |
 | Center Focused Column | `Unassigned` | `Niri` |
+| Align Focused Column Left / Right | `Unassigned` | `Niri` |
 | Center Visible Columns | `Unassigned` | `Niri` |
 
 Niri grow/shrink actions use a configurable increment, defaulting to 5% instead of 10%. Change **Resize Increment** in Niri settings or `niri.resizeStepPercent` in `settings.luau` (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.

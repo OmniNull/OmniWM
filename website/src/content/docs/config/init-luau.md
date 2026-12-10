@@ -643,6 +643,21 @@ omniwm.command("Focus left", function()
 end, { fromWidgets = true })
 ```
 
+**Put two columns side by side.** With **Center Focused Column** set to **Always**, focus a column and press Control + Option + Shift + A to see it and the next column together, or Control + Option + Shift + D to see it and the previous one. Aligning left or right needs **Center Focused Column** set to **Never** or **On Overflow** and does nothing under **Always**, so each key switches the setting to **On Overflow** first. Moving focus between the two columns then doesn't scroll. Control + Option + Shift + C switches back to **Always**. The keys change the global setting, so a display with its own **Center Focused Column** override of **Always** needs that override changed first. The pair needs to fit on screen, together with a neighbour's edge peek when edge peeks are on, and with only two columns that fit and **Always Center Single Column** on, the strip stays centered.
+
+```lua
+local wm = omniwm
+local function sideBySide(align: ConfigAction)
+    return function()
+        wm.dispatch(wm.cmd.setCenterFocusedColumn("on-overflow"))
+        wm.dispatch(align)
+    end
+end
+wm.keymap.set("Control+Option+Shift+A", sideBySide(wm.cmd.alignColumn("left")))
+wm.keymap.set("Control+Option+Shift+D", sideBySide(wm.cmd.alignColumn("right")))
+wm.keymap.set("Control+Option+Shift+C", wm.cmd.setCenterFocusedColumn("always"))
+```
+
 **Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds. Run it again before the notice appears to restart the wait.
 
 ```lua

@@ -143,6 +143,36 @@ final class NiriEdgePeekTests: XCTestCase {
         }
     }
 
+    func testAnAlignedColumnStillLeavesItsNeighbourPeeking() throws {
+        for alignment in [ColumnAlignment.left, .right] {
+            var fixture = makeFixture(widths: [0.5, 0.5, 0.5, 0.5, 0.5])
+            fixture.focus(1, from: 0)
+            fixture.focus(2, from: 1)
+
+            XCTAssertTrue(fixture.engine.alignColumn(alignment, context: fixture.context, state: &fixture.state))
+
+            for relaidOut in [false, true] {
+                if relaidOut {
+                    fixture.engine.ensureSelectionVisible(
+                        node: fixture.window(2), context: fixture.context, state: &fixture.state
+                    )
+                }
+                let span = fixture.span(of: 2)
+                if alignment == .left {
+                    XCTAssertGreaterThanOrEqual(try XCTUnwrap(fixture.leftPeek), peek - fixture.tolerance)
+                    XCTAssertEqual(
+                        span.lowerBound, fixture.primaryStart + peek + fixture.gap, accuracy: fixture.tolerance
+                    )
+                } else {
+                    XCTAssertGreaterThanOrEqual(try XCTUnwrap(fixture.rightPeek), peek - fixture.tolerance)
+                    XCTAssertEqual(
+                        span.upperBound, fixture.primaryEnd - peek - fixture.gap, accuracy: fixture.tolerance
+                    )
+                }
+            }
+        }
+    }
+
     func testANearlyFullWidthColumnBetweenTwoOthersLeavesAPeekOnEachSide() {
         var fixture = makeFixture(widths: [0.5, 0.97, 0.5], centering: .always)
 

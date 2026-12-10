@@ -19,7 +19,7 @@ enum FocusNavigationAction: Equatable, Hashable {
     case columnFirst
     case columnLast
     case column(Int)
-    case centerColumn
+    case alignColumn(ColumnAlignment)
     case centerVisibleColumns
 }
 
@@ -32,7 +32,9 @@ extension FocusNavigationAction {
         case .columnFirst: "Focus First Column"
         case .columnLast: "Focus Last Column"
         case let .column(idx): "Focus Column \(idx + 1)"
-        case .centerColumn: "Center Focused Column"
+        case .alignColumn(.left): "Align Focused Column Left"
+        case .alignColumn(.center): "Center Focused Column"
+        case .alignColumn(.right): "Align Focused Column Right"
         case .centerVisibleColumns: "Center Visible Columns"
         case .windowInColumn,
              .windowTop,
@@ -60,7 +62,7 @@ extension FocusNavigationAction {
              .columnFirst,
              .columnLast,
              .column,
-             .centerColumn,
+             .alignColumn,
              .centerVisibleColumns:
             actionDisplayName()
         }
@@ -94,8 +96,12 @@ extension FocusNavigationAction {
             .focus(.columnFirst)
         case .columnLast:
             .focus(.columnLast)
-        case .centerColumn:
-            .focus(.centerColumn)
+        case .alignColumn(.left):
+            .focus(.alignColumnLeft)
+        case .alignColumn(.center):
+            .focus(.alignColumnCenter)
+        case .alignColumn(.right):
+            .focus(.alignColumnRight)
         case .centerVisibleColumns:
             .focus(.centerVisibleColumns)
         }
@@ -117,7 +123,7 @@ extension FocusNavigationAction {
              .columnFirst,
              .columnLast,
              .column,
-             .centerColumn,
+             .alignColumn,
              .centerVisibleColumns:
             .niri
         }

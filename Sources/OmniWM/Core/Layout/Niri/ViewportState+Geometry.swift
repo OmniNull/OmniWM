@@ -156,7 +156,8 @@ extension ViewportFittingAreas {
         return newOffset - areaStart
     }
 
-    func centeredOffset(
+    func alignedOffset(
+        _ alignment: ColumnAlignment,
         currentViewStart: CGFloat,
         target: ViewportColumnTarget,
         gap: CGFloat
@@ -169,7 +170,7 @@ extension ViewportFittingAreas {
             )
         }
 
-        let area = self.area(for: target.mode)
+        let area = alignment == .center ? self.area(for: target.mode) : fittingArea(for: target)
         let areaSpan = span(of: area)
         let areaStart = origin(of: area)
         if areaSpan <= target.span {
@@ -180,7 +181,13 @@ extension ViewportFittingAreas {
             )
         }
 
-        return -(areaSpan - target.span) / 2 - areaStart
+        let slack = areaSpan - target.span
+        let padding = target.mode.isMaximized ? 0 : min(gap, slack / 2)
+        return switch alignment {
+        case .left: -padding - areaStart
+        case .center: -slack / 2 - areaStart
+        case .right: -(slack - padding) - areaStart
+        }
     }
 }
 
@@ -266,12 +273,14 @@ extension ViewportState {
         return sizeSum + gapSum
     }
 
-    func computeCenteredOffset(
+    func computeAlignedOffset(
+        _ alignment: ColumnAlignment,
         containerIndex: Int,
         containers: [NiriContainer],
         context: NiriInteractionContext,
         viewFrame: CGRect? = nil,
-        scale: CGFloat = 2.0
+        scale: CGFloat = 2.0,
+        edgePeeks: EdgePeekSpans? = nil
     ) -> CGFloat {
         guard !containers.isEmpty, containerIndex >= 0, containerIndex < containers.count else { return 0 }
 
@@ -280,7 +289,7 @@ extension ViewportState {
         case .horizontal: context.workingFrame.width
         case .vertical: context.workingFrame.height
         }
-        let areas = ViewportFittingAreas(geometry: NiriViewportGeometry(
+        var areas = ViewportFittingAreas(geometry: NiriViewportGeometry(
             gap: context.gaps,
             viewportSpan: viewportSpan,
             orientation: context.orientation,
@@ -288,6 +297,7 @@ extension ViewportState {
             viewFrame: viewFrame,
             scale: scale
         ))
+        areas.edgePeeks = edgePeeks
         let target = ViewportColumnTarget(
             index: containerIndex,
             position: containerPosition(
@@ -301,7 +311,8 @@ extension ViewportState {
             columnCount: containers.count
         )
 
-        return areas.centeredOffset(
+        return areas.alignedOffset(
+            alignment,
             currentViewStart: target.position,
             target: target,
             gap: context.gaps

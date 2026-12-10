@@ -164,6 +164,21 @@ extension ActionCatalog {
         }
     }
 
+    static func appendCenterFocusedColumnBindings(_ specs: inout [ActionSpec]) {
+        for mode in CenterFocusedColumn.allCases {
+            specs.append(
+                action(
+                    id: "setCenterFocusedColumn.\(mode.rawValue)",
+                    command: .sizing(.setCenterFocusedColumn(mode)),
+                    category: .layout,
+                    binding: .unassigned,
+                    visibility: .advanced,
+                    keywords: ["center focused column", "centering", "mode"]
+                )
+            )
+        }
+    }
+
     static func appendLayoutHistoryBindings(_ specs: inout [ActionSpec]) {
         specs.append(action(
             id: "undo",
