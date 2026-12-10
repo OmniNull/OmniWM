@@ -236,7 +236,7 @@ jobs:
           overwrite: true
       - name: Compile the live checks
         if: needs.changes.outputs.tests == 'true'
-        run: OMNIWM_LIVE_CHECKS=1 LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}" swift build --build-tests --build-system swiftbuild --arch arm64 --scratch-path .build/ci
+        run: OMNIWM_LIVE_CHECKS=1 ./Scripts/ci-build-tests.sh
   script-arc-audit:
     name: Script ARC audit
     needs: changes
