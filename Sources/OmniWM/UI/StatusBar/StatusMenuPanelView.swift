@@ -203,7 +203,7 @@ struct StatusMenuPanelView: View {
             if reduceTransparency {
                 shape.fill(Color(nsColor: .windowBackgroundColor))
             } else {
-                Color.clear.glassEffect(.regular, in: shape)
+                Color.clear.glassEffect(.regular, in: shape).clipShape(shape)
             }
             if reduceTransparency || colorSchemeContrast == .increased {
                 shape.strokeBorder(
