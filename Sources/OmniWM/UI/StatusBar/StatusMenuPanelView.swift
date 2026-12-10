@@ -53,14 +53,18 @@ final class StatusMenuPresentation {
     var highlightedBranch: StatusMenuPage?
     var rootFocusRequest: StatusMenuPage?
     var rootFocusGeneration = 0
-    var showsFocusRing = false
+    private(set) var showsFocusRing = false
 
     func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
         highlightedBranch == page
     }
 
     func noteKeyboardUse() {
-        if !showsFocusRing { showsFocusRing = true }
+        if !_showsFocusRing { showsFocusRing = true }
+    }
+
+    func notePointerUse() {
+        if _showsFocusRing { showsFocusRing = false }
     }
 }
 
@@ -146,7 +150,7 @@ struct StatusMenuPanelView: View {
     let onHoverSubmenu: (StatusMenuPage?, Bool) -> Void
     let onSubmenuRowFrame: (StatusMenuPage, CGRect) -> Void
     let onSubmenuEnter: () -> Void
-    let onFocusPanel: () -> Void
+    let onFocusHoveredPanel: () -> Void
     let onCloseSubmenu: () -> Void
     let onContentSizeChange: (CGSize) -> Void
 
@@ -214,7 +218,7 @@ struct StatusMenuPanelView: View {
         }
         .environment(\.statusMenuFocus, $focusedItem)
         .environment(\.statusMenuFocusHoveredItem, StatusMenuHoverFocusAction { item in
-            onFocusPanel()
+            onFocusHoveredPanel()
             focusedItem = item
         })
         .environment(\.statusMenuShowsFocusRing, presentation.showsFocusRing)

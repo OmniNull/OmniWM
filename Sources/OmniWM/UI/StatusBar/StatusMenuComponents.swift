@@ -79,6 +79,27 @@ struct MenuInfoRow: View {
     }
 }
 
+enum StatusMenuRowCue {
+    case none
+    case highlight
+    case focusRing
+
+    init(
+        showsFocusRing: Bool,
+        isFocused: @autoclosure () -> Bool,
+        isHovered: @autoclosure () -> Bool,
+        isBranchHighlighted: Bool = false
+    ) {
+        if showsFocusRing, isFocused() {
+            self = .focusRing
+        } else if isBranchHighlighted || (!showsFocusRing && isHovered()) {
+            self = .highlight
+        } else {
+            self = .none
+        }
+    }
+}
+
 struct MenuActionRow: View {
     let icon: String
     let label: String
@@ -103,32 +124,35 @@ struct MenuActionRow: View {
         focus?.wrappedValue == .action(label)
     }
 
-    private var isHighlighted: Bool {
-        (isEnabled && isHovered && (!showsFocusRing || isFocused)) || isBranchHighlighted
-    }
-
     var body: some View {
+        let cue = StatusMenuRowCue(
+            showsFocusRing: showsFocusRing,
+            isFocused: isFocused,
+            isHovered: isEnabled && isHovered,
+            isBranchHighlighted: isBranchHighlighted
+        )
+        let highlighted = cue == .highlight
         Button {
             activate()
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 13))
-                    .foregroundStyle(iconColor)
+                    .foregroundStyle(iconColor(highlighted: highlighted))
                     .frame(width: 16)
                 Text(label)
                     .font(.system(size: 13))
-                    .foregroundStyle(labelColor)
+                    .foregroundStyle(labelColor(highlighted: highlighted))
                 Spacer(minLength: 0)
                 if showChevron {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(trailingColor)
+                        .foregroundStyle(trailingColor(highlighted: highlighted))
                 }
                 if isExternal {
                     Image(systemName: "arrow.up.right")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(trailingColor)
+                        .foregroundStyle(trailingColor(highlighted: highlighted))
                 }
             }
             .padding(.horizontal, 12)
@@ -144,12 +168,12 @@ struct MenuActionRow: View {
         })
         .background {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(backgroundColor)
+                .fill(backgroundColor(highlighted: highlighted))
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
         }
         .overlay {
-            if isFocused, showsFocusRing {
+            if cue == .focusRing {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: 2)
                     .padding(.horizontal, 4)
@@ -176,25 +200,25 @@ struct MenuActionRow: View {
         }
     }
 
-    private var backgroundColor: Color {
-        guard isHighlighted else { return .clear }
+    private func backgroundColor(highlighted: Bool) -> Color {
+        guard highlighted else { return .clear }
         return isDestructive
             ? Color(nsColor: .systemRed).opacity(0.14)
             : Color(nsColor: .selectedContentBackgroundColor)
     }
 
-    private var iconColor: Color {
-        if isDestructive, isHighlighted { return Color(nsColor: .systemRed) }
-        return isHighlighted ? .white : iconTint ?? Color(nsColor: .secondaryLabelColor)
+    private func iconColor(highlighted: Bool) -> Color {
+        if isDestructive, highlighted { return Color(nsColor: .systemRed) }
+        return highlighted ? .white : iconTint ?? Color(nsColor: .secondaryLabelColor)
     }
 
-    private var labelColor: Color {
-        if isDestructive, isHighlighted { return Color(nsColor: .systemRed) }
-        return isHighlighted ? .white : Color(nsColor: .labelColor)
+    private func labelColor(highlighted: Bool) -> Color {
+        if isDestructive, highlighted { return Color(nsColor: .systemRed) }
+        return highlighted ? .white : Color(nsColor: .labelColor)
     }
 
-    private var trailingColor: Color {
-        isHighlighted && !isDestructive ? .white : Color(nsColor: .tertiaryLabelColor)
+    private func trailingColor(highlighted: Bool) -> Color {
+        highlighted && !isDestructive ? .white : Color(nsColor: .tertiaryLabelColor)
     }
 }
 
@@ -217,13 +241,15 @@ struct MenuToggleTile: View {
     }
 
     var body: some View {
+        let cue = StatusMenuRowCue(showsFocusRing: showsFocusRing, isFocused: isFocused, isHovered: isHovered)
+        let highlighted = cue == .highlight
         Button {
             isOn.toggle()
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: control.icon)
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(iconColor)
+                    .foregroundStyle(iconColor(highlighted: highlighted))
                     .frame(height: 20)
                 Text(control.label)
                     .font(.system(size: 11, weight: .medium))
@@ -246,10 +272,10 @@ struct MenuToggleTile: View {
         })
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(fillColor)
+                .fill(fillColor(highlighted: highlighted))
         }
         .overlay {
-            if isFocused, showsFocusRing {
+            if cue == .focusRing {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(Color.primary, lineWidth: 2)
                     .padding(-3)
@@ -264,7 +290,6 @@ struct MenuToggleTile: View {
         .onChange(of: isFocused) { _, focused in
             onFocusChanged(control, focused)
         }
-        .animation(motionPolicy.animationsEnabled ? .easeOut(duration: 0.12) : nil, value: isHovered)
         .animation(motionPolicy.animationsEnabled ? .easeOut(duration: 0.12) : nil, value: isOn)
         .accessibilityLabel(control.accessibilityName)
         .accessibilityHint(control.explanation)
@@ -272,15 +297,15 @@ struct MenuToggleTile: View {
         .accessibilityAddTraits(.isToggle)
     }
 
-    private var fillColor: Color {
+    private func fillColor(highlighted: Bool) -> Color {
         isOn
-            ? Color(nsColor: .controlAccentColor).opacity(isHovered ? 1.0 : 0.9)
-            : Color.primary.opacity(isHovered ? 0.14 : 0.08)
+            ? Color(nsColor: .controlAccentColor).opacity(highlighted ? 1.0 : 0.9)
+            : Color.primary.opacity(highlighted ? 0.14 : 0.08)
     }
 
-    private var iconColor: Color {
+    private func iconColor(highlighted: Bool) -> Color {
         if isOn { return .white }
-        return isHovered ? Color(nsColor: .labelColor) : Color(nsColor: .secondaryLabelColor)
+        return highlighted ? Color(nsColor: .labelColor) : Color(nsColor: .secondaryLabelColor)
     }
 
     private var labelColor: Color {
@@ -358,24 +383,26 @@ struct MenuToggleRow: View {
         focus?.wrappedValue == .action(label)
     }
 
-    private var isHighlighted: Bool {
-        isEnabled && isHovered && (!showsFocusRing || isFocused)
-    }
-
     var body: some View {
+        let cue = StatusMenuRowCue(
+            showsFocusRing: showsFocusRing,
+            isFocused: isFocused,
+            isHovered: isEnabled && isHovered
+        )
+        let highlighted = cue == .highlight
         Button {
             isOn.toggle()
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 12))
-                    .foregroundStyle(isHighlighted ? .white : Color(nsColor: .secondaryLabelColor))
+                    .foregroundStyle(highlighted ? .white : Color(nsColor: .secondaryLabelColor))
                     .frame(width: 16)
                 Text(label)
                     .font(.system(size: 13))
-                    .foregroundStyle(isHighlighted ? .white : Color(nsColor: .labelColor))
+                    .foregroundStyle(highlighted ? .white : Color(nsColor: .labelColor))
                 Spacer(minLength: 0)
-                switchTrack
+                switchTrack(highlighted: highlighted)
             }
             .padding(.horizontal, 12)
             .frame(height: 28)
@@ -390,12 +417,12 @@ struct MenuToggleRow: View {
         })
         .background {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isHighlighted ? Color(nsColor: .selectedContentBackgroundColor) : .clear)
+                .fill(highlighted ? Color(nsColor: .selectedContentBackgroundColor) : .clear)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
         }
         .overlay {
-            if isFocused, showsFocusRing {
+            if cue == .focusRing {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: 2)
                     .padding(.horizontal, 4)
@@ -413,13 +440,13 @@ struct MenuToggleRow: View {
         .accessibilityAddTraits(.isToggle)
     }
 
-    private var switchTrack: some View {
+    private func switchTrack(highlighted: Bool) -> some View {
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
                 .fill(
                     isOn
-                        ? Color(nsColor: .systemGreen).opacity(isHovered ? 1.0 : 0.95)
-                        : Color.primary.opacity(isHovered ? 0.30 : 0.22)
+                        ? Color(nsColor: .systemGreen).opacity(highlighted ? 1.0 : 0.95)
+                        : Color.primary.opacity(highlighted ? 0.30 : 0.22)
                 )
             Circle()
                 .fill(.white)
