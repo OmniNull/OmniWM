@@ -337,6 +337,62 @@ final class NiriPicturePrewarmingTests: XCTestCase {
         }
     }
 
+    func testTurningSharedEdgePreviewsOffDestroysTheirSpareSurfaces() {
+        let factory = SurfaceFactory()
+        let presenter = presenter(factory)
+        let warm = [token: display.size, WindowToken(pid: token.pid, windowId: token.windowId + 1): display.size]
+        presenter.reconcile(sharedEdgePlan(warm: warm, previews: true))
+        XCTAssertEqual(presenter.spareSurfaces.count, warm.count)
+        presenter.reconcile(sharedEdgePlan(warm: warm, previews: false))
+        XCTAssertTrue(presenter.spareSurfaces.isEmpty)
+        XCTAssertEqual(factory.made.filter(\.destroyed).count, warm.count)
+    }
+
+    func testTurningSharedEdgePreviewsOffKeepsSparesAPortraitWorkspaceStillWarms() {
+        let factory = SurfaceFactory()
+        let presenter = presenter(factory)
+        let portraitWarm = [WindowToken(pid: token.pid, windowId: token.windowId + 1): display.size]
+        let landscapeWarm = [token: display.size]
+        presenter.reconcile(plan(warm: portraitWarm, workspace: WorkspaceDescriptor.ID()))
+        presenter.reconcile(sharedEdgePlan(warm: landscapeWarm, previews: true))
+        XCTAssertEqual(presenter.spareSurfaces.count, portraitWarm.count + landscapeWarm.count)
+        presenter.reconcile(sharedEdgePlan(warm: landscapeWarm, previews: false))
+        XCTAssertEqual(presenter.spareSurfaces.count, portraitWarm.count)
+        XCTAssertEqual(factory.made.filter(\.destroyed).count, landscapeWarm.count)
+    }
+
+    func testLeavingAWorkspaceDestroysItsSpareSurfaces() {
+        let factory = SurfaceFactory()
+        let presenter = presenter(factory)
+        let warm = [token: display.size]
+        presenter.reconcile(sharedEdgePlan(warm: warm, previews: true))
+        XCTAssertEqual(presenter.spareSurfaces.count, warm.count)
+        presenter.retainWorkspaces([])
+        XCTAssertTrue(presenter.spareSurfaces.isEmpty)
+        XCTAssertEqual(factory.made.filter(\.destroyed).count, warm.count)
+    }
+
+    @MainActor
+    private final class SurfaceFactory {
+        var made: [Surface] = []
+
+        func make() -> any NiriEdgePictureSurface {
+            let surface = Surface()
+            made.append(surface)
+            return surface
+        }
+    }
+
+    private func presenter(_ factory: SurfaceFactory) -> NiriEdgePictures {
+        NiriEdgePictures(capture: CaptureLog().capture, makeSurface: factory.make, activate: { _, _ in })
+    }
+
+    private func sharedEdgePlan(warm: [WindowToken: CGSize], previews: Bool) -> WorkspaceLayoutPlan {
+        var plan = plan(warm: warm, orientation: .horizontal)
+        plan.diff.showsSharedEdgePreviews = previews
+        return plan
+    }
+
     private func presenter(_ log: CaptureLog, surface: Surface = Surface()) -> NiriEdgePictures {
         NiriEdgePictures(capture: log.capture, makeSurface: { surface }, activate: { _, _ in })
     }

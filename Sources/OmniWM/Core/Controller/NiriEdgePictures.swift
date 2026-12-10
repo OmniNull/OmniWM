@@ -338,10 +338,12 @@ extension NiriEdgePictures {
         for (token, pending) in pendingCaptures where !workspaceIds.contains(pending.key.workspaceId) { remove(token) }
         for (token, captured) in capturedPictures
             where !workspaceIds.contains(captured.key.workspaceId) { remove(token) }
+        let warmCount = warmStates.count
         for workspaceId in warmStates.keys where !workspaceIds.contains(workspaceId) { warmStates[workspaceId] = nil }
         for (token, picture) in pictures where !workspaceIds.contains(picture.workspaceId) {
             remove(token)
         }
+        if warmStates.count < warmCount { trimSpareSurfaces() }
     }
 
     func remove(_ token: WindowToken) {

@@ -209,9 +209,15 @@ extension NiriEdgePictures {
     }
 
     private func prepareSpareSurfaces() {
+        let capacity = trimSpareSurfaces()
+        while spareSurfaces.count < capacity { spareSurfaces.append(makeSurface()) }
+    }
+
+    @discardableResult
+    func trimSpareSurfaces() -> Int {
         let capacity = warmStates.values.reduce(0) { $0 + $1.warmCandidates.count }
         while spareSurfaces.count > capacity { spareSurfaces.removeLast().destroy() }
-        while spareSurfaces.count < capacity { spareSurfaces.append(makeSurface()) }
+        return capacity
     }
 
     func retainsCapture(_ token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
@@ -235,11 +241,12 @@ extension NiriEdgePictures {
     }
 
     func releaseWorkspaceCaptures(_ workspaceId: WorkspaceDescriptor.ID) {
-        warmStates[workspaceId] = nil
+        let released = warmStates.removeValue(forKey: workspaceId) != nil
         for (token, captured) in capturedPictures
             where captured.key.workspaceId == workspaceId { discardCapture(token) }
         for (token, pending) in pendingCaptures
             where pending.key.workspaceId == workspaceId { pendingCaptures[token] = nil }
+        if released { trimSpareSurfaces() }
     }
 
     func handleMemoryPressure(_ underPressure: Bool) {
