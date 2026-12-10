@@ -28,15 +28,46 @@ extension NiriLayoutHandler {
         engine: NiriLayoutEngine,
         workspaceId: WorkspaceDescriptor.ID,
         monitor: LayoutMonitorSnapshot,
-        mode: TabRailMode
+        mode: TabRailMode,
+        showsSharedEdgePreviews: Bool = false
     ) -> [TabRailGeometryCommand] {
         guard mode != .hidden else { return [] }
-        let overlaysWindow = mode == .overlay
-        var commands: [TabRailGeometryCommand] = []
         let columns = engine.columns(in: workspaceId)
         let columnSpan = columns.span
-        for index in columnSpan.indices where columnSpan[index].isTabbed {
-            let column = columnSpan[index]
+        var firstTabbedIndex = 0
+        while firstTabbedIndex < columnSpan.count, !columnSpan[firstTabbedIndex].isTabbed {
+            firstTabbedIndex += 1
+        }
+        guard firstTabbedIndex < columnSpan.count else { return [] }
+        let tabbedColumns = columnSpan.extracting(droppingFirst: firstTabbedIndex)
+        let isPortrait = monitor.orientation == .vertical
+        if isPortrait || showsSharedEdgePreviews,
+           let pictures = controller?.niriEdgePictures,
+           isPortrait || !pictures.pictures.isEmpty
+        {
+            return tabRailCommands(
+                columns: tabbedColumns, engine: engine, workspaceId: workspaceId,
+                monitor: monitor, mode: mode, pictures: pictures
+            )
+        }
+        return tabRailCommands(
+            columns: tabbedColumns, engine: engine, workspaceId: workspaceId, monitor: monitor, mode: mode
+        )
+    }
+
+    private func tabRailCommands(
+        columns: borrowing Span<NiriContainer>,
+        engine: NiriLayoutEngine,
+        workspaceId: WorkspaceDescriptor.ID,
+        monitor: LayoutMonitorSnapshot,
+        mode: TabRailMode,
+        pictures: borrowing NiriEdgePictures? = nil
+    ) -> [TabRailGeometryCommand] {
+        let overlaysWindow = mode == .overlay
+        let usesPictures = pictures != nil
+        var commands: [TabRailGeometryCommand] = []
+        for index in columns.indices where columns[index].isTabbed {
+            let column = columns[index]
             guard !engine.isLiveDraggedColumn(column) else {
                 commands.append(TabRailGeometryCommand(
                     key: TabRailKey(workspaceId: workspaceId, owner: .niriColumn(column.id)),
@@ -47,8 +78,10 @@ extension NiriLayoutHandler {
             }
             var picture: NiriEdgePicturePresentation?
             var leadingOffset: CGFloat = 0
-            if let activeWindow = engine.projectedActiveWindow(in: column, workspaceId: workspaceId) {
-                picture = controller?.niriEdgePictures.presentation(for: activeWindow.token)
+            if overlaysWindow || usesPictures,
+               let activeWindow = engine.projectedActiveWindow(in: column, workspaceId: workspaceId)
+            {
+                picture = pictures?.presentation(for: activeWindow.token)
                 if overlaysWindow { leadingOffset = overlayLeadingOffset(column: column, activeWindow: activeWindow) }
             }
             commands.append(tabRailGeometry(
@@ -66,6 +99,8 @@ extension NiriLayoutHandler {
     ) -> [TabRailInfo] {
         guard let controller else { return [] }
         let overlaysWindow = controller.settings.tabRailModeUntracked == .overlay
+        let usesPictures = engine.monitor(for: monitor.id)?.orientation == .vertical
+            || controller.settings.niri.showSharedEdgePreviewsUntracked
         var infos: [TabRailInfo] = []
         for column in engine.columns(in: workspaceId) where column.isTabbed && !engine.isLiveDraggedColumn(column) {
             let windows = engine.projectedWindows(in: column, workspaceId: workspaceId)
@@ -85,7 +120,7 @@ extension NiriLayoutHandler {
             ).map { tab in
                 tab.token.map { engine.isLiveDraggedWindow($0, in: workspaceId) } == true ? Self.blankTab(tab) : tab
             }
-            let picture = controller.niriEdgePictures.presentation(for: activeWindow.token)
+            let picture = usesPictures ? controller.niriEdgePictures.presentation(for: activeWindow.token) : nil
             let geometry = tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
                 nativeFrame: column.renderedFrame ?? column.frame,

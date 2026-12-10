@@ -323,7 +323,7 @@ extension NiriLayoutEngine {
         workingFrame: CGRect,
         gaps: CGFloat,
         preservesSelection: Bool = false,
-        readySharedEdgeTokens: Set<WindowToken> = []
+        readySharedEdgeTokens: Set<WindowToken>? = nil
     ) {
         assertSanctionedMutation()
         guard let resize = interactiveResize else { return }
@@ -339,11 +339,11 @@ extension NiriLayoutEngine {
         else { return }
         let context = NiriInteractionContext(
             workspaceId: resize.workspaceId, motion: motion, workingFrame: workingFrame,
-            gaps: gaps, orientation: resize.orientation, readySharedEdgeTokens: readySharedEdgeTokens
+            gaps: gaps, orientation: resize.orientation
         )
         ensureSelectionVisible(node: anchor, context: context, state: &state)
         if resize.originalContainerSpan != nil {
-            recoverSettledCoverage(context: context, state: &state)
+            recoverSettledCoverage(context: context, state: &state, readySharedEdgeTokens: readySharedEdgeTokens)
         }
 
         NiriLayoutTrace.record(.resize, workspaceId: resize.workspaceId, "end win=\(resize.windowId)")

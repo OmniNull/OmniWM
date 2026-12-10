@@ -131,13 +131,17 @@ extension NiriLayoutEngine {
         _ column: NiriContainer,
         forwards: Bool = true,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        readySharedEdgeTokens: borrowing Set<WindowToken>? = nil
     ) {
         guard !presetContainerPrimarySpans.isEmpty,
               let before = settledScreenSpan(of: column, context: context, state: state)
         else {
             column.centreCycle = nil
-            toggleContainerPrimarySpan(column, forwards: forwards, context: context, state: &state)
+            toggleContainerPrimarySpan(
+                column, forwards: forwards, context: context, state: &state,
+                readySharedEdgeTokens: readySharedEdgeTokens
+            )
             return
         }
         let index = columnIndex(of: column, in: context.workspaceId)
@@ -159,14 +163,14 @@ extension NiriLayoutEngine {
                 context: context
             ) ?? stop
             : stop
-        let nextSpan = presetSpec(next, for: column, context: context)
         setContainerPrimarySpan(
             column,
-            to: nextSpan,
+            to: presetSpec(next, for: column, context: context),
             presetIndex: next,
             context: context,
             state: &state,
-            rechecksObservedWidth: true
+            rechecksObservedWidth: true,
+            readySharedEdgeTokens: readySharedEdgeTokens
         )
         cycle.presetStop = next
         cycle.spec = horizontal ? column.width : column.height

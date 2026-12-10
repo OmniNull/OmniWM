@@ -286,7 +286,9 @@ extension LayoutRefreshController {
         suppressWindowActivation: Bool,
         controller: WMController
     ) -> AcceptedSeq {
-        controller.niriEdgePictures.reconcile(plan)
+        let observationFloor = plan.diff.showsSharedEdgePreviews
+            ? controller.axEventHandler.frameObservations.nextGeneration : 0
+        controller.niriEdgePictures.reconcile(plan, observationFloor: observationFloor)
         applyLayoutMutations(plan, controller: controller)
         publishAcceptedLayoutSurfaces(plan, controller: controller)
         controller.niriLayoutHandler.followOverflowMessage(in: plan.workspaceId)

@@ -135,7 +135,7 @@ final class NiriPicturePreparationTests: XCTestCase {
                 workspaceId: fixture.workspaceId, monitor: snapshot.monitor, windows: windows,
                 excludedTokens: [], plannedSeq: 0, isActiveWorkspace: true
             )
-            let pictures = fixture.handler.edgePictureState(for: input)
+            let pictures = fixture.handler.edgePictureState(for: input, controller: fixture.controller)
             XCTAssertTrue(pictures.readyTokens.isEmpty)
             XCTAssertEqual(pictures.parkedAboveTokens, reason == .layoutTransient(.right) ? [source] : [])
             XCTAssertEqual(pictures.parkedBelowTokens, reason == .layoutTransient(.left) ? [source] : [])

@@ -8,7 +8,8 @@ extension NiriLayoutEngine {
     func expandContainerToAvailablePrimarySpan(
         _ column: NiriContainer,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        readySharedEdgeTokens: borrowing Set<WindowToken>? = nil
     ) {
         assertSanctionedMutation()
         switch context.orientation {
@@ -23,7 +24,8 @@ extension NiriLayoutEngine {
             toggleContainerFullPrimarySpan(
                 column,
                 context: context,
-                state: &state
+                state: &state,
+                readySharedEdgeTokens: readySharedEdgeTokens
             )
             return
         }
@@ -40,7 +42,10 @@ extension NiriLayoutEngine {
                 context: context,
                 scale: displayScale(in: context.workspaceId)
             ) else { return }
-            resultingWidth = applyColumnExpansion(plan, to: column, context: context, state: &projectedState)
+            resultingWidth = applyColumnExpansion(
+                plan, to: column, context: context, state: &projectedState,
+                readySharedEdgeTokens: readySharedEdgeTokens
+            )
         }
         if let resultingWidth {
             column.cachedWidth = resultingWidth
@@ -51,10 +56,13 @@ extension NiriLayoutEngine {
         _ plan: NiriColumnExpansionPlan,
         to column: NiriContainer,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        readySharedEdgeTokens: borrowing Set<WindowToken>?
     ) -> CGFloat? {
         if !plan.countedNonActiveColumn {
-            toggleContainerFullPrimarySpan(column, context: context, state: &state)
+            toggleContainerFullPrimarySpan(
+                column, context: context, state: &state, readySharedEdgeTokens: readySharedEdgeTokens
+            )
             return column.cachedWidth
         }
 
@@ -78,7 +86,8 @@ extension NiriLayoutEngine {
         )
         recoverSettledCoverage(
             context: context,
-            state: &state
+            state: &state,
+            readySharedEdgeTokens: readySharedEdgeTokens
         )
         return resultingWidth
     }

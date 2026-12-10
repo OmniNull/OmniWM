@@ -83,6 +83,10 @@ final class NiriSettings {
         didSet { onChange?() }
     }
 
+    var showSharedEdgePreviewsUntracked: Bool {
+        _showSharedEdgePreviews
+    }
+
     var infiniteLoop = NiriSettings.defaults.infiniteLoop {
         didSet { onChange?() }
     }

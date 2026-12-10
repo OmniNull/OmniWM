@@ -362,12 +362,14 @@ final class NiriScrollVisibilityTests: XCTestCase {
         let engine = NiriLayoutEngine()
         let workspace = WorkspaceDescriptor.ID()
         let tokens = (1 ... 3).map { WindowToken(pid: 1, windowId: $0) }
+        let columnSpan = screen.width * 2 / 3
+        let peek = (screen.width - columnSpan) / 2
         for token in tokens { _ = engine.addWindow(token: token, to: workspace, afterSelection: nil) }
-        for column in engine.columns(in: workspace) { column.cachedWidth = 600 }
+        for column in engine.columns(in: workspace) { column.cachedWidth = columnSpan }
         var state = ViewportState()
         state.activeColumnIndex = 1
         for right in [true, false] {
-            let adjacent = screen.offsetBy(dx: right ? screen.width : -screen.width, dy: 100)
+            let adjacent = screen.offsetBy(dx: right ? screen.width : -screen.width, dy: screen.height / 4)
             let neighbor = HiddenPlacementMonitorContext(
                 id: .init(displayId: 2),
                 frame: adjacent,
@@ -380,8 +382,7 @@ final class NiriScrollVisibilityTests: XCTestCase {
                 engine.calculateLayoutInto(
                     result: &result, state: state, workspaceId: workspace, geometry: geometry, animationTime: 0,
                     hiddenPlacementMonitor: source, hiddenPlacementMonitors: [source, neighbor],
-                    viewOffsetOverride: -150, isSettled: settled,
-                    edgePictures: .init(isAvailable: true, readyTokens: Set(tokens))
+                    viewOffsetOverride: -peek, isSettled: settled, edgePictures: .init(isAvailable: true)
                 )
                 XCTAssertEqual(result.hiddenHandles[pictured], right ? .right : .left)
                 XCTAssertNil(result.hiddenHandles[open])
@@ -390,7 +391,9 @@ final class NiriScrollVisibilityTests: XCTestCase {
                 let picture = try XCTUnwrap(NiriEdgePictureGeometry(
                     frame: frame, displayFrame: screen, otherDisplayFrames: [adjacent]
                 ))
-                XCTAssertEqual(picture.panelFrame, CGRect(x: right ? 750 : 0, y: 0, width: 150, height: 400))
+                XCTAssertEqual(picture.panelFrame, CGRect(
+                    x: right ? screen.maxX - peek : screen.minX, y: screen.minY, width: peek, height: screen.height
+                ))
                 XCTAssertTrue(picture.panelFrame.intersection(adjacent).isEmpty)
             }
         }

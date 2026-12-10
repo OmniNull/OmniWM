@@ -10,6 +10,13 @@ final class NiriEdgePicturesTests: XCTestCase {
     private let workspaceId = WorkspaceDescriptor.ID()
     private let token = WindowToken(pid: 123, windowId: 456)
     private let displayFrame = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    private var sharedEdgeFrame: CGRect {
+        let width = displayFrame.width / 3
+        return CGRect(
+            x: displayFrame.maxX - width / 4, y: displayFrame.minY,
+            width: width, height: displayFrame.height / 3
+        )
+    }
 
     private final class Surface: NiriEdgePictureSurface {
         let isVisibleForCapture = true
@@ -98,65 +105,57 @@ final class NiriEdgePicturesTests: XCTestCase {
 
     @MainActor private final class CaptureState {
         var granted = false
-        var nativeFrame: CGRect?
-        var image: CGImage?
     }
 
     func testSharedEdgePreviewWaitsForTheNativeWindowAndCancelsOnDisable() throws {
         let surface = Surface()
         let still = try image()
         let neighbor = displayFrame.offsetBy(dx: displayFrame.width, dy: 0)
-        let captureState = CaptureState()
         var selected: WindowToken?
         let presenter = NiriEdgePictures(
             capture: { _, finish in finish(still)
                 return nil
             },
             makeSurface: { surface }, displayFrames: { [self] in [displayFrame, neighbor] },
-            observedNativeFrame: { _ in captureState.nativeFrame },
             activate: { token, _ in selected = token }
         )
         defer { presenter.reset() }
-        let overflow = CGRect(x: displayFrame.maxX - 80, y: 20, width: 400, height: 240)
+        let overflow = sharedEdgeFrame
         var edge = plan(pictured: [token: overflow], orientation: .horizontal, scale: 2)
         edge.diff.showsSharedEdgePreviews = true
         presenter.reconcile(edge)
-        XCTAssertEqual(surface.geometry?.panelFrame.width, 80)
+        XCTAssertEqual(surface.geometry?.panelFrame, overflow.intersection(displayFrame))
         surface.activation?()
         XCTAssertEqual(selected, token)
-        let target = CGRect(x: displayFrame.maxX - overflow.width, y: 0, width: overflow.width, height: overflow.height)
+        let target = overflow.offsetBy(dx: displayFrame.maxX - overflow.maxX, dy: 0)
         var reveal = plan(revealed: [token: target], orientation: .horizontal, scale: 2)
         reveal.diff.showsSharedEdgePreviews = true
         presenter.reconcile(reveal)
-        presenter.frameApplicationEnded(token: token, targetFrame: target, applied: false)
+        presenter.frameApplicationEnded(token: token, targetFrame: target, applied: false, confirmedFrame: target)
         XCTAssertFalse(surface.hidden)
-        captureState.nativeFrame = overflow
         presenter.frameApplicationEnded(token: token, targetFrame: target)
         XCTAssertFalse(surface.hidden)
-        presenter.reconcile(edge)
-        let overlapping = target.offsetBy(dx: 0.5, dy: 0)
-        captureState.nativeFrame = overlapping
-        presenter.frameApplicationEnded(token: token, targetFrame: target)
-        XCTAssertFalse(surface.hidden)
-        presenter.reconcile(reveal)
+        let overlapping = target.offsetBy(dx: FrameTolerance.frameWrite / 2, dy: 0)
         XCTAssertTrue(axFrameMatches(overlapping, target: target, components: .all))
         presenter.frameApplicationEnded(token: token, targetFrame: target, confirmedFrame: overlapping)
-        XCTAssertNil(presenter.pictures[token]?.confirmedRevealFrame)
+        presenter.observeNativeReveal(token, frame: overlapping, generation: .zero)
         XCTAssertFalse(surface.hidden)
-        captureState.nativeFrame = CGRect(
-            x: target.minX - 0.5, y: target.minY - 1.25, width: target.width, height: target.height + 0.75
+        presenter.reconcile(edge)
+        presenter.observeNativeReveal(token, frame: target, generation: .zero)
+        presenter.frameApplicationEnded(token: token, targetFrame: target, confirmedFrame: target)
+        XCTAssertFalse(surface.hidden)
+        presenter.reconcile(reveal)
+        presenter.observeNativeReveal(
+            token, frame: target.offsetBy(dx: -FrameTolerance.frameWrite / 2, dy: 0), generation: .zero
         )
-        presenter.frameApplicationEnded(token: token, targetFrame: target)
         XCTAssertTrue(surface.hidden)
+
         presenter.reconcile(edge)
         presenter.reconcile(reveal)
-        let accepted = target.insetBy(dx: 4, dy: 0).offsetBy(dx: 0, dy: -2)
-        captureState.nativeFrame = overflow
+        let accepted = target.insetBy(dx: FrameTolerance.frameWrite * 2, dy: 0)
         presenter.frameApplicationEnded(token: token, targetFrame: target, confirmedFrame: accepted)
-        XCTAssertFalse(surface.hidden)
-        captureState.nativeFrame = accepted
-        presenter.frameApplicationEnded(token: token, targetFrame: target)
         XCTAssertTrue(surface.hidden)
+        XCTAssertNil(presenter.pictures[token])
         presenter.reconcile(edge)
         edge.diff.showsSharedEdgePreviews = false
         presenter.reconcile(edge)
@@ -188,6 +187,68 @@ final class NiriEdgePicturesTests: XCTestCase {
         presenter.reconcile(edge)
         XCTAssertEqual(surface.geometry?.panelFrame.width, 60)
         XCTAssertTrue(presenter.pictures[token]?.content?.image === still)
+    }
+
+    func testUnverifiedFrameWaitsForTheCleanNativeObservation() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "SharedEdgeNativeObservation")
+        let manager = controller.workspaceManager
+        let owner = Monitor(
+            id: .init(displayId: 901), displayId: 901, frame: displayFrame, visibleFrame: displayFrame,
+            hasNotch: false, name: "Source"
+        )
+        manager.applyMonitorConfigurationChange([owner])
+        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        manager.assignWorkspaceToMonitor(workspace, monitorId: owner.id)
+        XCTAssertTrue(manager.setActiveWorkspace(workspace, on: owner.id))
+        controller.settings.niri.showSharedEdgePreviews = true
+        let window = WindowToken(pid: 962_001, windowId: 962_100)
+        _ = WindowAdmissionTestSupport.track(window, in: workspace, controller: controller)
+        let expectedWindow = try XCTUnwrap(manager.entry(for: window)?.axRef)
+        let surface = Surface()
+        let still = try image()
+        let presenter = NiriEdgePictures(
+            capture: { _, complete in
+                complete(still)
+                return nil
+            },
+            makeSurface: { surface },
+            activate: { _, _ in }
+        )
+        controller.niriEdgePictures = presenter
+        defer { presenter.reset() }
+        var edge = plan(pictured: [window: sharedEdgeFrame], orientation: .horizontal, scale: 2)
+        edge.diff.showsSharedEdgePreviews = true
+        presenter.reconcile(edge)
+        let target = sharedEdgeFrame.offsetBy(dx: displayFrame.maxX - sharedEdgeFrame.maxX, dy: 0)
+        var reveal = plan(revealed: [window: target], orientation: .horizontal, scale: 2)
+        reveal.diff.showsSharedEdgePreviews = true
+        let handler = controller.axEventHandler
+        let windowId = UInt32(window.windowId)
+        handler.frameObservations.query = { id in
+            XCTAssertEqual(id, windowId)
+            return WindowServerInfo(
+                id: id, pid: window.pid, level: 0,
+                frame: ScreenCoordinateSpace.toWindowServer(rect: target), isOrderedIn: true
+            )
+        }
+        handler.handleFrameChanged(windowId: windowId)
+        let earlierObservation = try XCTUnwrap(handler.frameObservations.byWindowId[windowId])
+        presenter.reconcile(reveal, observationFloor: handler.frameObservations.nextGeneration)
+        controller.serviceLifecycleManager.handleFrameApplySucceeded(AXFrameApplyResult(
+            pid: window.pid, windowId: window.windowId, expectedWindow: expectedWindow,
+            targetFrame: target, currentFrameHint: nil,
+            writeResult: AXFrameWriteResult(
+                observedFrame: nil, writeOrder: .sizeThenPosition,
+                sizeError: .success, positionError: .success, failureReason: nil
+            )
+        ))
+        await earlierObservation.task.value
+        XCTAssertFalse(surface.hidden)
+
+        handler.handleFrameChanged(windowId: windowId)
+        await (try XCTUnwrap(handler.frameObservations.byWindowId[windowId])).task.value
+        XCTAssertTrue(surface.hidden)
+        XCTAssertNil(presenter.pictures[window])
     }
 
     func testSharedEdgeLayoutPlanParksAndSelectsThePicturedWindow() throws {
@@ -293,39 +354,89 @@ final class NiriEdgePicturesTests: XCTestCase {
             let landing = manager.niriViewportState(for: workspace)
             XCTAssertEqual(landing.selectedNodeId, destination.id)
             XCTAssertEqual(landing.activeColumnIndex, 2)
-            let focus = try XCTUnwrap(controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions
-                .last)
+            let focus = try XCTUnwrap(
+                controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions
+                    .last
+            )
             XCTAssertTrue(focus.isCurrent(using: manager))
             focus.runIfCurrent(using: manager)
             XCTAssertEqual(focused.last, destination.token)
         }
     }
 
-    func testParkedHorizontalPictureRecoversAfterAnEmptyCaptureWithoutScrolling() async throws {
+    func testParkedHorizontalPictureRecoversAfterAnEmptyCaptureWithoutScrolling() throws {
         let surface = Surface()
         let still = try image()
-        let captureState = CaptureState()
-        let recovered = expectation(description: "Presented the retried capture")
+        var completions: [@MainActor (CGImage?) -> Void] = []
+        var scheduled: [@MainActor () -> Void] = []
         let presenter = NiriEdgePictures(
             capture: { _, finish in
-                finish(captureState.image)
-                return nil
+                completions.append(finish)
+                return Task {}
+            },
+            scheduleStillRetry: { _, action in
+                scheduled.append(action)
+                return Task {}
             },
             makeSurface: { surface },
             activate: { _, _ in }
         )
         defer { presenter.reset() }
-        presenter.onPresentationChanged = {
-            if surface.geometry != nil, !surface.destroyed { recovered.fulfill() }
-        }
-        let frame = CGRect(x: displayFrame.maxX - 20, y: 0, width: 100, height: 100)
+        let frame = sharedEdgeFrame
         var edge = plan(pictured: [token: frame], orientation: .horizontal, scale: 2)
         edge.diff.showsSharedEdgePreviews = true
         presenter.reconcile(edge)
         XCTAssertNil(surface.geometry)
-        captureState.image = still
-        await fulfillment(of: [recovered], timeout: 4)
+        XCTAssertTrue(scheduled.isEmpty)
+        try XCTUnwrap(completions.first)(nil)
+        try XCTUnwrap(scheduled.first)()
+        try XCTUnwrap(completions.dropFirst().first)(still)
+        XCTAssertEqual(scheduled.count, 1)
         XCTAssertEqual(surface.geometry?.panelFrame, frame.intersection(displayFrame))
+        XCTAssertNil(presenter.pictures[token]?.captureRetry)
+    }
+
+    func testSharedEdgeStillRetryExhaustsAndIgnoresCallbacksAfterRetirement() throws {
+        var captures = 0
+        var scheduled: [(delay: Duration, action: @MainActor () -> Void)] = []
+        let presenter = NiriEdgePictures(
+            capture: { _, finish in
+                captures += 1
+                finish(nil)
+                return nil
+            },
+            scheduleStillRetry: { delay, action in
+                scheduled.append((delay, action))
+                return Task {}
+            },
+            makeSurface: { Surface() },
+            activate: { _, _ in }
+        )
+        defer { presenter.reset() }
+        var edge = plan(pictured: [token: sharedEdgeFrame], orientation: .horizontal, scale: 2)
+        edge.diff.showsSharedEdgePreviews = true
+        presenter.reconcile(edge)
+        for (index, delay) in NiriEdgePictures.stillRetryDelays.enumerated() {
+            let retry = try XCTUnwrap(scheduled.dropFirst(index).first)
+            XCTAssertEqual(retry.delay, delay)
+            retry.action()
+        }
+        let exhaustedCaptures = 1 + NiriEdgePictures.stillRetryDelays.count
+        XCTAssertEqual(captures, exhaustedCaptures)
+        XCTAssertEqual(scheduled.count, NiriEdgePictures.stillRetryDelays.count)
+        XCTAssertNil(presenter.pictures[token]?.captureRetry)
+        XCTAssertNil(presenter.pictures[token]?.surface)
+        presenter.reconcile(edge)
+        XCTAssertEqual(captures, exhaustedCaptures)
+        presenter.remove(token)
+        presenter.reconcile(edge)
+        XCTAssertEqual(captures, exhaustedCaptures + 1)
+        let retiredRetry = try XCTUnwrap(scheduled.last?.action)
+        edge.diff.showsSharedEdgePreviews = false
+        presenter.reconcile(edge)
+        retiredRetry()
+        XCTAssertEqual(captures, exhaustedCaptures + 1)
+        XCTAssertNil(presenter.pictures[token])
     }
 
     func testRetiredCaptureCannotPublishIntoNewPicture() throws {

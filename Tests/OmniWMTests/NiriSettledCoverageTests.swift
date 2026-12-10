@@ -135,16 +135,19 @@ final class NiriSettledCoverageTests: NiriInteractionTestCase {
     func testSharedEdgeCoverageCountsOnlyAReadyNeighbor() {
         let screen = CGRect(x: 0, y: 0, width: 900, height: 400)
         let source = monitorContext(displayId: 1, frame: screen)
-        let neighbor = monitorContext(displayId: 2, frame: screen.offsetBy(dx: screen.width, dy: 80))
+        let neighbor = monitorContext(displayId: 2, frame: screen.offsetBy(dx: screen.width, dy: screen.height / 5))
+        let span = screen.width * 2 / 3
+        let uncovered = screen.width - span
+        let semanticOffset = -uncovered / 2
         for scale: CGFloat in [1, 2] {
             var input = NiriSettledCoverageEvaluator.Input(
-                containerSpans: [600, 600, 600], selectedIndex: 1, activeIndex: 1,
-                semanticOffset: -150, gap: 0, workingFrame: screen, sourceMonitor: source,
+                containerSpans: [span, span, span], selectedIndex: 1, activeIndex: 1,
+                semanticOffset: semanticOffset, gap: 0, workingFrame: screen, sourceMonitor: source,
                 monitors: [source, neighbor], orientation: .horizontal, scale: scale
             )
-            XCTAssertEqual(NiriSettledCoverageEvaluator.bestOffset(for: input), -300)
+            XCTAssertEqual(NiriSettledCoverageEvaluator.bestOffset(for: input), -uncovered)
             input.readySharedEdgeColumns = [2]
-            XCTAssertEqual(NiriSettledCoverageEvaluator.bestOffset(for: input), -150)
+            XCTAssertEqual(NiriSettledCoverageEvaluator.bestOffset(for: input), semanticOffset)
         }
     }
 
@@ -157,11 +160,11 @@ final class NiriSettledCoverageTests: NiriInteractionTestCase {
                 frame, source: source, monitors: [source, monitorContext(displayId: 2, frame: neighbor)]
             ) != nil
         }
-        let adjacent = screen.offsetBy(dx: screen.width, dy: 100)
+        let adjacent = screen.offsetBy(dx: screen.width, dy: screen.height / 2)
         XCTAssertTrue(crosses(fragment, neighbor: adjacent))
-        XCTAssertFalse(crosses(fragment.offsetBy(dx: -50, dy: 0), neighbor: adjacent))
-        XCTAssertFalse(crosses(fragment.offsetBy(dx: 40, dy: 0), neighbor: adjacent))
-        XCTAssertFalse(crosses(fragment, neighbor: adjacent.offsetBy(dx: 1, dy: 0)))
+        XCTAssertFalse(crosses(fragment.offsetBy(dx: screen.maxX - fragment.maxX, dy: 0), neighbor: adjacent))
+        XCTAssertFalse(crosses(fragment.offsetBy(dx: screen.maxX - fragment.minX, dy: 0), neighbor: adjacent))
+        XCTAssertFalse(crosses(fragment, neighbor: adjacent.offsetBy(dx: fragment.width / 2, dy: 0)))
         XCTAssertFalse(crosses(fragment, neighbor: screen.offsetBy(dx: screen.width, dy: screen.height)))
     }
 

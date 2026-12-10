@@ -135,7 +135,7 @@ extension NiriLayoutHandler {
                     motion: motion,
                     workingFrame: workingFrame,
                     gaps: gaps,
-                    orientation: orientation, readySharedEdgeTokens: readySharedEdgeTokens(in: wsId)
+                    orientation: orientation
                 ),
                 &state
             )

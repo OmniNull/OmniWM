@@ -5,23 +5,27 @@ import AppKit
 import QuartzCore
 
 extension NiriLayoutHandler {
-    func readySharedEdgeTokens(in workspaceId: WorkspaceDescriptor.ID) -> Set<WindowToken> {
-        guard let controller, controller.settings.niri.showSharedEdgePreviews,
+    func readySharedEdgeTokens(in workspaceId: WorkspaceDescriptor.ID) -> Set<WindowToken>? {
+        guard let controller, controller.settings.niri.showSharedEdgePreviewsUntracked,
               let monitor = controller.niriEngine?.monitorForWorkspace(workspaceId), monitor.orientation == .horizontal
-        else { return [] }
-        return controller.niriEdgePictures.readyTokens(in: workspaceId, on: monitor)
+        else { return nil }
+        let ready = controller.niriEdgePictures.readyTokens(in: workspaceId, on: monitor)
+        return ready.isEmpty ? nil : ready
     }
 
-    func edgePictureState(for input: WorkspaceRefreshInput) -> NiriEdgePictureState {
-        guard input.isActiveWorkspace, let controller else { return .none }
-        if input.monitor.orientation == .horizontal {
-            guard controller.settings.niri.showSharedEdgePreviews, controller.niriEngine?.edgePicturesAvailable == true,
+    func edgePictureState(for input: WorkspaceRefreshInput, controller: WMController) -> NiriEdgePictureState {
+        guard input.isActiveWorkspace else { return .none }
+        let isPortrait = input.monitor.orientation == .vertical
+        if !isPortrait {
+            guard controller.settings.niri.showSharedEdgePreviewsUntracked,
+                  controller.niriEngine?.edgePicturesAvailable == true,
                   controller.workspaceManager.monitors.contains(where: {
                       NiriMonitorPlaneGeometry.sharedHorizontalEdge(of: input.monitor.frame, with: $0.frame) != nil
                   }) else { return .none }
         }
-        let available = controller.niriEngine?.edgePicturesAvailable ?? ScreenCapturePermissionMonitor.shared.isGranted
-        let cached = controller.niriEdgePictures.readyTokens
+        let available = !isPortrait
+            || (controller.niriEngine?.edgePicturesAvailable ?? ScreenCapturePermissionMonitor.shared.isGranted)
+        let cached = isPortrait && available ? controller.niriEdgePictures.readyTokens : []
         var ready: Set<WindowToken> = []
         var parkedAbove: Set<WindowToken> = []
         var parkedBelow: Set<WindowToken> = []
@@ -29,7 +33,7 @@ extension NiriLayoutHandler {
             && !input.excludedTokens.contains(window.token)
             && controller.workspaceManager.entry(for: window.token)?.axRef != nil
         {
-            if available, cached.contains(window.token) { ready.insert(window.token) }
+            if isPortrait, cached.contains(window.token) { ready.insert(window.token) }
             if window.hiddenState?.offscreenSide == AxisHideEdge.maximum.encodedHideSide {
                 parkedAbove.insert(window.token)
             } else if window.hiddenState?.offscreenSide == AxisHideEdge.minimum.encodedHideSide {

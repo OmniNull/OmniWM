@@ -91,7 +91,11 @@ extension NiriEdgePictures {
         }
         let size = plan.diff.picturePreparation?.motionCandidates[token]
             ?? plan.diff.picturePreparation?.warmCandidates[token] ?? picture.geometry.frame.size
-        requestPicture(token, key: NiriPictureCaptureKey(plan: plan, size: size))
+        let key = NiriPictureCaptureKey(plan: plan, size: size)
+        requestPicture(token, key: key)
+        if picture.orientation == .horizontal, capturedPictures[token]?.task == nil {
+            scheduleMissingStillRetry(token, key: key)
+        }
     }
 
     func requestPicture(_ token: WindowToken, key: NiriPictureCaptureKey, refresh: Bool = false) {
@@ -110,11 +114,17 @@ extension NiriEdgePictures {
         captured.task = capture(token) { [weak self, weak captured] image in
             guard let self, let captured, capturedPictures[token] === captured else { return }
             captured.task = nil
-            guard isCaptureEligible(token), let image else { return }
+            guard isCaptureEligible(token) else { return }
+            guard let image else {
+                if captured.image == nil { scheduleMissingStillRetry(token, key: key) }
+                return
+            }
             captured.image = image
             readyTokens.insert(token)
             guard let picture = pictures[token], picture.workspaceId == key.workspaceId,
                   picture.displayId == key.displayId, picture.displayFrame == key.displayFrame else { return }
+            picture.captureRetry?.cancel()
+            picture.captureRetry = nil
             picture.acceptStill(image)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -127,19 +137,23 @@ extension NiriEdgePictures {
         }
     }
 
-    func retryMissingStill(_ token: WindowToken, picture: Picture, key: NiriPictureCaptureKey) {
-        picture.captureRetry = Task { @MainActor [weak self, weak picture] in
-            var delay = 1
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(delay))
-                guard !Task.isCancelled, let self, let picture, pictures[token] === picture,
-                      picture.content == nil, picture.revealFrame == nil, isCaptureEligible(token)
-                else { return }
-                if !isUnderMemoryPressure, capturedPictures[token]?.task == nil {
-                    requestPicture(token, key: key, refresh: true)
-                }
-                delay = min(30, delay * 2)
-            }
+    private func scheduleMissingStillRetry(_ token: WindowToken, key: NiriPictureCaptureKey) {
+        guard let picture = pictures[token], picture.orientation == .horizontal,
+              picture.workspaceId == key.workspaceId, picture.displayId == key.displayId,
+              picture.displayFrame == key.displayFrame, picture.scale == key.scale,
+              picture.content == nil, picture.revealFrame == nil, picture.captureRetry == nil,
+              !isUnderMemoryPressure, picture.stillRetriesScheduled < Self.stillRetryDelays.count
+        else { return }
+        let delay = Self.stillRetryDelays[picture.stillRetriesScheduled]
+        picture.stillRetriesScheduled += 1
+        let attempt = picture.stillRetriesScheduled
+        picture.captureRetry = scheduleStillRetry(delay) { [weak self, weak picture] in
+            guard let self, let picture, pictures[token] === picture,
+                  picture.captureRetry != nil, picture.stillRetriesScheduled == attempt else { return }
+            picture.captureRetry = nil
+            guard picture.content == nil, picture.revealFrame == nil, !isUnderMemoryPressure,
+                  capturedPictures[token]?.task == nil, isCaptureEligible(token) else { return }
+            requestPicture(token, key: key, refresh: true)
         }
     }
 
@@ -158,7 +172,6 @@ extension NiriEdgePictures {
     func retirePicture(_ token: WindowToken) {
         guard let picture = pictures.removeValue(forKey: token) else { return }
         picture.captureRetry?.cancel()
-        picture.revealCheck?.cancel()
         picture.stream?.stop()
         if let surface = picture.surface {
             surface.observeVisibility(nil)

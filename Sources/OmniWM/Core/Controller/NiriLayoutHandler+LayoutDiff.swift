@@ -104,9 +104,11 @@ extension NiriLayoutHandler {
         )
         diff.showsSharedEdgePreviews = snapshot.showsSharedEdgePreviews
         diff.edgeHiddenFrames = edgeHiddenFrames(engine: pass.engine, snapshot: snapshot)
-        diff.picturePreparation = picturePreparation(
-            engine: pass.engine, snapshot: snapshot, state: state, isSettled: isSettled
-        )
+        if snapshot.edgePictures.isAvailable {
+            diff.picturePreparation = picturePreparation(
+                engine: pass.engine, snapshot: snapshot, state: state, isSettled: isSettled
+            )
+        }
         return diff
     }
 

@@ -407,14 +407,15 @@ extension ServiceLifecycleManager {
 
     func handleFrameApplySucceeded(_ result: AXFrameApplyResult) {
         guard let controller else { return }
+        let confirmedFrame = result.writeResult.observedFrame == nil ? nil : result.confirmedFrame
         controller.niriEdgePictures.frameApplicationEnded(
             token: WindowToken(pid: result.pid, windowId: result.windowId),
-            targetFrame: result.targetFrame, confirmedFrame: result.confirmedFrame
+            targetFrame: result.targetFrame, confirmedFrame: confirmedFrame
         )
         controller.axEventHandler.releaseFocusLossRescan(windowId: result.windowId)
         controller.axEventHandler.clearTerminalFrameFailure(windowId: result.windowId)
         controller.mouseEventHandler.handleNativeTitleBarDragFrameApplySucceeded(result)
-        guard result.writeResult.observedFrame != nil, result.confirmedFrame != nil else { return }
+        guard confirmedFrame != nil else { return }
         controller.relaxObservedSizeEvidence(afterVerifiedWrite: result)
         controller.surfaceReconciler.handleVerifiedFrameApplySuccess(result)
     }

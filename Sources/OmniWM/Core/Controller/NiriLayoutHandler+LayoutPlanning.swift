@@ -78,7 +78,7 @@ extension NiriLayoutHandler {
 
         let effectiveViewportState = viewportState ?? controller.workspaceManager.niriViewportState(for: wsId)
         let gap = controller.innerGap(for: monitor, scale: refreshInput.monitor.scale)
-        let pictures = edgePictureState(for: refreshInput)
+        let pictures = edgePictureState(for: refreshInput, controller: controller)
 
         return NiriWorkspaceSnapshot(
             workspaceId: wsId, monitor: refreshInput.monitor,
@@ -157,7 +157,8 @@ extension NiriLayoutHandler {
         if animationTime != nil {
             diff.tabRailGeometryCommands = niriTabRailGeometryCommands(
                 engine: engine, workspaceId: snapshot.workspaceId, monitor: snapshot.monitor,
-                mode: controller?.settings.tabRailModeUntracked ?? .reserved
+                mode: controller?.settings.tabRailModeUntracked ?? .reserved,
+                showsSharedEdgePreviews: snapshot.showsSharedEdgePreviews
             )
         }
 

@@ -76,7 +76,8 @@ extension NiriLayoutEngine {
         _ window: NiriWindow,
         forwards: Bool,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        readySharedEdgeTokens: borrowing Set<WindowToken>? = nil
     ) {
         assertSanctionedMutation()
         guard let column = findColumn(containing: window, in: context.workspaceId) else { return }
@@ -84,7 +85,8 @@ extension NiriLayoutEngine {
             column,
             forwards: forwards,
             context: context,
-            state: &state
+            state: &state,
+            readySharedEdgeTokens: readySharedEdgeTokens
         )
     }
 
@@ -92,7 +94,8 @@ extension NiriLayoutEngine {
         _ window: NiriWindow,
         change: NiriSizeChange,
         context: NiriInteractionContext,
-        state: inout ViewportState
+        state: inout ViewportState,
+        readySharedEdgeTokens: borrowing Set<WindowToken>? = nil
     ) {
         assertSanctionedMutation()
         guard let column = findColumn(containing: window, in: context.workspaceId) else { return }
@@ -100,7 +103,8 @@ extension NiriLayoutEngine {
             column,
             change: change,
             context: context,
-            state: &state
+            state: &state,
+            readySharedEdgeTokens: readySharedEdgeTokens
         )
     }
 

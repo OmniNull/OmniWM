@@ -182,7 +182,7 @@ extension AXEventHandler {
                 identity: WindowServerIdentityResolution(windowId: windowId, info: info),
                 controller: controller,
                 script: script,
-                isClean: !needsRequery
+                cleanGeneration: needsRequery ? nil : generation
             )
         } else if script != nil {
             ConfigScriptEventObservers.invalidateWindowGeometry(Int(windowId), controller: controller)
@@ -217,8 +217,9 @@ extension AXEventHandler {
         identity: WindowServerIdentityResolution,
         controller: WMController,
         script: ScriptFrameObservation? = nil,
-        isClean: Bool = false
+        cleanGeneration: UInt64? = nil
     ) {
+        let isClean = cleanGeneration != nil
         guard case let .exact(windowServerToken, windowInfo) = identity,
               !retryAdmissionForFrameChange(windowId: windowId, windowServerToken: windowServerToken),
               let entry = controller.workspaceManager.entry(for: windowServerToken)
@@ -258,11 +259,9 @@ extension AXEventHandler {
             return
         }
 
-        let geometry: ScriptFrameGeometry? = if let script {
-            scriptFrameGeometry(script, entry: entry, windowInfo: windowInfo, isClean: isClean, controller: controller)
-        } else {
-            nil
-        }
+        let geometry = observeFrameGeometry(
+            script, entry: entry, windowInfo: windowInfo, cleanGeneration: cleanGeneration, controller: controller
+        )
         applyObservedFrameChange(entry, focusedObservedFrame: focusedObservedFrame, controller: controller)
         if let geometry, let script {
             publishScriptFrameGeometry(
@@ -304,13 +303,22 @@ extension AXEventHandler {
         }
     }
 
-    private func scriptFrameGeometry(
-        _ script: ScriptFrameObservation,
+    private func observeFrameGeometry(
+        _ script: ScriptFrameObservation?,
         entry: borrowing WindowState,
         windowInfo: borrowing WindowServerInfo,
-        isClean: Bool,
+        cleanGeneration: UInt64?,
         controller: WMController
     ) -> ScriptFrameGeometry? {
+        if let cleanGeneration, controller.settings.niri.showSharedEdgePreviewsUntracked,
+           windowInfo.isOrderedIn != false
+        {
+            controller.niriEdgePictures.observeNativeReveal(
+                entry.token, frame: ScreenCoordinateSpace.toAppKit(rect: windowInfo.frame), generation: cleanGeneration
+            )
+        }
+        guard let script else { return nil }
+        let isClean = cleanGeneration != nil
         guard windowInfo.isOrderedIn != false else {
             if isClean {
                 ConfigScriptEventObservers.invalidateWindowGeometry(entry.windowId, controller: controller)

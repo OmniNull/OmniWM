@@ -9,7 +9,6 @@ struct NiriInteractionContext {
     let workingFrame: CGRect
     let gaps: CGFloat
     let orientation: Monitor.Orientation
-    var readySharedEdgeTokens: Set<WindowToken> = []
 
     var primaryOrigin: CGFloat {
         orientation == .horizontal ? workingFrame.minX : workingFrame.minY
@@ -63,7 +62,7 @@ struct NiriInteractionContext {
             motion: motion,
             workingFrame: workingFrame,
             gaps: gaps,
-            orientation: orientation, readySharedEdgeTokens: readySharedEdgeTokens
+            orientation: orientation
         )
     }
 }

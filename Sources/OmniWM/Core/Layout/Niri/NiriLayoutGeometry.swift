@@ -118,8 +118,7 @@ struct NiriLayoutViewport {
             column: column, isActive: selection.isActive, rect: visibilityRect,
             monitor: hiddenPlacementMonitor, pictures: edgePictures
         ) {
-            visibilityState = bottom.state
-            isEdgeHidden = bottom.isPicture
+            (visibilityState, isEdgeHidden) = (bottom.state, bottom.isPicture)
         }
         if case .visible = visibilityState {
             if let edge = verticalHiddenEdge(
@@ -128,18 +127,10 @@ struct NiriLayoutViewport {
             ) {
                 visibilityState = .hidden(edge)
                 isEdgeHidden = edge == .maximum
-            } else {
-                if let liveOverflowEdge = NiriMonitorPlaneGeometry.overflowEdgeIntersectingNeighboringMonitor(
-                    NiriMonitorPlaneGeometry.clampedFrame(
-                        visibilityRect, screenClampRect: area.viewFrame, orientation: orientation
-                    ),
-                    viewportFrame: area.workingFrame,
-                    orientation: orientation,
-                    hiddenPlacementMonitor: hiddenPlacementMonitor,
-                    hiddenPlacementMonitors: hiddenPlacementMonitors
-                ) {
-                    visibilityState = .hidden(liveOverflowEdge)
-                }
+            } else if let liveOverflowEdge = nativeOverflowEdge(
+                visibilityRect, monitor: hiddenPlacementMonitor, monitors: hiddenPlacementMonitors
+            ) {
+                visibilityState = .hidden(liveOverflowEdge)
             }
         }
         if orientation == .horizontal, edgePictures.isAvailable,
@@ -154,6 +145,18 @@ struct NiriLayoutViewport {
         return NiriColumnVisibility(
             canonicalRect: canonicalContainerRect, visibleRect: visibilityRect,
             state: visibilityState, isEdgeHidden: isEdgeHidden
+        )
+    }
+
+    private func nativeOverflowEdge(
+        _ rect: CGRect, monitor: HiddenPlacementMonitorContext?, monitors: [HiddenPlacementMonitorContext]
+    ) -> AxisHideEdge? {
+        let clamped = NiriMonitorPlaneGeometry.clampedFrame(
+            rect, screenClampRect: area.viewFrame, orientation: orientation
+        )
+        return NiriMonitorPlaneGeometry.overflowEdgeIntersectingNeighboringMonitor(
+            clamped, viewportFrame: area.workingFrame, orientation: orientation,
+            hiddenPlacementMonitor: monitor, hiddenPlacementMonitors: monitors
         )
     }
 

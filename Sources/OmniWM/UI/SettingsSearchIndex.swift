@@ -17,7 +17,9 @@ struct SettingsSearchEntry: Identifiable {
     }
 }
 
-enum SettingsSearchIndex {
+enum SettingsSearchIndex {}
+
+extension SettingsSearchIndex {
     private static let settings: [SettingsSearchEntry] = [
         setting("Saved Entries", section: .launcher),
         setting("App Folders", section: .launcher, anchor: "launcher-discovery"),
