@@ -306,23 +306,28 @@ extension NiriLayoutHandler {
         }
     }
 
-    func alignColumn(_ alignment: ColumnAlignment) {
-        withNiriWorkspaceContext { engine, wsId, motion, state, _, workingFrame, gaps, orientation in
-            guard engine.alignColumn(
-                alignment,
-                context: .init(
-                    workspaceId: wsId,
-                    motion: motion,
-                    workingFrame: workingFrame,
-                    gaps: gaps,
-                    orientation: orientation
-                ),
-                state: &state
-            ) else { return }
+    @discardableResult
+    func alignColumn(_ alignment: ColumnAlignment) -> Bool {
+        guard let controller, let engine = controller.niriEngine, let workspaceId = controller.activeWorkspace()?.id,
+              let monitor = controller.workspaceManager.monitor(for: workspaceId)
+        else { return false }
+        let geometry = controller.niriInteractionGeometry(for: monitor)
+        let context = NiriInteractionContext(
+            workspaceId: workspaceId, motion: controller.motionPolicy.snapshot(),
+            workingFrame: geometry.workingFrame, gaps: geometry.innerGap,
+            orientation: resolvedOrientation(for: workspaceId, monitor: monitor, engine: engine)
+        )
+        return controller.workspaceManager.withNiriViewportState(
+            for: workspaceId, committingIf: { $0 },
+            { state in
+                _ = engine.reconcileProjectedSelection(state: &state, in: workspaceId)
+                guard engine.alignColumn(alignment, context: context, state: &state) else { return false }
 
-            requestLayoutCommandRelayout(in: wsId)
-            startScrollAnimationIfNeeded(for: wsId, state: state, engine: engine)
-        }
+                requestLayoutCommandRelayout(in: workspaceId)
+                startScrollAnimationIfNeeded(for: workspaceId, state: state, engine: engine)
+                return true
+            }
+        )
     }
 
     func centerVisibleColumns() {

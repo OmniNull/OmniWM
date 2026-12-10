@@ -16,7 +16,6 @@ public enum IPCFocusCommandName: String, CaseIterable, Hashable, Sendable {
     case column = "focus-column"
     case columnFirst = "focus-column-first"
     case columnLast = "focus-column-last"
-    case centerColumn = "center-column"
     case centerVisibleColumns = "center-visible-columns"
     case alignColumnLeft = "align-column-left"
     case alignColumnCenter = "align-column-center"
@@ -38,7 +37,6 @@ public enum IPCFocusCommand: Equatable, Sendable {
     case column(columnIndex: Int)
     case columnFirst
     case columnLast
-    case centerColumn
     case centerVisibleColumns
     case alignColumnLeft
     case alignColumnCenter
@@ -74,8 +72,6 @@ public enum IPCFocusCommand: Equatable, Sendable {
             .columnFirst
         case .columnLast:
             .columnLast
-        case .centerColumn:
-            .centerColumn
         case .centerVisibleColumns:
             .centerVisibleColumns
         case .alignColumnLeft:
@@ -119,8 +115,6 @@ public enum IPCFocusCommand: Equatable, Sendable {
             self = try arguments.requireNoArguments(.columnFirst)
         case .columnLast:
             self = try arguments.requireNoArguments(.columnLast)
-        case .centerColumn:
-            self = try arguments.requireNoArguments(.centerColumn)
         case .centerVisibleColumns:
             self = try arguments.requireNoArguments(.centerVisibleColumns)
         case .alignColumnLeft:

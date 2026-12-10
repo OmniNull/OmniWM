@@ -16,8 +16,10 @@ final class SettingsTOMLImportTests: XCTestCase {
         XCTAssertFalse(hotkeys.isEmpty)
         let actual = Dictionary(uniqueKeysWithValues: result.export.hotkeyBindings.map { ($0.id, $0.binding) })
         for (id, binding) in hotkeys {
-            XCTAssertEqual(actual[id], binding, id)
+            let importedID = id == "centerColumn" ? "alignColumn.center" : id
+            XCTAssertEqual(actual[importedID], binding, id)
         }
+        XCTAssertNil(actual["centerColumn"])
         try assertRowIDsPreserved(result.export, fixture.fields)
 
         let gaps = try fields(fixture.fields["gaps"], "gaps")
@@ -253,6 +255,8 @@ final class SettingsTOMLImportTests: XCTestCase {
         }
         let resizeID = "setWindowPrimarySpan.decrease10Percent"
         XCTAssertTrue(try XCTUnwrap(original[resizeID], resizeID).isUnassigned)
+        XCTAssertEqual(converted["alignColumn.center"], try XCTUnwrap(original["centerColumn"]))
+        XCTAssertNil(converted["centerColumn"])
         let unchanged = "swapSplit"
         XCTAssertEqual(converted[unchanged], try XCTUnwrap(original[unchanged], unchanged))
     }
@@ -372,7 +376,10 @@ extension SettingsTOMLImportTests {
             return XCTFail("Expected lists of hotkey rows.")
         }
         let byID = Dictionary(grouping: actualRows) { $0["id"] }
-        for row in expectedRows {
+        for var row in expectedRows {
+            if row["id"] == .string("centerColumn") {
+                row.set(.string("alignColumn.center"), at: ["id"][...])
+            }
             let id = try XCTUnwrap(row["id"])
             let matches = byID[id] ?? []
             XCTAssertEqual(matches.count, 1, id.literal())

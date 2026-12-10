@@ -33,6 +33,10 @@ final class NiriAlignColumnTests: XCTestCase {
             orientation == .horizontal ? frame.maxX : frame.maxY
         }
 
+        var pixel: CGFloat {
+            1 / max(engine.displayScale(in: workspaceId), 1)
+        }
+
         func context(motion: MotionSnapshot) -> NiriInteractionContext {
             .init(workspaceId: workspaceId, motion: motion, workingFrame: frame, gaps: gap, orientation: orientation)
         }
@@ -56,20 +60,13 @@ final class NiriAlignColumnTests: XCTestCase {
 
         func isFullyVisible(_ index: Int) -> Bool {
             let span = span(of: index)
-            return span.lowerBound >= primaryStart - 0.5 && span.upperBound <= primaryEnd + 0.5
+            return span.lowerBound >= primaryStart - pixel && span.upperBound <= primaryEnd + pixel
         }
 
         func renderedRects() -> [WindowToken: CGRect] {
             engine.calculateLayout(
                 state: state, workspaceId: workspaceId, monitorFrame: frame,
                 gaps: (horizontal: gap, vertical: gap), orientation: orientation
-            )
-        }
-
-        func alignedOffset(_ alignment: ColumnAlignment) -> CGFloat {
-            state.computeAlignedOffset(
-                alignment, containerIndex: state.activeColumnIndex, containers: columns, context: context,
-                viewFrame: engine.monitorForWorkspace(workspaceId)?.frame
             )
         }
 
@@ -99,6 +96,8 @@ final class NiriAlignColumnTests: XCTestCase {
         var centering = CenterFocusedColumn.never
         var alwaysCenterSingleColumn = false
         var keepsStripEndsOnScreen = false
+        var singleWindowFit = SingleWindowFit.fullScreen
+        var edgePeekShare: CGFloat?
         var orientation = Monitor.Orientation.horizontal
         var frame = CGRect(x: 0, y: 0, width: 1_500, height: 900)
         var monitorFrame: CGRect?
@@ -110,6 +109,8 @@ final class NiriAlignColumnTests: XCTestCase {
         engine.centerFocusedColumn = layout.centering
         engine.alwaysCenterSingleColumn = layout.alwaysCenterSingleColumn
         engine.policies.keepsStripEndsOnScreen = layout.keepsStripEndsOnScreen
+        engine.singleWindowFit = layout.singleWindowFit
+        engine.edgePeekShare = layout.edgePeekShare
         let workspaceId = WorkspaceDescriptor.ID()
         let monitorFrame = layout.monitorFrame ?? layout.frame
         let monitor = Monitor(
@@ -169,11 +170,20 @@ final class NiriAlignColumnTests: XCTestCase {
 
                         let span = fixture.span(of: 3)
                         if alignment == .left {
-                            XCTAssertEqual(span.lowerBound, fixture.primaryStart + fixture.gap, accuracy: 0.5, label)
+                            XCTAssertEqual(
+                                span.lowerBound,
+                                fixture.primaryStart + fixture.gap,
+                                accuracy: fixture.pixel,
+                                label
+                            )
                         } else {
-                            XCTAssertEqual(span.upperBound, fixture.primaryEnd - fixture.gap, accuracy: 0.5, label)
+                            XCTAssertEqual(
+                                span.upperBound,
+                                fixture.primaryEnd - fixture.gap,
+                                accuracy: fixture.pixel,
+                                label
+                            )
                         }
-                        XCTAssertEqual(fixture.state.viewOffset, fixture.alignedOffset(alignment), label)
                         XCTAssertEqual(fixture.state.selectedNodeId, selection, label)
                         XCTAssertEqual(fixture.state.activeColumnIndex, 3, label)
                     }
@@ -190,8 +200,8 @@ final class NiriAlignColumnTests: XCTestCase {
         let screenSpan = try XCTUnwrap(
             fixture.engine.columnScreenSpan(column, context: fixture.context, state: fixture.state)
         )
-        XCTAssertEqual(screenSpan.lowerBound, fixture.span(of: 3).lowerBound, accuracy: 0.5)
-        XCTAssertEqual(screenSpan.upperBound, fixture.span(of: 3).upperBound, accuracy: 0.5)
+        XCTAssertEqual(screenSpan.lowerBound, fixture.span(of: 3).lowerBound, accuracy: fixture.pixel)
+        XCTAssertEqual(screenSpan.upperBound, fixture.span(of: 3).upperBound, accuracy: fixture.pixel)
     }
 
     func testAlignLeftOnTheFirstColumnKeepsItsNeighbourBesideItAcrossFocusMoves() {
@@ -202,15 +212,15 @@ final class NiriAlignColumnTests: XCTestCase {
         XCTAssertTrue(fixture.align(.left))
         fixture.relayout()
         let first = fixture.span(of: 0)
-        XCTAssertEqual(first.lowerBound, fixture.primaryStart + fixture.gap, accuracy: 0.5)
+        XCTAssertEqual(first.lowerBound, fixture.primaryStart + fixture.gap, accuracy: fixture.pixel)
         XCTAssertTrue(fixture.isFullyVisible(0) && fixture.isFullyVisible(1))
 
         for (target, source) in [(1, 0), (0, 1)] {
             fixture.focus(target, from: source)
             fixture.relayout()
             XCTAssertTrue(fixture.isFullyVisible(0) && fixture.isFullyVisible(1), "focus \(target)")
-            XCTAssertEqual(fixture.span(of: 0).lowerBound, first.lowerBound, accuracy: 0.5, "focus \(target)")
-            XCTAssertEqual(fixture.span(of: 0).upperBound, first.upperBound, accuracy: 0.5, "focus \(target)")
+            XCTAssertEqual(fixture.span(of: 0).lowerBound, first.lowerBound, accuracy: fixture.pixel, "focus \(target)")
+            XCTAssertEqual(fixture.span(of: 0).upperBound, first.upperBound, accuracy: fixture.pixel, "focus \(target)")
         }
     }
 
@@ -238,14 +248,19 @@ final class NiriAlignColumnTests: XCTestCase {
         XCTAssertTrue(fixture.align(.right))
         fixture.relayout()
         let aligned = fixture.span(of: 2)
-        XCTAssertEqual(aligned.upperBound, fixture.primaryEnd - fixture.gap, accuracy: 0.5)
+        XCTAssertEqual(aligned.upperBound, fixture.primaryEnd - fixture.gap, accuracy: fixture.pixel)
         XCTAssertTrue(fixture.isFullyVisible(1) && fixture.isFullyVisible(2))
 
         for (target, source) in [(1, 2), (2, 1)] {
             fixture.focus(target, from: source)
             fixture.relayout()
             XCTAssertTrue(fixture.isFullyVisible(1) && fixture.isFullyVisible(2), "focus \(target)")
-            XCTAssertEqual(fixture.span(of: 2).upperBound, aligned.upperBound, accuracy: 0.5, "focus \(target)")
+            XCTAssertEqual(
+                fixture.span(of: 2).upperBound,
+                aligned.upperBound,
+                accuracy: fixture.pixel,
+                "focus \(target)"
+            )
         }
     }
 
@@ -273,8 +288,8 @@ final class NiriAlignColumnTests: XCTestCase {
         var reference = makeFixture(layout)
 
         XCTAssertTrue(fixture.align(.center))
-        XCTAssertEqual(fixture.state.viewOffset, fixture.alignedOffset(.center))
-        XCTAssertEqual(fixture.state.viewOffset, reference.state.viewOffset)
+        let span = fixture.span(of: layout.active)
+        XCTAssertEqual(span.lowerBound + span.upperBound, fixture.primaryStart + fixture.primaryEnd)
 
         fixture.focus(2, from: 1)
         reference.focus(2, from: 1)
@@ -287,18 +302,31 @@ final class NiriAlignColumnTests: XCTestCase {
             for centering in [CenterFocusedColumn.never, .onOverflow] {
                 for (index, alignment) in [(0, ColumnAlignment.right), (3, .left)] {
                     let layout = Layout(
-                        widths: [0.5, 0.5, 0.5, 0.5], active: index, centering: centering,
+                        widths: [0.4, 0.4, 0.4, 0.4], active: index, centering: centering,
                         alwaysCenterSingleColumn: true, keepsStripEndsOnScreen: keepsStripEndsOnScreen
                     )
                     var fixture = makeFixture(layout)
-                    let settled = makeFixture(layout).span(of: index)
                     let label = "\(keepsStripEndsOnScreen) \(centering) \(index) \(alignment)"
 
                     XCTAssertTrue(fixture.align(alignment), label)
                     fixture.relayout()
 
-                    XCTAssertEqual(fixture.span(of: index).lowerBound, settled.lowerBound, accuracy: 0.5, label)
-                    XCTAssertEqual(fixture.span(of: index).upperBound, settled.upperBound, accuracy: 0.5, label)
+                    let span = fixture.span(of: index)
+                    if index == layout.widths.startIndex {
+                        XCTAssertEqual(
+                            span.lowerBound,
+                            fixture.primaryStart + fixture.gap,
+                            accuracy: fixture.pixel,
+                            label
+                        )
+                    } else {
+                        XCTAssertEqual(
+                            span.upperBound,
+                            fixture.primaryEnd - fixture.gap,
+                            accuracy: fixture.pixel,
+                            label
+                        )
+                    }
                 }
             }
         }
@@ -317,32 +345,55 @@ final class NiriAlignColumnTests: XCTestCase {
 
                 let span = fixture.span(of: index)
                 if alignment == .left {
-                    XCTAssertEqual(span.lowerBound, fixture.primaryStart + fixture.gap, accuracy: 0.5)
+                    XCTAssertEqual(span.lowerBound, fixture.primaryStart + fixture.gap, accuracy: fixture.pixel)
                 } else {
-                    XCTAssertEqual(span.upperBound, fixture.primaryEnd - fixture.gap, accuracy: 0.5)
+                    XCTAssertEqual(span.upperBound, fixture.primaryEnd - fixture.gap, accuracy: fixture.pixel)
                 }
             }
         }
     }
 
-    func testUnderAlwaysLeftAndRightAreRefusedAndCenterStillCenters() {
-        for alignment in ColumnAlignment.allCases {
-            var fixture = makeFixture(Layout(
-                widths: Array(repeating: 0.5, count: 6), active: 3, centering: .always,
-                alwaysCenterSingleColumn: true
-            ))
-            fixture.state.jumpOffset(to: fixture.alignedOffset(.left))
-            let before = fixture.state
+    func testAligningUnderAlwaysUsesTheExistingSpringInBothOrientations() {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            for alignment in [ColumnAlignment.left, .right] {
+                let layout = Layout(
+                    widths: Array(repeating: 0.5, count: 6), active: 3, centering: .always, orientation: orientation
+                )
+                var fixture = makeFixture(layout)
 
-            XCTAssertEqual(fixture.align(alignment), alignment == .center, "\(alignment)")
+                XCTAssertTrue(fixture.align(alignment, motion: .enabled))
 
-            if alignment == .center {
-                XCTAssertEqual(fixture.state.viewOffset, fixture.alignedOffset(.center))
-                XCTAssertNotEqual(fixture.state.viewOffset, before.viewOffset)
-            } else {
-                XCTAssertEqual(fixture.state, before, "\(alignment)")
+                XCTAssertEqual(fixture.state.offsetTransition.kind, .spring(.niriHorizontalViewMovement))
+                let span = fixture.span(of: layout.active)
+                if alignment == .left {
+                    XCTAssertEqual(span.lowerBound, fixture.primaryStart + fixture.gap, accuracy: fixture.pixel)
+                } else {
+                    XCTAssertEqual(span.upperBound, fixture.primaryEnd - fixture.gap, accuracy: fixture.pixel)
+                }
             }
         }
+    }
+
+    func testEdgeAlignmentLeavesTheConfiguredPeekAndCenterUsesTheWorkingFrame() {
+        let peekShare: CGFloat = 0.08
+        let layout = Layout(
+            widths: Array(repeating: 0.4, count: 6), active: 3, edgePeekShare: peekShare,
+            frame: CGRect(x: 140, y: 60, width: 1_500, height: 900),
+            monitorFrame: CGRect(x: 100, y: 0, width: 1_600, height: 1_000)
+        )
+        var fixture = makeFixture(layout)
+        let display = layout.monitorFrame ?? layout.frame
+        let peek = (display.width * peekShare).rounded()
+        let leading = max(layout.frame.minX, display.minX + peek) + layout.gap
+        let trailing = min(layout.frame.maxX, display.maxX - peek) - layout.gap
+
+        XCTAssertTrue(fixture.align(.left))
+        XCTAssertEqual(fixture.span(of: layout.active).lowerBound, leading, accuracy: fixture.pixel)
+        XCTAssertTrue(fixture.align(.right))
+        XCTAssertEqual(fixture.span(of: layout.active).upperBound, trailing, accuracy: fixture.pixel)
+        XCTAssertTrue(fixture.align(.center))
+        let span = fixture.span(of: layout.active)
+        XCTAssertEqual((span.lowerBound + span.upperBound) / 2, layout.frame.midX, accuracy: fixture.pixel)
     }
 
     func testAStripThatFitsAndIsCentredAsABlockIsLeftWhereItWas() {
@@ -363,17 +414,24 @@ final class NiriAlignColumnTests: XCTestCase {
         }
     }
 
-    func testAFullSpanOrFullscreenColumnGetsTheSameOffsetFromEveryAlignment() {
-        for fullscreen in [false, true] {
-            let offsets = ColumnAlignment.allCases.map { alignment in
+    func testAnOversizedOrFullscreenColumnKeepsTheLeadingFitFallback() {
+        for mode in [SizingMode.normal, .fullscreen] {
+            for alignment in ColumnAlignment.allCases {
                 var fixture = makeFixture(Layout(
-                    widths: [0.5, 1.0, 0.5], active: 1, centering: .never, alwaysCenterSingleColumn: true
+                    widths: [0.5, 0.5, 0.5], active: 1
                 ))
-                if fullscreen { fixture.window(1).sizingMode = .fullscreen }
+                let active = fixture.state.activeColumnIndex
+                if mode == .normal {
+                    fixture.columns[active].width = .fixed(fixture.context.primarySpan + fixture.gap)
+                    fixture.columns[active].invalidateCachedPrimarySpan(orientation: fixture.orientation)
+                } else {
+                    fixture.window(active).sizingMode = mode
+                }
                 XCTAssertTrue(fixture.align(alignment))
-                return fixture.state.viewOffset
+                let span = fixture.span(of: active)
+                XCTAssertEqual(span.lowerBound, fixture.primaryStart, accuracy: fixture.pixel)
+                if mode == .normal { XCTAssertGreaterThan(span.upperBound, fixture.primaryEnd) }
             }
-            XCTAssertEqual(Set(offsets).count, 1, "fullscreen=\(fullscreen) \(offsets)")
         }
     }
 
@@ -393,9 +451,9 @@ final class NiriAlignColumnTests: XCTestCase {
 
                 let rect = try XCTUnwrap(fixture.renderedRects()[fixture.tokens[3]])
                 if alignment == .left {
-                    XCTAssertEqual(rect.minX, fixture.frame.minX + gap, accuracy: 0.5, "gap \(gap)")
+                    XCTAssertEqual(rect.minX, fixture.frame.minX + gap, accuracy: fixture.pixel, "gap \(gap)")
                 } else {
-                    XCTAssertEqual(rect.maxX, fixture.frame.maxX - gap, accuracy: 0.5, "gap \(gap)")
+                    XCTAssertEqual(rect.maxX, fixture.frame.maxX - gap, accuracy: fixture.pixel, "gap \(gap)")
                 }
             }
         }
@@ -414,6 +472,27 @@ final class NiriAlignColumnTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testALoneColumnUsingItsContainerSpanCanAlignToEitherEdge() {
+        let layout = Layout(widths: [0.5], singleWindowFit: SingleWindowFit(mode: .containerPrimarySpan))
+        var fixture = makeFixture(layout)
+
+        XCTAssertTrue(fixture.align(.left))
+        fixture.relayout()
+        XCTAssertEqual(
+            fixture.span(of: layout.active).lowerBound,
+            fixture.primaryStart + fixture.gap,
+            accuracy: fixture.pixel
+        )
+
+        XCTAssertTrue(fixture.align(.right))
+        fixture.relayout()
+        XCTAssertEqual(
+            fixture.span(of: layout.active).upperBound,
+            fixture.primaryEnd - fixture.gap,
+            accuracy: fixture.pixel
+        )
     }
 }
 
@@ -443,96 +522,83 @@ final class NiriAlignColumnRelayoutTests: XCTestCase {
         )
     }
 
-    private func alignedOffset(_ alignment: ColumnAlignment, in fixture: NiriWorkspaceScrollFixture) -> CGFloat {
-        fixture.state.computeAlignedOffset(
-            alignment,
-            containerIndex: fixture.state.activeColumnIndex,
-            containers: fixture.engine.columns(in: fixture.workspace),
-            context: context(of: fixture),
-            viewFrame: fixture.monitor.frame, scale: 2
-        )
-    }
-
-    private func isFullyVisible(_ index: Int, in fixture: NiriWorkspaceScrollFixture) -> Bool {
-        let columns = fixture.engine.columns(in: fixture.workspace)
-        let state = fixture.state
+    private func expectedOffset(_ alignment: ColumnAlignment, in fixture: NiriWorkspaceScrollFixture) -> CGFloat {
         let context = context(of: fixture)
-        let position: (Int) -> CGFloat = {
-            state.containerPosition(at: $0, containers: columns, gap: context.gaps, sizeKeyPath: \.settledWidth)
+        let columns = fixture.engine.columns(in: fixture.workspace)
+        let span = columns[fixture.state.activeColumnIndex][keyPath: context.orientation.settledSpanKeyPath]
+        let slack = context.primarySpan - span
+        return switch alignment {
+        case .left: -context.gaps
+        case .center: -slack / 2
+        case .right: context.gaps - slack
         }
-        let start = position(index) - position(state.activeColumnIndex) - state.viewOffset
-        return start >= -0.5 && start + columns[index].settledWidth <= context.workingFrame.width + 0.5
     }
 
-    func testOutsideAlwaysTheAlignedPositionSurvivesRelayouts() throws {
-        for center in [CenterFocusedColumn.never, .onOverflow] {
+    func testTheAlignedPositionSurvivesRelayoutsWithoutChangingCenterMode() throws {
+        for center in CenterFocusedColumn.allCases {
             for alignment in edges {
                 let fixture = try makeFixture(center: center, windowCount: 7)
                 defer { fixture.stop() }
                 let before = fixture.state
-                let aligned = alignedOffset(alignment, in: fixture)
+                let aligned = expectedOffset(alignment, in: fixture)
+                let pixel = 1 / max(fixture.engine.displayScale(in: fixture.workspace), 1)
 
                 perform(.alignColumn(alignment), in: fixture)
                 _ = try fixture.reconcile()
                 _ = try fixture.reconcile()
 
-                XCTAssertEqual(fixture.state.viewOffset, aligned, "\(center) \(alignment)")
+                XCTAssertEqual(fixture.state.viewOffset, aligned, accuracy: pixel, "\(center) \(alignment)")
                 XCTAssertEqual(fixture.state.activeColumnIndex, before.activeColumnIndex)
                 XCTAssertEqual(fixture.state.selectedNodeId, before.selectedNodeId)
+                XCTAssertEqual(fixture.controller.settings.niri.centerFocusedColumn, center)
+                XCTAssertEqual(fixture.engine.centerFocusedColumn, center)
             }
         }
     }
 
-    func testUnderAlwaysLeftAndRightDoNothingAndCenterStillCenters() throws {
+    func testFocusNavigationAfterAnEdgeAlignmentUsesTheConfiguredCenterMode() throws {
         let fixture = try makeFixture(center: .always)
         defer { fixture.stop() }
-        let centred = fixture.state
-        XCTAssertEqual(centred.viewOffset, alignedOffset(.center, in: fixture))
-
-        for alignment in edges {
-            perform(.alignColumn(alignment), in: fixture)
-            XCTAssertEqual(fixture.state, centred, "\(alignment)")
-        }
-        perform(.alignColumn(.center), in: fixture)
-        _ = try fixture.reconcile()
-
-        XCTAssertEqual(fixture.state.viewOffset, centred.viewOffset)
-        XCTAssertEqual(fixture.state.activeColumnIndex, centred.activeColumnIndex)
-        XCTAssertEqual(fixture.state.selectedNodeId, centred.selectedNodeId)
-    }
-
-    func testSwitchingToOnOverflowThenAligningLeftKeepsThePairVisible() throws {
-        let fixture = try makeFixture(center: .always)
-        defer { fixture.stop() }
-        let controller = fixture.controller
         let active = fixture.state.activeColumnIndex
-        let pairIsVisible = { [self] in
-            isFullyVisible(active, in: fixture) && isFullyVisible(active + 1, in: fixture)
-        }
-        XCTAssertFalse(pairIsVisible())
+        let pixel = 1 / max(fixture.engine.displayScale(in: fixture.workspace), 1)
 
-        XCTAssertEqual(
-            controller.commandHandler.performCommand(.sizing(.setCenterFocusedColumn(.onOverflow))),
-            .executed
-        )
-        XCTAssertEqual(controller.settings.niri.centerFocusedColumn, .onOverflow)
-        XCTAssertEqual(fixture.engine.centerFocusedColumn, .onOverflow)
         perform(.alignColumn(.left), in: fixture)
         _ = try fixture.reconcile()
-        let aligned = fixture.state.viewOffset
-        XCTAssertEqual(aligned, alignedOffset(.left, in: fixture))
-        XCTAssertTrue(pairIsVisible())
+        XCTAssertEqual(fixture.state.viewOffset, expectedOffset(.left, in: fixture), accuracy: pixel)
 
         for action in [FocusNavigationAction.upOrRight, .downOrLeft] {
             perform(action, in: fixture)
             _ = try fixture.reconcile()
-            XCTAssertTrue(pairIsVisible(), "\(action)")
+            XCTAssertEqual(fixture.state.viewOffset, expectedOffset(.center, in: fixture), accuracy: pixel, "\(action)")
         }
         XCTAssertEqual(fixture.state.activeColumnIndex, active)
-        XCTAssertEqual(fixture.state.viewOffset, aligned)
-        XCTAssertEqual(
-            controller.commandHandler.performCommand(.sizing(.setCenterFocusedColumn(.onOverflow))), .noChange
+    }
+
+    func testConfirmingAPendingFocusMoveKeepsTheNewAlignmentOfThatSameColumn() throws {
+        let fixture = try makeFixture(center: .always, windowCount: 7)
+        defer { fixture.stop() }
+        let controller = fixture.controller
+        let original = fixture.selectedToken
+
+        perform(.upOrRight, in: fixture)
+        let token = try XCTUnwrap(fixture.selectedToken)
+        XCTAssertNotEqual(token, original)
+        let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest(for: token))
+        let entry = try XCTUnwrap(fixture.manager.entry(for: token))
+        let pixel = 1 / max(fixture.engine.displayScale(in: fixture.workspace), 1)
+        let aligned = expectedOffset(.left, in: fixture)
+
+        perform(.alignColumn(.left), in: fixture)
+        XCTAssertEqual(fixture.state.viewOffset, aligned, accuracy: pixel)
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: entry, isWorkspaceActive: true, appFullscreen: false, activeRequestId: request.requestId
         )
+
+        XCTAssertNil(controller.intentLedger.activeManagedRequest(for: token))
+        XCTAssertEqual(fixture.manager.nativeManagedFocusToken, token)
+        XCTAssertEqual(fixture.state.viewOffset, aligned, accuracy: pixel)
+        _ = try fixture.reconcile()
+        XCTAssertEqual(fixture.state.viewOffset, aligned, accuracy: pixel)
     }
 
     func testAlignDoesNothingOnDwindle() throws {
@@ -542,22 +608,30 @@ final class NiriAlignColumnRelayoutTests: XCTestCase {
         let sequence = fixture.manager.worldSeq
 
         for alignment in ColumnAlignment.allCases {
-            _ = fixture.controller.commandHandler.performCommand(.focusNavigation(.alignColumn(alignment)))
+            XCTAssertEqual(
+                fixture.controller.commandHandler.performCommand(.focusNavigation(.alignColumn(alignment))),
+                .ignoredLayoutMismatch
+            )
         }
 
         XCTAssertEqual(fixture.state, before)
         XCTAssertEqual(fixture.manager.worldSeq, sequence)
     }
 
-    func testTheCenterModeCommandWorksFromADwindleWorkspace() throws {
-        let fixture = try makeFixture(center: .always, layout: .dwindle)
+    func testARefusedAlignmentReportsNoChangeWithoutMovingTheViewportOrRequestingLayout() throws {
+        let fixture = try makeFixture(center: .always, windowCount: 1)
         defer { fixture.stop() }
+        let before = fixture.state
+        let refresh = fixture.controller.layoutRefreshController
+        refresh.layoutState.pendingRefresh = nil
 
-        XCTAssertEqual(
-            fixture.controller.commandHandler.performCommand(.sizing(.setCenterFocusedColumn(.onOverflow))),
-            .executed
-        )
-
-        XCTAssertEqual(fixture.controller.settings.niri.centerFocusedColumn, .onOverflow)
+        for alignment in edges {
+            XCTAssertEqual(
+                fixture.controller.commandHandler.performCommand(.focusNavigation(.alignColumn(alignment))),
+                .noChange
+            )
+        }
+        XCTAssertEqual(fixture.state, before)
+        XCTAssertNil(refresh.layoutState.pendingRefresh)
     }
 }

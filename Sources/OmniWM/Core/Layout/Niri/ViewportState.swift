@@ -29,6 +29,8 @@ struct ViewportState: Equatable {
 
     var clickFocusedNodeId: NodeId?
 
+    var explicitlyAlignedNodeId: NodeId?
+
     var viewOffsetToRestore: CGFloat?
 
     var activatePrevColumnOnRemoval: CGFloat?
@@ -37,6 +39,11 @@ struct ViewportState: Equatable {
 }
 
 extension ViewportState {
+    var hasExplicitAlignment: Bool {
+        guard let explicitlyAlignedNodeId else { return false }
+        return explicitlyAlignedNodeId == selectedNodeId
+    }
+
     var hasPendingOffsetAnimation: Bool {
         switch offsetTransition.kind {
         case .spring,

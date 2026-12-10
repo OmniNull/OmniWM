@@ -12,7 +12,6 @@ focus-window-or-workspace-up
 focus-column
 focus-column-first
 focus-column-last
-center-column
 center-visible-columns
 align-column-left
 align-column-center
@@ -62,9 +61,6 @@ set-container-primary-span
 set-window-primary-span
 set-window-secondary-span
 set-visible-containers
-set-center-focused-column-never
-set-center-focused-column-always
-set-center-focused-column-on-overflow
 swap-workspace-with-monitor
 balance-sizes
 move-to-root

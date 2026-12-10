@@ -93,7 +93,8 @@ enum SettingsListIdentity {
 
     static func key(for row: SettingsLuauValue, in path: [String]) -> SettingsLuauValue {
         if case let .string(id) = row["id"] {
-            if path == ["appTheming", "custom"] || path == ["hotkeys"] { return .string(id) }
+            if path == ["hotkeys"] { return .string(HotkeyBindingRegistry.canonicalizeSavedID(id)) }
+            if path == ["appTheming", "custom"] { return .string(id) }
             return .string(UUID(uuidString: id)?.uuidString ?? id)
         }
         if path == ["monitorOrientationOverrides"] || (path.first == "routing" && path.last == "monitors") {

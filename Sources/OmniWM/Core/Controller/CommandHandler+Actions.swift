@@ -39,7 +39,7 @@ extension CommandHandler {
         case let .column(index):
             controller.niriLayoutHandler.focusColumnInNiri(index: index)
         case let .alignColumn(alignment):
-            controller.niriLayoutHandler.alignColumn(alignment)
+            return controller.niriLayoutHandler.alignColumn(alignment) ? .executed : .noChange
         case .centerVisibleColumns:
             controller.niriLayoutHandler.centerVisibleColumns()
         }
@@ -276,8 +276,6 @@ extension CommandHandler {
             layoutHandler(as: LayoutSizable.self)?.balanceSizes()
         case let .setVisibleContainers(count):
             return controller.setVisibleContainerCount(count) ? .executed : .noChange
-        case let .setCenterFocusedColumn(mode):
-            return controller.setCenterFocusedColumn(mode) ? .executed : .noChange
         case .undo:
             stepLayoutHistory(undo: true, controller: controller)
         case .redo:

@@ -15,9 +15,6 @@ public enum IPCSizingCommandName: String, CaseIterable, Hashable, Sendable {
     case setWindowPrimarySpan = "set-window-primary-span"
     case setWindowSecondarySpan = "set-window-secondary-span"
     case setVisibleContainers = "set-visible-containers"
-    case setCenterFocusedColumnNever = "set-center-focused-column-never"
-    case setCenterFocusedColumnAlways = "set-center-focused-column-always"
-    case setCenterFocusedColumnOnOverflow = "set-center-focused-column-on-overflow"
 }
 
 public enum IPCSizingCommand: Equatable, Sendable {
@@ -34,9 +31,6 @@ public enum IPCSizingCommand: Equatable, Sendable {
     case setWindowPrimarySpan(change: IPCSizeChange)
     case setWindowSecondarySpan(change: IPCSizeChange)
     case setVisibleContainers(count: Int)
-    case setCenterFocusedColumnNever
-    case setCenterFocusedColumnAlways
-    case setCenterFocusedColumnOnOverflow
 
     public var name: IPCSizingCommandName {
         switch self {
@@ -66,12 +60,6 @@ public enum IPCSizingCommand: Equatable, Sendable {
             .setWindowSecondarySpan
         case .setVisibleContainers:
             .setVisibleContainers
-        case .setCenterFocusedColumnNever:
-            .setCenterFocusedColumnNever
-        case .setCenterFocusedColumnAlways:
-            .setCenterFocusedColumnAlways
-        case .setCenterFocusedColumnOnOverflow:
-            .setCenterFocusedColumnOnOverflow
         }
     }
 
@@ -109,12 +97,6 @@ public enum IPCSizingCommand: Equatable, Sendable {
                 throw IPCCommandRequestConstructionError.invalidArgumentType
             }
             self = .setVisibleContainers(count: count)
-        case .setCenterFocusedColumnNever:
-            self = try arguments.requireNoArguments(.setCenterFocusedColumnNever)
-        case .setCenterFocusedColumnAlways:
-            self = try arguments.requireNoArguments(.setCenterFocusedColumnAlways)
-        case .setCenterFocusedColumnOnOverflow:
-            self = try arguments.requireNoArguments(.setCenterFocusedColumnOnOverflow)
         }
     }
 }

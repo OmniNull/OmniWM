@@ -352,7 +352,7 @@ extension HotkeyBinding {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let id = try container.decode(String.self, forKey: .id)
+        let id = try HotkeyBindingRegistry.canonicalizeSavedID(container.decode(String.self, forKey: .id))
         let trigger = try container.decodeIfPresent(HotkeyTrigger.self, forKey: .binding) ?? .unassigned
         guard let command = HotkeyBindingRegistry.command(for: id) else {
             throw DecodingError.dataCorruptedError(
@@ -395,7 +395,7 @@ struct PersistedHotkeyBinding: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
+        id = try HotkeyBindingRegistry.canonicalizeSavedID(container.decode(String.self, forKey: .id))
         binding = try container.decodeIfPresent(HotkeyTrigger.self, forKey: .binding) ?? .unassigned
         modeKey = try HotkeyBindingRegistry.canonicalizeModeKey(
             container.decodeIfPresent(KeyBinding.self, forKey: .modeKey)

@@ -791,7 +791,6 @@ export type ConfigCommands = {
     read appOpen: (app_id: string) -> ConfigAction,
     read balanceSizes: () -> ConfigAction,
     read beginPrefix: () -> ConfigAction,
-    read centerColumn: () -> ConfigAction,
     read centerVisibleColumns: () -> ConfigAction,
     read closeFocusedWindow: () -> ConfigAction,
     read consumeOrExpelWindowLeft: () -> ConfigAction,
@@ -860,9 +859,6 @@ export type ConfigCommands = {
     read resizeFocused: (resize_operation: "grow" | "shrink") -> ConfigAction,
     read scratchpad: ((word2: "assign", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction)
         & ((word2: "toggle", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction),
-    read setCenterFocusedColumn: ((word2: "always") -> ConfigAction)
-        & ((word2: "never") -> ConfigAction)
-        & ((word2: "on-overflow") -> ConfigAction),
     read setContainerPrimarySpan: (size_change: string) -> ConfigAction,
     read setVisibleContainers: (visible_container_count: "0" | "1" | "2" | "3" | "4" | "5") -> ConfigAction,
     read setWindowPrimarySpan: (size_change: string) -> ConfigAction,

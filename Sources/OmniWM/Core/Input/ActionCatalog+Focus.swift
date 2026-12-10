@@ -124,7 +124,7 @@ extension ActionCatalog {
     static func appendCenteringBindings(_ specs: inout [ActionSpec]) {
         for alignment in ColumnAlignment.allCases {
             specs.append(action(
-                id: alignment == .center ? "centerColumn" : "alignColumn.\(alignment.rawValue)",
+                id: "alignColumn.\(alignment.rawValue)",
                 command: .focusNavigation(.alignColumn(alignment)),
                 category: .layout,
                 binding: .unassigned,

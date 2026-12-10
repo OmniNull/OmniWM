@@ -265,15 +265,16 @@ extension AXEventHandler {
         else { return nil }
         let preferredFrame = node.renderedFrame ?? node.frame
         var state = controller.workspaceManager.niriViewportState(for: wsId)
-        let preservesPointerViewport = switch observation.focusObservation {
+        let preservesEchoViewport = switch observation.focusObservation {
         case let .echoOf(intent),
              let .lateEcho(intent):
             intent.origin.preservesViewportOnActivation
+                || (state.hasExplicitAlignment && state.selectedNodeId == node.id)
         case .external: false
         }
         let animationDriver = controller.workspaceManager.animationDriver
         let preserveViewport = animationDriver.hasUserMotion(in: wsId)
-            || preservesPointerViewport
+            || preservesEchoViewport
             || preservesAppTerminationRecoveryViewport(for: entry.token)
         let clickFocusWithoutScrolling = controller.settings.focus.clickFocusWithoutScrolling
             && hasRecentMouseFocusIntent(for: entry.token)

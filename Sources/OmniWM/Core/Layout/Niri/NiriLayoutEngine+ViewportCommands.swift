@@ -17,14 +17,12 @@ extension NiriLayoutEngine {
         )
         let scale = displayScale(in: context.workspaceId)
         let viewFrame = monitorForWorkspace(context.workspaceId)?.frame
-        let centersAlways = effectiveSettings(in: context.workspaceId).centerFocusedColumn == .always
         return withProjectedViewport(
             state: &state,
             context: context
         ) { columns, projectedState in
             guard alignment == .center
-                || !centersAlways
-                && singleWindowLayoutContext(in: context.workspaceId) == nil
+                || singleWindowLayoutContext(in: context.workspaceId) == nil
                 && !centresWholeStrip(columns, context: context)
             else { return false }
             let singleOrigin = singleWindowGestureOrigin(context: context)
@@ -40,9 +38,12 @@ extension NiriLayoutEngine {
                 context: context,
                 viewFrame: viewFrame,
                 scale: scale,
-                edgePeeks: edgePeekSpans(in: context.workspaceId)
+                edgePeeks: alignment == .center ? nil : edgePeekSpans(in: context.workspaceId)
             )
             projectedState.preservesGestureOffset = false
+            projectedState.explicitlyAlignedNodeId = alignment != .center
+                && effectiveSettings(in: context.workspaceId).centerFocusedColumn == .always
+                ? projectedState.selectedNodeId : nil
             projectedState.animateToOffset(
                 targetOffset,
                 motion: context.motion,

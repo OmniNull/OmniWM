@@ -125,13 +125,6 @@ extension WMController {
         return true
     }
 
-    func setCenterFocusedColumn(_ mode: CenterFocusedColumn) -> Bool {
-        guard settings.niri.centerFocusedColumn != mode else { return false }
-        settings.niri.centerFocusedColumn = mode
-        updateNiriConfig(centerFocusedColumn: mode)
-        return true
-    }
-
     func rebalanceNiriSizesForVisibleContainerCountChange(on monitorId: Monitor.ID? = nil) {
         niriLayoutHandler.balanceSizesAllWorkspaces(on: monitorId, onlyAutomaticSpans: true)
     }

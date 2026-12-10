@@ -15,6 +15,7 @@ extension ViewportState {
         centerMode: CenterFocusedColumn = .never,
         alwaysCenterSingleColumn: Bool = false
     ) {
+        explicitlyAlignedNodeId = nil
         guard !columns.isEmpty else {
             endGestureWithoutSnap(currentOffset: currentOffset)
             return
