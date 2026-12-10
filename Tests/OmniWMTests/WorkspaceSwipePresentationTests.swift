@@ -1420,22 +1420,22 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let location = fixture.monitor.frame.center
         let touch = MouseEventHandler.GestureTouchSample(phase: .began, normalizedPosition: CGPoint(x: 0.5, y: 0.5))
 
-        func tap(at timestamp: TimeInterval) {
+        func tap(began: TimeInterval, ended: TimeInterval) {
             controller.mouseEventHandler.receiveTapGestureEvent(.init(
-                location: location, phaseRawValue: NSEvent.Phase.began.rawValue, timestamp: timestamp, touches: [touch]
+                location: location, phaseRawValue: NSEvent.Phase.began.rawValue, timestamp: began, touches: [touch]
             ))
             controller.mouseEventHandler.receiveTapGestureEvent(.init(
-                location: location, phaseRawValue: NSEvent.Phase.ended.rawValue, timestamp: timestamp + 0.2, touches: []
+                location: location, phaseRawValue: NSEvent.Phase.ended.rawValue, timestamp: ended, touches: []
             ))
         }
 
-        tap(at: 1)
+        tap(began: 1, ended: 1.2)
         XCTAssertFalse(fixture.capture.hasPendingFirstFrames)
 
         fixture.swipe.warmPreviews()
         try await fixture.driver.waitForStarts(1)
         let stream = fixture.driver.streams[0]
-        tap(at: 2)
+        tap(began: 2, ended: 2.2)
         stream.completeStart()
         try await publishWorkspaceSwipeTestFrame(through: stream, into: fixture.capture)
         try await fixture.driver.waitForStops(1)
