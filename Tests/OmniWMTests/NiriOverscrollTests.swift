@@ -27,6 +27,7 @@ final class NiriOverscrollTests: XCTestCase {
                     )
                     for projected in [-10_000.0, 10_000.0] {
                         var state = ViewportState()
+                        state.activeColumnIndex = projected < 0 ? 0 : columns.count - 1
                         state.endGesture(
                             currentOffset: 0, projectedOffset: projected, columns: columns, geometry: geometry,
                             motion: .disabled, snapToColumn: snap
@@ -52,6 +53,7 @@ final class NiriOverscrollTests: XCTestCase {
                 let columns = columns(Array(repeating: 100, count: count), orientation: .horizontal)
                 for projected in [-10_000.0, 10_000.0] {
                     var state = ViewportState()
+                    state.activeColumnIndex = projected < 0 ? 0 : columns.count - 1
                     state.endGesture(
                         currentOffset: 0, projectedOffset: projected, columns: columns,
                         geometry: NiriViewportGeometry(
@@ -62,6 +64,34 @@ final class NiriOverscrollTests: XCTestCase {
                     )
                     XCTAssertEqual(state.viewOffset, projected < 0 ? -285 : 85)
                 }
+            }
+        }
+    }
+
+    func testSnapFlickOnlyReachesDistantOverscrollBoundaryAfterDraggingAcrossColumns() {
+        let strip = columns([510, 510, 510, 510, 510], orientation: .horizontal)
+        let geometry = NiriViewportGeometry(
+            gap: 10, viewportSpan: 1550, orientation: .horizontal,
+            edgeOverscroll: .enabled(visibleFraction: 0.05)
+        )
+        let cases: [(direction: Int, projection: Double, boundary: CGFloat)] = [
+            (-1, -3_040, -1_514.5),
+            (1, 2_000, 2_554.5)
+        ]
+        for (direction, projection, boundary) in cases {
+            for drag in [60.0, 1_100.0] {
+                var state = ViewportState()
+                state.activeColumnIndex = 2
+                state.viewOffset = -520
+                state.endGesture(
+                    currentOffset: -520 + Double(direction) * drag, projectedOffset: projection,
+                    columns: strip, geometry: geometry, motion: .disabled
+                )
+
+                let crossesColumns = drag > 60
+                XCTAssertEqual(state.activeColumnIndex, 2 + direction * (crossesColumns ? 2 : 1))
+                let viewStart = state.columnX(at: state.activeColumnIndex, columns: strip, gap: 10) + state.viewOffset
+                XCTAssertEqual(viewStart, crossesColumns ? boundary : 520 + CGFloat(direction) * 10)
             }
         }
     }

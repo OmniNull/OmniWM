@@ -68,6 +68,39 @@ final class NiriKeyboardFocusTests: XCTestCase {
         }
     }
 
+    func testFocusColumnCommandSubmitsFocusWithoutBlockingTheScroll() throws {
+        try withFixture { fixture in
+            let controller = fixture.controller
+            XCTAssertNotEqual(fixture.state.selectedNodeId, fixture.windows[0].id)
+
+            let result = controller.commandHandler.performCommand(.focusNavigation(.columnFirst), source: .ipc)
+            XCTAssertEqual(result, .executed)
+
+            let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+            XCTAssertEqual(request.token, fixture.windows[0].token)
+            XCTAssertEqual(fixture.recorder.operations, [.submittedFocus(request.token)])
+            XCTAssertTrue(controller.intentLedger.defersRetryRaise(for: request))
+            XCTAssertNotNil(controller.layoutRefreshController.layoutState.pendingRefresh)
+        }
+    }
+
+    func testTraverseShortcutsSubmitFocusWhenChangingColumns() throws {
+        for (action, targetIndex) in [(FocusNavigationAction.downOrLeft, 0), (.upOrRight, 2)] {
+            try withFixture(selection: 1) { fixture in
+                let controller = fixture.controller
+                let hotkey = HotkeyInvocation(command: .focusNavigation(action), trigger: nil)
+                let target = fixture.windows[targetIndex].token
+
+                XCTAssertEqual(controller.commandHandler.handleHotkeyInvocation(hotkey), .executed)
+
+                let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+                XCTAssertEqual(request.token, target)
+                XCTAssertEqual(fixture.recorder.operations, [.submittedFocus(target)])
+                XCTAssertTrue(controller.intentLedger.defersRetryRaise(for: request))
+            }
+        }
+    }
+
     func testKeyboardTraceLinksIntakeSequenceToSelectedAndPendingWindow() throws {
         try withFixture { fixture in
             let controller = fixture.controller

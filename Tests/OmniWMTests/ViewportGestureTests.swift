@@ -203,4 +203,101 @@ final class ViewportGestureTests: XCTestCase {
         XCTAssertEqual(state.viewOffset, -40)
         XCTAssertEqual(state.offsetTransition.kind, .jump)
     }
+
+    func testShortSnapFlickDoesNotSkipTheNextColumn() throws {
+        let geometry = NiriViewportGeometry(gap: 10, viewportSpan: 1550, orientation: .horizontal)
+        let workspaceId = WorkspaceDescriptor.ID()
+        for centerMode in CenterFocusedColumn.allCases {
+            for direction in [-1.0, 1.0] {
+                let driver = AnimationDriver()
+                driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: 1)
+                driver.updateGesture(
+                    in: workspaceId, delta: direction * 27.5, timestamp: 1,
+                    isTrackpad: true, viewportWidth: Double(geometry.viewportSpan)
+                )
+                let sample = try XCTUnwrap(driver.sampleGestureEnd(
+                    in: workspaceId, isTrackpad: true, viewportWidth: Double(geometry.viewportSpan), timestamp: 1.015
+                ))
+                var state = makeState(activeColumnIndex: 2, viewOffset: -520)
+                state.endGesture(
+                    currentOffset: -520 + sample.relativeOffset,
+                    projectedOffset: -520 + sample.relativeProjectedOffset,
+                    columns: columns([510, 510, 510, 510, 510]),
+                    geometry: geometry,
+                    motion: .disabled,
+                    centerMode: centerMode
+                )
+
+                let expectedIndex = 2 + Int(direction)
+                let expectedViewStart = 520 + direction * (centerMode == .always ? 520 : 10)
+                XCTAssertEqual(state.activeColumnIndex, expectedIndex)
+                XCTAssertEqual(Double(state.viewOffset) + Double(state.activeColumnIndex) * 520, expectedViewStart)
+            }
+        }
+    }
+
+    func testCappedShortFlickKeepsTheViewportWhenTheAdjacentColumnAlreadyFits() {
+        let strip = columns([510, 510, 510, 510, 510])
+        let geometry = NiriViewportGeometry(gap: 10, viewportSpan: 1550, orientation: .horizontal)
+        let cases: [(initialOffset: CGFloat, drag: Double, projectedOffset: Double, target: Int)] = [
+            (-10, 60, 1_000, 3),
+            (-1_030, -60, -2_040, 1)
+        ]
+        for (initialOffset, drag, projectedOffset, target) in cases {
+            var state = makeState(activeColumnIndex: 2, viewOffset: initialOffset)
+            state.endGesture(
+                currentOffset: Double(initialOffset) + drag, projectedOffset: projectedOffset,
+                columns: strip, geometry: geometry, motion: .disabled
+            )
+
+            XCTAssertEqual(state.activeColumnIndex, target)
+            let viewStart = state.columnX(at: state.activeColumnIndex, columns: strip, gap: 10) + state.viewOffset
+            XCTAssertEqual(viewStart, 1_040 + initialOffset)
+        }
+    }
+
+    func testCenteredShortFlickKeepsTheAdjacentColumnSnapOffset() {
+        let geometry = NiriViewportGeometry(
+            gap: 10,
+            viewportSpan: 1_000,
+            orientation: .horizontal,
+            workingArea: CGRect(x: 80, y: 30, width: 1_000, height: 840),
+            viewFrame: CGRect(x: 0, y: 0, width: 1_200, height: 900),
+            scale: 2
+        )
+        let cases: [(mode: SizingMode, width: CGFloat, offset: CGFloat)] = [
+            (.normal, 999.5, -0.25),
+            (.maximized, 1_200, 80),
+            (.fullscreen, 1_200, 0)
+        ]
+        for (mode, width, offset) in cases {
+            let strip = columns([500, width, 500])
+            let window = NiriWindow(token: WindowToken(pid: 1, windowId: 1))
+            window.sizingMode = mode
+            strip[1].appendChild(window)
+            for projectedOffset in [510.0, 1_140] {
+                var state = makeState(viewOffset: -250)
+                state.endGesture(
+                    currentOffset: -190, projectedOffset: projectedOffset, columns: strip,
+                    geometry: geometry, motion: .disabled, centerMode: .always
+                )
+
+                XCTAssertEqual(state.activeColumnIndex, 1, "\(mode), projection \(projectedOffset)")
+                XCTAssertEqual(state.viewOffset, offset, "\(mode), projection \(projectedOffset)")
+            }
+        }
+    }
+
+    func testSnapStillCrossesMultipleColumnsAfterDraggingAcrossThem() {
+        var state = makeState(viewOffset: -10)
+        state.endGesture(
+            currentOffset: 1250,
+            projectedOffset: 1490,
+            columns: columns([510, 510, 510, 510, 510]),
+            geometry: NiriViewportGeometry(gap: 10, viewportSpan: 520, orientation: .horizontal),
+            motion: .disabled
+        )
+
+        XCTAssertEqual(state.activeColumnIndex, 3)
+    }
 }

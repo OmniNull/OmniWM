@@ -371,7 +371,7 @@ extension MouseEventHandler {
         if let selectedWindow {
             rememberViewportFocusAnchor(selectedWindow, engine: engine, wsId: wsId)
             if shouldFocusSelection {
-                focusViewportSelectionAfterGesture(selectedWindow)
+                focusViewportSelectionAfterGesture(selectedWindow, in: wsId)
             }
         }
         if controller.workspaceManager.animationDriver.hasMotion(in: wsId) {
