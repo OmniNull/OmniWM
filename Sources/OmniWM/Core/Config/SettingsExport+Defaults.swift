@@ -205,7 +205,8 @@ extension SettingsExport.Borders {
             gradient: nil,
             glow: nil,
             floatingColor: nil,
-            floatingDarkColor: nil
+            floatingDarkColor: nil,
+            aboveWindows: false
         )
     }
 }

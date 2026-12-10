@@ -234,12 +234,14 @@ final class BorderSurfaceTests: XCTestCase {
     private let configRed = BorderConfig(
         enabled: true,
         width: 4,
-        color: SettingsColor(red: 1, green: 0, blue: 0, alpha: 1)
+        color: SettingsColor(red: 1, green: 0, blue: 0, alpha: 1),
+        aboveWindows: true
     )
     private let configBlue = BorderConfig(
         enabled: true,
         width: 4,
-        color: SettingsColor(red: 0, green: 0, blue: 1, alpha: 1)
+        color: SettingsColor(red: 0, green: 0, blue: 1, alpha: 1),
+        aboveWindows: true
     )
 
     private func token(windowId: Int = 77, pid: pid_t = 1234) -> WindowToken {
@@ -653,6 +655,7 @@ final class BorderSurfaceTests: XCTestCase {
     @MainActor
     func testMouseUpRestoresFocusBorderOnlyWhenWindowServerReportsItBelowTheTarget() async throws {
         let (controller, entry) = try reconcileFixture()
+        controller.settings.borders.aboveWindows = true
         let recorder = BorderOperationsRecorder()
         recorder.windowInfoProvider = { WindowServerInfo(id: $0, pid: entry.pid, level: 0, frame: .zero) }
         let applier = makeApplier(recorder) { _ in self.sample(WindowCornerRadii(uniform: 13)) }
@@ -1508,6 +1511,51 @@ final class BorderSurfaceTests: XCTestCase {
             XCTAssertEqual(panel.renderedCornerRadii, WindowCornerRadii(uniform: radius + 2))
         }
         XCTAssertEqual(probe.requests.count, 5)
+    }
+
+    @MainActor
+    func testSettledBorderStaysUnderTheTargetUnlessAboveWindowsIsOn() async throws {
+        for aboveWindows in [false, true] {
+            var config = configRed
+            config.aboveWindows = aboveWindows
+            let applier = try await settledApplier(config)
+            defer { applier.applier.cleanup() }
+            let target = UInt32(token().windowId)
+            XCTAssertEqual(applier.recorder.orderCalls.last?.order, aboveWindows ? .above : .below)
+            XCTAssertEqual(applier.applier.ringWindowId(orderedAbove: target) != nil, aboveWindows)
+        }
+    }
+
+    @MainActor
+    func testTurningAboveWindowsOffMovesTheSettledBorderUnderTheTarget() async throws {
+        let applier = try await settledApplier(configRed)
+        defer { applier.applier.cleanup() }
+        let target = UInt32(token().windowId)
+        XCTAssertNotNil(applier.applier.ringWindowId(orderedAbove: target))
+        var below = configRed
+        below.aboveWindows = false
+        _ = applier.applier.apply(desired(below), forceOrdering: false)
+        XCTAssertEqual(applier.recorder.orderCalls.last?.order, .below)
+        XCTAssertNil(applier.applier.ringWindowId(orderedAbove: target))
+    }
+
+    @MainActor
+    private func settledApplier(
+        _ config: BorderConfig
+    ) async throws -> (applier: BorderSurfaceApplier, recorder: BorderOperationsRecorder) {
+        let recorder = BorderOperationsRecorder()
+        let probe = DeferredCornerProbe()
+        let applier = probe.applier(recorder)
+        let started = expectation(description: "corner query")
+        probe.onRequest = { started.fulfill() }
+        _ = applier.apply(desired(config), forceOrdering: false)
+        await fulfillment(of: [started], timeout: failureBound)
+        let resolved = expectation(description: "corner sample")
+        applier.onCornerSampleResolved = { resolved.fulfill() }
+        probe.complete(sample(WindowCornerRadii(uniform: 20)))
+        await fulfillment(of: [resolved], timeout: failureBound)
+        _ = applier.apply(desired(config), forceOrdering: false)
+        return (applier, recorder)
     }
 
     @MainActor

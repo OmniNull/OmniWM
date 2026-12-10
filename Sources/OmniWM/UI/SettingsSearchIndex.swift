@@ -51,6 +51,12 @@ extension SettingsSearchIndex {
         setting("Border Width", section: .appearance, tab: "borders", anchor: "Border Width"),
         setting("Border Color", section: .appearance, tab: "borders", anchor: "Border Color"),
         setting(
+            "Draw Border Above Windows",
+            section: .appearance,
+            tab: "borders",
+            anchor: "Draw Border Above Windows"
+        ),
+        setting(
             "Floating Window Border Color",
             section: .appearance,
             tab: "borders",

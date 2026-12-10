@@ -44,6 +44,10 @@ final class BorderSettings {
         didSet { onChange?() }
     }
 
+    var aboveWindows = BorderSettings.defaults.aboveWindows ?? false {
+        didSet { onChange?() }
+    }
+
     func setDarkGradientColor(
         _ color: SettingsColor?,
         at keyPath: WritableKeyPath<BorderGradientColors, SettingsColor?>
@@ -64,7 +68,8 @@ final class BorderSettings {
             gradient: gradient,
             glow: glow,
             floatingColor: floatingColor,
-            floatingDarkColor: floatingDarkColor
+            floatingDarkColor: floatingDarkColor,
+            aboveWindows: aboveWindows
         )
     }
 
@@ -79,6 +84,7 @@ final class BorderSettings {
         glow = Self.validatedGlow(values.glow, fallback: glow)
         floatingColor = Self.validatedColor(values.floatingColor, keepingPrevious: floatingColor)
         floatingDarkColor = Self.validatedColor(values.floatingDarkColor, keepingPrevious: floatingDarkColor)
+        aboveWindows = values.aboveWindows ?? false
     }
 
     private static func validatedWidth(_ width: Double) -> Double {

@@ -109,7 +109,7 @@ final class BorderSurfaceApplier {
             desiredSize: desired.frame.size,
             refresh: refreshCornerRadii && desired.presentation == nil
         )
-        let ordersAboveTarget = desired.presentation == nil
+        let ordersAboveTarget = desired.config.aboveWindows && desired.presentation == nil
             && (cornerSample != nil || retryIsExhausted(for: desired.token, desiredSize: desired.frame.size))
         if appliedOrdersAboveTarget == ordersAboveTarget, canReuseAppliedBorder(desired, cornerSample: cornerSample) {
             BorderOpMetricsRecorder.shared.noteShortCircuit()

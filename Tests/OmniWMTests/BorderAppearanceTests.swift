@@ -393,6 +393,29 @@ final class BorderAppearanceTests: XCTestCase {
         XCTAssertEqual(try SettingsLuauFixture.decode(data).borders.floatingDarkColor, solidBlue)
     }
 
+    func testAboveWindowsDefaultsOffAndRoundTripsThroughLuau() throws {
+        XCTAssertEqual(SettingsExport.defaults().borders.aboveWindows, false)
+        var export = SettingsExport.defaults()
+        export.borders.aboveWindows = true
+
+        let data = try SettingsLuauDocument.initialSource(export)
+
+        XCTAssertNotNil(try SettingsLuauFixture.fields(in: data)["borders"]?["aboveWindows"])
+        XCTAssertEqual(try SettingsLuauFixture.decode(data).borders.aboveWindows, true)
+    }
+
+    @MainActor
+    func testBorderSettingsReadAMissingAboveWindowsKeyAsOff() {
+        let settings = BorderSettings()
+        var values = SettingsExport.Borders.defaults()
+        values.aboveWindows = true
+        settings.apply(values)
+        XCTAssertTrue(settings.aboveWindows)
+        values.aboveWindows = nil
+        settings.apply(values)
+        XCTAssertFalse(settings.aboveWindows)
+    }
+
     func testFloatingColorClampsComponentsAndKeepsPreviousWhenInvalid() {
         let settings = BorderSettings()
         var export = SettingsExport.defaults().borders

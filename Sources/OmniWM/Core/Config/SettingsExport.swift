@@ -190,6 +190,7 @@ struct SettingsExport: Equatable {
         var glow: BorderGlow?
         var floatingColor: SettingsColor?
         var floatingDarkColor: SettingsColor?
+        var aboveWindows: Bool?
     }
 
     struct Gestures: Codable, Equatable {
