@@ -618,14 +618,16 @@ Appearance of OmniWM's own UI.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. Each tab group reserves a 28-point rail instead of 10 points; crowded rails scroll vertically. |
+| `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. The rail is 28 points wide instead of 10, which each tab group reserves in `"reserved"` mode; crowded rails scroll vertically. |
+| `tabRailMode` *(optional)* | string | `"reserved"` | **Unreleased** (available when building from `main`). How tab rails use the screen in Niri and Dwindle. `"reserved"` gives the rail its own strip beside the windows. `"overlay"` reserves no width and draws the rail over the windows' leading edge, where it takes clicks and hover in its first 10 points and up to 12 points to the left of the window, which can cover a neighbouring window when gaps are zero (with `tabRailAppIcons`, 28 points over the window and none beside it). Clicking the grouped window can briefly raise it above the rail until OmniWM puts the rail back on top. `"hidden"` reserves no width and draws no rail; tabs switch with the keyboard, a shell bar can still show tabbed Niri columns, and clicking a tab, pulling a tab out by its rail entry and dropping a window onto a Dwindle group aren't available. |
 
-The **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** controls the same option. Changes apply live without restarting.
+The **Tab Rails** picker and the **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** control the same options. Changes apply live without restarting.
 
 ```lua
 return {
     appearance = {
         tabRailAppIcons = true,
+        tabRailMode = "overlay",
     },
 }
 ```

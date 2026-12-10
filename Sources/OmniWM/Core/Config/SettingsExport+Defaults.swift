@@ -48,7 +48,8 @@ extension SettingsExport {
             animationSpeed: 1,
             clipboard: Clipboard.defaults(),
             quakeTerminal: QuakeTerminal.defaults(),
-            tabRailAppIcons: false
+            tabRailAppIcons: false,
+            tabRailMode: .reserved
         )
     }
 }

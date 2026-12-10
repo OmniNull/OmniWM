@@ -195,13 +195,16 @@ final class SettingsStore {
         }
     }
 
-    func resetQuakeTerminalCustomFrame() {
-        quakeTerminalUseCustomFrame = false
-        quakeTerminalCustomFrame = nil
-    }
-
     var tabRailAppIcons = SettingsStore.defaultExport.tabRailAppIcons {
         didSet { scheduleSave() }
+    }
+
+    var tabRailMode = SettingsStore.defaultExport.tabRailMode {
+        didSet { scheduleSave() }
+    }
+
+    var tabRailModeUntracked: TabRailMode {
+        _tabRailMode
     }
 
     var monitorSetupStatus = RuntimeStateStore.defaultMonitorSetupStatus {

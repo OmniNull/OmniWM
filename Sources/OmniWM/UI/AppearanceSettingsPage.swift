@@ -33,11 +33,26 @@ struct AppearanceSettingsPage: View {
         )
         return Form {
             Section("Appearance") {
+                Picker("Tab Rails", selection: Binding(
+                    get: { settings.tabRailMode },
+                    set: { controller.setTabRailMode($0) }
+                )) {
+                    Text("Beside Windows").tag(TabRailMode.reserved)
+                    Text("Over Windows").tag(TabRailMode.overlay)
+                    Text("Hidden").tag(TabRailMode.hidden)
+                }
+                .id("Tab Rails")
+                .settingsField(.appearanceTabRailMode)
+                SettingsCaption(
+                    "Over Windows and Hidden give grouped windows the rail’s width. Applies to Niri and Dwindle."
+                )
+
                 Toggle("Show app icons in tab rails", isOn: Binding(
                     get: { settings.tabRailAppIcons },
                     set: { controller.setTabRailAppIcons($0) }
                 ))
                 .id("Show app icons in tab rails")
+                .disabled(settings.tabRailMode == .hidden)
                 .settingsField(.appearanceTabRailAppIcons)
                 SettingsCaption("Replaces compact markers with app icons. Applies to Niri and Dwindle.")
 

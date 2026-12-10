@@ -69,6 +69,21 @@ final class HostedWindowTabRailPresentationTests: XCTestCase {
         }
     }
 
+    func testOverlayKeepsRailsAndHiddenDropsThemInBothLayouts() throws {
+        for layout in [LayoutType.niri, .dwindle] {
+            let fixture = try HostedPresentationFixture(layout: layout)
+            defer { fixture.close() }
+            let entries = try [fixture.add(fixture.notes), fixture.add(fixture.timer)]
+            _ = try groupedRail(entries, fixture: fixture)
+
+            for mode in TabRailMode.allCases {
+                fixture.controller.setTabRailMode(mode)
+                let rails = WorldView(controller: fixture.controller).tabRailInfos()
+                XCTAssertEqual(rails.isEmpty, mode == .hidden, "\(layout) \(mode)")
+            }
+        }
+    }
+
     private func groupedRail(
         _ entries: [WindowState], fixture: HostedPresentationFixture
     ) throws -> TabRailInfo {

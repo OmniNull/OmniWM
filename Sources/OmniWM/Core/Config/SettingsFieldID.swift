@@ -16,6 +16,7 @@ enum SettingsFieldID: String, CaseIterable {
     case appThemingNeovimEnabled = "appTheming.neovim.enabled"
     case appThemingTerminalColors = "appTheming.terminalColors"
     case appearanceTabRailAppIcons = "appearance.tabRailAppIcons"
+    case appearanceTabRailMode = "appearance.tabRailMode"
     case bordersColor = "borders.color"
     case bordersDarkColor = "borders.darkColor"
     case bordersEnabled = "borders.enabled"

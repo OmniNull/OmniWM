@@ -107,6 +107,7 @@ struct WorldView {
     }
 
     func tabRailInfos() -> [TabRailInfo] {
+        guard controller.settings.tabRailModeUntracked != .hidden else { return [] }
         var infos = controller.niriLayoutHandler.desiredTabRailInfos()
         infos.append(contentsOf: controller.dwindleLayoutHandler.desiredTabRailInfos())
         return infos
