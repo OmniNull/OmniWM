@@ -13,17 +13,17 @@ OmniWM offers two layout engines, and each workspace picks its own. Switch the a
 
 On monitors using horizontal orientation, windows form vertical columns that scroll left and right; in vertical orientation, they form horizontal rows that scroll up and down. Each container can hold multiple windows or be "tabbed" — multiple windows with one visible at a time.
 
-When **Visible Containers** is set to a number and fewer containers are open, they expand proportionally to fill unused space. On a landscape display **Visible Containers** starts at **Off**, which leaves every container at its own width; a portrait display always fills by the number. Wider and narrower containers keep their relative sizes, and their chosen spans return when the configured count is reached. Windows that require more space still scroll normally; a lone window follows **Single Window Fit**.
+**Visible Containers** starts at **Off**, so columns and rows keep their own widths or heights. Set it to a number to expand a strip with fewer containers proportionally into the unused space. Their chosen spans return when the configured count is reached. A lone window follows **Single Window Fit**.
 
 Mouse and command resizing use the usual Niri behavior and keep your chosen size, even if that leaves empty space. Automatic filling resumes when the number of containers changes.
 
-On a landscape display you can move, stack and resize Niri windows with the mouse, the way macOS does it: windows make room live as you drag. See [macOS Fusion](/features/macos-fusion/).
+Move, stack and resize Niri windows with the mouse in either orientation. Windows make room live as you drag. See [macOS Fusion](/features/macos-fusion/).
 
 Niri columns can extend into outer gaps. The gaps define the layout area; they do not crop windows.
 
 ## Hyprland Dwindle (BSP)
 
-A binary space partition layout that recursively divides screen space. Each new window splits the space in half, and a tile can group multiple windows as tabs. Best for traditional tiling with predictable layouts.
+A binary space partition layout that recursively divides screen space. New windows split existing tiles, with adjustable ratios and preselection for the next split. A tile can group multiple windows as tabs.
 
 ## Tabbed windows
 
@@ -40,6 +40,10 @@ Windows can also float above the tiled layout in either engine:
 - `Raise All Floating Windows` (`Option + Shift + R`) brings every floating window to the front, and `Rescue Off-Screen Floating Windows` (unassigned) recovers strays.
 - `Toggle Floating/Tiled Focus` (unassigned) jumps focus between the floating and tiled windows of the active workspace, raising the floating windows when moving to them.
 - [Scratchpads](/features/scratchpads/) hold floating windows in ten toggleable slots.
+
+:::note[Unreleased]
+When building from `main`, a floating window stays above a Niri tile when keyboard focus scrolls the tile underneath it. The tiled window can still receive keyboard input.
+:::
 
 ## Fullscreen: OmniWM vs native
 

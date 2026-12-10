@@ -32,15 +32,21 @@ return settings
 
 You can use local variables, functions and `require("./sizes")` or `require("../shared/sizes")` to load nearby `.luau` files. Each path starts at the folder of the file that calls `require`. Changes to the main file or any loaded helper reload your settings. Shortcuts, events and timers belong in the separate, optional `init.luau`.
 
-To enable editor completion and type checking, open the config folder in luau-lsp, select the standard platform, enable the new solver, and register `omniwm-config.d.luau` as a definitions file. OmniWM keeps that file next to `settings.luau` and updates it to match the app you run; if you keep your config folder in git, ignore it. It covers `settings.luau` and `init.luau`; OmniShell widgets and apps use [`omniwm.d.luau`](/omnishell/configuration/development/#modules-and-editor-types) instead. In VS Code, for the default folder:
+To enable editor completion and type checking, open the config folder in luau-lsp, select the standard platform, enable the new solver, and register `omniwm-config.d.luau` as a definitions file. It covers `settings.luau` and `init.luau`. OmniShell widgets and apps use [`omniwm.d.luau`](/omnishell/configuration/development/#modules-and-editor-types).
+
+In v0.9.0, use the definitions from your app bundle. This VS Code example uses the path for OmniWM installed in `/Applications`.
 
 ```json
 {
   "luau-lsp.platform.type": "standard",
   "luau-lsp.fflags.enableNewSolver": true,
-  "luau-lsp.types.definitionFiles": { "@omniwm": "~/.config/omniwm/omniwm-config.d.luau" }
+  "luau-lsp.types.definitionFiles": { "@omniwm": "/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/omniwm-config.d.luau" }
 }
 ```
+
+:::note[Unreleased]
+When building from `main`, OmniWM also copies and updates `omniwm-config.d.luau` next to `settings.luau` at launch. In VS Code you can point `@omniwm` to that copy, normally `~/.config/omniwm/omniwm-config.d.luau`.
+:::
 
 The version on `main` is [on GitHub](https://github.com/OmniNull/OmniWM/blob/main/Sources/OmniWM/Resources/omniwm-config.d.luau). Keep the `--!strict` and `OmniWMSettings` annotation shown above. See the [settings reference](/config/settings-reference/) for keys, defaults and examples.
 

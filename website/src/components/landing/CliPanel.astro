@@ -5,7 +5,7 @@ const lines = [
   ['omniwmctl command scratchpad toggle 2', ''],
   [
     'omniwmctl subscribe focus --format ndjson',
-    '{"channel":"focus","id":"9F2C…","kind":"event","ok":true,"result":{"kind":"focused-window","payload":{"window":{"id":"ow_h3k…","pid":1234,"title":"Ghostty"}}},"status":"success","version":20}',
+    '{"channel":"focus","id":"9F2C…","kind":"event","ok":true,"result":{"kind":"focused-window","payload":{"window":{"id":"ow_h3k…","pid":1234,"title":"Ghostty"}}},"status":"success","version":23}',
   ],
 ];
 ---
@@ -15,8 +15,8 @@ const lines = [
     <div class="section-head">
       <h2>Script every move</h2>
       <p>
-        The bundled <span class="mono">omniwmctl</span> speaks NDJSON over a local socket — query state, drive windows
-        and workspaces, and subscribe to live events from scripts, Raycast, or anything else.
+        Enable IPC in OmniWM to use the bundled <span class="mono">omniwmctl</span>. Query state, control windows
+        and workspaces, and subscribe to live events over a local socket.
       </p>
     </div>
     <div class="term mono" role="region" tabindex="0" aria-label="omniwmctl example commands">

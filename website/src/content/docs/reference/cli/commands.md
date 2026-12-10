@@ -150,7 +150,7 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command move-column-to-first` | — | niri | Move the focused Niri column to the first position |
 | `command move-column-to-last` | — | niri | Move the focused Niri column to the last position |
 | `command move-column-to-index` | `<number>` | niri | Move the focused Niri column to a one-based index |
-| `command move-column-to-workspace` | `<number>` | niri | Move the focused Niri column to a Niri workspace by workspace ID |
+| `command move-column-to-workspace` | `<number>` | niri | Move the focused column to a Niri workspace by workspace number |
 | `command move-column-to-workspace up` | — | niri | Move focused column to the adjacent workspace above |
 | `command move-column-to-workspace down` | — | niri | Move focused column to the adjacent workspace below |
 | `command toggle-column-tabbed` | — | niri | Toggle tabbed mode for the focused column |
@@ -192,6 +192,8 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command set-workspace-layout` | `<default\|niri\|dwindle>` | shared | Set the workspace layout explicitly |
 | `command toggle-fullscreen` | — | shared | Toggle OmniWM-managed fullscreen |
 | `command toggle-native-fullscreen` | — | shared | Toggle native macOS fullscreen |
+
+See [cycling widths](/features/macos-fusion/#resizing) for how `cycle-size` and `cycle-window-primary-span` handle Niri size presets.
 
 ### Window Management
 

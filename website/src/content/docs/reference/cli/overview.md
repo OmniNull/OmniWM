@@ -104,9 +104,7 @@ The menu also shows current CLI status:
 
 ### Enabling IPC
 
-IPC is disabled by default. Enable it via:
-- Status bar menu: **Enable IPC**
-- The setting persists across sessions
+IPC is disabled by default. Turn on **Enable IPC** in the status bar menu or in **Settings > Advanced**. The setting persists across sessions.
 
 Turning **Enable IPC** on starts the server immediately and creates the Unix socket plus the authorization secret file. Turning it off stops the server and removes both files.
 

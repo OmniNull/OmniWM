@@ -100,6 +100,10 @@ In a profile folder’s `shell.luau`, use `drawer.controls`. A drawer widget sup
 
 Hidden Bar app menus use the `hidden-bar-menu` widget, which opens beneath the clicked icon while the icon strip stays visible. Its `ctx.data.hiddenBar.menu` contains the current menu's `title`, optional `backID`, and `rows` with `id`, `title`, `enabled`, `mark`, `shortcut`, `submenu`, and `separator`. The widget sends `hidden-bar-menu <id>` to enter a submenu, go back, or execute a command. IDs are valid only for the displayed page. OmniWM temporarily exposes the selected native status item while acquiring and using its menu, then conceals it again when the menu ends. Like other widgets, its appearance can be customized in the selected profile’s `widgets/hidden-bar-menu/init.luau`.
 
+:::note[Unreleased]
+When building from `main`, you can also bind `onRightClick = "hidden-bar activate " .. item.id` to forward a secondary click to the native status item, as the bundled `hidden-bar` widget does.
+:::
+
 `ctx.data.hiddenBar.items` stays current while the drawer is closed, so a bar widget can put hidden apps inline, beside the system controls:
 
 ```luau

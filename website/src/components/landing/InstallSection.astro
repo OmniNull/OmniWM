@@ -12,7 +12,7 @@ import { version } from '../../data/site';
       <div class="method">
         <h3>Homebrew</h3>
         <pre class="mono" role="region" tabindex="0" aria-label="Homebrew install command">brew install --cask omniwm</pre>
-        <p>Official cask; the project tap is retired. Quit OmniWM, then upgrade with <span class="mono">brew upgrade omniwm</span>.</p>
+        <p>Install from the official cask. To upgrade, quit OmniWM and run <span class="mono">brew upgrade omniwm</span>.</p>
         <p><a href="/guides/install/#homebrew">Upgrade and tap migration notes →</a></p>
       </div>
       <div class="method">
@@ -27,7 +27,7 @@ import { version } from '../../data/site';
           Grab <span class="mono">OmniWM-v{version}.zip</span> from GitHub Releases, unzip, and
           drop <span class="mono">OmniWM.app</span> into <span class="mono">/Applications</span>.
         </p>
-        <p><a href="https://github.com/OmniNull/OmniWM/releases/latest">Download the latest release ↗</a></p>
+        <p><a href={`https://github.com/OmniNull/OmniWM/releases/tag/v${version}`}>Get v{version} on GitHub ↗</a></p>
       </div>
     </div>
     <div class="perms">

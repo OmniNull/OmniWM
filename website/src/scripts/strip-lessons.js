@@ -93,7 +93,7 @@ export const lessons = [
   },
   {
     title: 'Free play',
-    text: 'That covers the everyday keys. Every one of them is a default binding, and Settings › Keyboard Shortcuts can change any of them. ⌥1 to ⌥9 switch workspaces the same way, and a sideways two finger swipe on a trackpad scrolls the strip.',
+    text: 'These are default bindings you can change in Settings › Keyboard Shortcuts. ⌥1 to ⌥9 switch workspaces. Swipe horizontally with two fingers to scroll this playground on a trackpad. In OmniWM, the default is three fingers.',
     keys: null,
     columns: stacked,
     done: null,

@@ -14,14 +14,15 @@ From a clone of the OmniWM repository, enter the website directory:
 ```sh
 cd website
 npm ci
-npm run dev       # local dev server at localhost:4321
-npm run build     # static build into dist/
-npm run preview   # serve the built site
-npm run check     # type-check content and components
-npm test          # run demo and interaction tests
+npm run dev             # local dev server at localhost:4321
+npm run build           # static build into dist/
+npm run preview         # serve the built site
+npm run reference:check # check the generated Luau API reference
+npm run check           # type-check content and components
+npm test                # run demo and documentation tests
 ```
 
-Node 24 LTS required.
+Use Node.js 26.x as declared in `package.json`. The Website workflow pins 26.13.1.
 
 ## Adding or editing a knowledge-base page
 
@@ -58,7 +59,7 @@ OmniShell's overview keeps its published `/features/luau-shell/` URL and is link
 
 The API signatures and types come from `Sources/OmniWM/Resources/omniwm.d.luau`. After changing that file, run `npm run reference:generate` from `website/`, review the generated data and update the affected reference prose. `npm run reference:check` checks freshness and topic coverage without writing files; website CI runs it before the normal check and build. Generated data is checked in so deployments can build the website on its own. Defaults, capabilities, lifecycle rules and error behavior remain authored documentation verified against the implementation.
 
-Complete tutorial packages live under `public/examples/omnishell/`. MDX guides use `ExampleFile.astro` to show those same files with download links. Update the package files rather than copying final listings into Markdown, and verify them with the headless shell documentation example tests. The examples must never be installed into a developer's active shell during automated checks.
+Complete tutorial packages live under `public/examples/omnishell/`. MDX guides use `ExampleFile.astro` to show those same files with download links. Edit the source packages so snippets and downloads stay in sync. For Luau changes, run `make luau-check` from the repository root and use the headless shell documentation example tests to verify package behavior in temporary directories.
 
 The full contributor guide is published at `/developers/contributing/`, and this website-development guide at `/developers/website/`. Keep their Markdown pages in sync with the repository copies in `CONTRIBUTING.md` and `website/README.md`; adapt navigation links to stay within the website.
 
@@ -70,7 +71,7 @@ Keep facts in sync with the app: defaults belong to `Sources/OmniWM/Core/Config/
 
 `src/pages/index.astro` composes the sections in `src/components/landing/`: hero, the twelve feature sections (ordered most-important-first by the tag sequence in `index.astro`, layouts leading), CLI panel, testimonials, control-panel grid, trust, install, credits, sponsors, footer. The release version shown in the hero badge, the install section, and the JSON-LD structured data comes from the single constant in `src/data/site.ts`; the release helper updates that file together with `Info.plist` and refuses to prepare a release if they already differ. Credits wording stays honest: contributors *work at* the listed companies; the companies themselves don't endorse OmniWM. The animated feature mockups live in `src/components/demos/` — each demo is scene markup plus a cue table driven by the shared runner in `src/scripts/demo-timeline.js`, with all motion done by CSS transitions on the tokens in `src/styles/demo-tokens.css`. Demos start when scrolled into view, loop with a rest, and honor `prefers-reduced-motion` by showing a static frame.
 
-At the release that includes the new gestures and border effects, update the existing gesture blurb in `src/data/features.ts` to mention Overview, window move, and window resize, and expand the **Borders** tile to mention optional gradients and glow. Keep the current landing layout and release copy until those features ship.
+Verify feature blurbs, demo labels and examples against the version in `src/data/site.ts`. That same version selects the release linked from the Install section.
 
 ## Data files
 
@@ -85,4 +86,4 @@ Everything in `public/` named `favicon*`, `apple-touch-icon.png`, `safari-pinned
 
 ## Deployment
 
-The site deploys to DigitalOcean App Platform as a static site — see `.do/app.yaml` at the repository root (Source Directory `website`, Node 24, build script `npm run build`, output `dist`, error document `404.html`, domains `omniwm.app` + `www` alias). `www` and DigitalOcean's `${STARTER_DOMAIN}` placeholder permanently redirect to the apex while preserving paths. Bootstrap a fresh app with `doctl apps create --spec .do/app.yaml --wait`. The tracked app spec is the source of truth; validate it before updates and sync back any deliberate control-panel changes. DigitalOcean's native GitHub integration redeploys the site after every push to `main`.
+The site deploys to DigitalOcean App Platform as a static site. The tracked `.do/app.yaml` selects the Node.js environment, uses `website` as the source directory and serves `dist` with `404.html` as the error document. `website/package.json` declares the Node.js version and the `npm run build` script. `www.omniwm.app` and DigitalOcean's `${STARTER_DOMAIN}` placeholder permanently redirect to `omniwm.app` while preserving paths. Bootstrap a fresh app with `doctl apps create --spec .do/app.yaml --wait`. Validate the tracked app spec before updates and sync back any deliberate control-panel changes. DigitalOcean's native GitHub integration redeploys the site after every push to `main`.

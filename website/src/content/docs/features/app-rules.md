@@ -43,19 +43,28 @@ return {
 
 Use the target's actual bundle ID and AX values. This escape hatch does not admit a parented surface.
 
+:::note[Unreleased]
+When building from `main`, macOS retains focus control of modal dialogs from the Automator workflow runner, including Quick Actions that show a prompt.
+:::
+
 ### Wine and CrossOver programs
 
 Windows programs running under Wine or CrossOver often report buttonless `AXWindow` / `AXUnknown` windows, which
 OmniWM leaves unmanaged by default. A fullscreen game can also sit above the status-window level. To manage such a
 program's windows, add a precise rule that matches the program's app name:
 
-```toml
-[[appRules]]
-bundleId = ""
-appNameSubstring = "Aurora15Connector.exe"
-axRole = "AXWindow"
-axSubrole = "AXUnknown"
-layout = "float"
+```lua
+return {
+    appRules = {
+        {
+            bundleId = "",
+            appNameSubstring = "Aurora15Connector.exe",
+            axRole = "AXWindow",
+            axSubrole = "AXUnknown",
+            layout = "float",
+        },
+    },
+}
 ```
 
 Use `layout = "tile"` to tile the window instead. Wine processes usually have no bundle ID, so the rule matches the
@@ -81,7 +90,7 @@ the match.
   override becomes `forceFloat`; and when the winning rule assigns a workspace, a scratchpad member leaving its
   slot can lose its override before the rules are re-evaluated. Toggling a window that has one removes it, and the
   window takes its layout from the rules again.
-- **Assign to Workspace** — use a valid workspace assignment as the initial default whenever the matching app currently has no tracked windows. Additional windows open on the workspace active when creation began. Automatic rule reevaluation leaves managed windows in place, while explicit rule application can move them. Readmission, structural replacements, and unique persisted restore matches preserve their existing placement continuity. With **Restore Windows of Reopened Apps** on (Settings > Workspaces > Reopened Apps, off by default), a window reopened by a relaunched app returns to its saved workspace and Niri column width if its title matches or it is the only saved window of its kind, and no other running process of the app already has a window of that kind. While OmniWM keeps running, it can use the departure for two minutes after the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a reboot. This restore takes precedence over the workspace assignment, and the saved width over **App's Own Width** and **Keep Existing Window Sizes**. Enable **Apply to Every New Matching Window** to route later
+- **Assign to Workspace** — use a valid workspace assignment as the initial default whenever the matching app currently has no tracked windows. Additional windows open on the workspace active when creation began. Automatic rule reevaluation leaves managed windows in place, while explicit rule application can move them. Readmission, structural replacements, and unique persisted restore matches preserve their existing placement continuity. With **Restore Windows of Reopened Apps** on (Settings > Workspaces > Reopened Apps, off by default), a window reopened by a relaunched app returns to its saved workspace and Niri column width if its title matches or it is the only saved window of its kind, and no other running process of the app already has a window of that kind. While OmniWM keeps running, it can use the departure for two minutes after the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a reboot. This restore takes precedence over the workspace assignment, and the saved width over **App’s Own Size** and **Keep Existing Window Sizes**. Enable **Apply to Every New Matching Window** to route later
   matching windows to the same workspace when OmniWM starts managing them. Child windows eligible to inherit
   placement from a tracked parent still open on the parent's workspace.
 - **Assign to Scratchpad** — Add each matching window to a [scratchpad](/features/scratchpads/#joining-by-app-rule) slot, 1–10, when OmniWM starts managing it. The picker shows slot labels, but the rule stores the slot number. See [Rule destination](#rule-destination).

@@ -18,10 +18,12 @@ test('llms.txt links point to docs or published files', () => {
     const url = new URL(href);
     if (url.origin === 'https://omniwm.app') {
       const path = url.pathname.slice(1).replace(/\/$/, '');
+      const docs = ['.md', '.mdx'].some((extension) =>
+        isFile(website, `src/content/docs/${path}${extension}`)
+          || isFile(website, `src/content/docs/${path}/index${extension}`),
+      );
       assert.ok(
-        isFile(website, `src/content/docs/${path}.md`)
-          || isFile(website, `src/content/docs/${path}.mdx`)
-          || isFile(website, `public/${path}`),
+        docs || isFile(website, `public/${path}`),
         `Missing website page or file: ${href}`,
       );
     } else {
