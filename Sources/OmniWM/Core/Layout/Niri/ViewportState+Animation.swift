@@ -46,16 +46,11 @@ extension ViewportState {
         jumpOffset(to: viewOffset + delta)
     }
 
-    mutating func saveViewOffsetForFullscreen() {
-        viewOffsetToRestore = viewOffset
-    }
-
     mutating func animateViewOffsetRestore(_ offset: CGFloat, motion: MotionSnapshot) {
         if motion.animationsEnabled {
             springOffset(to: offset, config: motion.scaled(.niriHorizontalViewMovement))
         } else {
             jumpOffset(to: offset)
         }
-        viewOffsetToRestore = nil
     }
 }

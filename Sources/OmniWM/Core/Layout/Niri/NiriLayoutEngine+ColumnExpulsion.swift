@@ -115,10 +115,10 @@ extension NiriLayoutEngine {
         let newColumn = expelIntoNewColumn(
             window, from: currentColumn, root: root, slot: slot, workspaceId: context.workspaceId
         )
+        state.fullscreenViewportRestore = nil
         if let selectedColumn, let index = columnIndex(of: selectedColumn, in: context.workspaceId) {
             state.activeColumnIndex = index
             state.activatePrevColumnOnRemoval = nil
-            state.viewOffsetToRestore = nil
         }
 
         animateInsertedColumn(newColumn, snapshot: snapshot, context: context, state: state)

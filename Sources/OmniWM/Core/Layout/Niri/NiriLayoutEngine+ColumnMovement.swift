@@ -91,7 +91,7 @@ extension NiriLayoutEngine {
             state.activeColumnIndex = focusedIdx
         }
         state.activatePrevColumnOnRemoval = nil
-        state.viewOffsetToRestore = nil
+        state.fullscreenViewportRestore = nil
         let currentPositions = primaryPositions(context: context, state: state)
 
         if let previousFocused = previousPositions[focused.id], let currentFocused = currentPositions[focused.id] {
@@ -208,7 +208,7 @@ extension NiriLayoutEngine {
                 state.rebaseOffset(by: anchor.primaryPosition - destination.primaryPosition)
                 state.activeColumnIndex = targetIdx
                 state.activatePrevColumnOnRemoval = nil
-                state.viewOffsetToRestore = nil
+                state.fullscreenViewportRestore = nil
             }
         } else {
             state.retargetColumn(

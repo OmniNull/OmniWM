@@ -857,7 +857,7 @@ final class TargetedWindowActionIPCIntegrationTests: XCTestCase {
             state.selectedNodeId = focusedNode.id
             state.activeColumnIndex = focusedIndex
             state.activatePrevColumnOnRemoval = nil
-            state.viewOffsetToRestore = nil
+            state.fullscreenViewportRestore = nil
             state.jumpOffset(to: centeredOffset)
         }
         fixture.controller.layoutRefreshController.requestLayoutCommandRelayout(

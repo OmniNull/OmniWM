@@ -350,7 +350,7 @@ extension NiriLayoutHandler {
         if case let .expiredGesture(relativeOffset, sessionID) = viewportTick {
             controller.workspaceManager.withNiriViewportState(for: wsId) { state in
                 state.jumpOffset(to: state.viewOffset + CGFloat(relativeOffset))
-                state.viewOffsetToRestore = nil
+                state.fullscreenViewportRestore = nil
                 state.activatePrevColumnOnRemoval = nil
             }
             controller.mouseEventHandler.handleExpiredViewportGesture(

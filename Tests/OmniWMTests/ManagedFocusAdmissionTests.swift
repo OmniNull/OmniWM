@@ -700,6 +700,8 @@ final class ManagedFocusAdmissionTests: XCTestCase {
         let fixture = try makeParentContinuityFixture(pid: 468_250)
         fixture.controller.niriLayoutHandler.enableNiriLayout()
         let engine = try XCTUnwrap(fixture.controller.niriEngine)
+        let monitor = try XCTUnwrap(fixture.controller.workspaceManager.monitor(for: fixture.workspaceId))
+        let geometry = fixture.controller.niriInteractionGeometry(for: monitor)
         fixture.controller.workspaceManager.withEngineMutationScope {
             let node = engine.addWindow(
                 token: fixture.parent,
@@ -707,7 +709,12 @@ final class ManagedFocusAdmissionTests: XCTestCase {
                 afterSelection: nil
             )
             var state = ViewportState()
-            engine.toggleFullscreen(node, motion: .disabled, state: &state)
+            engine.toggleFullscreen(
+                node, context: NiriInteractionContext(
+                    workspaceId: fixture.workspaceId, motion: .disabled, workingFrame: geometry.workingFrame,
+                    gaps: geometry.innerGap, orientation: monitor.autoOrientation
+                ), state: &state
+            )
         }
 
         XCTAssertTrue(engine.isWindowFullscreen(fixture.parent, in: fixture.workspaceId))

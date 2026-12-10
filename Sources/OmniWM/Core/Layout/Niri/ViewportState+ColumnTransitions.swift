@@ -75,7 +75,7 @@ extension ViewportState {
         if abs(toDiff) < pixel {
             rebaseOffset(by: toDiff)
             activatePrevColumnOnRemoval = nil
-            viewOffsetToRestore = nil
+            fullscreenViewportRestore = nil
             return
         }
 
@@ -86,7 +86,7 @@ extension ViewportState {
         }
 
         activatePrevColumnOnRemoval = nil
-        viewOffsetToRestore = nil
+        fullscreenViewportRestore = nil
     }
 
     mutating func ensureContainerVisible(
@@ -167,8 +167,10 @@ extension ViewportState {
             sizeKeyPath: orientation.renderedSpanKeyPath
         )
         rebaseOffset(by: oldActivePosition - newActivePosition)
+        if activeColumnIndex != targetIndex {
+            fullscreenViewportRestore = nil
+        }
         activeColumnIndex = targetIndex
         activatePrevColumnOnRemoval = nil
-        viewOffsetToRestore = nil
     }
 }

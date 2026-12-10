@@ -11,7 +11,7 @@ extension WorldStore {
             state.selectedNodeId = patch.selected
             state.activeColumnIndex = patch.active
             state.activatePrevColumnOnRemoval = nil
-            state.viewOffsetToRestore = nil
+            state.fullscreenViewportRestore = nil
             state.clearOffsetTransition()
             if viewports[patch.workspaceId] != state {
                 applyViewportPlan(.set(workspaceId: patch.workspaceId, state: state))

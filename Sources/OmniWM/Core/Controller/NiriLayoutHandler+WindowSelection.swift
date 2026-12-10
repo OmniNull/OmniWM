@@ -165,6 +165,10 @@ extension NiriLayoutHandler {
     ) -> (viewportNeedsRecalc: Bool, rememberedFocusToken: WindowToken?) {
         selectSurvivingWindow(pass: pass, state: &state, removal: removal, snapshot: snapshot)
 
+        if let restore = state.fullscreenViewportRestore, restore.geometry != pass.interactionContext.sizingGeometry {
+            state.fullscreenViewportRestore = nil
+        }
+
         if let alignedNode = state.explicitlyAlignedNodeId,
            alignedNode != state.selectedNodeId || removal.removedColumn || !removal.removalResult.removedTokens.isEmpty
            || pass.engine.effectiveSettings(in: pass.wsId).centerFocusedColumn != .always
@@ -239,7 +243,7 @@ extension NiriLayoutHandler {
         state.activeColumnIndex = 0
         state.jumpOffset(to: 0)
         state.activatePrevColumnOnRemoval = nil
-        state.viewOffsetToRestore = nil
+        state.fullscreenViewportRestore = nil
     }
 
     private func selectSurvivingWindow(

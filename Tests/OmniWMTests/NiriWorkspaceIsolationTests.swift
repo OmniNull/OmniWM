@@ -298,7 +298,11 @@ final class NiriWorkspaceIsolationTests: XCTestCase {
         let nodeInB = engine.addWindow(token: token, to: workspaceB, afterSelection: nil)
         var state = ViewportState()
 
-        engine.toggleFullscreen(nodeInA, motion: .disabled, state: &state)
+        engine.toggleFullscreen(
+            nodeInA, context: NiriInteractionContext(
+                workspaceId: workspaceA, motion: .disabled, workingFrame: .zero, gaps: 0, orientation: .horizontal
+            ), state: &state
+        )
 
         XCTAssertTrue(nodeInA.isFullscreen)
         XCTAssertFalse(nodeInB.isFullscreen)

@@ -8,8 +8,8 @@ import QuartzCore
 extension NiriLayoutHandler {
     func toggleFullscreen() {
         performWindowSizing(on: .focused, focusesWindowAfterLayout: true) { engine, windowNode, context, state in
-            engine.toggleFullscreen(windowNode, motion: context.motion, state: &state)
-            if windowNode.sizingMode == .normal {
+            let restoredViewport = engine.toggleFullscreen(windowNode, context: context, state: &state)
+            if windowNode.sizingMode == .normal, !restoredViewport {
                 engine.recoverSettledCoverage(
                     context: context, state: &state,
                     readySharedEdgeTokens: readySharedEdgeTokens(in: context.workspaceId)

@@ -22,36 +22,41 @@ extension NiriLayoutEngine {
         return usableHeight / totalWeight
     }
 
-    func setWindowSizingMode(
+    @discardableResult
+    func toggleFullscreen(
         _ window: NiriWindow,
-        motion: MotionSnapshot,
-        mode: SizingMode,
+        context: borrowing NiriInteractionContext,
         state: inout ViewportState
-    ) {
-        let previousMode = window.sizingMode
-
-        if previousMode == mode {
-            return
-        }
-
-        if previousMode == .fullscreen, mode == .normal {
-            if let savedHeight = window.savedHeight {
-                window.height = savedHeight
-                window.savedHeight = nil
+    ) -> Bool {
+        assertSanctionedMutation()
+        if window.sizingMode != .fullscreen {
+            if window.sizingMode == .normal {
+                window.savedHeight = window.height
+                state.fullscreenViewportRestore = NiriFullscreenViewportRestore(
+                    token: window.token, offset: state.viewOffset, geometry: context.sizingGeometry
+                )
+                window.stopMoveAnimations()
             }
-
-            if let savedOffset = state.viewOffsetToRestore {
-                state.animateViewOffsetRestore(savedOffset, motion: motion)
-            }
+            setSizingMode(.fullscreen, for: window)
+            return false
         }
 
-        if previousMode == .normal, mode == .fullscreen {
-            window.savedHeight = window.height
-            state.saveViewOffsetForFullscreen()
-            window.stopMoveAnimations()
+        if let savedHeight = window.savedHeight {
+            window.height = savedHeight
+            window.savedHeight = nil
         }
 
-        setSizingMode(mode, for: window)
+        let restore = state.fullscreenViewportRestore
+        state.fullscreenViewportRestore = nil
+        let restoredViewport: Bool
+        if let restore, restore.token == window.token, restore.geometry == context.sizingGeometry {
+            state.animateViewOffsetRestore(restore.offset, motion: context.motion)
+            restoredViewport = true
+        } else {
+            restoredViewport = false
+        }
+        setSizingMode(.normal, for: window)
+        return restoredViewport
     }
 
     func setSizingMode(_ mode: SizingMode, for window: NiriWindow) {
@@ -60,16 +65,6 @@ extension NiriLayoutEngine {
         if let onFullscreenChange, (previous == .fullscreen) != (mode == .fullscreen) {
             onFullscreenChange(window.token, previous == .fullscreen)
         }
-    }
-
-    func toggleFullscreen(
-        _ window: NiriWindow,
-        motion: MotionSnapshot,
-        state: inout ViewportState
-    ) {
-        assertSanctionedMutation()
-        let newMode: SizingMode = window.sizingMode == .fullscreen ? .normal : .fullscreen
-        setWindowSizingMode(window, motion: motion, mode: newMode, state: &state)
     }
 
     func toggleWindowPrimarySpan(

@@ -90,7 +90,7 @@ extension NiriLayoutHandler {
 
         state.activeColumnIndex = columnIndex
         state.activatePrevColumnOnRemoval = nil
-        state.viewOffsetToRestore = nil
+        state.fullscreenViewportRestore = nil
 
         if let viewOrigin {
             restoreViewOrigin(viewOrigin, pass: pass, state: &state)
