@@ -192,13 +192,13 @@ final class TabRailStyleLayoutTests: XCTestCase {
             hasNotch: false,
             name: "Display"
         )
-        XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, 10)
-        XCTAssertEqual(dwindle.tabRailWidth, 10)
+        XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, TabRailStyle.compact.reservedWidth)
+        XCTAssertEqual(dwindle.tabRailWidth, TabRailStyle.compact.reservedWidth)
 
         for enabled in [true, false] {
             controller.layoutRefreshController.resetState()
             controller.setTabRailAppIcons(enabled)
-            let expectedWidth: CGFloat = enabled ? 28 : 10
+            let expectedWidth = TabRailStyle(appIcons: enabled).reservedWidth
             XCTAssertEqual(settings.tabRailAppIcons, enabled)
             XCTAssertEqual(controller.tabRailStyle.reservedWidth, expectedWidth)
             XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, expectedWidth)
@@ -221,8 +221,9 @@ final class TabRailStyleLayoutTests: XCTestCase {
             settings.applyExport(exported)
             controller.layoutRefreshController.resetState()
             controller.applyPersistedSettings(settings, startServices: false)
-            XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, enabled ? 28 : 10)
-            XCTAssertEqual(dwindle.tabRailWidth, enabled ? 28 : 10)
+            let expectedWidth = TabRailStyle(appIcons: enabled).reservedWidth
+            XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, expectedWidth)
+            XCTAssertEqual(dwindle.tabRailWidth, expectedWidth)
             XCTAssertNotNil(controller.layoutRefreshController.layoutState.pendingRefresh)
         }
     }
@@ -274,7 +275,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
             }
 
             controller.setTabRailMode(.reserved)
-            let expectedWidth: CGFloat = appIcons ? 28 : 10
+            let expectedWidth = TabRailStyle(appIcons: appIcons).reservedWidth
             XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, expectedWidth)
             XCTAssertEqual(dwindle.tabRailWidth, expectedWidth)
         }

@@ -61,6 +61,7 @@ extension DwindleLayoutHandler {
                 animationTime: targetTime
             )
         )
+        let controller = controller
         if let axManager = controller?.axManager {
             for index in diff.frameChanges.indices {
                 diff.frameChanges[index] = isAnimationTick
@@ -72,7 +73,8 @@ extension DwindleLayoutHandler {
             engine: engine,
             workspaceId: snapshot.workspaceId,
             monitor: snapshot.monitor,
-            targetTime: targetTime
+            targetTime: targetTime,
+            mode: controller?.settings.tabRailModeUntracked ?? .reserved
         )
 
         return WorkspaceLayoutPlan(

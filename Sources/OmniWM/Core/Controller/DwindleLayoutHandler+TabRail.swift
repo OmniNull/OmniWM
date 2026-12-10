@@ -101,8 +101,10 @@ extension DwindleLayoutHandler {
         engine: DwindleLayoutEngine,
         workspaceId: WorkspaceDescriptor.ID,
         monitor: LayoutMonitorSnapshot,
-        targetTime: TimeInterval
+        targetTime: TimeInterval,
+        mode: TabRailMode
     ) -> [TabRailGeometryCommand] {
+        guard mode != .hidden else { return [] }
         var commands: [TabRailGeometryCommand] = []
         engine.forEachGroupedTileGeometry(in: workspaceId) { geometry in
             let key = TabRailKey(workspaceId: workspaceId, owner: .dwindleTile(geometry.id))

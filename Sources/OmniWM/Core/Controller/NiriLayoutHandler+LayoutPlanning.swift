@@ -131,6 +131,7 @@ extension NiriLayoutHandler {
             recordsPresentationGeometry: true
         )
 
+        let controller = controller
         var diff = layoutDiff(
             windows: snapshot.windows, frames: frames, hiddenHandles: hiddenHandles,
             context: NiriLayoutDiffContext(
@@ -154,7 +155,8 @@ extension NiriLayoutHandler {
         enforceOnDemandFrameSizes(&diff, animated: sampledAnimationTime != nil || isInteractiveResize)
         if animationTime != nil {
             diff.tabRailGeometryCommands = niriTabRailGeometryCommands(
-                engine: engine, workspaceId: snapshot.workspaceId, monitor: snapshot.monitor
+                engine: engine, workspaceId: snapshot.workspaceId, monitor: snapshot.monitor,
+                mode: controller?.settings.tabRailModeUntracked ?? .reserved
             )
         }
 

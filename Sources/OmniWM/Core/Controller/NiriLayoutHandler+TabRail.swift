@@ -27,8 +27,12 @@ extension NiriLayoutHandler {
     func niriTabRailGeometryCommands(
         engine: NiriLayoutEngine,
         workspaceId: WorkspaceDescriptor.ID,
-        monitor: LayoutMonitorSnapshot
+        monitor: LayoutMonitorSnapshot,
+        mode: TabRailMode
     ) -> [TabRailGeometryCommand] {
+        guard mode != .hidden else { return [] }
+        let overlaysWindow = mode == .overlay
+        let usesPictures = monitor.orientation == .vertical
         var commands: [TabRailGeometryCommand] = []
         let columns = engine.columns(in: workspaceId)
         let columnSpan = columns.span
@@ -42,12 +46,17 @@ extension NiriLayoutHandler {
                 ))
                 continue
             }
-            let activeWindow = engine.projectedActiveWindow(in: column, workspaceId: workspaceId)
-            let picture = monitor.orientation == .vertical
-                ? activeWindow.flatMap { controller?.niriEdgePictures.presentation(for: $0.token) } : nil
+            var picture: NiriEdgePicturePresentation?
+            var leadingOffset: CGFloat = 0
+            if overlaysWindow || usesPictures,
+               let activeWindow = engine.projectedActiveWindow(in: column, workspaceId: workspaceId)
+            {
+                if usesPictures { picture = controller?.niriEdgePictures.presentation(for: activeWindow.token) }
+                if overlaysWindow { leadingOffset = overlayLeadingOffset(column: column, activeWindow: activeWindow) }
+            }
             commands.append(tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
-                leadingOffset: overlayLeadingOffset(engine: engine, column: column, activeWindow: activeWindow)
+                leadingOffset: leadingOffset
             ))
         }
         return commands
@@ -59,6 +68,7 @@ extension NiriLayoutHandler {
         monitor: Monitor
     ) -> [TabRailInfo] {
         guard let controller else { return [] }
+        let overlaysWindow = controller.settings.tabRailModeUntracked == .overlay
         var infos: [TabRailInfo] = []
         for column in engine.columns(in: workspaceId) where column.isTabbed && !engine.isLiveDraggedColumn(column) {
             let windows = engine.projectedWindows(in: column, workspaceId: workspaceId)
@@ -83,7 +93,7 @@ extension NiriLayoutHandler {
             let geometry = tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
                 nativeFrame: column.renderedFrame ?? column.frame,
-                leadingOffset: overlayLeadingOffset(engine: engine, column: column, activeWindow: activeWindow)
+                leadingOffset: overlaysWindow ? overlayLeadingOffset(column: column, activeWindow: activeWindow) : 0
             )
 
             infos.append(
@@ -131,11 +141,8 @@ extension NiriLayoutHandler {
         )
     }
 
-    private func overlayLeadingOffset(
-        engine: NiriLayoutEngine, column: NiriContainer, activeWindow: NiriWindow?
-    ) -> CGFloat {
-        guard engine.renderStyle.tabIndicatorWidth == 0,
-              let windowFrame = activeWindow?.renderedFrame ?? activeWindow?.frame,
+    private func overlayLeadingOffset(column: NiriContainer, activeWindow: NiriWindow) -> CGFloat {
+        guard let windowFrame = activeWindow.renderedFrame ?? activeWindow.frame,
               let columnFrame = column.renderedFrame ?? column.frame
         else { return 0 }
         return windowFrame.minX - columnFrame.minX

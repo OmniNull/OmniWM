@@ -517,7 +517,8 @@ final class ActiveLayoutRoutingTests: XCTestCase {
         let renderedCommands = controller.niriLayoutHandler.niriTabRailGeometryCommands(
             engine: niriEngine,
             workspaceId: niriWorkspaceId,
-            monitor: controller.layoutRefreshController.buildMonitorSnapshot(for: monitor)
+            monitor: controller.layoutRefreshController.buildMonitorSnapshot(for: monitor),
+            mode: controller.settings.tabRailModeUntracked
         )
         XCTAssertEqual(renderedCommands.count, 1)
         XCTAssertEqual(renderedCommands.first?.tileFrame, staleNiriFrame)

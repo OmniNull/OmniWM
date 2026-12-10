@@ -116,7 +116,8 @@ final class NiriPictureTabRailTests: XCTestCase {
         picture.surface = PictureSurface(windowId: pictureWindowId)
         let info = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
         let command = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
-            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor
+            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+            mode: controller.settings.tabRailModeUntracked
         ).first)
         for frame in [info.tileFrame, command.tileFrame] { XCTAssertEqual(frame, liveFrame) }
         for frame in [info.visibleTileFrame, command.visibleTileFrame] {
@@ -196,6 +197,8 @@ final class NiriPictureTabRailTests: XCTestCase {
             in: fixture.column, workspaceId: fixture.workspaceId
         ))
         let gap: CGFloat = 16
+        let style = TabRailStyle.compact
+        let tabCount = fixture.column.windowNodes.count
         for mode in [TabRailMode.reserved, .overlay] {
             controller.setTabRailMode(mode)
             layout(
@@ -206,11 +209,11 @@ final class NiriPictureTabRailTests: XCTestCase {
             let window = try XCTUnwrap(active.frame)
             let info = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
             let command = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
-                engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor
+                engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+                mode: controller.settings.tabRailModeUntracked
             ).first)
-            let style = TabRailStyle.compact
             for tile in [info.tileFrame, command.tileFrame] {
-                let rail = TabRailPlacement.frame(for: tile, tabCount: 2, style: style)
+                let rail = TabRailPlacement.frame(for: tile, tabCount: tabCount, style: style)
                 let bar = CGRect(
                     x: rail.maxX - style.reservedWidth, y: rail.minY, width: style.reservedWidth, height: rail.height
                 )
@@ -226,21 +229,23 @@ final class NiriPictureTabRailTests: XCTestCase {
             }
         }
 
-        let presented = try XCTUnwrap(active.renderedFrame).offsetBy(dx: -6, dy: 0)
+        let presented = try XCTUnwrap(active.renderedFrame).offsetBy(dx: -gap / 2, dy: 0)
         active.renderedFrame = presented
         let movingInfo = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
         let movingCommand = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
-            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor
+            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+            mode: controller.settings.tabRailModeUntracked
         ).first)
         XCTAssertEqual(movingInfo.tileFrame.minX, presented.minX)
         XCTAssertEqual(movingCommand.tileFrame.minX, presented.minX)
 
         let columnFrame = try XCTUnwrap(fixture.column.renderedFrame ?? fixture.column.frame)
-        let entering = presented.offsetBy(dx: columnFrame.minX - 10 - presented.minX, dy: 0)
+        let entering = presented.offsetBy(dx: columnFrame.minX - style.reservedWidth - presented.minX, dy: 0)
         active.renderedFrame = entering
         let enteringInfo = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
         let enteringCommand = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
-            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor
+            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+            mode: controller.settings.tabRailModeUntracked
         ).first)
         XCTAssertEqual(enteringInfo.tileFrame.minX, entering.minX)
         XCTAssertEqual(enteringCommand.tileFrame.minX, entering.minX)

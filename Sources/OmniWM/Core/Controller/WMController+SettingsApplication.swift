@@ -92,7 +92,7 @@ extension WMController {
     }
 
     var tabRailReservedWidth: CGFloat {
-        settings.tabRailMode.reservedWidth(for: tabRailStyle)
+        settings.tabRailModeUntracked.reservedWidth(for: tabRailStyle)
     }
 
     func setTabRailAppIcons(_ enabled: Bool, persist: Bool = true) {

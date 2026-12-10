@@ -2801,7 +2801,8 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         let commands = fixture.controller.niriLayoutHandler.niriTabRailGeometryCommands(
             engine: fixture.engine,
             workspaceId: fixture.workspaceId,
-            monitor: fixture.controller.layoutRefreshController.buildMonitorSnapshot(for: fixture.monitor)
+            monitor: fixture.controller.layoutRefreshController.buildMonitorSnapshot(for: fixture.monitor),
+            mode: fixture.controller.settings.tabRailModeUntracked
         )
         return try XCTUnwrap(commands.first { $0.key.owner == .niriColumn(column.id) })
     }
