@@ -4041,9 +4041,10 @@ final class ShellWidgetClickTests: XCTestCase {
         await waitForApply(to: drawer.sections.map(\.surface)) {
             drawer.panel.isVisible && drawer.sections.allSatisfy { $0.surface.size.height > 0 }
         }
-        XCTAssertEqual(drawer.panel.frame.size, CGSize(width: 80 + 24, height: 12 + 20 + 12 + 30 + 12))
+        let expectedSize = CGSize(width: 80 + 24, height: 12 + 20 + 12 + 30 + 12)
+        XCTAssertEqual(drawer.panel.frame.size, expectedSize)
         XCTAssertEqual(drawer.panel.frame.maxX, screen.visibleFrame.maxX - 8)
-        XCTAssertEqual(drawer.panel.frame.midY, screen.visibleFrame.midY)
+        XCTAssertEqual(drawer.panel.frame.minY, (screen.visibleFrame.midY - expectedSize.height / 2).rounded())
         XCTAssertEqual(drawer.sections.map(\.surface.view.frame.minY), [12, 44])
         XCTAssertEqual(drawer.sections.map(\.surface.view.frame.minX), [22, 12])
 

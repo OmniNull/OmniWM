@@ -247,7 +247,7 @@ final class ShellPulseTests: XCTestCase {
         }
         let scale = 1.2
         let rotation = 20 * Double.pi / 180
-        var paint = try paint(recipe(), scale: scale)
+        var paint = paint(scale: scale)
         paint.rotation = rotation
         paint.frameSize = Self.bar.size
         submit([
@@ -255,18 +255,24 @@ final class ShellPulseTests: XCTestCase {
             .paint(slot: 0, paint, animation: nil),
             .frame(slot: 0, rect: Self.bar, animation: nil)
         ], to: scene)
+        let beforePulse = try ShellLayerScene.engineQueue.sync { try renderer.render(paused: begin) }
+        paint.pulse = try recipe()
+        submit([.paint(slot: 0, paint, animation: nil)], to: scene)
+
         let model = pivoted(
             CATransform3DConcat(CATransform3DMakeScale(scale, scale, 1), CATransform3DMakeRotation(rotation, 0, 0, 1))
         )
         let duration = 1.0
-        for elapsed in [0.0, 0.5, 0.9999, 1.001] {
+        for elapsed in [0.0, 0.5, 0.9999] {
             let bytes = try ShellLayerScene.engineQueue.sync { try renderer.render(paused: begin + elapsed) }
             let reference = try plainRender(
-                model: model, share: max(0, 1 - abs(elapsed - duration / 2) / (duration / 2)),
+                model: model, share: 1 - abs(elapsed - duration / 2) / (duration / 2),
                 rotate: 30, grow: 0.2, offset: CGPoint(x: 6, y: -4)
             )
             XCTAssertEqual(bytes, reference, "\(elapsed)")
         }
+        let afterPulse = try ShellLayerScene.engineQueue.sync { try renderer.render(paused: begin + 1.001) }
+        XCTAssertEqual(afterPulse, beforePulse)
     }
 
     private func pivoted(_ delta: CATransform3D) -> CATransform3D {
