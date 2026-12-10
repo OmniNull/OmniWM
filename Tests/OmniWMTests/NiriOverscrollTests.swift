@@ -69,29 +69,51 @@ final class NiriOverscrollTests: XCTestCase {
     }
 
     func testSnapFlickOnlyReachesDistantOverscrollBoundaryAfterDraggingAcrossColumns() {
-        let strip = columns([510, 510, 510, 510, 510], orientation: .horizontal)
+        let columnSpan: CGFloat = 510
+        let gap: CGFloat = 10
+        let pitch = columnSpan + gap
+        let viewportSpan = 3 * pitch - gap
+        let visibleFraction: CGFloat = 0.05
+        let strip = columns(Array(repeating: columnSpan, count: 5), orientation: .horizontal)
         let geometry = NiriViewportGeometry(
-            gap: 10, viewportSpan: 1550, orientation: .horizontal,
-            edgeOverscroll: .enabled(visibleFraction: 0.05)
+            gap: gap, viewportSpan: viewportSpan, orientation: .horizontal,
+            edgeOverscroll: .enabled(visibleFraction: visibleFraction)
         )
-        let cases: [(direction: Int, projection: Double, boundary: CGFloat)] = [
-            (-1, -3_040, -1_514.5),
-            (1, 2_000, 2_554.5)
+        let initialColumn = strip.count / 2
+        let initialColumnPosition = CGFloat(initialColumn) * pitch
+        let initialOffset = -pitch
+        let initialViewStart = initialColumnPosition + initialOffset
+        let visibleEdge = columnSpan * visibleFraction + gap
+        let contentSpan = CGFloat(strip.count) * pitch - gap
+        let shortTravel: CGFloat = 60
+        let cases: [(direction: Int, boundary: CGFloat)] = [
+            (-1, visibleEdge - viewportSpan),
+            (1, contentSpan - visibleEdge)
         ]
-        for (direction, projection, boundary) in cases {
-            for drag in [60.0, 1_100.0] {
+
+        for (direction, boundary) in cases {
+            let directionSign = CGFloat(direction)
+            let distantProjection = boundary + directionSign * pitch - initialColumnPosition
+            let adjacentColumn = initialColumn + direction
+            let edgeColumn = direction < 0 ? strip.startIndex : strip.index(before: strip.endIndex)
+            let travelToEdge = CGFloat(abs(edgeColumn - initialColumn)) * pitch + shortTravel
+            let expectations = [
+                (travel: shortTravel, column: adjacentColumn, viewStart: initialViewStart + directionSign * gap),
+                (travel: travelToEdge, column: edgeColumn, viewStart: boundary)
+            ]
+            for (travel, expectedColumn, expectedViewStart) in expectations {
                 var state = ViewportState()
-                state.activeColumnIndex = 2
-                state.viewOffset = -520
+                state.activeColumnIndex = initialColumn
+                state.viewOffset = initialOffset
                 state.endGesture(
-                    currentOffset: -520 + Double(direction) * drag, projectedOffset: projection,
+                    currentOffset: Double(initialOffset + directionSign * travel),
+                    projectedOffset: Double(distantProjection),
                     columns: strip, geometry: geometry, motion: .disabled
                 )
 
-                let crossesColumns = drag > 60
-                XCTAssertEqual(state.activeColumnIndex, 2 + direction * (crossesColumns ? 2 : 1))
-                let viewStart = state.columnX(at: state.activeColumnIndex, columns: strip, gap: 10) + state.viewOffset
-                XCTAssertEqual(viewStart, crossesColumns ? boundary : 520 + CGFloat(direction) * 10)
+                XCTAssertEqual(state.activeColumnIndex, expectedColumn)
+                let viewStart = state.columnX(at: state.activeColumnIndex, columns: strip, gap: gap) + state.viewOffset
+                XCTAssertEqual(viewStart, expectedViewStart)
             }
         }
     }

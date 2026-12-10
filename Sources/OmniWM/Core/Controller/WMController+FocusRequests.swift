@@ -12,7 +12,7 @@ extension WMController {
         raisesWindow: Bool = true,
         defersRetryRaise: Bool = false,
         requiresWorkerRaise: Bool = false,
-        requiresCrossAppWorkerRaise: Bool = false,
+        gestureLandingOrientation: Monitor.Orientation? = nil,
         queuesCoveredFocus: Bool = false,
         checksNiriLandingCoverage: Bool = false,
         requiresAppliedFocus: Bool = false
@@ -21,13 +21,16 @@ extension WMController {
             ? token : shellAppWindowManager.activeSheet(for: token) ?? token
         guard let entry = focusableEntry(for: token, origin: origin) else { return nil }
         let handoff = prepareFocusHandoff(for: token)
-        let sourceToken = handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken
-        let isSameAppFocus = sourceToken?.pid == token.pid
-        let requiresWorkerRaise = !raisesWindow &&
-            (requiresWorkerRaise || (requiresCrossAppWorkerRaise && !isSameAppFocus))
+        let isSameAppFocus = (defersRetryRaise || gestureLandingOrientation != nil)
+            && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid
+        let needsWorkerRaise = if !raisesWindow, !requiresWorkerRaise, let gestureLandingOrientation {
+            !isSameAppFocus || (gestureLandingOrientation == .horizontal && entry.hiddenState?.offscreenSide != nil)
+        } else {
+            !raisesWindow && requiresWorkerRaise
+        }
         let request = publishManagedFocusRequest(
             entry, origin: origin, defersRetryRaise: defersRetryRaise,
-            requiresWorkerRaise: requiresWorkerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
+            requiresWorkerRaise: needsWorkerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
         )
 
         let allowsRaise = shouldRaiseManagedFocus(request.origin, entry: entry, request: request)
@@ -45,11 +48,11 @@ extension WMController {
             cancelManagedFocusRequest(request)
             return nil
         }
-        if applied, allowsRaise, requiresWorkerRaise || (defersRetryRaise && isSameAppFocus) {
+        if applied, allowsRaise, needsWorkerRaise || (defersRetryRaise && isSameAppFocus) {
             dispatchRetryRaise(
                 for: request,
                 refronting: false,
-                allowsParkedWindow: requiresWorkerRaise && defersRetryRaise
+                allowsParkedWindow: needsWorkerRaise && defersRetryRaise
             )
         }
         guard entry.axRef != nil else { return request }
