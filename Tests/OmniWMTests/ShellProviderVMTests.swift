@@ -307,7 +307,7 @@ final class ShellProviderVMTests: XCTestCase {
         XCTAssertEqual(omni_vm_message_count(fixture.vm, OMNI_MESSAGE_REQUEST), 1)
         var owner = omni_owner_token()
         var display: UInt32 = 0
-        XCTAssertTrue(omni_vm_message_origin(fixture.vm, OMNI_MESSAGE_REQUEST, 0, &owner, &display))
+        XCTAssertTrue(omni_vm_message_origin(fixture.vm, OMNI_MESSAGE_REQUEST, 0, &owner, &display, nil, nil))
         XCTAssertEqual(owner.owner, try fixture.owner().owner)
         XCTAssertEqual(display, OMNI_NO_DISPLAY)
         XCTAssertEqual(fixture.drain().filter { $0.kind == OMNI_SERVICE_TIMER }.count, 1)
@@ -332,7 +332,7 @@ final class ShellProviderVMTests: XCTestCase {
         XCTAssertEqual(fixture.messages(OMNI_MESSAGE_REQUEST), [String(repeating: "a", count: 16384)])
         XCTAssertEqual(fixture.messages(OMNI_MESSAGE_LOG), [String(repeating: "b", count: 512)])
         var owner = omni_owner_token()
-        XCTAssertTrue(omni_vm_message_origin(fixture.vm, OMNI_MESSAGE_REQUEST, 0, &owner, nil))
+        XCTAssertTrue(omni_vm_message_origin(fixture.vm, OMNI_MESSAGE_REQUEST, 0, &owner, nil, nil, nil))
         XCTAssertEqual(owner.owner, try fixture.owner().owner)
         XCTAssertTrue(try fixture.receive("over", expected: OMNI_ERR_COMPONENT))
         XCTAssertTrue(fixture.message.contains("omniwm.run commands are limited to 16384 bytes"), fixture.message)

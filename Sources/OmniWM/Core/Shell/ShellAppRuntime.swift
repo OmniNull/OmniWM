@@ -21,6 +21,7 @@ final class ShellAppRuntime {
                 id: id, width: size.width, height: size.height, visible: true, viewName: viewName
             )
             surface = ShellWidgetSurface(scale: window.backingScaleFactor, resources: resources, directories: [folder])
+            surface.allowsFlexCommands = true
             surface.view.autoresizingMask = [.width, .height]
             surface.view.layer?.masksToBounds = true
             window.contentView = surface.view
@@ -44,6 +45,7 @@ final class ShellAppRuntime {
 
     var onWindowRequest: ((ShellWindowRequest) -> String?)?
     var beginDesktopFocus: ((NSWindow, NSWindow?, Slot) throws -> ShellDesktopSource.FocusEnd)?
+    weak var commandManager: WorkspaceBarManager?
     var desktopPresentations: ShellDesktopPresentations?
     weak var desktopPrompts: ShellPermissionPrompts?
     var desktopServices: ShellDesktopServices?
@@ -110,6 +112,7 @@ final class ShellAppRuntime {
             guard let self, !closed, let surface, slots[rootID]?.surface === surface else { return }
             var event = click.event
             event.sourceID = surface.sourceID
+            if event.grantsFlexCommand { event.invocationID = ShellInvocation.next() }
             mailbox?.yield(.invoke(
                 .window(rootID), .window, action: click.action,
                 sequence: click.sequence ?? surface.sequence, event: event
@@ -197,10 +200,7 @@ final class ShellAppRuntime {
 
     func receive(_ delivery: ShellWidgetDelivery) {
         guard !closed, delivery.generation == Self.generation else { return }
-        if let effects = delivery.serviceEffects {
-            if !effects.desktop.isEmpty { deliverDesktop(effects.desktop) }
-            recordApprovals(effects)
-        }
+        if let effects = delivery.effects, !deliverEffects(effects) { return }
         failure = delivery.failure
         if delivery.epoch != epoch {
             epoch = delivery.epoch
@@ -232,6 +232,15 @@ final class ShellAppRuntime {
         providerApprovals = providerApprovals
             .filter { $0.value.acceptsPrompt && permissions.decide($0.value) == .notApproved }
         package.permissionsChanged()
+    }
+
+    private func deliverEffects(_ effects: borrowing ShellWidgetDelivery.Effects) -> Bool {
+        if let services = effects.services {
+            if !services.desktop.isEmpty { deliverDesktop(services.desktop) }
+            recordApprovals(services)
+        }
+        if !effects.commands.isEmpty { deliverCommands(effects.commands, mailbox: mailbox) }
+        return !closed
     }
 
     private func recordApprovals(_ effects: borrowing ShellWidgetDelivery.ServiceEffects) {

@@ -7,9 +7,9 @@ import OmniWMIPC
 
 extension WorkspaceNavigationHandler {
     @discardableResult
-    func focusMonitorCyclic(previous: Bool) -> Bool {
+    func focusMonitorCyclic(previous: Bool, from originatingMonitor: Monitor.ID? = nil) -> Bool {
         guard let controller else { return false }
-        guard let currentMonitorId = interactionMonitorId(for: controller)
+        guard let currentMonitorId = originatingMonitor ?? interactionMonitorId(for: controller)
         else { return false }
 
         let targetMonitor: Monitor? = if previous {

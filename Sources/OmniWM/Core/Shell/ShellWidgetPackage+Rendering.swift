@@ -169,7 +169,9 @@ extension ShellWidgetPackage {
         }
     }
 
-    func flushMessages(_ key: ShellInstanceKey, _ instance: OpaquePointer) {
+    func flushMessages(
+        _ key: ShellInstanceKey, _ instance: OpaquePointer, view: ShellWidgetView? = nil, surfaceID: UInt64 = 0
+    ) {
         if let script { drainServices(in: script) }
         let message = { (kind: omni_message_kind, index: Int) -> String in
             var length = 0
@@ -181,7 +183,10 @@ extension ShellWidgetPackage {
             log(logs) { message(OMNI_MESSAGE_LOG, $0) }
         }
         let requests = (0 ..< omni_instance_message_count(instance, OMNI_MESSAGE_REQUEST)).map {
-            ShellWidgetScriptRequest(bar: key.bar, text: message(OMNI_MESSAGE_REQUEST, $0))
+            ShellWidgetScriptRequest(
+                source: ShellWidgetCommandSource(instance: key, view: view, surfaceID: surfaceID),
+                text: message(OMNI_MESSAGE_REQUEST, $0)
+            )
         }
         omni_instance_clear_messages(instance)
         if !requests.isEmpty {

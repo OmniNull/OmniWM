@@ -6,6 +6,7 @@ import Foundation
 
 enum ConfigScriptWidgetCommandAdmission: Equatable {
     case accepted
+    case paused
     case disabled
     case overview
     case unavailable
@@ -15,6 +16,7 @@ enum ConfigScriptWidgetCommandAdmission: Equatable {
     var refusalReason: String? {
         switch self {
         case .accepted: nil
+        case .paused: "OmniShell is paused"
         case .disabled: "OmniWM is disabled"
         case .overview: "Overview is open"
         case .unavailable: "Flex is unavailable"
@@ -25,6 +27,11 @@ enum ConfigScriptWidgetCommandAdmission: Equatable {
 }
 
 extension WMController {
+    func enqueueSurfaceWidgetFlexCommand(_ name: borrowing String) -> ConfigScriptWidgetCommandAdmission {
+        guard !isLockScreenActive, !displaysAsleep else { return .paused }
+        return enqueueWidgetFlexCommand(name)
+    }
+
     func enqueueWidgetFlexCommand(_ name: borrowing String) -> ConfigScriptWidgetCommandAdmission {
         switch automationRefusal {
         case .ignoredDisabled: return .disabled

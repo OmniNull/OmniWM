@@ -44,6 +44,10 @@ extension WorkspaceBarManager {
         )
     }
 
+    func shellAppResources() -> ShellResources {
+        shellHost?.resources ?? commandPaletteResources ?? makeCommandPaletteResources()
+    }
+
     func refreshCommandPaletteAppearance(ifThemeChanged: Bool = false) {
         guard let resources = commandPaletteResources else { return }
         let theme = resolvedCommandPaletteTheme(commandPaletteConfig)

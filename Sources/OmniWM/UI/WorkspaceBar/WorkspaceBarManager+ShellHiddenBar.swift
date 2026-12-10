@@ -62,6 +62,7 @@ extension WorkspaceBarManager {
             session.close()
             return
         }
+        host.hiddenBarMenu?.commandManager = self
         hiddenBar.openMenu(key) { [weak host, weak hiddenBar] result in
             guard let host, let hiddenBar else { return }
             switch result {

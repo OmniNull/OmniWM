@@ -37,6 +37,7 @@ constexpr const char *handleMetatable = "omniwm.service";
 struct ThreadIdentity {
     omni_owner_token owner{};
     ScriptSource source;
+    uint32_t retiredCommandDisplay = OMNI_NO_DISPLAY;
 };
 
 struct ServiceHandle {
@@ -150,7 +151,7 @@ struct Cancellation {
 struct OwnedMessage {
     std::string text;
     omni_owner_token owner;
-    uint32_t display;
+    ScriptSource source;
 };
 
 bool sameOwner(omni_owner_token left, omni_owner_token right) {
@@ -730,8 +731,9 @@ struct DeliveryScope {
           previousOwner(package.componentOwnerRef), previousDelivering(state.delivering) {
         identity(L)->owner = owner;
         if (source.surface == 0) { source.view = OMNI_VIEW_NONE; }
-        identity(L)->source = source.display != OMNI_NO_DISPLAY && scriptDisplayIsLive(vm, source.display)
-            ? source : ScriptSource{};
+        const bool liveDisplay = source.display != OMNI_NO_DISPLAY && scriptDisplayIsLive(vm, source.display);
+        identity(L)->source = liveDisplay ? source : ScriptSource{};
+        identity(L)->retiredCommandDisplay = liveDisplay ? OMNI_NO_DISPLAY : source.display;
         state.delivering = true;
         package.componentOwnerRef = state.owners[owner.owner].instanceRef;
     }
@@ -870,6 +872,16 @@ int cancelHandle(lua_State *L) {
     return 0;
 }
 
+ScriptSource callbackSource(lua_State *L) {
+    const ThreadIdentity *thread = identity(L);
+    if (thread == nullptr) { return {}; }
+    ScriptSource source = thread->source;
+    if (source.display == OMNI_NO_DISPLAY) {
+        source.display = thread->retiredCommandDisplay;
+    }
+    return source;
+}
+
 int after(lua_State *L) {
     if (lua_type(L, 1) != LUA_TNUMBER || !lua_isfunction(L, 2)) {
         return returnedError(L, "after requires a delay and callback");
@@ -890,7 +902,7 @@ int after(lua_State *L) {
     ServiceRequest &request = reserve(L, state, handle->owner, OMNI_SERVICE_TIMER);
     request.seconds = seconds;
     request.callbackRef = callback;
-    request.source = identity(L)->source;
+    request.source = callbackSource(L);
     handle->id = request.id;
     return 1;
 }
@@ -1702,7 +1714,7 @@ void queueServiceMessage(lua_State *L, omni_message_kind kind, const char *text,
         }
         return;
     }
-    messages.push_back({std::string(text, length), scriptOwner(L), scriptDisplay(L)});
+    messages.push_back({std::string(text, length), scriptOwner(L), callbackSource(L)});
 }
 
 void componentServiceOwner(lua_State *L, int object, bool alive, bool provider, bool declared) {
@@ -2651,11 +2663,14 @@ const char *omni_vm_message(const omni_vm *vm, omni_message_kind kind, size_t in
     return text.data();
 }
 
-bool omni_vm_message_origin(const omni_vm *vm, omni_message_kind kind, size_t index, omni_owner_token *owner, uint32_t *display_id) noexcept {
+bool omni_vm_message_origin(const omni_vm *vm, omni_message_kind kind, size_t index, omni_owner_token *owner,
+    uint32_t *display_id, omni_view *view, uint64_t *surface) noexcept {
     if (static_cast<unsigned>(kind) >= 2 || index >= vm->package.services->messages[kind].size()) { return false; }
     const OwnedMessage &message = vm->package.services->messages[kind][index];
     if (owner != nullptr) { *owner = message.owner; }
-    if (display_id != nullptr) { *display_id = message.display; }
+    if (display_id != nullptr) { *display_id = message.source.display; }
+    if (view != nullptr) { *view = message.source.view; }
+    if (surface != nullptr) { *surface = message.source.surface; }
     return true;
 }
 

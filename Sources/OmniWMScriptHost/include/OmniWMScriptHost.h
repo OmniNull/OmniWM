@@ -966,7 +966,8 @@ omni_service_stats omni_vm_service_stats(const omni_vm *vm) OMNI_NOEXCEPT;
 size_t omni_vm_message_count(const omni_vm *vm, omni_message_kind kind) OMNI_NOEXCEPT;
 const char *omni_vm_message(const omni_vm *vm, omni_message_kind kind, size_t index, size_t *length) OMNI_NOEXCEPT;
 void omni_vm_clear_messages(omni_vm *vm) OMNI_NOEXCEPT;
-bool omni_vm_message_origin(const omni_vm *vm, omni_message_kind kind, size_t index, omni_owner_token *owner, uint32_t *display_id) OMNI_NOEXCEPT;
+bool omni_vm_message_origin(const omni_vm *vm, omni_message_kind kind, size_t index, omni_owner_token *owner,
+    uint32_t *display_id, omni_view *view, uint64_t *surface) OMNI_NOEXCEPT;
 uint32_t omni_instance_display_id(const omni_instance *instance) OMNI_NOEXCEPT;
 #define OMNI_NO_DISPLAY UINT32_MAX
 

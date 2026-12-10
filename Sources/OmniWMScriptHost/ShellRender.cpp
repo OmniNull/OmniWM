@@ -4385,7 +4385,7 @@ int runRequest(lua_State *L) {
 int invokeFlexCommand(lua_State *L) {
     auto *instance = scriptInstance(L);
     if (!instance || !instance->handling || !instance->flexCommandSink || isServiceCall(instance->vm)) {
-        luaL_error(L, "omniwm.invokeFlexCommand requires a mouse click on a bar, popout or drawer");
+        luaL_error(L, "omniwm.invokeFlexCommand requires a mouse click on an OmniShell surface that allows Flex commands");
     }
     if (lua_gettop(L) != 1 || lua_type(L, 1) != LUA_TSTRING) {
         luaL_error(L, "omniwm.invokeFlexCommand expects one command name");
@@ -5373,7 +5373,8 @@ omni_status omni_instance_invoke(omni_instance *instance, omni_view view, uint32
 omni_status omni_instance_invoke_click(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
     const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
     const omni_flex_command_sink *sink, bool clicked) noexcept {
-    if (source == 0 || (view != OMNI_VIEW_BAR && view != OMNI_VIEW_POPOUT) || !sink || !sink->stage) {
+    if (source == 0 || (view != OMNI_VIEW_BAR && view != OMNI_VIEW_POPOUT && view != OMNI_VIEW_WINDOW)
+        || !sink || !sink->stage) {
         return OMNI_ERR_INTERNAL;
     }
     return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, sink, clicked);

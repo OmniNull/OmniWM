@@ -33,8 +33,7 @@ final class WMController {
         didSet { registeredEventInput?.session = scriptSession }
     }
 
-    @ObservationIgnored
-    weak var registeredEventInput: ConfigScriptEventInput?
+    @ObservationIgnored weak var registeredEventInput: ConfigScriptEventInput?
     @ObservationIgnored var initialPlacementPolicies = ConfigPlacementPolicies()
     var configScript: ConfigScriptController?
     let configScriptLoader = ConfigScriptLoader()
@@ -62,6 +61,7 @@ final class WMController {
     let secureInputMonitor = SecureInputMonitor()
     let secureInputIndicator = SecureInputIndicatorController()
     let lockScreenObserver = LockScreenObserver()
+    @ObservationIgnored var displaysAsleep = false
     var isLockScreenActive: Bool = false {
         didSet {
             guard oldValue != isLockScreenActive else { return }

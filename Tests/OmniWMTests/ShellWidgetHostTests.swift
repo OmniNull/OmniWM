@@ -86,13 +86,21 @@ final class ShellWidgetOutboxTests: XCTestCase {
         original.withUnsafeBytes {
             outbox.publish(name: "widget", generation: 1, key: key, sequence: 1, output: $0)
         }
-        outbox.request(name: "widget", generation: 1, requests: [.init(bar: key.bar, text: "first")])
+        outbox.request(
+            name: "widget",
+            generation: 1,
+            requests: [.init(source: .init(instance: key.instance), text: "first")]
+        )
         await fulfillment(of: [first], timeout: failureBound)
         for sequence in 2 ... 4 {
             wire(stringCount: 1, epoch: 2).withUnsafeBytes {
                 outbox.publish(name: "widget", generation: 1, key: key, sequence: sequence, output: $0)
             }
-            outbox.request(name: "widget", generation: 1, requests: [.init(bar: key.bar, text: "later")])
+            outbox.request(
+                name: "widget",
+                generation: 1,
+                requests: [.init(source: .init(instance: key.instance), text: "later")]
+            )
         }
         await fulfillment(of: [second], timeout: failureBound)
         XCTAssertEqual(sink.batches.count, 2)
@@ -162,7 +170,11 @@ final class ShellWidgetOutboxTests: XCTestCase {
                 outbox.publish(name: "widget", generation: 1, key: key, sequence: 1, output: $0)
             }
         }
-        outbox.request(name: "widget", generation: 1, requests: [.init(bar: bar, text: "pending")])
+        outbox.request(
+            name: "widget",
+            generation: 1,
+            requests: [.init(source: .init(instance: .bar(bar)), text: "pending")]
+        )
         outbox.demand(name: "widget", generation: 1, background: 3)
         outbox.reload(name: "widget", generation: 1)
         outbox.fail(name: "widget", generation: 1, failure: .init(kind: .runtime, message: "first"), deps: 4)
@@ -1582,6 +1594,10 @@ final class ShellWidgetClickTests: XCTestCase {
         while harness.slot?.size.width != 10 {
             try await layoutChanges.change()
         }
+        let displaySleep = DisplaySleepObservation { [weak host = harness.host] asleep in
+            host?.setDisplaysAsleep(asleep)
+        }
+        defer { withExtendedLifetime(displaySleep) {} }
         let center = NSWorkspace.shared.notificationCenter
         XCTAssertFalse(harness.host.isPaused)
         center.post(name: NSWorkspace.screensDidSleepNotification, object: nil)

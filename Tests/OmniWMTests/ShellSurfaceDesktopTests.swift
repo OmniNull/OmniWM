@@ -68,9 +68,10 @@ final class ShellSurfaceDesktopTests: XCTestCase {
     }
 
     @MainActor
-    private struct Surface {
+    struct Surface {
         let view: ShellWidgetSurface
         let window: NSWindow
+        let package: ShellWidgetPackage
         let observe: (@escaping () -> Void) -> () -> Void
 
         func status() -> String? {
@@ -109,6 +110,39 @@ final class ShellSurfaceDesktopTests: XCTestCase {
                 native
             )
         }
+
+        func screenMonitor() throws -> Monitor.ID {
+            let screen = try XCTUnwrap(window.screen)
+            return Monitor.ID(displayId: try XCTUnwrap(screen.displayId))
+        }
+    }
+
+    func testSurfaceCommandDiagnosticUsesThePackageMailboxUntilItCloses() async {
+        let motion = MotionPolicy(animationsEnabled: false)
+        let manager = WorkspaceBarManager(configDirectory: FileManager.default.temporaryDirectory, motionPolicy: motion)
+        let widget = "command-log-fixture"
+        let command = Commands().unknown
+        let diagnostic = "Unknown omniwm.run command: \"\(command)\""
+        let fallback = "Widget \(widget): \(diagnostic)"
+        let (messages, mailbox) = AsyncStream.makeStream(of: ShellWidgetMessage.self)
+        func send() {
+            manager.deliverSurfaceCommands(
+                [.init(source: nil, text: command)], widget: widget, mailbox: mailbox,
+                resources: ShellResources(motion: motion), resolve: { _, _ in ShellCommandOrigin(monitor: .fallback) }
+            )
+        }
+        send()
+        mailbox.finish()
+        var logs: [String] = []
+        for await message in messages {
+            guard case let .log(line) = message else { return XCTFail("Expected a package log message") }
+            logs.append(line)
+        }
+        XCTAssertEqual(logs, [diagnostic])
+        XCTAssertFalse(LogErrorTap.shared.dump().contains(fallback))
+
+        send()
+        XCTAssertTrue(LogErrorTap.shared.dump().contains(fallback))
     }
 
     func testAppDesktopActionsReachTheOwningWindowWithoutAShellHost() async throws {
@@ -120,24 +154,20 @@ final class ShellSurfaceDesktopTests: XCTestCase {
         let desktop = try makeDesktop(in: root)
         let dialogs = install(desktop, on: manager, settings: fixture.controller.settings)
         let folder = ShellStyleInstaller.appsDirectory(for: root).appendingPathComponent(Self.appID)
-        try writeScript(in: folder, name: Self.appID, isApp: true)
+        let commands = Commands()
+        try writeScript(in: folder, name: Self.appID, isApp: true, commands: commands)
         let definition = try ShellAppDefinition.load(id: Self.appID, folder: folder)
         XCTAssertTrue(fixture.manager.open(definition, in: fixture.source, newInstance: true))
         let window = try XCTUnwrap(fixture.windows.last)
         window.orderFront(nil)
         let token = WindowToken(pid: getpid(), windowId: window.windowNumber)
         let runtime = try XCTUnwrap(fixture.manager.runtime(for: token))
-        desktop.onPick = { source in
-            let initialFocusCalls = fixture.activationCount
-            let child = self.child(of: window)
-            let end = try source.beginFocus(child)
-            XCTAssertEqual(fixture.activationCount, initialFocusCalls + 1)
-            XCTAssertTrue(fixture.controller.ownedWindowRegistry.contains(window: child))
-            XCTAssertEqual(window.operations.last, .focus)
-            end(false)
-            XCTAssertFalse(fixture.controller.ownedWindowRegistry.contains(window: child))
-        }
-        let surface = Surface(view: runtime.surface, window: window) { [weak runtime] update in
+        verifyPickerFocus(desktop, window: window, fixture: fixture)
+        let surface = Surface(
+            view: runtime.surface,
+            window: window,
+            package: runtime.package
+        ) { [weak runtime] update in
             let previous = runtime?.onRender
             runtime?.onRender = { previous?()
                 update()
@@ -145,11 +175,19 @@ final class ShellSurfaceDesktopTests: XCTestCase {
             return { runtime?.onRender = previous }
         }
         try await exercise(surface, desktop: desktop, dialogs: dialogs)
+        try await exerciseCommands(
+            commands, on: surface, controller: fixture.controller,
+            monitor: surface.screenMonitor(), testsKeyboard: true
+        )
+        try await exerciseCallbackCommand(on: surface, controller: fixture.controller)
+        try await exerciseQueuedWorkspaceCommand(on: surface, fixture: fixture)
         let origin = ShellDesktopOrigin(
             widget: definition.id, generation: ShellAppRuntime.generation,
             key: ShellTreeKey(instance: .window(runtime.id), view: .window), sourceID: surface.view.sourceID
         )
-        runtime.removeRoot(runtime.id)
+        try await expectRetiredCommand(on: surface, controller: fixture.controller) {
+            runtime.removeRoot(runtime.id)
+        }
         try assertGone(runtime.package, origin: origin) { runtime.receive($0) }
         XCTAssertNil(manager.shellHost)
     }
@@ -162,13 +200,15 @@ final class ShellSurfaceDesktopTests: XCTestCase {
         let name = ShellWidgetHost.commandPaletteWidget
         let desktop = try makeDesktop(in: root)
         let dialogs = install(desktop, on: manager, settings: fixture.controller.settings)
-        try writeScript(in: root.appendingPathComponent("widgets/\(name)"), name: name)
+        let commands = Commands()
+        try writeScript(in: root.appendingPathComponent("widgets/\(name)"), name: name, commands: commands)
         var config = ShellConfig()
         config.directories = [root]
         manager.commandPaletteConfigCache = config
         let panel = try fixture.show()
         let presenter = try XCTUnwrap(fixture.palette.presentation.shell)
-        let surface = Surface(view: presenter.surface, window: panel) { [weak presenter] update in
+        let package = try XCTUnwrap(presenter.package)
+        let surface = Surface(view: presenter.surface, window: panel, package: package) { [weak presenter] update in
             let previous = presenter?.onTree
             presenter?.onTree = { previous?()
                 update()
@@ -181,6 +221,9 @@ final class ShellSurfaceDesktopTests: XCTestCase {
             XCTAssertTrue(fixture.palette.presentation.shell === presenter)
             XCTAssertNotNil(manager.shellPermissionPrompts?.active)
         }
+        try await exerciseCommands(
+            commands, on: surface, controller: fixture.controller, monitor: surface.screenMonitor()
+        )
         let origin = ShellDesktopOrigin(
             widget: name, generation: presenter.bitmapGeneration,
             key: ShellTreeKey(bar: presenter.key, view: .popout), sourceID: presenter.desktopSourceID
@@ -203,31 +246,33 @@ final class ShellSurfaceDesktopTests: XCTestCase {
         let desktop = try makeDesktop(in: root)
         let dialogs = install(desktop, on: manager, settings: controller.settings)
         let name = Self.menuName
-        try writeScript(in: root.appendingPathComponent("widgets/\(name)"), name: name)
-        let host = ShellWidgetHost(
-            configDirectory: root.deletingLastPathComponent(),
-            resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
-            resourceStore: ShellResourceStore(directory: fixture.root.appendingPathComponent("resources")),
-            desktopPresentations: manager.shellDesktopPresentations, permissions: manager.shellPermissions,
-            world: { ShellWorldData() }, vars: { [:] }, bars: { [:] },
-            onLayoutChange: {}, onCommand: { _, _ in }, onMenu: { _ in },
-            onPreview: { _ in }, onDrag: { _ in }, onPopoutChange: {}, onTitleDemandChange: { _ in }
+        let commands = Commands()
+        try writeScript(in: root.appendingPathComponent("widgets/\(name)"), name: name, commands: commands)
+        let host = makeMenuHost(
+            root: root,
+            resourceDirectory: fixture.root.appendingPathComponent("resources"),
+            manager: manager
         )
-        host.config.directories = [root]
-        host.desktopPrompts = manager.shellPermissionPrompts
         defer { host.closeHiddenBarMenu() }
         let screen = try XCTUnwrap(NSScreen.main)
         let page = HiddenBarMenuPage(title: nil, rows: [], backID: nil)
         let target = CGRect(origin: CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY), size: .zero)
         let anchor = ShellAnchor(frame: target, level: .statusBar)
-        let monitor = Monitor.ID(displayId: screen.displayId ?? CGMainDisplayID())
+        let monitor = Self.unusedMonitor(in: controller.workspaceManager)
         func showMenu() throws -> ShellHiddenBarMenu {
             XCTAssertTrue(host.showHiddenBarMenu(page, anchor: anchor, on: monitor, onSelect: { _ in }, onClose: {}))
-            return try XCTUnwrap(host.hiddenBarMenu)
+            let menu = try XCTUnwrap(host.hiddenBarMenu)
+            menu.commandManager = manager
+            return menu
         }
 
         let menu = try showMenu()
-        let surface = Surface(view: menu.popout.surface, window: menu.popout.panel) { [weak menu] update in
+        let sourcePackage = try XCTUnwrap(menu.tracePackage)
+        let surface = Surface(
+            view: menu.popout.surface,
+            window: menu.popout.panel,
+            package: sourcePackage
+        ) { [weak menu] update in
             let previous = menu?.popout.surface.onMove
             menu?.popout.surface.onMove = { previous?()
                 update()
@@ -237,7 +282,7 @@ final class ShellSurfaceDesktopTests: XCTestCase {
         try await rendered(Self.ready, on: surface) {}
         surface.view.setVisible(surface.window.isVisible)
         try await exercise(surface, desktop: desktop, dialogs: dialogs)
-        let sourcePackage = try XCTUnwrap(menu.tracePackage)
+        try await exerciseCommands(commands, on: surface, controller: controller, monitor: monitor)
         let resources = await sourcePackage.resourceStore
         XCTAssertTrue(resources === host.desktopServices.resources)
         let origin = ShellDesktopOrigin(
@@ -308,7 +353,7 @@ extension ShellSurfaceDesktopTests {
         XCTAssertEqual(desktop.opened.map(\.absoluteString), [Self.link, Self.link])
     }
 
-    private func rendered(_ expected: String, on surface: Surface, send: () throws -> Void) async throws {
+    func rendered(_ expected: String, on surface: Surface, send: () throws -> Void) async throws {
         let completed = expectation(description: "The surface renders \(expected)")
         var seen = false
         func check() {
@@ -337,10 +382,10 @@ extension ShellSurfaceDesktopTests {
         XCTAssertTrue(ledger.register(id, cancel: {}))
         ledger.attachWake {}
         var delivery = ShellWidgetDelivery(generation: package.generation)
-        delivery.serviceEffects = .init(desktop: [ShellDesktopSubmission(
+        delivery.effects = .init(services: .init(desktop: [ShellDesktopSubmission(
             request: ShellDesktopRequest(id: id, action: .pick(multiple: false)),
             component: nil, origin: origin, clicked: true, consent: nil
-        )])
+        )]))
         deliver(delivery)
         let completion = try XCTUnwrap(ledger.takeBatch().first)
         XCTAssertEqual(completion.id, id)
@@ -349,6 +394,38 @@ extension ShellSurfaceDesktopTests {
             "source_surface_unavailable"
         )
         _ = ledger.finishBatch()
+    }
+
+    private func verifyPickerFocus(
+        _ desktop: Desktop,
+        window: HostedManagementWindow,
+        fixture: HostedManagementFixture
+    ) {
+        desktop.onPick = { source in
+            let initialFocusCalls = fixture.activationCount
+            let child = self.child(of: window)
+            let end = try source.beginFocus(child)
+            XCTAssertEqual(fixture.activationCount, initialFocusCalls + 1)
+            XCTAssertTrue(fixture.controller.ownedWindowRegistry.contains(window: child))
+            XCTAssertEqual(window.operations.last, .focus)
+            end(false)
+            XCTAssertFalse(fixture.controller.ownedWindowRegistry.contains(window: child))
+        }
+    }
+
+    private func makeMenuHost(root: URL, resourceDirectory: URL, manager: WorkspaceBarManager) -> ShellWidgetHost {
+        let host = ShellWidgetHost(
+            configDirectory: root.deletingLastPathComponent(),
+            resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
+            resourceStore: ShellResourceStore(directory: resourceDirectory),
+            desktopPresentations: manager.shellDesktopPresentations, permissions: manager.shellPermissions,
+            world: { ShellWorldData() }, vars: { [:] }, bars: { [:] },
+            onLayoutChange: {}, onCommand: { _, _ in }, onMenu: { _ in },
+            onPreview: { _ in }, onDrag: { _ in }, onPopoutChange: {}, onTitleDemandChange: { _ in }
+        )
+        host.config.directories = [root]
+        host.desktopPrompts = manager.shellPermissionPrompts
+        return host
     }
 
     private func configureWithoutHost(_ controller: WMController) -> WorkspaceBarManager {
@@ -382,37 +459,20 @@ extension ShellSurfaceDesktopTests {
         return dialogs
     }
 
-    private func writeScript(in folder: URL, name: String, isApp: Bool = false) throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let kind = isApp ? "app" : "widget"
-        let origin = ShellStyleInstaller.Origin(repository: 1, kind: kind, path: name)
-        let receipt = ShellStyleInstaller.Receipt(
-            source: "catalog:fixture/\(name)", version: "1.0.0", files: [:],
-            catalog: "fixture/\(name)", kind: kind, origin: origin
-        )
-        try JSONEncoder().encode(receipt).write(to: folder.appendingPathComponent(ShellStyleInstaller.receiptName))
-        if isApp {
-            try """
-            return {
-                title = "Desktop fixture", icon = "app", views = { "window" },
-                capabilities = { files = true, clipboard = true },
-                window = { width = 320, height = 260, minWidth = 200, minHeight = 200 },
-            }
-            """.write(to: folder.appendingPathComponent("component.manifest.luau"), atomically: true, encoding: .utf8)
-        }
+    private func writeScript(in folder: URL, name: String, isApp: Bool = false, commands: Commands) throws {
+        try writePackageMetadata(in: folder, name: name, isApp: isApp)
         let actions = """
         local status = "\(Self.ready)"
         local selected
+        \(commands.functions(clipboardText: Self.clipboardText))
         local function action(key, handle)
             return ui.text { key = key, text = key, w = 160, h = 26, onClick = handle }
         end
         local function view()
             return ui.column {
-                action("copy", function()
-                    assert(omniwm.clipboard.copy("\(Self.clipboardText)", function(result)
-                        status = if result.ok then "copied" else result.error
-                    end))
-                end),
+                action("copy", clipboard(function(result)
+                    status = if result.ok then "copied" else result.error
+                end)),
                 action("pick", function()
                     assert(omniwm.pick({files = true}, function(result)
                         if result.ok then selected = result.items[1] end
@@ -430,12 +490,33 @@ extension ShellSurfaceDesktopTests {
                     end))
                 end),
                 action("reset", function() status = "\(Self.ready)" end),
+                \(commands.controls)
                 ui.text { key = "status", text = status },
             }
         end
         """
         let entry = isApp ? "\nreturn { views = { window = view } }" : "\nfunction render() return ui.row{} end\npopout = view"
         try (actions + entry).write(to: folder.appendingPathComponent("init.luau"), atomically: true, encoding: .utf8)
+    }
+
+    private func writePackageMetadata(in folder: URL, name: String, isApp: Bool) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let kind = isApp ? "app" : "widget"
+        let origin = ShellStyleInstaller.Origin(repository: 1, kind: kind, path: name)
+        let receipt = ShellStyleInstaller.Receipt(
+            source: "catalog:fixture/\(name)", version: "1.0.0", files: [:],
+            catalog: "fixture/\(name)", kind: kind, origin: origin
+        )
+        try JSONEncoder().encode(receipt).write(to: folder.appendingPathComponent(ShellStyleInstaller.receiptName))
+        if isApp {
+            try """
+            return {
+                title = "Desktop fixture", icon = "app", views = { "window" },
+                capabilities = { files = true, clipboard = true },
+                window = { width = 320, height = 300, minWidth = 200, minHeight = 200 },
+            }
+            """.write(to: folder.appendingPathComponent("component.manifest.luau"), atomically: true, encoding: .utf8)
+        }
     }
 
     private func child(of panel: NSWindow) -> NSWindow {

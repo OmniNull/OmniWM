@@ -5,10 +5,20 @@ import Dispatch
 import OmniWMScriptHost
 import Synchronization
 
+struct ShellWidgetCommandSource: Equatable, Sendable {
+    let instance: ShellInstanceKey
+    var view: ShellWidgetView?
+    var surfaceID: UInt64 = 0
+
+    var treeKey: ShellTreeKey? {
+        view.map { ShellTreeKey(instance: instance, view: $0) }
+    }
+}
+
 struct ShellWidgetScriptRequest: Equatable, Sendable {
     enum Kind: Sendable { case run, flexCommand }
 
-    let bar: ShellBarKey?
+    let source: ShellWidgetCommandSource?
     let text: String
     var owner: ShellServiceOwner?
     var kind = Kind.run
@@ -48,7 +58,10 @@ struct ShellWidgetDelivery: Sendable {
     var failedDeps: UInt64 = 0
     var backgroundDemand: UInt64?
     var reload = false
-    var requests: [ShellWidgetScriptRequest] = []
+    var requests: [ShellWidgetScriptRequest] {
+        effects?.commands ?? []
+    }
+
     var flexCommands: [ShellWidgetFlexCommand] {
         requests.compactMap { $0.kind == .flexCommand ? ShellWidgetFlexCommand(name: $0.text) : nil }
     }
@@ -69,18 +82,44 @@ struct ShellWidgetDelivery: Sendable {
         }
     }
 
+    struct Effects: Sendable {
+        var commands: [ShellWidgetScriptRequest] = []
+        var services: ServiceEffects?
+
+        mutating func append(_ next: borrowing Effects) {
+            commands.append(contentsOf: next.commands)
+            if let services = next.services {
+                if self.services == nil { self.services = services }
+                else { self.services?.append(services) }
+            }
+        }
+    }
+
     var configurationRequests: [ShellConfigurationRequest] = []
     var windowRequests: [ShellWindowRequest] = []
-    var serviceEffects: ServiceEffects?
+    var effects: Effects?
+    var serviceEffects: ServiceEffects? {
+        effects?.services
+    }
+
+    mutating func updateEffects(_ update: (inout Effects) -> Void) {
+        if effects == nil { effects = Effects() }
+        update(&effects!)
+    }
 
     mutating func updateServiceEffects(_ update: (inout ServiceEffects) -> Void) {
-        if serviceEffects == nil { serviceEffects = ServiceEffects() }
-        update(&serviceEffects!)
+        updateEffects { effects in
+            if effects.services == nil { effects.services = ServiceEffects() }
+            update(&effects.services!)
+        }
     }
 
     mutating func cancelDesktop(_ id: ShellServiceID) {
-        serviceEffects?.desktop.removeAll { $0.request.id == id }
-        if serviceEffects?.isEmpty == true { serviceEffects = nil }
+        effects?.services?.desktop.removeAll { $0.request.id == id }
+        if effects?.services?.isEmpty == true {
+            effects?.services = nil
+            if effects?.commands.isEmpty == true { effects = nil }
+        }
     }
 
     init(generation: Int) {
@@ -165,7 +204,7 @@ final class ShellWidgetOutbox: Sendable {
     func request(name: String, generation: Int, requests: [ShellWidgetScriptRequest]) {
         let needsDelivery = state.withLock { state in
             return Self.update(name: name, generation: generation, in: &state) { delivery in
-                delivery.requests += requests
+                delivery.updateEffects { $0.commands.append(contentsOf: requests) }
             }
         }
         if needsDelivery {
@@ -178,14 +217,19 @@ final class ShellWidgetOutbox: Sendable {
             guard let index = state.pending.index(forKey: name) else { return true }
             let previous = state.pending.values[index].generation
             if previous != generation { return previous < generation }
-            return state.pending.values[index].requests.count { $0.kind == .flexCommand } < Self.flexCommandLimit
+            let count = state.pending.values[index].effects?.commands.count { $0.kind == .flexCommand } ?? 0
+            return count < Self.flexCommandLimit
         }
     }
 
-    func stageFlexCommand(_ command: ShellWidgetFlexCommand, name: String, generation: Int) {
+    func stageFlexCommand(
+        _ command: ShellWidgetFlexCommand, source: ShellWidgetCommandSource, name: String, generation: Int
+    ) {
         state.withLock { state in
             let key = InvocationKey(name: name, generation: generation)
-            state.invoking[key]?.requests.append(.init(bar: nil, text: command.name, kind: .flexCommand))
+            state.invoking[key]?.updateEffects {
+                $0.commands.append(.init(source: source, text: command.name, kind: .flexCommand))
+            }
         }
     }
 
@@ -329,12 +373,11 @@ final class ShellWidgetOutbox: Sendable {
         delivery.failedDeps |= next.failedDeps
         delivery.backgroundDemand = next.backgroundDemand ?? delivery.backgroundDemand
         delivery.reload = delivery.reload || next.reload
-        delivery.requests += next.requests
         delivery.configurationRequests += next.configurationRequests
         delivery.windowRequests += next.windowRequests
-        if let effects = next.serviceEffects {
-            if delivery.serviceEffects == nil { delivery.serviceEffects = effects }
-            else { delivery.serviceEffects?.append(effects) }
+        if let effects = next.effects {
+            if delivery.effects == nil { delivery.effects = effects }
+            else { delivery.effects?.append(effects) }
         }
     }
 

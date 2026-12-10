@@ -80,6 +80,12 @@ return {
 
 `ctx.instance.state` is shared by every window of one app instance, so a sheet can change what the main window shows. `ctx.state` belongs to one window. [`omniwm.windows.open` and `close`](/omnishell/reference/services/#app-windows) work from that app's UI handlers.
 
+## Run OmniWM actions from a window
+
+Call [`omniwm.run(command)`](/omnishell/reference/context-data/#actions) from a window's handler to run an OmniWM or OmniShell action. Actions that take a display use the window's screen. These actions also work when the workspace bar and island are off.
+
+A mouse click in the window can call [`omniwm.invokeFlexCommand(name)`](/omnishell/reference/services/#flex-commands) once to run a Flex command that enables `fromWidgets`. Keyboard activation and programmatic clicks leave Flex commands unavailable.
+
 ## Open it
 
 The command palette lists **Open _title_** and **New _title_ Window** for each app, and you can bind them to keys. With IPC turned on, use:

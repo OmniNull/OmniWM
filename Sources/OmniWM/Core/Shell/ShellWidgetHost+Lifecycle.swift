@@ -61,17 +61,6 @@ extension ShellWidgetHost {
                 self?.shadersChanged()
             }
         }
-        displaySleepObservers = [
-            (NSWorkspace.screensDidSleepNotification, true),
-            (NSWorkspace.screensDidWakeNotification, false)
-        ].map { name, asleep in
-            NSWorkspace.shared.notificationCenter
-                .addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated {
-                        self?.setDisplaysAsleep(asleep)
-                    }
-                }
-        }
         systemColorsObserver = NotificationCenter.default.addObserver(
             forName: NSColor.systemColorsDidChangeNotification,
             object: nil,
@@ -101,8 +90,6 @@ extension ShellWidgetHost {
             NotificationCenter.default.removeObserver(powerStateObserver)
             self.powerStateObserver = nil
         }
-        displaySleepObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
-        displaySleepObservers = []
         displaysAsleep = false
         outbox = nil
         closePopout()
@@ -404,7 +391,7 @@ extension ShellWidgetHost {
         pauseBarShaders()
     }
 
-    private func setDisplaysAsleep(_ asleep: Bool) {
+    func setDisplaysAsleep(_ asleep: Bool) {
         displaysAsleep = asleep
         feed?.setPaused(isPaused)
         pauseBarShaders()

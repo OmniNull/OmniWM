@@ -177,6 +177,7 @@ extension WorkspaceBarManager {
         host.desktopPrompts = shellPermissionPrompts
         shellPermissionPrompts?.observe(host)
         setShellLocked(controller?.isLockScreenActive == true)
+        host.setDisplaysAsleep(controller?.displaysAsleep == true)
         host.start()
         controller?.commandPaletteController.prewarmShell(from: self)
     }

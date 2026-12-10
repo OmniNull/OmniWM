@@ -87,6 +87,7 @@ extension ShellAppWindowManager {
             return handleWindowRequest(request, runtime: session, parent: token)
         }
         configureDesktop(for: session)
+        session.commandManager = controller.workspaceBarManager
         session.start()
         focusAdmittedWindow(token, in: workspace)
         return true

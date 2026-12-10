@@ -112,7 +112,7 @@ final class CommandHandler {
         case let .workspace(action): return handler.perform(action, source: source, controller: controller)
         case let .windowMovement(action): return handler.perform(action, controller: controller, widening: &changeStart)
         case let .column(action): return handler.perform(action, controller: controller)
-        case let .monitorFocus(action): return handler.perform(action, controller: controller)
+        case let .monitorFocus(action): return handler.perform(action, source: source, controller: controller)
         case let .fullscreen(action): return handler.perform(action, controller: controller)
         case let .moveColumn(direction): handler.moveContainer(direction: direction)
         case let .sizing(action): return handler.perform(action, controller: controller)
@@ -136,7 +136,7 @@ final class CommandHandler {
         case .openWelcome: handler.openWelcome?()
         case let .windowMark(action):
             return handler.performWindowMarkAction(action, for: controller.workspaceManager.nativeManagedFocusToken)
-        case .renameWorkspace: return controller.renameActiveWorkspace()
+        case .renameWorkspace: return controller.renameActiveWorkspace(on: source.originatingMonitor)
         case let .presentation(action): return handler.perform(action, controller: controller)
         case let .media(action): handler.perform(action, controller: controller)
         case let .keyboardMode(command): return controller.performKeyboardModeCommand(command)
@@ -325,9 +325,15 @@ extension CommandHandler {
         return controller.settings.workspaces.layoutType(for: ws.name)
     }
 
-    func toggleWorkspaceLayout() -> ExternalCommandResult {
-        guard let controller else { return .noChange }
-        guard let workspace = controller.activeWorkspace() else { return .noChange }
+    func activeWorkspaceForCommand(controller: WMController, on monitorId: Monitor.ID?) -> WorkspaceDescriptor? {
+        if let monitorId { return controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId) }
+        return controller.activeWorkspace()
+    }
+
+    func toggleWorkspaceLayout(on monitorId: Monitor.ID? = nil) -> ExternalCommandResult {
+        guard let controller,
+              let workspace = activeWorkspaceForCommand(controller: controller, on: monitorId)
+        else { return .noChange }
         let workspaceName = workspace.name
 
         let currentLayout = controller.settings.workspaces.layoutType(for: workspaceName)
@@ -344,10 +350,12 @@ extension CommandHandler {
     @discardableResult
     func setWorkspaceLayout(
         _ newLayout: LayoutType,
-        forWorkspaceNamed workspaceName: String? = nil
+        forWorkspaceNamed workspaceName: String? = nil,
+        on monitorId: Monitor.ID? = nil
     ) -> ExternalCommandResult {
         guard let controller else { return .noChange }
-        let resolvedWorkspaceName = workspaceName ?? controller.activeWorkspace()?.name
+        let resolvedWorkspaceName = workspaceName ?? activeWorkspaceForCommand(controller: controller, on: monitorId)?
+            .name
         guard let resolvedWorkspaceName else { return .noChange }
 
         var configs = controller.settings.workspaces.configurations
@@ -372,9 +380,15 @@ extension CommandHandler {
 }
 
 extension CommandHandler {
-    enum Source {
+    enum Source: Equatable {
         case shortcut
         case ipc
+        case shell(Monitor.ID)
+
+        var originatingMonitor: Monitor.ID? {
+            if case let .shell(monitor) = self { return monitor }
+            return nil
+        }
     }
 
     private func moveWindowCrossingMonitors(

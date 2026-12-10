@@ -186,7 +186,7 @@ Use `reminders authorize` to request access, `reminders settings` to open Remind
 
 ## Commands and popouts
 
-`omniwm.run(command)` sends a host command rather than invoking a shell process. It has no result callback. `ui.popout` is a host action marker when used as an element handler; it opens/closes the widget’s panel and closes a containing drawer when invoked from its section. Calling it as an ordinary Luau function does not open a native window.
+`omniwm.run(command)` sends an OmniWM or OmniShell action and has no result callback. It also works in hosted app windows, the Hidden Bar menu, and the command palette. Display-aware actions use the originating surface, and failures appear in that package’s log. `ui.popout` is a host action marker when used as an element handler; it opens/closes the widget’s panel and closes a containing drawer when invoked from its section. Calling it as an ordinary Luau function does not open a native window.
 
 <LuauDeclaration name="omniwm.run" />
 

@@ -97,9 +97,11 @@ extension WorkspaceNavigationHandler {
     }
 
     @discardableResult
-    func swapCurrentWorkspaceWithMonitor(direction: Direction) -> ExternalCommandResult {
+    func swapCurrentWorkspaceWithMonitor(
+        direction: Direction, on originatingMonitor: Monitor.ID? = nil
+    ) -> ExternalCommandResult {
         guard let controller else { return .notFound }
-        guard let currentMonitorId = interactionMonitorId(for: controller)
+        guard let currentMonitorId = originatingMonitor ?? interactionMonitorId(for: controller)
         else { return .notFound }
 
         guard let targetMonitor = controller.workspaceManager.adjacentMonitor(
@@ -107,7 +109,12 @@ extension WorkspaceNavigationHandler {
             direction: direction
         ) else { return .notFound }
 
-        guard let currentWsId = controller.activeWorkspace()?.id,
+        let currentWorkspace = if originatingMonitor != nil {
+            controller.workspaceManager.activeWorkspaceOrFirst(on: currentMonitorId)
+        } else {
+            controller.activeWorkspace()
+        }
+        guard let currentWsId = currentWorkspace?.id,
               let targetWsId = controller.workspaceManager.activeWorkspace(on: targetMonitor.id)?.id
         else { return .noChange }
 

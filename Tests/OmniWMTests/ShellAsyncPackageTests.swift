@@ -19,7 +19,7 @@ final class ShellAsyncPackageTests: XCTestCase {
             XCTAssertNil(delivery.failure)
             for request in delivery.requests {
                 XCTAssertEqual(request.text, "switch-workspace 2")
-                XCTAssertNil(request.bar)
+                XCTAssertNil(request.source)
                 XCTAssertEqual(request.owner?.owner, 0)
                 commands += 1
                 command.fulfill()

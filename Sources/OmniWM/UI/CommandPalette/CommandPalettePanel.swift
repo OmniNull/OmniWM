@@ -111,7 +111,7 @@ final class CommandPalettePanel {
         ) { [weak manager] in
             manager?.commandPaletteSource(bundled: true)
         }
-        configureDesktop(presenter, manager: manager, controller: controller)
+        configureServices(presenter, manager: manager, controller: controller)
         presenter.onQuery = { [weak controller] query in
             guard let controller, controller.searchText != query else { return }
             controller.searchText = query
@@ -141,10 +141,11 @@ final class CommandPalettePanel {
         return true
     }
 
-    private func configureDesktop(
+    private func configureServices(
         _ presenter: CommandPaletteShellPresenter, manager: WorkspaceBarManager?,
         controller: CommandPaletteController
     ) {
+        presenter.commandManager = manager
         presenter.desktopPresentations = manager?.shellDesktopPresentations
         presenter.desktopPrompts = manager?.shellPermissionPrompts
         presenter.beginDesktopFocus = { [weak controller] window, child in

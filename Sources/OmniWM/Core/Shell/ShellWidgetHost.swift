@@ -24,6 +24,8 @@ struct ShellCommandOrigin {
     var widget: String?
     var command: String?
     var island = false
+    var isCurrent: (@MainActor @Sendable () -> Bool)?
+    var report: (@MainActor @Sendable (String) -> Void)?
 }
 
 enum ShellRequest: Equatable, Sendable {
@@ -363,7 +365,6 @@ final class ShellWidgetHost {
     var observation: ShellDirectoryObservation?
     var systemColorsObserver: NSObjectProtocol?
     var powerStateObserver: NSObjectProtocol?
-    var displaySleepObservers: [NSObjectProtocol] = []
     var watchedPaths: [URL] = []
     var failedConfigHelpers: Set<URL> = []
     var barColors: (accent: SettingsColor?, foreground: SettingsColor?) = (nil, nil)

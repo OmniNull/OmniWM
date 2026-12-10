@@ -173,11 +173,9 @@ extension ShellWidgetHost {
     func runRequests(of delivery: ShellWidgetDelivery, for state: WidgetState) {
         for request in delivery.requests {
             if request.kind == .flexCommand {
-                if delivery.failure == nil { deliverFlexCommand(
-                    request.text,
-                    for: state,
-                    generation: delivery.generation
-                ) }
+                if delivery.failure == nil {
+                    deliverFlexCommand(request, for: state, generation: delivery.generation)
+                }
                 continue
             }
             guard let action = ShellAction(request.text) else {
@@ -187,28 +185,59 @@ extension ShellWidgetHost {
                 ))
                 continue
             }
-            run(
-                action,
-                origin: ShellCommandOrigin(
-                    monitor: request.bar?.monitor ?? Monitor
-                        .ID(displayId: NSScreen.main?.displayId ?? CGMainDisplayID()),
-                    widget: state.name, command: request.text
-                ),
-                for: state
-            )
+            let forWindowManager = if case .wm = action { true } else { false }
+            guard let origin = commandOrigin(for: request, state: state, forWindowManager: forWindowManager) else {
+                logCommandFailure(
+                    "omniwm.run \"\(request.text)\" failed: source_surface_unavailable",
+                    widget: state.name
+                )
+                continue
+            }
+            run(action, origin: origin, for: state)
         }
     }
 
     func deliverFlexCommandsAfterRenderFailure(_ delivery: borrowing ShellWidgetDelivery, for state: WidgetState) {
         for request in delivery.requests where request.kind == .flexCommand {
-            deliverFlexCommand(request.text, for: state, generation: delivery.generation)
+            deliverFlexCommand(request, for: state, generation: delivery.generation)
         }
     }
 
-    func deliverFlexCommand(_ name: String, for state: WidgetState, generation: Int) {
+    private func commandOrigin(
+        for request: borrowing ShellWidgetScriptRequest, state: WidgetState, forWindowManager: Bool
+    ) -> ShellCommandOrigin? {
+        guard let source = request.source else {
+            return ShellCommandOrigin(
+                monitor: Monitor.ID(displayId: NSScreen.main?.displayId ?? CGMainDisplayID()),
+                widget: state.name, command: request.text
+            )
+        }
+        guard let key = source.instance.bar else { return nil }
+        var origin = ShellCommandOrigin(
+            monitor: key.monitor, widget: state.name, command: request.text, island: key.placement == .island
+        )
+        if let treeKey = source.treeKey, source.surfaceID != 0 {
+            let sourceID = source.surfaceID
+            guard let surface = interactionSurface(key: treeKey, for: state), surface.sourceID == sourceID
+            else { return nil }
+            if forWindowManager {
+                let generation = state.generation
+                origin.isCurrent = { [weak self, weak state, weak surface] in
+                    guard let self, let state, let surface else { return false }
+                    return widgets[state.name] === state && state.generation == generation
+                        && interactionSurface(key: treeKey, for: state) === surface
+                }
+            }
+        }
+        return origin
+    }
+
+    private func deliverFlexCommand(
+        _ request: borrowing ShellWidgetScriptRequest, for state: WidgetState, generation: Int
+    ) {
         guard state.package?.generation == generation else { return }
-        let refusal = isPaused ? "OmniShell is paused" : (onFlexCommand?(name) ?? .unavailable).refusalReason
-        if let refusal { logCommandFailure("Flex command '\(name)': \(refusal)", widget: state.name) }
+        let refusal = isPaused ? "OmniShell is paused" : (onFlexCommand?(request.text) ?? .unavailable).refusalReason
+        if let refusal { logCommandFailure("Flex command '\(request.text)': \(refusal)", widget: state.name) }
     }
 
     func logCommandFailure(_ message: String, widget: String) {

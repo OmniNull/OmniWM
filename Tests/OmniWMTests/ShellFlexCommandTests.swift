@@ -204,7 +204,12 @@ final class ShellFlexCommandTests: XCTestCase {
         for (index, command) in commands.enumerated() {
             outbox.beginInvoke(name: widget, generation: generation)
             XCTAssertTrue(outbox.canStageFlexCommand(name: widget, generation: generation))
-            outbox.stageFlexCommand(command, name: widget, generation: generation)
+            outbox.stageFlexCommand(
+                command,
+                source: .init(instance: key.instance, view: key.view),
+                name: widget,
+                generation: generation
+            )
             outbox.finishInvoke(
                 name: widget, generation: generation, key: key,
                 invocationID: UInt64(index + 1), failed: false

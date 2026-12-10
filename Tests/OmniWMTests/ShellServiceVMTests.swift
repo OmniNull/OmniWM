@@ -449,11 +449,47 @@ final class ShellServiceVMTests: XCTestCase {
         XCTAssertEqual(omni_vm_message_count(fixture.vm, OMNI_MESSAGE_REQUEST), 1)
         var owner = omni_owner_token()
         var origin: UInt32 = .max
-        XCTAssertTrue(omni_vm_message_origin(fixture.vm, OMNI_MESSAGE_REQUEST, 0, &owner, &origin))
+        XCTAssertTrue(omni_vm_message_origin(fixture.vm, OMNI_MESSAGE_REQUEST, 0, &owner, &origin, nil, nil))
         XCTAssertEqual(owner.owner, 0)
         XCTAssertEqual(owner.generation, 41)
         XCTAssertEqual(origin, omni_instance_display_id(display))
         XCTAssertEqual(fixture.drain().first?.owner.owner, 0)
+    }
+
+    func testAServiceCallbackKeepsItsRetiredCommandDisplay() throws {
+        let fixture = try Fixture()
+        let explicitDelay = 1
+        fixture.load("""
+        local arm
+        function render()
+            if not arm then
+                arm = omniwm.after(\(explicitDelay), function()
+                    assert(omniwm.after(\(explicitDelay), function()
+                        omniwm.run("switch-workspace next")
+                    end))
+                end)
+                assert(arm)
+            end
+            return ui.box{}
+        end
+        """)
+        let display = try fixture.display()
+        fixture.render(display)
+        let request = try XCTUnwrap(fixture.drain().first)
+        XCTAssertEqual(request.kind, OMNI_SERVICE_TIMER)
+        let retiredDisplay = omni_instance_display_id(display)
+        fixture.destroy(display)
+
+        XCTAssertTrue(fixture.complete(request))
+        let chained = try XCTUnwrap(fixture.drain().first)
+        XCTAssertTrue(fixture.complete(chained))
+        var actualDisplay = OMNI_NO_DISPLAY
+        var view = OMNI_VIEW_BAR
+        var surface = UInt64.max
+        XCTAssertTrue(omni_vm_message_origin(fixture.vm, OMNI_MESSAGE_REQUEST, 0, nil, &actualDisplay, &view, &surface))
+        XCTAssertEqual(actualDisplay, retiredDisplay)
+        XCTAssertEqual(view, OMNI_VIEW_NONE)
+        XCTAssertEqual(surface, 0)
     }
 
     func testCoroutinesReadOwnDisplayAndRejectRemovedDisplayAndOwner() throws {

@@ -444,7 +444,8 @@ final class ShellComponentLoadingTests: XCTestCase {
             delivered.fulfill()
         }
         outbox.request(name: "lake", generation: 7, requests: [ShellWidgetScriptRequest(
-            bar: ShellBarKey(monitor: Monitor.ID(displayId: 93401)), text: "switch-workspace 2"
+            source: .init(instance: .bar(ShellBarKey(monitor: Monitor.ID(displayId: 93401)))),
+            text: "switch-workspace 2"
         )])
         outbox.reload(name: "lake", generation: 7)
         await fulfillment(of: [delivered], timeout: failureBound)

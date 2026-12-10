@@ -4,7 +4,7 @@
 import AppKit
 
 extension CommandPaletteShellPresenter {
-    private var desktopWindow: NSWindow? {
+    var desktopWindow: NSWindow? {
         guard !closed, published?.open == true, surface.visible,
               let window = surface.view.window, window.isVisible
         else { return nil }

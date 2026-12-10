@@ -7,6 +7,7 @@ import OmniWMScriptHost
 @MainActor
 final class ShellHiddenBarMenu {
     let popout: ShellPopout
+    weak var commandManager: WorkspaceBarManager?
     weak var desktopHost: ShellWidgetHost?
 
     private weak var parent: ShellPopout?
@@ -68,6 +69,7 @@ final class ShellHiddenBarMenu {
             onDismiss: onDismiss ?? {}
         )
         popout.surface.focusAxis = .vertical
+        popout.surface.allowsFlexCommands = true
         popout.surface.onAction = { [weak self] click in
             guard let self, !closed else { return }
             perform(click)
@@ -204,11 +206,7 @@ final class ShellHiddenBarMenu {
 
     func receive(_ batch: [String: ShellWidgetDelivery]) {
         guard !closed, let delivery = batch[popout.widget] else { return }
-        if let effects = delivery.serviceEffects {
-            if !effects.desktop.isEmpty, let package { deliverDesktop(effects.desktop, package: package) }
-            if !effects.network.isEmpty { onNetworkApprovals(effects.network) }
-            if !effects.providers.isEmpty { onProviderApprovals(effects.providers) }
-        }
+        if let effects = delivery.effects, !deliverEffects(effects) { return }
         guard delivery.failure == nil else {
             fail()
             return
@@ -265,5 +263,42 @@ final class ShellHiddenBarMenu {
         guard !closed else { return }
         close()
         onFailure()
+    }
+}
+
+extension ShellHiddenBarMenu {
+    private func deliverEffects(_ effects: borrowing ShellWidgetDelivery.Effects) -> Bool {
+        if let services = effects.services {
+            if !services.desktop.isEmpty, let package { deliverDesktop(services.desktop, package: package) }
+            if !services.network.isEmpty { onNetworkApprovals(services.network) }
+            if !services.providers.isEmpty { onProviderApprovals(services.providers) }
+        }
+        if !effects.commands.isEmpty { deliverCommands(effects.commands) }
+        return !closed
+    }
+
+    private func deliverCommands(_ requests: borrowing [ShellWidgetScriptRequest]) {
+        guard let commandManager else { return }
+        commandManager.deliverSurfaceCommands(
+            requests, widget: popout.widget, mailbox: mailbox, resources: popout.surface.resources,
+            resolve: commandOrigin
+        )
+    }
+
+    private func commandOrigin(_ source: ShellWidgetCommandSource?, forWindowManager: Bool) -> ShellCommandOrigin? {
+        let id = popout.surface.sourceID
+        guard isCurrentCommandSource(id),
+              source == nil || source?.instance == .bar(popout.key),
+              source?.surfaceID ?? 0 == 0 || source?.surfaceID == id else { return nil }
+        var origin = ShellCommandOrigin(monitor: popout.key.monitor)
+        if forWindowManager {
+            origin.anchor = popout.surface.screenAnchor
+            origin.isCurrent = { [weak self] in self?.isCurrentCommandSource(id) == true }
+        }
+        return origin
+    }
+
+    private func isCurrentCommandSource(_ id: UInt64) -> Bool {
+        !closed && desktopHost?.hiddenBarMenu === self && popout.surface.sourceID == id
     }
 }

@@ -32,6 +32,7 @@ final class CommandPaletteShellPresenter {
     var onWindowChange: (@MainActor () -> Void)?
     var beginDesktopFocus: ((NSWindow, NSWindow?) throws -> ShellDesktopSource.FocusEnd)?
     var onDesktopSessionRetired: (() -> Void)?
+    weak var commandManager: WorkspaceBarManager?
     var desktopPresentations: ShellDesktopPresentations?
     weak var desktopPrompts: ShellPermissionPrompts?
     var desktopServices: ShellDesktopServices?
@@ -85,6 +86,7 @@ final class CommandPaletteShellPresenter {
         self.onProviderApprovals = onProviderApprovals
         self.fieldFrame = fieldFrame
         surface = ShellWidgetSurface(scale: scale, resources: source.resources, directories: source.directories)
+        surface.allowsFlexCommands = true
         desktopSourceID = surface.sourceID
         chrome = ShellChromeView(content: surface.view)
         _ = field
@@ -269,7 +271,7 @@ final class CommandPaletteShellPresenter {
         guard !closed, let delivery = batch[ShellWidgetHost.commandPaletteWidget],
               delivery.generation == generation
         else { return }
-        if let effects = delivery.serviceEffects { deliverServiceEffects(effects) }
+        if let effects = delivery.effects, !deliverEffects(effects) { return }
         let treeKey = ShellTreeKey(bar: key, view: .popout)
         let acknowledgement = delivery.acknowledgements[treeKey]?.invocationID ?? 0
         if let failure = delivery.failure { onProblem?(failure) }
@@ -452,10 +454,16 @@ extension CommandPaletteShellPresenter {
 }
 
 extension CommandPaletteShellPresenter {
-    private func deliverServiceEffects(_ effects: borrowing ShellWidgetDelivery.ServiceEffects) {
-        if !effects.desktop.isEmpty { deliverDesktop(effects.desktop) }
-        if !effects.network.isEmpty { onNetworkApprovals(effects.network) }
-        if !effects.providers.isEmpty { onProviderApprovals(effects.providers) }
+    private func deliverEffects(_ effects: borrowing ShellWidgetDelivery.Effects) -> Bool {
+        if let services = effects.services {
+            if !services.desktop.isEmpty { deliverDesktop(services.desktop) }
+            if !services.network.isEmpty { onNetworkApprovals(services.network) }
+            if !services.providers.isEmpty { onProviderApprovals(services.providers) }
+        }
+        guard !effects.commands.isEmpty else { return true }
+        let sourceID = desktopSourceID
+        deliverCommands(effects.commands, mailbox: mailbox)
+        return !closed && desktopSourceID == sourceID
     }
 
     func redraw() {

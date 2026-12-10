@@ -205,7 +205,7 @@ final class ShellHTTPPackageTests: XCTestCase {
         sink.onCommand = { command in
             XCTAssertEqual(command.text, "switch-workspace 2")
             XCTAssertNotEqual(command.owner?.owner, 0)
-            XCTAssertNil(command.bar)
+            XCTAssertNil(command.source)
             commands.fulfill()
         }
         let package = ShellWidgetPackage(
