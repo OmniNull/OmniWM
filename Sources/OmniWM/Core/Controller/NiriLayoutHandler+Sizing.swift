@@ -7,7 +7,10 @@ import QuartzCore
 
 extension NiriLayoutHandler {
     func toggleFullscreen() {
-        performWindowSizing(on: .focused, focusesWindowAfterLayout: true) { engine, windowNode, context, state in
+        let toggled = performWindowSizing(
+            on: .focused,
+            focusesWindowAfterLayout: true
+        ) { engine, windowNode, context, state in
             let restoredViewport = engine.toggleFullscreen(windowNode, context: context, state: &state)
             if windowNode.sizingMode == .normal, !restoredViewport {
                 engine.recoverSettledCoverage(
@@ -16,6 +19,9 @@ extension NiriLayoutHandler {
                 )
             }
             return .fullscreenToggled(token: windowNode.token)
+        }
+        if toggled {
+            controller?.publishManagedFullscreenChange()
         }
     }
 

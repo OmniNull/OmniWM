@@ -63,6 +63,7 @@ extension DwindleLayoutHandler {
             affectedWorkspaceIds: [workspaceId],
             postLayout: controller.focusWindowAfterLayout(token, in: workspaceId)
         )
+        controller.publishManagedFullscreenChange()
     }
 
     func cycleSize(forward: Bool) {
