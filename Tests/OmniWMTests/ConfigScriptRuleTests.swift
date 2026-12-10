@@ -89,6 +89,13 @@ final class ConfigScriptRuleTests: XCTestCase {
         )
     }
 
+    func testScriptRulesCarryBorderPlacement() async throws {
+        let loaded = try await ConfigScriptLoader().evaluate(
+            Data("omniwm.rule { bundleId = '\(bundle)', borderPlacement = 'below' }".utf8), hyperMask: 0
+        )
+        XCTAssertEqual(loaded.rules.map(\.rule.borderPlacement), [.below])
+    }
+
     func testScriptRulesStayInMemoryAndReturnWhenConflictingGUIRuleIsRemoved() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

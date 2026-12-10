@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-Open **App Rules** from OmniWM's status-bar menu to configure window-matching behavior. Rules can match by bundle ID, app-name substring, title substring or regex, and AX role/subrole. When several rules match a window, each setting (layout, destination (workspace or scratchpad), minimum width, minimum height, and initial container span) comes from the most specific matching rule that sets it; ties follow list order. A setting left on Automatic or turned off adds nothing, so it never erases another rule's value.
+Open **App Rules** from OmniWM's status-bar menu to configure window-matching behavior. Rules can match by bundle ID, app-name substring, title substring or regex, and AX role/subrole. When several rules match a window, each setting (layout, destination (workspace or scratchpad), minimum width, minimum height, initial container span, and border placement) comes from the most specific matching rule that sets it; ties follow list order. A setting left on Automatic, No Override, or turned off adds nothing, so it never erases another rule's value.
 
 ## Create a rule from a window
 
@@ -97,6 +97,7 @@ the match.
 - **Assign to Scratchpad** — Add each matching window to a [scratchpad](/features/scratchpads/#joining-by-app-rule) slot, 1–10, when OmniWM starts managing it. The picker shows slot labels, but the rule stores the slot number. See [Rule destination](#rule-destination).
 - **Initial Container Primary Span (Niri)** — start matching resizable windows at 5–100% when they create or claim a new container; the container remains freely resizable afterward.
 - **Minimum Size** — prevent the layout engine from sizing windows below a threshold.
+- **Border Placement** — draw the focus border above or just under matching windows instead of following **Settings > Appearance > Window Borders > Draw Border Above Windows**, which applies when no matching rule sets a placement. Below: the window's shadow can dim the border. Drawing below keeps the border from triggering Webex's floating mini window. Above: the settled border draws above the window's shadow; Webex may switch to its floating mini window while the meeting is focused.
 - **Pass Through Shortcuts** — Record global keyboard shortcuts that go to the app while a matching window has focus. For example, add Option+H to a terminal rule and save it. When several rules match, the app receives the shortcuts from all of them.
 
 :::note

@@ -163,6 +163,17 @@ final class CLIInvocationParsingTests: XCTestCase {
         }
     }
 
+    func testRuleAddCarriesBorderPlacementAndRejectsUnknownValues() throws {
+        let add = try CLIParser.parse(
+            arguments: ["omniwmctl", "rule", "add", "--bundle-id", "com.example.App", "--border-placement", "below"]
+        )
+        guard case let .rule(request) = add.request.payload else { return XCTFail("Expected a rule request") }
+        XCTAssertEqual(request, .add(rule: IPCRuleDefinition(bundleId: "com.example.App", borderPlacement: .below)))
+        XCTAssertThrowsError(try CLIParser.parse(
+            arguments: ["omniwmctl", "rule", "add", "--bundle-id", "com.example.App", "--border-placement", "middle"]
+        ))
+    }
+
     func testRuleAddAndReplaceCarryScratchpadSlot() throws {
         let id = "B9B137A2-9406-4D68-BD0E-8ED465450413"
         let expected = IPCRuleDefinition(bundleId: "com.example.App", scratchpad: 2)

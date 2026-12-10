@@ -546,6 +546,26 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testAppRuleBorderPlacementOverridesTheGlobalSetting() throws {
+        let (controller, entry) = try reconcileFixture()
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
+        let cases: [(global: Bool, rule: BorderPlacement?, above: Bool)] = [
+            (false, nil, false), (true, nil, true), (false, .above, true), (true, .below, false)
+        ]
+        for testCase in cases {
+            controller.settings.borders.aboveWindows = testCase.global
+            _ = controller.workspaceManager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: entry.token), pid: entry.pid, windowId: entry.windowId,
+                to: entry.workspaceId, ruleEffects: ManagedWindowRuleEffects(borderPlacement: testCase.rule)
+            )
+            XCTAssertEqual(
+                try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.aboveWindows,
+                testCase.above
+            )
+        }
+    }
+
+    @MainActor
     func testFocusedFloatingWindowUsesTheFloatingBorderColor() throws {
         let (controller, entry) = try reconcileFixture()
         let tiledColor = SettingsColor(red: 0.1, green: 0.4, blue: 0.9, alpha: 1)

@@ -2548,7 +2548,8 @@ void readRuleStringList(lua_State *L, std::string_view &row, const char *field, 
 
 void pushRuleRow(lua_State *L, std::string_view &row) {
     constexpr std::array strings{
-        "bundleId", "appNameSubstring", "titleSubstring", "titleRegex", "axRole", "axSubrole", "layout", "assignToWorkspace"
+        "bundleId", "appNameSubstring", "titleSubstring", "titleRegex", "axRole", "axSubrole", "layout", "assignToWorkspace",
+        "borderPlacement"
     };
     constexpr std::array numbers{
         std::pair{OMNI_CONFIG_RULE_INITIAL_SPAN, "initialContainerPrimarySpan"},

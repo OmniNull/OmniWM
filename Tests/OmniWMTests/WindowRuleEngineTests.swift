@@ -312,6 +312,21 @@ final class WindowRuleEngineTests: XCTestCase {
         )
     }
 
+    func testBorderPlacementTakesTheMostSpecificMatchingRule() {
+        let engine = WindowRuleEngine()
+        let general = AppRule(bundleId: "com.test.app", borderPlacement: .above)
+        let meeting = AppRule(bundleId: "com.test.app", titleSubstring: "Meeting", borderPlacement: .below)
+        engine.rebuild(rules: [general, meeting])
+
+        let focused = evaluate(engine, facts(appName: "Test", bundleId: "com.test.app", title: "Meeting"))
+        XCTAssertEqual(focused.ruleEffects.borderPlacement, .below)
+        XCTAssertEqual(focused.ruleProvenance.borderPlacement, meeting.id)
+
+        let other = evaluate(engine, facts(appName: "Test", bundleId: "com.test.app", title: "Chat"))
+        XCTAssertEqual(other.ruleEffects.borderPlacement, .above)
+        XCTAssertEqual(other.ruleProvenance.borderPlacement, general.id)
+    }
+
     func testEachSettingTakesTheMostSpecificThenEarliestRule() {
         let engine = WindowRuleEngine()
         let early = AppRule(bundleId: "com.test.app", assignToWorkspace: "1", minWidth: 300)
@@ -491,6 +506,7 @@ final class WindowRuleEngineTests: XCTestCase {
         let workspaceRuleId = UUID()
         let minWidthRuleId = UUID()
         let scratchpadRuleId = UUID()
+        let borderPlacementRuleId = UUID()
         let snapshot = WindowDecisionDebugSnapshot(
             token: nil,
             appName: "Test",
@@ -509,11 +525,13 @@ final class WindowRuleEngineTests: XCTestCase {
             scratchpad: 5,
             minWidth: 400,
             minHeight: nil,
+            borderPlacement: .below,
             initialNiriContainerPrimarySpan: nil,
             ruleProvenance: WindowRuleProvenance(
                 workspace: workspaceRuleId,
                 minWidth: minWidthRuleId,
-                scratchpad: scratchpadRuleId
+                scratchpad: scratchpadRuleId,
+                borderPlacement: borderPlacementRuleId
             ),
             heuristicReasons: [],
             attributeFetchSucceeded: true
@@ -525,6 +543,8 @@ final class WindowRuleEngineTests: XCTestCase {
         XCTAssertTrue(lines.contains("scratchpadRuleId=\(scratchpadRuleId.uuidString)"))
         XCTAssertTrue(lines.contains("minWidthRuleId=\(minWidthRuleId.uuidString)"))
         XCTAssertTrue(lines.contains("minHeightRuleId=nil"))
+        XCTAssertTrue(lines.contains("borderPlacement=below"))
+        XCTAssertTrue(lines.contains("borderPlacementRuleId=\(borderPlacementRuleId.uuidString)"))
         XCTAssertTrue(lines.contains("layoutRuleId=nil"))
     }
 

@@ -36,6 +36,7 @@ extension AppRule {
             initialContainerPrimarySpan: normalized.initialContainerPrimarySpan,
             minWidth: normalized.minWidth,
             minHeight: normalized.minHeight,
+            borderPlacement: normalized.borderPlacement.flatMap { BorderPlacement(rawValue: $0.rawValue) },
             scratchpad: normalized.scratchpad,
             passThrough: passThrough
         )
@@ -67,6 +68,7 @@ extension AppRule {
             initialContainerPrimarySpan: initialContainerPrimarySpan,
             minWidth: minWidth,
             minHeight: minHeight,
+            borderPlacement: borderPlacement.flatMap { IPCRuleBorderPlacement(rawValue: $0.rawValue) },
             scratchpad: scratchpad
         )
     }
@@ -131,6 +133,7 @@ extension IPCRuleDefinition {
             initialContainerPrimarySpan: initialContainerPrimarySpan,
             minWidth: minWidth,
             minHeight: minHeight,
+            borderPlacement: borderPlacement,
             scratchpad: scratchpad
         )
     }

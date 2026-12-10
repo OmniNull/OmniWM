@@ -55,6 +55,7 @@ struct AppRuleDraft: Identifiable, Equatable {
     var minWidth: Double
     var minHeightEnabled: Bool
     var minHeight: Double
+    var borderPlacement: BorderPlacement?
     var appNameMatcherEnabled: Bool
     var appNameSubstring: String
     var titleMatcherMode: TitleMatcherMode
@@ -81,6 +82,7 @@ struct AppRuleDraft: Identifiable, Equatable {
         minWidth = 400
         minHeightEnabled = false
         minHeight = 300
+        borderPlacement = nil
         appNameMatcherEnabled = false
         appNameSubstring = ""
         titleMatcherMode = .none
@@ -108,6 +110,7 @@ struct AppRuleDraft: Identifiable, Equatable {
         minWidth = rule.minWidth ?? 400
         minHeightEnabled = rule.minHeight != nil
         minHeight = rule.minHeight ?? 300
+        borderPlacement = rule.borderPlacement
         appNameMatcherEnabled = rule.appNameSubstring?.isEmpty == false
         appNameSubstring = rule.appNameSubstring ?? ""
         if rule.titleRegex?.isEmpty == false {
@@ -141,6 +144,7 @@ struct AppRuleDraft: Identifiable, Equatable {
             nanStableEqual(lhs.minWidth, rhs.minWidth) &&
             lhs.minHeightEnabled == rhs.minHeightEnabled &&
             nanStableEqual(lhs.minHeight, rhs.minHeight) &&
+            lhs.borderPlacement == rhs.borderPlacement &&
             lhs.appNameMatcherEnabled == rhs.appNameMatcherEnabled &&
             lhs.appNameSubstring == rhs.appNameSubstring &&
             lhs.titleMatcherMode == rhs.titleMatcherMode &&
@@ -285,6 +289,7 @@ struct AppRuleDraft: Identifiable, Equatable {
             initialContainerPrimarySpan: initialContainerPrimarySpanEnabled ? initialContainerPrimarySpan : nil,
             minWidth: minWidthEnabled ? minWidth : nil,
             minHeight: minHeightEnabled ? minHeight : nil,
+            borderPlacement: borderPlacement,
             scratchpad: scratchpadEnabled ? scratchpad : nil,
             passThrough: passThrough
         )

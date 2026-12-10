@@ -79,7 +79,7 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
             bundleId: "fixture.editor", appNameSubstring: "Editor", titleSubstring: "Project",
             axRole: kAXWindowRole as String, axSubrole: kAXStandardWindowSubrole as String,
             layout: .tile, assignToWorkspace: workspaces[0], assignToWorkspaceForAllWindows: true,
-            initialContainerPrimarySpan: 0.5, minWidth: 720, minHeight: 540,
+            initialContainerPrimarySpan: 0.5, minWidth: 720, minHeight: 540, borderPlacement: .below,
             passThrough: try AppRuleShortcutPassThrough(["Option+H", "Option+L"])
         )
         let broken = AppRule(bundleId: "fixture.broken", titleRegex: "[", layout: .float)
@@ -202,6 +202,7 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
               assignToWorkspaceForAllWindows = \(lua(row.assignToWorkspaceForAllWindows)),
               initialContainerPrimarySpan = \(lua(row.initialContainerPrimarySpan)),
               minWidth = \(lua(row.minWidth)), minHeight = \(lua(row.minHeight)), scratchpad = \(lua(row.scratchpad)),
+              borderPlacement = \(lua(row.borderPlacement?.rawValue)),
               isValid = \(row.isValid), invalidRegexMessage = \(lua(row.invalidRegexMessage)),
               validationMessages = { \(diagnostics) }, passThrough = \(passThrough) }
             """

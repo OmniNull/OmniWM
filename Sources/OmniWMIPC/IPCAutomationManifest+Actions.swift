@@ -163,6 +163,11 @@ extension IPCAutomationManifest {
             flag: "--min-height",
             summary: "Set the minimum floating height in points.",
             valuePlaceholder: "<points>"
+        ),
+        .init(
+            flag: "--border-placement",
+            summary: "Draw the focus border above or below matching windows, overriding the global setting.",
+            valuePlaceholder: "<above|below>"
         )
     ]
 

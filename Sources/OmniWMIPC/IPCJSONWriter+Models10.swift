@@ -214,11 +214,15 @@ extension IPCJSONWriter {
             self.key("axSubrole", &first)
             try self.value(fieldValue)
         }
-        self.key("bundleId", &first)
-        try self.value(value.bundleId)
+        if let fieldValue = value.borderPlacement {
+            self.key("borderPlacement", &first)
+            try self.value(fieldValue)
+        }
     }
 
     mutating func fields1(_ value: borrowing IPCRuleDefinition, _ first: inout Bool) throws {
+        self.key("bundleId", &first)
+        try self.value(value.bundleId)
         if let fieldValue = value.initialContainerPrimarySpan {
             self.key("initialContainerPrimarySpan", &first)
             try self.value(fieldValue)
@@ -237,13 +241,13 @@ extension IPCJSONWriter {
             self.key("scratchpad", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields2(_ value: borrowing IPCRuleDefinition, _ first: inout Bool) throws {
         if let fieldValue = value.titleRegex {
             self.key("titleRegex", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields2(_ value: borrowing IPCRuleDefinition, _ first: inout Bool) throws {
         if let fieldValue = value.titleSubstring {
             self.key("titleSubstring", &first)
             try self.value(fieldValue)

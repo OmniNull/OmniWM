@@ -56,6 +56,18 @@ final class AppRuleTests: XCTestCase {
         }
     }
 
+    func testBorderPlacementCountsAsAnEffectAndRoundTripsThroughJSONAndLuau() throws {
+        XCTAssertTrue(AppRule(bundleId: "com.test.app", borderPlacement: .below).hasEffect)
+        let rule = AppRule(bundleId: "com.test.app", borderPlacement: .above)
+        let json = try JSONDecoder().decode(AppRule.self, from: JSONEncoder().encode(rule))
+        XCTAssertEqual(json.borderPlacement, .above)
+
+        var export = SettingsExport.defaults()
+        export.appRules = [rule]
+        let data = try SettingsLuauDocument.initialSource(export)
+        XCTAssertEqual(try SettingsLuauFixture.decode(data).appRules.first?.borderPlacement, .above)
+    }
+
     func testScratchpadRoundTripsThroughJSONAndLuau() throws {
         let rule = AppRule(bundleId: "com.test.app", scratchpad: 3)
         let json = try JSONDecoder().decode(AppRule.self, from: JSONEncoder().encode(rule))
@@ -301,6 +313,16 @@ final class AppRuleTests: XCTestCase {
         XCTAssertEqual(draft.initialContainerPrimarySpan, 0.75)
         XCTAssertNil(draft.initialContainerPrimarySpanError)
         XCTAssertEqual(draft.makeRule(), rule)
+    }
+
+    func testDraftDefaultsToTheGlobalBorderPlacementAndRoundTripsARuleChoice() {
+        XCTAssertNil(AppRuleDraft().borderPlacement)
+        for placement in BorderPlacement.allCases {
+            let rule = AppRule(bundleId: "com.test.app", borderPlacement: placement)
+            let draft = AppRuleDraft(rule: rule)
+            XCTAssertEqual(draft.borderPlacement, placement)
+            XCTAssertEqual(draft.makeRule(), rule)
+        }
     }
 
     func testSelectingBundledApplicationReplacesOnlyApplicationIdentityMatchers() {

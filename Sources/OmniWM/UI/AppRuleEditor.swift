@@ -48,6 +48,7 @@ struct AppRuleDetailView: View {
                 draft: $draft, row: rule.id.uuidString, workspaceNames: workspaceNames, settings: controller.settings
             )
             RuleMinimumSizeSection(draft: $draft, row: rule.id.uuidString)
+            RuleBorderPlacementSection(draft: $draft, row: rule.id.uuidString)
             RulePassThroughSection(draft: $draft, row: rule.id.uuidString, controller: controller)
 
             Section {
@@ -157,6 +158,7 @@ struct AppRuleAddSheet: View {
                 RuleApplicationSection(draft: $draft, row: nil, controller: controller)
                 RuleWindowBehaviorSection(draft: $draft, workspaceNames: workspaceNames, settings: controller.settings)
                 RuleMinimumSizeSection(draft: $draft)
+                RuleBorderPlacementSection(draft: $draft)
                 RulePassThroughSection(draft: $draft, controller: controller)
 
                 Section {
@@ -356,6 +358,32 @@ struct RuleWindowBehaviorSection: View {
     private func seedWorkspaceIfNeeded() {
         if draft.assignToWorkspace.isEmpty, let first = workspaceNames.first {
             draft.assignToWorkspace = first
+        }
+    }
+}
+
+struct RuleBorderPlacementSection: View {
+    @Binding var draft: AppRuleDraft
+    var row: String?
+
+    var body: some View {
+        Section("Focus Border") {
+            Picker("Border Placement", selection: $draft.borderPlacement) {
+                Text("No Override").tag(BorderPlacement?.none)
+                Text("Above Window").tag(BorderPlacement?.some(.above))
+                Text("Below Window").tag(BorderPlacement?.some(.below))
+            }
+            .pickerStyle(.segmented)
+            .settingsField(.appRules, row: row, leaf: "borderPlacement")
+            SettingsCaption("No Override: another matching rule or Draw Border Above Windows decides.")
+            SettingsCaption(
+                "Above: the settled border draws above the window’s shadow. Webex may switch to its "
+                    + "floating mini window while the meeting is focused."
+            )
+            SettingsCaption(
+                "Below: the window’s shadow can dim the border. This keeps the border from triggering "
+                    + "Webex’s floating mini window."
+            )
         }
     }
 }

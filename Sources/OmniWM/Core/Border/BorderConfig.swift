@@ -87,9 +87,10 @@ struct BorderConfig: Equatable {
         return config
     }
 
-    func applying(_ mode: TrackedWindowMode) -> BorderConfig {
+    func applying(_ mode: TrackedWindowMode, _ effects: ManagedWindowRuleEffects = .none) -> BorderConfig {
         var config = self
         config.floatingColor = nil
+        if let placement = effects.borderPlacement { config.aboveWindows = placement == .above }
         guard mode == .floating, let floatingColor else { return config }
         config.color = floatingColor
         config.gradient = nil

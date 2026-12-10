@@ -161,6 +161,11 @@ public enum IPCRuleLayout: String, Codable, CaseIterable, Equatable, Sendable {
     case float
 }
 
+public enum IPCRuleBorderPlacement: String, Codable, CaseIterable, Equatable, Sendable {
+    case above
+    case below
+}
+
 public struct IPCWorkspaceRef: Codable, Equatable, Sendable {
     public let id: String
     public let rawName: String

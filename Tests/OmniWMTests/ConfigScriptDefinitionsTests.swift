@@ -206,6 +206,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
             case .string,
                  .uuid: "string"
             case .layout: "(\(union(IPCRuleLayout.allCases.map(\.rawValue))))"
+            case .borderPlacement: "(\(union(IPCRuleBorderPlacement.allCases.map(\.rawValue))))"
             case .boolean: "boolean"
             case .chordList: "{ string }"
             case .number,
@@ -512,6 +513,7 @@ export type ConfigRuleRow = {
     read axRole: string?, read axSubrole: string?, read layout: "auto" | "tile" | "float",
     read assignToWorkspace: string?, read assignToWorkspaceForAllWindows: boolean?,
     read initialContainerPrimarySpan: number?, read minWidth: number?, read minHeight: number?, read scratchpad: number?,
+    read borderPlacement: ("above" | "below")?,
     read passThrough: { read [number]: string }?,
     read specificity: number, read isValid: boolean, read invalidRegexMessage: string?,
     read validationMessages: { read [number]: string },

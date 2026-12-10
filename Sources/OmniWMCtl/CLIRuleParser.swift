@@ -115,6 +115,7 @@ private struct CLIRuleDefinitionArguments {
     private var initialContainerPrimarySpan: Double?
     private var minWidth: Double?
     private var minHeight: Double?
+    private var borderPlacement: IPCRuleBorderPlacement?
     private var scratchpad: Int?
 
     mutating func set(flag: String, value: String) throws {
@@ -144,6 +145,11 @@ private struct CLIRuleDefinitionArguments {
             minWidth = try CLIArgumentParser.parsePositiveDouble(value)
         case "--min-height":
             minHeight = try CLIArgumentParser.parsePositiveDouble(value)
+        case "--border-placement":
+            guard let parsedPlacement = IPCRuleBorderPlacement(rawValue: value) else {
+                throw CLIParseError.usage(CLIParser.usageText)
+            }
+            borderPlacement = parsedPlacement
         case "--scratchpad":
             scratchpad = try CLIArgumentParser.parseScratchpadIndex(value)
         default:
@@ -165,6 +171,7 @@ private struct CLIRuleDefinitionArguments {
             initialContainerPrimarySpan: initialContainerPrimarySpan,
             minWidth: minWidth,
             minHeight: minHeight,
+            borderPlacement: borderPlacement,
             scratchpad: scratchpad
         )
 

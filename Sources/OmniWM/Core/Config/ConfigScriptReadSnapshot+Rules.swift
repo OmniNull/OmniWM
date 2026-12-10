@@ -52,6 +52,7 @@ extension ConfigScriptSnapshotWriter {
         guard string(rule.id), count(position), string(rule.bundleId), string(rule.appNameSubstring),
               string(rule.titleSubstring), string(rule.titleRegex), string(rule.axRole), string(rule.axSubrole),
               string(rule.effectiveLayoutAction.rawValue), string(rule.assignToWorkspace),
+              string(rule.borderPlacement?.rawValue),
               writeRuleFlagsAndNumbers(rule, flags: flags), flag(UInt8(report.specificity)),
               string(report.invalidRegexMessage), flag(UInt8(report.validationMessages.count))
         else { return false }

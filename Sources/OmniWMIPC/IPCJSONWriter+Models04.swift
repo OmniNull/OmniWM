@@ -127,6 +127,10 @@ extension IPCJSONWriter {
         end(125)
     }
 
+    mutating func value(_ value: borrowing IPCRuleBorderPlacement) throws {
+        try self.value(value.rawValue)
+    }
+
     mutating func value(_ value: borrowing IPCRuleLayout) throws {
         try self.value(value.rawValue)
     }
@@ -165,11 +169,15 @@ extension IPCJSONWriter {
             self.key("axSubrole", &first)
             try self.value(fieldValue)
         }
-        self.key("bundleId", &first)
-        try self.value(value.bundleId)
+        if let fieldValue = value.borderPlacement {
+            self.key("borderPlacement", &first)
+            try self.value(fieldValue)
+        }
     }
 
     mutating func fields1(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
+        self.key("bundleId", &first)
+        try self.value(value.bundleId)
         self.key("id", &first)
         try self.value(value.id)
         if let fieldValue = value.initialContainerPrimarySpan {
@@ -184,13 +192,13 @@ extension IPCJSONWriter {
         try self.value(value.isValid)
         self.key("layout", &first)
         try self.value(value.layout)
+    }
+
+    mutating func fields2(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.minHeight {
             self.key("minHeight", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields2(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.minWidth {
             self.key("minWidth", &first)
             try self.value(fieldValue)
@@ -207,13 +215,13 @@ extension IPCJSONWriter {
         }
         self.key("specificity", &first)
         try self.value(value.specificity)
+    }
+
+    mutating func fields3(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.titleRegex {
             self.key("titleRegex", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields3(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.titleSubstring {
             self.key("titleSubstring", &first)
             try self.value(fieldValue)
