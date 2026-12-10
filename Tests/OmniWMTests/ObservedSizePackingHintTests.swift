@@ -209,15 +209,15 @@ final class ObservedSizePackingHintTests: XCTestCase {
             }
             let target = try plannedAXTarget(for: token, in: fixture)
             let requested = target.frame
-            XCTAssertTrue(target.rechecksObservedWidth)
+            XCTAssertNotEqual(target.widthPresetGeneration, .none)
             XCTAssertEqual(requested.width, narrow)
             XCTAssertEqual(manager.observedSizeEvidence(for: token), learned)
             let retained = try XCTUnwrap(controller.niriLayoutHandler.settledFrames(in: fixture.workspaceId)?[token])
             XCTAssertEqual(retained.width, learned.minSize.width)
             if centred {
-                XCTAssertEqual(requested.midX, retained.midX, accuracy: 1)
+                XCTAssertEqual(requested.midX, retained.midX, accuracy: FrameTolerance.frameWrite)
             } else {
-                XCTAssertEqual(requested.minX, retained.minX, accuracy: 1)
+                XCTAssertEqual(requested.minX, retained.minX, accuracy: FrameTolerance.frameWrite)
             }
             try confirmWidthRecheck(target, in: fixture)
 
@@ -229,9 +229,9 @@ final class ObservedSizePackingHintTests: XCTestCase {
             let settled = try XCTUnwrap(rebuild(fixture)[token])
             XCTAssertEqual(settled.width, narrow)
             if centred {
-                XCTAssertEqual(settled.midX, requested.midX, accuracy: 1)
+                XCTAssertEqual(settled.midX, requested.midX, accuracy: FrameTolerance.frameWrite)
             } else {
-                XCTAssertEqual(settled.minX, requested.minX, accuracy: 1)
+                XCTAssertEqual(settled.minX, requested.minX, accuracy: FrameTolerance.frameWrite)
             }
         }
     }
@@ -274,9 +274,9 @@ final class ObservedSizePackingHintTests: XCTestCase {
         let cycle = try XCTUnwrap(engine.column(of: window)?.centreCycle)
         let span = try XCTUnwrap(cycle.span)
         XCTAssertNil(cycle.widthRecheckMidpoint)
-        XCTAssertEqual(span.upperBound - span.lowerBound, settled.width, accuracy: 1)
-        XCTAssertEqual((span.lowerBound + span.upperBound) / 2, settled.midX, accuracy: 1)
-        XCTAssertEqual(settled.midX, requested.midX, accuracy: 1)
+        XCTAssertEqual(span.upperBound - span.lowerBound, settled.width, accuracy: FrameTolerance.frameWrite)
+        XCTAssertEqual((span.lowerBound + span.upperBound) / 2, settled.midX, accuracy: FrameTolerance.frameWrite)
+        XCTAssertEqual(settled.midX, requested.midX, accuracy: FrameTolerance.frameWrite)
     }
 
     func testSupersededNiriPresetPreservesLearnedWidthBeforeLayout() throws {
@@ -302,6 +302,63 @@ final class ObservedSizePackingHintTests: XCTestCase {
 
         XCTAssertTrue(controller.niriLayoutHandler.setContainerPrimarySpan(.setFixed(narrow)))
         XCTAssertEqual(try rebuild(fixture)[token]?.width, learned.minSize.width)
+    }
+
+    func testLateNiriPresetResultKeepsLearnedWidthAfterSupersession() throws {
+        for clampsWidth in [false, true] {
+            let fixture = try makeFixture()
+            defer { cleanup(fixture) }
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let token = try XCTUnwrap(fixture.tokens.last)
+            let original = try XCTUnwrap(fixture.frames[token])
+            let wide = original.width
+            let narrow = wide / 2
+            let learned = ObservedSizeEvidence(
+                minSize: CGSize(width: (wide + narrow) / 2, height: original.height)
+            )
+            let tolerance = FrameTolerance.frameWrite
+            engine.presetContainerPrimarySpans = [.fixed(narrow), .fixed(wide)]
+            XCTAssertTrue(manager.setObservedSizeEvidence(learned, for: token))
+            XCTAssertTrue(controller.niriLayoutHandler.setContainerPrimarySpan(.setFixed(wide)))
+            XCTAssertEqual(try XCTUnwrap(rebuild(fixture)[token]).width, wide, accuracy: tolerance)
+
+            XCTAssertTrue(controller.niriLayoutHandler.cycleContainerPrimarySpan(forward: false))
+            let target = try plannedAXTarget(for: token, in: fixture)
+            XCTAssertNotEqual(target.widthPresetGeneration, .none)
+            XCTAssertEqual(target.frame.width, narrow, accuracy: tolerance)
+
+            let axManager = controller.axManager
+            let ledger = axManager.frameLedger
+            var request = try XCTUnwrap(ledger.prepareFrameApplication(
+                target, isRetry: false, terminalObserver: nil
+            ).request)
+            var observed = target.frame
+            if clampsWidth {
+                observed.size.width += AXRecentFrameWriteFailure.maxAcceptedSizeSnap / 2
+                axManager.handleFrameApplyResults([
+                    WindowAdmissionTestSupport.verificationMismatchFrameResult(request: request, observed: observed)
+                ])
+                let retry = try XCTUnwrap(axManager.pendingFrameRetry(for: token.windowId))
+                _ = axManager.cancelPendingFrameRetry(for: token.windowId)
+                request = try XCTUnwrap(ledger.prepareFrameApplication(
+                    retry.applicationTarget(windowId: token.windowId), isRetry: true, terminalObserver: nil
+                ).request)
+            }
+
+            XCTAssertTrue(controller.niriLayoutHandler.cycleContainerPrimarySpan(forward: true))
+            XCTAssertEqual(manager.observedSizeEvidence(for: token), learned)
+            let result = clampsWidth
+                ? WindowAdmissionTestSupport.verificationMismatchFrameResult(request: request, observed: observed)
+                : WindowAdmissionTestSupport.successfulFrameResult(request: request)
+            axManager.handleFrameApplyResults([result])
+
+            XCTAssertEqual(manager.observedSizeEvidence(for: token), learned)
+            let applied = try XCTUnwrap(axManager.lastAppliedFrame(for: token.windowId))
+            XCTAssertEqual(applied.width, observed.width, accuracy: tolerance)
+            XCTAssertEqual(try XCTUnwrap(rebuild(fixture)[token]).width, wide, accuracy: tolerance)
+        }
     }
 
     func testPendingNiriPresetRecheckSurvivesOrdinaryLayoutRefresh() throws {
@@ -376,7 +433,7 @@ final class ObservedSizePackingHintTests: XCTestCase {
 
         let target = try plannedAXTarget(for: token, in: fixture)
         XCTAssertEqual(target.frame.width, narrow)
-        XCTAssertTrue(target.rechecksObservedWidth)
+        XCTAssertNotEqual(target.widthPresetGeneration, .none)
     }
 
     func testNiriPresetRechecksSiblingAfterFirstWriteSettles() throws {
@@ -421,7 +478,7 @@ final class ObservedSizePackingHintTests: XCTestCase {
         let executor = LayoutDiffExecutor(refreshController: controller.layoutRefreshController)
         let updates = executor.prepareFrameOnlyUpdates(changes, controller: controller).frameUpdates
         let first = try XCTUnwrap(updates.first { $0.windowId == ready.windowId })
-        XCTAssertTrue(first.rechecksObservedWidth)
+        XCTAssertNotEqual(first.widthPresetGeneration, .none)
         XCTAssertEqual(first.frame.width, narrow)
         XCTAssertEqual(updates.first { $0.windowId == deferred.windowId }?.components, .position)
 
@@ -430,11 +487,11 @@ final class ObservedSizePackingHintTests: XCTestCase {
             first, isRetry: false, terminalObserver: nil
         ).request)
         axManager.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: request)])
-        XCTAssertFalse(axManager.isAwaitingWidthRecheck(ready.windowId))
+        XCTAssertFalse(axManager.isAwaitingWidthRecheck(ready.windowId, generation: first.widthPresetGeneration))
         XCTAssertEqual(manager.observedSizeEvidence(for: deferred), learned)
 
         let next = try plannedAXTarget(for: deferred, in: fixture)
-        XCTAssertTrue(next.rechecksObservedWidth)
+        XCTAssertNotEqual(next.widthPresetGeneration, .none)
         XCTAssertEqual(next.frame.width, narrow)
     }
 
@@ -469,7 +526,7 @@ final class ObservedSizePackingHintTests: XCTestCase {
         let scheduledRetry = try XCTUnwrap(axManager.pendingFrameRetry(for: token.windowId))
         _ = axManager.cancelPendingFrameRetry(for: token.windowId)
         let retryTarget = scheduledRetry.applicationTarget(windowId: token.windowId)
-        XCTAssertTrue(retryTarget.rechecksObservedWidth)
+        XCTAssertNotEqual(retryTarget.widthPresetGeneration, .none)
         XCTAssertEqual(retryTarget.frame, target.frame)
         let retry = try XCTUnwrap(axManager.frameLedger.prepareFrameApplication(
             retryTarget, isRetry: true, terminalObserver: nil
@@ -546,7 +603,7 @@ final class ObservedSizePackingHintTests: XCTestCase {
             XCTAssertTrue(controller.niriLayoutHandler.cycleContainerPrimarySpan(forward: false))
             let target = try plannedAXTarget(for: token, in: fixture)
             XCTAssertEqual(target.frame.width, max(minimum, min(preset, maximum)))
-            XCTAssertTrue(target.rechecksObservedWidth)
+            XCTAssertNotEqual(target.widthPresetGeneration, .none)
             XCTAssertEqual(manager.observedSizeEvidence(for: token), learned)
         }
     }
@@ -702,7 +759,7 @@ final class ObservedSizePackingHintTests: XCTestCase {
     }
 
     private func confirmWidthRecheck(_ target: AXFrameApplicationTarget, in fixture: Fixture) throws {
-        XCTAssertTrue(target.rechecksObservedWidth)
+        XCTAssertNotEqual(target.widthPresetGeneration, .none)
         let axManager = fixture.controller.axManager
         let request = try XCTUnwrap(axManager.frameLedger.prepareFrameApplication(
             target, isRetry: false, terminalObserver: nil

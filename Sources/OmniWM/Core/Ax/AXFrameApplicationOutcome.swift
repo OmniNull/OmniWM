@@ -27,7 +27,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
     let currentFrameHint: CGRect?
     let components: AXFrameComponents
     let traceRequestId: UInt64
-    let rechecksObservedWidth: Bool
+    let widthPresetGeneration: WidthPresetGeneration
 
     init(
         requestId: AXFrameRequestId,
@@ -38,7 +38,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
         currentFrameHint: CGRect?,
         components: AXFrameComponents = .all,
         traceRequestId: UInt64 = 0,
-        rechecksObservedWidth: Bool = false
+        widthPresetGeneration: WidthPresetGeneration = .none
     ) {
         self.requestId = requestId
         self.pid = pid
@@ -48,7 +48,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
         self.currentFrameHint = currentFrameHint
         self.components = components
         self.traceRequestId = traceRequestId
-        self.rechecksObservedWidth = rechecksObservedWidth
+        self.widthPresetGeneration = widthPresetGeneration
     }
 
     func applicationTarget(windowId: Int) -> AXFrameApplicationTarget {
@@ -57,7 +57,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
             window: AXWindowRef(element: expectedWindow.element, windowId: windowId),
             frame: frame,
             components: components,
-            rechecksObservedWidth: rechecksObservedWidth
+            widthPresetGeneration: widthPresetGeneration
         )
     }
 
@@ -69,7 +69,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
             && lhs.frame == rhs.frame
             && lhs.currentFrameHint == rhs.currentFrameHint
             && lhs.components == rhs.components
-            && lhs.rechecksObservedWidth == rhs.rechecksObservedWidth
+            && lhs.widthPresetGeneration == rhs.widthPresetGeneration
     }
 }
 

@@ -30,7 +30,8 @@ extension AXFrameApplyResult {
                 failureReason: nil,
                 components: components
             ),
-            traceRequestId: traceRequestId
+            traceRequestId: traceRequestId,
+            widthPresetGeneration: target.widthPresetGeneration
         )
     }
 
@@ -55,7 +56,8 @@ extension AXFrameApplyResult {
                 observedFrame: refusal.observedFrame,
                 components: refusal.components
             ),
-            traceRequestId: traceRequestId
+            traceRequestId: traceRequestId,
+            widthPresetGeneration: target.widthPresetGeneration
         )
     }
 
@@ -78,7 +80,8 @@ extension AXFrameApplyResult {
                 failureReason: nil,
                 components: result.writeResult.components
             ),
-            traceRequestId: result.traceRequestId
+            traceRequestId: result.traceRequestId,
+            widthPresetGeneration: result.widthPresetGeneration
         )
     }
 

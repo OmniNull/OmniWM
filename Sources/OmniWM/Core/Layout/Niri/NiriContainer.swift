@@ -8,6 +8,7 @@ import QuartzCore
 class NiriContainer: NiriNode {
     struct WidthPresetRecheck {
         let workspaceId: WorkspaceDescriptor.ID
+        let generation = WidthPresetGeneration.next()
         var plannedWindows: Set<WindowToken> = []
     }
 
@@ -33,7 +34,7 @@ class NiriContainer: NiriNode {
         didSet { if isFullWidth { widthPresetRecheck = nil } }
     }
 
-    var widthPresetRecheck: WidthPresetRecheck?
+    final var widthPresetRecheck: WidthPresetRecheck?
 
     var savedWidth: ProportionalSize?
 

@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import Synchronization
 
 struct LayoutWindowSnapshot {
     let token: WindowToken
@@ -168,6 +169,19 @@ struct FrameMutationComponents: OptionSet, Equatable, Hashable, Sendable {
     static let all: Self = [.position, .size]
 }
 
+struct WidthPresetGeneration: Equatable, Sendable {
+    private static let sequence = Atomic<UInt64>(0)
+    static let none = Self(value: 0)
+
+    private let value: UInt64
+
+    static func next() -> Self {
+        let value = sequence.wrappingAdd(1, ordering: .relaxed).newValue
+        precondition(value != 0)
+        return Self(value: value)
+    }
+}
+
 struct LayoutFrameChange {
     let token: WindowToken
     let frame: CGRect
@@ -175,7 +189,7 @@ struct LayoutFrameChange {
     let forceApply: Bool
     let allowsTerminalRecovery: Bool
     let allowsPostConfirmationReversion: Bool
-    let rechecksObservedWidth: Bool
+    let widthPresetGeneration: WidthPresetGeneration
 
     init(
         token: WindowToken,
@@ -184,7 +198,7 @@ struct LayoutFrameChange {
         forceApply: Bool,
         allowsTerminalRecovery: Bool = false,
         allowsPostConfirmationReversion: Bool = false,
-        rechecksObservedWidth: Bool = false
+        widthPresetGeneration: WidthPresetGeneration = .none
     ) {
         self.token = token
         self.frame = frame
@@ -192,7 +206,7 @@ struct LayoutFrameChange {
         self.forceApply = forceApply
         self.allowsTerminalRecovery = allowsTerminalRecovery
         self.allowsPostConfirmationReversion = allowsPostConfirmationReversion
-        self.rechecksObservedWidth = rechecksObservedWidth
+        self.widthPresetGeneration = widthPresetGeneration
     }
 
     func writing(_ frame: CGRect, components: FrameMutationComponents) -> Self {
@@ -203,7 +217,7 @@ struct LayoutFrameChange {
             forceApply: forceApply,
             allowsTerminalRecovery: allowsTerminalRecovery,
             allowsPostConfirmationReversion: allowsPostConfirmationReversion && components == .all,
-            rechecksObservedWidth: rechecksObservedWidth
+            widthPresetGeneration: widthPresetGeneration
         )
     }
 }

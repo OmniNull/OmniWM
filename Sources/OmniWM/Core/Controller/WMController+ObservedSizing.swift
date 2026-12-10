@@ -20,19 +20,21 @@ extension WMController {
         }
         let target = result.targetFrame.size
         var evidence = workspaceManager.observedSizeEvidence(for: entry.token) ?? ObservedSizeEvidence()
-        if result.rechecksObservedWidth {
-            Self.relaxContradictedAxis(
+        if acceptsObservedWidth(from: result.widthPresetGeneration, for: entry.token, in: entry.workspaceId) {
+            if result.widthPresetGeneration != .none {
+                Self.relaxContradictedAxis(
+                    minimum: &evidence.minSize.width,
+                    hint: &evidence.hints.width,
+                    accepted: observed.width
+                )
+            }
+            Self.learnStableGrowth(
                 minimum: &evidence.minSize.width,
                 hint: &evidence.hints.width,
-                accepted: observed.width
+                requested: target.width,
+                observed: observed.width
             )
         }
-        Self.learnStableGrowth(
-            minimum: &evidence.minSize.width,
-            hint: &evidence.hints.width,
-            requested: target.width,
-            observed: observed.width
-        )
         Self.learnStableGrowth(
             minimum: &evidence.minSize.height,
             hint: &evidence.hints.height,
@@ -82,17 +84,31 @@ extension WMController {
         else {
             return
         }
-        Self.relaxContradictedAxis(
-            minimum: &evidence.minSize.width,
-            hint: &evidence.hints.width,
-            accepted: accepted.width
-        )
+        if acceptsObservedWidth(from: result.widthPresetGeneration, for: token, in: window.workspaceId) {
+            Self.relaxContradictedAxis(
+                minimum: &evidence.minSize.width,
+                hint: &evidence.hints.width,
+                accepted: accepted.width
+            )
+        }
         Self.relaxContradictedAxis(
             minimum: &evidence.minSize.height,
             hint: &evidence.hints.height,
             accepted: accepted.height
         )
         adoptObservedSizeEvidence(evidence, for: token, in: window.workspaceId)
+    }
+
+    private func acceptsObservedWidth(
+        from generation: WidthPresetGeneration,
+        for token: WindowToken,
+        in workspaceId: WorkspaceDescriptor.ID
+    ) -> Bool {
+        if generation == .none { return true }
+        guard let column = niriEngine?.findNode(for: token, in: workspaceId)?.parent as? NiriContainer
+        else { return false }
+        return column.widthPresetRecheck?.generation == generation
+            && column.widthPresetRecheck?.workspaceId == workspaceId
     }
 
     func isSizeAnimating(_ token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> Bool {

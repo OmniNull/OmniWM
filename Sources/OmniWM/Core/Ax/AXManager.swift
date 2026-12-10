@@ -358,9 +358,9 @@ extension AXManager {
         frameLedger.hasPendingFrameWrite(for: windowId) || pendingFrameRetryRequestsByWindowId[windowId] != nil
     }
 
-    func isAwaitingWidthRecheck(_ windowId: Int) -> Bool {
-        frameLedger.hasPendingWidthRecheck(for: windowId)
-            || pendingFrameRetryRequestsByWindowId[windowId]?.rechecksObservedWidth == true
+    func isAwaitingWidthRecheck(_ windowId: Int, generation: WidthPresetGeneration) -> Bool {
+        frameLedger.hasPendingWidthRecheck(for: windowId, generation: generation)
+            || pendingFrameRetryRequestsByWindowId[windowId]?.widthPresetGeneration == generation
     }
 
     func awaitedFrameWrite(for windowId: Int) -> CGRect? {
@@ -425,7 +425,8 @@ extension AXManager {
                 observedFrame: retry.currentFrameHint,
                 components: retry.components
             ),
-            traceRequestId: retry.traceRequestId
+            traceRequestId: retry.traceRequestId,
+            widthPresetGeneration: retry.widthPresetGeneration
         )
         FrameApplyTrace.recordResult(result)
         return result

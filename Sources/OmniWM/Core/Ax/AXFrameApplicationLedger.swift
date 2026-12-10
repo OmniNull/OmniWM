@@ -65,8 +65,8 @@ final class AXFrameApplicationLedger {
         pendingFrameWrites.index(forKey: windowId) != nil
     }
 
-    func hasPendingWidthRecheck(for windowId: Int) -> Bool {
-        pendingFrameWrites[windowId]?.rechecksObservedWidth == true
+    func hasPendingWidthRecheck(for windowId: Int, generation: WidthPresetGeneration) -> Bool {
+        pendingFrameWrites[windowId]?.widthPresetGeneration == generation
     }
 
     func pendingFrameWrite(for windowId: Int) -> CGRect? {
@@ -308,7 +308,7 @@ extension AXFrameApplicationLedger {
             components: request.components,
             verify: request.verify,
             allowsPostConfirmationReversion: preparation.target.allowsPostConfirmationReversion,
-            rechecksObservedWidth: preparation.target.rechecksObservedWidth,
+            widthPresetGeneration: preparation.target.widthPresetGeneration,
             expectedWindow: request.expectedWindow,
             requestId: request.requestId,
             traceRequestId: request.traceRequestId
@@ -340,7 +340,7 @@ extension AXFrameApplicationLedger {
 
             let allowsReversion =
                 pendingFrameWrites.removeValue(forKey: resolvedWindowId)?.allowsPostConfirmationReversion == true
-            resolvedResult.rechecksObservedWidth = pending.rechecksObservedWidth
+            resolvedResult.widthPresetGeneration = pending.widthPresetGeneration
 
             if let confirmedFrame = resolvedResult.confirmedFrame {
                 settleConfirmedFrame(
@@ -425,7 +425,7 @@ extension AXFrameApplicationLedger {
                 currentFrameHint: result.currentFrameHint,
                 components: result.writeResult.components,
                 traceRequestId: result.traceRequestId,
-                rechecksObservedWidth: result.rechecksObservedWidth
+                widthPresetGeneration: result.widthPresetGeneration
             )
         )
         return true

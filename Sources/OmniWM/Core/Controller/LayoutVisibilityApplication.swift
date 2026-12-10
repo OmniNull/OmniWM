@@ -288,7 +288,7 @@ extension LayoutVisibilityApplication {
                 revealFrameUpdates.append((
                     target: AXFrameApplicationTarget(
                         pid: entry.pid, window: axRef, frame: change.frame,
-                        rechecksObservedWidth: change.rechecksObservedWidth
+                        widthPresetGeneration: change.widthPresetGeneration
                     ),
                     transactionId: transactionId
                 ))
@@ -340,7 +340,7 @@ extension LayoutVisibilityApplication {
             frame: change.frame,
             components: change.components,
             allowsPostConfirmationReversion: change.allowsPostConfirmationReversion,
-            rechecksObservedWidth: change.rechecksObservedWidth
+            widthPresetGeneration: change.widthPresetGeneration
         )
         if change.allowsTerminalRecovery {
             terminalRecoveryFrameUpdates.append(frameUpdate)

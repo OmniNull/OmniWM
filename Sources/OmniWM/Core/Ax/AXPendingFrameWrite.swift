@@ -9,7 +9,7 @@ struct AXPendingFrameWrite {
     var components: AXFrameComponents
     var verify: Bool
     let allowsPostConfirmationReversion: Bool
-    let rechecksObservedWidth: Bool
+    let widthPresetGeneration: WidthPresetGeneration
     var expectedWindow: AXWindowRef
     var requestId: AXFrameRequestId
     var traceRequestId: UInt64
@@ -23,7 +23,7 @@ struct AXPendingFrameWrite {
             && sameAXWindowIdentity(expectedWindow, target.expectedWindow)
             && self.components == components
             && self.verify == verify
-            && rechecksObservedWidth == target.rechecksObservedWidth
+            && widthPresetGeneration == target.widthPresetGeneration
             && frame.approximatelyEqual(to: target.frame, tolerance: FrameTolerance.frameWrite)
     }
 
@@ -38,7 +38,8 @@ struct AXPendingFrameWrite {
                 observedFrame: currentFrameHint,
                 components: components
             ),
-            traceRequestId: traceRequestId
+            traceRequestId: traceRequestId,
+            widthPresetGeneration: widthPresetGeneration
         )
     }
 

@@ -43,7 +43,7 @@ struct AXFrameFailureAssessment {
                 failureReason: failureReason,
                 requestId: result.requestId,
                 traceRequestId: result.traceRequestId,
-                rechecksObservedWidth: result.rechecksObservedWidth
+                rechecksObservedWidth: result.widthPresetGeneration != .none
             )
         }
     }

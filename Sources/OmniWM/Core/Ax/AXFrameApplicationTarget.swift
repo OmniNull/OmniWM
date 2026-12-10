@@ -12,7 +12,7 @@ struct AXFrameApplicationTarget: Sendable {
     let frame: CGRect
     let components: AXFrameComponents
     let allowsPostConfirmationReversion: Bool
-    let rechecksObservedWidth: Bool
+    let widthPresetGeneration: WidthPresetGeneration
 
     var windowId: Int {
         expectedWindow.windowId
@@ -24,14 +24,14 @@ struct AXFrameApplicationTarget: Sendable {
         frame: CGRect,
         components: AXFrameComponents = .all,
         allowsPostConfirmationReversion: Bool = false,
-        rechecksObservedWidth: Bool = false
+        widthPresetGeneration: WidthPresetGeneration = .none
     ) {
         self.pid = pid
         expectedWindow = window
         self.frame = frame
         self.components = components
         self.allowsPostConfirmationReversion = allowsPostConfirmationReversion
-        self.rechecksObservedWidth = rechecksObservedWidth
+        self.widthPresetGeneration = widthPresetGeneration
     }
 }
 
