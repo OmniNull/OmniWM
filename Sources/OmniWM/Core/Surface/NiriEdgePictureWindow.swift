@@ -15,7 +15,8 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
     private var orderBelowWindowId: Int?
     private var visiblePictureFrame: CGRect?
     private var windowServerPlacement: (appKitFrame: CGRect, frame: CGRect)?
-    private var laidOutPictureSize: CGSize?
+    private var pictureSize: CGSize = .zero
+    private var wasClipped = false
     private var hasOrderedIn = false
 
     init() {
@@ -111,18 +112,25 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
         let unclipped = !geometry.requiresDisplayClip
         let target = unclipped ? SurfacePanelGeometry.backingFrame(for: geometry.frame) : geometry.panelFrame
         let contentChanged = !content.matches(displayedContent)
-        if unclipped, laidOutPictureSize == geometry.frame.size, placeInWindowServer(target) {
+        let size = geometry.frame.size
+        if unclipped, !wasClipped, pictureSize == size, placeInWindowServer(target) {
             if contentChanged { setContent(content) }
         } else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             setFrameReconcilingWindowServer(target)
-            laidOutPictureSize = unclipped ? geometry.frame.size : nil
+            let sizeChanged = pictureSize != size
+            pictureSize = size
+            wasClipped = !unclipped
             let bounds = CGRect(origin: .zero, size: target.size)
             contentView?.frame = bounds
             button.frame = unclipped ? CGRect(origin: .zero, size: geometry.frame.size) : bounds
             pictureLayer.frame = unclipped ? CGRect(origin: .zero, size: geometry.frame.size) : geometry.pictureFrame
-            if contentChanged { applyContent(content) }
+            if contentChanged {
+                applyContent(content)
+            } else if sizeChanged {
+                pictureLayer.contentsRect = content.contentsRect(filling: size)
+            }
             CATransaction.commit()
         }
         if !hasOrderedIn {
@@ -182,7 +190,7 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
         CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} }
         displayedContent = content
         pictureLayer.contents = content.layerContents
-        pictureLayer.contentsRect = content.contentsRect
+        pictureLayer.contentsRect = content.contentsRect(filling: pictureSize)
     }
 
     func observeVisibility(_ changed: (@MainActor () -> Void)?) {

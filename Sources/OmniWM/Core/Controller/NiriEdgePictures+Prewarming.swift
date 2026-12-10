@@ -5,6 +5,15 @@ import AppKit
 import QuartzCore
 
 extension NiriEdgePictures {
+    func hasReadyStill(_ token: WindowToken, in workspaceId: WorkspaceDescriptor.ID, on monitor: LayoutMonitorSnapshot)
+        -> Bool
+    {
+        guard readyTokens.contains(token), let index = capturedPictures.index(forKey: token) else { return false }
+        let key = capturedPictures.values[index].key
+        return key.workspaceId == workspaceId && key.displayId == monitor.displayId
+            && key.displayFrame == monitor.frame && key.scale == monitor.scale
+    }
+
     func readyTokens(in workspaceId: WorkspaceDescriptor.ID, on monitor: NiriMonitor) -> Set<WindowToken> {
         readyTokens.filter { token in
             guard let key = capturedPictures[token]?.key else { return false }
@@ -17,7 +26,9 @@ extension NiriEdgePictures {
         warmStates[workspaceId]?.isMoving != true
     }
 
-    func preparePictures(_ plan: WorkspaceLayoutPlan, enabled: Bool) {
+    func preparePictures(
+        _ plan: WorkspaceLayoutPlan, enabled: Bool, checkingSizesWith axManager: () -> AXManager? = { nil }
+    ) {
         guard enabled else {
             releaseWorkspaceCaptures(plan.workspaceId)
             return
@@ -30,7 +41,7 @@ extension NiriEdgePictures {
             state.warmCandidates = Set(preparation.warmCandidates.keys)
             state.motionCandidates.removeAll(keepingCapacity: true)
             warmStates[plan.workspaceId] = state
-            if !isUnderMemoryPressure { prepareSettledPictures(preparation, plan: plan) }
+            if !isUnderMemoryPressure { prepareSettledPictures(preparation, plan: plan, checkingSizesWith: axManager) }
         } else {
             state.isMoving = true
             state.motionCandidates.formUnion(preparation.motionCandidates.keys)
@@ -43,7 +54,9 @@ extension NiriEdgePictures {
         discardUnusedCaptures(in: plan.workspaceId)
     }
 
-    func prepareSettledPictures(_ preparation: NiriPicturePreparation, plan: WorkspaceLayoutPlan) {
+    private func prepareSettledPictures(
+        _ preparation: NiriPicturePreparation, plan: WorkspaceLayoutPlan, checkingSizesWith axManager: () -> AXManager?
+    ) {
         prepareSpareSurfaces()
         for (token, size) in preparation.warmCandidates {
             guard isCaptureEligible(token) else { remove(token)
@@ -52,7 +65,8 @@ extension NiriEdgePictures {
             let key = NiriPictureCaptureKey(plan: plan, size: size)
             guard capturedPictures[token]?.key != key else { continue }
             if let change = plan.diff.frameChanges
-                .first(where: { $0.token == token && $0.components.contains(.size) })
+                .first(where: { $0.token == token && $0.components.contains(.size) }),
+               !hasVerifiedCaptureSize(token, change.frame, using: axManager())
             {
                 discardCapture(token)
                 pendingCaptures[token] = NiriPendingPictureCapture(key: key, targetFrame: change.frame)
@@ -60,6 +74,13 @@ extension NiriEdgePictures {
                 requestPicture(token, key: key)
             }
         }
+    }
+
+    private func hasVerifiedCaptureSize(_ token: WindowToken, _ target: CGRect, using axManager: AXManager?) -> Bool {
+        guard let axManager,
+              axManager.animationFrameComponents(for: token.windowId, targetFrame: target) == .position
+        else { return false }
+        return !axManager.hasOutstandingFrameWrite(for: token)
     }
 
     func updatePendingCapture(for change: LayoutFrameChange, in workspaceId: WorkspaceDescriptor.ID) {
@@ -87,13 +108,14 @@ extension NiriEdgePictures {
         {
             picture.acceptStill(captured.image)
             present(token, picture: picture)
+            if captured.image == nil, captured.task == nil { scheduleMissingStillRetry(token, key: captured.key) }
             return
         }
         let size = plan.diff.picturePreparation?.motionCandidates[token]
             ?? plan.diff.picturePreparation?.warmCandidates[token] ?? picture.geometry.frame.size
         let key = NiriPictureCaptureKey(plan: plan, size: size)
         requestPicture(token, key: key)
-        if picture.orientation == .horizontal, capturedPictures[token]?.task == nil {
+        if capturedPictures[token]?.task == nil {
             scheduleMissingStillRetry(token, key: key)
         }
     }
@@ -122,7 +144,9 @@ extension NiriEdgePictures {
             captured.image = image
             readyTokens.insert(token)
             guard let picture = pictures[token], picture.workspaceId == key.workspaceId,
-                  picture.displayId == key.displayId, picture.displayFrame == key.displayFrame else { return }
+                  picture.displayId == key.displayId, picture.displayFrame == key.displayFrame,
+                  picture.scale == key.scale
+            else { return }
             picture.captureRetry?.cancel()
             picture.captureRetry = nil
             picture.acceptStill(image)
@@ -138,7 +162,7 @@ extension NiriEdgePictures {
     }
 
     private func scheduleMissingStillRetry(_ token: WindowToken, key: NiriPictureCaptureKey) {
-        guard let picture = pictures[token], picture.orientation == .horizontal,
+        guard let picture = pictures[token],
               picture.workspaceId == key.workspaceId, picture.displayId == key.displayId,
               picture.displayFrame == key.displayFrame, picture.scale == key.scale,
               picture.content == nil, picture.revealFrame == nil, picture.captureRetry == nil,
@@ -171,13 +195,14 @@ extension NiriEdgePictures {
 
     func retirePicture(_ token: WindowToken) {
         guard let picture = pictures.removeValue(forKey: token) else { return }
+        clearReveal(picture)
         picture.captureRetry?.cancel()
         picture.stream?.stop()
         if let surface = picture.surface {
             surface.observeVisibility(nil)
             surface.hide()
             spareSurfaces.append(surface)
-            onPresentationChanged()
+            onPresentationEvent(.mountedOrRemoved)
         }
         if !retainsCapture(token, in: picture.workspaceId) { discardCapture(token) }
         reconcileLiveStreams()

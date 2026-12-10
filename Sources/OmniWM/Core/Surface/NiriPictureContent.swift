@@ -22,8 +22,28 @@ enum NiriPictureContent {
         }
     }
 
-    var contentsRect: CGRect {
-        preview?.contentsRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+    func contentsRect(filling size: CGSize) -> CGRect {
+        let crop: CGRect
+        let pixelSize: CGSize
+        switch self {
+        case let .image(image):
+            crop = CGRect(x: 0, y: 0, width: 1, height: 1)
+            pixelSize = CGSize(width: CGFloat(image.width), height: CGFloat(image.height))
+        case let .preview(frame):
+            crop = frame.contentsRect
+            pixelSize = frame.pixelSize
+        }
+        guard size.hasFinitePositiveDimensions() else { return crop }
+
+        let widthScale = size.width / (pixelSize.width * crop.width)
+        let heightScale = size.height / (pixelSize.height * crop.height)
+        if widthScale > heightScale {
+            return crop.insetBy(dx: 0, dy: crop.height * (1 - heightScale / widthScale) / 2)
+        }
+        if heightScale > widthScale {
+            return crop.insetBy(dx: crop.width * (1 - widthScale / heightScale) / 2, dy: 0)
+        }
+        return crop
     }
 
     func matches(_ other: Self?) -> Bool {

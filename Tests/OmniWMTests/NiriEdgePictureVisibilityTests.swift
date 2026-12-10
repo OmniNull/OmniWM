@@ -87,6 +87,20 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
         }
     }
 
+    func testAdjacentDisplayStillForcesPortraitParkingWhileACaptureIsPending() throws {
+        let position = display.maxY - display.height / 4
+        let above = display.offsetBy(dx: 0, dy: display.height)
+        for samplesTarget in [true, false] {
+            let pending = layout(
+                ready: [], parked: [], position: position, active: false, adjacent: above, samplesTarget: samplesTarget
+            )
+            XCTAssertEqual(pending.hiddenHandles[first], AxisHideEdge.maximum.encodedHideSide)
+            let picture = try XCTUnwrap(pending.edgeHiddenFrames[first])
+            XCTAssertLessThan(picture.minY, display.maxY)
+            XCTAssertGreaterThan(picture.maxY, above.minY)
+        }
+    }
+
     func testHorizontalParkShowsStackedWindowsAndOnlyTheActiveTab() throws {
         let neighbor = CGRect(x: display.maxX, y: display.minY, width: display.width / 3, height: display.height / 4)
         for tabbed in [false, true] {
@@ -117,7 +131,7 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
         span: CGFloat? = nil,
         active: Bool = true,
         available: Bool = true,
-        orientation: Monitor.Orientation = .vertical, adjacent: CGRect? = nil
+        orientation: Monitor.Orientation = .vertical, adjacent: CGRect? = nil, samplesTarget: Bool = true
     ) -> LayoutResult {
         let column = NiriContainer()
         for token in tokens ?? [first] { column.appendChild(NiriWindow(token: token)) }
@@ -138,7 +152,8 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
         let pass = NiriColumnLayoutPass(
             context: context,
             viewport: NiriLayoutViewport(
-                area: area, orientation: orientation, workspaceOffset: 0, viewPositions: [position, 0], revealMargin: 0
+                area: area, orientation: orientation, workspaceOffset: 0,
+                viewPositions: samplesTarget ? [position, 0] : [0], revealMargin: 0
             ),
             activeIndex: active ? 0 : 1, viewPosition: 0, selectedNodeId: nil,
             isSettled: settled, tuckContentFrame: settled ? display : nil

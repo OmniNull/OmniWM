@@ -2594,6 +2594,8 @@ extension BorderSurfaceTests {
         XCTAssertEqual(revealing.frame, frame)
         XCTAssertEqual(revealing.presentation, pictured.presentation)
         controller.niriEdgePictures.frameApplicationEnded(token: entry.token, targetFrame: frame)
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world), revealing)
+        controller.niriEdgePictures.frameApplicationEnded(token: entry.token, targetFrame: frame, confirmedFrame: frame)
         let nativeWorld = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
         let native = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: nativeWorld))
         XCTAssertEqual(native.frame, revealing.frame)

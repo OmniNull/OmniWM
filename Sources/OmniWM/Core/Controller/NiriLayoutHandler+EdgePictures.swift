@@ -25,7 +25,7 @@ extension NiriLayoutHandler {
         }
         let available = !isPortrait
             || (controller.niriEngine?.edgePicturesAvailable ?? ScreenCapturePermissionMonitor.shared.isGranted)
-        let cached = isPortrait && available ? controller.niriEdgePictures.readyTokens : []
+        let presenter = isPortrait && available ? controller.niriEdgePictures : nil
         var ready: Set<WindowToken> = []
         var parkedAbove: Set<WindowToken> = []
         var parkedBelow: Set<WindowToken> = []
@@ -33,7 +33,9 @@ extension NiriLayoutHandler {
             && !input.excludedTokens.contains(window.token)
             && controller.workspaceManager.entry(for: window.token)?.axRef != nil
         {
-            if isPortrait, cached.contains(window.token) { ready.insert(window.token) }
+            if presenter?.hasReadyStill(window.token, in: input.workspaceId, on: input.monitor) == true {
+                ready.insert(window.token)
+            }
             if window.hiddenState?.offscreenSide == AxisHideEdge.maximum.encodedHideSide {
                 parkedAbove.insert(window.token)
             } else if window.hiddenState?.offscreenSide == AxisHideEdge.minimum.encodedHideSide {

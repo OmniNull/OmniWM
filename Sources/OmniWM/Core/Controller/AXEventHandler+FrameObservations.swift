@@ -43,6 +43,7 @@ extension AXEventHandler {
         var byWindowId: [UInt32: FrameObservation] = [:]
         var nextGeneration: UInt64 = 1
         var parkedWindowGeometryRevision: UInt64 = 0
+        var watchesNiriReveal = false
     }
 
     func handleFrameChanged(windowId: UInt32) {
@@ -310,7 +311,7 @@ extension AXEventHandler {
         cleanGeneration: UInt64?,
         controller: WMController
     ) -> ScriptFrameGeometry? {
-        if let cleanGeneration, controller.settings.niri.showSharedEdgePreviewsUntracked,
+        if let cleanGeneration, frameObservations.watchesNiriReveal,
            windowInfo.isOrderedIn != false
         {
             controller.niriEdgePictures.observeNativeReveal(
