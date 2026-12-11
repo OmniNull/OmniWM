@@ -164,6 +164,55 @@ extension NiriLayoutEngine {
         })
     }
 
+    func swapColumn(
+        _ column: NiriContainer,
+        withColumnAt targetIdx: Int,
+        context: NiriInteractionContext,
+        state: inout ViewportState
+    ) -> Bool {
+        assertSanctionedMutation()
+        let cols = columns(in: context.workspaceId)
+        guard let currentIdx = columnIndex(of: column, in: context.workspaceId),
+              cols.indices.contains(targetIdx), targetIdx != currentIdx
+        else { return false }
+
+        let target = cols[targetIdx]
+        let snapshot = columnReorderSnapshot(
+            column,
+            currentIdx: currentIdx,
+            columns: cols,
+            context: context,
+            state: state
+        )
+        cancelInteractiveResizeForMovedColumn(column, in: context.workspaceId)
+        cancelInteractiveResizeForMovedColumn(target, in: context.workspaceId)
+        column.swapWith(target)
+
+        if let previousGeometry = snapshot.geometry {
+            animateProjectedColumns(
+                from: previousGeometry,
+                to: projectedGeometrySnapshot(
+                    in: context.workspaceId, workingFrame: context.workingFrame,
+                    gaps: context.gaps, orientation: context.orientation
+                ),
+                in: context.workspaceId, motion: context.motion, orientation: context.orientation
+            )
+        } else {
+            animateDurableColumnSwap(
+                from: snapshot, columns: cols, swapped: (currentIdx, targetIdx), context: context, state: &state
+            )
+        }
+        ensureColumnVisible(
+            column,
+            context: context,
+            state: &state,
+            animationConfig: windowMovementAnimationConfig,
+            fromContainerIndex: currentIdx,
+            previousProjectedAnchor: snapshot.projectedAnchor
+        )
+        return true
+    }
+
     private func moveColumn(
         _ column: NiriContainer,
         to targetIdx: Int,
@@ -334,6 +383,36 @@ extension NiriLayoutEngine {
             .index ..< targetIdx : (targetIdx + 1) ..< (snapshot.index + 1)
         let displacement = snapshot.index < targetIdx ? othersOffset : -othersOffset
         for index in affectedIndices where newCols[index].id != column.id {
+            animateReorderedColumn(newCols[index], displacement: displacement, context: context)
+        }
+    }
+
+    private func animateDurableColumnSwap(
+        from snapshot: ColumnReorderSnapshot,
+        columns cols: [NiriContainer],
+        swapped indices: (Int, Int),
+        context: NiriInteractionContext,
+        state: inout ViewportState
+    ) {
+        let newCols = columns(in: context.workspaceId)
+        let sizeKeyPath = primarySizeKeyPath(for: context.orientation)
+        state.offsetViewport(by: snapshot.activePosition - state.containerPosition(
+            at: snapshot.activeIndex, containers: newCols, gap: context.gaps, sizeKeyPath: sizeKeyPath
+        ))
+        let lower = min(indices.0, indices.1)
+        let upper = max(indices.0, indices.1)
+        var distance: CGFloat = 0
+        for index in lower ..< upper {
+            distance += cols[index][keyPath: sizeKeyPath] + context.gaps
+        }
+        let spanDelta = cols[upper][keyPath: sizeKeyPath] - cols[lower][keyPath: sizeKeyPath]
+        for index in lower ... upper {
+            let displacement = switch index {
+            case lower: distance
+            case upper: -distance - spanDelta
+            default: -spanDelta
+            }
+            guard displacement != 0 else { continue }
             animateReorderedColumn(newCols[index], displacement: displacement, context: context)
         }
     }

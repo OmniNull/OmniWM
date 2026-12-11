@@ -102,9 +102,11 @@ final class NiriColumnTransferFeasibilityTests: XCTestCase {
         XCTAssertEqual(targetColumn.windowNodes.count, 2)
     }
 
-    func testConsumeWindowIntoColumnBlocked() {
+    func testConsumeWindowIntoColumnBlocked() throws {
         var fixture = makeFixture(minHeights: [500, 400])
         let targetColumn = fixture.engine.columns(in: fixture.workspaceId)[0]
+        let incomingColumn = try XCTUnwrap(fixture.engine.column(of: fixture.windows[1]))
+        let incomingIndex = try XCTUnwrap(fixture.engine.columnIndex(of: incomingColumn, in: fixture.workspaceId))
 
         let consumed = fixture.engine.consumeWindowIntoColumn(
             focusedColumn: targetColumn,
@@ -118,7 +120,7 @@ final class NiriColumnTransferFeasibilityTests: XCTestCase {
             state: &fixture.state
         )
 
-        XCTAssertFalse(consumed)
+        XCTAssertEqual(consumed, .lacksRoom(neighbor: incomingIndex))
         XCTAssertEqual(targetColumn.windowNodes.count, 1)
     }
 

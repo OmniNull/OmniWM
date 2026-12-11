@@ -163,7 +163,11 @@ final class ObservedSizePackingHintTests: XCTestCase {
         let fixture = try makeFixture()
         defer { cleanup(fixture) }
         let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let engine = try XCTUnwrap(controller.niriEngine)
         let token = try XCTUnwrap(fixture.tokens.last)
+        let firstHandle = try XCTUnwrap(manager.handle(for: fixture.tokens[0]))
+        let handle = try XCTUnwrap(manager.handle(for: token))
         let seeded = ObservedSizeEvidence(
             minSize: CGSize(width: 1, height: workingHeight),
             hints: ObservedPackingHints(
@@ -171,19 +175,27 @@ final class ObservedSizePackingHintTests: XCTestCase {
                 height: ObservedAxisHint(requested: columnHeight, observed: workingHeight)
             )
         )
-        XCTAssertTrue(controller.workspaceManager.setObservedSizeEvidence(seeded, for: token))
+        XCTAssertTrue(manager.setObservedSizeEvidence(seeded, for: token))
         _ = try rebuild(fixture)
-        XCTAssertEqual(controller.niriLayoutHandler.moveWindow(direction: .left), .blocked)
+        XCTAssertTrue(controller.niriLayoutHandler.consumeWindowIntoColumn(containing: firstHandle).didMutate)
+        XCTAssertEqual(
+            engine.columns(in: fixture.workspaceId).map { $0.windowNodes.map(\.token) },
+            [[token], [fixture.tokens[0]]]
+        )
 
         try confirmFullWrite(for: token, in: fixture)
 
         XCTAssertEqual(
-            controller.workspaceManager.observedSizeEvidence(for: token),
+            manager.observedSizeEvidence(for: token),
             ObservedSizeEvidence(hints: ObservedPackingHints(width: ObservedAxisHint(requested: 1000, observed: 1010)))
         )
         XCTAssertEqual(controller.axManager.lastAppliedFrame(for: token.windowId)?.height, columnHeight)
         _ = try rebuild(fixture)
-        XCTAssertEqual(controller.niriLayoutHandler.moveWindow(direction: .left), .movedWithinWorkspace)
+        XCTAssertTrue(controller.niriLayoutHandler.consumeWindowIntoColumn(containing: handle).didMutate)
+        XCTAssertEqual(
+            engine.columns(in: fixture.workspaceId).map { Set($0.windowNodes.map(\.token)) },
+            [Set(fixture.tokens)]
+        )
     }
 
     func testNarrowerNiriPresetCanRecheckLearnedWidth() throws {

@@ -5,6 +5,12 @@ import CoreGraphics
 import Foundation
 import QuartzCore
 
+enum NiriStackResult: Equatable {
+    case changed
+    case lacksRoom(neighbor: Int)
+    case unchanged
+}
+
 extension NiriLayoutEngine {
     func consumeOrExpelWindow(
         _ window: NiriWindow,
@@ -12,29 +18,24 @@ extension NiriLayoutEngine {
         context: NiriInteractionContext,
         state: inout ViewportState,
         allowEdgeWrap: Bool = true
-    ) -> Bool {
+    ) -> NiriStackResult {
         assertSanctionedMutation()
-        guard direction == .left || direction == .right else { return false }
-        guard !isExcludedFromProjection(window.token, in: context.workspaceId) else { return false }
+        guard direction == .left || direction == .right else { return .unchanged }
+        guard !isExcludedFromProjection(window.token, in: context.workspaceId) else { return .unchanged }
 
         guard let currentColumn = findColumn(containing: window, in: context.workspaceId)
         else {
-            return false
+            return .unchanged
         }
 
         let visibleMembers = projectedWindows(in: currentColumn, workspaceId: context.workspaceId)
         if visibleMembers.count > 1 {
-            return expelWindow(
-                window,
-                to: direction,
-                context: context,
-                state: &state
-            )
+            return expelWindow(window, to: direction, context: context, state: &state) ? .changed : .unchanged
         }
 
         let projectedColumns = projectedColumns(in: context.workspaceId)
         guard let currentIdx = projectedColumns.firstIndex(where: { $0.column === currentColumn }) else {
-            return false
+            return .unchanged
         }
         let step = (direction == .right) ? 1 : -1
         let neighborIdx: Int
@@ -44,29 +45,30 @@ extension NiriLayoutEngine {
                 total: projectedColumns.count,
                 in: context.workspaceId
             ) else {
-                return false
+                return .unchanged
             }
             neighborIdx = wrappedIdx
         } else {
             let adjacentIdx = currentIdx + step
             guard projectedColumns.indices.contains(adjacentIdx) else {
-                return false
+                return .unchanged
             }
             neighborIdx = adjacentIdx
         }
 
-        if neighborIdx == currentIdx { return false }
+        let neighbor = projectedColumns[neighborIdx]
+        guard neighborIdx != currentIdx, neighbor.column.id != currentColumn.id else { return .unchanged }
+        guard columnCanAcceptTransfer(
+            neighbor.column, adding: window, in: context.workspaceId, geometry: context.sizingGeometry
+        ) else {
+            return .lacksRoom(neighbor: neighbor.durableIndex)
+        }
 
-        let neighborColumn = projectedColumns[neighborIdx].column
-        guard neighborColumn.id != currentColumn.id else { return false }
-
-        return consumeWindow(
-            window,
-            into: neighborColumn,
-            enteringFrom: direction,
-            context: context,
-            state: &state
+        transferConsumedWindow(
+            window, from: (currentColumn, projectedColumns[currentIdx].durableIndex),
+            into: (neighbor.column, direction), context: context, state: &state
         )
+        return .changed
     }
 
     func columnCanAcceptTransfer(
@@ -104,9 +106,21 @@ extension NiriLayoutEngine {
     ) -> Bool {
         assertSanctionedMutation()
         guard let source = consumptionSource(window, target: targetColumn, context: context) else { return false }
-        let (currentColumn, currentIdx) = source
+        transferConsumedWindow(window, from: source, into: (targetColumn, direction), context: context, state: &state)
+        return true
+    }
 
-        let targetInsertionPolicy: TargetColumnInsertionPolicy = direction == .down ? .append : .visualBottom
+    private func transferConsumedWindow(
+        _ window: NiriWindow,
+        from source: (column: NiriContainer, index: Int),
+        into target: (column: NiriContainer, enteringFrom: Direction),
+        context: NiriInteractionContext,
+        state: inout ViewportState
+    ) {
+        let (currentColumn, currentIdx) = source
+        let targetColumn = target.column
+
+        let targetInsertionPolicy: TargetColumnInsertionPolicy = target.enteringFrom == .down ? .append : .visualBottom
 
         let snapshot = prepareColumnMutation(context: context)
         let cols = columns(in: context.workspaceId)
@@ -151,8 +165,6 @@ extension NiriLayoutEngine {
             previousActiveContainerPosition: selectionAnchor.position,
             previousProjectedAnchor: selectionAnchor.projected
         )
-
-        return true
     }
 
     private func consumptionSource(
@@ -204,13 +216,13 @@ extension NiriLayoutEngine {
         focusedColumn targetColumn: NiriContainer,
         context: NiriInteractionContext,
         state: inout ViewportState
-    ) -> Bool {
+    ) -> NiriStackResult {
         assertSanctionedMutation()
         let projectedColumns = projectedColumns(in: context.workspaceId)
         guard let targetProjectedIndex = projectedColumns.firstIndex(where: { $0.column === targetColumn }),
               projectedColumns.indices.contains(targetProjectedIndex + 1)
         else {
-            return false
+            return .unchanged
         }
 
         let sourceProjectedColumn = projectedColumns[targetProjectedIndex + 1]
@@ -219,7 +231,7 @@ extension NiriLayoutEngine {
         let targetColumnIdx = projectedColumns[targetProjectedIndex].durableIndex
         let cols = columns(in: context.workspaceId)
         guard let window = sourceProjectedColumn.windows.last else {
-            return false
+            return .unchanged
         }
 
         guard columnCanAcceptTransfer(
@@ -228,7 +240,7 @@ extension NiriLayoutEngine {
             in: context.workspaceId,
             geometry: context.sizingGeometry
         ) else {
-            return false
+            return .lacksRoom(neighbor: sourceColumnIdx)
         }
 
         let snapshot = prepareColumnMutation(context: context)
@@ -256,6 +268,6 @@ extension NiriLayoutEngine {
             ), state: state
         )
 
-        return true
+        return .changed
     }
 }

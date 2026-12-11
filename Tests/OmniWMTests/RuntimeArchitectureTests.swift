@@ -5551,7 +5551,7 @@ final class RuntimeArchitectureTests: XCTestCase {
         var state = controller.workspaceManager.niriViewportState(for: workspaceId)
         state.selectedNodeId = selectedNode.id
         state.activeColumnIndex = 1
-        XCTAssertTrue(
+        XCTAssertEqual(
             controller.workspaceManager.withEngineMutationScope(in: workspaceId) {
                 engine.consumeWindowIntoColumn(
                     focusedColumn: engine.columns(in: workspaceId)[1],
@@ -5564,7 +5564,8 @@ final class RuntimeArchitectureTests: XCTestCase {
                     ),
                     state: &state
                 )
-            }
+            },
+            .changed
         )
 
         let stackedColumns = engine.columns(in: workspaceId)
@@ -5700,7 +5701,7 @@ final class RuntimeArchitectureTests: XCTestCase {
         state.selectedNodeId = targetNode.id
         state.activeColumnIndex = 0
         let targetColumn = try XCTUnwrap(engine.column(of: targetNode))
-        XCTAssertTrue(
+        XCTAssertEqual(
             controller.workspaceManager.withEngineMutationScope(in: ws) {
                 engine.consumeWindowIntoColumn(
                     focusedColumn: targetColumn,
@@ -5713,7 +5714,8 @@ final class RuntimeArchitectureTests: XCTestCase {
                     ),
                     state: &state
                 )
-            }
+            },
+            .changed
         )
         _ = controller.workspaceManager.applySessionPatch(
             WorkspaceSessionPatch(
