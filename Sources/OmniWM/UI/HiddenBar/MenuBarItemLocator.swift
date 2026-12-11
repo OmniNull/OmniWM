@@ -53,14 +53,19 @@ struct MenuBarItemActivationCandidate: Sendable {
 }
 
 final class MenuBarItemDispatch: Sendable {
-    private let sent = Atomic(false)
+    private let sequence: @Sendable () -> UInt64
+    private let sentAfter = Atomic(UInt64.max)
 
-    var isSent: Bool {
-        sent.load(ordering: .acquiring)
+    init(sequence: @escaping @Sendable () -> UInt64) {
+        self.sequence = sequence
     }
 
     func send() {
-        sent.store(true, ordering: .releasing)
+        sentAfter.store(sequence(), ordering: .releasing)
+    }
+
+    func admits(_ event: UInt64) -> Bool {
+        event > sentAfter.load(ordering: .acquiring)
     }
 }
 

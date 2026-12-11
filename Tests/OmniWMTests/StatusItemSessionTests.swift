@@ -29,9 +29,27 @@ final class StatusItemSessionTests: XCTestCase {
         var moves: [UInt32] = []
         var subscribed: [[UInt32]] = []
         var unsubscribed: [[UInt32]] = []
-        var observer: (@MainActor (CGSWindowEvent) -> Void)?
+        var observer: (@MainActor (CGSWindowEvent, UInt64) -> Void)?
+        let clock = IntakeClock()
         var select: (@MainActor (String) -> Void)?
         var closed: (@MainActor () -> Void)?
+
+        @MainActor
+        func deliver(_ event: CGSWindowEvent) {
+            observer?(event, clock.stamp())
+        }
+    }
+
+    private final class IntakeClock: Sendable {
+        private let stamped = Atomic<UInt64>(0)
+
+        var now: UInt64 {
+            stamped.load(ordering: .acquiring)
+        }
+
+        func stamp() -> UInt64 {
+            stamped.add(1, ordering: .acquiringAndReleasing).newValue
+        }
     }
 
     private final class Seen {
@@ -169,7 +187,8 @@ final class StatusItemSessionTests: XCTestCase {
                         }
                         if move.token.isCurrent { record.moves.append(move.window) }
                         pressed?.yield()
-                    }
+                    },
+                    sequence: { [clock = record.clock] in clock.now }
                 )
             }
         )
@@ -245,7 +264,13 @@ final class StatusItemSessionTests: XCTestCase {
     private final class PopupProbe {
         var moves: [StatusItemPopupWatch.Move] = []
         var landed: [UInt32] = []
-        var deliver: (@MainActor (CGSWindowEvent) -> Void)?
+        var observer: (@MainActor (CGSWindowEvent, UInt64) -> Void)?
+        let clock = IntakeClock()
+
+        @MainActor
+        func deliver(_ event: CGSWindowEvent, at sequence: UInt64? = nil) {
+            observer?(event, sequence ?? clock.stamp())
+        }
     }
 
     private func popupWatch(
@@ -265,8 +290,8 @@ final class StatusItemSessionTests: XCTestCase {
                 subscribe: tracked,
                 unsubscribe: { _ in },
                 observe: { observer in
-                    probe.deliver = observer
-                    return { probe.deliver = nil }
+                    probe.observer = observer
+                    return { probe.observer = nil }
                 },
                 move: { move in
                     probe.moves.append(move)
@@ -277,7 +302,8 @@ final class StatusItemSessionTests: XCTestCase {
                         }
                     }
                     if move.token.isCurrent { probe.landed.append(move.window) }
-                }
+                },
+                sequence: { [clock = probe.clock] in clock.now }
             )
         )
     }
@@ -762,8 +788,8 @@ final class StatusItemSessionTests: XCTestCase {
         )
         let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
         await pressed.wait("the item is pressed") { !record.presses.isEmpty }
-        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
-        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
+        record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
+        record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
         await finish(task, record)
         XCTAssertEqual(record.moves, [10])
         XCTAssertEqual(record.subscribed, [[10]])
@@ -782,10 +808,10 @@ final class StatusItemSessionTests: XCTestCase {
             record.reports.append($0)
         }
         await pressed.wait("the item is pressed") { !record.presses.isEmpty }
-        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
+        record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
         await pressed.wait("the popup is moved") { record.moves == [10] }
         XCTAssertEqual(record.accesses, [true])
-        record.observer?(.visibilityChanged(windowId: 10, orderedIn: false))
+        record.deliver(.visibilityChanged(windowId: 10, orderedIn: false))
         await finish(task, record)
         XCTAssertEqual(record.moves, [10])
         XCTAssertEqual(record.accesses, [true, false])
@@ -804,10 +830,10 @@ final class StatusItemSessionTests: XCTestCase {
         await pressed.wait("the retargeted item is pressed") { record.presses.count == 2 }
         XCTAssertEqual(record.watched, [Self.pid, other])
         XCTAssertEqual(record.unsubscribed, [[10]])
-        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
-        record.observer?(.visibilityChanged(windowId: 20, orderedIn: true))
+        record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
+        record.deliver(.visibilityChanged(windowId: 20, orderedIn: true))
         await pressed.wait("the new process's popup is moved") { record.moves == [20] }
-        record.observer?(.visibilityChanged(windowId: 20, orderedIn: false))
+        record.deliver(.visibilityChanged(windowId: 20, orderedIn: false))
         await finish(task, record)
         XCTAssertEqual(record.moves, [20])
         XCTAssertEqual(record.accesses, [true, false])
@@ -823,7 +849,7 @@ final class StatusItemSessionTests: XCTestCase {
         )
         let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
         await changes.wait("the item is pressed") { !record.presses.isEmpty }
-        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
+        record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
         await changes.wait("the popup's move waits on the worker") { gate.press != nil }
         XCTAssertTrue(session.isActive)
         gate.open()
@@ -844,23 +870,23 @@ final class StatusItemSessionTests: XCTestCase {
                 43: Self.window(43, on: Self.otherDisplay), 44: Self.window(44, kind: .panel)
             ]) { $0 == [44] ? tracked : true }
             await popup.arm()
-            probe.deliver?(.visibilityChanged(windowId: 10, orderedIn: true))
-            probe.deliver?(.created(windowId: 40, spaceId: 1))
-            popup.dispatched.send()
-            probe.deliver?(.visibilityChanged(windowId: 40, orderedIn: true))
-            probe.deliver?(.visibilityChanged(windowId: 11, orderedIn: true))
-            probe.deliver?(.created(windowId: 41, spaceId: 1))
-            probe.deliver?(.created(windowId: 42, spaceId: 1))
-            probe.deliver?(.created(windowId: 43, spaceId: 1))
-            probe.deliver?(.created(windowId: 44, spaceId: 1))
+            probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
+            probe.deliver(.created(windowId: 40, spaceId: 1))
+            popup.beginPress().send()
+            probe.deliver(.visibilityChanged(windowId: 40, orderedIn: true))
+            probe.deliver(.visibilityChanged(windowId: 11, orderedIn: true))
+            probe.deliver(.created(windowId: 41, spaceId: 1))
+            probe.deliver(.created(windowId: 42, spaceId: 1))
+            probe.deliver(.created(windowId: 43, spaceId: 1))
+            probe.deliver(.created(windowId: 44, spaceId: 1))
             await changes.wait("the panel the press showed is the popup") { seen.opens == 1 }
             await popup.settled()
             XCTAssertEqual(probe.moves.map(\.window), tracked ? [44] : [], "tracked \(tracked)")
             XCTAssertEqual(probe.landed, tracked ? [44] : [], "tracked \(tracked)")
-            probe.deliver?(.closed(windowId: 44))
+            probe.deliver(.closed(windowId: 44))
             await changes.wait("the popup's dismissal ends the watch") { seen.ended }
             popup.end()
-            XCTAssertNil(probe.deliver)
+            XCTAssertNil(probe.observer)
         }
     }
 
@@ -876,12 +902,12 @@ final class StatusItemSessionTests: XCTestCase {
             gate: gate, moved: move
         )
         await popup.arm()
-        popup.dispatched.send()
-        probe.deliver?(.created(windowId: 50, spaceId: 1))
-        probe.deliver?(.created(windowId: 51, spaceId: 1))
+        popup.beginPress().send()
+        probe.deliver(.created(windowId: 50, spaceId: 1))
+        probe.deliver(.created(windowId: 51, spaceId: 1))
         await moved.wait("the shown window's move waits on the worker") { gate.press != nil }
         XCTAssertEqual(probe.moves.map(\.window), [51])
-        probe.deliver?(.visibilityChanged(windowId: 50, orderedIn: true))
+        probe.deliver(.visibilityChanged(windowId: 50, orderedIn: true))
         gate.open()
         await popup.settled()
         XCTAssertEqual(probe.landed, [])
@@ -889,12 +915,53 @@ final class StatusItemSessionTests: XCTestCase {
         popup.end()
     }
 
+    func testAWindowEventQueuedBeforeThePressIsNeverThePopup() async {
+        let probe = PopupProbe()
+        let popup = popupWatch(probe, windows: [10: false], infos: [10: Self.window(10), 40: Self.window(40)])
+        await popup.arm()
+        let queued = probe.clock.stamp()
+        popup.beginPress().send()
+        probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true), at: queued)
+        probe.deliver(.created(windowId: 40, spaceId: 1), at: queued)
+        await popup.settled()
+        XCTAssertEqual(probe.moves.map(\.window), [])
+        probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
+        await popup.settled()
+        XCTAssertEqual(probe.moves.map(\.window), [10])
+    }
+
+    func testARefusedPressTakesNoWindowUntilItsRetryIsSent() async {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let session = session(
+            record,
+            hidden: true,
+            items: { resolves in
+                if resolves == 2 { record.deliver(.visibilityChanged(windowId: 10, orderedIn: true)) }
+                return Self.items
+            },
+            pressResults: [false, true],
+            windows: [Self.pid: [10: false, 11: false]],
+            infos: [10: Self.window(10), 11: Self.window(11)],
+            pressed: changed
+        )
+        let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
+        await changes.wait("the retry is pressed") { record.presses.count == 2 }
+        record.deliver(.visibilityChanged(windowId: 11, orderedIn: true))
+        await changes.wait("the retry's popup is moved") { record.moves == [11] }
+        record.deliver(.visibilityChanged(windowId: 11, orderedIn: false))
+        await finish(task, record)
+        XCTAssertEqual(record.moves, [11])
+        XCTAssertEqual(record.accesses, [true, false])
+        XCTAssertEqual(record.reports, [])
+    }
+
     func testAPopupMoveQueuedForTheWorkerIsDroppedOnceItsWatchEnds() async {
         let probe = PopupProbe()
         let popup = popupWatch(probe, windows: [10: false], infos: [10: Self.window(10)])
         await popup.arm()
-        popup.dispatched.send()
-        probe.deliver?(.visibilityChanged(windowId: 10, orderedIn: true))
+        popup.beginPress().send()
+        probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
         await popup.settled()
         XCTAssertEqual(probe.moves.map(\.window), [10])
         XCTAssertEqual(probe.moves.map(\.token.isCurrent), [true])
@@ -939,7 +1006,11 @@ final class StatusItemSessionTests: XCTestCase {
         handler.windowInfoProvider = { _ in nil }
         handler.lifecycleQueries.query = { [weak handler] in handler?.windowInfoProvider($0) }
         var seen: [CGSWindowEvent] = []
-        CGSEventObserver.shared.windowEventObserver = { seen.append($0) }
+        var sequences: [UInt64] = []
+        CGSEventObserver.shared.windowEventObserver = {
+            seen.append($0)
+            sequences.append($1)
+        }
         defer { CGSEventObserver.shared.windowEventObserver = nil }
         let window: UInt32 = 945_101
         let lifecycle: [CGSWindowEvent] = [
@@ -952,11 +1023,14 @@ final class StatusItemSessionTests: XCTestCase {
         let frequent: [CGSWindowEvent] = [
             .frameChanged(windowId: window), .orderChanged(windowId: window), .titleChanged(windowId: window)
         ]
-        for event in frequent + lifecycle + frequent {
-            handler.handleCGSEvent(event)
+        let events = frequent + lifecycle + frequent
+        let interpreter = EventInterpreter(controller: controller)
+        for (index, event) in events.enumerated() {
+            interpreter.handleIntakeEvent(StampedIntakeEvent(seq: UInt64(index + 1), event: .cgs(event)))
         }
         await handler.lifecycleQueries.task?.value
         XCTAssertEqual(seen, lifecycle)
+        XCTAssertEqual(sequences, lifecycle.indices.map { UInt64(frequent.count + $0 + 1) })
     }
 
     func testAMenuWatchFollowsTheMenuTreeItOpenedAndIgnoresLaterWindows() async {

@@ -9,8 +9,9 @@ struct StatusItemWindows {
     var info: @MainActor (UInt32) -> WindowServerInfo?
     var subscribe: @MainActor ([UInt32]) -> Bool
     var unsubscribe: @MainActor ([UInt32]) -> Void
-    var observe: @MainActor (@escaping @MainActor (CGSWindowEvent) -> Void) -> (@MainActor () -> Void)
+    var observe: @MainActor (@escaping @MainActor (CGSWindowEvent, UInt64) -> Void) -> (@MainActor () -> Void)
     var move: @MainActor (StatusItemPopupWatch.Move) async -> Void
+    var sequence: @Sendable () -> UInt64
 }
 
 final class StatusItemPopupMoveToken: Sendable {
@@ -35,7 +36,6 @@ final class StatusItemPopupWatch {
     }
 
     let pid: pid_t
-    let dispatched = MenuBarItemDispatch()
     private let display: CGRect?
     private let windows: StatusItemWindows
     private let placement: StatusItemPopoverAnchor.Placement?
@@ -47,6 +47,7 @@ final class StatusItemPopupWatch {
     private var subscribed: [UInt32] = []
     private var tracksHidden = false
     private var popup: UInt32?
+    private var press: MenuBarItemDispatch?
     private var moving: Task<Void, Never>?
     private var stopObserving: (@MainActor () -> Void)?
 
@@ -72,7 +73,17 @@ final class StatusItemPopupWatch {
         }
         subscribed = Array(hidden)
         tracksHidden = windows.subscribe(subscribed)
-        stopObserving = windows.observe { [weak self] in self?.handle($0) }
+        stopObserving = windows.observe { [weak self] in self?.handle($0, $1) }
+    }
+
+    func beginPress() -> MenuBarItemDispatch {
+        let press = MenuBarItemDispatch(sequence: windows.sequence)
+        self.press = press
+        return press
+    }
+
+    func pressRefused() {
+        press = nil
     }
 
     func settled() async {
@@ -87,10 +98,11 @@ final class StatusItemPopupWatch {
         subscribed = []
     }
 
-    private func handle(_ event: CGSWindowEvent) {
+    private func handle(_ event: CGSWindowEvent, _ sequence: UInt64) {
         switch event {
         case let .created(window, _):
-            guard dispatched.isSent, created[window] == nil, !shownBefore.contains(window), !hidden.contains(window),
+            guard press?.admits(sequence) == true, created[window] == nil, !shownBefore.contains(window),
+                  !hidden.contains(window),
                   let info = windows.info(window), info.pid == pid
             else { return }
             let tracked = windows.subscribe([window])
@@ -98,7 +110,7 @@ final class StatusItemPopupWatch {
             created[window] = tracked
             if info.hasVisibleAttribute { consider(window, info, movable: tracked) }
         case let .visibilityChanged(window, true):
-            guard dispatched.isSent,
+            guard press?.admits(sequence) == true,
                   let movable = hidden.contains(window) ? tracksHidden : created[window] else { return }
             consider(window, windows.info(window), movable: movable)
         case let .visibilityChanged(window, false),
@@ -144,7 +156,8 @@ extension StatusItemWindows {
                 CGSEventObserver.shared.windowEventObserver = observer
                 return { CGSEventObserver.shared.windowEventObserver = nil }
             },
-            move: { move in _ = await service.perform { _ in StatusItemPopoverAnchor.move(move) } }
+            move: { move in _ = await service.perform { _ in StatusItemPopoverAnchor.move(move) } },
+            sequence: { EventIntake.currentSeq() }
         )
     }
 }

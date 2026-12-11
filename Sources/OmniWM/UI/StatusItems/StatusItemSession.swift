@@ -370,8 +370,9 @@ final class StatusItemSession {
                 return .failed("menu_watch_unavailable")
             }
         }
-        let pressed = await backend.press(target, request.button, revealed, popup?.dispatched)
+        let pressed = await backend.press(target, request.button, revealed, popup?.beginPress())
         guard isCurrent(request, generation) else { return .cancelled }
+        if !pressed { popup?.pressRefused() }
         return pressed ? .pressed : .refused
     }
 
