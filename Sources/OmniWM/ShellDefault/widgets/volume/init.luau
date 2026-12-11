@@ -17,7 +17,7 @@ function render(ctx)
         if m.volume then
             props[2] = look.text{ text = if vertical then tostring(m.volume) else m.percent,
                 size = (if vertical then 10 else 13) * scale,
-                reserve = if vertical then "100" else ctx.format.percent(1) }
+                reserve = if vertical then nil else ctx.format.percent(1) }
         end
         button = look.bar(ctx, props)
     end
