@@ -92,7 +92,11 @@ extension WMController {
 
     var statusBarRefreshIsEnabled: Bool {
         statusBarController != nil && settings.statusBar.enabled
-            && (settings.statusBar.showWorkspaceName || settings.statusBar.showLayout)
+            && (settings.statusBar.showsWorkspace || settings.statusBar.showLayout)
+    }
+
+    var statusBarShowsWorkspaceBadges: Bool {
+        settings.statusBar.workspaceBadgesEnabled && statusBarController != nil
     }
 
     var hasWindowOrLayoutEventSubscribers: Bool {
@@ -260,14 +264,21 @@ extension WMController {
     }
 
     func publishWorkspaceDataChanges(from previous: DesiredSurfaceScene, to desired: DesiredSurfaceScene) {
-        publishWorkspaceDataChanges(Self.workspaceDataChannels(from: previous, to: desired))
+        publishWorkspaceDataChanges(
+            Self.workspaceDataChannels(from: previous, to: desired),
+            refreshStatusBarBadges: statusBarShowsWorkspaceBadges
+        )
     }
 
     func publishWorkspaceBarDataChanges(
-        from previous: borrowing [DesiredBarSurface], to desired: borrowing [DesiredBarSurface]
+        from previous: borrowing [DesiredBarSurface], to desired: borrowing [DesiredBarSurface],
+        refreshStatusBarBadges: Bool = false
     ) {
-        guard desired != previous else { return }
-        publishWorkspaceDataChanges(Self.workspaceBarDataChannels)
+        if desired != previous {
+            publishWorkspaceDataChanges(Self.workspaceBarDataChannels)
+        } else if refreshStatusBarBadges, statusBarShowsWorkspaceBadges {
+            refreshStatusBar()
+        }
     }
 
     private static let workspaceBarDataChannels: [IPCSubscriptionChannel] = [
@@ -275,14 +286,17 @@ extension WMController {
     ]
 
     func publishManagedFullscreenChange() {
+        if statusBarShowsWorkspaceBadges { refreshStatusBar() }
         guard let ipcApplicationBridge, ipcApplicationBridge.hasSubscribers(for: .windowsChanged) else { return }
         Task {
             await ipcApplicationBridge.publishEvent(.windowsChanged)
         }
     }
 
-    private func publishWorkspaceDataChanges(_ channels: consuming [IPCSubscriptionChannel]) {
-        if channels.contains(.workspaceBar), statusBarRefreshIsEnabled {
+    private func publishWorkspaceDataChanges(
+        _ channels: consuming [IPCSubscriptionChannel], refreshStatusBarBadges: Bool = false
+    ) {
+        if refreshStatusBarBadges || channels.contains(.workspaceBar) && statusBarRefreshIsEnabled {
             refreshStatusBar()
         }
         guard !channels.isEmpty, let ipcApplicationBridge else { return }

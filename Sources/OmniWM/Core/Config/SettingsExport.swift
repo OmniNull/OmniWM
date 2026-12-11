@@ -231,6 +231,9 @@ struct SettingsExport: Equatable {
         var showIcon: Bool? = true
         var showLayout: Bool? = false
         var enabled: Bool? = true
+        var pillStyle: Bool? = false
+        var showAllMonitors: Bool? = false
+        var showStateBadges: Bool? = true
     }
 
     struct StatusMenu: Codable, Equatable {
