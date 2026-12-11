@@ -91,6 +91,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `cpuDetail` | Busy percent of each CPU core, the user, system and idle split, and the load averages; see [stats detail](#stats-detail) |
 | `memoryDetail` | Memory by kind, swap, page-ins and page-outs, and memory pressure |
 | `diskActivity` | Read and write speed of each disk and of all of them, and the bytes each has moved |
+| `sensors` | Fan speeds, and the power the whole Mac and its power adapter draw |
 | `battery`, `charging` | Battery level |
 | `power` | Power source, minutes until empty or full, Low Power Mode, and battery health, cycles, temperature and watts |
 | `inputSource` | The keyboard input source and the enabled ones, each with a short label |
@@ -413,6 +414,12 @@ Each feed is sampled on the utility queue, never on the main thread, and only wh
 <LuauDeclaration name="DiskActivity" />
 
 <LuauDeclaration name="DiskDevice" />
+
+`ctx.data.sensors` reads the Mac's System Management Controller (SMC). `fans` lists up to four fans with their current, minimum and maximum speed in revolutions per minute; a Mac without fans has none, and a stopped fan reads `0`. `system` is the power the whole Mac draws and `adapter` the power coming in from its power adapter or built-in power supply, both in watts to one decimal; temperatures stay in `thermal`. OmniWM finds the keys once, when the feed starts: the system power is the first of `PSTR`, `PDTR` and `PD0R` that reads above zero, since some desktop Macs read zero from the first two, and the adapter power is the first of `PDTR` and `PD0R` that does, or else the first one present, which reads `0` while a laptop runs on battery. A value the Mac doesn't report is `nil`, and so is a power reading that stops changing for eight samples in a row; OmniWM then stops reading that key until the feed starts again rather than polling other keys.
+
+<LuauDeclaration name="Sensors" />
+
+<LuauDeclaration name="Fan" />
 
 ## Island snapshots
 

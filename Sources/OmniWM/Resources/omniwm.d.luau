@@ -592,6 +592,18 @@ export type DiskActivity = {
     devices: { DiskDevice },
 }
 
+export type Fan = {
+    rpm: number?,
+    min: number?,
+    max: number?,
+}
+
+export type Sensors = {
+    fans: { Fan },
+    system: number?,
+    adapter: number?,
+}
+
 export type InputSourceEntry = { id: string, name: string, short: string }
 
 export type InputSource = {
@@ -747,6 +759,7 @@ export type Data = {
     cpuDetail: CPUDetail?,
     memoryDetail: MemoryDetail?,
     diskActivity: DiskActivity?,
+    sensors: Sensors?,
 }
 
 export type Format = {

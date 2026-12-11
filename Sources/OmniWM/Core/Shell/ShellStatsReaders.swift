@@ -42,6 +42,14 @@ struct ShellNetworkScratch {
     var interfaces: [ShellInterfaceBytes] = []
 }
 
+protocol ShellSMCReading: Sendable {
+    func key(_ code: UInt32) -> ShellSMC.Key?
+    func float(_ key: ShellSMC.Key) -> Double?
+    func byte(_ key: ShellSMC.Key) -> UInt8?
+}
+
+extension ShellSMC: ShellSMCReading {}
+
 struct ShellStatsReaders: Sendable {
     var uptime: @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var network: @Sendable (inout ShellNetworkScratch) -> Bool = { SystemStatsSampler.networkInterfaces(into: &$0) }
@@ -49,6 +57,7 @@ struct ShellStatsReaders: Sendable {
     var loadAverage: @Sendable () -> ShellLoadAverage? = { SystemStatsSampler.loadAverage() }
     var memory: @Sendable () -> ShellMemoryCounters? = { SystemStatsSampler.memoryCounters() }
     var storage: @Sendable (inout ShellStorageScratch) -> Bool = { SystemStatsSampler.storageDevices(into: &$0) }
+    var smc: @Sendable () -> (any ShellSMCReading)? = { ShellSMC() }
 }
 
 struct ShellNetworkReading: Equatable, Sendable {
@@ -216,12 +225,99 @@ struct ShellStorageMeter {
     }
 }
 
+struct ShellSensorsMeter {
+    static let frozenSamples = 8
+    static let wattPrecision = 10.0
+    static let fanSpeeds: ClosedRange<Double> = 0 ... 100_000
+
+    private struct Power {
+        let key: ShellSMC.Key
+        var last: Double?
+        var repeats = 0
+        var frozen = false
+
+        mutating func read(from smc: any ShellSMCReading) -> Double? {
+            guard !frozen, let value = smc.float(key), value.isFinite, value >= 0 else { return nil }
+            repeats = value != 0 && value == last ? repeats + 1 : 0
+            last = value
+            frozen = repeats + 1 >= ShellSensorsMeter.frozenSamples
+            return frozen ? nil : (value * ShellSensorsMeter.wattPrecision).rounded() / ShellSensorsMeter.wattPrecision
+        }
+    }
+
+    private struct Fan {
+        let actual: ShellSMC.Key?
+        let speeds: ShellFan
+    }
+
+    private var smc: (any ShellSMCReading)?
+    private var opened = false
+    private var discovered = false
+    private var fans: [Fan] = []
+    private var system: Power?
+    private var adapter: Power?
+
+    mutating func reset() {
+        discovered = false
+    }
+
+    mutating func sample(open: () -> (any ShellSMCReading)?) -> ShellSensors {
+        if !opened {
+            smc = open()
+            opened = true
+        }
+        guard let smc else { return ShellSensors() }
+        if !discovered {
+            discover(smc)
+            discovered = true
+        }
+        var sensors = ShellSensors()
+        for (index, fan) in fans.enumerated() {
+            var speeds = fan.speeds
+            speeds.rpm = fan.actual.flatMap { Self.speed(smc.float($0)) }
+            sensors.fans[index] = speeds
+        }
+        sensors.fanCount = fans.count
+        let systemValue = system?.read(from: smc).flatMap { $0 > 0 ? $0 : nil }
+        sensors.system = systemValue
+        sensors.adapter = adapter?.key == system?.key ? systemValue : adapter?.read(from: smc)
+        return sensors
+    }
+
+    private mutating func discover(_ smc: any ShellSMCReading) {
+        let count = smc.key(ShellSMC.code("FNum")).flatMap { smc.byte($0) }.map(Int.init) ?? 0
+        fans = (0 ..< min(count, ShellSensors.Fans.count)).map { index in
+            let key = { (suffix: String) in smc.key(ShellSMC.code("F\(index)\(suffix)")) }
+            return Fan(
+                actual: key("Ac"),
+                speeds: ShellFan(
+                    min: key("Mn").flatMap { Self.speed(smc.float($0)) },
+                    max: key("Mx").flatMap { Self.speed(smc.float($0)) }
+                )
+            )
+        }
+        let readings = ["PSTR", "PDTR", "PD0R"].compactMap { name in
+            smc.key(ShellSMC.code(name)).map { (key: $0, watts: smc.float($0) ?? 0) }
+        }
+        let positive = readings.filter { $0.watts > 0 }
+        system = positive.first.map { Power(key: $0.key) }
+        let adapters = readings.filter { $0.key.code != ShellSMC.code("PSTR") }
+        adapter = (adapters.first { $0.watts > 0 } ?? adapters.first).map { Power(key: $0.key) }
+    }
+
+    private static func speed(_ value: Double?) -> Float? {
+        guard let value, fanSpeeds.contains(value) else { return nil }
+        return Float(value)
+    }
+}
+
 final class ShellStatsSampler: Sendable {
     private struct State {
         var network = ShellNetworkMeter()
         var networkScratch = ShellNetworkScratch()
         var cpu = ShellCPUMeter()
         var storage = ShellStorageMeter()
+        var sensors = ShellSensorsMeter()
     }
 
     let readers: ShellStatsReaders
@@ -246,6 +342,13 @@ final class ShellStatsSampler: Sendable {
         state.withLock { state in
             if reset { state.storage.reset() }
             return state.storage.sample(at: readers.uptime(), read: readers.storage)
+        }
+    }
+
+    func sensors(reset: Bool) -> ShellSensors {
+        state.withLock { state in
+            if reset { state.sensors.reset() }
+            return state.sensors.sample(open: readers.smc)
         }
     }
 

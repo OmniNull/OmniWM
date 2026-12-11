@@ -51,6 +51,77 @@ final class Ticker: Sendable {
     }
 }
 
+final class FixtureSMC: ShellSMCReading {
+    private struct State {
+        var floats: [UInt32: [Double]] = [:]
+        var bytes: [UInt32: UInt8] = [:]
+        var reads: [UInt32: Int] = [:]
+        var lookups = 0
+        var mainReads = 0
+    }
+
+    private static let floatType = ShellSMC.code("flt ")
+    private static let byteType = ShellSMC.code("ui8 ")
+    private let state: Mutex<State>
+
+    init(floats: [String: [Double]] = [:], bytes: [String: UInt8] = [:]) {
+        var state = State()
+        for (name, values) in floats {
+            state.floats[ShellSMC.code(name)] = values
+        }
+        for (name, value) in bytes {
+            state.bytes[ShellSMC.code(name)] = value
+        }
+        self.state = Mutex(state)
+    }
+
+    var lookups: Int {
+        state.withLock { $0.lookups }
+    }
+
+    var reads: Int {
+        state.withLock { $0.reads.values.reduce(0, +) }
+    }
+
+    var readsOnMain: Int {
+        state.withLock { $0.mainReads }
+    }
+
+    func reads(_ name: String) -> Int {
+        state.withLock { $0.reads[ShellSMC.code(name)] ?? 0 }
+    }
+
+    func key(_ code: UInt32) -> ShellSMC.Key? {
+        state.withLock { state in
+            state.lookups += 1
+            if state.floats[code] != nil { return ShellSMC.Key(code: code, size: 4, type: Self.floatType) }
+            return state.bytes[code] == nil ? nil : ShellSMC.Key(code: code, size: 1, type: Self.byteType)
+        }
+    }
+
+    func float(_ key: ShellSMC.Key) -> Double? {
+        read(key) { state in
+            guard let values = state.floats[key.code], !values.isEmpty else { return nil }
+            let read = state.reads[key.code, default: 0]
+            return values[min(read, values.count - 1)]
+        }
+    }
+
+    func byte(_ key: ShellSMC.Key) -> UInt8? {
+        read(key) { $0.bytes[key.code] }
+    }
+
+    private func read<Value>(_ key: ShellSMC.Key, _ body: (inout State) -> Value?) -> Value? {
+        let main = Thread.isMainThread
+        return state.withLock { state in
+            let value = body(&state)
+            state.reads[key.code, default: 0] += 1
+            if main { state.mainReads += 1 }
+            return value
+        }
+    }
+}
+
 final class StatsFixture: Sendable {
     let ticker = Ticker(step: 2 * CPUMeter.window)
     let interfaces: Script<[ShellInterfaceBytes]>
@@ -58,19 +129,22 @@ final class StatsFixture: Sendable {
     let load: Script<ShellLoadAverage?>
     let memory: Script<ShellMemoryCounters?>
     let storage: Script<[ShellStorageCounters]>
+    let smc: FixtureSMC
 
     init(
         interfaces: [[ShellInterfaceBytes]] = [[]],
         processors: [[CPUCoreTicks]] = [[]],
         load: [ShellLoadAverage?] = [nil],
         memory: [ShellMemoryCounters?] = [nil],
-        storage: [[ShellStorageCounters]] = [[]]
+        storage: [[ShellStorageCounters]] = [[]],
+        smc: FixtureSMC = FixtureSMC()
     ) {
         self.interfaces = Script(interfaces)
         self.processors = Script(processors)
         self.load = Script(load)
         self.memory = Script(memory)
         self.storage = Script(storage)
+        self.smc = smc
     }
 
     var readers: ShellStatsReaders {
@@ -86,20 +160,21 @@ final class StatsFixture: Sendable {
             storage: { [storage] scratch in
                 scratch.devices = storage.next()
                 return true
-            }
+            },
+            smc: { [smc] in smc }
         )
     }
 
     var reads: [String: Int] {
         [
             "network": interfaces.reads, "processors": processors.reads, "load": load.reads, "memory": memory.reads,
-            "storage": storage.reads
+            "storage": storage.reads, "smc": smc.lookups + smc.reads
         ]
     }
 
     var readsOnMain: Int {
         interfaces.readsOnMain + processors.readsOnMain + load.readsOnMain + memory.readsOnMain
-            + storage.readsOnMain
+            + storage.readsOnMain + smc.readsOnMain
     }
 }
 

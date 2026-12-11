@@ -63,6 +63,7 @@ enum ShellDataKey: String, CaseIterable, Sendable {
     case cpuDetail
     case memoryDetail
     case diskActivity
+    case sensors
 
     private static let order = allCases
     static let table = order.map(\.rawValue).joined(separator: "\n")
@@ -171,6 +172,7 @@ struct ShellWidgetData: Equatable, Sendable {
     var cpuDetail: ShellCPUDetail?
     var memoryDetail: ShellMemoryDetail?
     var diskActivity: ShellDiskActivity?
+    var sensors: ShellSensors?
     var appearance: ShellAppearance?
     var lyrics: ShellLyrics?
     var spectrum: ShellSpectrum?
@@ -239,6 +241,7 @@ extension ShellWidgetData {
         Self.changed(.cpuDetail, when: cpuDetail != previous.cpuDetail)
             | Self.changed(.memoryDetail, when: memoryDetail != previous.memoryDetail)
             | Self.changed(.diskActivity, when: diskActivity != previous.diskActivity)
+            | Self.changed(.sensors, when: sensors != previous.sensors)
     }
 
     private static func changed(_ key: ShellDataKey, when differs: Bool) -> UInt64 {

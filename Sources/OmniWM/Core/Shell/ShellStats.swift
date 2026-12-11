@@ -157,6 +157,41 @@ struct ShellDiskActivity: Equatable, Sendable, ShellValueWritable {
     }
 }
 
+struct ShellFan: Equatable, Sendable {
+    var rpm: Float?
+    var min: Float?
+    var max: Float?
+}
+
+struct ShellSensors: Equatable, Sendable, ShellValueWritable {
+    typealias Fans = InlineArray<4, ShellFan>
+
+    var fans = Fans(repeating: ShellFan())
+    var fanCount = 0
+    var system: Double?
+    var adapter: Double?
+
+    func write(into writer: inout ShellValueWriter) {
+        writer.map(3)
+        writer.key("fans")
+        writer.array(fanCount)
+        for index in 0 ..< fanCount {
+            let fan = fans[index]
+            writer.map(3)
+            writer.key("rpm")
+            fan.rpm.map { writer.number(Double($0)) } ?? writer.null()
+            writer.key("min")
+            fan.min.map { writer.number(Double($0)) } ?? writer.null()
+            writer.key("max")
+            fan.max.map { writer.number(Double($0)) } ?? writer.null()
+        }
+        writer.key("system")
+        system.map { writer.number($0) } ?? writer.null()
+        writer.key("adapter")
+        adapter.map { writer.number($0) } ?? writer.null()
+    }
+}
+
 struct ShellCPUSample: Equatable, Sendable {
     var detail: ShellCPUDetail
     var busy: Double

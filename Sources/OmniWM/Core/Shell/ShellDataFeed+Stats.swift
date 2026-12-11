@@ -7,6 +7,7 @@ extension ShellDataFeed {
         if demands(.cpuDetail) { request.insert(.cpuDetail) }
         if demands(.memoryDetail) { request.insert(.memoryDetail) }
         if demands(.diskActivity) { request.insert(.diskActivity) }
+        if demands(.sensors) { request.insert(.sensors) }
         return request
     }
 
@@ -21,6 +22,10 @@ extension ShellDataFeed {
         if !holds(.diskActivity) {
             data.diskActivity = nil
             staleMeters.insert(.diskActivity)
+        }
+        if !holds(.sensors) {
+            data.sensors = nil
+            staleMeters.insert(.sensors)
         }
     }
 
@@ -37,6 +42,9 @@ extension ShellDataFeed {
         }
         if request.contains(.diskActivity), demands(.diskActivity), let storage = sample.storage {
             changed = Self.update(&data.diskActivity, to: storage) || changed
+        }
+        if request.contains(.sensors), demands(.sensors), let sensors = sample.sensors {
+            changed = Self.update(&data.sensors, to: sensors) || changed
         }
         return changed
     }

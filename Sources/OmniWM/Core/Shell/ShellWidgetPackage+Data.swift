@@ -276,6 +276,9 @@ extension ShellWidgetPackage {
                 next.diskActivity.map { $0.write(into: &writer) } ?? writer.null()
             }
         }
+        if changed & ShellDataKey.sensors.bit != 0 {
+            setValue(instance, .sensors) { writer in next.sensors.map { $0.write(into: &writer) } ?? writer.null() }
+        }
     }
 
     private func updateNetworkSources(

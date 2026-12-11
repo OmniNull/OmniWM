@@ -15,6 +15,7 @@ extension ShellDataFeed {
         static let cpuDetail = SlowRequest(rawValue: 1 << 3)
         static let memoryDetail = SlowRequest(rawValue: 1 << 4)
         static let diskActivity = SlowRequest(rawValue: 1 << 5)
+        static let sensors = SlowRequest(rawValue: 1 << 6)
     }
 
     struct SlowSample: Sendable {
@@ -24,6 +25,7 @@ extension ShellDataFeed {
         var cpu: ShellCPUSample?
         var memory: ShellMemoryDetail?
         var storage: ShellDiskActivity?
+        var sensors: ShellSensors?
 
         nonisolated init(_ request: SlowRequest, reset: SlowRequest, sampler: ShellStatsSampler) {
             gpu = request.contains(.gpu) ? SystemStatsSampler.gpuUtilization() : nil
@@ -32,6 +34,7 @@ extension ShellDataFeed {
             cpu = request.contains(.cpuDetail) ? sampler.cpu(reset: reset.contains(.cpuDetail)) : nil
             memory = request.contains(.memoryDetail) ? sampler.memory() : nil
             storage = request.contains(.diskActivity) ? sampler.storage(reset: reset.contains(.diskActivity)) : nil
+            sensors = request.contains(.sensors) ? sampler.sensors(reset: reset.contains(.sensors)) : nil
         }
     }
 

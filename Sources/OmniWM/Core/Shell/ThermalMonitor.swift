@@ -37,6 +37,7 @@ final class ShellSMC: Sendable {
     private typealias Message = InlineArray<80, UInt8>
     private static let valueOffset = 48
     private static let floatType = code("flt ")
+    private static let byteType = code("ui8 ")
     private let connection: io_connect_t
 
     init?() {
@@ -91,6 +92,11 @@ final class ShellSMC: Sendable {
         guard key.type == Self.floatType, key.size >= 4, let message = value(of: key) else { return nil }
         let value = withUnsafeBytes(of: message) { $0.loadUnaligned(fromByteOffset: Self.valueOffset, as: Float.self) }
         return Double(value)
+    }
+
+    func byte(_ key: Key) -> UInt8? {
+        guard key.type == Self.byteType, key.size >= 1, let message = value(of: key) else { return nil }
+        return message[Self.valueOffset]
     }
 
     func key(_ code: UInt32) -> Key? {

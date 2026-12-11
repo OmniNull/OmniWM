@@ -138,6 +138,7 @@ final class ShellStatsDetailTests: XCTestCase {
             (.cpuDetail, ["processors", "load"]),
             (.memoryDetail, ["memory"]),
             (.diskActivity, ["storage"]),
+            (.sensors, ["smc"]),
             (.network, ["network"])
         ]
         for group in groups {
