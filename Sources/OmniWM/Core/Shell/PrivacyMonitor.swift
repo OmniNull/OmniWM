@@ -94,6 +94,10 @@ final class PrivacyMonitor: ShellDeviceSource {
                 remove(listener.registration)
             }
         }
+        for (process, listener) in audio where listener.running && !hardware.inputRunning(process) {
+            audio[process]?.running = false
+            changed = true
+        }
         for process in processes where audio[process] == nil {
             listen(to: process, ShellAudio.runningInputAddress)
             if audio[process] != nil {

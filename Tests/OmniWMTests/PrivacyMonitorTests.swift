@@ -211,6 +211,23 @@ final class PrivacyMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.value, ShellPrivacy())
     }
 
+    func testTopologyCallbacksClearAnActiveInputWhoseStopWasMissed() throws {
+        let hardware = Hardware()
+        hardware.inputs[10] = true
+        let monitor = PrivacyMonitor(hardware: hardware.operations)
+        defer { monitor.setListening(false) }
+        monitor.setListening(true)
+        XCTAssertEqual(monitor.value?.microphone, true)
+
+        hardware.inputs[10] = false
+        hardware.processes = [10, 20, 40]
+        try hardware.audioChanged(AudioObjectID(kAudioObjectSystemObject), [ShellAudio.processesAddress])
+
+        XCTAssertEqual(monitor.value?.microphone, false)
+        XCTAssertEqual(hardware.inputReads.filter { $0 == 10 }.count, 2)
+        XCTAssertEqual(hardware.inputReads.filter { $0 == 20 }.count, 1)
+    }
+
     func testActivityCallbacksFilterAddressesAndReadOnlyTheChangedObject() throws {
         let hardware = Hardware()
         let monitor = PrivacyMonitor(hardware: hardware.operations)
