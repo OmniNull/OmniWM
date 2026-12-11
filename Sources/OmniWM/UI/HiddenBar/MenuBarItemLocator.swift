@@ -62,7 +62,6 @@ enum MenuBarItemLocator {
     private static let settlePollInterval: TimeInterval = 0.05
     private static let locateDeadline: Duration = .seconds(2)
 
-    @MainActor
     static func menuTarget(
         matching target: ResolvedMenuBarItem,
         cachedItems: [ResolvedMenuBarItem],

@@ -99,7 +99,6 @@ extension MenuBarItemLocator {
         hosted ? .unavailable : fallback(for: candidate, frame: frame)
     }
 
-    @MainActor
     static func extrasChildren(
         pid: pid_t,
         environment: MenuExtractorEnvironment,

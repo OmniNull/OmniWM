@@ -40,24 +40,17 @@ final class HiddenBarMenuSession {
         case nativeFallback
     }
 
-    private struct Level {
-        let root: AXUIElement
-        let title: String?
-    }
-
-    private let environment: MenuExtractorEnvironment
-    private let reader: MenuAXReader
+    private var menu: HiddenBarMenuReader
     private let ownerIsCurrent: (MenuBarAppCandidate) -> Bool
-    private let elementPID: (AXUIElement) -> pid_t?
-    private let press: @MainActor (AXUIElement) -> AXError
     private var owner: MenuBarAppCandidate?
-    private var levels: [Level] = []
-    private var actions: [String: MenuItemSnapshot] = [:]
     private var acquisition: Task<Void, Never>?
     private var generation = 0
     private var releaseReveal: ((RevealDisposition) -> Void)?
-    private(set) var page: HiddenBarMenuPage?
     private(set) var lastOpenFailedReading = false
+
+    var page: HiddenBarMenuPage? {
+        menu.page
+    }
 
     var bundleID: String? {
         owner?.bundleID
@@ -65,25 +58,14 @@ final class HiddenBarMenuSession {
 
     init(
         environment: MenuExtractorEnvironment = .live,
-        ownerIsCurrent: @escaping (MenuBarAppCandidate) -> Bool = { owner in
-            guard let app = NSRunningApplication(processIdentifier: owner.pid) else { return false }
-            return !app.isTerminated && app.bundleIdentifier == owner.bundleID
-        },
-        elementPID: @escaping (AXUIElement) -> pid_t? = { element in
-            var pid: pid_t = 0
-            return AXUIElementGetPid(element, &pid) == .success ? pid : nil
-        },
-        press: @escaping @MainActor (AXUIElement) -> AXError = { element in
-            (try? MenuAXReader.withMessagingTimeout(on: element, timeout: 0.25) {
-                performAXAction(element, kAXPressAction as CFString, noteKey: "hiddenBarMenuPressFailed")
-            }) ?? .cannotComplete
-        }
+        ownerIsCurrent: @escaping (MenuBarAppCandidate) -> Bool = HiddenBarMenuReader.isCurrentOwner,
+        elementPID: @escaping (AXUIElement) -> pid_t? = HiddenBarMenuReader.ownerPID,
+        press: @escaping (AXUIElement) -> AXError = HiddenBarMenuReader.pressMenuItem
     ) {
-        self.environment = environment
-        reader = MenuAXReader(environment: environment, submenuTimeout: 0.25)
+        menu = HiddenBarMenuReader(
+            environment: environment, ownerIsCurrent: ownerIsCurrent, elementPID: elementPID, press: press
+        )
         self.ownerIsCurrent = ownerIsCurrent
-        self.elementPID = elementPID
-        self.press = press
     }
 
     struct Target {
@@ -152,24 +134,13 @@ final class HiddenBarMenuSession {
     }
 
     func open(target: ResolvedMenuBarItem, cachedItems: [ResolvedMenuBarItem]) -> OpenResult {
-        clearMenu()
         lastOpenFailedReading = false
-        let owner = MenuBarAppCandidate(bundleID: target.key.bundleID, pid: target.pid)
-        guard ownerIsCurrent(owner) else { return .unavailable }
         do {
-            guard let element = try MenuBarItemLocator.menuTarget(
-                matching: target, cachedItems: cachedItems, environment: environment
-            ), elementPID(element) == target.pid else {
-                Log.hiddenBar.error("AX menu item identity changed for \(owner.bundleID)")
-                return .unavailable
-            }
-            guard let root = try menuRoot(of: element) else { return .noMenu }
-            self.owner = owner
-            levels = [Level(root: root, title: nil)]
-            try loadPage()
-            return .menu
+            let result = try menu.open(target: target, cachedItems: cachedItems)
+            owner = menu.owner
+            return result
         } catch {
-            Log.hiddenBar.error("Menu extraction failed for \(owner.bundleID): \(error)")
+            Log.hiddenBar.error("Menu extraction failed for \(target.key.bundleID): \(error)")
             lastOpenFailedReading = true
             close()
             return .unavailable
@@ -177,52 +148,113 @@ final class HiddenBarMenuSession {
     }
 
     func select(id: String) -> SelectionResult {
-        guard let owner, let page else { return .ignored }
-        guard id == page.backID || actions[id] != nil else { return .ignored }
-        guard ownerIsCurrent(owner) else {
-            close()
-            return .unavailable
-        }
-        do {
-            if id == page.backID {
-                levels.removeLast()
-                try loadPage()
-                return .updated
-            }
-            guard let snapshot = actions[id], elementPID(snapshot.element) == owner.pid else {
-                close()
-                return .unavailable
-            }
-            guard try isEnabledMenuItem(snapshot.element) else { return .ignored }
-            guard ownerIsCurrent(owner) else {
-                close()
-                return .unavailable
-            }
-            if let root = snapshot.submenuRoot {
-                levels.append(Level(root: root, title: snapshot.attributes["AXTitle"] as? String))
-                try loadPage()
-                return .updated
-            }
-            let result = press(snapshot.element)
-            close()
-            return result == .success ? .performed : .unavailable
-        } catch {
-            close()
-            return .unavailable
-        }
+        let result = menu.select(id: id)
+        if result == .performed || result == .unavailable { close() }
+        return result
     }
 
     func close(disposition: RevealDisposition = .conceal) {
         generation += 1
         acquisition?.cancel()
         acquisition = nil
-        clearMenu()
+        menu.clear()
+        owner = nil
         let release = releaseReveal
         releaseReveal = nil
         release?(disposition)
     }
+}
 
-    private func clearMenu() {
+struct HiddenBarMenuReader {
+    private struct Level {
+        let root: AXUIElement
+        let title: String?
+    }
+
+    private let environment: MenuExtractorEnvironment
+    private let reader: MenuAXReader
+    private let ownerIsCurrent: (MenuBarAppCandidate) -> Bool
+    private let elementPID: (AXUIElement) -> pid_t?
+    private let press: (AXUIElement) -> AXError
+    private(set) var owner: MenuBarAppCandidate?
+    private(set) var page: HiddenBarMenuPage?
+    private var levels: [Level] = []
+    private var actions: [String: MenuItemSnapshot] = [:]
+
+    init(
+        environment: MenuExtractorEnvironment = .live,
+        ownerIsCurrent: @escaping (MenuBarAppCandidate) -> Bool = HiddenBarMenuReader.isCurrentOwner,
+        elementPID: @escaping (AXUIElement) -> pid_t? = HiddenBarMenuReader.ownerPID,
+        press: @escaping (AXUIElement) -> AXError = HiddenBarMenuReader.pressMenuItem
+    ) {
+        self.environment = environment
+        reader = MenuAXReader(environment: environment, submenuTimeout: 0.25)
+        self.ownerIsCurrent = ownerIsCurrent
+        self.elementPID = elementPID
+        self.press = press
+    }
+
+    static func isCurrentOwner(_ owner: MenuBarAppCandidate) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: owner.pid) else { return false }
+        return !app.isTerminated && app.bundleIdentifier == owner.bundleID
+    }
+
+    static func ownerPID(of element: AXUIElement) -> pid_t? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(element, &pid) == .success ? pid : nil
+    }
+
+    static func pressMenuItem(_ element: AXUIElement) -> AXError {
+        (try? MenuAXReader.withMessagingTimeout(on: element, timeout: 0.25) {
+            performAXAction(element, kAXPressAction as CFString, noteKey: "hiddenBarMenuPressFailed")
+        }) ?? .cannotComplete
+    }
+
+    mutating func open(
+        target: ResolvedMenuBarItem,
+        cachedItems: [ResolvedMenuBarItem]
+    ) throws -> HiddenBarMenuSession.OpenResult {
+        clear()
+        let owner = MenuBarAppCandidate(bundleID: target.key.bundleID, pid: target.pid)
+        guard ownerIsCurrent(owner) else { return .unavailable }
+        guard let element = try MenuBarItemLocator.menuTarget(
+            matching: target, cachedItems: cachedItems, environment: environment
+        ), elementPID(element) == target.pid else {
+            Log.hiddenBar.error("AX menu item identity changed for \(owner.bundleID)")
+            return .unavailable
+        }
+        guard let root = try menuRoot(of: element) else { return .noMenu }
+        self.owner = owner
+        levels = [Level(root: root, title: nil)]
+        try loadPage()
+        return .menu
+    }
+
+    mutating func select(id: String) -> HiddenBarMenuSession.SelectionResult {
+        guard let owner, let page else { return .ignored }
+        guard id == page.backID || actions[id] != nil else { return .ignored }
+        guard ownerIsCurrent(owner) else { return .unavailable }
+        do {
+            if id == page.backID {
+                levels.removeLast()
+                try loadPage()
+                return .updated
+            }
+            guard let snapshot = actions[id], elementPID(snapshot.element) == owner.pid else { return .unavailable }
+            guard try isEnabledMenuItem(snapshot.element) else { return .ignored }
+            guard ownerIsCurrent(owner) else { return .unavailable }
+            if let root = snapshot.submenuRoot {
+                levels.append(Level(root: root, title: snapshot.attributes["AXTitle"] as? String))
+                try loadPage()
+                return .updated
+            }
+            return press(snapshot.element) == .success ? .performed : .unavailable
+        } catch {
+            return .unavailable
+        }
+    }
+
+    mutating func clear() {
         page = nil
         actions.removeAll()
         levels.removeAll()
@@ -255,7 +287,7 @@ final class HiddenBarMenuSession {
         return menu
     }
 
-    private func loadPage() throws {
+    private mutating func loadPage() throws {
         actions.removeAll()
         page = nil
         guard let owner, let level = levels.last,
