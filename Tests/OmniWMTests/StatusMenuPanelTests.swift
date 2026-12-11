@@ -656,12 +656,12 @@ private final class StatusMenuPanelFixture {
 
 #if OMNIWM_LIVE_CHECKS
     extension StatusMenuPanelTests {
-        func testKeyStatusMenuPanelsHaveTransparentGlassCorners() async throws {
+        func testStatusMenuBackgroundStaysStableAcrossKeyPanelChanges() async throws {
             guard CGPreflightScreenCaptureAccess() else {
                 throw MissingTestPrerequisite("Screen Recording permission is required")
             }
             guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
-                throw MissingTestPrerequisite("The status menu needs to use its glass background")
+                throw MissingTestPrerequisite("The status menu needs to use its translucent background")
             }
 
             let app = NSApplication.shared
@@ -680,18 +680,30 @@ private final class StatusMenuPanelFixture {
                 app.appearance = NSAppearance(named: appearance)
                 fixture.show()
                 let root = try XCTUnwrap(fixture.host.panel)
-                try await assertTransparentGlassCorners(root, label: "\(appearance.rawValue)-root")
-
                 fixture.seedSubmenuRows()
-                fixture.host.openSubmenu(.advanced, enterKeyboard: true)
+                fixture.host.openSubmenu(.advanced, enterKeyboard: false)
                 let submenu = try XCTUnwrap(fixture.host.submenuPanel)
-                try await assertTransparentGlassCorners(submenu, label: "\(appearance.rawValue)-submenu")
+                XCTAssertTrue(root.isKeyWindow)
+                XCTAssertFalse(submenu.isKeyWindow)
+                let rootKey = try await captureMenuPanel(root, label: "\(appearance.rawValue)-root-key")
+                let submenuInactive = try await captureMenuPanel(
+                    submenu,
+                    label: "\(appearance.rawValue)-submenu-inactive"
+                )
+
+                fixture.host.focusHoveredPanel(.advanced)
+                XCTAssertFalse(root.isKeyWindow)
+                XCTAssertTrue(submenu.isKeyWindow)
+                let rootInactive = try await captureMenuPanel(root, label: "\(appearance.rawValue)-root-inactive")
+                let submenuKey = try await captureMenuPanel(submenu, label: "\(appearance.rawValue)-submenu-key")
+
+                try assertStableBackground(rootKey, rootInactive, label: "\(appearance.rawValue)-root")
+                try assertStableBackground(submenuInactive, submenuKey, label: "\(appearance.rawValue)-submenu")
                 fixture.host.dismiss()
             }
         }
 
-        private func assertTransparentGlassCorners(_ panel: NSPanel, label: String) async throws {
-            XCTAssertTrue(panel.isKeyWindow, label)
+        private func captureMenuPanel(_ panel: NSPanel, label: String) async throws -> NSBitmapImageRep {
             await withCheckedContinuation { continuation in
                 CATransaction.begin()
                 CATransaction.setCompletionBlock { continuation.resume() }
@@ -713,7 +725,6 @@ private final class StatusMenuPanelFixture {
             let image = try await SCScreenshotManager.captureImage(
                 contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: capture
             )
-            XCTAssertTrue(panel.isKeyWindow, label)
             let bitmap = NSBitmapImageRep(cgImage: image)
             if let path = ProcessInfo.processInfo.environment["OMNIWM_STATUS_MENU_SNAPSHOTS"] {
                 let url = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("\(label).png")
@@ -727,6 +738,25 @@ private final class StatusMenuPanelFixture {
                 for y in [inset, bitmap.pixelsHigh - inset - 1] {
                     let corner = try XCTUnwrap(bitmap.colorAt(x: x, y: y))
                     XCTAssertEqual(corner.alphaComponent, 0, "\(label) at \(x),\(y)")
+                }
+            }
+            return bitmap
+        }
+
+        private func assertStableBackground(
+            _ first: NSBitmapImageRep, _ second: NSBitmapImageRep, label: String
+        ) throws {
+            XCTAssertEqual(first.pixelsWide, second.pixelsWide, label)
+            XCTAssertEqual(first.pixelsHigh, second.pixelsHigh, label)
+            for x in [first.pixelsWide / 16, first.pixelsWide * 15 / 16] {
+                for y in [first.pixelsHigh / 5, first.pixelsHigh * 4 / 5] {
+                    let before = try XCTUnwrap(first.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                    let after = try XCTUnwrap(second.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                    let location = "\(label) at \(x),\(y)"
+                    XCTAssertEqual(before.redComponent, after.redComponent, accuracy: 2.0 / 255, location)
+                    XCTAssertEqual(before.greenComponent, after.greenComponent, accuracy: 2.0 / 255, location)
+                    XCTAssertEqual(before.blueComponent, after.blueComponent, accuracy: 2.0 / 255, location)
+                    XCTAssertEqual(before.alphaComponent, after.alphaComponent, accuracy: 2.0 / 255, location)
                 }
             }
         }

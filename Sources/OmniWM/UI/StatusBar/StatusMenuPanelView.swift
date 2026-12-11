@@ -142,6 +142,18 @@ struct StatusMenuFocusModifier: ViewModifier {
     }
 }
 
+private struct StatusMenuMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .menu
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 struct StatusMenuPanelView: View {
     let model: StatusMenuModel
     let page: StatusMenuPage
@@ -207,7 +219,9 @@ struct StatusMenuPanelView: View {
             if reduceTransparency {
                 shape.fill(Color(nsColor: .windowBackgroundColor))
             } else {
-                Color.clear.glassEffect(.regular, in: shape).clipShape(shape)
+                StatusMenuMaterial()
+                    .clipShape(shape)
+                    .allowsHitTesting(false)
             }
             if reduceTransparency || colorSchemeContrast == .increased {
                 shape.strokeBorder(
