@@ -924,6 +924,41 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(concealed.settledPresses, [true])
     }
 
+    func testThePopupObserverSeesOnlyWindowLifecycleEvents() async {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StatusItemSessionTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = WMController(settings: SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: root.appendingPathComponent("config"), startWatching: false, deferSaves: false
+            ),
+            runtimeState: RuntimeStateStore(directory: root.appendingPathComponent("state"), deferSaves: false),
+            autosaveEnabled: false
+        ))
+        let handler = controller.axEventHandler
+        handler.windowInfoProvider = { _ in nil }
+        handler.lifecycleQueries.query = { [weak handler] in handler?.windowInfoProvider($0) }
+        var seen: [CGSWindowEvent] = []
+        CGSEventObserver.shared.windowEventObserver = { seen.append($0) }
+        defer { CGSEventObserver.shared.windowEventObserver = nil }
+        let window: UInt32 = 945_101
+        let lifecycle: [CGSWindowEvent] = [
+            .created(windowId: window, spaceId: 0),
+            .visibilityChanged(windowId: window, orderedIn: true),
+            .visibilityChanged(windowId: window, orderedIn: false),
+            .destroyed(windowId: window, spaceId: 0),
+            .closed(windowId: window)
+        ]
+        let frequent: [CGSWindowEvent] = [
+            .frameChanged(windowId: window), .orderChanged(windowId: window), .titleChanged(windowId: window)
+        ]
+        for event in frequent + lifecycle + frequent {
+            handler.handleCGSEvent(event)
+        }
+        await handler.lifecycleQueries.task?.value
+        XCTAssertEqual(seen, lifecycle)
+    }
+
     func testAMenuWatchFollowsTheMenuTreeItOpenedAndIgnoresLaterWindows() async {
         let watch = MenuBarMenuWatch()
         let (seen, changes) = follow(watch)
