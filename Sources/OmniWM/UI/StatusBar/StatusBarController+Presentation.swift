@@ -51,7 +51,8 @@ extension StatusBarController {
         focusedAppName: String?,
         isRecording: Bool,
         isSecureInputActive: Bool,
-        layout: ActiveLayoutKind? = nil
+        layout: ActiveLayoutKind? = nil,
+        pills: [StatusBarWorkspacePill] = []
     ) -> String {
         var components: [String] = []
         if isRecording {
@@ -60,7 +61,9 @@ extension StatusBarController {
         if isSecureInputActive {
             components.append("Secure Input is on")
         }
-        if let workspaceLabel, !workspaceLabel.isEmpty {
+        if !pills.isEmpty {
+            components.append(contentsOf: pills.map(\.accessibilityText))
+        } else if let workspaceLabel, !workspaceLabel.isEmpty {
             components.append("Workspace \(workspaceLabel)")
         }
         if let focusedAppName, !focusedAppName.isEmpty {
