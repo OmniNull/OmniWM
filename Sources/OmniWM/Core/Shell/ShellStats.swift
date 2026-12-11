@@ -39,7 +39,94 @@ struct ShellCPUDetail: Equatable, Sendable, ShellValueWritable {
     }
 }
 
+struct ShellMemoryCounters: Sendable {
+    var pageSize: UInt64
+    var total: UInt64
+    var free: UInt64
+    var active: UInt64
+    var inactive: UInt64
+    var speculative: UInt64
+    var wired: UInt64
+    var compressed: UInt64
+    var purgeable: UInt64
+    var external: UInt64
+    var pageIns: UInt64
+    var pageOuts: UInt64
+    var swap: (used: UInt64, total: UInt64)?
+    var level: Int32?
+}
+
+struct ShellMemoryDetail: Equatable, Sendable, ShellValueWritable {
+    var total: UInt64 = 0
+    var free: UInt64 = 0
+    var active: UInt64 = 0
+    var inactive: UInt64 = 0
+    var wired: UInt64 = 0
+    var compressed: UInt64 = 0
+    var app: UInt64 = 0
+    var cache: UInt64 = 0
+    var swapUsed: UInt64?
+    var swapTotal: UInt64?
+    var pageIns: UInt64 = 0
+    var pageOuts: UInt64 = 0
+    var pressure: UInt8?
+
+    init() {}
+
+    init(_ counters: ShellMemoryCounters) {
+        let page = counters.pageSize
+        let resident = counters.active + counters.inactive + counters.speculative
+        let reclaimable = counters.purgeable + counters.external
+        total = counters.total
+        free = counters.free * page
+        active = counters.active * page
+        inactive = counters.inactive * page
+        wired = counters.wired * page
+        compressed = counters.compressed * page
+        app = (resident > reclaimable ? resident - reclaimable : 0) * page
+        cache = reclaimable * page
+        swapUsed = counters.swap?.used
+        swapTotal = counters.swap?.total
+        pageIns = counters.pageIns
+        pageOuts = counters.pageOuts
+        pressure = counters.level.flatMap { (0 ... 100).contains($0) ? UInt8(100 - $0) : nil }
+    }
+
+    func write(into writer: inout ShellValueWriter) {
+        writer.map(12)
+        writer.field("total", total)
+        writer.field("free", free)
+        writer.field("active", active)
+        writer.field("inactive", inactive)
+        writer.field("wired", wired)
+        writer.field("compressed", compressed)
+        writer.field("app", app)
+        writer.field("cache", cache)
+        writer.field("pageIns", pageIns)
+        writer.field("pageOuts", pageOuts)
+        writer.key("swap")
+        if let swapUsed, let swapTotal {
+            writer.map(2)
+            writer.key("used")
+            writer.number(Double(swapUsed))
+            writer.key("total")
+            writer.number(Double(swapTotal))
+        } else {
+            writer.null()
+        }
+        writer.key("pressure")
+        pressure.map { writer.number(Double($0)) } ?? writer.null()
+    }
+}
+
 struct ShellCPUSample: Equatable, Sendable {
     var detail: ShellCPUDetail
     var busy: Double
+}
+
+extension ShellValueWriter {
+    mutating func field(_ name: String, _ value: UInt64) {
+        key(name)
+        number(Double(value))
+    }
 }

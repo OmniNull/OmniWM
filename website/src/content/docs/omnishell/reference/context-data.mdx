@@ -89,6 +89,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `networkHistory` | The last 30 seconds of download and upload speed, and the totals since the Mac started |
 | `thermal` | CPU and GPU temperatures in °C |
 | `cpuDetail` | Busy percent of each CPU core, the user, system and idle split, and the load averages; see [stats detail](#stats-detail) |
+| `memoryDetail` | Memory by kind, swap, page-ins and page-outs, and memory pressure |
 | `battery`, `charging` | Battery level |
 | `power` | Power source, minutes until empty or full, Low Power Mode, and battery health, cycles, temperature and watts |
 | `inputSource` | The keyboard input source and the enabled ones, each with a short label |
@@ -401,6 +402,10 @@ Each feed is sampled on the utility queue, never on the main thread, and only wh
 `ctx.data.cpuDetail` reads the same kernel counters as `cpu`, once per sample for both. `cores` holds each core's busy percent, numbered as the kernel lists them; OmniWM doesn't label efficiency and performance cores. `user`, `system` and `idle` split the time of all cores and add up to 100; `user` includes low-priority (`nice`) work, and `user + system` is the `cpu` value. `load` holds the 1-, 5- and 15-minute load averages, or is empty when macOS doesn't report them. Percentages are whole numbers. The feed is `nil` until the second sample, because busy time is measured between two samples.
 
 <LuauDeclaration name="CPUDetail" />
+
+`ctx.data.memoryDetail` sizes are in bytes. `app`, `wired`, `compressed`, `cache` and `free` add up to about `total`, as Stats counts them: `app` is active, inactive and speculative memory less `cache`, the purgeable and file-backed memory macOS can reclaim; `free` is what the kernel holds unused. `active` and `inactive` are the kernel's page lists. `pageIns` and `pageOuts` count pages moved since the Mac started. `swap` is the swap file use, and `pressure` is Activity Monitor's memory pressure, 0 to 100; either is `nil` when macOS doesn't report it. Reading it doesn't read the disk, unlike `system`.
+
+<LuauDeclaration name="MemoryDetail" />
 
 ## Island snapshots
 

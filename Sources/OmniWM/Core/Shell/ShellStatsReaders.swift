@@ -27,6 +27,7 @@ struct ShellStatsReaders: Sendable {
     var network: @Sendable (inout ShellNetworkScratch) -> Bool = { SystemStatsSampler.networkInterfaces(into: &$0) }
     var processors: @Sendable (inout [CPUCoreTicks]) -> Bool = { SystemStatsSampler.processorTicks(into: &$0) }
     var loadAverage: @Sendable () -> ShellLoadAverage? = { SystemStatsSampler.loadAverage() }
+    var memory: @Sendable () -> ShellMemoryCounters? = { SystemStatsSampler.memoryCounters() }
 }
 
 struct ShellNetworkReading: Equatable, Sendable {
@@ -173,6 +174,10 @@ final class ShellStatsSampler: Sendable {
             }
             return state.network.measure(state.networkScratch.interfaces, at: readers.uptime())
         }
+    }
+
+    func memory() -> ShellMemoryDetail? {
+        readers.memory().map(ShellMemoryDetail.init)
     }
 
     func cpu(reset: Bool) -> ShellCPUSample? {

@@ -1210,6 +1210,28 @@
       "related": []
     },
     {
+      "name": "MemoryDetail",
+      "kind": "type",
+      "topic": "context-data",
+      "anchor": "api-memorydetail",
+      "declaration": "export type MemoryDetail = {\n    total: number,\n    free: number,\n    active: number,\n    inactive: number,\n    wired: number,\n    compressed: number,\n    app: number,\n    cache: number,\n    pageIns: number,\n    pageOuts: number,\n    swap: { used: number, total: number }?,\n    pressure: number?,\n}",
+      "fields": [
+        "total",
+        "free",
+        "active",
+        "inactive",
+        "wired",
+        "compressed",
+        "app",
+        "cache",
+        "pageIns",
+        "pageOuts",
+        "swap",
+        "pressure"
+      ],
+      "related": []
+    },
+    {
       "name": "InputSourceEntry",
       "kind": "type",
       "topic": "context-data",
@@ -1383,7 +1405,7 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-data",
-      "declaration": "export type Data = {\n    clock: string,\n    date: string,\n    seconds: number,\n    cpu: number?,\n    memory: number,\n    battery: number?,\n    charging: boolean,\n    gpu: number?,\n    disk: number?,\n    network: { down: number, up: number }?,\n    volume: number?,\n    muted: boolean?,\n    vars: { [string]: string },\n    weather: Weather?,\n    workspace: string,\n    app: string,\n    bundle: string,\n    title: string,\n    workspaces: { Workspace },\n    bar: Bar,\n    settings: { [string]: any }?,\n    hiddenBar: HiddenBar,\n    system: System?,\n    outputs: { AudioOutput }?,\n    audioApps: AudioApps?,\n    media: Media?,\n    calendar: Calendar?,\n    power: Power?,\n    inputSource: InputSource?,\n    privacy: { microphone: boolean, camera: boolean }?,\n    wifi: WiFi?,\n    bluetooth: Bluetooth?,\n    user: { name: string, account: string, avatar: string? }?,\n    thermal: { cpu: number?, gpu: number?, gpuName: string? }?,\n    networkHistory: { down: { number }, up: { number }, received: number, sent: number }?,\n    appearance: (\"light\" | \"dark\")?,\n    lyrics: Lyrics?,\n    spectrum: { access: \"unknown\" | \"granted\" | \"denied\", bars: { number }, bpm: number? }?,\n    tempo: number?,\n    island: Island?,\n    components: { ComponentInfo }?,\n    catalog: { ComponentCatalogEntry }?,\n    settingsSchema: { [string]: ComponentOption }?,\n    reminders: Reminders?,\n    badges: { [string]: string },\n    menuApp: { pid: number, name: string, bundle: string }?,\n    notifications: Notifications?,\n    awake: Awake?,\n    microphone: Microphone?,\n    brightness: Brightness?,\n    connection: Connection?,\n    commandPalette: CommandPalette?,\n    nightShift: NightShift?,\n    wifiNetworks: WiFiNetworks?,\n    barWindowLayout: boolean?,\n    visibleContainers: number?,\n    cpuDetail: CPUDetail?,\n}",
+      "declaration": "export type Data = {\n    clock: string,\n    date: string,\n    seconds: number,\n    cpu: number?,\n    memory: number,\n    battery: number?,\n    charging: boolean,\n    gpu: number?,\n    disk: number?,\n    network: { down: number, up: number }?,\n    volume: number?,\n    muted: boolean?,\n    vars: { [string]: string },\n    weather: Weather?,\n    workspace: string,\n    app: string,\n    bundle: string,\n    title: string,\n    workspaces: { Workspace },\n    bar: Bar,\n    settings: { [string]: any }?,\n    hiddenBar: HiddenBar,\n    system: System?,\n    outputs: { AudioOutput }?,\n    audioApps: AudioApps?,\n    media: Media?,\n    calendar: Calendar?,\n    power: Power?,\n    inputSource: InputSource?,\n    privacy: { microphone: boolean, camera: boolean }?,\n    wifi: WiFi?,\n    bluetooth: Bluetooth?,\n    user: { name: string, account: string, avatar: string? }?,\n    thermal: { cpu: number?, gpu: number?, gpuName: string? }?,\n    networkHistory: { down: { number }, up: { number }, received: number, sent: number }?,\n    appearance: (\"light\" | \"dark\")?,\n    lyrics: Lyrics?,\n    spectrum: { access: \"unknown\" | \"granted\" | \"denied\", bars: { number }, bpm: number? }?,\n    tempo: number?,\n    island: Island?,\n    components: { ComponentInfo }?,\n    catalog: { ComponentCatalogEntry }?,\n    settingsSchema: { [string]: ComponentOption }?,\n    reminders: Reminders?,\n    badges: { [string]: string },\n    menuApp: { pid: number, name: string, bundle: string }?,\n    notifications: Notifications?,\n    awake: Awake?,\n    microphone: Microphone?,\n    brightness: Brightness?,\n    connection: Connection?,\n    commandPalette: CommandPalette?,\n    nightShift: NightShift?,\n    wifiNetworks: WiFiNetworks?,\n    barWindowLayout: boolean?,\n    visibleContainers: number?,\n    cpuDetail: CPUDetail?,\n    memoryDetail: MemoryDetail?,\n}",
       "fields": [
         "clock",
         "date",
@@ -1441,7 +1463,8 @@
         "wifiNetworks",
         "barWindowLayout",
         "visibleContainers",
-        "cpuDetail"
+        "cpuDetail",
+        "memoryDetail"
       ],
       "related": [
         "Weather",
@@ -1471,7 +1494,8 @@
         "CommandPalette",
         "NightShift",
         "WiFiNetworks",
-        "CPUDetail"
+        "CPUDetail",
+        "MemoryDetail"
       ]
     },
     {

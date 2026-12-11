@@ -5,6 +5,7 @@ extension ShellDataFeed {
     var statsDemand: SlowRequest {
         var request: SlowRequest = []
         if demands(.cpuDetail) { request.insert(.cpuDetail) }
+        if demands(.memoryDetail) { request.insert(.memoryDetail) }
         return request
     }
 
@@ -12,6 +13,9 @@ extension ShellDataFeed {
         if !holds(.cpuDetail) {
             data.cpuDetail = nil
             staleMeters.insert(.cpuDetail)
+        }
+        if !holds(.memoryDetail) {
+            data.memoryDetail = nil
         }
     }
 
@@ -22,6 +26,9 @@ extension ShellDataFeed {
             if demands(.cpu) {
                 changed = Self.update(&data.cpu, to: cpu.busy) || changed
             }
+        }
+        if request.contains(.memoryDetail), demands(.memoryDetail), let memory = sample.memory {
+            changed = Self.update(&data.memoryDetail, to: memory) || changed
         }
         return changed
     }

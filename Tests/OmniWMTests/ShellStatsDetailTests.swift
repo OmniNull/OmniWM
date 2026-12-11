@@ -135,6 +135,7 @@ final class ShellStatsDetailTests: XCTestCase {
     func testEachStatsGroupReadsOnlyItsOwnCounters() async {
         let groups: [(key: ShellDataKey, readers: Set<String>)] = [
             (.cpuDetail, ["processors", "load"]),
+            (.memoryDetail, ["memory"]),
             (.network, ["network"])
         ]
         for group in groups {
@@ -149,6 +150,79 @@ final class ShellStatsDetailTests: XCTestCase {
             XCTAssertTrue(read.isSubset(of: group.readers), "\(group.key) read \(read)")
             XCTAssertFalse(read.isEmpty, "\(group.key)")
         }
+    }
+
+    private static let memory = ShellMemoryCounters(
+        pageSize: 16_384,
+        total: 36 << 30,
+        free: 9_000,
+        active: 600_000,
+        inactive: 580_000,
+        speculative: 20_000,
+        wired: 300_000,
+        compressed: 150_000,
+        purgeable: 40_000,
+        external: 260_000,
+        pageIns: 7_000_000,
+        pageOuts: 12_000,
+        swap: (used: 700 << 20, total: 1 << 30),
+        level: 78
+    )
+
+    func testMemoryDetailBreaksDownTheKernelPageCounts() {
+        let counters = Self.memory
+        let page = counters.pageSize
+        let detail = ShellMemoryDetail(counters)
+        XCTAssertEqual(detail.total, counters.total)
+        XCTAssertEqual(detail.free, counters.free * page)
+        XCTAssertEqual(detail.active, counters.active * page)
+        XCTAssertEqual(detail.inactive, counters.inactive * page)
+        XCTAssertEqual(detail.wired, counters.wired * page)
+        XCTAssertEqual(detail.compressed, counters.compressed * page)
+        XCTAssertEqual(detail.cache, (counters.purgeable + counters.external) * page)
+        XCTAssertEqual(
+            detail.app,
+            (counters.active + counters.inactive + counters.speculative - counters.purgeable - counters.external) * page
+        )
+        XCTAssertEqual(
+            detail.app + detail.wired + detail.compressed + detail.cache + detail.free,
+            (counters.active + counters.inactive + counters.speculative + counters.wired + counters.compressed
+                + counters.free) * page
+        )
+        XCTAssertEqual(detail.swapUsed, counters.swap?.used)
+        XCTAssertEqual(detail.swapTotal, counters.swap?.total)
+        XCTAssertEqual(detail.pageIns, counters.pageIns)
+        XCTAssertEqual(detail.pageOuts, counters.pageOuts)
+        XCTAssertEqual(detail.pressure.map(Int32.init), counters.level.map { 100 - $0 })
+
+        var reclaimed = counters
+        reclaimed.purgeable = counters.active + counters.inactive + counters.speculative
+        reclaimed.level = 101
+        reclaimed.swap = nil
+        let saturated = ShellMemoryDetail(reclaimed)
+        XCTAssertEqual(saturated.app, 0)
+        XCTAssertNil(saturated.pressure)
+        XCTAssertNil(saturated.swapTotal)
+    }
+
+    func testMemoryDetailIsReadOffTheMainThreadWithoutTheDiskRead() async throws {
+        let fixture = StatsFixture(memory: [Self.memory])
+        let deliveries = Deliveries()
+        let (changes, changed) = boundedChanges()
+        let feed = ShellDataFeed(stats: fixture.readers, deliver: {
+            deliveries.data.append($0)
+            changed.yield()
+        })
+        defer { feed.stop() }
+        feed.start()
+        feed.setDemand(ShellDataKey.memoryDetail.bit, cadence: .of([]))
+        await changes.wait { deliveries.data.contains { $0.memoryDetail != nil } }
+        XCTAssertEqual(deliveries.data.first { $0.memoryDetail != nil }?.memoryDetail, ShellMemoryDetail(Self.memory))
+        XCTAssertEqual(fixture.memory.reads, 1)
+        XCTAssertEqual(fixture.readsOnMain, 0)
+        await samplingSettled(feed)
+        XCTAssertNil(feed.diskBytes)
+        XCTAssertNil(feed.current.system)
     }
 
     func testAHiddenBarOrALockedScreenTakesNoStatsSamples() async throws {

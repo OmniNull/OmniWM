@@ -61,6 +61,7 @@ enum ShellDataKey: String, CaseIterable, Sendable {
     case barWindowLayout
     case visibleContainers
     case cpuDetail
+    case memoryDetail
 
     private static let order = allCases
     static let table = order.map(\.rawValue).joined(separator: "\n")
@@ -167,6 +168,7 @@ struct ShellWidgetData: Equatable, Sendable {
     var thermal: ShellThermal?
     var networkHistory: ShellNetworkHistory?
     var cpuDetail: ShellCPUDetail?
+    var memoryDetail: ShellMemoryDetail?
     var appearance: ShellAppearance?
     var lyrics: ShellLyrics?
     var spectrum: ShellSpectrum?
@@ -214,6 +216,7 @@ extension ShellWidgetData {
             | Self.changed(.thermal, when: thermal != previous.thermal)
             | Self.changed(.networkHistory, when: networkHistory != previous.networkHistory)
             | Self.changed(.cpuDetail, when: cpuDetail != previous.cpuDetail)
+            | Self.changed(.memoryDetail, when: memoryDetail != previous.memoryDetail)
             | Self.changed(.appearance, when: appearance != previous.appearance)
             | Self.changed(.lyrics, when: lyrics != previous.lyrics)
             | Self.changed(.spectrum, when: spectrum != previous.spectrum)

@@ -13,6 +13,7 @@ extension ShellDataFeed {
         static let disk = SlowRequest(rawValue: 1 << 1)
         static let network = SlowRequest(rawValue: 1 << 2)
         static let cpuDetail = SlowRequest(rawValue: 1 << 3)
+        static let memoryDetail = SlowRequest(rawValue: 1 << 4)
     }
 
     struct SlowSample: Sendable {
@@ -20,12 +21,14 @@ extension ShellDataFeed {
         var disk: (used: Int64, total: Int64)?
         var network: ShellNetworkReading?
         var cpu: ShellCPUSample?
+        var memory: ShellMemoryDetail?
 
         nonisolated init(_ request: SlowRequest, reset: SlowRequest, sampler: ShellStatsSampler) {
             gpu = request.contains(.gpu) ? SystemStatsSampler.gpuUtilization() : nil
             disk = request.contains(.disk) ? SystemStatsSampler.diskSample() : nil
             network = request.contains(.network) ? sampler.network(reset: reset.contains(.network)) : nil
             cpu = request.contains(.cpuDetail) ? sampler.cpu(reset: reset.contains(.cpuDetail)) : nil
+            memory = request.contains(.memoryDetail) ? sampler.memory() : nil
         }
     }
 

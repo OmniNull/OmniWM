@@ -44,6 +44,7 @@ struct SystemStatsHostInfo: Equatable, Sendable {
 
 enum SystemStatsSampler {
     private static let host = mach_host_self()
+    private static let physicalMemory = ProcessInfo.processInfo.physicalMemory
 
     nonisolated static func cpuUsage(previous: CPUTicks?, current: CPUTicks?) -> Double? {
         guard let previous, let current else { return nil }
@@ -138,7 +139,48 @@ enum SystemStatsSampler {
     }
 
     static func memorySample() -> (used: UInt64, total: UInt64) {
-        let total = ProcessInfo.processInfo.physicalMemory
+        let total = physicalMemory
+        guard let stats = vmStatistics() else { return (0, total) }
+        let used = memoryUsed(
+            activePages: UInt64(stats.active_count),
+            wiredPages: UInt64(stats.wire_count),
+            compressedPages: UInt64(stats.compressor_page_count),
+            pageSize: pageSize
+        )
+        return (used, total)
+    }
+
+    static func memoryCounters() -> ShellMemoryCounters? {
+        guard let stats = vmStatistics() else { return nil }
+        var swap = xsw_usage()
+        var swapSize = MemoryLayout<xsw_usage>.size
+        let swapRead = sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0
+        var level: Int32 = 0
+        var levelSize = MemoryLayout<Int32>.size
+        let levelRead = sysctlbyname("kern.memorystatus_level", &level, &levelSize, nil, 0) == 0
+        return ShellMemoryCounters(
+            pageSize: pageSize,
+            total: physicalMemory,
+            free: UInt64(stats.free_count),
+            active: UInt64(stats.active_count),
+            inactive: UInt64(stats.inactive_count),
+            speculative: UInt64(stats.speculative_count),
+            wired: UInt64(stats.wire_count),
+            compressed: UInt64(stats.compressor_page_count),
+            purgeable: UInt64(stats.purgeable_count),
+            external: UInt64(stats.external_page_count),
+            pageIns: stats.pageins,
+            pageOuts: stats.pageouts,
+            swap: swapRead ? (used: swap.xsu_used, total: swap.xsu_total) : nil,
+            level: levelRead && levelSize == MemoryLayout<Int32>.size ? level : nil
+        )
+    }
+
+    private static var pageSize: UInt64 {
+        UInt64(max(sysconf(_SC_PAGESIZE), 1))
+    }
+
+    private static func vmStatistics() -> vm_statistics64_data_t? {
         var stats = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(
             MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size
@@ -148,14 +190,7 @@ enum SystemStatsSampler {
                 host_statistics64(host, HOST_VM_INFO64, $0, &count)
             }
         }
-        guard result == KERN_SUCCESS else { return (0, total) }
-        let used = memoryUsed(
-            activePages: UInt64(stats.active_count),
-            wiredPages: UInt64(stats.wire_count),
-            compressedPages: UInt64(stats.compressor_page_count),
-            pageSize: UInt64(max(sysconf(_SC_PAGESIZE), 1))
-        )
-        return (used, total)
+        return result == KERN_SUCCESS ? stats : nil
     }
 
     static func memoryPressure() -> MemoryPressureLevel? {

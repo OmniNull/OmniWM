@@ -562,6 +562,21 @@ export type CPUDetail = {
     load: { number },
 }
 
+export type MemoryDetail = {
+    total: number,
+    free: number,
+    active: number,
+    inactive: number,
+    wired: number,
+    compressed: number,
+    app: number,
+    cache: number,
+    pageIns: number,
+    pageOuts: number,
+    swap: { used: number, total: number }?,
+    pressure: number?,
+}
+
 export type InputSourceEntry = { id: string, name: string, short: string }
 
 export type InputSource = {
@@ -715,6 +730,7 @@ export type Data = {
     barWindowLayout: boolean?,
     visibleContainers: number?,
     cpuDetail: CPUDetail?,
+    memoryDetail: MemoryDetail?,
 }
 
 export type Format = {
