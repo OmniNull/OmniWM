@@ -79,7 +79,7 @@ extension ShellWidgetHost {
         stopConfiguration()
         feed?.stop()
         feed = nil
-        latestData.publish(ShellWidgetData())
+        latestData.reset()
         observation?.cancel()
         observation = nil
         if let systemColorsObserver {
@@ -358,7 +358,7 @@ extension ShellWidgetHost {
         if widgets.isEmpty {
             feed?.stop()
             feed = nil
-            latestData.publish(ShellWidgetData())
+            latestData.reset()
         } else if feed == nil {
             let feed = ShellDataFeed(
                 permissions: permissions,

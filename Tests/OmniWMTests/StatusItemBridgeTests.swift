@@ -208,6 +208,28 @@ final class StatusItemBridgeTests: XCTestCase {
         XCTAssertEqual(record.publications.last?.items.first?.mirrorImage, secondID)
     }
 
+    func testStatusItemsReachWidgetsThroughTheirOwnStoreAndRevision() {
+        let store = ShellLatestWidgetData()
+        let items = ShellStatusItemsData(items: [.placeholder(
+            bundle: "com.example.stats",
+            name: "Stats",
+            running: true
+        )])
+        let first = store.setStatusItems(items)
+        XCTAssertNotNil(first)
+        XCTAssertNil(store.setStatusItems(items))
+        XCTAssertEqual(store.statusItems, items)
+        var data = ShellWidgetData()
+        data.statusItemsRevision = first ?? 0
+        XCTAssertEqual(data.changedKeys(from: ShellWidgetData()), ShellDataKey.statusItems.bit)
+
+        store.reset()
+        XCTAssertEqual(store.statusItems, ShellStatusItemsData())
+        let republished = store.setStatusItems(items)
+        XCTAssertNotNil(republished)
+        XCTAssertNotEqual(republished, first)
+    }
+
     func testOnlyChangedCapturesReplaceTheMirror() throws {
         let key = MenuBarItemKey(bundleID: "com.example.stats", ordinal: 0)
         let first = try Self.icon(red: 1)

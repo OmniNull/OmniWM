@@ -9,7 +9,17 @@ final class ShellLatestWidgetData: Sendable {
         var data = ShellWidgetData()
     }
 
+    private struct StatusItems {
+        var revision: UInt64 = 0
+        var data = ShellStatusItemsData()
+    }
+
     private let snapshot = Mutex(Snapshot())
+    private let statusItemStore = Mutex(StatusItems())
+
+    var statusItems: ShellStatusItemsData {
+        statusItemStore.withLock { $0.data }
+    }
 
     @discardableResult
     func publish(_ data: ShellWidgetData) -> UInt64 {
@@ -24,5 +34,19 @@ final class ShellLatestWidgetData: Sendable {
 
     func read(after revision: UInt64) -> Snapshot? {
         snapshot.withLock { $0.revision == revision ? nil : $0 }
+    }
+
+    func setStatusItems(_ data: ShellStatusItemsData) -> UInt64? {
+        statusItemStore.withLock { store in
+            guard store.data != data else { return nil }
+            store.data = data
+            store.revision &+= 1
+            return store.revision
+        }
+    }
+
+    func reset() {
+        publish(ShellWidgetData())
+        statusItemStore.withLock { $0.data = ShellStatusItemsData() }
     }
 }

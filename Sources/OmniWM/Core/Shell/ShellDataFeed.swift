@@ -150,9 +150,8 @@ final class ShellDataFeed {
         publish()
     }
 
-    func setStatusItems(_ statusItems: ShellStatusItemsData) {
-        guard statusItems != data.statusItems else { return }
-        data.statusItems = statusItems
+    func setStatusItemsRevision(_ revision: UInt64) {
+        data.statusItemsRevision = revision
         publish()
     }
 

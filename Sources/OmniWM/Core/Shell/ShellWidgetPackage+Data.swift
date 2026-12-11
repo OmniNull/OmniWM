@@ -154,8 +154,8 @@ extension ShellWidgetPackage {
                 next.microphone.map { $0.write(into: &writer) } ?? writer.null()
             }
         }
-        if changed & ShellDataKey.statusItems.bit != 0 {
-            setValue(instance, .statusItems) { next.statusItems.write(into: &$0) }
+        if changed & ShellDataKey.statusItems.bit != 0, let statusItems = latestData?.statusItems {
+            setValue(instance, .statusItems) { statusItems.write(into: &$0) }
         }
     }
 

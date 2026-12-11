@@ -183,7 +183,8 @@ extension ShellWidgetHost {
     }
 
     func updateStatusItems(_ data: ShellStatusItemsData) {
-        feed?.setStatusItems(data)
+        guard let revision = latestData.setStatusItems(data) else { return }
+        feed?.setStatusItemsRevision(revision)
     }
 
     func showHiddenBarMenu(
