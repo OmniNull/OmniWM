@@ -34,7 +34,7 @@ Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors
 Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
 
 :::note[Unreleased]
-When building from `main`, hovering over a menu item also moves focus there, so Return or Space activates the item under the pointer. The focus ring appears after keyboard use. Use Up and Down to move focus, Right to enter a focused submenu, and Left to return to the main menu.
+When building from `main`, the menu opens with nothing selected: Down or Tab selects the first item, Up or Shift + Tab the last, and Return or Space closes the menu while nothing is selected. Hovering over an item selects it and moving the pointer off clears that selection, so Return or Space acts on the item under the pointer. Keyboard focus uses the hover highlight on rows and draws a ring on toggle tiles. Right enters a selected submenu at its first item, and Left returns to the main menu.
 :::
 
 | Tile | What it does |

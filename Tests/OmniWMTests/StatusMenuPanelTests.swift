@@ -478,7 +478,7 @@ final class StatusMenuPanelTests: XCTestCase {
                 showsFocusRing: presentation.showsFocusRing,
                 isFocused: true,
                 isHovered: true
-            ), .focusRing)
+            ), .highlight)
             XCTAssertEqual(StatusMenuRowCue(
                 showsFocusRing: presentation.showsFocusRing,
                 isFocused: false,
@@ -581,13 +581,188 @@ final class StatusMenuPanelTests: XCTestCase {
             isFocused: true,
             isHovered: false,
             isBranchHighlighted: presentation.showsBranchHighlight(expandedPage)
-        ), .focusRing)
+        ), .highlight)
         XCTAssertEqual(StatusMenuRowCue(
             showsFocusRing: presentation.showsFocusRing,
             isFocused: false,
             isHovered: false,
             isBranchHighlighted: presentation.showsBranchHighlight(expandedPage)
         ), .highlight)
+    }
+
+    func testKeyboardFocusFillsFullWidthRowsAndRingsToggleTiles() {
+        let presentation = StatusMenuPresentation()
+        presentation.noteKeyboardUse()
+
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing,
+            isFocused: true,
+            isHovered: false
+        ), .highlight)
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing,
+            isFocused: true,
+            isHovered: false,
+            ringsFocus: true
+        ), .focusRing)
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing,
+            isFocused: false,
+            isHovered: true
+        ), .none)
+        presentation.notePointerUse()
+
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing,
+            isFocused: true,
+            isHovered: true,
+            ringsFocus: true
+        ), .highlight)
+    }
+
+    func testMenuOpensWithNothingSelectedSoReturnOrSpaceClosesIt() throws {
+        for (keyCode, characters) in [(UInt16(kVK_Return), "\r"), (UInt16(kVK_Space), " ")] {
+            let fixture = makeFixture()
+            defer { fixture.cleanup() }
+            fixture.showOnlyBranchRows()
+            fixture.show()
+            fixture.flush()
+            let panel = try XCTUnwrap(fixture.host.panel)
+            XCTAssertTrue(fixture.keyboardIsIn(try XCTUnwrap(fixture.host.rootScrollView)))
+
+            try fixture.pressKey(keyCode, characters: characters, in: panel)
+
+            XCTAssertFalse(fixture.host.isVisible)
+            XCTAssertFalse(panel.isVisible)
+        }
+    }
+
+    func testFirstDownOrTabSelectsTheFirstItemAndUpOrShiftTabTheLast() throws {
+        let down = String(Character(try XCTUnwrap(UnicodeScalar(NSDownArrowFunctionKey))))
+        let up = String(Character(try XCTUnwrap(UnicodeScalar(NSUpArrowFunctionKey))))
+        let arrowFlags: NSEvent.ModifierFlags = [.function, .numericPad]
+        let keys: [(characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, fromEnd: Bool)] = [
+            (down, UInt16(kVK_DownArrow), arrowFlags, false),
+            ("\t", UInt16(kVK_Tab), [], false),
+            (up, UInt16(kVK_UpArrow), arrowFlags, true),
+            ("\t", UInt16(kVK_Tab), [.shift], true)
+        ]
+        for key in keys {
+            let fixture = makeFixture()
+            defer { fixture.cleanup() }
+            fixture.showOnlyBranchRows()
+            fixture.show()
+            fixture.seedSubmenuRows()
+            fixture.flush()
+            let panel = try XCTUnwrap(fixture.host.panel)
+            let presses = key.fromEnd ? fixture.trailingRowCount + 1 : fixture.leadingRowCount + 1
+            for _ in 0 ..< presses {
+                try fixture.pressKey(key.keyCode, characters: key.characters, modifiers: key.modifiers, in: panel)
+            }
+            try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
+
+            XCTAssertEqual(fixture.host.presentation.expandedPage, key.fromEnd ? .help : .advanced)
+            XCTAssertTrue(fixture.host.isVisible)
+        }
+    }
+
+    func testKeyboardEntryIntoASubmenuSelectsItsFirstItem() async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let performed = expectation(description: "Return performs the submenu's first item")
+        fixture.model.settingsFileActionPerformer = { action, _ in
+            XCTAssertEqual(action, .reveal)
+            performed.fulfill()
+            return .revealed
+        }
+        fixture.showOnlyBranchRows()
+        fixture.show()
+        fixture.seedSubmenuRows()
+        fixture.flush()
+        let panel = try XCTUnwrap(fixture.host.panel)
+        for _ in 0 ... fixture.leadingRowCount {
+            try fixture.pressDownArrow(in: panel)
+        }
+        try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
+        XCTAssertEqual(fixture.host.presentation.expandedPage, .advanced)
+
+        try fixture.pressKey(UInt16(kVK_Return), characters: "\r", in: panel)
+
+        await fulfillment(of: [performed], timeout: failureBound)
+    }
+
+    func testNavigationStartsNeutralAtTheRootAndOnTheFirstItemOfASubmenu() {
+        let order: [StatusMenuFocusItem] = [.action("First"), .action("Second"), .action("Last")]
+
+        XCTAssertEqual(StatusMenuFocusNavigation.entryFocus(on: .root, order: order), .menu)
+        XCTAssertEqual(StatusMenuFocusNavigation.entryFocus(on: .advanced, order: order), order.first)
+        XCTAssertEqual(StatusMenuFocusNavigation.step(from: .menu, in: order, backwards: false), order.first)
+        XCTAssertEqual(StatusMenuFocusNavigation.step(from: .menu, in: order, backwards: true), order.last)
+        XCTAssertEqual(StatusMenuFocusNavigation.focus(nil, keptIn: order, on: .root), .menu)
+        XCTAssertEqual(StatusMenuFocusNavigation.focus(.menu, keptIn: order, on: .advanced), .menu)
+        XCTAssertEqual(StatusMenuFocusNavigation.focus(.action("Removed"), keptIn: order, on: .advanced), .menu)
+    }
+
+    func testPointerLeavingThePointerSelectionClearsIt() {
+        let hovered = StatusMenuFocusItem.action("Settings")
+        let other = StatusMenuFocusItem.action("App Rules")
+
+        for (focused, remaining) in [(hovered, StatusMenuFocusItem.menu), (other, other), (.menu, .menu)] {
+            XCTAssertEqual(StatusMenuFocusNavigation.focus(
+                afterPointerLeaves: hovered,
+                focused: focused,
+                keyboardOwnsSelection: false
+            ), remaining)
+        }
+    }
+
+    func testPointerLeavingAKeyboardSelectionKeepsIt() {
+        let presentation = StatusMenuPresentation()
+        let row = StatusMenuFocusItem.action("Settings")
+        presentation.noteKeyboardUse()
+
+        XCTAssertEqual(StatusMenuFocusNavigation.focus(
+            afterPointerLeaves: row,
+            focused: row,
+            keyboardOwnsSelection: presentation.showsFocusRing
+        ), row)
+        presentation.notePointerUse()
+
+        XCTAssertEqual(StatusMenuFocusNavigation.focus(
+            afterPointerLeaves: row,
+            focused: row,
+            keyboardOwnsSelection: presentation.showsFocusRing
+        ), .menu)
+    }
+
+    func testNavigatingOntoTheOnlyItemAgainLeavesFocusAndLayoutAlone() throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        fixture.showOnlyBranchRows()
+        for item: StatusMenuItem in [.advanced, .diagnostics, .helpLinks] {
+            fixture.model.settings.statusMenu.setMenuItem(item, isVisible: false)
+        }
+        fixture.show()
+        fixture.controller.diagnosticsIssues = []
+        fixture.flush()
+        XCTAssertEqual(fixture.leadingRowCount, 0)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        var settlements = 0
+        let settle = panel.onFocusSettlement
+        panel.onFocusSettlement = {
+            settlements += 1
+            settle?()
+        }
+        try fixture.pressDownArrow(in: panel)
+        XCTAssertEqual(settlements, 1)
+        fixture.host.presentation.notePointerUse()
+
+        try fixture.pressDownArrow(in: panel)
+        try fixture.pressKey(UInt16(kVK_Tab), characters: "\t", in: panel)
+
+        XCTAssertEqual(settlements, 1)
+        XCTAssertTrue(fixture.host.presentation.showsFocusRing)
+        XCTAssertTrue(fixture.host.isVisible)
     }
 
     func testReturnActivatesTheSubmenuAfterPointerUse() async throws {
@@ -740,6 +915,32 @@ private final class StatusMenuPanelFixture {
     func flush() {
         host.rootScrollView?.documentView?.layoutSubtreeIfNeeded()
         host.submenuScrollView?.documentView?.layoutSubtreeIfNeeded()
+    }
+
+    static let footerRowsLeftByShowOnlyBranchRows = ["Quit OmniWM"]
+
+    func showOnlyBranchRows() {
+        model.settings.statusMenu.showControls = false
+        for item: StatusMenuItem in [
+            .hiddenIcons,
+            .settings,
+            .appRules,
+            .openShellFolder,
+            .community,
+            .checkForUpdates,
+            .sponsors
+        ] {
+            model.settings.statusMenu.setMenuItem(item, isVisible: false)
+        }
+    }
+
+    var leadingRowCount: Int {
+        [model.isSecureInputIndicated, model.leaveKeyboardModeTitle != nil, !model.diagnosticsIssues.isEmpty]
+            .count { $0 }
+    }
+
+    var trailingRowCount: Int {
+        StatusMenuPanelFixture.footerRowsLeftByShowOnlyBranchRows.count
     }
 
     func keyboardIsIn(_ level: NSView) -> Bool {

@@ -88,10 +88,11 @@ enum StatusMenuRowCue {
         showsFocusRing: Bool,
         isFocused: @autoclosure () -> Bool,
         isHovered: @autoclosure () -> Bool,
-        isBranchHighlighted: Bool = false
+        isBranchHighlighted: Bool = false,
+        ringsFocus: Bool = false
     ) {
         if showsFocusRing, isFocused() {
-            self = .focusRing
+            self = ringsFocus ? .focusRing : .highlight
         } else if isBranchHighlighted || (!showsFocusRing && isHovered()) {
             self = .highlight
         } else {
@@ -172,14 +173,6 @@ struct MenuActionRow: View {
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
         }
-        .overlay {
-            if cue == .focusRing {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
-            }
-        }
         .onKeyPress(keys: [.return, .space]) { press in
             guard isEnabled, StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers) else { return .ignored }
             noteKeyboardUse()
@@ -241,7 +234,12 @@ struct MenuToggleTile: View {
     }
 
     var body: some View {
-        let cue = StatusMenuRowCue(showsFocusRing: showsFocusRing, isFocused: isFocused, isHovered: isHovered)
+        let cue = StatusMenuRowCue(
+            showsFocusRing: showsFocusRing,
+            isFocused: isFocused,
+            isHovered: isHovered,
+            ringsFocus: true
+        )
         let highlighted = cue == .highlight
         Button {
             isOn.toggle()
@@ -420,14 +418,6 @@ struct MenuToggleRow: View {
                 .fill(highlighted ? Color(nsColor: .selectedContentBackgroundColor) : .clear)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
-        }
-        .overlay {
-            if cue == .focusRing {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
-            }
         }
         .onKeyPress(keys: [.return, .space]) { press in
             guard isEnabled, StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers) else { return .ignored }

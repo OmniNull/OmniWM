@@ -296,6 +296,7 @@ final class StatusMenuHost {
                 onSubmenuRowFrame: { [weak self] in self?.updateSubmenuRowFrame($0, frame: $1) },
                 onSubmenuEnter: { [weak self] in self?.submenuEntered() },
                 onFocusHoveredPanel: { [weak self] in self?.focusHoveredPanel(page) },
+                onFocusMove: { [weak self] in self?.hosted?.panel.needsFocusSettlement = true },
                 onCloseSubmenu: { [weak self] in self?.closeSubmenu() },
                 onContentSizeChange: { [weak self] in self?.applyContentSize($0, for: page) }
             )
