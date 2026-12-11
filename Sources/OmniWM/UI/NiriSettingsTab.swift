@@ -231,7 +231,7 @@ private struct GlobalNiriSettingsSection: View {
                     controller.updateNiriConfig(shrinkToFit: newValue)
                 }
             SettingsCaption(
-                "Keyboard resizing also resizes the other visible columns to fill the view, and visible columns that would extend past it are fitted on their own."
+                "Resizing with the keyboard or dragging a window edge adjusts the other visible columns to fill the view. Columns that would extend past the view are also fitted automatically."
             )
 
             SingleWindowFitControls(

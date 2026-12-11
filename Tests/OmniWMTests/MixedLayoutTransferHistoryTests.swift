@@ -223,6 +223,54 @@ extension CrossDisplayDragTests {
         XCTAssertEqual(fixture.niri.columns(in: fixture.source).first?.width, .proportion(laterProportion))
     }
 
+    func testMixedDestinationUndoRestoresTheReturningNiriColumnsFit() throws {
+        let (fixture, tokens) = try mixedHistoryMakeFixture(sourceNiri: true)
+        let blocker = blockMixedHistoryRefreshes(fixture)
+        defer { finishMixedHistoryRefreshes(fixture, blocker) }
+        fixture.controller.settings.niri.shrinkToFit = true
+        fixture.controller.updateNiriConfig(shrinkToFit: true)
+        mixedHistoryCompleteLayout(fixture)
+
+        let (resized, neighbor, resident) = (tokens[0], tokens[1], tokens[2])
+        mixedHistoryFocus(resized, index: 0, fixture)
+        let frame = try XCTUnwrap(fixture.frame(resized))
+        fixture.controller.axManager.confirmFrameWrite(for: resized.windowId, frame: frame)
+        fixture.controller.hasStartedServices = true
+        fixture.handler.nativeWindowFrameProvider = { _ in frame }
+        let press = CGPoint(x: frame.maxX - 2, y: frame.midY)
+        let release = CGPoint(x: press.x - 160, y: press.y)
+        XCTAssertFalse(fixture.handler.dispatchMouseDown(
+            at: press, modifiers: [], windowIdUnderPointer: resized.windowId
+        ))
+        fixture.handler.dispatchMouseDragged(at: release)
+        let observed = CGRect(x: frame.minX, y: frame.minY, width: frame.width - 160, height: frame.height)
+        fixture.handler.nativeWindowFrameProvider = { _ in observed }
+        XCTAssertTrue(fixture.handler.handleNativeTitleBarDragFrameChanged(
+            for: try XCTUnwrap(fixture.manager.entry(for: resized))
+        ))
+        fixture.handler.dispatchMouseUp(at: release)
+        mixedHistoryCompleteLayout(fixture)
+        let neighborWidth = try XCTUnwrap(fixture.frame(neighbor)).width
+        let savedFit = try XCTUnwrap(fixture.niri.columns(in: fixture.source).last?.fittedWidth)
+
+        mixedHistoryFocus(neighbor, index: 0, fixture)
+        mixedHistoryCommand(.workspace(.moveTo(1)), fixture)
+        XCTAssertNil(fixture.niri.states[fixture.source]?.manualWidthColumnCount)
+        mixedHistoryFocus(resident, index: 1, fixture)
+        mixedHistoryCommand(.sizing(.undo), fixture)
+
+        mixedHistoryAssertGroups(fixture, index: 0, groups: [[resized], [neighbor]])
+        mixedHistoryAssertGroups(fixture, index: 1, groups: [[resident]])
+        let returned = try XCTUnwrap(fixture.niri.columns(in: fixture.source).last)
+        XCTAssertEqual(returned.fittedWidth, savedFit)
+        XCTAssertEqual(try XCTUnwrap(fixture.frame(neighbor)).width, neighborWidth, accuracy: FrameTolerance.frameWrite)
+
+        let gap = fixture.controller.innerGap(for: fixture.monitors[0])
+        fixture.controller.setGapSize(2 * gap, publishChange: false)
+        mixedHistoryCompleteLayout(fixture)
+        XCTAssertNil(returned.fittedWidth)
+    }
+
     func testMixedTransferIntoEmptyTargetUndoRedoKeepsEmptyMembership() throws {
         for sourceNiri in [true, false] {
             let (fixture, tokens) = try mixedHistoryMakeFixture(sourceNiri: sourceNiri)

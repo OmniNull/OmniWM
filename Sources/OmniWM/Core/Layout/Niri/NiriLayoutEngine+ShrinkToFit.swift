@@ -19,6 +19,22 @@ extension NiriLayoutEngine {
         return onScreen
     }
 
+    func visibleColumnsForShrinkToFit(
+        around resized: NiriContainer,
+        context: NiriInteractionContext,
+        state: ViewportState
+    ) -> [NiriProjectedColumn] {
+        guard shrinkToFit else { return [] }
+        let onScreen = onScreenProjectedColumns(
+            in: context.workspaceId, state: state, geometry: context.sizingGeometry
+        )
+        let count = effectiveVisibleContainerCount(in: context.workspaceId)
+        guard onScreen.count > 1, let index = onScreen.firstIndex(where: { $0.column === resized }) else { return [] }
+        guard count > 0, onScreen.count > count else { return onScreen }
+        let start = min(max(0, index - count + 1), onScreen.count - count)
+        return Array(onScreen[start ..< start + count])
+    }
+
     func shrinkVisibleColumnsToFit(
         around resized: NiriContainer,
         onScreen: [NiriProjectedColumn],
