@@ -141,9 +141,15 @@ final class StatusItemBridgeController {
         itemService.start()
         installAppObserversIfNeeded()
         running = sources.running(targets.bundles)
+        dropEndedProcesses()
         armAgentWatch()
         publish()
         setNeedsRefresh(targets.bundles)
+    }
+
+    private func dropEndedProcesses() {
+        let live = Set(running.values.joined())
+        items = items.mapValues { $0.filter { live.contains($0.pid) } }
     }
 
     private func yieldRefresh() {

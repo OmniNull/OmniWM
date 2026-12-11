@@ -13,6 +13,14 @@ final class StatusItemBridgeTests: XCTestCase {
         var captures = 0
     }
 
+    private final class Processes {
+        var byBundle: [String: [pid_t]]
+
+        init(_ byBundle: [String: [pid_t]]) {
+            self.byBundle = byBundle
+        }
+    }
+
     private struct Running {
         let app: NSRunningApplication
         let bundle: String
@@ -62,17 +70,19 @@ final class StatusItemBridgeTests: XCTestCase {
     private func bridge(
         _ record: Record,
         running: [String: [pid_t]],
+        processes: Processes? = nil,
         notifications: NotificationCenter = NotificationCenter(),
         resolve: @escaping ([MenuBarAppCandidate]) async -> [String: [ResolvedMenuBarItem]],
         captured: @escaping (Int) -> [MenuBarItemKey: CapturedIcon] = { _ in [:] },
         changed: AsyncStream<Void>.Continuation
     ) -> StatusItemBridgeController {
+        let processes = processes ?? Processes(running)
         let bridge = StatusItemBridgeController(
             setMenuAccess: { _ in true },
             menuBarHidden: { false },
             backend: Self.inert,
             sources: .init(
-                running: { bundles in running.filter { bundles.contains($0.key) } },
+                running: { bundles in processes.byBundle.filter { bundles.contains($0.key) } },
                 resolve: { candidates in
                     record.resolves.append(Set(candidates.map(\.bundleID)))
                     return await resolve(candidates)
@@ -179,6 +189,43 @@ final class StatusItemBridgeTests: XCTestCase {
         await changes.wait("returning demand reads again") { !bridge.isRefreshing && record.resolves.count == 4 }
         bridge.setTargets(.init())
         XCTAssertEqual(record.publications.last?.items.count, 0)
+    }
+
+    func testResumingKeepsCachedItemsOnlyForProcessesStillRunning() async throws {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bundle = "com.example.stats"
+        let ended: pid_t = 4301
+        let restarted: pid_t = 4302
+        let processes = Processes([bundle: [ended]])
+        let icon = try Self.icon(red: 1)
+        let bridge = bridge(record, running: [:], processes: processes, resolve: { candidates in
+            let pid = candidates.first?.pid ?? ended
+            return [bundle: Self.items(bundle, pid: pid, titles: [pid == ended ? "before" : "after"])]
+        }, captured: { _ in [MenuBarItemKey(bundleID: bundle, ordinal: 0): icon] }, changed: changed)
+        defer { bridge.stop() }
+        bridge.setTargets(.init(
+            bundles: [bundle],
+            mirrors: [StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil)]
+        ))
+        bridge.setDemand(true)
+        await changes.wait("the first process is read") {
+            !bridge.isRefreshing && record.publications.last?.items.map(\.title) == ["before"]
+        }
+        XCTAssertNotNil(record.publications.last?.items.first?.mirrorImage)
+
+        bridge.setDemand(false)
+        processes.byBundle = [bundle: [restarted]]
+        let published = record.publications.count
+        bridge.setDemand(true)
+        let resumed = try XCTUnwrap(record.publications.dropFirst(published).first)
+        XCTAssertEqual(resumed.items.map(\.title), [""])
+        XCTAssertEqual(resumed.items.map(\.running), [true])
+        XCTAssertNil(resumed.items.first?.mirrorImage)
+        XCTAssertTrue(resumed.bitmaps.isEmpty)
+        await changes.wait("the restarted process is read") {
+            record.publications.last?.items.map(\.title) == ["after"]
+        }
     }
 
     func testAMirrorPublishesANewBitmapWhenItsPixelsChangeAtTheSameSize() async throws {
