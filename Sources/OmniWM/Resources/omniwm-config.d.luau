@@ -493,9 +493,12 @@ export type OmniWMSettings = {
     }?,
     statusBar: {
         enabled: boolean?,
+        pillStyle: boolean?,
+        showAllMonitors: boolean?,
         showAppNames: boolean?,
         showIcon: boolean?,
         showLayout: boolean?,
+        showStateBadges: boolean?,
         showWorkspaceName: boolean?,
         useWorkspaceId: boolean?,
     }?,

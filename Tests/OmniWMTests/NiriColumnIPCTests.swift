@@ -193,6 +193,77 @@ final class NiriColumnIPCTests: XCTestCase {
         XCTAssertTrue(IPCAutomationManifest.workspaceFieldCatalog.contains("columns"))
     }
 
+    func testWorkspacePillsUseNiriViewportAndWindowState() throws {
+        let fixture = try makeFixture()
+        fixture.controller.settings.statusBar.pillStyle = true
+        XCTAssertEqual(fixture.controller.statusBarWorkspacePills().first?.badges, [.after(1, vertical: false)])
+
+        let column = try XCTUnwrap(fixture.engine.column(of: fixture.windows[1]))
+        fixture.controller.workspaceManager.withEngineMutationScope {
+            fixture.engine.setColumnDisplay(
+                .tabbed, for: column, in: fixture.workspaceId, motion: .disabled, orientation: .horizontal
+            )
+            fixture.engine.setSizingMode(.fullscreen, for: fixture.windows[2])
+        }
+        let badges = try XCTUnwrap(fixture.controller.statusBarWorkspacePills().first?.badges)
+        XCTAssertTrue(badges.contains(.tabbed))
+        XCTAssertFalse(badges.contains(.fullscreen))
+
+        fixture.controller.workspaceManager.withEngineMutationScope {
+            fixture.engine.setSizingMode(.fullscreen, for: fixture.windows[0])
+        }
+        XCTAssertTrue(fixture.controller.statusBarWorkspacePills().first?.badges.contains(.fullscreen) == true)
+    }
+
+    func testWorkspacePillsCountColumnsCoveredByManagedFullscreen() throws {
+        let fixture = try makeFixture()
+        fixture.controller.settings.statusBar.pillStyle = true
+        let manager = fixture.controller.workspaceManager
+        manager.withEngineMutationScope {
+            fixture.engine.setSizingMode(.fullscreen, for: fixture.windows[0])
+        }
+        XCTAssertEqual(
+            fixture.controller.statusBarWorkspacePills().first?.badges,
+            [.fullscreen, .after(2, vertical: false)]
+        )
+
+        manager.withEngineMutationScope {
+            fixture.engine.setSizingMode(.fullscreen, for: fixture.windows[1])
+        }
+        manager.withNiriViewportState(for: fixture.workspaceId) { $0.selectedNodeId = fixture.windows[1].id }
+        XCTAssertEqual(
+            fixture.controller.statusBarWorkspacePills().first?.badges,
+            [.fullscreen, .before(1, vertical: false), .after(1, vertical: false)]
+        )
+    }
+
+    func testWorkspacePillFullscreenBadgeFollowsTheVisibleTab() throws {
+        let fixture = try makeFixture()
+        let engine = fixture.engine
+        let workspaceId = fixture.workspaceId
+        fixture.controller.settings.statusBar.pillStyle = true
+        let fullscreen = fixture.windows[0]
+        let normal = fixture.windows[1]
+        let column = try XCTUnwrap(engine.column(of: fullscreen))
+        let source = try XCTUnwrap(engine.column(of: normal))
+
+        fixture.controller.workspaceManager.withEngineMutationScope(in: workspaceId) {
+            engine.moveWindowToColumn(normal, from: source, to: column, in: workspaceId)
+            source.remove()
+            engine.setColumnDisplay(.tabbed, for: column, in: workspaceId, motion: .disabled, orientation: .horizontal)
+            engine.setSizingMode(.fullscreen, for: fullscreen)
+            engine.updateActiveTileIdx(for: normal.id, in: column)
+        }
+        XCTAssertTrue(fullscreen.isFullscreen)
+        XCTAssertTrue(engine.projectedActiveWindow(in: column, workspaceId: workspaceId) === normal)
+        XCTAssertFalse(try XCTUnwrap(fixture.controller.statusBarWorkspacePills().first).badges.contains(.fullscreen))
+
+        fixture.controller.workspaceManager.withEngineMutationScope(in: workspaceId) {
+            engine.updateActiveTileIdx(for: fullscreen.id, in: column)
+        }
+        XCTAssertTrue(try XCTUnwrap(fixture.controller.statusBarWorkspacePills().first).badges.contains(.fullscreen))
+    }
+
     func testWorkspaceColumnsReportDisplayMode() throws {
         let fixture = try makeFixture()
         let secondColumn = try XCTUnwrap(fixture.engine.column(of: fixture.windows[1]))
