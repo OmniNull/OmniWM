@@ -84,6 +84,37 @@ final class ShellBarIconSizeTests: XCTestCase {
         }
     }
 
+    func testVerticalVolumeLabelIsCenteredUnderItsIcon() throws {
+        let widget = try ShellRenderedWidget("volume")
+        let layout = widget.surface.layout
+        let scene = widget.surface.scene
+        for scale in Self.scales {
+            var data = try bar(scale: scale)
+            data.style.vertical = true
+            data.style.position = "left"
+            for volume in [0, 35, 100] {
+                widget.set("volume") { $0.number(Double(volume)) }
+                widget.render(data)
+                let symbol = try XCTUnwrap(
+                    layout.core.elements { widget.text.string($0.text).hasPrefix("speaker.") }
+                        .first
+                )
+                let label = try XCTUnwrap(layout.core.elements { widget.text.string($0.text) == String(volume) }.first)
+                let width = try ShellLayerScene.engineQueue.sync {
+                    let layer = try XCTUnwrap(scene.layers[label.slot])
+                    let contents = layer.contents as AnyObject?
+                    let image = try XCTUnwrap(contents.map { $0 as! CGImage })
+                    return CGFloat(image.width) / layer.contentsScale
+                }
+                let labelCenter = CGRect(layout.core.absoluteFrame(of: label)).minX + width / 2
+                XCTAssertEqual(
+                    labelCenter, CGRect(layout.core.absoluteFrame(of: symbol)).midX,
+                    accuracy: 0.5, "volume=\(volume), scale=\(scale)"
+                )
+            }
+        }
+    }
+
     func testWiFiFanFillsTheBarSymbolBox() throws {
         let barSymbol = try Self.look("module.size.barSymbol")
         let bands = try ShellRenderedWidget.bundledNumber("module.bandCount", requiring: "wifi", from: "wifi")
