@@ -17,7 +17,9 @@ final class ShellDataFeed {
         .network,
         .networkHistory,
         .system
-    ]
+    ] + statsDetailKeys
+    nonisolated static let statsDetailKeys: [ShellDataKey] = [.cpuDetail]
+    nonisolated static let statsDetailDemand = statsDetailKeys.reduce(0) { $0 | $1.bit }
     nonisolated static let timedKeys: UInt64 = ([.seconds, .clock, .date] + sampledKeys).reduce(0) { $0 | $1.bit }
 
     struct Cadence: Equatable {
@@ -66,6 +68,7 @@ final class ShellDataFeed {
     var tick = 0
     private var sampledTick = 0
     private var demand: UInt64 = 0
+    private var held: UInt64 = 0
     private var cadence = Cadence()
     var audioListeners: [AudioPropertyListener] = []
     var listenedOutputDevice: AudioObjectID?
@@ -287,10 +290,11 @@ final class ShellDataFeed {
         data.seconds = now.timeIntervalSince1970.rounded(.down)
     }
 
-    func setDemand(_ deps: UInt64, cadence: Cadence) {
-        guard deps != demand || cadence != self.cadence else { return }
-        let changed = deps != demand
+    func setDemand(_ deps: UInt64, held: UInt64 = 0, cadence: Cadence) {
+        guard deps != demand || held != self.held || cadence != self.cadence else { return }
+        let changed = deps | held != demand | self.held
         demand = deps
+        self.held = held
         self.cadence = cadence
         updateProviders()
         if changed {
@@ -300,6 +304,10 @@ final class ShellDataFeed {
 
     func demands(_ key: ShellDataKey) -> Bool {
         demand & key.bit != 0
+    }
+
+    func holds(_ key: ShellDataKey) -> Bool {
+        (demand | held) & key.bit != 0
     }
 }
 

@@ -244,6 +244,9 @@ extension ShellWidgetPackage {
                 next.networkHistory.map { $0.write(into: &writer) } ?? writer.null()
             }
         }
+        if changed & ShellDataKey.cpuDetail.bit != 0 {
+            setValue(instance, .cpuDetail) { writer in next.cpuDetail.map { $0.write(into: &writer) } ?? writer.null() }
+        }
         if changed & ShellDataKey.appearance.bit != 0 {
             setValue(instance, .appearance) { writer in
                 next.appearance.map { $0.write(into: &writer) } ?? writer.null()

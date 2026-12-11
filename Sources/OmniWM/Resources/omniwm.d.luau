@@ -554,6 +554,14 @@ export type Power = {
     adapter: number?,
 }
 
+export type CPUDetail = {
+    cores: { number },
+    user: number,
+    system: number,
+    idle: number,
+    load: { number },
+}
+
 export type InputSourceEntry = { id: string, name: string, short: string }
 
 export type InputSource = {
@@ -706,6 +714,7 @@ export type Data = {
     wifiNetworks: WiFiNetworks?,
     barWindowLayout: boolean?,
     visibleContainers: number?,
+    cpuDetail: CPUDetail?,
 }
 
 export type Format = {

@@ -25,36 +25,6 @@ private struct RateStep {
 
 @MainActor
 final class ShellStatsSamplingTests: XCTestCase {
-    private final class Deliveries {
-        var data: [ShellWidgetData] = []
-    }
-
-    private final class Script<Value: Sendable>: Sendable {
-        private let state: Mutex<(values: [Value], reads: Int)>
-        private let mainReads = Mutex(0)
-
-        init(_ values: [Value]) {
-            state = Mutex((values, 0))
-        }
-
-        var reads: Int {
-            state.withLock { $0.reads }
-        }
-
-        var readsOnMain: Int {
-            mainReads.withLock { $0 }
-        }
-
-        func next() -> Value {
-            if Thread.isMainThread { mainReads.withLock { $0 += 1 } }
-            return state.withLock { state in
-                let value = state.values[min(state.reads, state.values.count - 1)]
-                state.reads += 1
-                return value
-            }
-        }
-    }
-
     private func feed(
         stats: ShellStatsReaders,
         deliveries: Deliveries,
@@ -68,7 +38,7 @@ final class ShellStatsSamplingTests: XCTestCase {
         return feed
     }
 
-    private static func interfaces(_ counters: [(received: UInt64, sent: UInt64)]) -> [ShellInterfaceBytes] {
+    static func interfaces(_ counters: [(received: UInt64, sent: UInt64)]) -> [ShellInterfaceBytes] {
         counters.enumerated().map { ShellInterfaceBytes(
             index: $0.offset + 1,
             received: $0.element.received,
@@ -76,7 +46,7 @@ final class ShellStatsSamplingTests: XCTestCase {
         ) }
     }
 
-    private static func network(_ script: Script<[ShellInterfaceBytes]>)
+    nonisolated static func network(_ script: Script<[ShellInterfaceBytes]>)
         -> @Sendable (inout ShellNetworkScratch) -> Bool
     {
         { scratch in

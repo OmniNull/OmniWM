@@ -88,6 +88,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `cpu`, `memory`, `gpu`, `disk`, `network`, `system` | System statistics and host details, including uptime |
 | `networkHistory` | The last 30 seconds of download and upload speed, and the totals since the Mac started |
 | `thermal` | CPU and GPU temperatures in °C |
+| `cpuDetail` | Busy percent of each CPU core, the user, system and idle split, and the load averages; see [stats detail](#stats-detail) |
 | `battery`, `charging` | Battery level |
 | `power` | Power source, minutes until empty or full, Low Power Mode, and battery health, cycles, temperature and watts |
 | `inputSource` | The keyboard input source and the enabled ones, each with a short label |
@@ -388,6 +389,18 @@ Weather supplies current conditions, 24 hourly entries, and seven daily entries;
 <LuauDeclaration name="Bluetooth" />
 
 <LuauDeclaration name="BluetoothDevice" />
+
+## Stats detail
+
+:::note[Unreleased]
+When building from `main`, these feeds give a widget the detail of a system monitor such as Stats.
+:::
+
+Each feed is sampled on the utility queue, never on the main thread, and only while a widget that reads it can be seen: a bar view on a shown bar, a shown island, an open popout or drawer, or a component activity. While the bar holding a reader is hidden, for example by auto-hide or a full-screen app, the feed keeps its last value and takes no samples; it resumes as soon as the bar shows again. Nothing is sampled while the Mac is locked or its displays sleep. Like the other statistics, they follow the fastest `interval` among their readers, every 2 seconds by default.
+
+`ctx.data.cpuDetail` reads the same kernel counters as `cpu`, once per sample for both. `cores` holds each core's busy percent, numbered as the kernel lists them; OmniWM doesn't label efficiency and performance cores. `user`, `system` and `idle` split the time of all cores and add up to 100; `user` includes low-priority (`nice`) work, and `user + system` is the `cpu` value. `load` holds the 1-, 5- and 15-minute load averages, or is empty when macOS doesn't report them. Percentages are whole numbers. The feed is `nil` until the second sample, because busy time is measured between two samples.
+
+<LuauDeclaration name="CPUDetail" />
 
 ## Island snapshots
 

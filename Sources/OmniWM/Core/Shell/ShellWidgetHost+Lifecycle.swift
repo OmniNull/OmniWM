@@ -362,6 +362,7 @@ extension ShellWidgetHost {
         } else if feed == nil {
             let feed = ShellDataFeed(
                 permissions: permissions,
+                stats: resources.stats,
                 appVolumes: resources.appVolumes,
                 media: resources.media,
                 calendar: resources.calendar,

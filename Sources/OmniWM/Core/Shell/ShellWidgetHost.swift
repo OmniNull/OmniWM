@@ -375,6 +375,7 @@ final class ShellWidgetHost {
     var barShaderViews: [ShellBarKey: ShellBarShaderView] = [:]
     var desiredIslands: [DesiredIslandSurface] = []
     var islandData: [ShellBarKey: ShellBarData] = [:]
+    var hiddenBars: Set<Monitor.ID> = []
     var pickerFocus: ShellPickerFocus?
     weak var focusedSurface: ShellWidgetSurface?
     weak var focusedWindow: NSWindow?

@@ -132,6 +132,9 @@ final class WorkspaceBarManager {
         menuBarHiddenByShellBars = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
         let shellHostWasRunning = shellHost != nil
         prepareShell(for: bars, settings: settings)
+        for bar in bars {
+            shellHost?.setBar(on: bar.monitor.id, hidden: !bar.visible)
+        }
         if (shellHost != nil) != shellHostWasRunning {
             let settledMenuBarHidden = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
             if settledMenuBarHidden != menuBarHiddenByShellBars {

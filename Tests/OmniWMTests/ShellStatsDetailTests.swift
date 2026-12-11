@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import Foundation
+@testable import OmniWM
+import XCTest
+
+@MainActor
+final class ShellStatsDetailTests: XCTestCase {
+    private static let before = [
+        CPUCoreTicks(user: 4_000, system: 1_500, idle: 30_000, nice: 200),
+        CPUCoreTicks(user: 900, system: 300, idle: 41_000, nice: 0)
+    ]
+    private static let delta = [
+        CPUCoreTicks(user: 30, system: 12, idle: 50, nice: 8),
+        CPUCoreTicks(user: 5, system: 3, idle: 92, nice: 0)
+    ]
+    private static let rawLoad = ShellLoadAverage(one: 1.234_5, five: 2.345_6, fifteen: 3.456_7)
+
+    private static func adding(_ delta: [CPUCoreTicks], to ticks: [CPUCoreTicks]) -> [CPUCoreTicks] {
+        zip(ticks, delta).map {
+            CPUCoreTicks(
+                user: $0.user &+ $1.user,
+                system: $0.system &+ $1.system,
+                idle: $0.idle &+ $1.idle,
+                nice: $0.nice &+ $1.nice
+            )
+        }
+    }
+
+    private static func percent(_ part: UInt32, of whole: UInt32) -> UInt8 {
+        UInt8((Double(part) / Double(whole) * 100).rounded())
+    }
+
+    private static func expectedDetail(_ delta: [CPUCoreTicks], load: ShellLoadAverage?) -> ShellCPUDetail {
+        var detail = ShellCPUDetail()
+        for (index, core) in delta.enumerated() {
+            let busy = core.user + core.system + core.nice
+            detail.cores[index] = percent(busy, of: busy + core.idle)
+        }
+        detail.coreCount = delta.count
+        let user = delta.reduce(0) { $0 + $1.user + $1.nice }
+        let busy = user + delta.reduce(0) { $0 + $1.system }
+        let total = busy + delta.reduce(0) { $0 + $1.idle }
+        detail.user = percent(user, of: total)
+        detail.system = percent(busy, of: total) - detail.user
+        detail.idle = 100 - percent(busy, of: total)
+        let precision = ShellCPUMeter.loadPrecision
+        detail.load = load.map {
+            ShellLoadAverage(
+                one: ($0.one * precision).rounded() / precision,
+                five: ($0.five * precision).rounded() / precision,
+                fifteen: ($0.fifteen * precision).rounded() / precision
+            )
+        }
+        return detail
+    }
+
+    private static func legacyBusy(_ before: [CPUCoreTicks], _ after: [CPUCoreTicks]) -> Double? {
+        func ticks(_ cores: [CPUCoreTicks]) -> CPUTicks {
+            CPUTicks(
+                busy: cores.reduce(0) { $0 + UInt64($1.user) + UInt64($1.system) + UInt64($1.nice) },
+                idle: cores.reduce(0) { $0 + UInt64($1.idle) }
+            )
+        }
+        return SystemStatsSampler.cpuUsage(previous: ticks(before), current: ticks(after)).map { ($0 * 100).rounded() }
+    }
+
+    func testCoreBusyAndTheTimeSplitComeFromTickDeltas() throws {
+        let after = Self.adding(Self.delta, to: Self.before)
+        var samples = [Self.before, after]
+        var meter = ShellCPUMeter()
+        let read: (inout [CPUCoreTicks]) -> Bool = { ticks in
+            ticks = samples.removeFirst()
+            return true
+        }
+        XCTAssertNil(meter.sample(at: 0, read: read, load: { Self.rawLoad }))
+        let sample = try XCTUnwrap(meter.sample(at: CPUMeter.window, read: read, load: { Self.rawLoad }))
+        XCTAssertEqual(sample.detail, Self.expectedDetail(Self.delta, load: Self.rawLoad))
+        XCTAssertEqual(sample.busy, Self.legacyBusy(Self.before, after))
+        XCTAssertEqual(Double(sample.detail.user) + Double(sample.detail.system), sample.busy)
+        XCTAssertEqual(Int(sample.detail.user) + Int(sample.detail.system) + Int(sample.detail.idle), 100)
+    }
+
+    func testWrappedCoreCountersAndTheSamplingWindow() throws {
+        let wrap = UInt32.max - Self.delta[0].user / 2
+        var before = Self.before
+        before[0].user = wrap
+        let after = Self.adding(Self.delta, to: before)
+        XCTAssertLessThan(after[0].user, before[0].user)
+        var samples = [before, after]
+        var reads = 0
+        var meter = ShellCPUMeter()
+        let read: (inout [CPUCoreTicks]) -> Bool = { ticks in
+            reads += 1
+            ticks = samples.removeFirst()
+            return true
+        }
+        XCTAssertNil(meter.sample(at: 0, read: read, load: { nil }))
+        XCTAssertNil(meter.sample(at: CPUMeter.window / 2, read: read, load: { nil }))
+        XCTAssertEqual(reads, 1)
+        let sample = try XCTUnwrap(meter.sample(at: CPUMeter.window, read: read, load: { nil }))
+        XCTAssertEqual(sample.detail, Self.expectedDetail(Self.delta, load: nil))
+
+        samples = [after + after.prefix(1), Self.adding(Self.delta + Self.delta.prefix(1), to: after + after.prefix(1))]
+        XCTAssertNil(meter.sample(at: 2 * CPUMeter.window, read: read, load: { nil }))
+        let regrown = try XCTUnwrap(meter.sample(at: 3 * CPUMeter.window, read: read, load: { nil }))
+        XCTAssertEqual(regrown.detail.coreCount, Self.delta.count + 1)
+    }
+
+    func testCPUDetailIsReadOffTheMainThreadAndSharesTheCPUReading() async throws {
+        let after = Self.adding(Self.delta, to: Self.before)
+        let fixture = StatsFixture(processors: [Self.before, after], load: [Self.rawLoad])
+        let deliveries = Deliveries()
+        let (changes, changed) = boundedChanges()
+        let feed = ShellDataFeed(stats: fixture.readers, deliver: {
+            deliveries.data.append($0)
+            changed.yield()
+        })
+        defer { feed.stop() }
+        feed.start()
+
+        let keys = ShellDataKey.cpu.bit | ShellDataKey.cpuDetail.bit
+        feed.setDemand(keys, cadence: .of([]))
+        feed.sampleSystem()
+        await changes.wait { deliveries.data.contains { $0.cpuDetail != nil } }
+
+        let delivered = try XCTUnwrap(deliveries.data.first { $0.cpuDetail != nil })
+        XCTAssertEqual(delivered.cpuDetail, Self.expectedDetail(Self.delta, load: Self.rawLoad))
+        XCTAssertEqual(delivered.cpu, Self.legacyBusy(Self.before, after))
+        XCTAssertEqual(fixture.processors.reads, 2)
+        XCTAssertEqual(fixture.readsOnMain, 0)
+    }
+
+    func testEachStatsGroupReadsOnlyItsOwnCounters() async {
+        let groups: [(key: ShellDataKey, readers: Set<String>)] = [
+            (.cpuDetail, ["processors", "load"]),
+            (.network, ["network"])
+        ]
+        for group in groups {
+            let fixture = StatsFixture()
+            let feed = ShellDataFeed(stats: fixture.readers, deliver: { _ in })
+            feed.start()
+            feed.setDemand(group.key.bit, cadence: .of([]))
+            feed.sampleSystem()
+            await samplingSettled(feed)
+            feed.stop()
+            let read = Set(fixture.reads.filter { $0.value > 0 }.keys)
+            XCTAssertTrue(read.isSubset(of: group.readers), "\(group.key) read \(read)")
+            XCTAssertFalse(read.isEmpty, "\(group.key)")
+        }
+    }
+
+    func testAHiddenBarOrALockedScreenTakesNoStatsSamples() async throws {
+        let base = 10
+        let steps = 8
+        var ticks = [Self.before]
+        for _ in 1 ..< steps {
+            ticks.append(Self.adding(Self.delta, to: ticks[ticks.count - 1]))
+        }
+        let fixture = StatsFixture(processors: ticks)
+        let shown = CGFloat(base) + CGFloat(Self.expectedDetail(Self.delta, load: nil).cores[0])
+        let harness = try StatsHostHarness(stats: fixture.readers, source: """
+        function render(ctx)
+            local detail = ctx.data.cpuDetail
+            return ui.box{ w = if detail then \(base) + detail.cores[1] else \(base), h = \(base) }
+        end
+        """)
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait { harness.slot != nil }
+        let feed = try XCTUnwrap(host.feed)
+        XCTAssertTrue(feed.demands(.cpuDetail))
+        feed.sampleSystem()
+        await harness.layoutChanges.wait { harness.slot?.size.width == shown }
+
+        await samplingSettled(feed)
+        let visibleReads = fixture.processors.reads
+        host.setBar(on: StatsHostHarness.monitor, hidden: true)
+        XCTAssertFalse(feed.demands(.cpuDetail))
+        XCTAssertTrue(feed.holds(.cpuDetail))
+        XCTAssertEqual(feed.interval, 0)
+        feed.sampleSystem()
+        await samplingSettled(feed)
+        XCTAssertEqual(fixture.processors.reads, visibleReads)
+        XCTAssertNotNil(feed.current.cpuDetail)
+
+        host.setBar(on: StatsHostHarness.monitor, hidden: false)
+        XCTAssertTrue(feed.demands(.cpuDetail))
+        XCTAssertNotEqual(feed.interval, 0)
+        await samplingSettled(feed)
+        XCTAssertGreaterThan(fixture.processors.reads, visibleReads)
+
+        host.setLocked(true)
+        XCTAssertEqual(feed.interval, 0)
+        await samplingSettled(feed)
+        let lockedReads = fixture.processors.reads
+        host.setBar(on: StatsHostHarness.monitor, hidden: true)
+        host.setBar(on: StatsHostHarness.monitor, hidden: false)
+        await samplingSettled(feed)
+        XCTAssertEqual(fixture.processors.reads, lockedReads)
+
+        host.setLocked(false)
+        await samplingSettled(feed)
+        XCTAssertGreaterThan(fixture.processors.reads, lockedReads)
+    }
+}
+
+@MainActor
+struct StatsHostHarness {
+    static let monitor = Monitor.ID(displayId: 92_501)
+    static let bar = ShellBarKey(monitor: monitor)
+
+    let root: URL
+    let host: ShellWidgetHost
+    let layoutChanges: AsyncStream<Void>
+
+    init(stats: ShellStatsReaders, source: String) throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let files = [
+            "shell.luau": "return { profiles = { default = { trailing = { \"stats\" } } } }\n",
+            "widgets/stats/init.luau": source
+        ]
+        for (path, contents) in files {
+            let url = root.appendingPathComponent("shell/" + path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data(contents.utf8).write(to: url)
+        }
+        let (changes, changed) = boundedChanges()
+        layoutChanges = changes
+        host = ShellWidgetHost(
+            configDirectory: root,
+            resources: ShellResources(motion: MotionPolicy(animationsEnabled: false), stats: stats),
+            world: { ShellWorldData() },
+            vars: { [:] },
+            bars: { [Self.bar: ShellBarData()] },
+            onLayoutChange: { changed.yield() },
+            onCommand: { _, _ in },
+            onMenu: { _ in },
+            onPreview: { _ in },
+            onDrag: { _ in },
+            onPopoutChange: {},
+            onTitleDemandChange: { _ in }
+        )
+        host.start()
+    }
+
+    var slot: WorkspaceBarShellWidget? {
+        host.slots(for: Self.monitor).first
+    }
+
+    func close() {
+        host.stop()
+        try? FileManager.default.removeItem(at: root)
+    }
+}

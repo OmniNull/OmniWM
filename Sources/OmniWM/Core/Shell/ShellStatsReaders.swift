@@ -10,6 +10,13 @@ struct ShellInterfaceBytes: Equatable, Sendable {
     var sent: UInt64
 }
 
+struct CPUCoreTicks: Equatable, Sendable {
+    var user: UInt32 = 0
+    var system: UInt32 = 0
+    var idle: UInt32 = 0
+    var nice: UInt32 = 0
+}
+
 struct ShellNetworkScratch {
     var buffer: [UInt8] = []
     var interfaces: [ShellInterfaceBytes] = []
@@ -18,6 +25,8 @@ struct ShellNetworkScratch {
 struct ShellStatsReaders: Sendable {
     var uptime: @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var network: @Sendable (inout ShellNetworkScratch) -> Bool = { SystemStatsSampler.networkInterfaces(into: &$0) }
+    var processors: @Sendable (inout [CPUCoreTicks]) -> Bool = { SystemStatsSampler.processorTicks(into: &$0) }
+    var loadAverage: @Sendable () -> ShellLoadAverage? = { SystemStatsSampler.loadAverage() }
 }
 
 struct ShellNetworkReading: Equatable, Sendable {
@@ -72,10 +81,80 @@ struct ShellNetworkMeter {
     }
 }
 
+struct ShellCPUMeter {
+    static let loadPrecision = 100.0
+
+    private var previous: [CPUCoreTicks] = []
+    private var current: [CPUCoreTicks] = []
+    private var time: TimeInterval?
+
+    mutating func reset() {
+        time = nil
+    }
+
+    mutating func sample(
+        at now: TimeInterval,
+        read: (inout [CPUCoreTicks]) -> Bool,
+        load: () -> ShellLoadAverage?
+    ) -> ShellCPUSample? {
+        if let time, now - time < CPUMeter.window { return nil }
+        guard read(&current) else {
+            reset()
+            return nil
+        }
+        defer {
+            swap(&previous, &current)
+            time = now
+        }
+        guard time != nil, previous.count == current.count else { return nil }
+        var detail = ShellCPUDetail()
+        var user: UInt64 = 0
+        var system: UInt64 = 0
+        var idle: UInt64 = 0
+        for (index, ticks) in current.enumerated() {
+            let old = previous[index]
+            let coreUser = UInt64(ticks.user &- old.user) + UInt64(ticks.nice &- old.nice)
+            let coreSystem = UInt64(ticks.system &- old.system)
+            let coreIdle = UInt64(ticks.idle &- old.idle)
+            if index < ShellCPUDetail.Cores.count {
+                detail.cores[index] = Self.percent(coreUser + coreSystem, of: coreUser + coreSystem + coreIdle)
+                detail.coreCount = index + 1
+            }
+            user += coreUser
+            system += coreSystem
+            idle += coreIdle
+        }
+        let busy = user + system
+        let total = busy + idle
+        guard total > 0 else { return nil }
+        let busyPercent = Self.percent(busy, of: total)
+        detail.user = Self.percent(user, of: total)
+        detail.system = busyPercent - detail.user
+        detail.idle = 100 - busyPercent
+        detail.load = load().map { average in
+            ShellLoadAverage(
+                one: Self.rounded(average.one),
+                five: Self.rounded(average.five),
+                fifteen: Self.rounded(average.fifteen)
+            )
+        }
+        return ShellCPUSample(detail: detail, busy: Double(busyPercent))
+    }
+
+    private static func percent(_ part: UInt64, of whole: UInt64) -> UInt8 {
+        whole == 0 ? 0 : UInt8(min((Double(part) / Double(whole) * 100).rounded(), 100))
+    }
+
+    private static func rounded(_ value: Double) -> Double {
+        (value * loadPrecision).rounded() / loadPrecision
+    }
+}
+
 final class ShellStatsSampler: Sendable {
     private struct State {
         var network = ShellNetworkMeter()
         var networkScratch = ShellNetworkScratch()
+        var cpu = ShellCPUMeter()
     }
 
     let readers: ShellStatsReaders
@@ -93,6 +172,13 @@ final class ShellStatsSampler: Sendable {
                 return nil
             }
             return state.network.measure(state.networkScratch.interfaces, at: readers.uptime())
+        }
+    }
+
+    func cpu(reset: Bool) -> ShellCPUSample? {
+        state.withLock { state in
+            if reset { state.cpu.reset() }
+            return state.cpu.sample(at: readers.uptime(), read: readers.processors, load: readers.loadAverage)
         }
     }
 }

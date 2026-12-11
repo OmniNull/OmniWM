@@ -12,17 +12,20 @@ extension ShellDataFeed {
         static let gpu = SlowRequest(rawValue: 1 << 0)
         static let disk = SlowRequest(rawValue: 1 << 1)
         static let network = SlowRequest(rawValue: 1 << 2)
+        static let cpuDetail = SlowRequest(rawValue: 1 << 3)
     }
 
     struct SlowSample: Sendable {
         var gpu: Double?
         var disk: (used: Int64, total: Int64)?
         var network: ShellNetworkReading?
+        var cpu: ShellCPUSample?
 
         nonisolated init(_ request: SlowRequest, reset: SlowRequest, sampler: ShellStatsSampler) {
             gpu = request.contains(.gpu) ? SystemStatsSampler.gpuUtilization() : nil
             disk = request.contains(.disk) ? SystemStatsSampler.diskSample() : nil
             network = request.contains(.network) ? sampler.network(reset: reset.contains(.network)) : nil
+            cpu = request.contains(.cpuDetail) ? sampler.cpu(reset: reset.contains(.cpuDetail)) : nil
         }
     }
 
@@ -51,7 +54,7 @@ extension ShellDataFeed {
         if demands(.gpu) { request.insert(.gpu) }
         if demands(.disk) || demands(.system) { request.insert(.disk) }
         if wantsNetwork { request.insert(.network) }
-        return request
+        return request.union(statsDemand)
     }
 
     private func sampleProviders() -> Bool {
@@ -64,6 +67,7 @@ extension ShellDataFeed {
             data.networkHistory = nil
             staleMeters.insert(.network)
         }
+        releaseStats()
         var request = slowDemand
         if !readsDisk { request.remove(.disk) }
         return sampleSlowly(request)
@@ -117,6 +121,7 @@ extension ShellDataFeed {
         if request.contains(.network), wantsNetwork {
             changed = receiveNetwork(sample.network) || changed
         }
+        changed = receiveStats(request, sample) || changed
         let pending = pendingSlowRequest.intersection(slowDemand)
         pendingSlowRequest = []
         if !paused, !pending.isEmpty {
@@ -150,7 +155,9 @@ extension ShellDataFeed {
     @discardableResult
     func sampleSystem() -> Bool {
         let dispatched = sampleProviders()
-        if demands(.cpu) {
+        if demands(.cpu), demands(.cpuDetail) {
+            cpuMeter.reset()
+        } else if demands(.cpu) {
             let now = ProcessInfo.processInfo.systemUptime
             if cpuMeter.isDue(at: now), let usage = cpuMeter.usage(of: SystemStatsSampler.currentCPUTicks(), at: now) {
                 data.cpu = (usage * 100).rounded()

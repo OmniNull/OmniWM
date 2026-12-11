@@ -9,15 +9,28 @@ extension ShellWidgetHost {
 
     func publishDemand() {
         var demand: UInt64 = 0
+        var shown: UInt64 = 0
         var readers: [(deps: UInt64, interval: Double?)] = []
         readers.reserveCapacity(widgets.count)
         for state in widgets.values {
-            let deps = self.demand(of: state)
-            demand |= deps
-            readers.append((deps, interval(of: state)))
+            let deps = demands(of: state)
+            demand |= deps.all
+            shown |= deps.shown
+            readers.append((deps.shown, interval(of: state)))
         }
-        feed?.setDemand(demand & ~Self.barDerivedDemand, cadence: ShellDataFeed.Cadence.of(readers))
+        feed?.setDemand(
+            shown & ~Self.barDerivedDemand,
+            held: demand & ~shown,
+            cadence: ShellDataFeed.Cadence.of(readers)
+        )
         publishHostDemands(demand)
+    }
+
+    func setBar(on monitor: Monitor.ID, hidden: Bool) {
+        let changed = hidden ? hiddenBars.insert(monitor).inserted : hiddenBars.remove(monitor) != nil
+        if changed {
+            publishDemand()
+        }
     }
 
     func publishHostDemands(_ demand: UInt64) {
@@ -31,15 +44,28 @@ extension ShellWidgetHost {
     }
 
     func demand(of state: WidgetState) -> UInt64 {
-        var deps: UInt64 = state.package == nil ? 0 : state.backgroundDemand
+        demands(of: state).all
+    }
+
+    private func demands(of state: WidgetState) -> (all: UInt64, shown: UInt64) {
+        var shown: UInt64 = state.package == nil ? 0 : state.backgroundDemand
+        var hidden: UInt64 = 0
         var active = false
         for (key, instance) in state.instances
             where key.placement != .island || islandData[key]?.surface?.visible == true
         {
             active = true
-            deps |= instance.deps | instance.popoutDeps
+            shown |= instance.popoutDeps
+            if key.placement == .bar, hiddenBars.contains(key.monitor) {
+                hidden |= instance.deps
+            } else {
+                shown |= instance.deps
+            }
         }
-        return active && state.package != nil && state.failures > 0 ? deps | state.failedDeps : deps
+        if active, state.package != nil, state.failures > 0 {
+            shown |= state.failedDeps
+        }
+        return (shown | hidden, shown | hidden & ~ShellDataFeed.statsDetailDemand)
     }
 
     func publishTitleDemand(_ demands: Bool) {

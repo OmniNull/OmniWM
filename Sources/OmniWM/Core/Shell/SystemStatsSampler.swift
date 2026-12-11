@@ -43,6 +43,8 @@ struct SystemStatsHostInfo: Equatable, Sendable {
 }
 
 enum SystemStatsSampler {
+    private static let host = mach_host_self()
+
     nonisolated static func cpuUsage(previous: CPUTicks?, current: CPUTicks?) -> Double? {
         guard let previous, let current else { return nil }
         let busy = current.busy &- previous.busy
@@ -71,16 +73,57 @@ enum SystemStatsSampler {
     }
 
     static func currentCPUTicks() -> CPUTicks? {
+        processorLoad { info, processors in
+            var busy: UInt64 = 0
+            var idle: UInt64 = 0
+            for cpu in 0 ..< processors {
+                let ticks = coreTicks(info, cpu)
+                busy += UInt64(ticks.user) + UInt64(ticks.system) + UInt64(ticks.nice)
+                idle += UInt64(ticks.idle)
+            }
+            return CPUTicks(busy: busy, idle: idle)
+        }
+    }
+
+    static func processorTicks(into ticks: inout [CPUCoreTicks]) -> Bool {
+        processorLoad { info, processors in
+            ticks.removeAll(keepingCapacity: true)
+            for cpu in 0 ..< processors {
+                ticks.append(coreTicks(info, cpu))
+            }
+            return true
+        } ?? false
+    }
+
+    static func loadAverage() -> ShellLoadAverage? {
+        typealias Averages = InlineArray<3, Double>
+        var averages = Averages(repeating: 0)
+        let read = withUnsafeMutablePointer(to: &averages) { pointer in
+            pointer.withMemoryRebound(to: Double.self, capacity: Averages.count) {
+                getloadavg($0, Int32(Averages.count))
+            }
+        }
+        guard read == Averages.count else { return nil }
+        return ShellLoadAverage(one: averages[0], five: averages[1], fifteen: averages[2])
+    }
+
+    private static func coreTicks(_ info: UnsafeBufferPointer<integer_t>, _ cpu: Int) -> CPUCoreTicks {
+        let base = cpu * Int(CPU_STATE_MAX)
+        return CPUCoreTicks(
+            user: UInt32(bitPattern: info[base + Int(CPU_STATE_USER)]),
+            system: UInt32(bitPattern: info[base + Int(CPU_STATE_SYSTEM)]),
+            idle: UInt32(bitPattern: info[base + Int(CPU_STATE_IDLE)]),
+            nice: UInt32(bitPattern: info[base + Int(CPU_STATE_NICE)])
+        )
+    }
+
+    private static func processorLoad<Result>(
+        _ body: (UnsafeBufferPointer<integer_t>, Int) -> Result
+    ) -> Result? {
         var processorCount: natural_t = 0
         var infoArray: processor_info_array_t?
         var infoCount: mach_msg_type_number_t = 0
-        let result = host_processor_info(
-            mach_host_self(),
-            PROCESSOR_CPU_LOAD_INFO,
-            &processorCount,
-            &infoArray,
-            &infoCount
-        )
+        let result = host_processor_info(host, PROCESSOR_CPU_LOAD_INFO, &processorCount, &infoArray, &infoCount)
         guard result == KERN_SUCCESS, let infoArray else { return nil }
         defer {
             vm_deallocate(
@@ -89,17 +132,9 @@ enum SystemStatsSampler {
                 vm_size_t(infoCount) * vm_size_t(MemoryLayout<integer_t>.size)
             )
         }
-        var busy: UInt64 = 0
-        var idle: UInt64 = 0
-        let states = Int(CPU_STATE_MAX)
-        for cpu in 0 ..< Int(processorCount) {
-            let base = cpu * states
-            busy += UInt64(UInt32(bitPattern: infoArray[base + Int(CPU_STATE_USER)]))
-            busy += UInt64(UInt32(bitPattern: infoArray[base + Int(CPU_STATE_SYSTEM)]))
-            busy += UInt64(UInt32(bitPattern: infoArray[base + Int(CPU_STATE_NICE)]))
-            idle += UInt64(UInt32(bitPattern: infoArray[base + Int(CPU_STATE_IDLE)]))
-        }
-        return CPUTicks(busy: busy, idle: idle)
+        let info = UnsafeBufferPointer(start: infoArray, count: Int(infoCount))
+        guard Int(processorCount) * Int(CPU_STATE_MAX) <= info.count else { return nil }
+        return body(info, Int(processorCount))
     }
 
     static func memorySample() -> (used: UInt64, total: UInt64) {
@@ -110,7 +145,7 @@ enum SystemStatsSampler {
         )
         let result = withUnsafeMutablePointer(to: &stats) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(host, HOST_VM_INFO64, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return (0, total) }
