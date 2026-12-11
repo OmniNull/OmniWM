@@ -327,6 +327,17 @@ final class WindowRuleEngineTests: XCTestCase {
         XCTAssertEqual(other.ruleProvenance.borderPlacement, general.id)
     }
 
+    func testFinderQuickLookHidesTheFocusBorder() {
+        let engine = WindowRuleEngine()
+        let quickLook = evaluate(engine, facts(
+            appName: "Finder", bundleId: AXWindowService.finderBundleId,
+            subrole: AXWindowService.finderQuickLookSubrole
+        ))
+        XCTAssertTrue(quickLook.ruleEffects.hidesFocusBorder)
+        let window = evaluate(engine, facts(appName: "Finder", bundleId: AXWindowService.finderBundleId))
+        XCTAssertFalse(window.ruleEffects.hidesFocusBorder)
+    }
+
     func testEachSettingTakesTheMostSpecificThenEarliestRule() {
         let engine = WindowRuleEngine()
         let early = AppRule(bundleId: "com.test.app", assignToWorkspace: "1", minWidth: 300)

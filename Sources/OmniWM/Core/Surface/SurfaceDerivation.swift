@@ -102,7 +102,7 @@ enum SurfaceDerivation {
         guard sharedConfig.enabled else { return nil }
         guard let token = world.borderFocusToken,
               let entry = world.entry(for: token),
-              entry.target.hostedMetadata?.role.isSheet != true
+              entry.target.hostedMetadata?.role.isSheet != true, !entry.ruleEffects.hidesFocusBorder
         else {
             return nil
         }

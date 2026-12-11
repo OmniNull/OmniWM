@@ -566,6 +566,19 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testARuleThatHidesTheFocusBorderDrawsNone() throws {
+        let (controller, entry) = try reconcileFixture()
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
+        for hides in [true, false] {
+            _ = controller.workspaceManager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: entry.token), pid: entry.pid, windowId: entry.windowId,
+                to: entry.workspaceId, ruleEffects: ManagedWindowRuleEffects(hidesFocusBorder: hides)
+            )
+            XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world) == nil, hides)
+        }
+    }
+
+    @MainActor
     func testFocusedFloatingWindowUsesTheFloatingBorderColor() throws {
         let (controller, entry) = try reconcileFixture()
         let tiledColor = SettingsColor(red: 0.1, green: 0.4, blue: 0.9, alpha: 1)

@@ -46,6 +46,7 @@ struct ManagedWindowRuleEffects: Equatable, Sendable {
     var minWidth: Double?
     var minHeight: Double?
     var borderPlacement: BorderPlacement?
+    var hidesFocusBorder = false
 
     static let none = ManagedWindowRuleEffects()
 }

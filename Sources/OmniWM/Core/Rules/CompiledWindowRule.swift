@@ -16,13 +16,17 @@ struct CompiledWindowRule {
     let titleRegex: NSRegularExpression?
     let order: Int
     let specificity: Int
+    let hidesFocusBorder: Bool
 
-    init(rule: AppRule, source: Source, titleRegex: NSRegularExpression?, order: Int) {
+    init(
+        rule: AppRule, source: Source, titleRegex: NSRegularExpression?, order: Int, hidesFocusBorder: Bool = false
+    ) {
         self.rule = rule
         self.source = source
         self.titleRegex = titleRegex
         self.order = order
         specificity = rule.specificity
+        self.hidesFocusBorder = hidesFocusBorder
     }
 
     var requiresTitle: Bool {
@@ -118,8 +122,6 @@ struct CompiledWindowRule {
         return value
     }
 
-    private static let finderQuickLookSubrole = "Quick Look"
-
     static func compile(
         rule: AppRule,
         source: Source,
@@ -184,14 +186,15 @@ struct CompiledWindowRule {
         rules.append(
             CompiledWindowRule(
                 rule: AppRule(
-                    bundleId: "com.apple.finder",
+                    bundleId: AXWindowService.finderBundleId,
                     axRole: kAXWindowRole as String,
-                    axSubrole: finderQuickLookSubrole,
+                    axSubrole: AXWindowService.finderQuickLookSubrole,
                     layout: .float
                 ),
                 source: .builtIn("finderQuickLook"),
                 titleRegex: nil,
-                order: rules.count
+                order: rules.count,
+                hidesFocusBorder: true
             )
         )
 

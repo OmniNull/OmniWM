@@ -166,7 +166,8 @@ struct MatchedWindowRules {
             ruleEffects: ManagedWindowRuleEffects(
                 minWidth: userRules.minWidth?.rule.minWidth,
                 minHeight: userRules.minHeight?.rule.minHeight,
-                borderPlacement: userRules.borderPlacement?.value
+                borderPlacement: userRules.borderPlacement?.value,
+                hidesFocusBorder: builtInRule?.hidesFocusBorder == true
             ),
             admissionHints: ManagedWindowAdmissionHints(
                 initialNiriContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule

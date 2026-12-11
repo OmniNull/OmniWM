@@ -212,7 +212,7 @@ Options for the Dwindle (BSP) layout.
 
 ## borders
 
-Border drawn around the focused window.
+Border drawn around the focused window. Finder's Quick Look previews get no border, so none lingers while a preview fades out.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
