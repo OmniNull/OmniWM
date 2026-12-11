@@ -73,8 +73,7 @@ final class HiddenBarClickForwarder {
             return true
         case let .clickFrame(frame):
             let posted = await postClick(at: frame, dispatched: dispatched)
-            guard !Task.isCancelled else { return false }
-            if recordsMissingMenus { scheduleMenuOpenDiagnostic(bundleID: key.bundleID) }
+            if posted, recordsMissingMenus, !Task.isCancelled { scheduleMenuOpenDiagnostic(bundleID: key.bundleID) }
             return posted
         case .unavailable:
             FallbackFiringRecorder.shared.note(.ax, "hiddenBarLocateTimeout")
@@ -155,7 +154,7 @@ final class HiddenBarClickForwarder {
             dispatched?.send()
             mouseDown.post(tap: .cghidEventTap)
             mouseUp.post(tap: .cghidEventTap)
-            try? await Task.sleep(for: Self.cursorRestoreDelay)
+            await Self.awaitPostedEvents()
         }
         if let restorePoint {
             CGWarpMouseCursorPosition(restorePoint)
@@ -198,7 +197,7 @@ final class HiddenBarClickForwarder {
             event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(CGMouseButton.right.rawValue))
             event.post(tap: .cghidEventTap)
         }
-        try? await Task.sleep(for: Self.cursorRestoreDelay)
+        await Self.awaitPostedEvents()
         if let previous, let cursor = CGEvent(source: nil)?.location, cursor.distanceSquared(to: point) <= 2,
            Self.pointerMotionCounts() == motionCounts, NSEvent.pressedMouseButtons == 0
         {
@@ -206,6 +205,10 @@ final class HiddenBarClickForwarder {
             onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: previous))
         }
         return true
+    }
+
+    private static func awaitPostedEvents() async {
+        await Task { try? await Task.sleep(for: cursorRestoreDelay) }.value
     }
 
     private func scheduleMenuOpenDiagnostic(bundleID: String) {
