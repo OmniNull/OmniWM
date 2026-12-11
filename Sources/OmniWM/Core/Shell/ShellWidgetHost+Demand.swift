@@ -63,6 +63,7 @@ extension ShellWidgetHost {
     }
 
     func publishStatusItemsDemand(_ demands: Bool) {
+        let demands = demands && !isPaused
         guard demands != demandsStatusItems else { return }
         demandsStatusItems = demands
         onStatusItemsDemandChange?(demands)

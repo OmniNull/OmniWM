@@ -167,10 +167,17 @@ final class StatusItemBridgeTests: XCTestCase {
             .wait("a layout change reads every running app") { !bridge.isRefreshing && record.resolves.count == 3 }
         XCTAssertEqual(record.resolves.last, [stats, clock])
 
+        let published = record.publications.count
         bridge.setDemand(false)
         bridge.handle(.init(layout: true, owners: []))
         XCTAssertFalse(bridge.isRefreshing)
         XCTAssertEqual(record.resolves.count, 3)
+        XCTAssertEqual(record.publications.count, published)
+
+        bridge.setDemand(true)
+        XCTAssertEqual(record.publications.last?.items.map(\.title), ["9:41", "1%", "2%"])
+        await changes.wait("returning demand reads again") { !bridge.isRefreshing && record.resolves.count == 4 }
+        bridge.setTargets(.init())
         XCTAssertEqual(record.publications.last?.items.count, 0)
     }
 

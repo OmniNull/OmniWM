@@ -103,6 +103,7 @@ final class StatusItemBridgeController {
         guard next != targets else { return }
         targets = next
         mirrors = mirrors.filter { next.mirrors.contains($0.key) }
+        items = items.filter { next.bundles.contains($0.key) }
         reconcileRuntime()
     }
 
@@ -125,6 +126,7 @@ final class StatusItemBridgeController {
         demanded = false
         targets = Targets()
         mirrors = [:]
+        items = [:]
         session.cancel()
         stopRuntime()
         itemService.stop()
@@ -133,7 +135,7 @@ final class StatusItemBridgeController {
     private func reconcileRuntime() {
         guard isNeeded else {
             stopRuntime()
-            onPublish?(StatusItemPublication(items: [], bitmaps: [:]))
+            if targets.bundles.isEmpty { onPublish?(StatusItemPublication(items: [], bitmaps: [:])) }
             return
         }
         itemService.start()
@@ -164,7 +166,6 @@ final class StatusItemBridgeController {
             itemService.post { agentWatch.end() }
         }
         running = [:]
-        items = [:]
     }
 
     private func installAppObserversIfNeeded() {

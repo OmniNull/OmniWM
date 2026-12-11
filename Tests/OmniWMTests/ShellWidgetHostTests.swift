@@ -1440,6 +1440,32 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertFalse(host.demandsVisibleContainers)
     }
 
+    func testStatusItemDemandPausesWhileTheSessionIsLockedOrTheDisplaysSleep() async throws {
+        let harness = try harness("""
+        function render(ctx)
+            local items = ctx.data.statusItems and ctx.data.statusItems.items or {}
+            return ui.text{ text = tostring(#items) }
+        end
+        """)
+        defer { harness.close() }
+        let host = harness.host
+        var demands: [Bool] = []
+        let (changes, changed) = boundedChanges()
+        host.onStatusItemsDemandChange = {
+            demands.append($0)
+            changed.yield()
+        }
+        await changes.wait("the widget asks for status items") { host.demandsStatusItems }
+        host.setLocked(true)
+        XCTAssertFalse(host.demandsStatusItems)
+        host.setDisplaysAsleep(true)
+        host.setLocked(false)
+        XCTAssertFalse(host.demandsStatusItems)
+        host.setDisplaysAsleep(false)
+        XCTAssertTrue(host.demandsStatusItems)
+        XCTAssertEqual(demands, [true, false, true])
+    }
+
     func testFinishedNotificationBatchSurvivesHostPopoutAndDrawerReopening() async throws {
         executionTimeAllowance = failureBound
         guard let screen = NSScreen.screens.first(where: { $0.displayId == CGMainDisplayID() }) else {

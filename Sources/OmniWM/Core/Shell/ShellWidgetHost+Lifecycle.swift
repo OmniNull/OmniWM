@@ -389,11 +389,13 @@ extension ShellWidgetHost {
         self.locked = locked
         feed?.setPaused(isPaused)
         pauseBarShaders()
+        publishHostDemands(dataDemand)
     }
 
     func setDisplaysAsleep(_ asleep: Bool) {
         displaysAsleep = asleep
         feed?.setPaused(isPaused)
         pauseBarShaders()
+        publishHostDemands(dataDemand)
     }
 }
