@@ -305,7 +305,7 @@ struct WorkspaceConfigurationRow: View {
             Spacer()
 
             Button(action: onEdit) {
-                Label("Edit \(configuration.effectiveDisplayName)", systemImage: "pencil.circle")
+                Label("Edit \(configuration.effectiveDisplayName)", systemImage: "pencil")
                     .labelStyle(.iconOnly)
             }
             .buttonStyle(.plain)
