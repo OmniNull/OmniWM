@@ -162,6 +162,32 @@ extension WMController {
         }
     }
 
+    func scratchpadToggleBringsForward(_ members: [WindowState]) -> Bool {
+        let focusedToken: WindowToken? = switch workspaceManager.nativeFocusOwner {
+        case let .managed(token): token
+        case let .external(identity): identity.verifiedManagedParentToken
+        case .ownedSurface: workspaceManager.focusSession.selectedManagedToken
+        case .none: nil
+        }
+        let pendingToken = workspaceManager.pendingFocusedToken
+        var canComeForward = false
+        for member in members {
+            let token = member.token
+            guard token != focusedToken,
+                  token != pendingToken,
+                  !layoutRefreshController.hasPendingRevealTransaction(for: token.windowId)
+            else {
+                return false
+            }
+            if !canComeForward {
+                canComeForward = workspaceManager.hiddenState(for: token) == nil
+                    && !workspaceManager.isWindowSuppressedByMacOS(token)
+                    && !isManagedWindowSuspendedForNativeFullscreen(token)
+            }
+        }
+        return canComeForward
+    }
+
     func revealScratchpadMembers(
         _ entries: [WindowState],
         in index: ScratchpadIndex,

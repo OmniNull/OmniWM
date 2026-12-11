@@ -183,9 +183,13 @@ extension WMController {
                 )
             }
         }
-        let targetWorkspaceId = scratchpadTarget(on: barMonitorId)?.workspaceId
-        let togglesOff = workspaceManager.revealedScratchpadIndex() == index
-            && scratchpadEntries(in: index).allSatisfy { $0.workspaceId == targetWorkspaceId }
+        var togglesOff = false
+        if workspaceManager.revealedScratchpadIndex() == index {
+            let targetWorkspaceId = scratchpadTarget(on: barMonitorId)?.workspaceId
+            let entries = scratchpadEntries(in: index)
+            togglesOff = entries.allSatisfy { $0.workspaceId == targetWorkspaceId }
+                && !scratchpadToggleBringsForward(entries)
+        }
         return WorkspaceBarScratchpadMenuTarget(index: index, isVisible: togglesOff, members: members)
     }
 
