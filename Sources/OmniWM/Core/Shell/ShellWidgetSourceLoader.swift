@@ -16,21 +16,17 @@ actor ShellWidgetSourceLoader {
 
         init(
             name: String, shellDirectory: URL, sourceURL: URL, directories: [URL], profile: String,
-            components: [ShellComponentInstance]? = nil, settings: [UInt8]? = nil,
-            pluginLayers: [ShellPluginDiscovery.Layer] = []
+            components: [ShellComponentInstance]? = nil, settings: [UInt8]? = nil
         ) {
             self.name = name
             self.sourceURL = sourceURL
-            self.directories = directories + pluginLayers.map(\.directory)
+            self.directories = directories
             self.profile = profile
             self.components = components
             self.settings = settings
             if let bundled = ShellDefaults.bundled, sourceURL == ShellConfig.bundledWidget(name) {
                 self.shellDirectory = bundled
                 self.libraryDirectories = [bundled]
-            } else if let pluginRoot = ShellPluginDiscovery.pluginRoot(containing: sourceURL, in: pluginLayers) {
-                self.shellDirectory = pluginRoot
-                self.libraryDirectories = [pluginRoot] + directories
             } else {
                 self.shellDirectory = shellDirectory
                 self.libraryDirectories = directories

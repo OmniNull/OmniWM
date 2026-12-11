@@ -151,8 +151,7 @@ enum ShellSettingsPreview {
         return ShellWidgetSourceLoader.Input(
             name: name, shellDirectory: config.directories.first ?? source.deletingLastPathComponent(),
             sourceURL: source, directories: config.directories, profile: config.profile, components: components,
-            settings: config.widgetSettings[name],
-            pluginLayers: config.pluginLayers
+            settings: config.widgetSettings[name]
         )
     }
 }

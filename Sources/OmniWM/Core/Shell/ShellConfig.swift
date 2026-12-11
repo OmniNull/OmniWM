@@ -34,7 +34,6 @@ struct ShellConfig: Equatable {
 
     var profile = ShellDefaults.profile
     var directories: [URL] = []
-    var pluginLayers: [ShellPluginDiscovery.Layer] = []
     var helperFiles: Set<URL> = []
     var barLayoutCustomized = false
     var themeName = "native"

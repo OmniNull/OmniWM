@@ -156,42 +156,6 @@ final class ShellModularStatusItemsTests: XCTestCase {
         XCTAssertEqual(above.minY, bottomBarSlot.maxY + StatusItemPopoverAnchor.gap, accuracy: 0.5)
     }
 
-    func testPluginDiscoveryFindsUserPluginsAndAppBundledWidgets() throws {
-        let tempRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: tempRoot) }
-
-        let configDir = tempRoot.appendingPathComponent("omniwm", isDirectory: true)
-        let shellDir = configDir.appendingPathComponent("shell", isDirectory: true)
-        let userPluginWidget = configDir
-            .appendingPathComponent("plugins/custom-pack/widgets/custom-meter", isDirectory: true)
-        let appsDir = tempRoot.appendingPathComponent("Applications", isDirectory: true)
-        let appWidget = appsDir
-            .appendingPathComponent("Vorssaint.app/Contents/Resources/OmniShell/widgets/vorssaint", isDirectory: true)
-
-        try FileManager.default.createDirectory(at: shellDir, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: userPluginWidget, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: appWidget, withIntermediateDirectories: true)
-        try Data("function render() return ui.row{} end\n".utf8)
-            .write(to: userPluginWidget.appendingPathComponent("init.luau"))
-        try Data("function render() return ui.row{} end\n".utf8)
-            .write(to: appWidget.appendingPathComponent("init.luau"))
-
-        let layers = ShellPluginDiscovery.discover(
-            shellDirectory: shellDir,
-            applicationDirectories: [appsDir],
-            runningBundleURLs: []
-        )
-        XCTAssertEqual(layers.map(\.name), ["custom-pack", "Vorssaint"])
-
-        var config = ShellConfig()
-        config.directories = [shellDir]
-        config.pluginLayers = layers
-        let layout = ShellBarLayout(config: config, shellDirectory: shellDir)
-        XCTAssertEqual(layout.source(of: "vorssaint"), .plugin("Vorssaint"))
-        XCTAssertEqual(layout.source(of: "custom-meter"), .plugin("custom-pack"))
-    }
-
     @MainActor
     func testLiveStatusItemBridgeAndBarRenderForRunningApps() async throws {
         let tempRoot = FileManager.default.temporaryDirectory
@@ -251,7 +215,7 @@ final class ShellModularStatusItemsTests: XCTestCase {
     }
 
     @MainActor
-    func testLiveMirrorCaptureAndVorssaintPluginRenderEndToEnd() async throws {
+    func testLiveMirrorCaptureRenderEndToEnd() async throws {
         let tempRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempRoot) }
@@ -259,21 +223,6 @@ final class ShellModularStatusItemsTests: XCTestCase {
         let configDir = tempRoot.appendingPathComponent("omniwm", isDirectory: true)
         let shellDir = configDir.appendingPathComponent("shell", isDirectory: true)
         _ = ShellDefaults.sync(into: shellDir)
-
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let vorssaintPluginSource = repoRoot.appendingPathComponent("omniwm-plugins/vorssaint", isDirectory: true)
-        if FileManager.default.fileExists(atPath: vorssaintPluginSource.path) {
-            let pluginsDest = configDir.appendingPathComponent("plugins/vorssaint", isDirectory: true)
-            try FileManager.default.createDirectory(
-                at: pluginsDest.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try FileManager.default.copyItem(at: vorssaintPluginSource, to: pluginsDest)
-        }
 
         let coordinator = ShellConfigurationCoordinator(shellDirectory: shellDir)
         let liveBundles = ["com.vorssaint.utils", "app.omlx", "com.if.Amphetamine"]
@@ -288,11 +237,6 @@ final class ShellModularStatusItemsTests: XCTestCase {
                 ],
                 to: .trailing
             )
-        }
-        if FileManager.default.fileExists(atPath: vorssaintPluginSource.path) {
-            try await coordinator.editBar { layout in
-                layout.add("vorssaint", to: .leading)
-            }
         }
 
         let config = ShellConfig.resolve(shellDirectory: shellDir)

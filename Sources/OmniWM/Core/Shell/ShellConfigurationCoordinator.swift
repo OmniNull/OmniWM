@@ -165,10 +165,7 @@ final class ShellConfigurationCoordinator {
             let schema = if metadataScope == MetadataScope(snapshot) {
                 widgetSchemas[widget] ?? widgetSchemas[base]
             } else {
-                try await catalogLoader.settings(
-                    widgets: [base],
-                    directories: snapshot.widgetSearchDirectories
-                )[base]
+                try await catalogLoader.settings(widgets: [base], directories: snapshot.directories)[base]
             }
             let entries = try changes.map { key, value in
                 guard let option = schema?.options[key], value.map(option.accepts) != false else {
@@ -415,15 +412,11 @@ extension ShellConfigurationCoordinator {
         guard changed else {
             return .init(schemas: widgetSchemas, catalog: catalog, network: network)
         }
-        let pluginWidgets = snapshot.pluginLayers.flatMap { layer in
-            ShellConfig.widgetFolders(in: layer.directory).map(\.lastPathComponent)
-        }
         let schemas = try await catalogLoader.settings(
-            widgets: (nextInputs?.widgets ?? []) + pluginWidgets,
-            directories: snapshot.widgetSearchDirectories
+            widgets: nextInputs?.widgets ?? [], directories: snapshot.directories
         )
         let catalog = if let root = snapshot.island?.root {
-            try await catalogLoader.load(directories: snapshot.widgetSearchDirectories, root: root)
+            try await catalogLoader.load(directories: snapshot.directories, root: root)
         } else { Optional<ShellConfigurationCatalog>.none }
         return .init(schemas: schemas, catalog: catalog, network: network)
     }

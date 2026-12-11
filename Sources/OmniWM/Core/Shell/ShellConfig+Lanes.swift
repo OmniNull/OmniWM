@@ -4,10 +4,6 @@
 import Foundation
 
 extension ShellConfig {
-    var widgetSearchDirectories: [URL] {
-        directories + pluginLayers.map(\.directory)
-    }
-
     static func bundledWidget(_ name: String) -> URL? {
         guard ShellSlotID.isValid(name) else { return nil }
         let base = ShellSlotID.base(name)
@@ -17,10 +13,7 @@ extension ShellConfig {
     func widget(_ name: String) -> URL? {
         guard ShellSlotID.isValid(name) else { return nil }
         let base = ShellSlotID.base(name)
-        guard Self.isName(base) else { return nil }
-        let relative = "widgets/\(base)/init.luau"
-        return file(relative) ?? pluginLayers.lazy.map { $0.directory.appendingPathComponent(relative) }
-            .first { FileManager.default.fileExists(atPath: $0.path) }
+        return Self.isName(base) ? file("widgets/\(base)/init.luau") : nil
     }
 
     func builtInWidget(_ name: String, replacing source: URL) -> URL? {
@@ -45,7 +38,7 @@ extension ShellConfig {
         guard ShellSlotID.isValid(name),
               includingUnplacedBarComponents || barLane(of: name) != nil,
               base != island?.root, base != hiddenBarWidget,
-              let descriptor = try? ShellComponentCatalog.load(base, directories: widgetSearchDirectories),
+              let descriptor = try? ShellComponentCatalog.load(base, directories: directories),
               descriptor.views.contains("bar")
         else { return nil }
         return descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName)

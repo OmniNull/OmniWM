@@ -165,7 +165,6 @@ struct ShellDesktopWidgetInspector: View {
         case .builtIn: "Built-in"
         case let .profile(name): editor.configuration.styleTitle(name)
         case .yours: "Your shell folder"
-        case let .plugin(name): name
         case nil: "Unavailable"
         }
     }

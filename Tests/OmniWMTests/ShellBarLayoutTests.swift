@@ -111,11 +111,22 @@ final class ShellBarLayoutTests: XCTestCase {
         XCTAssertEqual(layout.source(of: "mine"), .yours)
         XCTAssertEqual(layout.source(of: "clock"), .builtIn)
         XCTAssertNil(layout.source(of: "hidden-bar"))
-        XCTAssertEqual(layout.addable.map(\.name), ["mine", "clock", "weather"])
+        XCTAssertEqual(layout.addable.map(\.name), ["mine", "weather"])
         XCTAssertNil(ShellConfig.resolve(shellDirectory: shell).barLane(of: "mine"))
         XCTAssertEqual(ShellBarLayout.title(of: "system-stats"), "System Stats")
         XCTAssertEqual(ShellBarLayout.title(of: "fx-lab"), "FX Lab")
         XCTAssertEqual(ShellBarLayout.title(of: "omniwm"), "OmniWM")
+    }
+
+    func testOnlyMenuBarItemsStayAddableOnceTheyAreOnTheBar() throws {
+        let folder = shell.appendingPathComponent("default/widgets/status-item", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("function render(ctx) return ui.box{} end\n".utf8)
+            .write(to: folder.appendingPathComponent("init.luau"))
+        var layout = try ShellBarLayout.load(shellDirectory: shell).get()
+        layout.add("status-item", to: .trailing)
+        XCTAssertEqual(layout.trailing, ["clock", "status-item"])
+        XCTAssertEqual(layout.addable.map(\.name), ["mine", "status-item", "weather"])
     }
 
     func testEditsMoveAddAndRemoveWidgets() throws {
@@ -143,7 +154,7 @@ final class ShellBarLayoutTests: XCTestCase {
         layout.move("clock", to: .center)
         layout.remove("mine")
         layout.remove("weather")
-        XCTAssertEqual(Set(layout.addable.map(\.name)), ["weather", "mine", "clock"])
+        XCTAssertEqual(Set(layout.addable.map(\.name)), ["weather", "mine"])
         layout.add("mine", to: .trailing)
         XCTAssertEqual(layout.trailing, ["workspaces", "mine"])
     }
@@ -157,7 +168,7 @@ final class ShellBarLayoutTests: XCTestCase {
         let layout = try ShellBarLayout.load(shellDirectory: shell).get()
         XCTAssertEqual(layout.center, ["weather"])
         XCTAssertTrue(layout.customized)
-        XCTAssertEqual(layout.addable.map(\.name), ["mine", "clock"])
+        XCTAssertEqual(layout.addable.map(\.name), ["mine"])
     }
 
     func testAHandWrittenProfileTableSupportsTheSameEditsAsDottedKeys() throws {

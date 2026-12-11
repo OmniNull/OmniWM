@@ -13,7 +13,6 @@ struct ShellBarLayout: Equatable, Sendable {
         case builtIn
         case profile(String)
         case yours
-        case plugin(String)
     }
 
     struct Widget: Equatable, Identifiable, Sendable {
@@ -197,7 +196,7 @@ struct ShellBarLayout: Equatable, Sendable {
         }
     }
 
-    static let repeatableWidgets: Set<String> = ["status-item", "launcher", "stats", "clock", "world-clock"]
+    static let repeatableWidgets: Set<String> = ["status-item"]
 
     var addable: [Widget] {
         widgets.filter { lane(of: $0.name) == nil || Self.repeatableWidgets.contains($0.name) }
@@ -292,17 +291,13 @@ struct ShellBarLayout: Equatable, Sendable {
         let shell = shellDirectory.standardizedFileURL
         let builtIn = shellDirectory.appendingPathComponent(ShellDefaults.profile, isDirectory: true)
             .standardizedFileURL
-        let layerSources: [(URL, Source)] = config.directories.map { directory in
+        for directory in config.directories {
+            let entries = ShellConfig.widgetFolders(in: directory)
             let source: Source = switch directory.standardizedFileURL {
             case shell: .yours
             case builtIn: .builtIn
             default: .profile(config.profile)
             }
-            return (directory, source)
-        } + config.pluginLayers.map { ($0.directory, .plugin($0.name)) }
-
-        for (directory, source) in layerSources {
-            let entries = ShellConfig.widgetFolders(in: directory)
             for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 let name = entry.lastPathComponent
                 guard name != config.hiddenBarWidget, name != config.island?.root,

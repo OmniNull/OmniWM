@@ -70,7 +70,6 @@ extension ShellConfig {
             }
         }
         config.directories = directories(for: config.profile, in: shellDirectory)
-        config.pluginLayers = ShellPluginDiscovery.discover(shellDirectory: shellDirectory)
     }
 
     static func directories(for profile: String, in shellDirectory: URL) -> [URL] {
