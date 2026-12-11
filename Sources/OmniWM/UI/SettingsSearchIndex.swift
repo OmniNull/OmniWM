@@ -32,8 +32,6 @@ extension SettingsSearchIndex {
         setting("Enable Unified Search", section: .commandPalette),
         setting("Searched Modes", section: .commandPalette),
         setting("Clear Pick History", section: .commandPalette),
-        setting("Language", section: .general, anchor: "Language"),
-        setting("App Language", section: .general, anchor: "App Language"),
         setting("Startup", section: .general, anchor: "Startup"),
         setting("Start at Login", section: .general, anchor: "Start at Login"),
         setting("Open Login Items Settings...", section: .general, anchor: "Open Login Items Settings..."),

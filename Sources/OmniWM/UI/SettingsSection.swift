@@ -42,7 +42,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
             Presentation(
                 "General",
                 "gearshape",
-                "Language, startup, and updates."
+                "Startup and updates."
             )
         case .appearance:
             Presentation(

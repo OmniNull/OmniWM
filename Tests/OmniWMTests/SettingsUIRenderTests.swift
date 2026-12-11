@@ -650,7 +650,7 @@ import XCTest
 
         private func contentLabel(_ section: SettingsSection) -> String {
             switch section {
-            case .general: "App Language"
+            case .general: "Start at Login"
             case .appearance: "App Appearance"
             case .appTheming: "Apply Now"
             case .styles: "Bar Widgets"
