@@ -25,10 +25,10 @@ final class StatusItemMenuReader: Sendable {
         }
     }
 
-    func select(_ id: String) -> Selected {
+    func select(_ id: String, while current: @Sendable () -> Bool) -> Selected {
         menu.withLock { menu in
             guard var reader = menu.take() else { return (.ignored, nil) }
-            let result = reader.select(id: id)
+            let result = reader.select(id: id, pressing: current)
             if result != .performed, result != .unavailable { menu = reader }
             return (result, reader.page)
         }
@@ -69,7 +69,9 @@ struct StatusItemBackend {
             openMenu: { target, items in
                 await service.perform { _ in reader.open(target, among: items) } ?? (.unavailable, nil)
             },
-            selectMenu: { id in await service.perform { _ in reader.select(id) } ?? (.unavailable, nil) },
+            selectMenu: { id in
+                await service.perform { job in reader.select(id) { !job.isCancelled } } ?? (.unavailable, nil)
+            },
             closeMenu: { service.post { reader.close() } }
         )
     }
@@ -130,6 +132,7 @@ final class StatusItemSession {
     private var termination: NSObjectProtocol?
     private var menu: Menu?
     private var menuClosed: AsyncStream<Void>.Continuation?
+    private var selection: Task<Void, Never>?
 
     init(
         backend: StatusItemBackend,
@@ -269,9 +272,10 @@ final class StatusItemSession {
     }
 
     private func select(_ id: String, generation: Int) {
-        Task {
+        selection?.cancel()
+        selection = Task {
             let selected = await backend.selectMenu(id)
-            guard generation == self.generation else { return }
+            guard !Task.isCancelled, generation == self.generation else { return }
             switch selected.result {
             case .updated:
                 if let page = selected.page { menu?.update(page) }
@@ -287,6 +291,8 @@ final class StatusItemSession {
     private func menuDidClose(generation: Int) {
         guard generation == self.generation else { return }
         menu = nil
+        selection?.cancel()
+        selection = nil
         menuClosed?.finish()
     }
 
@@ -345,6 +351,8 @@ final class StatusItemSession {
         }
         menuClosed?.finish()
         menuClosed = nil
+        selection?.cancel()
+        selection = nil
         if let menu {
             self.menu = nil
             menu.close()

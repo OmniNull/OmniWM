@@ -14,18 +14,23 @@ final class StatusItemAgentWatch: Sendable {
         }
     }
 
-    private struct State {
-        var observer: AXObserver?
-        var runLoop: CFRunLoop?
+    private struct Source {
+        let observer: AXObserver
+        let runLoop: CFRunLoop
+    }
+
+    private struct Pending {
+        var armed = false
         var owners: Set<pid_t> = []
-        var pending = Changes()
+        var changes = Changes()
     }
 
     private static let notifications = [
         kAXLayoutChangedNotification, kAXMovedNotification, kAXTitleChangedNotification, kAXValueChangedNotification
     ]
 
-    private let state = Mutex(State())
+    private let source = Mutex<Source?>(nil)
+    private let pending = Mutex(Pending())
     private let onChange: @Sendable () -> Void
 
     init(onChange: @escaping @Sendable () -> Void) {
@@ -33,8 +38,8 @@ final class StatusItemAgentWatch: Sendable {
     }
 
     func arm(agent: pid_t) -> Bool {
-        state.withLock { state in
-            Self.remove(&state)
+        end()
+        let armed = source.withLock { source -> Bool in
             var created: AXObserver?
             guard AXObserverCreate(agent, statusItemAgentWatchCallback, &created) == .success,
                   let observer = created
@@ -46,55 +51,51 @@ final class StatusItemAgentWatch: Sendable {
                 subscribed = AXObserverAddNotification(observer, app, name as CFString, refcon) == .success
                     || subscribed
             }
-            guard subscribed else { return false }
-            let runLoop = CFRunLoopGetCurrent()
+            guard subscribed, let runLoop = CFRunLoopGetCurrent() else { return false }
             CFRunLoopAddSource(runLoop, AXObserverGetRunLoopSource(observer), .defaultMode)
-            state.observer = observer
-            state.runLoop = runLoop
+            source = Source(observer: observer, runLoop: runLoop)
             return true
         }
+        if armed { pending.withLock { $0.armed = true } }
+        return armed
     }
 
     func watch(owners: Set<pid_t>) {
-        state.withLock { $0.owners = owners }
+        pending.withLock { $0.owners = owners }
     }
 
     func takeChanges() -> Changes {
-        state.withLock { state in
-            let changes = state.pending
-            state.pending = Changes()
+        pending.withLock { state in
+            let changes = state.changes
+            state.changes = Changes()
             return changes
         }
     }
 
     func end() {
-        state.withLock { Self.remove(&$0) }
+        pending.withLock { $0 = Pending(owners: $0.owners) }
+        source.withLock { source in
+            guard let ended = source else { return }
+            CFRunLoopRemoveSource(ended.runLoop, AXObserverGetRunLoopSource(ended.observer), .defaultMode)
+            source = nil
+        }
     }
 
     fileprivate func note(_ notification: String, owner: pid_t?) {
-        let schedule = state.withLock { state -> Bool in
-            guard state.observer != nil else { return false }
-            let idle = state.pending.isEmpty
+        let schedule = pending.withLock { state -> Bool in
+            guard state.armed else { return false }
+            let idle = state.changes.isEmpty
             switch notification {
             case kAXTitleChangedNotification,
                  kAXValueChangedNotification:
                 guard let owner, state.owners.contains(owner) else { return false }
-                state.pending.owners.insert(owner)
+                state.changes.owners.insert(owner)
             default:
-                state.pending.layout = true
+                state.changes.layout = true
             }
             return idle
         }
         if schedule { onChange() }
-    }
-
-    private static func remove(_ state: inout State) {
-        if let observer = state.observer, let runLoop = state.runLoop {
-            CFRunLoopRemoveSource(runLoop, AXObserverGetRunLoopSource(observer), .defaultMode)
-        }
-        state.observer = nil
-        state.runLoop = nil
-        state.pending = Changes()
     }
 }
 

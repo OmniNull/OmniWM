@@ -36,12 +36,7 @@ extension WorkspaceBarManager {
 
     private func publishShellStatusItems(_ publication: StatusItemPublication) {
         guard let host = shellHost else { return }
-        for (id, image) in publication.bitmaps {
-            host.resources.setBitmap(image, for: id)
-        }
-        for id in statusItemBitmaps.replace(with: Set(publication.bitmaps.keys)) {
-            host.resources.setBitmap(nil, for: id)
-        }
+        statusItemBitmaps.publish(publication.bitmaps) { host.resources.setBitmap($0, for: $1) }
         host.updateStatusItems(ShellStatusItemsData(items: publication.items))
     }
 

@@ -32,22 +32,22 @@ enum HiddenBarIconCaptureService {
             guard let continuation = state.takeContinuation(orStore: .success(icons)) else { return }
             continuation.resume(returning: icons)
         }
+        let timeoutTask = Task {
+            do {
+                try await Task.sleep(for: timeout)
+            } catch {
+                return
+            }
+            captureTask.cancel()
+            guard let continuation = state.takeContinuation(orStore: .success([:])) else { return }
+            continuation.resume(returning: [:])
+        }
+        defer { timeoutTask.cancel() }
 
         return (try? await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 if let pendingResult = state.install(continuation) {
                     continuation.resume(with: pendingResult)
-                    return
-                }
-                Task {
-                    do {
-                        try await Task.sleep(for: timeout)
-                    } catch {
-                        return
-                    }
-                    captureTask.cancel()
-                    guard let continuation = state.takeContinuation(orStore: .success([:])) else { return }
-                    continuation.resume(returning: [:])
                 }
             }
         } onCancel: {

@@ -54,8 +54,10 @@ extension ShellDesktopEditor {
             let trimmed = bundle.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 let name = StatusItemBridgeController.appName(for: trimmed)
-                if case let .number(ordinal)? = configured["ordinal"], Int(ordinal) > 0 {
-                    return "\(name) #\(Int(ordinal) + 1)"
+                if case let .number(raw)? = configured["ordinal"], let ordinal = Int(exactly: raw.rounded(.down)),
+                   ordinal > 0, ordinal < Int.max
+                {
+                    return "\(name) #\(ordinal + 1)"
                 }
                 return name
             }

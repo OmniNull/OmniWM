@@ -20,6 +20,7 @@ final class StatusItemSessionTests: XCTestCase {
         var finished = 0
         var menus: [HiddenBarMenuPage] = []
         var menuCloses = 0
+        var menuPresses = 0
         var select: (@MainActor (String) -> Void)?
         var closed: (@MainActor () -> Void)?
     }
@@ -78,6 +79,7 @@ final class StatusItemSessionTests: XCTestCase {
         selections: [StatusItemMenuReader.Selected] = [],
         workspace: NotificationCenter = NotificationCenter(),
         stallingFirstPress gate: Gate? = nil,
+        stallingSelection selectGate: Gate? = nil,
         pressed: AsyncStream<Void>.Continuation? = nil
     ) -> StatusItemSession {
         var selections = selections
@@ -106,7 +108,17 @@ final class StatusItemSessionTests: XCTestCase {
                 $0.end()
             },
             openMenu: { _, _ in menu },
-            selectMenu: { _ in selections.isEmpty ? (.ignored, nil) : selections.removeFirst() },
+            selectMenu: { _ in
+                if let selectGate {
+                    await withCheckedContinuation {
+                        selectGate.press = $0
+                        pressed?.yield()
+                    }
+                }
+                guard !Task.isCancelled else { return (.ignored, nil) }
+                record.menuPresses += 1
+                return selections.isEmpty ? (.ignored, nil) : selections.removeFirst()
+            },
             closeMenu: {}
         )
         return StatusItemSession(
@@ -455,6 +467,29 @@ final class StatusItemSessionTests: XCTestCase {
         await finish(task, record)
         XCTAssertEqual(record.menus, [Self.page, next])
         XCTAssertEqual(record.menuCloses, 1)
+        XCTAssertEqual(record.presses.count, 0)
+        XCTAssertEqual(record.reports, [])
+    }
+
+    func testClosingTheMenuDropsASelectionStillWaitingOnTheWorker() async {
+        let record = Record()
+        let gate = Gate()
+        defer { gate.open() }
+        let (changes, changed) = boundedChanges()
+        let session = session(
+            record, menu: (.menu, Self.page), selections: [(.performed, nil)], stallingSelection: gate,
+            pressed: changed
+        )
+        let task = session.open(request(mode: .auto), menu: menu(record, changed: changed)) {
+            record.reports.append($0)
+        }
+        await changes.wait("the themed menu is shown") { !record.menus.isEmpty }
+        record.select?("first")
+        await changes.wait("the selection waits on the worker") { gate.press != nil }
+        record.closed?()
+        gate.open()
+        await finish(task, record)
+        XCTAssertEqual(record.menuPresses, 0)
         XCTAssertEqual(record.presses.count, 0)
         XCTAssertEqual(record.reports, [])
     }

@@ -63,7 +63,7 @@ final class StatusItemBridgeTests: XCTestCase {
         _ record: Record,
         running: [String: [pid_t]],
         notifications: NotificationCenter = NotificationCenter(),
-        resolve: @escaping ([MenuBarAppCandidate]) -> [String: [ResolvedMenuBarItem]],
+        resolve: @escaping ([MenuBarAppCandidate]) async -> [String: [ResolvedMenuBarItem]],
         captured: @escaping (Int) -> [MenuBarItemKey: CapturedIcon] = { _ in [:] },
         changed: AsyncStream<Void>.Continuation
     ) -> StatusItemBridgeController {
@@ -75,7 +75,7 @@ final class StatusItemBridgeTests: XCTestCase {
                 running: { bundles in running.filter { bundles.contains($0.key) } },
                 resolve: { candidates in
                     record.resolves.append(Set(candidates.map(\.bundleID)))
-                    return resolve(candidates)
+                    return await resolve(candidates)
                 },
                 capture: { _, previous in
                     record.captures += 1
@@ -206,6 +206,87 @@ final class StatusItemBridgeTests: XCTestCase {
         bridge.handle(.init(layout: true, owners: []))
         await changes.wait("unchanged pixels are captured once more") { !bridge.isRefreshing && record.captures == 3 }
         XCTAssertEqual(record.publications.last?.items.first?.mirrorImage, secondID)
+    }
+
+    func testMirrorSettingsWithoutAWholeOrdinalNeverTrap() {
+        var config = ShellConfig()
+        let ordinals: [(String, Double)] = [
+            ("nan", .nan), ("infinite", .infinity), ("huge", .greatestFiniteMagnitude), ("negative", -3),
+            ("fraction", 2.5)
+        ]
+        for (name, ordinal) in ordinals {
+            let slot = "status-item@\(name)"
+            config.trailing.append(slot)
+            var writer = ShellValueWriter()
+            writer.map(3)
+            writer.key("bundleID")
+            writer.string("com.example.\(name)")
+            writer.key("display")
+            writer.string("mirror")
+            writer.key("ordinal")
+            writer.number(ordinal)
+            config.widgetSettings[slot] = writer.bytes
+        }
+        let targets = StatusItemBridgeController.targets(in: config)
+        XCTAssertEqual(targets.bundles, ["com.example.huge", "com.example.negative", "com.example.fraction"])
+        XCTAssertEqual(targets.mirrors, [
+            StatusItemTarget(bundleID: "com.example.negative", ordinal: 0, identifier: nil),
+            StatusItemTarget(
+                bundleID: "com.example.fraction",
+                ordinal: Int(ordinals[4].1.rounded(.down)),
+                identifier: nil
+            )
+        ])
+    }
+
+    func testUnchangedMirrorBitmapsAreNotWrittenAgain() throws {
+        var bitmaps = ShellBitmapSet()
+        var writes: [(id: String, installed: Bool)] = []
+        let image = try Self.icon(red: 1).image
+        for ids in [["mirror/1"], ["mirror/1"], ["mirror/2"], ["mirror/2"]] {
+            bitmaps.publish(Dictionary(uniqueKeysWithValues: ids.map { ($0, image) })) {
+                writes.append(($1, $0 != nil))
+            }
+        }
+        XCTAssertEqual(writes.map(\.id), ["mirror/1", "mirror/2", "mirror/1"])
+        XCTAssertEqual(writes.map(\.installed), [true, true, false])
+    }
+
+    func testAClickCancelsAnInFlightRefreshAndRefreshesAgainAfterIt() async {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let (release, releaser) = AsyncStream.makeStream(of: Void.self)
+        defer { releaser.finish() }
+        let bundle = "com.example.stats"
+        let pid: pid_t = 4301
+        var cancelled: [Bool] = []
+        let bridge = bridge(record, running: [bundle: [pid]], resolve: { _ in
+            if record.resolves.count == 1 {
+                changed.yield()
+                for await _ in release {
+                    break
+                }
+                cancelled.append(Task.isCancelled)
+            }
+            return [bundle: Self.items(bundle, pid: pid, titles: ["1%"])]
+        }, changed: changed)
+        defer { bridge.stop() }
+        bridge.setTargets(.init(bundles: [bundle]))
+        bridge.setDemand(true)
+        await changes.wait("the first read waits on the worker") { record.resolves.count == 1 }
+        bridge.open(
+            StatusItemSession.Request(
+                target: StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil),
+                candidates: [MenuBarAppCandidate(bundleID: bundle, pid: pid)],
+                display: CGDisplayBounds(CGMainDisplayID()), button: .left, mode: .native, placement: nil
+            ),
+            menu: nil
+        ) { _ in }
+        await changes.wait("the click's read runs again afterwards") {
+            record.resolves.count == 2 && !bridge.isRefreshing
+        }
+        XCTAssertEqual(cancelled, [true])
+        XCTAssertEqual(record.publications.last?.items.map(\.title), ["1%"])
     }
 
     func testStatusItemsReachWidgetsThroughTheirOwnStoreAndRevision() {

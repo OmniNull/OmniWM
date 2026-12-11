@@ -14,6 +14,15 @@ struct ShellBitmapSet {
         live = bitmaps
         return stale
     }
+
+    mutating func publish(_ bitmaps: [String: CGImage], to set: (CGImage?, String) -> Void) {
+        for (id, image) in bitmaps where !live.contains(id) {
+            set(image, id)
+        }
+        for id in replace(with: Set(bitmaps.keys)) {
+            set(nil, id)
+        }
+    }
 }
 
 struct ShellDragState: Equatable {

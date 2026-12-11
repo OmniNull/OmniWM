@@ -230,7 +230,7 @@ struct HiddenBarMenuReader {
         return .menu
     }
 
-    mutating func select(id: String) -> HiddenBarMenuSession.SelectionResult {
+    mutating func select(id: String, pressing current: () -> Bool = { true }) -> HiddenBarMenuSession.SelectionResult {
         guard let owner, let page else { return .ignored }
         guard id == page.backID || actions[id] != nil else { return .ignored }
         guard ownerIsCurrent(owner) else { return .unavailable }
@@ -248,6 +248,7 @@ struct HiddenBarMenuReader {
                 try loadPage()
                 return .updated
             }
+            guard current() else { return .ignored }
             return press(snapshot.element) == .success ? .performed : .unavailable
         } catch {
             return .unavailable

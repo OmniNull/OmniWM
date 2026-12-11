@@ -54,6 +54,7 @@ final class StatusItemBridgeController {
     private var mirrorGeneration = 0
     private var appObservers: [NSObjectProtocol] = []
     private var pending: Set<String> = []
+    private var refreshing: Set<String> = []
     private var refresh: Task<Void, Never>?
 
     init(
@@ -103,6 +104,7 @@ final class StatusItemBridgeController {
         report: @escaping @MainActor (String) -> Void
     ) {
         itemService.start()
+        yieldRefresh()
         let bundleID = request.target.bundleID
         let task = session.open(request, menu: menu, report: report)
         Task { [weak self] in
@@ -134,10 +136,19 @@ final class StatusItemBridgeController {
         setNeedsRefresh(targets.bundles)
     }
 
+    private func yieldRefresh() {
+        guard let refresh else { return }
+        refresh.cancel()
+        self.refresh = nil
+        pending.formUnion(refreshing)
+        refreshing = []
+    }
+
     private func stopRuntime() {
         refresh?.cancel()
         refresh = nil
         pending = []
+        refreshing = []
         appObservers.forEach(sources.notifications.removeObserver)
         appObservers = []
         if let agentWatch {
@@ -221,6 +232,7 @@ final class StatusItemBridgeController {
         while isNeeded, !pending.isEmpty, !session.isActive, !Task.isCancelled {
             let bundles = pending
             pending = []
+            refreshing = bundles
             let candidates = bundles.flatMap { bundle in
                 (running[bundle] ?? []).map { MenuBarAppCandidate(bundleID: bundle, pid: $0) }
             }
@@ -233,7 +245,9 @@ final class StatusItemBridgeController {
             guard isNeeded, !Task.isCancelled else { break }
             publish()
         }
-        if !Task.isCancelled { refresh = nil }
+        guard !Task.isCancelled else { return }
+        refresh = nil
+        refreshing = []
     }
 
     private func resolve(_ candidates: [MenuBarAppCandidate]) async -> [String: [ResolvedMenuBarItem]]? {
@@ -256,12 +270,9 @@ extension StatusItemBridgeController {
             targets.bundles.insert(bundle)
             guard fields["display"]?.string == "mirror" else { continue }
             let identifier = fields["identifier"]?.string.flatMap { $0.isEmpty ? nil : $0 }
-            let ordinal = fields["ordinal"]?.number.map { max(0, Int($0)) } ?? 0
-            targets.mirrors.insert(StatusItemTarget(
-                bundleID: bundle,
-                ordinal: identifier == nil ? ordinal : 0,
-                identifier: identifier
-            ))
+            let configuredOrdinal = (fields["ordinal"]?.number ?? 0).rounded(.down)
+            guard let ordinal = Int(exactly: identifier == nil ? max(0, configuredOrdinal) : 0) else { continue }
+            targets.mirrors.insert(StatusItemTarget(bundleID: bundle, ordinal: ordinal, identifier: identifier))
         }
         return targets
     }
