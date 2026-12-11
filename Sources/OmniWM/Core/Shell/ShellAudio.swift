@@ -170,8 +170,8 @@ enum ShellAudio {
         value(kAudioProcessPropertyPID, of: process).map { pid_t(bitPattern: $0) }
     }
 
-    static func isRunningInput(_ process: AudioObjectID) -> Bool {
-        value(kAudioProcessPropertyIsRunningInput, of: process) ?? 0 != 0
+    static func isRunningInput(_ process: AudioObjectID) -> Bool? {
+        value(kAudioProcessPropertyIsRunningInput, of: process).map { $0 != 0 }
     }
 
     static func isOwn(uid: String?) -> Bool {

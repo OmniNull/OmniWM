@@ -24,7 +24,7 @@ final class PrivacyMonitor: ShellDeviceSource {
     struct Hardware {
         var processes: @MainActor () -> [AudioObjectID] = ShellAudio.otherProcesses
         var cameras: @MainActor () -> [CMIOObjectID] = PrivacyMonitor.cameras
-        var inputRunning: @MainActor (AudioObjectID) -> Bool = ShellAudio.isRunningInput
+        var inputRunning: @MainActor (AudioObjectID) -> Bool? = ShellAudio.isRunningInput
         var cameraRunning: @MainActor (CMIOObjectID) -> Bool = PrivacyMonitor.isRunningSomewhere
         var addAudioListener: (@MainActor (
             AudioObjectID, AudioObjectPropertyAddress, @escaping AudioObjectPropertyListenerBlock
@@ -94,15 +94,17 @@ final class PrivacyMonitor: ShellDeviceSource {
                 remove(listener.registration)
             }
         }
-        for (process, listener) in audio where listener.running && !hardware.inputRunning(process) {
-            audio[process]?.running = false
-            changed = true
-        }
-        for process in processes where audio[process] == nil {
-            listen(to: process, ShellAudio.runningInputAddress)
-            if audio[process] != nil {
-                audio[process]?.running = hardware.inputRunning(process)
+        for process in processes {
+            if let index = audio.index(forKey: process) {
+                guard audio.values[index].running, hardware.inputRunning(process) == false else { continue }
+                audio.values[index].running = false
                 changed = true
+            } else {
+                listen(to: process, ShellAudio.runningInputAddress)
+                if audio[process] != nil {
+                    audio[process]?.running = hardware.inputRunning(process) ?? false
+                    changed = true
+                }
             }
         }
         return changed
@@ -132,7 +134,7 @@ final class PrivacyMonitor: ShellDeviceSource {
         if object == kAudioObjectSystemObject {
             guard reconcileAudio() else { return }
         } else {
-            audio[object]?.running = hardware.inputRunning(object)
+            audio[object]?.running = hardware.inputRunning(object) ?? false
         }
         publish()
     }
