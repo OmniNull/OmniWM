@@ -402,10 +402,11 @@ final class StatusItemSession {
 
 extension StatusItemSession {
     private func select(_ id: String, generation: Int) {
-        selection?.cancel()
+        guard selection == nil else { return }
         selection = Task {
             let selected = await backend.selectMenu(id)
             guard !Task.isCancelled, generation == self.generation else { return }
+            selection = nil
             switch selected.result {
             case .updated:
                 if let page = selected.page { menu?.update(page) }

@@ -21,6 +21,7 @@ final class StatusItemSessionTests: XCTestCase {
         var menus: [HiddenBarMenuPage] = []
         var menuCloses = 0
         var menuPresses = 0
+        var chosen: [String] = []
         var reveals: [pid_t] = []
         var conceals: [String] = []
         var moves: [UInt32] = []
@@ -122,8 +123,9 @@ final class StatusItemSessionTests: XCTestCase {
                 reads += 1
                 return menu(reads)
             },
-            selectMenu: { _ in
-                if let selectGate {
+            selectMenu: { id in
+                record.chosen.append(id)
+                if record.chosen.count == 1, let selectGate {
                     await withCheckedContinuation {
                         selectGate.press = $0
                         pressed?.yield()
@@ -533,6 +535,35 @@ final class StatusItemSessionTests: XCTestCase {
         await finish(task, record)
         XCTAssertEqual(record.menuPresses, 0)
         XCTAssertEqual(record.presses.count, 0)
+        XCTAssertEqual(record.reports, [])
+    }
+
+    func testAChoiceMadeWhileTheLastOneRunsIsDroppedSoTheMenuKeepsItsPage() async {
+        let record = Record()
+        let gate = Gate()
+        defer { gate.open() }
+        let next = HiddenBarMenuPage(title: "More", rows: [], backID: "back")
+        let (changes, changed) = boundedChanges()
+        let session = session(
+            record, menu: { _ in .init(result: .menu, page: Self.page) },
+            selections: [(.updated, next), (.performed, nil)],
+            stallingSelection: gate,
+            pressed: changed
+        )
+        let task = session.open(request(mode: .auto), menu: menu(record, changed: changed)) {
+            record.reports.append($0)
+        }
+        await changes.wait("the themed menu is shown") { !record.menus.isEmpty }
+        record.select?("first")
+        await changes.wait("the first choice waits on the worker") { gate.press != nil }
+        record.select?("second")
+        gate.open()
+        await changes.wait("the first choice's page replaces the menu") { record.menus.count == 2 }
+        record.select?("third")
+        await finish(task, record)
+        XCTAssertEqual(record.chosen, ["first", "third"])
+        XCTAssertEqual(record.menus, [Self.page, next])
+        XCTAssertEqual(record.menuCloses, 1)
         XCTAssertEqual(record.reports, [])
     }
 
