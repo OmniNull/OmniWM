@@ -10,6 +10,7 @@ import XCTest
 @MainActor
 final class ShellBarIconSizeTests: XCTestCase {
     private static let scales: [Double] = [1, 1.5]
+    private static let textMeasurementGrid: CGFloat = 1
     private static let overriddenBarSymbol = 20.0
     private static let bundledLookModule = "lib/look.luau"
 
@@ -100,16 +101,19 @@ final class ShellBarIconSizeTests: XCTestCase {
                         .first
                 )
                 let label = try XCTUnwrap(layout.core.elements { widget.text.string($0.text) == String(volume) }.first)
-                let width = try ShellLayerScene.engineQueue.sync {
+                let (width, tolerance) = try ShellLayerScene.engineQueue.sync {
                     let layer = try XCTUnwrap(scene.layers[label.slot])
-                    let contents = layer.contents as AnyObject?
-                    let image = try XCTUnwrap(contents.map { $0 as! CGImage })
-                    return CGFloat(image.width) / layer.contentsScale
+                    let contents = try XCTUnwrap(layer.contents as CFTypeRef?)
+                    let image = try XCTUnwrap(
+                        CFGetTypeID(contents) == CGImage.typeID ? unsafeDowncast(contents, to: CGImage.self) : nil
+                    )
+                    let pixelGrid = 1 / layer.contentsScale
+                    return (CGFloat(image.width) * pixelGrid, max(Self.textMeasurementGrid, pixelGrid) / 2)
                 }
                 let labelCenter = CGRect(layout.core.absoluteFrame(of: label)).minX + width / 2
                 XCTAssertEqual(
                     labelCenter, CGRect(layout.core.absoluteFrame(of: symbol)).midX,
-                    accuracy: 0.5, "volume=\(volume), scale=\(scale)"
+                    accuracy: tolerance, "volume=\(volume), scale=\(scale)"
                 )
             }
         }
