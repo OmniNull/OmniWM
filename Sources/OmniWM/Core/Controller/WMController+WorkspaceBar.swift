@@ -275,8 +275,10 @@ extension WMController {
     ]
 
     func publishManagedFullscreenChange() {
-        guard ipcApplicationBridge?.hasSubscribers(for: .windowsChanged) == true else { return }
-        publishWorkspaceDataChanges([.windowsChanged])
+        guard let ipcApplicationBridge, ipcApplicationBridge.hasSubscribers(for: .windowsChanged) else { return }
+        Task {
+            await ipcApplicationBridge.publishEvent(.windowsChanged)
+        }
     }
 
     private func publishWorkspaceDataChanges(_ channels: consuming [IPCSubscriptionChannel]) {

@@ -147,19 +147,6 @@ final class IPCSessionEventPublicationTests: XCTestCase {
         XCTAssertNil(trailing)
     }
 
-    private func nextEvent(in stream: AsyncStream<IPCEventEnvelope>) async throws -> IPCEventEnvelope {
-        let received = expectation(description: "IPC envelope received")
-        var delivered: IPCEventEnvelope?
-        let consumer = Task { @MainActor in
-            var iterator = stream.makeAsyncIterator()
-            delivered = await iterator.next()
-            received.fulfill()
-        }
-        defer { consumer.cancel() }
-        await fulfillment(of: [received], timeout: failureBound)
-        return try XCTUnwrap(delivered, "Expected an IPC envelope before the deadline")
-    }
-
     private func displays(in delivered: IPCEventEnvelope?) throws -> [IPCDisplayQuerySnapshot] {
         let event = try XCTUnwrap(delivered)
         XCTAssertEqual(event.channel, .displayChanged)

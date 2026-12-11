@@ -274,14 +274,11 @@ final class NiriColumnIPCTests: XCTestCase {
             sessionToken: "session",
             authorizationToken: "token"
         )
-        var windowEvents = await bridge.stream(for: .windowsChanged).makeAsyncIterator()
+        let windowEvents = await bridge.stream(for: .windowsChanged)
         controller.ipcApplicationBridge = bridge
         controller.hasStartedServices = true
         controller.surfaceReconciler.reconcileNow()
-        var deadline = scheduleTimeout(via: bridge)
-        let initialRaw = await windowEvents.next()
-        deadline.cancel()
-        _ = try XCTUnwrap(initialRaw)
+        _ = try await nextEvent(in: windowEvents)
 
         let token = fixture.windows[0].token
         manager.withNiriViewportState(for: fixture.workspaceId) { state in
@@ -290,18 +287,10 @@ final class NiriColumnIPCTests: XCTestCase {
         }
 
         XCTAssertEqual(controller.commandHandler.perform(.managed, controller: controller), .executed)
-        deadline = scheduleTimeout(via: bridge)
-        let enteredRaw = await windowEvents.next()
-        deadline.cancel()
-        let entered = try XCTUnwrap(enteredRaw)
-        XCTAssertEqual(try isFullscreen(of: token, in: entered), true)
+        try await awaitWindowsEvent(in: windowEvents, reportingFullscreen: true, for: token)
 
         XCTAssertEqual(controller.commandHandler.perform(.managed, controller: controller), .executed)
-        deadline = scheduleTimeout(via: bridge)
-        let leftRaw = await windowEvents.next()
-        deadline.cancel()
-        let left = try XCTUnwrap(leftRaw)
-        XCTAssertEqual(try isFullscreen(of: token, in: left), false)
+        try await awaitWindowsEvent(in: windowEvents, reportingFullscreen: false, for: token)
 
         await bridge.shutdown()
     }
@@ -341,28 +330,17 @@ final class NiriColumnIPCTests: XCTestCase {
             sessionToken: "session",
             authorizationToken: "token"
         )
-        var windowEvents = await bridge.stream(for: .windowsChanged).makeAsyncIterator()
+        let windowEvents = await bridge.stream(for: .windowsChanged)
         controller.ipcApplicationBridge = bridge
         controller.hasStartedServices = true
         controller.surfaceReconciler.reconcileNow()
-        var deadline = scheduleTimeout(via: bridge)
-        let initialRaw = await windowEvents.next()
-        deadline.cancel()
-        _ = try XCTUnwrap(initialRaw)
+        _ = try await nextEvent(in: windowEvents)
 
         XCTAssertEqual(controller.commandHandler.perform(.managed, controller: controller), .executed)
-        deadline = scheduleTimeout(via: bridge)
-        let enteredRaw = await windowEvents.next()
-        deadline.cancel()
-        let entered = try XCTUnwrap(enteredRaw)
-        XCTAssertEqual(try isFullscreen(of: token, in: entered), true)
+        try await awaitWindowsEvent(in: windowEvents, reportingFullscreen: true, for: token)
 
         XCTAssertEqual(controller.commandHandler.perform(.managed, controller: controller), .executed)
-        deadline = scheduleTimeout(via: bridge)
-        let leftRaw = await windowEvents.next()
-        deadline.cancel()
-        let left = try XCTUnwrap(leftRaw)
-        XCTAssertEqual(try isFullscreen(of: token, in: left), false)
+        try await awaitWindowsEvent(in: windowEvents, reportingFullscreen: false, for: token)
 
         await bridge.shutdown()
     }
@@ -416,19 +394,17 @@ final class NiriColumnIPCTests: XCTestCase {
         XCTAssertEqual(shown, expected.map { $0 == .intersecting }, line: line)
     }
 
-    private func scheduleTimeout(
-        via bridge: IPCApplicationBridge,
-        timeout: Duration = .seconds(2)
-    ) -> Task<Void, Never> {
-        Task { @MainActor in
-            try? await Task.sleep(for: timeout)
-            guard !Task.isCancelled else { return }
-            await bridge.shutdown()
+    private func awaitWindowsEvent(
+        in events: AsyncStream<IPCEventEnvelope>,
+        reportingFullscreen expected: Bool,
+        for token: WindowToken
+    ) async throws {
+        _ = try await nextEvent(in: events) { event in
+            try self.isFullscreen(of: token, in: event) == expected
         }
     }
 
-    private func isFullscreen(of token: WindowToken, in event: IPCEventEnvelope?) throws -> Bool? {
-        let event = try XCTUnwrap(event)
+    private func isFullscreen(of token: WindowToken, in event: IPCEventEnvelope) throws -> Bool? {
         guard case let .windows(result) = event.result.payload else {
             XCTFail("unexpected payload \(event.result.payload)")
             return nil
