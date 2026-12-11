@@ -264,6 +264,83 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         )
     }
 
+    func testNiriNativeResizeFitsTheNeighborAndPreservesTheDraggedWidth() throws {
+        for (index, delta) in [CGFloat(160), -160].enumerated() {
+            let fixture = try makeFixture(.niri, pid: pid_t(834_012 + index))
+            let controller = fixture.controller
+            controller.motionPolicy.animationsEnabled = false
+            controller.settings.niri.shrinkToFit = true
+            controller.updateNiriConfig(shrinkToFit: true)
+            fixture.manager.withNiriViewportState(for: fixture.workspaceId) { state in
+                state.jumpOffset(to: -controller.innerGap(for: fixture.monitor))
+            }
+            try fixture.confirmLayout()
+            let blocker = blockRefreshes(fixture)
+            defer { unblockRefreshes(fixture, blocker: blocker) }
+
+            let (resized, neighbor) = (fixture.tokens[0], fixture.tokens[1])
+            let before = try fixture.frames()
+            let start = try XCTUnwrap(before[resized])
+            let neighborStart = try XCTUnwrap(before[neighbor])
+            let neighborSpec = try fixture.column(neighbor).width
+            let press = CGPoint(x: start.maxX - 2, y: start.midY)
+            let release = CGPoint(x: press.x + delta, y: press.y)
+            let drag = try beginEdgeDrag(fixture, of: resized, at: press, draggedTo: release)
+            XCTAssertTrue(try report(grown(start, right: delta), for: drag, in: fixture))
+            fixture.handler.dispatchMouseUp(at: release)
+
+            let fitted = try fixture.frames()
+            let resizedFrame = try XCTUnwrap(fitted[resized])
+            let neighborFrame = try XCTUnwrap(fitted[neighbor])
+            XCTAssertEqual(resizedFrame.width, start.width + delta, accuracy: FrameTolerance.frameWrite)
+            XCTAssertEqual(neighborFrame.width, neighborStart.width - delta, accuracy: FrameTolerance.frameWrite)
+            XCTAssertEqual(resizedFrame.minX, start.minX, accuracy: FrameTolerance.frameWrite)
+            XCTAssertEqual(neighborFrame.maxX, neighborStart.maxX, accuracy: FrameTolerance.frameWrite)
+            XCTAssertEqual(try fixture.column(neighbor).width, neighborSpec)
+
+            XCTAssertTrue(undo(fixture))
+            XCTAssertEqual(try fixture.frames(), before)
+            XCTAssertTrue(controller.niriLayoutHandler.stepLayoutHistory(.redo))
+            XCTAssertEqual(try fixture.frames(), fitted)
+        }
+    }
+
+    func testNiriRedoReleasesTheOldFitWhenGapsChange() throws {
+        let fixture = try makeFixture(.niri, pid: 834_014)
+        let controller = fixture.controller
+        controller.motionPolicy.animationsEnabled = false
+        controller.settings.niri.shrinkToFit = true
+        controller.updateNiriConfig(shrinkToFit: true)
+        let gap = controller.innerGap(for: fixture.monitor)
+        fixture.manager.withNiriViewportState(for: fixture.workspaceId) { $0.jumpOffset(to: -gap) }
+        try fixture.confirmLayout()
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+
+        let (resized, neighbor) = (fixture.tokens[0], fixture.tokens[1])
+        let start = try fixture.frame(resized)
+        let neighborColumn = try fixture.column(neighbor)
+        let press = CGPoint(x: start.maxX - 2, y: start.midY)
+        let release = CGPoint(x: press.x - 160, y: press.y)
+        let drag = try beginEdgeDrag(fixture, of: resized, at: press, draggedTo: release)
+        XCTAssertTrue(try report(grown(start, right: -160), for: drag, in: fixture))
+        fixture.handler.dispatchMouseUp(at: release)
+        let fittedWidth = try XCTUnwrap(neighborColumn.fittedWidth)
+
+        XCTAssertTrue(undo(fixture))
+        _ = try fixture.frames()
+        XCTAssertNil(neighborColumn.fittedWidth)
+        XCTAssertTrue(controller.niriLayoutHandler.stepLayoutHistory(.redo))
+        _ = try fixture.frames()
+        XCTAssertEqual(neighborColumn.fittedWidth, fittedWidth)
+
+        controller.setGapSize(2 * gap, publishChange: false)
+        let frames = try fixture.frames()
+        XCTAssertNil(neighborColumn.fittedWidth)
+        XCTAssertEqual(try XCTUnwrap(frames[resized]).width, start.width - 160, accuracy: FrameTolerance.frameWrite)
+        XCTAssertLessThan(try XCTUnwrap(frames[neighbor]).width, fittedWidth)
+    }
+
     func testPortraitPrimaryEdgesAdopt() throws {
         for (index, top) in [false, true].enumerated() {
             let fixture = try makeFixture(.niri, portrait: true, pid: pid_t(836_401 + index))

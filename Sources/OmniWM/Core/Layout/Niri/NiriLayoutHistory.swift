@@ -76,6 +76,8 @@ struct NiriLayoutSnapshot {
     let manualWidthColumnCount: Int?
     let manualHeightColumnCount: Int?
     let focused: WindowToken?
+    var shrinkToFitColumnIds: Set<NodeId> = []
+    var shrinkToFitGeometry: NiriShrinkToFitGeometry?
     var away: [NiriLayoutAway] = []
     var foreignTransfer: NiriForeignTransfer?
 
@@ -88,6 +90,8 @@ struct NiriLayoutSnapshot {
             && zip(columns, other.columns).allSatisfy { $0.hasSameLayout(as: $1) }
             && manualWidthColumnCount == other.manualWidthColumnCount
             && manualHeightColumnCount == other.manualHeightColumnCount
+            && shrinkToFitColumnIds == other.shrinkToFitColumnIds
+            && shrinkToFitGeometry == other.shrinkToFitGeometry
     }
 }
 
@@ -250,7 +254,9 @@ extension NiriLayoutEngine {
             columns: root.columns.map(layoutSnapshotColumn),
             manualWidthColumnCount: workspace.manualWidthColumnCount,
             manualHeightColumnCount: workspace.manualHeightColumnCount,
-            focused: focused
+            focused: focused,
+            shrinkToFitColumnIds: workspace.shrinkToFitColumnIds,
+            shrinkToFitGeometry: workspace.shrinkToFitGeometry
         )
     }
 
@@ -386,15 +392,21 @@ extension NiriLayoutEngine {
             column.remove()
         }
 
+        var restoredFitColumns: Set<NodeId> = []
         for (column, _, container) in placed {
             column.sizing.restore(to: container, engine: self)
             container.displayMode = column.displayMode
             container.setActiveTileIdx(column.activeTile)
             updateTabbedColumnVisibility(column: container)
+            if snapshot.shrinkToFitColumnIds.contains(column.id) {
+                restoredFitColumns.insert(container.id)
+            }
         }
         let workspace = ensureState(for: workspaceId)
         workspace.manualWidthColumnCount = snapshot.manualWidthColumnCount
         workspace.manualHeightColumnCount = snapshot.manualHeightColumnCount
+        workspace.shrinkToFitColumnIds = restoredFitColumns
+        workspace.shrinkToFitGeometry = restoredFitColumns.isEmpty ? nil : snapshot.shrinkToFitGeometry
         return true
     }
 }
