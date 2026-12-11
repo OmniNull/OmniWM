@@ -754,6 +754,36 @@ final class HotkeyChordTests: XCTestCase {
         )
     }
 
+    func testAChordNamingBothShiftKeysNeedsBothDown() throws {
+        let rightHyper = "Right Control+Right Option+Right Shift+Right Command"
+        let both = try XCTUnwrap(KeySymbolMapper.fromHumanReadable(rightHyper + "+Left Shift+H"))
+        let rightOnly = try XCTUnwrap(KeySymbolMapper.fromHumanReadable(rightHyper + "+H"))
+        func flags(left: UInt32, right: UInt32) -> UInt64 {
+            ModifierFlagMask.all.reduce(0) { result, mask in
+                result
+                    | (left & mask.carbon != 0 ? mask.independent | mask.left : 0)
+                    | (right & mask.carbon != 0 ? mask.independent | mask.right : 0)
+            }
+        }
+        let keyCode = UInt32(kVK_ANSI_H)
+        let shift = UInt32(shiftKey)
+        let rightHyperDown = flags(left: 0, right: rightOnly.modifiers)
+        let withLeftShift = rightHyperDown | flags(left: shift, right: 0)
+
+        XCTAssertEqual(both.sidedModifiers.side(for: shift), .both)
+        XCTAssertTrue(CommandHotkeyTapMatcher.matches(both, keyCode: keyCode, rawFlags: withLeftShift))
+        XCTAssertEqual(
+            CommandHotkeyTapMatcher.rejectionReason(both, keyCode: keyCode, rawFlags: rightHyperDown),
+            "needs L\(KeySymbolMapper.modifierSymbols(shift))"
+        )
+        XCTAssertTrue(CommandHotkeyTapMatcher.matches(rightOnly, keyCode: keyCode, rawFlags: rightHyperDown))
+        XCTAssertFalse(CommandHotkeyTapMatcher.matches(rightOnly, keyCode: keyCode, rawFlags: withLeftShift))
+        XCTAssertFalse(both.conflicts(with: rightOnly))
+        XCTAssertEqual(KeySymbolMapper.fromHumanReadable(both.humanReadableString), both)
+        XCTAssertTrue(both.humanReadableString.contains("Left Shift"))
+        XCTAssertTrue(both.humanReadableString.contains("Right Shift"))
+    }
+
     func testRejectionReasonAgreesWithMatchesAcrossCases() {
         let either = KeyBinding(keyCode: UInt32(kVK_ANSI_1), modifiers: UInt32(optionKey))
         let bindings = [either, either.settingSide(.left), either.settingSide(.right)]

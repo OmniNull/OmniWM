@@ -298,6 +298,7 @@ private struct HotkeyBindingControl: View {
         case .either: "Either side"
         case .left: "Left side"
         case .right: "Right side"
+        case .both: "Both sides"
         }
     }
 
