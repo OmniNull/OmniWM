@@ -44,7 +44,8 @@ extension LayoutRefreshController {
         _ entry: WindowState,
         monitor: Monitor,
         onSuccess: PostLayoutAction? = nil,
-        revealGroupId: UInt64? = nil
+        revealGroupId: UInt64? = nil,
+        animated: Bool = false
     ) -> Bool {
         guard let controller,
               let hiddenState = controller.workspaceManager.hiddenState(for: entry.token),
@@ -58,7 +59,8 @@ extension LayoutRefreshController {
             monitor: monitor,
             hiddenState: hiddenState,
             onSuccess: onSuccess,
-            revealGroupId: revealGroupId
+            revealGroupId: revealGroupId,
+            animated: animated
         )
     }
 
@@ -67,16 +69,20 @@ extension LayoutRefreshController {
         monitor: Monitor,
         hiddenState: HiddenState,
         onSuccess: PostLayoutAction? = nil,
-        revealGroupId: UInt64? = nil
+        revealGroupId: UInt64? = nil,
+        animated: Bool = false
     ) -> Bool {
         guard let controller else { return false }
         let entry = controller.workspaceManager.entry(for: entry.token) ?? entry
         let reveal = HiddenRevealContext(
             entry: entry, monitor: monitor, hiddenState: hiddenState,
             onSuccess: onSuccess, revealGroupId: revealGroupId,
-            frameEntry: [(entry.pid, entry.windowId)]
+            frameEntry: [(entry.pid, entry.windowId)],
+            animated: animated
         )
-        switch restoreWindowFromHiddenState(entry, monitor: monitor, hiddenState: hiddenState) {
+        let operation = restoreWindowFromHiddenState(entry, monitor: monitor, hiddenState: hiddenState)
+        if case .asyncFrame = operation {} else { scratchpadSlides.abandon(entry.windowId) }
+        switch operation {
         case .none:
             guard hiddenState.workspaceInactive else {
                 if entry.axRef != nil { controller.axManager.suppressFrameWrites(reveal.frameEntry) }
@@ -135,6 +141,7 @@ extension LayoutRefreshController {
         controller: WMController
     ) -> Bool {
         guard let axRef = reveal.entry.axRef else {
+            scratchpadSlides.abandon(reveal.entry.windowId)
             guard controller.shellAppWindowManager.setFrame(frame, for: reveal.entry.token),
                   controller.shellAppWindowManager.setHidden(false, for: reveal.entry.token)
             else { return false }
@@ -143,6 +150,7 @@ extension LayoutRefreshController {
             return true
         }
         if !shouldUsePendingRevealTransaction(for: reveal.entry, hiddenState: reveal.hiddenState) {
+            scratchpadSlides.abandon(reveal.entry.windowId)
             prepareImmediateReveal(reveal, controller: controller)
             controller.axManager.forceApplyNextFrame(for: reveal.entry.windowId)
             controller.axManager.applyFramesParallel([
@@ -161,6 +169,7 @@ extension LayoutRefreshController {
         ) else {
             return true
         }
+        if slidesScratchpadReveal(reveal, transactionId: transactionId, targetFrame: frame) { return true }
         if reveal.entry.axRef != nil { controller.axManager.unsuppressFrameWrites(reveal.frameEntry) }
         controller.axManager.forceApplyNextFrame(for: reveal.entry.windowId)
         controller.axManager.applyFramesParallel(
@@ -175,6 +184,20 @@ extension LayoutRefreshController {
         return true
     }
 
+    private func slidesScratchpadReveal(
+        _ reveal: HiddenRevealContext,
+        transactionId: UInt64,
+        targetFrame: CGRect
+    ) -> Bool {
+        reveal.hiddenState.isScratchpad && scratchpadSlides.reveal(
+            reveal.entry,
+            transactionId: transactionId,
+            targetFrame: targetFrame,
+            monitor: reveal.monitor,
+            animated: reveal.animated
+        )
+    }
+
     private struct HiddenRevealContext {
         let entry: WindowState
         let monitor: Monitor
@@ -182,5 +205,6 @@ extension LayoutRefreshController {
         let onSuccess: PostLayoutAction?
         let revealGroupId: UInt64?
         let frameEntry: [(pid: pid_t, windowId: Int)]
+        let animated: Bool
     }
 }

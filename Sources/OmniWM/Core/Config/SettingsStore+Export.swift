@@ -40,6 +40,7 @@ extension SettingsStore {
             animationsEnabled: animationsEnabled,
             animationSpeed: animationSpeed,
             slideWorkspaceSwitches: slideWorkspaceSwitches,
+            slideScratchpads: slideScratchpads,
             pausePalettePasteDuringSecureInput: pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: showSecureInputExplanation,
             launcher: launcher,
@@ -70,6 +71,7 @@ extension SettingsStore {
         animationsEnabled = export.animationsEnabled
         animationSpeed = export.animationSpeed
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
+        slideScratchpads = export.slideScratchpads
         pausePalettePasteDuringSecureInput = export.pausePalettePasteDuringSecureInput
         showSecureInputExplanation = export.showSecureInputExplanation
         clipboard.apply(export.clipboard)

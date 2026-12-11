@@ -13,8 +13,8 @@ extension LayoutRefreshController {
     }
 
     private enum HideOperationResolution {
-        case movable(WindowPositionPlan, hiddenState: HiddenState)
-        case alreadyHidden(WindowPositionPlan, hiddenState: HiddenState)
+        case movable(WindowPositionPlan, hiddenState: HiddenState, currentFrame: CGRect)
+        case alreadyHidden(WindowPositionPlan, hiddenState: HiddenState, currentFrame: CGRect)
         case unavailable
     }
 
@@ -61,6 +61,7 @@ extension LayoutRefreshController {
             return .unavailable
         }
 
+        let plan = WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size))
         let moveEpsilon: CGFloat = 0.01
         if abs(frame.origin.x - origin.x) < moveEpsilon,
            abs(frame.origin.y - origin.y) < moveEpsilon
@@ -73,15 +74,9 @@ extension LayoutRefreshController {
                     controller: controller
                 )
             }
-            return .alreadyHidden(
-                WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size)),
-                hiddenState: hiddenState
-            )
+            return .alreadyHidden(plan, hiddenState: hiddenState, currentFrame: frame)
         }
-        return .movable(
-            WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size)),
-            hiddenState: hiddenState
-        )
+        return .movable(plan, hiddenState: hiddenState, currentFrame: frame)
     }
 
     private func updatedHiddenState(
@@ -157,9 +152,11 @@ extension LayoutRefreshController {
         side: HideSide,
         reason: HideReason,
         hiddenPlacementMonitors: [HiddenPlacementMonitorContext]? = nil,
-        observedFrame: CGRect? = nil
+        observedFrame: CGRect? = nil,
+        animated: Bool = false
     ) -> Bool {
         guard let controller else { return false }
+        if reason != .scratchpad { scratchpadSlides.abandon(entry.windowId) }
         if entry.target.hostedMetadata != nil {
             return hideHostedWindow(
                 entry,
@@ -178,16 +175,28 @@ extension LayoutRefreshController {
             hiddenPlacementMonitors: hiddenPlacementMonitors,
             observedFrame: observedFrame
         ) {
-        case let .movable(plan, hiddenState):
+        case let .movable(plan, hiddenState, currentFrame):
             controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
             controller.axManager.cancelPendingFrameJobs([frameEntry], reason: "hide")
             controller.axManager.suppressFrameWrites([frameEntry])
+            if reason == .scratchpad,
+               scratchpadSlides.park(plan, from: currentFrame, monitor: monitor, animated: animated)
+            {
+                return true
+            }
             applyParkPositionPlans([plan], movablePlans: [plan], animationTick: false)
             return true
-        case let .alreadyHidden(plan, hiddenState):
+        case let .alreadyHidden(plan, hiddenState, currentFrame):
             controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
             controller.axManager.cancelPendingFrameJobs([frameEntry], reason: "hide")
             controller.axManager.suppressFrameWrites([frameEntry])
+            if reason == .scratchpad, scratchpadSlides.isSliding(entry.windowId) {
+                if scratchpadSlides.park(plan, from: currentFrame, monitor: monitor, animated: animated) {
+                    return true
+                }
+                applyParkPositionPlans([plan], movablePlans: [plan], animationTick: false)
+                return true
+            }
             applyParkPositionPlans([plan], movablePlans: [], animationTick: false)
             return true
         case .unavailable:
@@ -241,6 +250,7 @@ extension LayoutRefreshController {
 
         for target in targets {
             let entry = target.entry
+            if !scratchpadSlides.isIdle { scratchpadSlides.abandon(entry.windowId) }
             if routeHostedHide(target, reason: reason, preserveInactive: preserveWorkspaceInactive) { continue }
             let observation = parkBoundsObservation(for: target, epoch: observationEpoch, controller: controller)
             switch resolveHideOperation(
@@ -255,12 +265,12 @@ extension LayoutRefreshController {
                 observedFrame: reusableParkFrame(for: entry.token, matching: observation, controller: controller),
                 observingParkBounds: observation
             ) {
-            case let .movable(movePlan, hiddenState):
+            case let .movable(movePlan, hiddenState, _):
                 controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
                 hiddenJobs.append((entry.pid, entry.windowId))
                 parkPlans.append(movePlan)
                 movableParkPlans.append(movePlan)
-            case let .alreadyHidden(plan, hiddenState):
+            case let .alreadyHidden(plan, hiddenState, _):
                 controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
                 hiddenJobs.append((entry.pid, entry.windowId))
                 parkPlans.append(plan)

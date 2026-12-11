@@ -84,6 +84,7 @@ enum SettingsFieldID: String, CaseIterable {
     case generalPreventSleepEnabled = "general.preventSleepEnabled"
     case generalRestoreReopenedAppWindows = "general.restoreReopenedAppWindows"
     case generalShowSecureInputExplanation = "general.showSecureInputExplanation"
+    case generalSlideScratchpads = "general.slideScratchpads"
     case generalSlideWorkspaceSwitches = "general.slideWorkspaceSwitches"
     case generalSystemHyperTrigger = "general.systemHyperTrigger"
     case generalUpdateChecksEnabled = "general.updateChecksEnabled"

@@ -58,6 +58,7 @@ import QuartzCore
     private var pendingRevealTransactionsByWindowId: [Int: PendingRevealTransaction] = [:]
     private var pendingRevealVerificationTasksByWindowId: [Int: Task<Void, Never>] = [:]
     private(set) lazy var revealGroups = ScratchpadRevealGroups(controller: controller)
+    private(set) lazy var scratchpadSlides = ScratchpadSlideController(refresh: self)
     var closingAnimationIdsByObjectId: [ObjectIdentifier: UUID] = [:]
     var lastSubmittedClosingFramesByAnimationId: [UUID: CGRect] = [:]
     var nativeFullscreenRestoredFrameApplyTokens: Set<WindowToken> = []
@@ -115,6 +116,7 @@ import QuartzCore
     func resetState() {
         retireSteamUpdaterWindow()
         workspaceSwipe.cancelAll(reason: "reset")
+        scratchpadSlides.discardAll()
         let discardedScratchpadIndices = revealGroups.indices()
         layoutState.activeRefreshTask?.cancel()
         layoutState.activeRefreshTask = nil
@@ -383,6 +385,7 @@ extension LayoutRefreshController {
             [(transaction.pid, transaction.windowId)],
             reason: "scratchpad-reveal-cancelled"
         )
+        scratchpadSlides.returnCancelledReveal(token)
     }
 
     func completePendingRevealTransaction(
