@@ -146,17 +146,18 @@ enum SystemStatsSampler {
         defer { IOObjectRelease(iterator) }
         while case let service = IOIteratorNext(iterator), service != 0 {
             defer { IOObjectRelease(service) }
-            var properties: Unmanaged<CFMutableDictionary>?
-            guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-                  let dictionary = properties?.takeRetainedValue() as? [String: Any],
-                  let stats = dictionary["PerformanceStatistics"] as? [String: Any],
-                  let utilization = (stats["Device Utilization %"] as? NSNumber)?.doubleValue
+            guard let stats = ShellIORegistry.dictionary("PerformanceStatistics" as CFString, of: service),
+                  let utilization = gpuUtilization(in: stats)
             else {
                 continue
             }
-            return min(max(utilization / 100, 0), 1)
+            return utilization
         }
         return nil
+    }
+
+    static func gpuUtilization(in stats: CFDictionary) -> Double? {
+        ShellIORegistry.double("Device Utilization %" as CFString, in: stats).map { min(max($0 / 100, 0), 1) }
     }
 
     static func uptime() -> TimeInterval {

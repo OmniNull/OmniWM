@@ -113,6 +113,49 @@ final class SystemStatsSamplerTests: XCTestCase {
         }
     }
 
+    func testGPUUtilizationReadsOnlyThePerformanceStatisticsProperty() {
+        let key = "Device Utilization %"
+        let percent = 37.0
+        let above = 150.0
+        let below = -5.0
+        let rows: [(stats: [String: Any], expected: Double?)] = [
+            ([key: percent], percent / 100),
+            ([key: above], 1),
+            ([key: below], 0),
+            ([key: "\(percent)"], nil),
+            (["Renderer Utilization %": percent], nil)
+        ]
+        for (index, row) in rows.enumerated() {
+            let legacy = (row.stats[key] as? NSNumber).map { min(max($0.doubleValue / 100, 0), 1) }
+            XCTAssertEqual(legacy, row.expected, "row \(index)")
+            XCTAssertEqual(
+                SystemStatsSampler.gpuUtilization(in: row.stats as CFDictionary),
+                row.expected,
+                "row \(index)"
+            )
+        }
+        XCTAssertEqual(SystemStatsSampler.gpuUtilization() == nil, Self.legacyGPUUtilization() == nil)
+    }
+
+    private static func legacyGPUUtilization() -> Double? {
+        var iterator = io_iterator_t(0)
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator)
+            == KERN_SUCCESS
+        else { return nil }
+        defer { IOObjectRelease(iterator) }
+        while case let service = IOIteratorNext(iterator), service != 0 {
+            defer { IOObjectRelease(service) }
+            var properties: Unmanaged<CFMutableDictionary>?
+            guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+                  let dictionary = properties?.takeRetainedValue() as? [String: Any],
+                  let stats = dictionary["PerformanceStatistics"] as? [String: Any],
+                  let utilization = (stats["Device Utilization %"] as? NSNumber)?.doubleValue
+            else { continue }
+            return min(max(utilization / 100, 0), 1)
+        }
+        return nil
+    }
+
     func testMemoryUsedFormula() {
         XCTAssertEqual(
             SystemStatsSampler.memoryUsed(activePages: 100, wiredPages: 50, compressedPages: 25, pageSize: 16384),
