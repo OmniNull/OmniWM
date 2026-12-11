@@ -14,6 +14,12 @@ final class StatusItemBridgeController {
         var bundles: Set<String> = []
         var mirrors: Set<StatusItemTarget> = []
         var readouts = false
+
+        mutating func merge(_ other: Targets) {
+            bundles.formUnion(other.bundles)
+            mirrors.formUnion(other.mirrors)
+            readouts = readouts || other.readouts
+        }
     }
 
     struct Sources {
@@ -46,8 +52,10 @@ final class StatusItemBridgeController {
     private let forwarder: HiddenBarClickForwarder
     private let sources: Sources
     private var agentWatch: StatusItemAgentWatch?
-    private var demanded = false
-    private var targets = Targets()
+    private var slots: [String: Targets] = [:]
+    private var shown: Set<String> = []
+    private var configured = Targets()
+    private var live = Targets()
     private var running: [String: [pid_t]] = [:]
     private var names: [String: String] = [:]
     private var items: [String: [ResolvedMenuBarItem]] = [:]
@@ -82,29 +90,33 @@ final class StatusItemBridgeController {
     }
 
     var isNeeded: Bool {
-        demanded && !targets.bundles.isEmpty
+        !live.bundles.isEmpty
     }
 
     var isRefreshing: Bool {
         refresh != nil
     }
 
-    func setDemand(_ isDemanded: Bool) {
-        guard demanded != isDemanded else { return }
-        demanded = isDemanded
-        reconcileRuntime()
+    func setShown(_ next: Set<String>) {
+        guard next != shown else { return }
+        shown = next
+        retarget()
     }
 
     func updateTargets(from config: ShellConfig) {
-        setTargets(Self.targets(in: config))
+        slots = Self.slots(in: config)
+        retarget()
     }
 
-    func setTargets(_ next: Targets) {
-        guard next != targets else { return }
-        targets = next
+    func setTargets(_ next: Targets, live nextLive: Targets) {
+        guard next != configured || nextLive != live else { return }
+        let previous = (configured: configured, live: live)
+        configured = next
+        live = nextLive
         mirrors = mirrors.filter { next.mirrors.contains($0.key) }
         items = items.filter { next.bundles.contains($0.key) }
-        reconcileRuntime()
+        pending.formIntersection(nextLive.bundles)
+        reconcileRuntime(after: previous)
     }
 
     func open(
@@ -123,8 +135,10 @@ final class StatusItemBridgeController {
     }
 
     func stop() {
-        demanded = false
-        targets = Targets()
+        slots = [:]
+        shown = []
+        configured = Targets()
+        live = Targets()
         mirrors = [:]
         items = [:]
         session.cancel()
@@ -132,19 +146,26 @@ final class StatusItemBridgeController {
         itemService.stop()
     }
 
-    private func reconcileRuntime() {
+    private func reconcileRuntime(after previous: (configured: Targets, live: Targets)) {
         guard isNeeded else {
             stopRuntime()
-            if targets.bundles.isEmpty { onPublish?(StatusItemPublication(items: [], bitmaps: [:])) }
+            if configured.bundles.isEmpty { onPublish?(StatusItemPublication(items: [], bitmaps: [:])) }
             return
         }
+        let starting = previous.live.bundles.isEmpty
         itemService.start()
         installAppObserversIfNeeded()
-        running = sources.running(targets.bundles)
-        dropEndedProcesses()
-        armAgentWatch()
-        publish()
-        setNeedsRefresh(targets.bundles)
+        if starting || previous.configured.bundles != configured.bundles {
+            running = sources.running(configured.bundles)
+        }
+        if starting { dropEndedProcesses() }
+        if starting || previous.live.readouts != live.readouts {
+            armAgentWatch()
+        } else {
+            agentWatch?.watch(owners: liveOwners)
+        }
+        if starting || previous.configured != configured { publish() }
+        setNeedsRefresh(starting ? live.bundles : Self.revealed(live, after: previous.live))
     }
 
     private func dropEndedProcesses() {
@@ -198,7 +219,7 @@ final class StatusItemBridgeController {
             if launched { armAgentWatch() }
             return
         }
-        guard targets.bundles.contains(bundle) else { return }
+        guard configured.bundles.contains(bundle) else { return }
         if launched {
             running[bundle, default: []].append(pid)
             if let name, !name.isEmpty { names[bundle] = name }
@@ -209,7 +230,7 @@ final class StatusItemBridgeController {
                 items[bundle] = nil
             }
         }
-        agentWatch?.watch(owners: Set(running.values.joined()))
+        agentWatch?.watch(owners: liveOwners)
         publish()
         if launched { setNeedsRefresh([bundle]) }
     }
@@ -220,8 +241,8 @@ final class StatusItemBridgeController {
             Task { @MainActor [weak self] in self?.agentChanged() }
         }
         agentWatch = watch
-        watch.watch(owners: Set(running.values.joined()))
-        let readouts = targets.readouts
+        watch.watch(owners: liveOwners)
+        let readouts = live.readouts
         itemService.post { _ = watch.arm(agent: agent, readouts: readouts) }
     }
 
@@ -231,7 +252,7 @@ final class StatusItemBridgeController {
 
     func handle(_ changes: StatusItemAgentWatch.Changes) {
         guard isNeeded else { return }
-        if changes.layout { return setNeedsRefresh(Set(running.keys)) }
+        if changes.layout { return setNeedsRefresh(live.bundles) }
         setNeedsRefresh(Set(running.compactMap { bundle, pids in
             pids.contains(where: changes.owners.contains) ? bundle : nil
         }))
@@ -239,7 +260,7 @@ final class StatusItemBridgeController {
 
     private func setNeedsRefresh(_ bundles: Set<String>) {
         guard isNeeded else { return }
-        pending.formUnion(bundles.filter { running[$0] != nil })
+        pending.formUnion(bundles.filter { live.bundles.contains($0) && running[$0] != nil })
         guard refresh == nil, !pending.isEmpty, !session.isActive else { return }
         refresh = Task { [weak self] in await self?.drainRefreshes() }
     }
@@ -275,24 +296,47 @@ final class StatusItemBridgeController {
 }
 
 extension StatusItemBridgeController {
-    static func targets(in config: ShellConfig) -> Targets {
-        var targets = Targets()
+    static func slots(in config: ShellConfig) -> [String: Targets] {
+        var slots: [String: Targets] = [:]
         let placed = config.leading + config.center + config.trailing + config.drawers.flatMap(\.widgets)
         for slot in placed where ShellSlotID.base(slot) == "status-item" {
             let fields = ShellWidgetSettingsModel.fields(widget: slot, config: config)
             guard let bundle = fields["bundleID"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !bundle.isEmpty
             else { continue }
-            targets.bundles.insert(bundle)
             let display = fields["display"]?.string ?? "themed"
-            targets.readouts = targets.readouts || display == "themed" || display == "text_only"
-            guard display == "mirror" else { continue }
+            var targets = Targets(bundles: [bundle], readouts: display == "themed" || display == "text_only")
             let identifier = fields["identifier"]?.string.flatMap { $0.isEmpty ? nil : $0 }
             let configuredOrdinal = (fields["ordinal"]?.number ?? 0).rounded(.down)
-            guard let ordinal = Int(exactly: identifier == nil ? max(0, configuredOrdinal) : 0) else { continue }
-            targets.mirrors.insert(StatusItemTarget(bundleID: bundle, ordinal: ordinal, identifier: identifier))
+            if display == "mirror", let ordinal = Int(exactly: identifier == nil ? max(0, configuredOrdinal) : 0) {
+                targets.mirrors.insert(StatusItemTarget(bundleID: bundle, ordinal: ordinal, identifier: identifier))
+            }
+            slots[slot, default: Targets()].merge(targets)
         }
-        return targets
+        return slots
+    }
+
+    private func retarget() {
+        var all = Targets()
+        var shownTargets = Targets()
+        for (slot, targets) in slots {
+            all.merge(targets)
+            if shown.contains(slot) { shownTargets.merge(targets) }
+        }
+        setTargets(all, live: shownTargets)
+    }
+
+    private static func revealed(_ live: Targets, after previous: Targets) -> Set<String> {
+        if live.readouts, !previous.readouts { return live.bundles }
+        var bundles = live.bundles.subtracting(previous.bundles)
+        for mirror in live.mirrors where !previous.mirrors.contains(mirror) {
+            bundles.insert(mirror.bundleID)
+        }
+        return bundles
+    }
+
+    private var liveOwners: Set<pid_t> {
+        Set(live.bundles.flatMap { running[$0] ?? [] })
     }
 
     static func runningTargets(_ bundles: Set<String>) -> [String: [pid_t]] {
@@ -308,7 +352,7 @@ extension StatusItemBridgeController {
         let display = CGDisplayBounds(CGMainDisplayID())
         let displays = StatusItemSession.activeDisplays()
         var captures: [StatusItemTarget: ResolvedMenuBarItem] = [:]
-        for target in targets.mirrors where bundles.contains(target.bundleID) {
+        for target in live.mirrors where bundles.contains(target.bundleID) {
             if let item = target.item(in: items[target.bundleID] ?? [], on: display, displays: displays) {
                 captures[target] = item
             }
@@ -352,7 +396,7 @@ extension StatusItemBridgeController {
         let displays = StatusItemSession.activeDisplays()
         var snapshots: [ShellStatusItemSnapshot] = []
         var bitmaps: [String: CGImage] = [:]
-        for bundle in targets.bundles.sorted() {
+        for bundle in configured.bundles.sorted() {
             let name = appName(for: bundle)
             let shown = StatusItemTarget.shown(items[bundle] ?? [], on: display, displays: displays)
             guard running[bundle] != nil, !shown.isEmpty else {

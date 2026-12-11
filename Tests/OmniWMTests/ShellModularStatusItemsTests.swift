@@ -191,7 +191,8 @@ final class ShellModularStatusItemsTests: XCTestCase {
         for (hint, values) in options {
             _ = try await coordinator.addConfiguredSlot(base: "status-item", hint: hint, options: values, to: .trailing)
         }
-        let targets = StatusItemBridgeController.targets(in: ShellConfig.resolve(shellDirectory: shell))
+        let slots = StatusItemBridgeController.slots(in: ShellConfig.resolve(shellDirectory: shell))
+        let targets = slots.values.reduce(into: StatusItemBridgeController.Targets()) { $0.merge($1) }
         XCTAssertEqual(targets.bundles, ["com.example.themed", "com.example.mirror"])
         XCTAssertTrue(targets.readouts)
         XCTAssertEqual(targets.mirrors, [

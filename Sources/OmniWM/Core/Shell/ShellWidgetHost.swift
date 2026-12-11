@@ -354,7 +354,8 @@ final class ShellWidgetHost {
     var demandsWindowTitles = false
     var demandsBarWindowLayout = false
     var demandsVisibleContainers = false
-    var demandsStatusItems = false
+    var shownStatusItems: Set<String> = []
+    var hiddenBars: Set<Monitor.ID> = []
     var layoutGeneration: UInt64 = 0
     var widgets: [String: WidgetState] = [:]
     var trips: [String: Trip] = [:]
@@ -408,7 +409,7 @@ final class ShellWidgetHost {
     var onBarWindowLayoutDemandChange: (@MainActor (Bool) -> Void)?
     var onVisibleContainersDemandChange: (@MainActor (Bool) -> Void)?
     var onSourceFilesChanged: (@MainActor () -> Void)?
-    var onStatusItemsDemandChange: (@MainActor (Bool) -> Void)?
+    var onStatusItemsDemandChange: (@MainActor (Set<String>) -> Void)?
     var onConfigChange: (@MainActor (ShellConfig) -> Void)?
     var onPaletteChange: (@MainActor (ShellTheme) -> Void)?
     var onWidgetMenu: (@MainActor (ShellWidgetMenuRequest) -> Void)?

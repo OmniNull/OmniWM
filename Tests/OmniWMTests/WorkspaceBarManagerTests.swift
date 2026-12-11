@@ -847,6 +847,23 @@ final class WorkspaceBarManagerTests: XCTestCase {
         )
     }
 
+    func testAnAutoHiddenBarIsReportedHiddenToTheShellUntilItIsRevealed() throws {
+        controller.settings.workspaceBar.autoHide = true
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let manager = controller.workspaceBarManager
+        manager.setup(controller: controller, settings: controller.settings)
+        defer { manager.cleanup() }
+        var bar = barSurface(itemCount: 1)
+        bar.visible = false
+        bar.retainWhileHidden = true
+        manager.apply([bar])
+        let host = try XCTUnwrap(manager.shellHost)
+        XCTAssertEqual(host.hiddenBars, [monitor.id])
+        bar.visible = true
+        manager.apply([bar])
+        XCTAssertEqual(host.hiddenBars, [])
+    }
+
     func testRevealAndFullscreenVisibilityLeaveTheMenuBarHoldAlone() throws {
         controller.settings.workspaceBar.fullWidth = true
         controller.settings.workspaceBar.autoHide = true

@@ -5,14 +5,14 @@ import AppKit
 
 extension WorkspaceBarManager {
     func configureStatusItemBridge(for host: ShellWidgetHost) {
-        host.onStatusItemsDemandChange = { [weak self] demanded in
-            self?.setShellStatusItemsDemand(demanded)
+        host.onStatusItemsDemandChange = { [weak self] shown in
+            self?.setShownStatusItems(shown)
         }
     }
 
-    func setShellStatusItemsDemand(_ demanded: Bool) {
-        guard demanded || statusItemBridge != nil else { return }
-        statusItems().setDemand(demanded)
+    func setShownStatusItems(_ shown: Set<String>) {
+        guard !shown.isEmpty || statusItemBridge != nil else { return }
+        statusItems().setShown(shown)
     }
 
     func stopStatusItems() {

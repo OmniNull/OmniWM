@@ -1440,7 +1440,7 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertFalse(host.demandsVisibleContainers)
     }
 
-    func testStatusItemDemandPausesWhileTheSessionIsLockedOrTheDisplaysSleep() async throws {
+    func testStatusItemDemandFollowsOnlyAShownUnpausedSurface() async throws {
         let harness = try harness("""
         function render(ctx)
             local items = ctx.data.statusItems and ctx.data.statusItems.items or {}
@@ -1449,21 +1449,26 @@ final class ShellWidgetClickTests: XCTestCase {
         """)
         defer { harness.close() }
         let host = harness.host
-        var demands: [Bool] = []
+        var demands: [Set<String>] = []
         let (changes, changed) = boundedChanges()
         host.onStatusItemsDemandChange = {
             demands.append($0)
             changed.yield()
         }
-        await changes.wait("the widget asks for status items") { host.demandsStatusItems }
+        await changes.wait("the widget asks for status items") { !host.shownStatusItems.isEmpty }
+        let shown = host.shownStatusItems
         host.setLocked(true)
-        XCTAssertFalse(host.demandsStatusItems)
+        XCTAssertEqual(host.shownStatusItems, [])
         host.setDisplaysAsleep(true)
         host.setLocked(false)
-        XCTAssertFalse(host.demandsStatusItems)
+        XCTAssertEqual(host.shownStatusItems, [])
         host.setDisplaysAsleep(false)
-        XCTAssertTrue(host.demandsStatusItems)
-        XCTAssertEqual(demands, [true, false, true])
+        XCTAssertEqual(host.shownStatusItems, shown)
+        host.setBar(on: Harness.bar.monitor, hidden: true)
+        XCTAssertEqual(host.shownStatusItems, [])
+        host.setBar(on: Harness.bar.monitor, hidden: false)
+        XCTAssertEqual(host.shownStatusItems, shown)
+        XCTAssertEqual(demands, [shown, [], shown, [], shown])
     }
 
     func testFinishedNotificationBatchSurvivesHostPopoutAndDrawerReopening() async throws {

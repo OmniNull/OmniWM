@@ -113,8 +113,8 @@ final class StatusItemBridgeTests: XCTestCase {
             [target.bundle: Self.items(target.bundle, pid: pid, titles: ["12%"])]
         }, changed: changed)
         defer { bridge.stop() }
-        bridge.setTargets(.init(bundles: [target.bundle]))
-        bridge.setDemand(true)
+        let targets = StatusItemBridgeController.Targets(bundles: [target.bundle])
+        bridge.setTargets(targets, live: targets)
         XCTAssertEqual(record.publications.last?.items.map(\.running), [false])
         XCTAssertEqual(record.resolves, [])
 
@@ -161,8 +161,8 @@ final class StatusItemBridgeTests: XCTestCase {
             })
         }, changed: changed)
         defer { bridge.stop() }
-        bridge.setTargets(.init(bundles: [stats, clock]))
-        bridge.setDemand(true)
+        let targets = StatusItemBridgeController.Targets(bundles: [stats, clock])
+        bridge.setTargets(targets, live: targets)
         await changes.wait("the first read finishes") { !bridge.isRefreshing && record.resolves.count == 1 }
         XCTAssertEqual(record.resolves, [[stats, clock]])
         XCTAssertEqual(record.publications.last?.items.map(\.title), ["9:41", "1%", "2%"])
@@ -178,17 +178,94 @@ final class StatusItemBridgeTests: XCTestCase {
         XCTAssertEqual(record.resolves.last, [stats, clock])
 
         let published = record.publications.count
-        bridge.setDemand(false)
+        bridge.setTargets(targets, live: .init())
         bridge.handle(.init(layout: true, owners: []))
         XCTAssertFalse(bridge.isRefreshing)
         XCTAssertEqual(record.resolves.count, 3)
         XCTAssertEqual(record.publications.count, published)
 
-        bridge.setDemand(true)
+        bridge.setTargets(targets, live: targets)
         XCTAssertEqual(record.publications.last?.items.map(\.title), ["9:41", "1%", "2%"])
         await changes.wait("returning demand reads again") { !bridge.isRefreshing && record.resolves.count == 4 }
-        bridge.setTargets(.init())
+        bridge.setTargets(.init(), live: .init())
         XCTAssertEqual(record.publications.last?.items.count, 0)
+    }
+
+    func testHiddenStatusItemsAreNotReadUntilShownAndThenRefreshOnce() async throws {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let stats = "com.example.stats"
+        let clock = "com.example.clock"
+        let pids: [String: pid_t] = [stats: 4401, clock: 4402]
+        let icon = try Self.icon(red: 1)
+        let bridge = bridge(record, running: pids.mapValues { [$0] }, resolve: { candidates in
+            Dictionary(uniqueKeysWithValues: candidates.map {
+                ($0.bundleID, Self.items($0.bundleID, pid: $0.pid, titles: [$0.bundleID]))
+            })
+        }, captured: { _ in [MenuBarItemKey(bundleID: stats, ordinal: 0): icon] }, changed: changed)
+        defer { bridge.stop() }
+        let hidden = StatusItemBridgeController.Targets(
+            bundles: [stats],
+            mirrors: [StatusItemTarget(bundleID: stats, ordinal: 0, identifier: nil)]
+        )
+        let visible = StatusItemBridgeController.Targets(bundles: [clock])
+        var all = hidden
+        all.merge(visible)
+        bridge.setTargets(all, live: all)
+        await changes.wait("both apps are read") { !bridge.isRefreshing && record.resolves.count == 1 }
+        let cached = try XCTUnwrap(record.publications.last)
+        XCTAssertEqual(record.captures, 1)
+
+        bridge.setTargets(all, live: visible)
+        bridge.handle(.init(layout: false, owners: [pids[stats] ?? 0]))
+        XCTAssertFalse(bridge.isRefreshing)
+        bridge.handle(.init(layout: true, owners: []))
+        await changes.wait("only the shown app is read") { !bridge.isRefreshing && record.resolves.count == 2 }
+        XCTAssertEqual(record.resolves.last, [clock])
+        XCTAssertEqual(record.captures, 1)
+
+        let published = record.publications.count
+        bridge.setTargets(all, live: all)
+        XCTAssertEqual(record.publications.count, published)
+        await changes.wait("the revealed app is read once") { !bridge.isRefreshing && record.resolves.count == 3 }
+        XCTAssertEqual(record.resolves.last, [stats])
+        XCTAssertEqual(record.captures, 2)
+
+        bridge.setTargets(all, live: .init())
+        bridge.handle(.init(layout: true, owners: []))
+        XCTAssertFalse(bridge.isRefreshing)
+        let beforeReveal = record.publications.count
+        bridge.setTargets(all, live: all)
+        let first = try XCTUnwrap(record.publications.dropFirst(beforeReveal).first)
+        XCTAssertEqual(first.items, cached.items)
+        await changes.wait("the revealed apps are read once") { !bridge.isRefreshing && record.resolves.count == 4 }
+        XCTAssertEqual(record.resolves.last, [stats, clock])
+        XCTAssertEqual(record.captures, 3)
+    }
+
+    func testAMirrorOnAHiddenSurfaceIsCapturedOnlyOnceItIsShown() async throws {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let stats = "com.example.stats"
+        let pid: pid_t = 4501
+        let icon = try Self.icon(red: 1)
+        let bridge = bridge(record, running: [stats: [pid]], resolve: { _ in
+            [stats: Self.items(stats, pid: pid, titles: ["1%"])]
+        }, captured: { _ in [MenuBarItemKey(bundleID: stats, ordinal: 0): icon] }, changed: changed)
+        defer { bridge.stop() }
+        let readout = StatusItemBridgeController.Targets(bundles: [stats], readouts: true)
+        var all = readout
+        all.mirrors = [StatusItemTarget(bundleID: stats, ordinal: 0, identifier: nil)]
+        bridge.setTargets(all, live: readout)
+        await changes.wait("the shown readout is read") { !bridge.isRefreshing && record.resolves.count == 1 }
+        bridge.handle(.init(layout: true, owners: []))
+        await changes.wait("the readout is read again") { !bridge.isRefreshing && record.resolves.count == 2 }
+        XCTAssertEqual(record.captures, 0)
+
+        bridge.setTargets(all, live: all)
+        await changes.wait("the revealed mirror is captured once") { !bridge.isRefreshing && record.captures == 1 }
+        XCTAssertEqual(record.resolves.count, 3)
+        XCTAssertNotNil(record.publications.last?.items.first?.mirrorImage)
     }
 
     func testResumingKeepsCachedItemsOnlyForProcessesStillRunning() async throws {
@@ -204,20 +281,20 @@ final class StatusItemBridgeTests: XCTestCase {
             return [bundle: Self.items(bundle, pid: pid, titles: [pid == ended ? "before" : "after"])]
         }, captured: { _ in [MenuBarItemKey(bundleID: bundle, ordinal: 0): icon] }, changed: changed)
         defer { bridge.stop() }
-        bridge.setTargets(.init(
+        let targets = StatusItemBridgeController.Targets(
             bundles: [bundle],
             mirrors: [StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil)]
-        ))
-        bridge.setDemand(true)
+        )
+        bridge.setTargets(targets, live: targets)
         await changes.wait("the first process is read") {
             !bridge.isRefreshing && record.publications.last?.items.map(\.title) == ["before"]
         }
         XCTAssertNotNil(record.publications.last?.items.first?.mirrorImage)
 
-        bridge.setDemand(false)
+        bridge.setTargets(targets, live: .init())
         processes.byBundle = [bundle: [restarted]]
         let published = record.publications.count
-        bridge.setDemand(true)
+        bridge.setTargets(targets, live: targets)
         let resumed = try XCTUnwrap(record.publications.dropFirst(published).first)
         XCTAssertEqual(resumed.items.map(\.title), [""])
         XCTAssertEqual(resumed.items.map(\.running), [true])
@@ -242,8 +319,8 @@ final class StatusItemBridgeTests: XCTestCase {
         }, changed: changed)
         defer { bridge.stop() }
         let mirror = StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil)
-        bridge.setTargets(.init(bundles: [bundle], mirrors: [mirror]))
-        bridge.setDemand(true)
+        let targets = StatusItemBridgeController.Targets(bundles: [bundle], mirrors: [mirror])
+        bridge.setTargets(targets, live: targets)
         await changes
             .wait("the first capture is published") { record.publications.last?.items.first?.mirrorImage != nil }
         let firstID = try XCTUnwrap(record.publications.last?.items.first?.mirrorImage)
@@ -281,7 +358,10 @@ final class StatusItemBridgeTests: XCTestCase {
             writer.number(ordinal)
             config.widgetSettings[slot] = writer.bytes
         }
-        let targets = StatusItemBridgeController.targets(in: config)
+        let targets = StatusItemBridgeController.slots(in: config).values
+            .reduce(into: StatusItemBridgeController.Targets()) {
+                $0.merge($1)
+            }
         XCTAssertEqual(targets.bundles, ["com.example.huge", "com.example.negative", "com.example.fraction"])
         XCTAssertFalse(targets.readouts)
         XCTAssertEqual(targets.mirrors, [
@@ -326,8 +406,8 @@ final class StatusItemBridgeTests: XCTestCase {
             return [bundle: Self.items(bundle, pid: pid, titles: ["1%"])]
         }, changed: changed)
         defer { bridge.stop() }
-        bridge.setTargets(.init(bundles: [bundle]))
-        bridge.setDemand(true)
+        let targets = StatusItemBridgeController.Targets(bundles: [bundle])
+        bridge.setTargets(targets, live: targets)
         await changes.wait("the first read waits on the worker") { record.resolves.count == 1 }
         bridge.open(
             StatusItemSession.Request(
