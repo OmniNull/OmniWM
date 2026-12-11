@@ -52,11 +52,20 @@ final class StatusMenuPresentation {
     var expandedPage: StatusMenuPage?
     var highlightedBranch: StatusMenuPage?
     var rootFocusRequest: StatusMenuPage?
-    var rootFocusGeneration = 0
+    var focusGeneration = 0
+    private(set) var keyboardInSubmenu = false
     private(set) var showsFocusRing = false
 
     func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
         highlightedBranch == page
+    }
+
+    func hasKeyboard(_ page: StatusMenuPage) -> Bool {
+        keyboardInSubmenu == (page != .root)
+    }
+
+    func moveKeyboard(to page: StatusMenuPage) {
+        if _keyboardInSubmenu != (page != .root) { keyboardInSubmenu = page != .root }
     }
 
     func noteKeyboardUse() {
@@ -240,16 +249,21 @@ struct StatusMenuPanelView: View {
         }
         .onPreferenceChange(StatusMenuFocusOrder.self) { items in
             focusOrder = items
-            if focusedItem.map({ !items.contains($0) }) ?? true {
+            if presentation.hasKeyboard(page), focusedItem.map({ !items.contains($0) }) ?? true {
                 focusedItem = items.first
             }
         }
         .onAppear {
-            focusedItem = focusOrder.first
+            if presentation.hasKeyboard(page) {
+                focusedItem = focusOrder.first
+            }
         }
-        .onChange(of: presentation.rootFocusGeneration) { _, _ in
+        .onChange(of: presentation.focusGeneration) { _, _ in
+            guard presentation.hasKeyboard(page) else { return }
             if page == .root, let destination = presentation.rootFocusRequest {
                 focusedItem = .action(destination.title)
+            } else if focusedItem == nil {
+                focusedItem = focusOrder.first
             }
         }
         .onKeyPress(keys: [.tab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in

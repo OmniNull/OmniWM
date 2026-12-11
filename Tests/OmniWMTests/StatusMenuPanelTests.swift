@@ -51,7 +51,7 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.host.show(attachment: PopupAttachment(anchor: anchor, edge: .above), visibleFrame: visibleFrame)
 
         let panel = try XCTUnwrap(fixture.host.panel)
-        let scrollView = try XCTUnwrap(panel.contentView as? NSScrollView)
+        let scrollView = try XCTUnwrap(fixture.host.rootScrollView)
         XCTAssertEqual(panel.frame.minY, anchor.y + 4)
         XCTAssertTrue(visibleFrame.contains(panel.frame))
         XCTAssertGreaterThan(try XCTUnwrap(scrollView.documentView).frame.height, scrollView.contentSize.height)
@@ -104,52 +104,54 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(frame.minY, screen.minY + 8)
     }
 
-    func testRootAndSubmenuHaveNoWindowShadow() throws {
+    func testRootAndSubmenuShareOneShadowlessPanel() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: false)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
 
-        XCTAssertFalse(try XCTUnwrap(fixture.host.panel).hasShadow)
-        XCTAssertFalse(try XCTUnwrap(fixture.host.submenuPanel).hasShadow)
+        XCTAssertFalse(panel.hasShadow)
+        XCTAssertTrue(submenu.window === panel)
+        XCTAssertFalse(submenu.isHidden)
+        XCTAssertEqual(fixture.controller.ownedWindowRegistry.visibleWindows(kind: .statusPanel), [panel as NSWindow])
     }
 
-    func testBothPanelsSurviveKeyLossAndDismissalReleasesOnlyTheirLease() throws {
+    func testPanelSurvivesKeyLossAndDismissalReleasesOnlyItsLease() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
         fixture.controller.focusPolicyEngine.beginLease(owner: .nativeMenu, reason: "menu_anywhere", duration: nil)
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: true)
-        let root = try XCTUnwrap(fixture.host.panel)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let root = try XCTUnwrap(fixture.host.rootScrollView)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
 
-        for panel in [root, submenu] {
-            XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
-            XCTAssertEqual(panel.level, .popUpMenu)
-            XCTAssertFalse(panel.hidesOnDeactivate)
-            XCTAssertTrue(panel.canBecomeKey)
-            XCTAssertFalse(panel.canBecomeMain)
-            XCTAssertGreaterThan(panel.frame.height, 40)
-            XCTAssertTrue(fixture.controller.ownedWindowRegistry.contains(windowNumber: panel.windowNumber))
-            XCTAssertFalse(fixture.controller.ownedWindowRegistry.isCaptureEligible(windowNumber: panel.windowNumber))
-            panel.resignKey()
-        }
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertEqual(panel.level, .popUpMenu)
+        XCTAssertFalse(panel.hidesOnDeactivate)
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertFalse(panel.canBecomeMain)
+        XCTAssertGreaterThan(root.frame.height, 40)
+        XCTAssertGreaterThan(submenu.frame.height, 40)
+        XCTAssertTrue(fixture.controller.ownedWindowRegistry.contains(windowNumber: panel.windowNumber))
+        XCTAssertFalse(fixture.controller.ownedWindowRegistry.isCaptureEligible(windowNumber: panel.windowNumber))
+        panel.resignKey()
         XCTAssertFalse(fixture.controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange)
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
 
         XCTAssertTrue(fixture.host.isVisible)
-        XCTAssertTrue(root.isVisible)
-        XCTAssertTrue(submenu.isVisible)
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertFalse(submenu.isHidden)
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 1)
         fixture.host.dismiss()
         fixture.host.dismiss()
 
-        for panel in [root, submenu] {
-            XCTAssertFalse(panel.isVisible)
-            XCTAssertFalse(fixture.controller.ownedWindowRegistry.contains(windowNumber: panel.windowNumber))
-        }
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertFalse(fixture.controller.ownedWindowRegistry.contains(windowNumber: panel.windowNumber))
         XCTAssertNil(fixture.host.presentation.expandedPage)
         XCTAssertTrue(fixture.controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange)
         XCTAssertFalse(fixture.controller.focusPolicyEngine.evaluate(.focusFollowsMouse).allowsFocusChange)
@@ -161,45 +163,79 @@ final class StatusMenuPanelTests: XCTestCase {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
         fixture.show(visibleFrame: CGRect(x: 0, y: 0, width: 1920, height: 400))
-        let root = try XCTUnwrap(fixture.host.panel)
-        let scrollView = try XCTUnwrap(root.contentView as? NSScrollView)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let scrollView = try XCTUnwrap(fixture.host.rootScrollView)
         let document = try XCTUnwrap(scrollView.documentView)
         XCTAssertGreaterThan(document.frame.height, scrollView.contentSize.height)
         scrollView.contentView.scroll(to: CGPoint(x: 0, y: 40))
         fixture.seedSubmenuRows()
-        let rootFrame = root.frame
+        let rootFrame = panel.convertToScreen(scrollView.frame)
         let scrollOrigin = scrollView.contentView.bounds.origin
+        XCTAssertEqual(panel.frame, rootFrame)
         fixture.host.openSubmenu(.advanced, enterKeyboard: false)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
+        let submenuDocument = try XCTUnwrap(submenu.documentView)
 
         for page: StatusMenuPage in [.diagnostics, .help, .advanced] {
             fixture.host.openSubmenu(page, enterKeyboard: false)
-            XCTAssertTrue(fixture.host.panel === root)
-            XCTAssertTrue(fixture.host.submenuPanel === submenu)
+            XCTAssertTrue(fixture.host.panel === panel)
+            XCTAssertTrue(fixture.host.submenuScrollView === submenu)
+            XCTAssertTrue(submenu.documentView === submenuDocument)
             XCTAssertTrue(scrollView.documentView === document)
-            XCTAssertEqual(root.frame, rootFrame)
+            XCTAssertEqual(panel.convertToScreen(scrollView.frame), rootFrame)
+            XCTAssertEqual(panel.frame, rootFrame.union(panel.convertToScreen(submenu.frame)))
             XCTAssertEqual(scrollView.contentView.bounds.origin, scrollOrigin)
             XCTAssertEqual(fixture.host.presentation.expandedPage, page)
-            XCTAssertTrue(root.isVisible)
-            XCTAssertTrue(submenu.isVisible)
+            XCTAssertTrue(panel.isVisible)
+            XCTAssertFalse(submenu.isHidden)
         }
-        fixture.host.closeSubmenu(returnKeyboard: false)
+        fixture.host.closeSubmenu()
 
-        XCTAssertTrue(root.isVisible)
-        XCTAssertFalse(submenu.isVisible)
-        XCTAssertEqual(root.frame, rootFrame)
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertTrue(submenu.isHidden)
+        XCTAssertEqual(panel.frame, rootFrame)
+        XCTAssertEqual(panel.convertToScreen(scrollView.frame), rootFrame)
         XCTAssertEqual(scrollView.contentView.bounds.origin, scrollOrigin)
-        XCTAssertTrue(fixture.controller.ownedWindowRegistry.contains(windowNumber: root.windowNumber))
-        XCTAssertFalse(fixture.controller.ownedWindowRegistry.contains(windowNumber: submenu.windowNumber))
+        XCTAssertTrue(fixture.controller.ownedWindowRegistry.contains(windowNumber: panel.windowNumber))
         XCTAssertFalse(fixture.controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange)
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 1)
         fixture.host.dismiss()
         fixture.show()
 
         XCTAssertNil(fixture.host.presentation.expandedPage)
-        XCTAssertTrue(fixture.host.panel === root)
-        XCTAssertFalse(submenu.isVisible)
+        XCTAssertTrue(fixture.host.panel === panel)
+        XCTAssertTrue(submenu.isHidden)
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 3)
+    }
+
+    func testSubmenuTopMeetsItsRowTopOnBothSidesOfAScrolledRoot() throws {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1920, height: 400)
+        let anchors = [(visibleFrame.minX + statusMenuWidth, true), (visibleFrame.maxX - statusMenuWidth / 2, false)]
+        for (anchorX, opensRight) in anchors {
+            let fixture = makeFixture()
+            defer { fixture.cleanup() }
+            fixture.host.show(
+                attachment: PopupAttachment(anchor: CGPoint(x: anchorX, y: visibleFrame.maxY)),
+                visibleFrame: visibleFrame
+            )
+            let panel = try XCTUnwrap(fixture.host.panel)
+            let scrollView = try XCTUnwrap(fixture.host.rootScrollView)
+            let document = try XCTUnwrap(scrollView.documentView)
+            let scrollRange = document.frame.height - scrollView.contentSize.height
+            XCTAssertTrue(document.isFlipped)
+            XCTAssertGreaterThan(scrollRange, 0)
+            scrollView.contentView.scroll(to: CGPoint(x: 0, y: scrollRange / 2))
+            let row = try XCTUnwrap(fixture.seedSubmenuRows()[.advanced])
+            fixture.host.openSubmenu(.advanced, enterKeyboard: false)
+            let rootFrame = panel.convertToScreen(scrollView.frame)
+            let submenuFrame = panel.convertToScreen(try XCTUnwrap(fixture.host.submenuScrollView).frame)
+            let rowTop = rootFrame.maxY - (row.minY - scrollView.contentView.bounds.minY)
+
+            XCTAssertGreaterThan(scrollView.contentView.bounds.minY, 0)
+            XCTAssertEqual(submenuFrame.maxY, rowTop)
+            XCTAssertEqual(submenuFrame.minX > rootFrame.maxX, opensRight)
+            XCTAssertEqual(submenuFrame.maxX < rootFrame.minX, !opensRight)
+        }
     }
 
     func testRootScrollClosesSubmenuAndKeepsRootOpen() throws {
@@ -208,17 +244,19 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.show(visibleFrame: CGRect(x: 0, y: 0, width: 1920, height: 400))
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: false)
-        let root = try XCTUnwrap(fixture.host.panel)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
-        let scrollView = try XCTUnwrap(root.contentView as? NSScrollView)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
+        let scrollView = try XCTUnwrap(fixture.host.rootScrollView)
+        let rootFrame = panel.convertToScreen(scrollView.frame)
         let origin = scrollView.contentView.bounds.origin
 
         scrollView.contentView.scroll(to: CGPoint(x: origin.x, y: origin.y == 0 ? 40 : 0))
         NotificationCenter.default.post(name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
 
         XCTAssertNil(fixture.host.presentation.expandedPage)
-        XCTAssertFalse(submenu.isVisible)
-        XCTAssertTrue(root.isVisible)
+        XCTAssertTrue(submenu.isHidden)
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertEqual(panel.frame, rootFrame)
         XCTAssertFalse(fixture.controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange)
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 1)
     }
@@ -237,7 +275,7 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(fixture.sleeper.requestedDurations, [.milliseconds(150)])
         XCTAssertEqual(fixture.sleeper.pendingCount, 0)
         XCTAssertNil(fixture.host.presentation.expandedPage)
-        XCTAssertNotEqual(fixture.host.submenuPanel?.isVisible, true)
+        XCTAssertNotEqual(fixture.host.submenuScrollView?.isHidden, false)
         fixture.host.hoverSubmenu(.help, hovered: true)
         let dismissedDwell = try XCTUnwrap(fixture.host.hoverTask)
         await fixture.sleeper.waitForPendingSleeps(1)
@@ -249,7 +287,7 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(fixture.sleeper.pendingCount, 0)
         XCTAssertFalse(fixture.host.isVisible)
         XCTAssertNil(fixture.host.presentation.expandedPage)
-        XCTAssertNotEqual(fixture.host.submenuPanel?.isVisible, true)
+        XCTAssertNotEqual(fixture.host.submenuScrollView?.isHidden, false)
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 2)
     }
 
@@ -266,17 +304,18 @@ final class StatusMenuPanelTests: XCTestCase {
         try await fixture.elapseHoverDwell()
 
         XCTAssertEqual(fixture.host.presentation.expandedPage, .advanced)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
         fixture.host.hoverSubmenu(.help, hovered: true)
         try await fixture.elapseHoverDwell()
 
         XCTAssertEqual(fixture.host.presentation.expandedPage, .help)
-        XCTAssertTrue(fixture.host.submenuPanel === submenu)
+        XCTAssertTrue(fixture.host.submenuScrollView === submenu)
+        XCTAssertFalse(submenu.isHidden)
         fixture.host.hoverSubmenu(nil, hovered: true)
         try await fixture.elapseHoverDwell()
 
         XCTAssertNil(fixture.host.presentation.expandedPage)
-        XCTAssertFalse(submenu.isVisible)
+        XCTAssertTrue(submenu.isHidden)
         XCTAssertTrue(fixture.host.isVisible)
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 1)
     }
@@ -287,7 +326,7 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: false)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
         fixture.host.hoverSubmenu(.help, hovered: true)
         let supersededDwell = try XCTUnwrap(fixture.host.hoverTask)
         await fixture.sleeper.waitForPendingSleeps(1)
@@ -301,7 +340,7 @@ final class StatusMenuPanelTests: XCTestCase {
         await closeDwell.value
 
         XCTAssertNil(fixture.host.presentation.expandedPage)
-        XCTAssertFalse(submenu.isVisible)
+        XCTAssertTrue(submenu.isHidden)
         XCTAssertTrue(fixture.host.isVisible)
     }
 
@@ -311,7 +350,7 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: false)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
         fixture.host.hoverSubmenu(nil, hovered: true)
         let closeDwell = try XCTUnwrap(fixture.host.hoverTask)
         await fixture.sleeper.waitForPendingSleeps(1)
@@ -322,7 +361,7 @@ final class StatusMenuPanelTests: XCTestCase {
 
         XCTAssertEqual(fixture.sleeper.pendingCount, 0)
         XCTAssertEqual(fixture.host.presentation.expandedPage, .advanced)
-        XCTAssertTrue(submenu.isVisible)
+        XCTAssertFalse(submenu.isHidden)
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 1)
     }
 
@@ -402,35 +441,39 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertTrue(fixture.host.presentation.showsFocusRing)
     }
 
-    func testPointerFocusSwitchesBetweenVisibleMenuPanels() throws {
+    func testPointerFocusSwitchesLevelsWithoutMovingKeyStatus() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: false)
-        let root = try XCTUnwrap(fixture.host.panel)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
-        XCTAssertTrue(root.isKeyWindow)
-        XCTAssertFalse(submenu.isKeyWindow)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let root = try XCTUnwrap(fixture.host.rootScrollView)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
+        fixture.flush()
+        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertTrue(fixture.keyboardIsIn(root))
 
         let presentation = fixture.host.presentation
-        try fixture.pressDownArrow(in: root)
+        try fixture.pressDownArrow(in: panel)
         XCTAssertTrue(presentation.showsFocusRing)
+        XCTAssertTrue(fixture.keyboardIsIn(root))
         fixture.host.focusHoveredPanel(.help)
-        XCTAssertTrue(root.isKeyWindow)
-        XCTAssertFalse(submenu.isKeyWindow)
+        XCTAssertTrue(presentation.hasKeyboard(.root))
         XCTAssertTrue(presentation.showsFocusRing)
 
-        for (page, window) in [(StatusMenuPage.root, root), (.advanced, submenu)] {
+        for page: StatusMenuPage in [.advanced, .root] {
             fixture.host.focusHoveredPanel(page)
-            XCTAssertTrue(window.isKeyWindow)
+            XCTAssertTrue(panel.isKeyWindow)
+            XCTAssertTrue(presentation.hasKeyboard(page))
+            XCTAssertFalse(presentation.hasKeyboard(page == .root ? .advanced : .root))
             XCTAssertEqual(StatusMenuRowCue(
                 showsFocusRing: presentation.showsFocusRing,
                 isFocused: false,
                 isHovered: true
             ), .highlight)
 
-            try fixture.pressDownArrow(in: window)
+            try fixture.pressDownArrow(in: panel)
             XCTAssertEqual(StatusMenuRowCue(
                 showsFocusRing: presentation.showsFocusRing,
                 isFocused: true,
@@ -443,15 +486,88 @@ final class StatusMenuPanelTests: XCTestCase {
             ), .none)
         }
 
-        fixture.host.focusHoveredPanel(.root)
-        XCTAssertTrue(root.isKeyWindow)
-        XCTAssertFalse(submenu.isKeyWindow)
-        XCTAssertTrue(submenu.isVisible)
-        let frontToBack = try XCTUnwrap(NSWindow.windowNumbers(options: []))
-        let submenuRank = try XCTUnwrap(frontToBack.firstIndex(of: NSNumber(value: submenu.windowNumber)))
-        let rootRank = try XCTUnwrap(frontToBack.firstIndex(of: NSNumber(value: root.windowNumber)))
-        XCTAssertLessThan(submenuRank, rootRank)
+        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertFalse(submenu.isHidden)
+        let levels = try XCTUnwrap(panel.contentView?.subviews)
+        XCTAssertLessThan(
+            try XCTUnwrap(levels.firstIndex(of: root)),
+            try XCTUnwrap(levels.firstIndex(of: submenu))
+        )
         XCTAssertEqual(fixture.host.presentation.expandedPage, .advanced)
+    }
+
+    func testArrowKeysMoveTheKeyboardBetweenLevelsOfTheKeyPanel() throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let presentation = fixture.host.presentation
+        fixture.show()
+        fixture.seedSubmenuRows()
+        fixture.host.openSubmenu(.advanced, enterKeyboard: false)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let root = try XCTUnwrap(fixture.host.rootScrollView)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
+        let rootFrame = panel.convertToScreen(root.frame)
+        let statusPanels = { fixture.controller.ownedWindowRegistry.visibleWindows(kind: .statusPanel) }
+        fixture.flush()
+        XCTAssertTrue(fixture.keyboardIsIn(root))
+        presentation.rootFocusRequest = .advanced
+        presentation.focusGeneration &+= 1
+        fixture.flush()
+        XCTAssertTrue(fixture.keyboardIsIn(root))
+
+        try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
+
+        XCTAssertEqual(presentation.expandedPage, .advanced)
+        XCTAssertTrue(presentation.hasKeyboard(.advanced))
+        XCTAssertTrue(fixture.keyboardIsIn(submenu))
+        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(statusPanels(), [panel as NSWindow])
+        try fixture.pressDownArrow(in: panel)
+        XCTAssertTrue(fixture.keyboardIsIn(submenu))
+        try fixture.pressArrow(NSLeftArrowFunctionKey, keyCode: UInt16(kVK_LeftArrow), in: panel)
+
+        XCTAssertNil(presentation.expandedPage)
+        XCTAssertTrue(submenu.isHidden)
+        XCTAssertTrue(presentation.hasKeyboard(.root))
+        XCTAssertEqual(presentation.rootFocusRequest, .advanced)
+        XCTAssertTrue(fixture.keyboardIsIn(root))
+        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.frame, rootFrame)
+        XCTAssertEqual(statusPanels(), [panel as NSWindow])
+    }
+
+    func testPanelAreaOutsideBothLevelsIsNotPartOfTheMenu() throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        fixture.show()
+        fixture.seedSubmenuRows()
+        fixture.host.openSubmenu(.advanced, enterKeyboard: false)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let rootFrame = panel.convertToScreen(try XCTUnwrap(fixture.host.rootScrollView).frame)
+        let submenuFrame = panel.convertToScreen(try XCTUnwrap(fixture.host.submenuScrollView).frame)
+        let gapX = submenuFrame.minX >= rootFrame.maxX
+            ? (rootFrame.maxX + submenuFrame.minX) / 2
+            : (submenuFrame.maxX + rootFrame.minX) / 2
+        let gapY = (max(rootFrame.minY, submenuFrame.minY) + min(rootFrame.maxY, submenuFrame.maxY)) / 2
+        let gap = CGPoint(x: gapX, y: gapY)
+        let registry = fixture.controller.ownedWindowRegistry
+
+        XCTAssertEqual(panel.frame, rootFrame.union(submenuFrame))
+        XCTAssertTrue(panel.frame.contains(gap))
+        XCTAssertFalse(rootFrame.contains(gap))
+        XCTAssertFalse(submenuFrame.contains(gap))
+        XCTAssertFalse(registry.contains(point: gap))
+        XCTAssertTrue(registry.contains(point: CGPoint(x: rootFrame.midX, y: rootFrame.midY)))
+        XCTAssertTrue(registry.contains(point: CGPoint(x: submenuFrame.midX, y: submenuFrame.midY)))
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: panel.convertPoint(fromScreen: gap), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        NSApp.sendEvent(click)
+
+        XCTAssertFalse(fixture.host.isVisible)
+        XCTAssertFalse(panel.isVisible)
     }
 
     func testAnExpandedBranchDrawsOnlyOneCue() {
@@ -486,14 +602,15 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: true)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
-        try fixture.pressDownArrow(in: submenu)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        XCTAssertTrue(fixture.keyboardIsIn(try XCTUnwrap(fixture.host.submenuScrollView)))
+        try fixture.pressDownArrow(in: panel)
         fixture.host.focusHoveredPanel(.advanced)
         XCTAssertFalse(fixture.host.presentation.showsFocusRing)
-        try fixture.pressDownArrow(in: submenu)
+        try fixture.pressDownArrow(in: panel)
         XCTAssertTrue(fixture.host.presentation.showsFocusRing)
 
-        try fixture.pressKey(UInt16(kVK_Return), characters: "\r", in: submenu)
+        try fixture.pressKey(UInt16(kVK_Return), characters: "\r", in: panel)
 
         await fulfillment(of: [activated], timeout: failureBound)
     }
@@ -505,15 +622,24 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: true)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
-        XCTAssertTrue(submenu.isKeyWindow)
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
+        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertTrue(presentation.hasKeyboard(.advanced))
         XCTAssertFalse(presentation.showsFocusRing)
 
         fixture.host.handleEscape()
 
-        XCTAssertFalse(submenu.isVisible)
+        XCTAssertTrue(submenu.isHidden)
         XCTAssertNil(presentation.expandedPage)
         XCTAssertTrue(presentation.showsFocusRing)
+        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(presentation.rootFocusRequest, .advanced)
+        XCTAssertTrue(fixture.keyboardIsIn(try XCTUnwrap(fixture.host.rootScrollView)))
+        try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
+
+        XCTAssertEqual(presentation.expandedPage, .advanced)
+        XCTAssertTrue(fixture.keyboardIsIn(submenu))
     }
 
     func testEscapeClosesChildFirstWithoutReclaimingLostKeyFocus() throws {
@@ -522,43 +648,40 @@ final class StatusMenuPanelTests: XCTestCase {
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: true)
-        let root = try XCTUnwrap(fixture.host.panel)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
-        root.resignKey()
-        submenu.resignKey()
-        let focusGeneration = fixture.host.presentation.rootFocusGeneration
+        let panel = try XCTUnwrap(fixture.host.panel)
+        let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
+        panel.resignKey()
+        let focusGeneration = fixture.host.presentation.focusGeneration
 
         fixture.host.handleEscape()
 
-        XCTAssertTrue(root.isVisible)
-        XCTAssertFalse(submenu.isVisible)
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertTrue(submenu.isHidden)
         XCTAssertNil(fixture.host.presentation.expandedPage)
-        XCTAssertEqual(fixture.host.presentation.rootFocusGeneration, focusGeneration)
+        XCTAssertEqual(fixture.host.presentation.focusGeneration, focusGeneration)
         XCTAssertFalse(fixture.host.presentation.showsFocusRing)
-        XCTAssertFalse(root.isKeyWindow)
+        XCTAssertFalse(panel.isKeyWindow)
         XCTAssertFalse(fixture.controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange)
         fixture.host.handleEscape()
 
-        XCTAssertFalse(root.isVisible)
+        XCTAssertFalse(panel.isVisible)
         XCTAssertFalse(fixture.host.isVisible)
         XCTAssertTrue(fixture.controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange)
     }
 
-    func testActionRunsAfterBothPanelsAndFocusProtectionAreDismissed() async throws {
+    func testActionRunsAfterTheMenuAndFocusProtectionAreDismissed() async throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: false)
-        let root = try XCTUnwrap(fixture.host.panel)
-        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        let panel = try XCTUnwrap(fixture.host.panel)
         let completed = expectation(description: "action ran after group dismissal")
         let dismiss = StatusMenuDismissAction(dismiss: { fixture.host.dismiss() })
 
         dismiss {
             XCTAssertFalse(fixture.host.isVisible)
-            XCTAssertFalse(root.isVisible)
-            XCTAssertFalse(submenu.isVisible)
+            XCTAssertFalse(panel.isVisible)
             XCTAssertTrue(fixture.controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange)
             completed.fulfill()
         }
@@ -606,8 +729,21 @@ private final class StatusMenuPanelFixture {
     }
 
     func pressDownArrow(in panel: NSPanel) throws {
-        let downArrow = String(Character(try XCTUnwrap(UnicodeScalar(NSDownArrowFunctionKey))))
-        try pressKey(UInt16(kVK_DownArrow), characters: downArrow, modifiers: [.function, .numericPad], in: panel)
+        try pressArrow(NSDownArrowFunctionKey, keyCode: UInt16(kVK_DownArrow), in: panel)
+    }
+
+    func pressArrow(_ functionKey: Int, keyCode: UInt16, in panel: NSPanel) throws {
+        let arrow = String(Character(try XCTUnwrap(UnicodeScalar(functionKey))))
+        try pressKey(keyCode, characters: arrow, modifiers: [.function, .numericPad], in: panel)
+    }
+
+    func flush() {
+        host.rootScrollView?.documentView?.layoutSubtreeIfNeeded()
+        host.submenuScrollView?.documentView?.layoutSubtreeIfNeeded()
+    }
+
+    func keyboardIsIn(_ level: NSView) -> Bool {
+        (host.panel?.firstResponder as? NSView)?.isDescendant(of: level) == true
     }
 
     func pressKey(
@@ -632,19 +768,21 @@ private final class StatusMenuPanelFixture {
         await dwell.value
     }
 
-    func seedSubmenuRows() {
-        guard let scrollView = host.panel?.contentView as? NSScrollView,
+    @discardableResult
+    func seedSubmenuRows() -> [StatusMenuPage: CGRect] {
+        guard let scrollView = host.rootScrollView,
               let document = scrollView.documentView
-        else { return }
+        else { return [:] }
         let top = document.isFlipped
             ? scrollView.contentView.bounds.minY
             : document.bounds.height - scrollView.contentView.bounds.maxY
+        var rows: [StatusMenuPage: CGRect] = [:]
         for (index, page) in [StatusMenuPage.advanced, .diagnostics, .help].enumerated() {
-            host.updateSubmenuRowFrame(
-                page,
-                frame: CGRect(x: 0, y: top + 100 + CGFloat(index) * 30, width: 280, height: 30)
-            )
+            let frame = CGRect(x: 0, y: top + 100 + CGFloat(index) * 30, width: 280, height: 30)
+            rows[page] = frame
+            host.updateSubmenuRowFrame(page, frame: frame)
         }
+        return rows
     }
 
     func cleanup() {
@@ -679,18 +817,25 @@ private final class StatusMenuPanelFixture {
             for appearance in [NSAppearance.Name.aqua, .darkAqua] {
                 app.appearance = NSAppearance(named: appearance)
                 fixture.show()
-                let root = try XCTUnwrap(fixture.host.panel)
-                try await assertTransparentGlassCorners(root, label: "\(appearance.rawValue)-root")
+                let panel = try XCTUnwrap(fixture.host.panel)
+                let root = try XCTUnwrap(fixture.host.rootScrollView)
+                try await assertTransparentGlassCorners(panel, levels: [root], label: "\(appearance.rawValue)-root")
 
                 fixture.seedSubmenuRows()
                 fixture.host.openSubmenu(.advanced, enterKeyboard: true)
-                let submenu = try XCTUnwrap(fixture.host.submenuPanel)
-                try await assertTransparentGlassCorners(submenu, label: "\(appearance.rawValue)-submenu")
+                let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
+                try await assertTransparentGlassCorners(
+                    panel, levels: [root, submenu], label: "\(appearance.rawValue)-submenu"
+                )
                 fixture.host.dismiss()
             }
         }
 
-        private func assertTransparentGlassCorners(_ panel: NSPanel, label: String) async throws {
+        private func assertTransparentGlassCorners(
+            _ panel: NSPanel,
+            levels: [NSView],
+            label: String
+        ) async throws {
             XCTAssertTrue(panel.isKeyWindow, label)
             await withCheckedContinuation { continuation in
                 CATransaction.begin()
@@ -721,12 +866,19 @@ private final class StatusMenuPanelFixture {
                 try data.write(to: url)
             }
             let inset = Int(scale.rounded(.up))
-            let center = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
-            XCTAssertGreaterThan(center.alphaComponent, 0, label)
-            for x in [inset, bitmap.pixelsWide - inset - 1] {
-                for y in [inset, bitmap.pixelsHigh - inset - 1] {
-                    let corner = try XCTUnwrap(bitmap.colorAt(x: x, y: y))
-                    XCTAssertEqual(corner.alphaComponent, 0, "\(label) at \(x),\(y)")
+            for level in levels {
+                let frame = level.frame
+                let minX = Int((frame.minX * scale).rounded())
+                let maxX = Int((frame.maxX * scale).rounded()) - 1
+                let minY = bitmap.pixelsHigh - Int((frame.maxY * scale).rounded())
+                let maxY = bitmap.pixelsHigh - Int((frame.minY * scale).rounded()) - 1
+                let center = try XCTUnwrap(bitmap.colorAt(x: (minX + maxX) / 2, y: (minY + maxY) / 2))
+                XCTAssertGreaterThan(center.alphaComponent, 0, label)
+                for x in [minX + inset, maxX - inset] {
+                    for y in [minY + inset, maxY - inset] {
+                        let corner = try XCTUnwrap(bitmap.colorAt(x: x, y: y))
+                        XCTAssertEqual(corner.alphaComponent, 0, "\(label) at \(x),\(y)")
+                    }
                 }
             }
         }

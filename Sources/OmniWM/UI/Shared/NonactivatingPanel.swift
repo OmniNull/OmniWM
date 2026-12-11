@@ -4,7 +4,7 @@
 import AppKit
 
 @MainActor
-final class NonactivatingPanel: NSPanel {
+class NonactivatingPanel: NSPanel {
     override var canBecomeKey: Bool {
         true
     }
