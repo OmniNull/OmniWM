@@ -1440,6 +1440,49 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertFalse(host.demandsVisibleContainers)
     }
 
+    func testADeliveryWalksTheWidgetsOnceAndCountsOnlyShownStatusItems() async throws {
+        let source = """
+        function render(ctx)
+            local items = ctx.data.statusItems and ctx.data.statusItems.items or {}
+            return ui.text{ text = tostring(#items) }
+        end
+        """
+        let harness = try harness(source, files: [
+            "shell.luau": """
+            return {
+                profiles = {
+                    default = {
+                        trailing = { "test" },
+                        drawer = { ["items"] = { edge = "right", widgets = { "drawered" } } },
+                    },
+                },
+            }
+            """,
+            "widgets/drawered/init.luau": source
+        ])
+        defer { harness.close() }
+        let host = harness.host
+        let (changes, changed) = boundedChanges()
+        host.onStatusItemsDemandChange = { _ in changed.yield() }
+        await changes.wait("the bar widget asks for status items") { host.shownStatusItems == ["test"] }
+        XCTAssertEqual(host.widgets["drawered"]?.instances.isEmpty, true)
+        XCTAssertFalse(host.publishDemand())
+        XCTAssertEqual(host.shownStatusItems, ["test"])
+
+        host.setBar(on: Harness.bar.monitor, hidden: true)
+        XCTAssertEqual(host.shownStatusItems, [])
+        XCTAssertFalse(host.publishDemand())
+        XCTAssertEqual(host.shownStatusItems, [])
+        host.setBar(on: Harness.bar.monitor, hidden: false)
+        XCTAssertEqual(host.shownStatusItems, ["test"])
+
+        host.setLocked(true)
+        XCTAssertFalse(host.publishDemand())
+        XCTAssertEqual(host.shownStatusItems, [])
+        host.setLocked(false)
+        XCTAssertEqual(host.shownStatusItems, ["test"])
+    }
+
     func testStatusItemDemandFollowsOnlyAShownUnpausedSurface() async throws {
         let harness = try harness("""
         function render(ctx)

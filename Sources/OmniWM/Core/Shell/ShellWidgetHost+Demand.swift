@@ -8,24 +8,34 @@ extension ShellWidgetHost {
     private static let barDerivedDemand = barWindowLayoutDemand | visibleContainersDemand
     private static let statusItemsDemand = ShellDataKey.statusItems.bit
 
-    func publishDemand() {
+    @discardableResult
+    func publishDemand() -> Bool {
         var demand: UInt64 = 0
         var readers: [(deps: UInt64, interval: Double?)] = []
         readers.reserveCapacity(widgets.count)
+        let paused = isPaused
+        var shown = 0
+        var moved = false
         for state in widgets.values {
             let deps = self.demand(of: state)
             demand |= deps
             readers.append((deps, interval(of: state)))
+            if !paused, deps & Self.statusItemsDemand != 0, showsStatusItems(state) {
+                shown += 1
+                moved = moved || !shownStatusItems.contains(state.name)
+            }
         }
         feed?.setDemand(demand & ~Self.barDerivedDemand, cadence: ShellDataFeed.Cadence.of(readers))
         publishHostDemands(demand)
+        guard moved || shown != shownStatusItems.count else { return false }
+        publishStatusItemsDemand()
+        return true
     }
 
     func publishHostDemands(_ demand: UInt64) {
         publishTitleDemand(demand & Self.titleDemand != 0)
         publishBarWindowLayoutDemand(demand & Self.barWindowLayoutDemand != 0)
         publishVisibleContainersDemand(demand & Self.visibleContainersDemand != 0)
-        publishStatusItemsDemand(demand)
     }
 
     func interval(of state: WidgetState) -> Double? {
@@ -65,27 +75,17 @@ extension ShellWidgetHost {
     func setBar(on monitor: Monitor.ID, hidden: Bool) {
         guard hiddenBars.contains(monitor) != hidden else { return }
         if hidden { hiddenBars.insert(monitor) } else { hiddenBars.remove(monitor) }
-        publishStatusItemsDemand(dataDemand)
+        publishStatusItemsDemand()
     }
 
-    func publishStatusItemsDemand(_ demand: UInt64) {
-        let reads = demand & Self.statusItemsDemand != 0 && !isPaused
-        guard reads || !shownStatusItems.isEmpty else { return }
-        var count = 0
-        var changed = false
-        if reads {
-            for state in widgets.values where showsStatusItems(state) {
-                count += 1
-                changed = changed || !shownStatusItems.contains(state.name)
-            }
-        }
-        guard changed || count != shownStatusItems.count else { return }
+    func publishStatusItemsDemand() {
         var shown: Set<String> = []
-        if reads {
+        if !isPaused {
             for state in widgets.values where showsStatusItems(state) {
                 shown.insert(state.name)
             }
         }
+        guard shown != shownStatusItems else { return }
         shownStatusItems = shown
         onStatusItemsDemandChange?(shown)
     }

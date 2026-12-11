@@ -115,6 +115,7 @@ extension ShellWidgetHost {
         widgets.removeAll()
         linkApprovals = []
         publishHostDemands(0)
+        publishStatusItemsDemand()
         publishToggleNames()
         bars = [:]
         hasBarComponentPackages = false
@@ -389,13 +390,13 @@ extension ShellWidgetHost {
         self.locked = locked
         feed?.setPaused(isPaused)
         pauseBarShaders()
-        publishHostDemands(dataDemand)
+        publishStatusItemsDemand()
     }
 
     func setDisplaysAsleep(_ asleep: Bool) {
         displaysAsleep = asleep
         feed?.setPaused(isPaused)
         pauseBarShaders()
-        publishHostDemands(dataDemand)
+        publishStatusItemsDemand()
     }
 }
