@@ -18,7 +18,7 @@ final class ShellDataFeed {
         .networkHistory,
         .system
     ] + statsDetailKeys
-    nonisolated static let statsDetailKeys: [ShellDataKey] = [.cpuDetail, .memoryDetail]
+    nonisolated static let statsDetailKeys: [ShellDataKey] = [.cpuDetail, .memoryDetail, .diskActivity]
     nonisolated static let statsDetailDemand = statsDetailKeys.reduce(0) { $0 | $1.bit }
     nonisolated static let timedKeys: UInt64 = ([.seconds, .clock, .date] + sampledKeys).reduce(0) { $0 | $1.bit }
 

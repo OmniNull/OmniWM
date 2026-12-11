@@ -17,6 +17,26 @@ struct CPUCoreTicks: Equatable, Sendable {
     var nice: UInt32 = 0
 }
 
+struct ShellStorageCounters: Equatable, Sendable {
+    var id: UInt64
+    var name: String
+    var isInternal: Bool
+    var read: UInt64
+    var written: UInt64
+}
+
+struct ShellStorageScratch {
+    struct Device {
+        var name: String?
+        var isInternal = false
+        var generation: UInt32 = 0
+    }
+
+    var devices: [ShellStorageCounters] = []
+    var known: [UInt64: Device] = [:]
+    var generation: UInt32 = 0
+}
+
 struct ShellNetworkScratch {
     var buffer: [UInt8] = []
     var interfaces: [ShellInterfaceBytes] = []
@@ -28,6 +48,7 @@ struct ShellStatsReaders: Sendable {
     var processors: @Sendable (inout [CPUCoreTicks]) -> Bool = { SystemStatsSampler.processorTicks(into: &$0) }
     var loadAverage: @Sendable () -> ShellLoadAverage? = { SystemStatsSampler.loadAverage() }
     var memory: @Sendable () -> ShellMemoryCounters? = { SystemStatsSampler.memoryCounters() }
+    var storage: @Sendable (inout ShellStorageScratch) -> Bool = { SystemStatsSampler.storageDevices(into: &$0) }
 }
 
 struct ShellNetworkReading: Equatable, Sendable {
@@ -151,11 +172,56 @@ struct ShellCPUMeter {
     }
 }
 
+struct ShellStorageMeter {
+    private var previous: [ShellStorageCounters] = []
+    private var scratch = ShellStorageScratch()
+    private var time: TimeInterval?
+
+    mutating func reset() {
+        time = nil
+    }
+
+    mutating func sample(at now: TimeInterval, read: (inout ShellStorageScratch) -> Bool) -> ShellDiskActivity? {
+        guard read(&scratch) else {
+            reset()
+            return nil
+        }
+        defer {
+            swap(&previous, &scratch.devices)
+            time = now
+        }
+        guard let time, now > time else { return nil }
+        let elapsed = now - time
+        var activity = ShellDiskActivity()
+        activity.devices.reserveCapacity(scratch.devices.count)
+        for device in scratch.devices {
+            var rates = (read: 0.0, write: 0.0)
+            if let old = previous.first(where: { $0.id == device.id }) {
+                rates.read = device.read >= old.read ? (Double(device.read - old.read) / elapsed).rounded() : 0
+                rates.write = device.written >= old.written
+                    ? (Double(device.written - old.written) / elapsed).rounded() : 0
+            }
+            activity.read += rates.read
+            activity.write += rates.write
+            activity.devices.append(ShellDiskDevice(
+                name: device.name,
+                isInternal: device.isInternal,
+                read: rates.read,
+                write: rates.write,
+                readTotal: device.read,
+                writeTotal: device.written
+            ))
+        }
+        return activity
+    }
+}
+
 final class ShellStatsSampler: Sendable {
     private struct State {
         var network = ShellNetworkMeter()
         var networkScratch = ShellNetworkScratch()
         var cpu = ShellCPUMeter()
+        var storage = ShellStorageMeter()
     }
 
     let readers: ShellStatsReaders
@@ -173,6 +239,13 @@ final class ShellStatsSampler: Sendable {
                 return nil
             }
             return state.network.measure(state.networkScratch.interfaces, at: readers.uptime())
+        }
+    }
+
+    func storage(reset: Bool) -> ShellDiskActivity? {
+        state.withLock { state in
+            if reset { state.storage.reset() }
+            return state.storage.sample(at: readers.uptime(), read: readers.storage)
         }
     }
 

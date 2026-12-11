@@ -12,6 +12,34 @@ enum ShellIORegistry {
         return unsafeDowncast(value, to: CFDictionary.self)
     }
 
+    static func search(_ key: CFString, from entry: io_registry_entry_t, parents: Bool) -> CFTypeRef? {
+        let options = IOOptionBits(kIORegistryIterateRecursively) |
+            (parents ? IOOptionBits(kIORegistryIterateParents) : 0)
+        return IORegistryEntrySearchCFProperty(entry, kIOServicePlane, key, kCFAllocatorDefault, options)
+    }
+
+    static func string(_ value: CFTypeRef?) -> String? {
+        guard let value, CFGetTypeID(value) == CFStringGetTypeID() else { return nil }
+        return unsafeDowncast(value, to: CFString.self) as String
+    }
+
+    static func string(_ key: CFString, in value: CFTypeRef?) -> String? {
+        guard let value, CFGetTypeID(value) == CFDictionaryGetTypeID(),
+              let raw = CFDictionaryGetValue(
+                  unsafeDowncast(value, to: CFDictionary.self),
+                  Unmanaged.passUnretained(key).toOpaque()
+              )
+        else { return nil }
+        return string(Unmanaged<CFTypeRef>.fromOpaque(raw).takeUnretainedValue())
+    }
+
+    static func uint64(_ key: CFString, in dictionary: CFDictionary) -> UInt64? {
+        guard let number = number(key, in: dictionary) else { return nil }
+        var value: Int64 = 0
+        guard CFNumberGetValue(number, .sInt64Type, &value), value >= 0 else { return nil }
+        return UInt64(value)
+    }
+
     static func double(_ key: CFString, in dictionary: CFDictionary) -> Double? {
         guard let number = number(key, in: dictionary) else { return nil }
         var value = 0.0

@@ -119,6 +119,44 @@ struct ShellMemoryDetail: Equatable, Sendable, ShellValueWritable {
     }
 }
 
+struct ShellDiskDevice: Equatable, Sendable {
+    var name: String
+    var isInternal: Bool
+    var read: Double
+    var write: Double
+    var readTotal: UInt64
+    var writeTotal: UInt64
+}
+
+struct ShellDiskActivity: Equatable, Sendable, ShellValueWritable {
+    var read = 0.0
+    var write = 0.0
+    var devices: [ShellDiskDevice] = []
+
+    func write(into writer: inout ShellValueWriter) {
+        writer.map(3)
+        writer.key("read")
+        writer.number(read)
+        writer.key("write")
+        writer.number(write)
+        writer.key("devices")
+        writer.array(devices.count)
+        for device in devices {
+            writer.map(6)
+            writer.key("name")
+            writer.string(device.name)
+            writer.key("internal")
+            writer.bool(device.isInternal)
+            writer.key("read")
+            writer.number(device.read)
+            writer.key("write")
+            writer.number(device.write)
+            writer.field("readTotal", device.readTotal)
+            writer.field("writeTotal", device.writeTotal)
+        }
+    }
+}
+
 struct ShellCPUSample: Equatable, Sendable {
     var detail: ShellCPUDetail
     var busy: Double

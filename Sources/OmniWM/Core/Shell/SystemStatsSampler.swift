@@ -275,6 +275,53 @@ enum SystemStatsSampler {
         }
     }
 
+    static func storageDevices(into scratch: inout ShellStorageScratch) -> Bool {
+        scratch.devices.removeAll(keepingCapacity: true)
+        var iterator = io_iterator_t(0)
+        guard IOServiceGetMatchingServices(
+            kIOMainPortDefault,
+            IOServiceMatching("IOBlockStorageDriver"),
+            &iterator
+        ) == KERN_SUCCESS else {
+            return false
+        }
+        defer { IOObjectRelease(iterator) }
+        scratch.generation &+= 1
+        while case let driver = IOIteratorNext(iterator), driver != 0 {
+            defer { IOObjectRelease(driver) }
+            var id: UInt64 = 0
+            guard IORegistryEntryGetRegistryEntryID(driver, &id) == KERN_SUCCESS else { continue }
+            var device = scratch.known[id] ?? storageDevice(driver)
+            device.generation = scratch.generation
+            scratch.known[id] = device
+            guard let name = device.name,
+                  let stats = ShellIORegistry.dictionary("Statistics" as CFString, of: driver),
+                  let read = ShellIORegistry.uint64("Bytes (Read)" as CFString, in: stats),
+                  let written = ShellIORegistry.uint64("Bytes (Write)" as CFString, in: stats)
+            else { continue }
+            scratch.devices.append(ShellStorageCounters(
+                id: id, name: name, isInternal: device.isInternal, read: read, written: written
+            ))
+        }
+        if scratch.known.contains(where: { $0.value.generation != scratch.generation }) {
+            scratch.known = scratch.known.filter { $0.value.generation == scratch.generation }
+        }
+        return true
+    }
+
+    private static func storageDevice(_ driver: io_registry_entry_t) -> ShellStorageScratch.Device {
+        let characteristics = ShellIORegistry.search("Device Characteristics" as CFString, from: driver, parents: true)
+        let protocols = ShellIORegistry.search("Protocol Characteristics" as CFString, from: driver, parents: true)
+        let image = ShellIORegistry.string("Product Name" as CFString, in: characteristics) == "Disk Image"
+        let location = ShellIORegistry.string("Physical Interconnect Location" as CFString, in: protocols)
+        return ShellStorageScratch.Device(
+            name: image ? nil : ShellIORegistry.string(
+                ShellIORegistry.search("BSD Name" as CFString, from: driver, parents: false)
+            ),
+            isInternal: location == "Internal"
+        )
+    }
+
     static func diskSample() -> (used: Int64, total: Int64) {
         let url = URL(fileURLWithPath: "/")
         guard let values = try? url.resourceValues(forKeys: [

@@ -90,6 +90,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `thermal` | CPU and GPU temperatures in °C |
 | `cpuDetail` | Busy percent of each CPU core, the user, system and idle split, and the load averages; see [stats detail](#stats-detail) |
 | `memoryDetail` | Memory by kind, swap, page-ins and page-outs, and memory pressure |
+| `diskActivity` | Read and write speed of each disk and of all of them, and the bytes each has moved |
 | `battery`, `charging` | Battery level |
 | `power` | Power source, minutes until empty or full, Low Power Mode, and battery health, cycles, temperature and watts |
 | `inputSource` | The keyboard input source and the enabled ones, each with a short label |
@@ -406,6 +407,12 @@ Each feed is sampled on the utility queue, never on the main thread, and only wh
 `ctx.data.memoryDetail` sizes are in bytes. `app`, `wired`, `compressed`, `cache` and `free` add up to about `total`, as Stats counts them: `app` is active, inactive and speculative memory less `cache`, the purgeable and file-backed memory macOS can reclaim; `free` is what the kernel holds unused. `active` and `inactive` are the kernel's page lists. `pageIns` and `pageOuts` count pages moved since the Mac started. `swap` is the swap file use, and `pressure` is Activity Monitor's memory pressure, 0 to 100; either is `nil` when macOS doesn't report it. Reading it doesn't read the disk, unlike `system`.
 
 <LuauDeclaration name="MemoryDetail" />
+
+`ctx.data.diskActivity` reads each disk's own counters from its storage driver. `read` and `write` are bytes per second over the last sample, for all disks together and for each one in `devices`; `readTotal` and `writeTotal` are the bytes each disk has moved since it was connected. `name` is the BSD name, such as `disk0`, and `internal` tells the built-in disk from external ones. Disk images aren't listed, because the disk that holds an image already counts its reads and writes. A disk that appears shows no speed until its second sample, a disk that goes away drops out, and a counter that goes back, for example after a reconnect, adds nothing for that sample, so changes never show a spike. The feed is `nil` until the second sample.
+
+<LuauDeclaration name="DiskActivity" />
+
+<LuauDeclaration name="DiskDevice" />
 
 ## Island snapshots
 

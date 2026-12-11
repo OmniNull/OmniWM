@@ -15,6 +15,7 @@ extension ShellWidgetPackage {
         updateControls(instance, current, changed)
         updateServices(instance, current, changed)
         updateDeviceSources(instance, current, changed)
+        updateStats(instance, current, changed)
         update(instance, world: current.world, changed: changed)
     }
 
@@ -244,14 +245,6 @@ extension ShellWidgetPackage {
                 next.networkHistory.map { $0.write(into: &writer) } ?? writer.null()
             }
         }
-        if changed & ShellDataKey.cpuDetail.bit != 0 {
-            setValue(instance, .cpuDetail) { writer in next.cpuDetail.map { $0.write(into: &writer) } ?? writer.null() }
-        }
-        if changed & ShellDataKey.memoryDetail.bit != 0 {
-            setValue(instance, .memoryDetail) { writer in
-                next.memoryDetail.map { $0.write(into: &writer) } ?? writer.null()
-            }
-        }
         if changed & ShellDataKey.appearance.bit != 0 {
             setValue(instance, .appearance) { writer in
                 next.appearance.map { $0.write(into: &writer) } ?? writer.null()
@@ -262,6 +255,26 @@ extension ShellWidgetPackage {
         }
         if changed & ShellDataKey.spectrum.bit != 0 {
             setValue(instance, .spectrum) { writer in next.spectrum.map { $0.write(into: &writer) } ?? writer.null() }
+        }
+    }
+
+    private func updateStats(
+        _ instance: OpaquePointer,
+        _ next: borrowing ShellWidgetData,
+        _ changed: UInt64
+    ) {
+        if changed & ShellDataKey.cpuDetail.bit != 0 {
+            setValue(instance, .cpuDetail) { writer in next.cpuDetail.map { $0.write(into: &writer) } ?? writer.null() }
+        }
+        if changed & ShellDataKey.memoryDetail.bit != 0 {
+            setValue(instance, .memoryDetail) { writer in
+                next.memoryDetail.map { $0.write(into: &writer) } ?? writer.null()
+            }
+        }
+        if changed & ShellDataKey.diskActivity.bit != 0 {
+            setValue(instance, .diskActivity) { writer in
+                next.diskActivity.map { $0.write(into: &writer) } ?? writer.null()
+            }
         }
     }
 

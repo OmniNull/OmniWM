@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
+import IOKit
 @testable import OmniWM
 import XCTest
 
@@ -136,6 +137,7 @@ final class ShellStatsDetailTests: XCTestCase {
         let groups: [(key: ShellDataKey, readers: Set<String>)] = [
             (.cpuDetail, ["processors", "load"]),
             (.memoryDetail, ["memory"]),
+            (.diskActivity, ["storage"]),
             (.network, ["network"])
         ]
         for group in groups {
@@ -223,6 +225,116 @@ final class ShellStatsDetailTests: XCTestCase {
         await samplingSettled(feed)
         XCTAssertNil(feed.diskBytes)
         XCTAssertNil(feed.current.system)
+    }
+
+    func testDiskSpeedsSurviveResetsAndDeviceChangesWithoutSpikes() throws {
+        let step: TimeInterval = 2
+        let read: UInt64 = 8_000_000
+        let written: UInt64 = 2_000_000
+        let speed = (read: Double(read) / step, write: Double(written) / step)
+        let ssd = ShellStorageCounters(id: 7, name: "disk0", isInternal: true, read: 900 << 30, written: 1_800 << 30)
+        let usb = ShellStorageCounters(id: 41, name: "disk6", isInternal: false, read: 500 << 30, written: 1_100 << 30)
+        func moved(_ device: ShellStorageCounters) -> ShellStorageCounters {
+            var device = device
+            device.read += read
+            device.written += written
+            return device
+        }
+        var samples: [[ShellStorageCounters]] = []
+        var meter = ShellStorageMeter()
+        var time: TimeInterval = 0
+        func measure(_ devices: [ShellStorageCounters]) -> ShellDiskActivity? {
+            samples.append(devices)
+            defer { time += step }
+            return meter.sample(at: time) { scratch in
+                scratch.devices = samples.removeFirst()
+                return true
+            }
+        }
+
+        XCTAssertNil(measure([ssd]))
+        let first = try XCTUnwrap(measure([moved(ssd), usb]))
+        XCTAssertEqual(first.devices.map(\.name), [ssd.name, usb.name])
+        XCTAssertEqual(first.devices.map(\.read), [speed.read, 0])
+        XCTAssertEqual(first.devices.map(\.isInternal), [true, false])
+        XCTAssertEqual(first.devices.last?.readTotal, usb.read)
+        XCTAssertEqual(first.read, speed.read)
+        XCTAssertEqual(first.write, speed.write)
+
+        var reconnected = usb
+        reconnected.read = read
+        reconnected.written = written
+        let reset = try XCTUnwrap(measure([moved(moved(ssd)), reconnected]))
+        XCTAssertEqual(reset.devices.map(\.read), [speed.read, 0])
+        XCTAssertEqual(reset.devices.map(\.write), [speed.write, 0])
+
+        let unplugged = try XCTUnwrap(measure([moved(moved(moved(ssd)))]))
+        XCTAssertEqual(unplugged.devices.map(\.name), [ssd.name])
+        XCTAssertEqual(unplugged.read, speed.read)
+        XCTAssertEqual(unplugged.write, speed.write)
+    }
+
+    func testTheStorageReaderListsBlockDevicesButNotDiskImages() {
+        var scratch = ShellStorageScratch()
+        XCTAssertTrue(SystemStatsSampler.storageDevices(into: &scratch))
+        let names = scratch.devices.map(\.name)
+        XCTAssertEqual(Set(names).count, names.count)
+        XCTAssertTrue(names.allSatisfy { $0.hasPrefix("disk") })
+        let unlisted = scratch.known.values.filter { $0.name == nil }.count
+        XCTAssertEqual(scratch.devices.count + unlisted, scratch.known.count)
+        XCTAssertTrue(Self.diskImageNames().isDisjoint(with: names))
+        let known = scratch.known
+        XCTAssertTrue(SystemStatsSampler.storageDevices(into: &scratch))
+        XCTAssertEqual(Set(scratch.known.keys), Set(known.keys))
+    }
+
+    private static func diskImageNames() -> Set<String> {
+        var iterator = io_iterator_t(0)
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iterator)
+            == KERN_SUCCESS
+        else { return [] }
+        defer { IOObjectRelease(iterator) }
+        var names: Set<String> = []
+        while case let driver = IOIteratorNext(iterator), driver != 0 {
+            defer { IOObjectRelease(driver) }
+            let options = IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
+            let characteristics = IORegistryEntrySearchCFProperty(
+                driver, kIOServicePlane, "Device Characteristics" as CFString, kCFAllocatorDefault, options
+            ) as? [String: Any]
+            guard characteristics?["Product Name"] as? String == "Disk Image",
+                  let name = IORegistryEntrySearchCFProperty(
+                      driver, kIOServicePlane, "BSD Name" as CFString, kCFAllocatorDefault,
+                      IOOptionBits(kIORegistryIterateRecursively)
+                  ) as? String
+            else { continue }
+            names.insert(name)
+        }
+        return names
+    }
+
+    func testDiskActivityIsReadOffTheMainThread() async throws {
+        let step = Ticker(step: 2 * CPUMeter.window).step
+        let moved: UInt64 = 6_000_000
+        let ssd = ShellStorageCounters(id: 7, name: "disk0", isInternal: true, read: 900 << 30, written: 1_800 << 30)
+        var later = ssd
+        later.read += moved
+        let fixture = StatsFixture(storage: [[ssd], [later]])
+        let deliveries = Deliveries()
+        let (changes, changed) = boundedChanges()
+        let feed = ShellDataFeed(stats: fixture.readers, deliver: {
+            deliveries.data.append($0)
+            changed.yield()
+        })
+        defer { feed.stop() }
+        feed.start()
+        feed.setDemand(ShellDataKey.diskActivity.bit, cadence: .of([]))
+        feed.sampleSystem()
+        await changes.wait { deliveries.data.contains { $0.diskActivity != nil } }
+        let activity = try XCTUnwrap(deliveries.data.first { $0.diskActivity != nil }?.diskActivity)
+        XCTAssertEqual(activity.read, Double(moved) / step)
+        XCTAssertEqual(activity.devices.first?.readTotal, later.read)
+        XCTAssertEqual(fixture.storage.reads, 2)
+        XCTAssertEqual(fixture.readsOnMain, 0)
     }
 
     func testAHiddenBarOrALockedScreenTakesNoStatsSamples() async throws {

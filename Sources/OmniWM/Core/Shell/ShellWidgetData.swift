@@ -62,6 +62,7 @@ enum ShellDataKey: String, CaseIterable, Sendable {
     case visibleContainers
     case cpuDetail
     case memoryDetail
+    case diskActivity
 
     private static let order = allCases
     static let table = order.map(\.rawValue).joined(separator: "\n")
@@ -169,6 +170,7 @@ struct ShellWidgetData: Equatable, Sendable {
     var networkHistory: ShellNetworkHistory?
     var cpuDetail: ShellCPUDetail?
     var memoryDetail: ShellMemoryDetail?
+    var diskActivity: ShellDiskActivity?
     var appearance: ShellAppearance?
     var lyrics: ShellLyrics?
     var spectrum: ShellSpectrum?
@@ -215,8 +217,7 @@ extension ShellWidgetData {
             | Self.changed(.user, when: user != previous.user)
             | Self.changed(.thermal, when: thermal != previous.thermal)
             | Self.changed(.networkHistory, when: networkHistory != previous.networkHistory)
-            | Self.changed(.cpuDetail, when: cpuDetail != previous.cpuDetail)
-            | Self.changed(.memoryDetail, when: memoryDetail != previous.memoryDetail)
+            | changedStatsKeys(from: previous)
             | Self.changed(.appearance, when: appearance != previous.appearance)
             | Self.changed(.lyrics, when: lyrics != previous.lyrics)
             | Self.changed(.spectrum, when: spectrum != previous.spectrum)
@@ -232,6 +233,12 @@ extension ShellWidgetData {
             | Self.changed(.title, when: world.title != previous.world.title)
             | Self.changed(.workspaces, when: world.workspaces != previous.world.workspaces)
             | Self.changed(.menuApp, when: world.menuApp != previous.world.menuApp)
+    }
+
+    private func changedStatsKeys(from previous: borrowing Self) -> UInt64 {
+        Self.changed(.cpuDetail, when: cpuDetail != previous.cpuDetail)
+            | Self.changed(.memoryDetail, when: memoryDetail != previous.memoryDetail)
+            | Self.changed(.diskActivity, when: diskActivity != previous.diskActivity)
     }
 
     private static func changed(_ key: ShellDataKey, when differs: Bool) -> UInt64 {

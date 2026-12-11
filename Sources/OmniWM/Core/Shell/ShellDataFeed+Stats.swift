@@ -6,6 +6,7 @@ extension ShellDataFeed {
         var request: SlowRequest = []
         if demands(.cpuDetail) { request.insert(.cpuDetail) }
         if demands(.memoryDetail) { request.insert(.memoryDetail) }
+        if demands(.diskActivity) { request.insert(.diskActivity) }
         return request
     }
 
@@ -16,6 +17,10 @@ extension ShellDataFeed {
         }
         if !holds(.memoryDetail) {
             data.memoryDetail = nil
+        }
+        if !holds(.diskActivity) {
+            data.diskActivity = nil
+            staleMeters.insert(.diskActivity)
         }
     }
 
@@ -29,6 +34,9 @@ extension ShellDataFeed {
         }
         if request.contains(.memoryDetail), demands(.memoryDetail), let memory = sample.memory {
             changed = Self.update(&data.memoryDetail, to: memory) || changed
+        }
+        if request.contains(.diskActivity), demands(.diskActivity), let storage = sample.storage {
+            changed = Self.update(&data.diskActivity, to: storage) || changed
         }
         return changed
     }

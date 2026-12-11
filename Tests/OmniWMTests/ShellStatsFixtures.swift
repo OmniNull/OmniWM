@@ -57,17 +57,20 @@ final class StatsFixture: Sendable {
     let processors: Script<[CPUCoreTicks]>
     let load: Script<ShellLoadAverage?>
     let memory: Script<ShellMemoryCounters?>
+    let storage: Script<[ShellStorageCounters]>
 
     init(
         interfaces: [[ShellInterfaceBytes]] = [[]],
         processors: [[CPUCoreTicks]] = [[]],
         load: [ShellLoadAverage?] = [nil],
-        memory: [ShellMemoryCounters?] = [nil]
+        memory: [ShellMemoryCounters?] = [nil],
+        storage: [[ShellStorageCounters]] = [[]]
     ) {
         self.interfaces = Script(interfaces)
         self.processors = Script(processors)
         self.load = Script(load)
         self.memory = Script(memory)
+        self.storage = Script(storage)
     }
 
     var readers: ShellStatsReaders {
@@ -79,16 +82,24 @@ final class StatsFixture: Sendable {
                 return true
             },
             loadAverage: { [load] in load.next() },
-            memory: { [memory] in memory.next() }
+            memory: { [memory] in memory.next() },
+            storage: { [storage] scratch in
+                scratch.devices = storage.next()
+                return true
+            }
         )
     }
 
     var reads: [String: Int] {
-        ["network": interfaces.reads, "processors": processors.reads, "load": load.reads, "memory": memory.reads]
+        [
+            "network": interfaces.reads, "processors": processors.reads, "load": load.reads, "memory": memory.reads,
+            "storage": storage.reads
+        ]
     }
 
     var readsOnMain: Int {
         interfaces.readsOnMain + processors.readsOnMain + load.readsOnMain + memory.readsOnMain
+            + storage.readsOnMain
     }
 }
 

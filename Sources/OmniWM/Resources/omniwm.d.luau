@@ -577,6 +577,21 @@ export type MemoryDetail = {
     pressure: number?,
 }
 
+export type DiskDevice = {
+    name: string,
+    internal: boolean,
+    read: number,
+    write: number,
+    readTotal: number,
+    writeTotal: number,
+}
+
+export type DiskActivity = {
+    read: number,
+    write: number,
+    devices: { DiskDevice },
+}
+
 export type InputSourceEntry = { id: string, name: string, short: string }
 
 export type InputSource = {
@@ -731,6 +746,7 @@ export type Data = {
     visibleContainers: number?,
     cpuDetail: CPUDetail?,
     memoryDetail: MemoryDetail?,
+    diskActivity: DiskActivity?,
 }
 
 export type Format = {
