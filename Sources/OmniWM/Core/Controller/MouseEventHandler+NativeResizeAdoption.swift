@@ -322,6 +322,7 @@ extension MouseEventHandler {
             primaryEdges, from: frames.start, to: frames.observed, orientation: context.orientation
         )
         guard let engine = controller?.niriEngine,
+              let column = engine.findColumn(containing: window, in: context.workspaceId),
               engine.interactiveResizeBegin(
                   windowId: window.id,
                   edges: primary.edges,
@@ -333,6 +334,7 @@ extension MouseEventHandler {
         else {
             return false
         }
+        let onScreen = engine.visibleColumnsForShrinkToFit(around: column, context: context, state: state)
         guard engine.interactiveResizeUpdate(
             currentLocation: Self.nativeResizeLocation(primary.edges, from: frames.start, to: primary.observed),
             monitorFrame: context.workingFrame,
@@ -344,6 +346,7 @@ extension MouseEventHandler {
         }
         engine.clearInteractiveResize()
         keepCentredResizeInPlace(window, primary, context: context, state: &state)
+        engine.shrinkVisibleColumnsToFit(around: column, onScreen: onScreen, context: context, state: &state)
         return true
     }
 

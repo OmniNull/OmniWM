@@ -63,6 +63,8 @@ extension WMController {
             manualWidthColumnCount: capture.niri.manualWidthColumnCount,
             manualHeightColumnCount: capture.niri.manualHeightColumnCount,
             focused: capture.niri.focused,
+            shrinkToFitColumnIds: capture.niri.shrinkToFitColumnIds,
+            shrinkToFitGeometry: capture.niri.shrinkToFitGeometry,
             foreignTransfer: NiriForeignTransfer(departed: niriDeparted, away: dwindleAway)
         )
         niriEngine.recordForeignLayoutHistory(entry: consume niri, in: capture.niriWorkspaceId)
