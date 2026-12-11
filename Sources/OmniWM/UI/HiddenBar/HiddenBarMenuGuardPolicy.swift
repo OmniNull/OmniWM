@@ -11,7 +11,7 @@ enum HiddenBarMenuGuardPolicy {
         .seconds(2)
     ]
     private nonisolated static let maximumConsecutiveUnknownMenuStates = 3
-    private nonisolated static let menuGuardWatchdogDuration: Duration = .seconds(60)
+    nonisolated static let menuGuardWatchdogDuration: Duration = .seconds(60)
 
     nonisolated static func rehideRemaining(
         remaining: Duration,

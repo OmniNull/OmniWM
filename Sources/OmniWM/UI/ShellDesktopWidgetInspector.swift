@@ -34,7 +34,7 @@ struct ShellDesktopWidgetInspector: View {
                     runningItems = []
                     return
                 }
-                runningItems = await editor.controller.workspaceBarManager.statusItemBridge.discoverRunningItems()
+                runningItems = await StatusItemDiscovery.discover()
             }
     }
 

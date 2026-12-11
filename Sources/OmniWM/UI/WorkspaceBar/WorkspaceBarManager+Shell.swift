@@ -100,8 +100,7 @@ extension WorkspaceBarManager {
         }
         controller?.appThemeShellIsOff { [weak self] in self?.appThemeFallbackTheme() ?? .native }
         setShellBadgeDemand(false)
-        statusItemBridge.stop()
-        statusItemBridge.bitmaps = ShellBitmapSet()
+        stopStatusItems()
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()
     }
 
@@ -260,7 +259,7 @@ extension WorkspaceBarManager {
         }
         host.onConfigChange = { [weak self] config in
             self?.shellConfiguration.adopt(config)
-            self?.statusItemBridge.updateTargets(from: config)
+            self?.statusItemBridge?.updateTargets(from: config)
             self?.updateShellTheme(config)
             NotificationCenter.default.post(name: .shellConfigDidChange, object: nil)
             self?.applyShellProfile(config)

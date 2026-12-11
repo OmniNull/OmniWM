@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import AppKit
+@testable import OmniWM
+import XCTest
+
+@MainActor
+final class StatusItemBridgeTests: XCTestCase {
+    private final class Record {
+        var publications: [StatusItemPublication] = []
+        var resolves: [Set<String>] = []
+        var captures = 0
+    }
+
+    private struct Running {
+        let app: NSRunningApplication
+        let bundle: String
+    }
+
+    private static let inert = StatusItemBackend(
+        resolve: { _ in nil },
+        press: { _, _ in false },
+        watch: { _, _ in false },
+        bound: { _ in },
+        end: { _ in },
+        openMenu: { _, _ in (.unavailable, nil) },
+        selectMenu: { _ in (.ignored, nil) },
+        closeMenu: {}
+    )
+
+    private static func runningApp(_ bundle: String) throws -> Running {
+        let app = try XCTUnwrap(
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first,
+            "\(bundle) runs in every login session"
+        )
+        return Running(app: app, bundle: bundle)
+    }
+
+    private static func items(_ bundle: String, pid: pid_t, titles: [String]) -> [ResolvedMenuBarItem] {
+        let display = CGDisplayBounds(CGMainDisplayID())
+        return titles.enumerated().map { ordinal, title in
+            ResolvedMenuBarItem(
+                key: MenuBarItemKey(bundleID: bundle, ordinal: ordinal),
+                pid: pid,
+                bounds: CGRect(x: display.minX + CGFloat(ordinal) * 40, y: display.minY, width: 40, height: 24),
+                semanticIdentity: .init(identifier: nil, title: title, accessibilityDescription: nil, help: nil)
+            )
+        }
+    }
+
+    private static func icon(red: UInt8) throws -> CapturedIcon {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(red: CGFloat(red) / CGFloat(UInt8.max), green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        return CapturedIcon(image: try XCTUnwrap(context.makeImage()), scale: 1)
+    }
+
+    private func bridge(
+        _ record: Record,
+        running: [String: [pid_t]],
+        notifications: NotificationCenter = NotificationCenter(),
+        resolve: @escaping ([MenuBarAppCandidate]) -> [String: [ResolvedMenuBarItem]],
+        captured: @escaping (Int) -> [MenuBarItemKey: CapturedIcon] = { _ in [:] },
+        changed: AsyncStream<Void>.Continuation
+    ) -> StatusItemBridgeController {
+        let bridge = StatusItemBridgeController(
+            setMenuAccess: { _ in true },
+            menuBarHidden: { false },
+            backend: Self.inert,
+            sources: .init(
+                running: { bundles in running.filter { bundles.contains($0.key) } },
+                resolve: { candidates in
+                    record.resolves.append(Set(candidates.map(\.bundleID)))
+                    return resolve(candidates)
+                },
+                capture: { _, previous in
+                    record.captures += 1
+                    return StatusItemBridgeController.changes(captured(record.captures), from: previous)
+                },
+                notifications: notifications,
+                agent: { nil }
+            )
+        )
+        bridge.onPublish = {
+            record.publications.append($0)
+            changed.yield()
+        }
+        return bridge
+    }
+
+    func testRunningStateFollowsLaunchAndQuitNotificationsForConfiguredAppsOnly() async throws {
+        let target = try Self.runningApp("com.apple.dock")
+        let unrelated = try Self.runningApp("com.apple.finder")
+        let record = Record()
+        let center = NotificationCenter()
+        let (changes, changed) = boundedChanges()
+        let pid = target.app.processIdentifier
+        let bridge = bridge(record, running: [:], notifications: center, resolve: { _ in
+            [target.bundle: Self.items(target.bundle, pid: pid, titles: ["12%"])]
+        }, changed: changed)
+        defer { bridge.stop() }
+        bridge.setTargets(.init(bundles: [target.bundle]))
+        bridge.setDemand(true)
+        XCTAssertEqual(record.publications.last?.items.map(\.running), [false])
+        XCTAssertEqual(record.resolves, [])
+
+        center.post(
+            name: NSWorkspace.didLaunchApplicationNotification, object: nil,
+            userInfo: [NSWorkspace.applicationUserInfoKey: unrelated.app]
+        )
+        let published = record.publications.count
+        center.post(
+            name: NSWorkspace.didLaunchApplicationNotification, object: nil,
+            userInfo: [NSWorkspace.applicationUserInfoKey: target.app]
+        )
+        await changes.wait("the launched app's item is read") {
+            record.publications.last?.items.map(\.title) == ["12%"]
+        }
+        XCTAssertGreaterThan(record.publications.count, published)
+        XCTAssertEqual(record.resolves, [[target.bundle]])
+        XCTAssertEqual(record.publications.last?.items.map(\.running), [true])
+
+        center.post(
+            name: NSWorkspace.didTerminateApplicationNotification, object: nil,
+            userInfo: [NSWorkspace.applicationUserInfoKey: target.app]
+        )
+        await changes.wait("the quit app shows as not running") {
+            record.publications.last?.items.map(\.running) == [false]
+        }
+        XCTAssertEqual(record.publications.last?.items.map(\.title), [""])
+        XCTAssertEqual(record.resolves, [[target.bundle]])
+    }
+
+    func testTheBridgeReadsItemsOnlyWhenAnEventAsksForThem() async throws {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let stats = "com.example.stats"
+        let clock = "com.example.clock"
+        let pids: [String: pid_t] = [stats: 4101, clock: 4102]
+        let titles: [String: [String]] = [stats: ["1%", "2%"], clock: ["9:41"]]
+        let bridge = bridge(record, running: pids.mapValues { [$0] }, resolve: { candidates in
+            Dictionary(uniqueKeysWithValues: candidates.map { candidate in
+                (
+                    candidate.bundleID,
+                    Self.items(candidate.bundleID, pid: candidate.pid, titles: titles[candidate.bundleID] ?? [])
+                )
+            })
+        }, changed: changed)
+        defer { bridge.stop() }
+        bridge.setTargets(.init(bundles: [stats, clock]))
+        bridge.setDemand(true)
+        await changes.wait("the first read finishes") { !bridge.isRefreshing && record.resolves.count == 1 }
+        XCTAssertEqual(record.resolves, [[stats, clock]])
+        XCTAssertEqual(record.publications.last?.items.map(\.title), ["9:41", "1%", "2%"])
+
+        bridge.handle(.init(layout: false, owners: [9999]))
+        XCTAssertFalse(bridge.isRefreshing)
+        bridge.handle(.init(layout: false, owners: [pids[stats] ?? 0]))
+        await changes.wait("the changed app is read") { !bridge.isRefreshing && record.resolves.count == 2 }
+        XCTAssertEqual(record.resolves.last, [stats])
+        bridge.handle(.init(layout: true, owners: []))
+        await changes
+            .wait("a layout change reads every running app") { !bridge.isRefreshing && record.resolves.count == 3 }
+        XCTAssertEqual(record.resolves.last, [stats, clock])
+
+        bridge.setDemand(false)
+        bridge.handle(.init(layout: true, owners: []))
+        XCTAssertFalse(bridge.isRefreshing)
+        XCTAssertEqual(record.resolves.count, 3)
+        XCTAssertEqual(record.publications.last?.items.count, 0)
+    }
+
+    func testAMirrorPublishesANewBitmapWhenItsPixelsChangeAtTheSameSize() async throws {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bundle = "com.example.stats"
+        let pid: pid_t = 4201
+        let first = try Self.icon(red: 1)
+        let second = try Self.icon(red: 2)
+        let item = Self.items(bundle, pid: pid, titles: [""])[0]
+        let icons = [first, second, second]
+        let bridge = bridge(record, running: [bundle: [pid]], resolve: { _ in [bundle: [item]] }, captured: { count in
+            [item.key: icons[min(count, icons.count) - 1]]
+        }, changed: changed)
+        defer { bridge.stop() }
+        let mirror = StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil)
+        bridge.setTargets(.init(bundles: [bundle], mirrors: [mirror]))
+        bridge.setDemand(true)
+        await changes
+            .wait("the first capture is published") { record.publications.last?.items.first?.mirrorImage != nil }
+        let firstID = try XCTUnwrap(record.publications.last?.items.first?.mirrorImage)
+        XCTAssertTrue(record.publications.last?.bitmaps[firstID] === first.image)
+
+        bridge.handle(.init(layout: true, owners: []))
+        await changes.wait("the changed pixels get a new bitmap") {
+            record.publications.last?.items.first?.mirrorImage != firstID
+        }
+        let secondID = try XCTUnwrap(record.publications.last?.items.first?.mirrorImage)
+        XCTAssertTrue(record.publications.last?.bitmaps[secondID] === second.image)
+        XCTAssertEqual(record.publications.last?.items.first?.mirrorWidth, Double(second.image.width))
+
+        bridge.handle(.init(layout: true, owners: []))
+        await changes.wait("unchanged pixels are captured once more") { !bridge.isRefreshing && record.captures == 3 }
+        XCTAssertEqual(record.publications.last?.items.first?.mirrorImage, secondID)
+    }
+
+    func testOnlyChangedCapturesReplaceTheMirror() throws {
+        let key = MenuBarItemKey(bundleID: "com.example.stats", ordinal: 0)
+        let first = try Self.icon(red: 1)
+        let same = try Self.icon(red: 1)
+        let other = try Self.icon(red: 2)
+        XCTAssertEqual(StatusItemBridgeController.changes([key: same], from: [key: first]).count, 0)
+        XCTAssertTrue(StatusItemBridgeController.changes([key: other], from: [key: first])[key]?.image === other.image)
+        XCTAssertTrue(StatusItemBridgeController.changes([key: first], from: [:])[key]?.image === first.image)
+    }
+}

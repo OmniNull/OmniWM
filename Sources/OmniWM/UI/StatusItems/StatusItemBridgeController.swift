@@ -2,65 +2,82 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import ApplicationServices
 
-struct DiscoveredStatusItem: Equatable, Identifiable, Sendable {
-    let key: MenuBarItemKey
-    let appName: String
-    let identifier: String
-    let title: String
-    let detail: String
-
-    var id: String {
-        key.shellID
-    }
-}
-
-struct BridgedStatusItemGraphic {
-    let snapshot: ShellStatusItemSnapshot
-    let mirror: CapturedIcon?
+struct StatusItemPublication {
+    let items: [ShellStatusItemSnapshot]
+    let bitmaps: [String: CGImage]
 }
 
 @MainActor
 final class StatusItemBridgeController {
-    struct TargetLookup: Equatable, Sendable {
-        let bundleID: String
-        let ordinal: Int
-        let identifier: String?
+    struct Targets: Equatable {
+        var bundles: Set<String> = []
+        var mirrors: Set<StatusItemTarget> = []
     }
 
-    struct TargetSpec: Equatable {
-        let bundleID: String
-        var wantsMirror: Bool
+    struct Sources {
+        var running: @MainActor (Set<String>) -> [String: [pid_t]] = StatusItemBridgeController.runningTargets
+        var resolve: (@MainActor ([MenuBarAppCandidate]) async -> [String: [ResolvedMenuBarItem]]?)?
+        var capture: @MainActor ([ResolvedMenuBarItem], [MenuBarItemKey: CapturedIcon]) async
+            -> [MenuBarItemKey: CapturedIcon] = StatusItemBridgeController.changedIcons
+        var notifications = NSWorkspace.shared.notificationCenter
+        var agent: @MainActor () -> pid_t? = {
+            NSRunningApplication.runningApplications(withBundleIdentifier: StatusItemBridgeController.agentBundleID)
+                .first?.processIdentifier
+        }
     }
 
-    struct CanonicalItem: Sendable {
-        let logicalOrdinal: Int
-        let raw: ResolvedMenuBarItem
+    private struct Mirror {
+        let icon: CapturedIcon
+        let generation: Int
     }
 
-    private static let pollInterval: Duration = .seconds(2)
+    nonisolated static let agentBundleID = NativeMenuBarOverflowWatcher.agentBundleID
 
-    let itemService = MenuBarItemService()
-    let menuSession = HiddenBarMenuSession()
-    var bitmaps = ShellBitmapSet()
-    var menuAccessToken: UUID?
-    private let forwarder: HiddenBarClickForwarder
-    var onPublish: (@MainActor ([BridgedStatusItemGraphic]) -> Void)?
+    let session: StatusItemSession
+    var onPublish: (@MainActor (StatusItemPublication) -> Void)?
     var onCursorWarp: ((CGPoint) -> Void)? {
         get { forwarder.onCursorWarp }
         set { forwarder.onCursorWarp = newValue }
     }
 
+    private let itemService = MenuBarItemService()
+    private let forwarder: HiddenBarClickForwarder
+    private let sources: Sources
+    private var agentWatch: StatusItemAgentWatch?
     private var demanded = false
-    private var targets: [String: TargetSpec] = [:]
-    private var cachedMirrors: [MenuBarItemKey: CapturedIcon] = [:]
-    private var pollTask: Task<Void, Never>?
+    private var targets = Targets()
+    private var running: [String: [pid_t]] = [:]
+    private var names: [String: String] = [:]
+    private var items: [String: [ResolvedMenuBarItem]] = [:]
+    private var mirrors: [StatusItemTarget: Mirror] = [:]
+    private var mirrorGeneration = 0
     private var appObservers: [NSObjectProtocol] = []
-    private var generation = 0
+    private var pending: Set<String> = []
+    private var refresh: Task<Void, Never>?
 
-    init() {
-        forwarder = HiddenBarClickForwarder(itemService: itemService)
+    init(
+        setMenuAccess: @escaping (Bool) -> Bool,
+        menuBarHidden: @escaping () -> Bool,
+        backend: StatusItemBackend? = nil,
+        sources: Sources = Sources()
+    ) {
+        forwarder = HiddenBarClickForwarder(itemService: itemService, recordsMissingMenus: false)
+        self.sources = sources
+        session = StatusItemSession(
+            backend: backend ?? .live(service: itemService, forwarder: forwarder, reader: StatusItemMenuReader()),
+            setMenuAccess: setMenuAccess,
+            menuBarHidden: menuBarHidden,
+            notifications: sources.notifications
+        )
+    }
+
+    var isNeeded: Bool {
+        demanded && !targets.bundles.isEmpty
+    }
+
+    var isRefreshing: Bool {
+        refresh != nil
     }
 
     func setDemand(_ isDemanded: Bool) {
@@ -70,238 +87,294 @@ final class StatusItemBridgeController {
     }
 
     func updateTargets(from config: ShellConfig) {
-        var next: [String: TargetSpec] = [:]
-        let placed = Set(config.leading + config.center + config.trailing + config.drawers.flatMap(\.widgets))
-        for slot in placed where ShellSlotID.base(slot) == "status-item" {
-            let fields = ShellWidgetSettingsModel.fields(widget: slot, config: config)
-            guard let bundle = fields["bundleID"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !bundle.isEmpty
-            else { continue }
-            let wantsMirror = fields["display"]?.string == "mirror"
-            if var existing = next[bundle] {
-                existing.wantsMirror = existing.wantsMirror || wantsMirror
-                next[bundle] = existing
-            } else {
-                next[bundle] = TargetSpec(bundleID: bundle, wantsMirror: wantsMirror)
-            }
-        }
+        setTargets(Self.targets(in: config))
+    }
+
+    func setTargets(_ next: Targets) {
         guard next != targets else { return }
         targets = next
+        mirrors = mirrors.filter { next.mirrors.contains($0.key) }
         reconcileRuntime()
+    }
+
+    func open(
+        _ request: StatusItemSession.Request,
+        menu: StatusItemSession.Menu?,
+        report: @escaping @MainActor (String) -> Void
+    ) {
+        itemService.start()
+        let bundleID = request.target.bundleID
+        let task = session.open(request, menu: menu, report: report)
+        Task { [weak self] in
+            await task.value
+            self?.setNeedsRefresh([bundleID])
+        }
     }
 
     func stop() {
         demanded = false
-        targets = [:]
-        cachedMirrors = [:]
-        menuSession.close()
-        forwarder.cancel()
+        targets = Targets()
+        mirrors = [:]
+        session.cancel()
         stopRuntime()
-    }
-
-    func resolvedItem(matching target: String, preferredBandY: CGFloat? = nil) async -> ResolvedMenuBarItem? {
-        guard let parsed = Self.parseTarget(target) else { return nil }
-        let snapshot = HiddenBarRunningAppsSnapshot.current()
-        let candidates = snapshot.candidates.filter { $0.bundleID == parsed.bundleID }
-        guard !candidates.isEmpty else { return nil }
-        if !itemService.isRunning { itemService.start() }
-        let resolution = await itemService.resolveItems(
-            candidates: candidates,
-            bundleIDs: [parsed.bundleID],
-            allowEmptyBundleIDs: []
-        )
-        guard let items = resolution.itemsByBundleID[parsed.bundleID], !items.isEmpty else { return nil }
-        let canonical = Self.canonicalItems(from: items, preferredBandY: preferredBandY)
-        return Self.selectCanonicalItem(in: canonical, ordinal: parsed.ordinal, identifier: parsed.identifier)?.raw
-    }
-
-    func forwardClick(
-        to item: ResolvedMenuBarItem,
-        rightClick: Bool = false,
-        reanchor: Bool,
-        placement: StatusItemPopoverAnchor.Placement?
-    ) async {
-        let baseline = reanchor ? StatusItemPopoverAnchor.windowSnapshot(for: item.pid) : [:]
-        let center = CGPoint(x: item.bounds.midX, y: item.bounds.midY)
-        if rightClick, !HiddenBarClickForwarder.isCoveredByOwnWindow(center) {
-            await postRightClick(at: item.bounds)
-        } else {
-            await forwarder.forward(to: item)
-        }
-        guard reanchor, let placement else { return }
-        let baselineIDs = Set(baseline.keys)
-        for delay in [Duration.milliseconds(50), .milliseconds(90), .milliseconds(140)] {
-            try? await Task.sleep(for: delay)
-            if StatusItemPopoverAnchor.reanchorNewlyOpenedPopup(
-                pid: item.pid,
-                baseline: baselineIDs,
-                placement: placement
-            ) {
-                return
-            }
-        }
-    }
-
-    private func postRightClick(at frame: CGRect) async {
-        guard let source = CGEventSource(stateID: .hidSystemState) else { return }
-        let point = CGPoint(x: frame.midX, y: frame.midY)
-        guard let down = CGEvent(
-            mouseEventSource: source, mouseType: .rightMouseDown, mouseCursorPosition: point, mouseButton: .right
-        ), let up = CGEvent(
-            mouseEventSource: source, mouseType: .rightMouseUp, mouseCursorPosition: point, mouseButton: .right
-        ) else { return }
-        down.setIntegerValueField(.mouseEventClickState, value: 1)
-        up.setIntegerValueField(.mouseEventClickState, value: 1)
-        let restore = CGEvent(source: nil)?.location
-        CGWarpMouseCursorPosition(point)
-        onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: point))
-        try? await Task.sleep(for: .milliseconds(10))
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
-        try? await Task.sleep(for: .milliseconds(50))
-        if let restore {
-            CGWarpMouseCursorPosition(restore)
-            onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: restore))
-        }
-    }
-
-    var isNeeded: Bool {
-        demanded && !targets.isEmpty
+        itemService.stop()
     }
 
     private func reconcileRuntime() {
         guard isNeeded else {
             stopRuntime()
-            onPublish?([])
+            onPublish?(StatusItemPublication(items: [], bitmaps: [:]))
             return
         }
-        if !itemService.isRunning { itemService.start() }
+        itemService.start()
         installAppObserversIfNeeded()
-        scheduleRefresh()
+        running = sources.running(targets.bundles)
+        armAgentWatch()
+        publish()
+        setNeedsRefresh(targets.bundles)
     }
 
     private func stopRuntime() {
-        generation += 1
-        pollTask?.cancel()
-        pollTask = nil
-        appObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        refresh?.cancel()
+        refresh = nil
+        pending = []
+        appObservers.forEach(sources.notifications.removeObserver)
         appObservers = []
-        if itemService.isRunning { itemService.stop() }
+        if let agentWatch {
+            self.agentWatch = nil
+            itemService.post { agentWatch.end() }
+        }
+        running = [:]
+        items = [:]
     }
 
     private func installAppObserversIfNeeded() {
         guard appObservers.isEmpty else { return }
-        let center = NSWorkspace.shared.notificationCenter
+        let center = sources.notifications
         let names = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification]
         appObservers = names.map { name in
-            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor [weak self] in self?.scheduleRefresh() }
-            }
-        }
-    }
-
-    private func scheduleRefresh() {
-        guard isNeeded else { return }
-        generation += 1
-        let currentGeneration = generation
-        pollTask?.cancel()
-        pollTask = Task { @MainActor [weak self] in
-            while let self, !Task.isCancelled, currentGeneration == generation, isNeeded {
-                await sampleAndPublish(expectedGeneration: currentGeneration)
-                try? await Task.sleep(for: Self.pollInterval)
-            }
-        }
-    }
-
-    private func sampleAndPublish(expectedGeneration: Int) async {
-        let specs = targets
-        let requestedBundles = Set(specs.keys)
-        guard !requestedBundles.isEmpty else { return }
-        let snapshot = HiddenBarRunningAppsSnapshot.current()
-        let runningBundles = requestedBundles.intersection(snapshot.bundleIDs)
-        var canonicalByBundle: [String: [CanonicalItem]] = [:]
-        if !runningBundles.isEmpty {
-            let candidates = snapshot.candidates.filter { runningBundles.contains($0.bundleID) }
-            let resolution = await itemService.resolveItems(
-                candidates: candidates,
-                bundleIDs: runningBundles,
-                allowEmptyBundleIDs: runningBundles
-            )
-            guard !Task.isCancelled, expectedGeneration == generation else { return }
-            canonicalByBundle = resolution.itemsByBundleID.mapValues { Self.canonicalItems(from: $0) }
-        }
-        await captureMirrors(specs: specs, canonicalByBundle: canonicalByBundle, expectedGeneration: expectedGeneration)
-        guard !Task.isCancelled, expectedGeneration == generation else { return }
-        onPublish?(buildGraphics(specs: specs, runningBundles: runningBundles, canonicalByBundle: canonicalByBundle))
-    }
-
-    private func captureMirrors(
-        specs: [String: TargetSpec],
-        canonicalByBundle: [String: [CanonicalItem]],
-        expectedGeneration: Int
-    ) async {
-        let entries = specs.values.filter(\.wantsMirror).flatMap { spec in
-            (canonicalByBundle[spec.bundleID] ?? []).map { (spec.bundleID, $0) }
-        }
-        guard !entries.isEmpty else { return }
-        let byBand = Dictionary(grouping: entries) { Self.displayBand(of: $0.1.raw.bounds) }
-        for bandEntries in byBand.values {
-            let rawItems = bandEntries.map(\.1.raw)
-            let captured = await HiddenBarIconCaptureService.captureVisible(
-                rawItems,
-                timeout: HiddenBarIconCaptureService.captureDeadline
-            )
-            guard !Task.isCancelled, expectedGeneration == generation else { return }
-            for (bundleID, canonical) in bandEntries {
-                if let icon = captured[canonical.raw.key] {
-                    cachedMirrors[MenuBarItemKey(bundleID: bundleID, ordinal: canonical.logicalOrdinal)] = icon
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      let bundle = app.bundleIdentifier
+                else { return }
+                let launched = notification.name == NSWorkspace.didLaunchApplicationNotification
+                let pid = app.processIdentifier
+                let name = app.localizedName
+                MainActor.assumeIsolated {
+                    self?.applicationChanged(bundle, pid: pid, name: name, launched: launched)
                 }
             }
         }
     }
 
-    private func buildGraphics(
-        specs: [String: TargetSpec],
-        runningBundles: Set<String>,
-        canonicalByBundle: [String: [CanonicalItem]]
-    ) -> [BridgedStatusItemGraphic] {
-        var output: [BridgedStatusItemGraphic] = []
-        for bundleID in specs.keys.sorted() {
-            let appName = Self.appName(for: bundleID)
-            let isRunning = runningBundles.contains(bundleID)
-            let items = canonicalByBundle[bundleID] ?? []
-            if items.isEmpty {
-                output.append(BridgedStatusItemGraphic(
-                    snapshot: ShellStatusItemSnapshot(
-                        id: "\(bundleID)#0", bundleID: bundleID, ordinal: 0, appName: appName,
-                        identifier: "", title: "", detail: "", mirrorImage: nil,
-                        mirrorWidth: 18, mirrorHeight: 18, running: isRunning
-                    ),
-                    mirror: nil
-                ))
+    private func applicationChanged(_ bundle: String, pid: pid_t, name: String?, launched: Bool) {
+        if bundle == Self.agentBundleID {
+            if launched { armAgentWatch() }
+            return
+        }
+        guard targets.bundles.contains(bundle) else { return }
+        if launched {
+            running[bundle, default: []].append(pid)
+            if let name, !name.isEmpty { names[bundle] = name }
+        } else {
+            running[bundle]?.removeAll { $0 == pid }
+            if running[bundle]?.isEmpty == true {
+                running[bundle] = nil
+                items[bundle] = nil
+            }
+        }
+        agentWatch?.watch(owners: Set(running.values.joined()))
+        publish()
+        if launched { setNeedsRefresh([bundle]) }
+    }
+
+    private func armAgentWatch() {
+        guard let agent = sources.agent() else { return }
+        let watch = agentWatch ?? StatusItemAgentWatch { [weak self] in
+            Task { @MainActor [weak self] in self?.agentChanged() }
+        }
+        agentWatch = watch
+        watch.watch(owners: Set(running.values.joined()))
+        itemService.post { _ = watch.arm(agent: agent) }
+    }
+
+    private func agentChanged() {
+        if let changes = agentWatch?.takeChanges() { handle(changes) }
+    }
+
+    func handle(_ changes: StatusItemAgentWatch.Changes) {
+        guard isNeeded else { return }
+        if changes.layout { return setNeedsRefresh(Set(running.keys)) }
+        setNeedsRefresh(Set(running.compactMap { bundle, pids in
+            pids.contains(where: changes.owners.contains) ? bundle : nil
+        }))
+    }
+
+    private func setNeedsRefresh(_ bundles: Set<String>) {
+        guard isNeeded else { return }
+        pending.formUnion(bundles.filter { running[$0] != nil })
+        guard refresh == nil, !pending.isEmpty, !session.isActive else { return }
+        refresh = Task { [weak self] in await self?.drainRefreshes() }
+    }
+
+    private func drainRefreshes() async {
+        while isNeeded, !pending.isEmpty, !session.isActive, !Task.isCancelled {
+            let bundles = pending
+            pending = []
+            let candidates = bundles.flatMap { bundle in
+                (running[bundle] ?? []).map { MenuBarAppCandidate(bundleID: bundle, pid: $0) }
+            }
+            let resolved = await resolve(candidates)
+            guard isNeeded, !Task.isCancelled, let resolved else { break }
+            for bundle in bundles where running[bundle] != nil {
+                items[bundle] = resolved[bundle] ?? []
+            }
+            await captureMirrors(in: bundles)
+            guard isNeeded, !Task.isCancelled else { break }
+            publish()
+        }
+        if !Task.isCancelled { refresh = nil }
+    }
+
+    private func resolve(_ candidates: [MenuBarAppCandidate]) async -> [String: [ResolvedMenuBarItem]]? {
+        if let resolve = sources.resolve { return await resolve(candidates) }
+        return await itemService.perform { job in
+            try MenuBarItemLocator.currentItems(candidates: candidates, job: job)
+        }
+    }
+}
+
+extension StatusItemBridgeController {
+    static func targets(in config: ShellConfig) -> Targets {
+        var targets = Targets()
+        let placed = config.leading + config.center + config.trailing + config.drawers.flatMap(\.widgets)
+        for slot in placed where ShellSlotID.base(slot) == "status-item" {
+            let fields = ShellWidgetSettingsModel.fields(widget: slot, config: config)
+            guard let bundle = fields["bundleID"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !bundle.isEmpty
+            else { continue }
+            targets.bundles.insert(bundle)
+            guard fields["display"]?.string == "mirror" else { continue }
+            let identifier = fields["identifier"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+            let ordinal = fields["ordinal"]?.number.map { max(0, Int($0)) } ?? 0
+            targets.mirrors.insert(StatusItemTarget(
+                bundleID: bundle,
+                ordinal: identifier == nil ? ordinal : 0,
+                identifier: identifier
+            ))
+        }
+        return targets
+    }
+
+    static func runningTargets(_ bundles: Set<String>) -> [String: [pid_t]] {
+        var running: [String: [pid_t]] = [:]
+        for app in NSWorkspace.shared.runningApplications {
+            guard let bundle = app.bundleIdentifier, bundles.contains(bundle), !app.isTerminated else { continue }
+            running[bundle, default: []].append(app.processIdentifier)
+        }
+        return running
+    }
+
+    private func captureMirrors(in bundles: Set<String>) async {
+        let display = CGDisplayBounds(CGMainDisplayID())
+        let displays = StatusItemSession.activeDisplays()
+        var captures: [StatusItemTarget: ResolvedMenuBarItem] = [:]
+        for target in targets.mirrors where bundles.contains(target.bundleID) {
+            if let item = target.item(in: items[target.bundleID] ?? [], on: display, displays: displays) {
+                captures[target] = item
+            }
+        }
+        guard !captures.isEmpty else { return }
+        let previous = captures.reduce(into: [MenuBarItemKey: CapturedIcon]()) { result, entry in
+            if let mirror = mirrors[entry.key] { result[entry.value.key] = mirror.icon }
+        }
+        let changed = await sources.capture(Array(captures.values), previous)
+        guard isNeeded, !Task.isCancelled else { return }
+        for (target, item) in captures {
+            guard let icon = changed[item.key] else { continue }
+            mirrorGeneration &+= 1
+            mirrors[target] = Mirror(icon: icon, generation: mirrorGeneration)
+        }
+    }
+
+    nonisolated static func changedIcons(
+        _ items: [ResolvedMenuBarItem],
+        _ previous: [MenuBarItemKey: CapturedIcon]
+    ) async -> [MenuBarItemKey: CapturedIcon] {
+        changes(
+            await HiddenBarIconCaptureService.captureVisible(
+                items,
+                timeout: HiddenBarIconCaptureService.captureDeadline
+            ),
+            from: previous
+        )
+    }
+
+    nonisolated static func changes(
+        _ captured: [MenuBarItemKey: CapturedIcon],
+        from previous: [MenuBarItemKey: CapturedIcon]
+    ) -> [MenuBarItemKey: CapturedIcon] {
+        captured.filter { !HiddenBarIconCache.isVisuallyEqual(previous[$0.key], $0.value) }
+    }
+
+    private func publish() {
+        guard isNeeded else { return }
+        let display = CGDisplayBounds(CGMainDisplayID())
+        let displays = StatusItemSession.activeDisplays()
+        var snapshots: [ShellStatusItemSnapshot] = []
+        var bitmaps: [String: CGImage] = [:]
+        for bundle in targets.bundles.sorted() {
+            let name = appName(for: bundle)
+            let shown = StatusItemTarget.shown(items[bundle] ?? [], on: display, displays: displays)
+            guard running[bundle] != nil, !shown.isEmpty else {
+                snapshots.append(.placeholder(bundle: bundle, name: name, running: running[bundle] != nil))
                 continue
             }
-            for entry in items {
-                let logicalKey = MenuBarItemKey(bundleID: bundleID, ordinal: entry.logicalOrdinal)
-                let mirror = specs[bundleID]?.wantsMirror == true ? cachedMirrors[logicalKey] : nil
-                let scale = max(1, mirror?.scale ?? 2)
-                let width = mirror.map { Double(CGFloat($0.image.width) / scale) }
-                    ?? Double(max(18, entry.raw.bounds.width))
-                let height = mirror.map { Double(CGFloat($0.image.height) / scale) }
-                    ?? Double(max(18, entry.raw.bounds.height))
-                let identity = entry.raw.semanticIdentity
-                output.append(BridgedStatusItemGraphic(
-                    snapshot: ShellStatusItemSnapshot(
-                        id: logicalKey.shellID, bundleID: bundleID, ordinal: entry.logicalOrdinal, appName: appName,
-                        identifier: identity?.identifier ?? "",
-                        title: identity?.title ?? "",
-                        detail: identity?.accessibilityDescription ?? identity?.help ?? "",
-                        mirrorImage: nil, mirrorWidth: width, mirrorHeight: height, running: true
-                    ),
-                    mirror: mirror
+            for (ordinal, item) in shown.enumerated() {
+                let identity = item.semanticIdentity
+                let mirror = mirrors.first { target, _ in
+                    target.bundleID == bundle
+                        && (target.identifier.map { $0 == identity?.identifier } ?? (target.ordinal == ordinal))
+                }
+                var image: String?
+                if let (target, mirror) = mirror {
+                    let id = "status-item/\(target.bundleID)/\(target.identifier ?? String(target.ordinal))/\(mirror.generation)"
+                    bitmaps[id] = mirror.icon.image
+                    image = id
+                }
+                let scale = max(1, mirror?.value.icon.scale ?? 1)
+                snapshots.append(ShellStatusItemSnapshot(
+                    id: "\(bundle)#\(ordinal)", bundleID: bundle, ordinal: ordinal, appName: name,
+                    identifier: identity?.identifier ?? "", title: identity?.title ?? "",
+                    detail: identity?.accessibilityDescription ?? identity?.help ?? "",
+                    mirrorImage: image,
+                    mirrorWidth: mirror.map { Double(CGFloat($0.value.icon.image.width) / scale) }
+                        ?? Double(item.bounds.width),
+                    mirrorHeight: mirror.map { Double(CGFloat($0.value.icon.image.height) / scale) }
+                        ?? Double(item.bounds.height),
+                    running: true
                 ))
             }
         }
-        return output
+        onPublish?(StatusItemPublication(items: snapshots, bitmaps: bitmaps))
+    }
+
+    private func appName(for bundle: String) -> String {
+        if let name = names[bundle] { return name }
+        let name = Self.appName(for: bundle)
+        names[bundle] = name
+        return name
+    }
+
+    static func appName(for bundleID: String) -> String {
+        if let name = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName,
+           !name.isEmpty
+        {
+            return name
+        }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return FileManager.default.displayName(atPath: url.path)
+        }
+        return bundleID
     }
 }

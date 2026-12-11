@@ -5,205 +5,128 @@ import AppKit
 
 extension WorkspaceBarManager {
     func configureStatusItemBridge(for host: ShellWidgetHost) {
-        statusItemBridge.onPublish = { [weak self] graphics in
-            self?.publishShellStatusItems(graphics)
-        }
-        statusItemBridge.onCursorWarp = { [weak self] point in
-            self?.controller?.mouseWarpHandler.noteProgrammaticCursorMove(to: point)
-        }
         host.onStatusItemsDemandChange = { [weak self] demanded in
             self?.setShellStatusItemsDemand(demanded)
         }
-        statusItemBridge.updateTargets(from: host.config)
     }
 
     func setShellStatusItemsDemand(_ demanded: Bool) {
-        statusItemBridge.setDemand(demanded)
+        guard demanded || statusItemBridge != nil else { return }
+        statusItems().setDemand(demanded)
     }
 
-    func publishShellStatusItems(_ graphics: [BridgedStatusItemGraphic]) {
+    func stopStatusItems() {
+        statusItemBridge?.stop()
+        statusItemBridge = nil
+        statusItemBitmaps = ShellBitmapSet()
+    }
+
+    private func statusItems() -> StatusItemBridgeController {
+        if let statusItemBridge { return statusItemBridge }
+        let bridge = StatusItemBridgeController(
+            setMenuAccess: { [weak self] in self?.menuBarHold?.setMenuAccess($0, for: .statusItems) ?? false },
+            menuBarHidden: { [weak self] in self?.menuBarHold?.hidesMenuBar == true }
+        )
+        bridge.onPublish = { [weak self] in self?.publishShellStatusItems($0) }
+        bridge.onCursorWarp = { [weak self] in self?.controller?.mouseWarpHandler.noteProgrammaticCursorMove(to: $0) }
+        statusItemBridge = bridge
+        if let config = shellHost?.config { bridge.updateTargets(from: config) }
+        return bridge
+    }
+
+    private func publishShellStatusItems(_ publication: StatusItemPublication) {
         guard let host = shellHost else { return }
-        var bitmaps: Set<String> = []
-        let items = graphics.map { entry -> ShellStatusItemSnapshot in
-            var mirrorID: String?
-            if let mirror = entry.mirror {
-                let id = "status-item/\(entry.snapshot.id)/\(mirror.image.width)x\(mirror.image.height)"
-                host.resources.setBitmap(mirror.image, for: id)
-                bitmaps.insert(id)
-                mirrorID = id
-            }
-            return ShellStatusItemSnapshot(
-                id: entry.snapshot.id,
-                bundleID: entry.snapshot.bundleID,
-                ordinal: entry.snapshot.ordinal,
-                appName: entry.snapshot.appName,
-                identifier: entry.snapshot.identifier,
-                title: entry.snapshot.title,
-                detail: entry.snapshot.detail,
-                mirrorImage: mirrorID,
-                mirrorWidth: entry.snapshot.mirrorWidth,
-                mirrorHeight: entry.snapshot.mirrorHeight,
-                running: entry.snapshot.running
-            )
+        for (id, image) in publication.bitmaps {
+            host.resources.setBitmap(image, for: id)
         }
-        for id in statusItemBridge.bitmaps.replace(with: bitmaps) {
+        for id in statusItemBitmaps.replace(with: Set(publication.bitmaps.keys)) {
             host.resources.setBitmap(nil, for: id)
         }
-        host.updateStatusItems(ShellStatusItemsData(items: items))
+        host.updateStatusItems(ShellStatusItemsData(items: publication.items))
     }
 
-    func activateStatusItem(target: String, mode: String, reanchor: Bool, origin: ShellCommandOrigin) {
-        guard let parsed = StatusItemBridgeController.parseTarget(target) else { return }
-        if controller?.settings.effectiveHiddenBarEnabled == true,
-           controller?.settings.hiddenBar.hiddenBundleIDs.contains(parsed.bundleID) == true
-        {
-            showHiddenBarMenu(MenuBarItemKey(bundleID: parsed.bundleID, ordinal: parsed.ordinal), origin: origin)
+    func activateStatusItem(target raw: String, mode rawMode: String, reanchor: Bool, origin: ShellCommandOrigin) {
+        let report = statusItemFailureReport(origin)
+        guard origin.event.mouseClick else { return report("requires_click") }
+        guard let target = StatusItemTarget(raw), let mode = StatusItemClickMode(rawValue: rawMode) else {
+            return report("invalid_target")
+        }
+        let button: CGMouseButton = origin.event.button == .right ? .right : .left
+        if openHiddenStatusItem(target, button: button, mode: mode, origin: origin, report: report) { return }
+        let candidates = NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID)
+            .filter { !$0.isTerminated }
+            .map { MenuBarAppCandidate(bundleID: target.bundleID, pid: $0.processIdentifier) }
+        guard !candidates.isEmpty else {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: target.bundleID) else {
+                return report("app_not_found")
+            }
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
             return
         }
-        let running = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == parsed.bundleID }
-        if !running {
-            if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: parsed.bundleID) {
-                NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
-            }
-            return
+        guard let display = controller?.workspaceManager.monitor(byId: origin.monitor)?.displayId else {
+            return report("monitor_unavailable")
         }
-        let placement = statusItemPlacement(for: origin)
-        let preferredBandY = preferredMenuBarBandY(for: origin.monitor)
-        let isRightClick = origin.event.button == .right
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let access = await beginStatusItemMenuAccess(bundleID: parsed.bundleID)
-            guard let resolved = await statusItemBridge.resolvedItem(
-                matching: target,
-                preferredBandY: preferredBandY
-            ) else {
-                endStatusItemMenuAccess(access)
-                return
-            }
-            if mode == "native" || isRightClick {
-                await forwardStatusItemClick(
-                    resolved, rightClick: isRightClick, reanchor: reanchor, placement: placement, access: access
-                )
-                return
-            }
-            presentOrForwardStatusItem(resolved, mode: mode, reanchor: reanchor, origin: origin, access: access)
-        }
-    }
-
-    private func beginStatusItemMenuAccess(bundleID: String) async -> UUID? {
-        guard let hold = menuBarHold, hold.hidesMenuBar,
-              hold.setMenuAccess(true, for: .statusItems)
-        else { return nil }
-        let token = UUID()
-        statusItemBridge.menuAccessToken = token
-        if let pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier {
-            await StatusItemBridgeController.waitForExtrasMenuBar(pid: pid)
-        }
-        return token
-    }
-
-    private func endStatusItemMenuAccess(_ token: UUID?) {
-        guard let token, statusItemBridge.menuAccessToken == token else { return }
-        statusItemBridge.menuAccessToken = nil
-        menuBarHold?.setMenuAccess(false, for: .statusItems)
-    }
-
-    private func forwardStatusItemClick(
-        _ resolved: ResolvedMenuBarItem,
-        rightClick: Bool = false,
-        reanchor: Bool,
-        placement: StatusItemPopoverAnchor.Placement?,
-        access: UUID?
-    ) async {
-        await statusItemBridge.forwardClick(
-            to: resolved, rightClick: rightClick, reanchor: reanchor, placement: placement
+        var request = StatusItemSession.Request(
+            target: target, candidates: candidates, display: CGDisplayBounds(display), button: button, mode: mode,
+            placement: reanchor ? statusItemPlacement(for: origin) : nil
         )
-        guard let access else { return }
-        try? await Task.sleep(for: .milliseconds(300))
-        let deadline = ContinuousClock.now.advanced(by: .seconds(120))
-        while statusItemBridge.menuAccessToken == access, ContinuousClock.now < deadline,
-              await statusItemBridge.itemService.isMenuOpen(ownerPIDs: [resolved.pid]) == true
-        {
-            try? await Task.sleep(for: .milliseconds(300))
-        }
-        endStatusItemMenuAccess(access)
+        if let isCurrent = origin.isCurrent { request.isSourceCurrent = isCurrent }
+        statusItems().open(request, menu: statusItemMenu(for: origin), report: report)
     }
 
-    private func preferredMenuBarBandY(for monitorID: Monitor.ID) -> CGFloat? {
-        guard let monitor = controller?.workspaceManager.monitor(byId: monitorID) else { return nil }
-        return CGDisplayBounds(monitor.displayId).minY
-    }
-
-    private func presentOrForwardStatusItem(
-        _ resolved: ResolvedMenuBarItem,
-        mode: String,
-        reanchor: Bool,
+    private func openHiddenStatusItem(
+        _ target: StatusItemTarget,
+        button: CGMouseButton,
+        mode: StatusItemClickMode,
         origin: ShellCommandOrigin,
-        access: UUID?
-    ) {
-        let placement = statusItemPlacement(for: origin)
-        guard let host = shellHost, let anchor = origin.anchor else {
-            Task { @MainActor [weak self] in
-                await self?.forwardStatusItemClick(resolved, reanchor: reanchor, placement: placement, access: access)
-            }
-            return
+        report: @MainActor (String) -> Void
+    ) -> Bool {
+        guard let controller, controller.settings.effectiveHiddenBarEnabled,
+              controller.hiddenBarController.isHidingAvailable,
+              controller.settings.hiddenBar.hiddenBundleIDs.contains(target.bundleID)
+        else { return false }
+        let hiddenBar = controller.hiddenBarController
+        guard let key = target.hiddenBarKey(in: hiddenBar.iconCache.resolvedSnapshot(for: target.bundleID)) else {
+            report("item_not_found")
+            return true
         }
-        let session = statusItemBridge.menuSession
-        session.acquire(
-            target: .init(key: resolved.key, ownerPID: resolved.pid, cachedItems: [resolved]),
-            resolve: { [resolved] in [resolved] },
-            release: { _ in },
-            onOpen: { [weak self, weak host, weak session] result in
-                guard let self, let host, let session else { return }
-                switch result {
-                case .menu:
-                    if !presentResolvedMenu(
-                        session: session, host: host, anchor: anchor, monitor: origin.monitor, access: access
-                    ) {
-                        endStatusItemMenuAccess(access)
-                    }
-                case .noMenu,
-                     .unavailable:
-                    session.close()
-                    guard mode != "menu" else { return endStatusItemMenuAccess(access) }
-                    Task { @MainActor [weak self] in
-                        await self?.forwardStatusItemClick(
-                            resolved, reanchor: reanchor, placement: placement, access: access
-                        )
-                    }
-                }
-            }
-        )
+        if button == .right || mode == .native {
+            shellHost?.closeHiddenBarMenu()
+            hiddenBar.activate(key, button: button)
+        } else {
+            showHiddenBarMenu(key, origin: origin)
+        }
+        return true
     }
 
-    private func presentResolvedMenu(
-        session: HiddenBarMenuSession,
-        host: ShellWidgetHost,
-        anchor: ShellAnchor,
-        monitor: Monitor.ID,
-        access: UUID?
-    ) -> Bool {
-        guard let page = session.page else { return false }
-        return host.showHiddenBarMenu(
-            page,
-            anchor: anchor,
-            on: monitor,
-            onSelect: { [weak host, weak session] id in
-                guard let host, let session else { return }
-                switch session.select(id: id) {
-                case .updated:
-                    if let nextPage = session.page { host.hiddenBarMenu?.update(page: nextPage) }
-                case .performed:
-                    host.closeHiddenBarMenu()
-                case .unavailable,
-                     .ignored:
-                    break
-                }
+    private func statusItemFailureReport(_ origin: ShellCommandOrigin) -> @MainActor (String) -> Void {
+        { [weak self] reason in
+            guard let command = origin.command else { return }
+            let message = "\"\(command)\" failed: \(reason)"
+            if let report = origin.report { report(message) }
+            else if let widget = origin.widget { self?.shellHost?.logCommandFailure(message, widget: widget) }
+        }
+    }
+
+    private func statusItemMenu(for origin: ShellCommandOrigin) -> StatusItemSession.Menu? {
+        guard let host = shellHost, let anchor = origin.anchor else { return nil }
+        return StatusItemSession.Menu(
+            show: { [weak self, weak host] page, select, closed in
+                guard let host else { return false }
+                host.closeHiddenBarMenu()
+                guard host.showHiddenBarMenu(
+                    page,
+                    anchor: anchor,
+                    on: origin.monitor,
+                    onSelect: select,
+                    onClose: closed
+                )
+                else { return false }
+                host.hiddenBarMenu?.commandManager = self
+                return true
             },
-            onClose: { [weak self, weak session] in
-                session?.close()
-                self?.endStatusItemMenuAccess(access)
-            }
+            update: { [weak host] in host?.hiddenBarMenu?.update(page: $0) },
+            close: { [weak host] in host?.closeHiddenBarMenu() }
         )
     }
 
@@ -211,11 +134,10 @@ extension WorkspaceBarManager {
         guard let controller, let anchor = origin.anchor,
               let monitor = controller.workspaceManager.monitor(byId: origin.monitor)
         else { return nil }
-        let edge = popupEdge(for: origin, frame: anchor.frame, monitor: monitor, controller: controller)
         return StatusItemPopoverAnchor.Placement(
-            anchorFrame: anchor.frame,
+            appKitAnchor: anchor.frame,
             visibleFrame: monitor.visibleFrame,
-            edge: edge
+            edge: popupEdge(for: origin, frame: anchor.frame, monitor: monitor, controller: controller)
         )
     }
 }

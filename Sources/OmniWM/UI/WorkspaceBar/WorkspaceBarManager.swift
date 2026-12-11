@@ -85,7 +85,8 @@ final class WorkspaceBarManager {
     var shellPreview: ShellPreview?
     var shellDrag = ShellDragState()
     var shellHiddenBarBitmaps = ShellBitmapSet()
-    let statusItemBridge = StatusItemBridgeController()
+    var statusItemBridge: StatusItemBridgeController?
+    var statusItemBitmaps = ShellBitmapSet()
     var menuBarHold: MenuBarAutohideHold?
     var bannerWatcher: NativeNotificationBannerWatcher?
 
@@ -296,6 +297,7 @@ final class WorkspaceBarManager {
         syncNotificationBadges()
         menuBarOverflow?.setActive(false)
         bannerWatcher?.setActive(false)
+        statusItemBridge?.session.cancel()
         menuBarHold?.update(hiding: false)
     }
 

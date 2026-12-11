@@ -371,3 +371,26 @@ enum MenuBarItemLocator {
         return AXAttributeValue.rectValue(valueRef)
     }
 }
+
+extension MenuBarItemLocator {
+    static func currentItems(
+        candidates: [MenuBarAppCandidate],
+        agent: HostedItemIndex = HostedItemIndex(),
+        job: RunLoopJob
+    ) throws -> [String: [ResolvedMenuBarItem]] {
+        var resolved: [String: [ResolvedMenuBarItem]] = [:]
+        for candidate in candidates where resolved[candidate.bundleID]?.isEmpty != false {
+            try job.checkCancellation()
+            guard let elements = itemElements(pid: candidate.pid, agent: agent, job: job) else { continue }
+            resolved[candidate.bundleID] = elements.enumerated().map { ordinal, item in
+                ResolvedMenuBarItem(
+                    key: MenuBarItemKey(bundleID: candidate.bundleID, ordinal: ordinal),
+                    pid: candidate.pid,
+                    bounds: item.frame,
+                    semanticIdentity: semanticIdentity(of: item.element, includesHelp: elements.count > 1)
+                )
+            }
+        }
+        return resolved
+    }
+}

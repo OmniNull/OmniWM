@@ -13,6 +13,13 @@ struct ShellStatusItemSnapshot: Equatable, Sendable {
     let mirrorWidth: Double
     let mirrorHeight: Double
     let running: Bool
+
+    static func placeholder(bundle: String, name: String, running: Bool) -> ShellStatusItemSnapshot {
+        ShellStatusItemSnapshot(
+            id: "\(bundle)#0", bundleID: bundle, ordinal: 0, appName: name, identifier: "", title: "", detail: "",
+            mirrorImage: nil, mirrorWidth: 0, mirrorHeight: 0, running: running
+        )
+    }
 }
 
 struct ShellStatusItemsData: Equatable, Sendable {

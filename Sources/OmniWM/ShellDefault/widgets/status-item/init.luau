@@ -3,26 +3,19 @@
 
 local look = require("../lib/look")
 
-local function matchItem(items: { StatusItem }, bundle: string, ordinal: number, identifier: string): StatusItem?
-    if identifier ~= "" then
-        for _, item in ipairs(items) do
-            if item.bundle == bundle and item.identifier == identifier then
-                return item
-            end
-        end
-    end
-    local fallback: StatusItem? = nil
+local function matchItem(items: { StatusItem }, bundle: string, ordinal: number, identifier: string): (StatusItem?, boolean)
+    local match: StatusItem? = nil
+    local running = false
     for _, item in ipairs(items) do
         if item.bundle == bundle then
-            if item.ordinal == ordinal then
-                return item
-            end
-            if not fallback then
-                fallback = item
+            running = running or item.running
+            local matches = if identifier ~= "" then item.identifier == identifier else item.ordinal == ordinal
+            if matches and not match then
+                match = item
             end
         end
     end
-    return fallback
+    return match, running
 end
 
 function render(ctx: Context)
@@ -39,8 +32,7 @@ function render(ctx: Context)
 
     local ordinal = math.max(0, math.floor(tonumber(settings.ordinal) or 0))
     local identifier = tostring(settings.identifier or "")
-    local item = matchItem(items, bundle, ordinal, identifier)
-    local running = if item then item.running else false
+    local item, running = matchItem(items, bundle, ordinal, identifier)
     if not running and settings.hideWhenInactive == true then
         return ui.box{ w = 0, h = 0 }
     end

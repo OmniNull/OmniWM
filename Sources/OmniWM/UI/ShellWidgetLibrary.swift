@@ -14,6 +14,7 @@ struct ShellWidgetLibrary: View {
     @State private var panels = ShellDrawerPanels()
     @State private var statuses: [String: (state: String, error: String?)] = [:]
     @State private var menuBarApps: [DiscoveredStatusItem] = []
+    @State private var menuBarIcons: [String: NSImage] = [:]
 
     init(
         editor: ShellDesktopEditor, target: ShellDesktopEditor.LibraryTarget,
@@ -71,7 +72,8 @@ struct ShellWidgetLibrary: View {
         }
         .task(id: target == .bar) {
             guard target == .bar else { return }
-            menuBarApps = await editor.controller.workspaceBarManager.statusItemBridge.discoverRunningItems()
+            menuBarApps = await StatusItemDiscovery.discover()
+            menuBarIcons = StatusItemDiscovery.icons(for: menuBarApps)
         }
         .onChange(of: editor.selectedStyle, initial: true) { refreshStatuses() }
         .onReceive(NotificationCenter.default.publisher(for: .shellWidgetsDidChange)) { _ in
@@ -177,9 +179,8 @@ struct ShellWidgetLibrary: View {
 
     @ViewBuilder
     private func appIconView(for bundleID: String) -> some View {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                .resizable().frame(width: 20, height: 20)
+        if let icon = menuBarIcons[bundleID] {
+            Image(nsImage: icon).resizable().frame(width: 20, height: 20)
         } else {
             Image(systemName: "menubar.rectangle").frame(width: 20)
         }
