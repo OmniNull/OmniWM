@@ -10,6 +10,10 @@ enum WorkspaceBarWindowLevel: String, CaseIterable, Codable, Identifiable {
     case popup
     case screensaver
 
+    static let overMenuBarHelp = "Over the menu bar, Normal or Floating lets the revealed macOS menu bar take clicks "
+        + "while it shows. Status Bar and higher keep the bar on top, so it takes the clicks at the top edge. "
+        + "Fill Left of Notch keeps the bar above the menu bar at every window level."
+
     var id: String {
         rawValue
     }

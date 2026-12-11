@@ -48,6 +48,7 @@ struct ShellDesktopBarDisplayInspector: View {
                 options: WorkspaceBarWindowLevel.allCases,
                 title: { $0.displayName }
             )
+            .help(WorkspaceBarWindowLevel.overMenuBarHelp)
             DisclosureGroup("Advanced Positioning") {
                 offset("X Offset", setting: ("xOffset", \.xOffset), fallback: inherited.xOffset)
                     .help("Horizontal offset (negative = left, positive = right)")

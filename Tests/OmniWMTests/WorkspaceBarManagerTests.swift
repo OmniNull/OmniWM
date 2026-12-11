@@ -258,7 +258,7 @@ final class WorkspaceBarManagerTests: XCTestCase {
         manager.frameApplier = { panel, frame in panel.setFrame(frame, display: false) }
         defer { manager.cleanup() }
         try await manager.shellConfiguration.set(true, key: "fullWidth")
-        try await manager.shellConfiguration.set(WorkspaceBarWindowLevel.normal, key: "windowLevel")
+        try await manager.shellConfiguration.set(WorkspaceBarWindowLevel.status, key: "windowLevel")
         try await manager.shellConfiguration.set(WorkspaceBarPosition.overlappingMenuBar, key: "position")
         let bar = barSurface(itemCount: 1)
         manager.apply([bar])
@@ -277,7 +277,7 @@ final class WorkspaceBarManagerTests: XCTestCase {
         XCTAssertEqual(below.maxY, monitor.frame.maxY - WorkspaceBarGeometry.hiddenMenuBarHeight)
         XCTAssertNotEqual(below, original)
         XCTAssertEqual(panel.frame, below)
-        XCTAssertEqual(panel.level, .normal)
+        XCTAssertEqual(panel.level, .statusBar)
 
         try await manager.shellConfiguration.set(WorkspaceBarPosition.overlappingMenuBar, key: "position")
         manager.apply([bar])
