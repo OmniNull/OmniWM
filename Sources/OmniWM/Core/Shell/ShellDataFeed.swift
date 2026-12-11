@@ -52,7 +52,7 @@ final class ShellDataFeed {
     let onBadgesDemandChange: @MainActor (Bool) -> Void
     let loadWeather: @Sendable (ShellWeatherLocation) async throws -> ShellWeatherReading
     let permissions: ShellNetworkPermissions
-    let stats: ShellStatsReaders
+    let sampler: ShellStatsSampler
     private let clockFormatter: DateFormatter
     private let dateFormatter: DateFormatter
     private var timer: DispatchSourceTimer?
@@ -69,10 +69,10 @@ final class ShellDataFeed {
     private var cadence = Cadence()
     var audioListeners: [AudioPropertyListener] = []
     var listenedOutputDevice: AudioObjectID?
-    var previousNetwork: (bytes: (received: UInt64, sent: UInt64), time: TimeInterval)?
     var diskBytes: (used: Int64, total: Int64)?
     var slowSampling = false
     var pendingSlowRequest: SlowRequest = []
+    var staleMeters: SlowRequest = []
     var tickChanged = false
     var diskWanted = false
     lazy var host = SystemStatsSampler.hostInfo()
@@ -111,7 +111,7 @@ final class ShellDataFeed {
         self.deliver = deliver
         self.onBadgesDemandChange = onBadgesDemandChange
         self.permissions = permissions
-        self.stats = stats
+        sampler = ShellStatsSampler(readers: stats)
         self.loadWeather = loadWeather ?? { try await ShellWeatherClient.forecast($0, permissions: permissions) }
         self.appVolumes = appVolumes
         self.media = media

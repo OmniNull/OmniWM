@@ -17,15 +17,12 @@ extension ShellDataFeed {
     struct SlowSample: Sendable {
         var gpu: Double?
         var disk: (used: Int64, total: Int64)?
-        var network: (bytes: (received: UInt64, sent: UInt64)?, time: TimeInterval)?
+        var network: ShellNetworkReading?
 
-        nonisolated init(_ request: SlowRequest, readers: ShellStatsReaders) {
+        nonisolated init(_ request: SlowRequest, reset: SlowRequest, sampler: ShellStatsSampler) {
             gpu = request.contains(.gpu) ? SystemStatsSampler.gpuUtilization() : nil
             disk = request.contains(.disk) ? SystemStatsSampler.diskSample() : nil
-            if request.contains(.network) {
-                let bytes = readers.network()
-                network = (bytes, readers.uptime())
-            }
+            network = request.contains(.network) ? sampler.network(reset: reset.contains(.network)) : nil
         }
     }
 
@@ -65,7 +62,7 @@ extension ShellDataFeed {
         if !wantsNetwork {
             data.network = nil
             data.networkHistory = nil
-            previousNetwork = nil
+            staleMeters.insert(.network)
         }
         var request = slowDemand
         if !readsDisk { request.remove(.disk) }
@@ -85,8 +82,10 @@ extension ShellDataFeed {
             return false
         }
         slowSampling = true
-        Self.slowSampler.async { [weak self, stats] in
-            let sample = SlowSample(request, readers: stats)
+        let reset = staleMeters.intersection(request)
+        staleMeters.subtract(reset)
+        Self.slowSampler.async { [weak self, sampler] in
+            let sample = SlowSample(request, reset: reset, sampler: sampler)
             DispatchQueue.main.async { [weak self] in
                 self?.finishSlowSample(request, sample)
             }
@@ -115,8 +114,8 @@ extension ShellDataFeed {
             )
             changed = changed || previous != (data.disk, data.system)
         }
-        if request.contains(.network), wantsNetwork, let network = sample.network {
-            changed = receiveNetwork(network.bytes, at: network.time) || changed
+        if request.contains(.network), wantsNetwork {
+            changed = receiveNetwork(sample.network) || changed
         }
         let pending = pendingSlowRequest.intersection(slowDemand)
         pendingSlowRequest = []
@@ -128,31 +127,23 @@ extension ShellDataFeed {
         }
     }
 
-    private func receiveNetwork(_ bytes: (received: UInt64, sent: UInt64)?, at now: TimeInterval) -> Bool {
+    private func receiveNetwork(_ reading: ShellNetworkReading?) -> Bool {
         let previousRate = data.network
-        guard let bytes else {
+        guard let reading else {
             let cleared = previousRate != nil || data.networkHistory != nil
             data.network = nil
             data.networkHistory = nil
-            previousNetwork = nil
             return cleared
         }
-        let history = demands(.networkHistory)
-        var samples = history ? data.networkHistory ?? ShellNetworkHistory() : nil
-        samples?.received = bytes.received
-        samples?.sent = bytes.sent
-        if let previous = previousNetwork, now > previous.time {
-            let elapsed = now - previous.time
-            let rate = ShellNetworkRate(
-                down: (Double(bytes.received &- previous.bytes.received) / elapsed).rounded(),
-                up: (Double(bytes.sent &- previous.bytes.sent) / elapsed).rounded()
-            )
+        var samples = demands(.networkHistory) ? data.networkHistory ?? ShellNetworkHistory() : nil
+        samples?.received = reading.received
+        samples?.sent = reading.sent
+        if let rate = reading.rate {
             data.network = demands(.network) ? rate : nil
             samples?.append(rate)
         }
         let changed = data.network != previousRate || data.networkHistory != samples
         data.networkHistory = samples
-        previousNetwork = (bytes, now)
         return changed
     }
 

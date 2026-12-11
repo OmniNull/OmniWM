@@ -164,16 +164,16 @@ enum SystemStatsSampler {
         TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
     }
 
-    static func networkBytes() -> (received: UInt64, sent: UInt64)? {
-        var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
-        var length = 0
-        guard sysctl(&mib, UInt32(mib.count), nil, &length, nil, 0) == 0, length > 0 else { return nil }
-        var buffer = [UInt8](repeating: 0, count: length)
-        guard sysctl(&mib, UInt32(mib.count), &buffer, &length, nil, 0) == 0 else { return nil }
-        var received: UInt64 = 0
-        var sent: UInt64 = 0
-        var offset = 0
-        buffer.withUnsafeBytes { bytes in
+    static func networkInterfaces(into scratch: inout ShellNetworkScratch) -> Bool {
+        scratch.interfaces.removeAll(keepingCapacity: true)
+        var length = scratch.buffer.count
+        if length == 0 || !interfaceList(into: &scratch.buffer, length: &length) {
+            guard interfaceList(into: nil, length: &length), length > 0 else { return false }
+            scratch.buffer = [UInt8](repeating: 0, count: length)
+            guard interfaceList(into: &scratch.buffer, length: &length) else { return false }
+        }
+        scratch.buffer.withUnsafeBytes { bytes in
+            var offset = 0
             while offset + MemoryLayout<if_msghdr>.size <= length {
                 let header = bytes.loadUnaligned(fromByteOffset: offset, as: if_msghdr.self)
                 guard header.ifm_msglen > 0 else { break }
@@ -182,14 +182,27 @@ enum SystemStatsSampler {
                 {
                     let message = bytes.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
                     if message.ifm_flags & IFF_LOOPBACK == 0 {
-                        received &+= message.ifm_data.ifi_ibytes
-                        sent &+= message.ifm_data.ifi_obytes
+                        scratch.interfaces.append(ShellInterfaceBytes(
+                            index: Int(message.ifm_index),
+                            received: message.ifm_data.ifi_ibytes,
+                            sent: message.ifm_data.ifi_obytes
+                        ))
                     }
                 }
                 offset += Int(header.ifm_msglen)
             }
         }
-        return (received, sent)
+        return true
+    }
+
+    private static func interfaceList(into buffer: UnsafeMutableRawPointer?, length: inout Int) -> Bool {
+        var mib = (CTL_NET, PF_ROUTE, Int32(0), Int32(0), NET_RT_IFLIST2, Int32(0))
+        let count = UInt32(MemoryLayout.size(ofValue: mib) / MemoryLayout<Int32>.size)
+        return withUnsafeMutablePointer(to: &mib) { pointer in
+            pointer.withMemoryRebound(to: Int32.self, capacity: Int(count)) {
+                sysctl($0, count, buffer, &length, nil, 0) == 0
+            }
+        }
     }
 
     static func diskSample() -> (used: Int64, total: Int64) {
