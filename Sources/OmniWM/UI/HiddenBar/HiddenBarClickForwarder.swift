@@ -23,14 +23,19 @@ final class HiddenBarClickForwarder {
     }
 
     @discardableResult
-    func forward(to target: ResolvedMenuBarItem, button: CGMouseButton = .left, settles: Bool = true) async -> Bool {
+    func forward(
+        to target: ResolvedMenuBarItem,
+        button: CGMouseButton = .left,
+        settles: Bool = true,
+        dispatched: MenuBarItemDispatch? = nil
+    ) async -> Bool {
         diagnosticTask?.cancel()
         diagnosticTask = nil
         diagnosticGeneration += 1
         return if button == .right {
-            await postRightClick(to: target)
+            await postRightClick(to: target, dispatched: dispatched)
         } else {
-            await run(target, settles: settles)
+            await run(target, settles: settles, dispatched: dispatched)
         }
     }
 
@@ -40,7 +45,7 @@ final class HiddenBarClickForwarder {
         diagnosticTask = nil
     }
 
-    private func run(_ target: ResolvedMenuBarItem, settles: Bool) async -> Bool {
+    private func run(_ target: ResolvedMenuBarItem, settles: Bool, dispatched: MenuBarItemDispatch?) async -> Bool {
         let key = target.key
         let covered = Self.isCoveredByOwnWindow(CGPoint(x: target.bounds.midX, y: target.bounds.midY))
         let candidates: [MenuBarItemActivationCandidate] = NSWorkspace.shared.runningApplications.compactMap { app in
@@ -58,7 +63,8 @@ final class HiddenBarClickForwarder {
         let activation = await itemService.activate(
             candidates: candidates,
             target: target,
-            settles: settles
+            settles: settles,
+            dispatched: dispatched
         )
         guard !Task.isCancelled else { return false }
 
@@ -66,7 +72,7 @@ final class HiddenBarClickForwarder {
         case .axPressed:
             return true
         case let .clickFrame(frame):
-            let posted = await postClick(at: frame)
+            let posted = await postClick(at: frame, dispatched: dispatched)
             guard !Task.isCancelled else { return false }
             if recordsMissingMenus { scheduleMenuOpenDiagnostic(bundleID: key.bundleID) }
             return posted
@@ -115,7 +121,7 @@ final class HiddenBarClickForwarder {
         [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].map(readCounter)
     }
 
-    private func postClick(at frame: CGRect) async -> Bool {
+    private func postClick(at frame: CGRect, dispatched: MenuBarItemDispatch?) async -> Bool {
         guard let source = CGEventSource(stateID: .hidSystemState) else {
             FallbackFiringRecorder.shared.note(.input, "hiddenBarClickSourceFailed")
             return false
@@ -146,6 +152,7 @@ final class HiddenBarClickForwarder {
         try? await Task.sleep(for: Self.warpSettleDelay)
         let posted = !Task.isCancelled
         if posted {
+            dispatched?.send()
             mouseDown.post(tap: .cghidEventTap)
             mouseUp.post(tap: .cghidEventTap)
             try? await Task.sleep(for: Self.cursorRestoreDelay)
@@ -157,7 +164,7 @@ final class HiddenBarClickForwarder {
         return posted
     }
 
-    private func postRightClick(to target: ResolvedMenuBarItem) async -> Bool {
+    private func postRightClick(to target: ResolvedMenuBarItem, dispatched: MenuBarItemDispatch?) async -> Bool {
         let point = target.bounds.center
         guard point.x.isFinite, point.y.isFinite, target.bounds.size.hasFinitePositiveDimensions(),
               itemService.isRunning, CGPreflightPostEventAccess(),
@@ -184,6 +191,7 @@ final class HiddenBarClickForwarder {
         let previous = CGEvent(source: nil)?.location
         let motionCounts = Self.pointerMotionCounts()
         source.localEventsSuppressionInterval = 0
+        dispatched?.send()
         for event in [down, up] {
             event.flags = []
             event.setIntegerValueField(.mouseEventClickState, value: 1)

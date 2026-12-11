@@ -51,7 +51,12 @@ final class StatusItemMenuReader: Sendable {
 
 struct StatusItemBackend {
     var resolve: @MainActor ([MenuBarAppCandidate], _ settles: Bool) async -> [ResolvedMenuBarItem]?
-    var press: @MainActor (ResolvedMenuBarItem, CGMouseButton, _ settles: Bool) async -> Bool
+    var press: @MainActor (
+        ResolvedMenuBarItem,
+        CGMouseButton,
+        _ settles: Bool,
+        _ dispatched: MenuBarItemDispatch?
+    ) async -> Bool
     var watch: @MainActor (pid_t, MenuBarMenuWatch) async -> Bool
     var bound: @MainActor (MenuBarMenuWatch) -> Void
     var end: @MainActor (MenuBarMenuWatch) -> Void
@@ -80,7 +85,7 @@ struct StatusItemBackend {
                     candidates: candidates, bundleIDs: [bundleID], allowEmptyBundleIDs: []
                 ).itemsByBundleID[bundleID]
             },
-            press: { await forwarder.forward(to: $0, button: $1, settles: $2) },
+            press: { await forwarder.forward(to: $0, button: $1, settles: $2, dispatched: $3) },
             watch: { await service.watchMenus(of: $0, watch: $1) },
             bound: { service.bound($0) },
             end: { service.end($0) },
@@ -281,6 +286,7 @@ final class StatusItemSession {
         for await _ in watch.opened where !holdsMenuAccess {
             break
         }
+        await popup?.settled()
         return nil
     }
 
@@ -353,7 +359,8 @@ final class StatusItemSession {
                 watchedPID = target.pid
                 if let windows = backend.windows {
                     let popup = StatusItemPopupWatch(
-                        pid: target.pid, placement: request.placement, menu: watch, windows: windows
+                        pid: target.pid, display: displays().first { $0.contains(target.bounds.center) },
+                        placement: request.placement, menu: watch, windows: windows
                     )
                     self.popup = popup
                     await popup.arm()
@@ -363,8 +370,7 @@ final class StatusItemSession {
                 return .failed("menu_watch_unavailable")
             }
         }
-        popup?.pressSent()
-        let pressed = await backend.press(target, request.button, revealed)
+        let pressed = await backend.press(target, request.button, revealed, popup?.dispatched)
         guard isCurrent(request, generation) else { return .cancelled }
         return pressed ? .pressed : .refused
     }

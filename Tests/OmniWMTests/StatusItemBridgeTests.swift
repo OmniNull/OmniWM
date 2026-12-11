@@ -20,7 +20,7 @@ final class StatusItemBridgeTests: XCTestCase {
 
     private static let inert = StatusItemBackend(
         resolve: { _, _ in nil },
-        press: { _, _, _ in false },
+        press: { _, _, _, _ in false },
         watch: { _, _ in false },
         bound: { _ in },
         end: { _ in },

@@ -3,6 +3,7 @@
 
 import AppKit
 import ApplicationServices
+import Synchronization
 
 struct MenuBarItemKey: Hashable, Sendable {
     let bundleID: String
@@ -49,6 +50,18 @@ struct MenuBarItemActivationCandidate: Sendable {
     let pid: pid_t
     let useAXPress: Bool
     var allowsClick = true
+}
+
+final class MenuBarItemDispatch: Sendable {
+    private let sent = Atomic(false)
+
+    var isSent: Bool {
+        sent.load(ordering: .acquiring)
+    }
+
+    func send() {
+        sent.store(true, ordering: .releasing)
+    }
 }
 
 enum MenuBarItemActivation: Sendable {
@@ -179,6 +192,7 @@ enum MenuBarItemLocator {
         candidates: [MenuBarItemActivationCandidate],
         target: ResolvedMenuBarItem,
         settles: Bool = true,
+        dispatched: MenuBarItemDispatch? = nil,
         job: RunLoopJob
     ) throws -> MenuBarItemActivation {
         let clock = ContinuousClock()
@@ -207,6 +221,7 @@ enum MenuBarItemLocator {
                         .semanticIdentity
                     else { return .unavailable }
                     if usesAXPress(for: candidate, hosted: item.hosted) {
+                        dispatched?.send()
                         if performAXAction(
                             item.element,
                             "AXPress" as CFString,

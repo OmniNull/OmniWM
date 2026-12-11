@@ -6,11 +6,11 @@ import Synchronization
 
 struct StatusItemWindows {
     var windows: @MainActor (pid_t) async -> [UInt32: Bool]
-    var owner: @MainActor (UInt32) -> pid_t?
+    var info: @MainActor (UInt32) -> WindowServerInfo?
     var subscribe: @MainActor ([UInt32]) -> Bool
     var unsubscribe: @MainActor ([UInt32]) -> Void
     var observe: @MainActor (@escaping @MainActor (CGSWindowEvent) -> Void) -> (@MainActor () -> Void)
-    var move: @MainActor (StatusItemPopupWatch.Move) -> Void
+    var move: @MainActor (StatusItemPopupWatch.Move) async -> Void
 }
 
 final class StatusItemPopupMoveToken: Sendable {
@@ -35,25 +35,30 @@ final class StatusItemPopupWatch {
     }
 
     let pid: pid_t
+    let dispatched = MenuBarItemDispatch()
+    private let display: CGRect?
     private let windows: StatusItemWindows
     private let placement: StatusItemPopoverAnchor.Placement?
     private let menu: MenuBarMenuWatch
     private let token = StatusItemPopupMoveToken()
     private var hidden: Set<UInt32> = []
     private var shownBefore: Set<UInt32> = []
+    private var created: [UInt32: Bool] = [:]
     private var subscribed: [UInt32] = []
     private var tracksHidden = false
-    private var pressed = false
     private var popup: UInt32?
+    private var moving: Task<Void, Never>?
     private var stopObserving: (@MainActor () -> Void)?
 
     init(
         pid: pid_t,
+        display: CGRect?,
         placement: StatusItemPopoverAnchor.Placement?,
         menu: MenuBarMenuWatch,
         windows: StatusItemWindows
     ) {
         self.pid = pid
+        self.display = display
         self.placement = placement
         self.menu = menu
         self.windows = windows
@@ -70,8 +75,8 @@ final class StatusItemPopupWatch {
         stopObserving = windows.observe { [weak self] in self?.handle($0) }
     }
 
-    func pressSent() {
-        pressed = true
+    func settled() async {
+        await moving?.value
     }
 
     func end() {
@@ -85,15 +90,17 @@ final class StatusItemPopupWatch {
     private func handle(_ event: CGSWindowEvent) {
         switch event {
         case let .created(window, _):
-            guard pressed, popup == nil, !shownBefore.contains(window), !hidden.contains(window),
-                  windows.owner(window) == pid
+            guard dispatched.isSent, created[window] == nil, !shownBefore.contains(window), !hidden.contains(window),
+                  let info = windows.info(window), info.pid == pid
             else { return }
             let tracked = windows.subscribe([window])
             subscribed.append(window)
-            show(window, movable: tracked)
+            created[window] = tracked
+            if info.hasVisibleAttribute { consider(window, info, movable: tracked) }
         case let .visibilityChanged(window, true):
-            guard pressed, popup == nil, hidden.contains(window) else { return }
-            show(window, movable: tracksHidden)
+            guard dispatched.isSent,
+                  let movable = hidden.contains(window) ? tracksHidden : created[window] else { return }
+            consider(window, windows.info(window), movable: movable)
         case let .visibilityChanged(window, false),
              let .destroyed(window, _),
              let .closed(window):
@@ -105,12 +112,21 @@ final class StatusItemPopupWatch {
         }
     }
 
-    private func show(_ window: UInt32, movable: Bool) {
+    private func consider(_ window: UInt32, _ info: WindowServerInfo?, movable: Bool) {
+        guard let info, Self.isPopup(info), let display, display.contains(info.frame.center), window != popup
+        else { return }
+        guard popup == nil else { return token.invalidate() }
         popup = window
         if movable, let placement, token.isCurrent {
-            windows.move(Move(pid: pid, window: window, placement: placement, token: token))
+            let move = Move(pid: pid, window: window, placement: placement, token: token)
+            let apply = windows.move
+            moving = Task { await apply(move) }
         }
         menu.windowShown()
+    }
+
+    nonisolated static func isPopup(_ info: WindowServerInfo) -> Bool {
+        info.level > CGWindowLevelForKey(.normalWindow) || info.hasParentWindow || info.hasPreventsActivationTag
     }
 }
 
@@ -119,7 +135,7 @@ extension StatusItemWindows {
     static func live(controller: WMController, service: MenuBarItemService) -> StatusItemWindows {
         StatusItemWindows(
             windows: { pid in await service.perform { _ in StatusItemPopupWatch.windows(of: pid) } ?? [:] },
-            owner: { SkyLight.shared.queryWindowInfo($0)?.pid },
+            info: { SkyLight.shared.queryWindowInfo($0) },
             subscribe: { [weak controller] in
                 controller?.axEventHandler.retainPreparedWindowSubscriptions($0) == true
             },
@@ -128,7 +144,7 @@ extension StatusItemWindows {
                 CGSEventObserver.shared.windowEventObserver = observer
                 return { CGSEventObserver.shared.windowEventObserver = nil }
             },
-            move: { move in service.post { StatusItemPopoverAnchor.move(move) } }
+            move: { move in _ = await service.perform { _ in StatusItemPopoverAnchor.move(move) } }
         )
     }
 }
