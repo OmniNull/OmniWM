@@ -75,7 +75,8 @@ final class MenuBarItemService {
 
     func activate(
         candidates: [MenuBarItemActivationCandidate],
-        target: ResolvedMenuBarItem
+        target: ResolvedMenuBarItem,
+        settles: Bool = true
     ) async -> MenuBarItemActivation {
         guard !stopped else { return .unavailable }
         let epoch = self.epoch
@@ -84,7 +85,7 @@ final class MenuBarItemService {
         let activation = (try? await worker.runInLoop(timeout: .milliseconds(2200)) { job -> MenuBarItemActivation in
             jobs.insert(job)
             defer { jobs.remove(job) }
-            return try MenuBarItemLocator.activate(candidates: candidates, target: target, job: job)
+            return try MenuBarItemLocator.activate(candidates: candidates, target: target, settles: settles, job: job)
         }) ?? .unavailable
         guard isCurrent(epoch) else { return .unavailable }
         return activation

@@ -178,6 +178,7 @@ enum MenuBarItemLocator {
     static func activate(
         candidates: [MenuBarItemActivationCandidate],
         target: ResolvedMenuBarItem,
+        settles: Bool = true,
         job: RunLoopJob
     ) throws -> MenuBarItemActivation {
         let clock = ContinuousClock()
@@ -200,7 +201,7 @@ enum MenuBarItemLocator {
                     previousFrames.removeValue(forKey: candidate.pid)
                     continue
                 }
-                if item.frame == previousFrames[candidate.pid] {
+                if !settles || item.frame == previousFrames[candidate.pid] {
                     try job.checkCancellation()
                     guard semanticIdentity(of: item.element, includesHelp: elements.count > 1) == target
                         .semanticIdentity
@@ -218,6 +219,7 @@ enum MenuBarItemLocator {
                 }
                 previousFrames[candidate.pid] = item.frame
             }
+            guard settles else { break }
             Thread.sleep(forTimeInterval: settlePollInterval)
         }
         return .unavailable

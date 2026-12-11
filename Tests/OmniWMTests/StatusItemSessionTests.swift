@@ -11,7 +11,9 @@ final class StatusItemSessionTests: XCTestCase {
     private final class Record {
         var accesses: [Bool] = []
         var resolves = 0
+        var settledResolves: [Bool] = []
         var presses: [(MenuBarItemKey, CGMouseButton)] = []
+        var settledPresses: [Bool] = []
         var watches: [MenuBarMenuWatch] = []
         var watched: [pid_t] = []
         var bounded = 0
@@ -96,13 +98,15 @@ final class StatusItemSessionTests: XCTestCase {
         var selections = selections
         var reads = 0
         let backend = StatusItemBackend(
-            resolve: { candidates in
+            resolve: { candidates, settles in
                 XCTAssertEqual(candidates.map(\.bundleID), [Self.bundle])
                 record.resolves += 1
+                record.settledResolves.append(settles)
                 return items(record.resolves)
             },
-            press: { item, button in
+            press: { item, button, settles in
                 record.presses.append((item.key, button))
+                record.settledPresses.append(settles)
                 let count = record.presses.count
                 pressed?.yield()
                 if count == 1, let gate { await withCheckedContinuation { gate.press = $0 } }
@@ -782,6 +786,28 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(moves.map(\.token.isCurrent), [true])
         popup.end()
         XCTAssertEqual(moves.map(\.token.isCurrent), [false])
+    }
+
+    func testOnlyAPressAfterARevealWaitsForTheItemToSettle() async {
+        let visible = Record()
+        await finish(session(visible).open(request(), menu: nil) { visible.reports.append($0) }, visible)
+        XCTAssertEqual(visible.settledResolves, [false])
+        XCTAssertEqual(visible.settledPresses, [false])
+
+        let shown = Record()
+        await finish(session(shown, hidden: true, covered: false, onArm: Self.closeMenu).open(request(), menu: nil) {
+            shown.reports.append($0)
+        }, shown)
+        XCTAssertEqual(shown.accesses, [true, false])
+        XCTAssertEqual(shown.settledResolves, [false, true])
+        XCTAssertEqual(shown.settledPresses, [true])
+
+        let concealed = Record()
+        await finish(session(concealed).open(request(concealed: true), menu: nil) {
+            concealed.reports.append($0)
+        }, concealed)
+        XCTAssertEqual(concealed.settledResolves, [true])
+        XCTAssertEqual(concealed.settledPresses, [true])
     }
 
     func testAMenuWatchFollowsTheMenuTreeItOpenedAndIgnoresLaterWindows() async {

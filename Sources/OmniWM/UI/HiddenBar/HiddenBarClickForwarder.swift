@@ -23,14 +23,14 @@ final class HiddenBarClickForwarder {
     }
 
     @discardableResult
-    func forward(to target: ResolvedMenuBarItem, button: CGMouseButton = .left) async -> Bool {
+    func forward(to target: ResolvedMenuBarItem, button: CGMouseButton = .left, settles: Bool = true) async -> Bool {
         diagnosticTask?.cancel()
         diagnosticTask = nil
         diagnosticGeneration += 1
         return if button == .right {
             await postRightClick(to: target)
         } else {
-            await run(target)
+            await run(target, settles: settles)
         }
     }
 
@@ -40,7 +40,7 @@ final class HiddenBarClickForwarder {
         diagnosticTask = nil
     }
 
-    private func run(_ target: ResolvedMenuBarItem) async -> Bool {
+    private func run(_ target: ResolvedMenuBarItem, settles: Bool) async -> Bool {
         let key = target.key
         let covered = Self.isCoveredByOwnWindow(CGPoint(x: target.bounds.midX, y: target.bounds.midY))
         let candidates: [MenuBarItemActivationCandidate] = NSWorkspace.shared.runningApplications.compactMap { app in
@@ -57,7 +57,8 @@ final class HiddenBarClickForwarder {
 
         let activation = await itemService.activate(
             candidates: candidates,
-            target: target
+            target: target,
+            settles: settles
         )
         guard !Task.isCancelled else { return false }
 
