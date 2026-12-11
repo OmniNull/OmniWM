@@ -141,27 +141,6 @@ final class ShellModularStatusItemsTests: XCTestCase {
         XCTAssertEqual(StatusItemTarget.shown(mainOnly, on: side, displays: displays).map(\.key), mainOnly.map(\.key))
     }
 
-    func testHiddenBarRoutesKeepTheConfiguredIdentifier() {
-        let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let cached = [
-            Self.item(0, at: 10, on: display, identifier: "main"),
-            Self.item(1, at: 40, on: display, identifier: "cpu")
-        ]
-        XCTAssertEqual(
-            StatusItemTarget(bundleID: Self.bundle, ordinal: 0, identifier: "cpu").hiddenBarKey(in: cached),
-            cached[1].key
-        )
-        XCTAssertNil(
-            StatusItemTarget(bundleID: Self.bundle, ordinal: 0, identifier: "missing")
-                .hiddenBarKey(in: cached)
-        )
-        XCTAssertNil(StatusItemTarget(bundleID: Self.bundle, ordinal: 0, identifier: "cpu").hiddenBarKey(in: nil))
-        XCTAssertEqual(
-            StatusItemTarget(bundleID: Self.bundle, ordinal: 1, identifier: nil).hiddenBarKey(in: nil),
-            MenuBarItemKey(bundleID: Self.bundle, ordinal: 1)
-        )
-    }
-
     func testPopupsOpenAgainstTheClickedWidgetInWindowServerSpace() {
         let popup = CGSize(width: 300, height: 400)
         let top = StatusItemPopoverAnchor.Placement(
@@ -214,6 +193,7 @@ final class ShellModularStatusItemsTests: XCTestCase {
         }
         let targets = StatusItemBridgeController.targets(in: ShellConfig.resolve(shellDirectory: shell))
         XCTAssertEqual(targets.bundles, ["com.example.themed", "com.example.mirror"])
+        XCTAssertTrue(targets.readouts)
         XCTAssertEqual(targets.mirrors, [
             StatusItemTarget(bundleID: "com.example.mirror", ordinal: 2, identifier: nil),
             StatusItemTarget(bundleID: "com.example.mirror", ordinal: 0, identifier: "cpu")

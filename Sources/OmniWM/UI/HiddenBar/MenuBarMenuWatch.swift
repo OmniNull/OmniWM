@@ -24,12 +24,10 @@ final class MenuBarMenuWatch: Sendable {
 
     let opened: AsyncStream<Void>
     private let continuation: AsyncStream<Void>.Continuation
-    private let onWindow: (@Sendable (AXUIElement) -> Void)?
     private let state = Mutex(State())
 
-    init(onWindow: (@Sendable (AXUIElement) -> Void)? = nil) {
+    init() {
         (opened, continuation) = AsyncStream.makeStream()
-        self.onWindow = onWindow
     }
 
     func arm(pid: pid_t) -> Bool {
@@ -43,8 +41,7 @@ final class MenuBarMenuWatch: Sendable {
             func subscribe(_ name: String) -> Bool {
                 AXObserverAddNotification(observer, app, name as CFString, refcon) == .success
             }
-            let menus = subscribe(kAXMenuClosedNotification) && subscribe(kAXMenuOpenedNotification)
-            guard subscribe(kAXWindowCreatedNotification) || menus else { return false }
+            guard subscribe(kAXMenuClosedNotification), subscribe(kAXMenuOpenedNotification) else { return false }
             let runLoop = CFRunLoopGetCurrent()
             CFRunLoopAddSource(runLoop, AXObserverGetRunLoopSource(observer), .defaultMode)
             state.observer = observer
@@ -87,20 +84,17 @@ final class MenuBarMenuWatch: Sendable {
         if closed { end() }
     }
 
-    func windowCreated(_ window: AXUIElement, subscribingToDestruction subscribe: () -> Void) {
+    func windowShown() {
         let first = state.withLock { state -> Bool in
             guard !state.ended, case .nothing = state.opened else { return false }
             state.opened = .window
             state.deadline = replace(state.deadline, with: Self.windowBound, on: state.runLoop)
             return true
         }
-        guard first else { return }
-        onWindow?(window)
-        subscribe()
-        continuation.yield()
+        if first { continuation.yield() }
     }
 
-    func windowDestroyed() {
+    func windowDismissed() {
         let closed = state.withLock { state -> Bool in
             guard !state.ended, case .window = state.opened else { return false }
             return true
@@ -140,8 +134,8 @@ final class MenuBarMenuWatch: Sendable {
 }
 
 private func menuBarMenuWatchCallback(
-    _ observer: AXObserver,
-    _ element: AXUIElement,
+    _: AXObserver,
+    _: AXUIElement,
     _ notification: CFString,
     _ refcon: UnsafeMutableRawPointer?
 ) {
@@ -152,14 +146,6 @@ private func menuBarMenuWatchCallback(
         watch.menuOpened()
     case kAXMenuClosedNotification:
         watch.menuClosed()
-    case kAXWindowCreatedNotification:
-        watch.windowCreated(element) {
-            _ = AXObserverAddNotification(
-                observer, MenuBarItemLocator.bounded(element), kAXUIElementDestroyedNotification as CFString, refcon
-            )
-        }
-    case kAXUIElementDestroyedNotification:
-        watch.windowDestroyed()
     default:
         break
     }

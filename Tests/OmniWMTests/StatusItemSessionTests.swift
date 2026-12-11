@@ -21,6 +21,12 @@ final class StatusItemSessionTests: XCTestCase {
         var menus: [HiddenBarMenuPage] = []
         var menuCloses = 0
         var menuPresses = 0
+        var reveals: [pid_t] = []
+        var conceals: [String] = []
+        var moves: [UInt32] = []
+        var subscribed: [[UInt32]] = []
+        var unsubscribed: [[UInt32]] = []
+        var observer: (@MainActor (CGSWindowEvent) -> Void)?
         var select: (@MainActor (String) -> Void)?
         var closed: (@MainActor () -> Void)?
     }
@@ -75,14 +81,19 @@ final class StatusItemSessionTests: XCTestCase {
         pressResults: [Bool] = [true],
         arms: Bool = true,
         onArm: @escaping (MenuBarMenuWatch) -> Void = { _ in },
-        menu: StatusItemMenuReader.Opened = (.noMenu, nil),
+        menu: @escaping (Int) -> StatusItemMenuReader.Opened = { _ in .init(result: .noMenu, page: nil) },
         selections: [StatusItemMenuReader.Selected] = [],
         workspace: NotificationCenter = NotificationCenter(),
         stallingFirstPress gate: Gate? = nil,
         stallingSelection selectGate: Gate? = nil,
+        reveals: Bool = true,
+        windows: [pid_t: [UInt32: Bool]]? = nil,
+        owners: [UInt32: pid_t] = [:],
+        subscribes: Bool = true,
         pressed: AsyncStream<Void>.Continuation? = nil
     ) -> StatusItemSession {
         var selections = selections
+        var reads = 0
         let backend = StatusItemBackend(
             resolve: { candidates in
                 XCTAssertEqual(candidates.map(\.bundleID), [Self.bundle])
@@ -107,7 +118,10 @@ final class StatusItemSessionTests: XCTestCase {
                 record.ended += 1
                 $0.end()
             },
-            openMenu: { _, _ in menu },
+            openMenu: { _, _ in
+                reads += 1
+                return menu(reads)
+            },
             selectMenu: { _ in
                 if let selectGate {
                     await withCheckedContinuation {
@@ -119,7 +133,30 @@ final class StatusItemSessionTests: XCTestCase {
                 record.menuPresses += 1
                 return selections.isEmpty ? (.ignored, nil) : selections.removeFirst()
             },
-            closeMenu: {}
+            closeMenu: {},
+            reveal: { _, pid in
+                record.reveals.append(pid)
+                return reveals
+            },
+            conceal: { record.conceals.append($0) },
+            windows: windows.map { windows in
+                StatusItemWindows(
+                    windows: { windows[$0] ?? [:] },
+                    owner: { owners[$0] },
+                    subscribe: {
+                        record.subscribed.append($0)
+                        return subscribes
+                    },
+                    unsubscribe: { record.unsubscribed.append($0) },
+                    observe: { observer in
+                        record.observer = observer
+                        return { record.observer = nil }
+                    },
+                    move: { move in
+                        if move.token.isCurrent { record.moves.append(move.window) }
+                    }
+                )
+            }
         )
         return StatusItemSession(
             backend: backend,
@@ -139,13 +176,22 @@ final class StatusItemSessionTests: XCTestCase {
         mode: StatusItemClickMode = .native,
         target: StatusItemTarget = StatusItemSessionTests.target,
         pid: pid_t = StatusItemSessionTests.pid,
-        placement: StatusItemPopoverAnchor.Placement? = nil
+        placement: StatusItemPopoverAnchor.Placement? = nil,
+        concealed: Bool = false
     ) -> StatusItemSession.Request {
-        StatusItemSession.Request(
+        var request = StatusItemSession.Request(
             target: target, candidates: [MenuBarAppCandidate(bundleID: Self.bundle, pid: pid)],
             display: Self.display, button: button, mode: mode, placement: placement
         )
+        request.concealed = concealed
+        return request
     }
+
+    private static let placement = StatusItemPopoverAnchor.Placement(
+        windowServerAnchor: CGRect(x: 600, y: 4, width: 32, height: 28),
+        visibleFrame: display,
+        edge: .below
+    )
 
     private func menu(_ record: Record, changed: AsyncStream<Void>.Continuation? = nil) -> StatusItemSession.Menu {
         StatusItemSession.Menu(
@@ -285,22 +331,17 @@ final class StatusItemSessionTests: XCTestCase {
             .open(request(button: .right), menu: nil) { record.reports.append($0) }
         await pressed.wait("the item is pressed") { !record.presses.isEmpty }
         let watch = record.watches[0]
-        watch.windowCreated(AXUIElementCreateApplication(Self.pid)) {}
+        watch.windowShown()
         XCTAssertEqual(record.accesses, [true])
-        watch.windowDestroyed()
+        watch.windowDismissed()
         await finish(task, record)
         XCTAssertEqual(record.accesses, [true, false])
     }
 
     func testAPopupIsWatchedOnlyUntilItOpensWhenNothingIsHeld() async {
         let record = Record()
-        let placement = StatusItemPopoverAnchor.Placement(
-            windowServerAnchor: CGRect(x: 600, y: 4, width: 32, height: 28),
-            visibleFrame: Self.display,
-            edge: .below
-        )
         let session = session(record, onArm: { $0.menuOpened() })
-        await finish(session.open(request(placement: placement), menu: nil) { record.reports.append($0) }, record)
+        await finish(session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }, record)
         XCTAssertEqual(record.watched, [Self.pid])
         XCTAssertEqual(record.accesses, [])
         XCTAssertEqual(record.ended, 1)
@@ -453,7 +494,7 @@ final class StatusItemSessionTests: XCTestCase {
         let next = HiddenBarMenuPage(title: "More", rows: [], backID: "back")
         let session = session(
             record,
-            menu: (.menu, Self.page),
+            menu: { _ in .init(result: .menu, page: Self.page) },
             selections: [(.updated, next), (.performed, nil)]
         )
         let (changes, changed) = boundedChanges()
@@ -477,7 +518,8 @@ final class StatusItemSessionTests: XCTestCase {
         defer { gate.open() }
         let (changes, changed) = boundedChanges()
         let session = session(
-            record, menu: (.menu, Self.page), selections: [(.performed, nil)], stallingSelection: gate,
+            record, menu: { _ in .init(result: .menu, page: Self.page) }, selections: [(.performed, nil)],
+            stallingSelection: gate,
             pressed: changed
         )
         let task = session.open(request(mode: .auto), menu: menu(record, changed: changed)) {
@@ -522,17 +564,204 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(record.reports, [])
     }
 
+    func testAFailedReadWhileHiddenRevealsOnceAndReadsAgain() async {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let session = session(record, hidden: true, menu: { reads in
+            reads == 1 ? .init(result: .unavailable, page: nil, failedReading: true) : .init(
+                result: .menu,
+                page: Self.page
+            )
+        })
+        let task = session.open(request(mode: .auto), menu: menu(record, changed: changed)) {
+            record.reports.append($0)
+        }
+        await changes.wait("the reread menu is shown") { !record.menus.isEmpty }
+        XCTAssertEqual(record.accesses, [true])
+        XCTAssertEqual(record.resolves, 2)
+        record.closed?()
+        await finish(task, record)
+        XCTAssertEqual(record.accesses, [true, false])
+        XCTAssertEqual(record.presses.count, 0)
+        XCTAssertEqual(record.reports, [])
+    }
+
+    func testAnItemExposingNoMenuIsPressedWithoutShowingTheMenuBar() async {
+        let record = Record()
+        await finish(session(record, hidden: true).open(request(mode: .auto), menu: menu(record)) {
+            record.reports.append($0)
+        }, record)
+        XCTAssertEqual(record.resolves, 1)
+        XCTAssertEqual(record.presses.map(\.0), [Self.items[1].key])
+        XCTAssertEqual(record.accesses, [])
+        XCTAssertEqual(record.menus, [])
+    }
+
+    func testAnExplicitMenuNeverFallsBackToTheNativeItem() async {
+        let record = Record()
+        let session = session(record, hidden: true, menu: { _ in
+            .init(result: .unavailable, page: nil, failedReading: true)
+        })
+        await finish(session.open(request(mode: .menu), menu: menu(record)) { record.reports.append($0) }, record)
+        XCTAssertEqual(record.resolves, 2)
+        XCTAssertEqual(record.presses.count, 0)
+        XCTAssertEqual(record.reports, ["menu_unavailable"])
+        XCTAssertEqual(record.accesses, [true, false])
+    }
+
+    func testAConcealedItemIsRevealedForItsSessionAndConcealedAfter() async {
+        let record = Record()
+        await finish(session(record).open(request(concealed: true), menu: nil) { record.reports.append($0) }, record)
+        XCTAssertEqual(record.reveals, [Self.pid])
+        XCTAssertEqual(record.presses.count, 1)
+        XCTAssertEqual(record.conceals, [Self.bundle])
+
+        let refused = Record()
+        await finish(session(refused, reveals: false).open(request(concealed: true), menu: nil) {
+            refused.reports.append($0)
+        }, refused)
+        XCTAssertEqual(refused.reports, ["item_hidden"])
+        XCTAssertEqual(refused.resolves, 0)
+        XCTAssertEqual(refused.presses.count, 0)
+        XCTAssertEqual(refused.conceals, [])
+    }
+
+    func testAPressThatOpensNothingReleasesTheMenuBarAtItsBound() async {
+        let record = Record()
+        await finish(session(record, hidden: true, onArm: { $0.end() }).open(request(button: .right), menu: nil) {
+            record.reports.append($0)
+        }, record)
+        XCTAssertEqual(record.bounded, 1)
+        XCTAssertEqual(record.accesses, [true, false])
+        XCTAssertEqual(record.reports, [])
+    }
+
+    func testAReusedPanelOrderedInByThePressIsMovedOnce() async {
+        let record = Record()
+        let (pressed, press) = boundedChanges()
+        let session = session(record, windows: [Self.pid: [10: false, 11: true]], pressed: press)
+        let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
+        await pressed.wait("the item is pressed") { !record.presses.isEmpty }
+        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
+        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
+        await finish(task, record)
+        XCTAssertEqual(record.moves, [10])
+        XCTAssertEqual(record.subscribed, [[10]])
+        XCTAssertEqual(record.unsubscribed, [[10]])
+        XCTAssertNil(record.observer)
+        XCTAssertEqual(record.accesses, [])
+    }
+
+    func testAPopupDismissalReleasesTheMenuBar() async {
+        let record = Record()
+        let (pressed, press) = boundedChanges()
+        let session = session(record, hidden: true, windows: [Self.pid: [10: false]], pressed: press)
+        let task = session.open(request(button: .right, placement: Self.placement), menu: nil) {
+            record.reports.append($0)
+        }
+        await pressed.wait("the item is pressed") { !record.presses.isEmpty }
+        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
+        XCTAssertEqual(record.accesses, [true])
+        record.observer?(.visibilityChanged(windowId: 10, orderedIn: false))
+        await finish(task, record)
+        XCTAssertEqual(record.moves, [10])
+        XCTAssertEqual(record.accesses, [true, false])
+    }
+
+    func testARetargetDuringTheRevealWatchesTheNewProcessOnly() async {
+        let record = Record()
+        let (pressed, press) = boundedChanges()
+        let other: pid_t = Self.pid + 1
+        let session = session(
+            record, hidden: true, items: { $0 == 1 ? Self.items : Self.menuItems(pid: other) },
+            pressResults: [false, true], windows: [Self.pid: [10: false], other: [20: false]], pressed: press
+        )
+        let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
+        await pressed.wait("the retargeted item is pressed") { record.presses.count == 2 }
+        XCTAssertEqual(record.watched, [Self.pid, other])
+        XCTAssertEqual(record.unsubscribed, [[10]])
+        record.observer?(.visibilityChanged(windowId: 10, orderedIn: true))
+        XCTAssertEqual(record.moves, [])
+        record.observer?(.visibilityChanged(windowId: 20, orderedIn: true))
+        record.observer?(.visibilityChanged(windowId: 20, orderedIn: false))
+        await finish(task, record)
+        XCTAssertEqual(record.moves, [20])
+        XCTAssertEqual(record.accesses, [true, false])
+    }
+
+    func testOnlyAWindowThePressShowsIsTakenForThePopup() async {
+        for tracked in [true, false] {
+            var moves: [UInt32] = []
+            var deliver: (@MainActor (CGSWindowEvent) -> Void)?
+            let watch = MenuBarMenuWatch()
+            let (seen, changes) = follow(watch)
+            let popup = StatusItemPopupWatch(
+                pid: Self.pid, placement: Self.placement, menu: watch,
+                windows: StatusItemWindows(
+                    windows: { _ in [10: false, 12: false, 11: true] },
+                    owner: { [40: Self.pid, 41: Self.pid + 1][$0] },
+                    subscribe: { $0 == [40] ? tracked : true },
+                    unsubscribe: { _ in },
+                    observe: { observer in
+                        deliver = observer
+                        return { deliver = nil }
+                    },
+                    move: { moves.append($0.window) }
+                )
+            )
+            await popup.arm()
+            deliver?(.visibilityChanged(windowId: 12, orderedIn: true))
+            deliver?(.created(windowId: 40, spaceId: 1))
+            popup.pressSent()
+            deliver?(.visibilityChanged(windowId: 11, orderedIn: true))
+            deliver?(.created(windowId: 41, spaceId: 1))
+            XCTAssertEqual(seen.opens, 0)
+            deliver?(.created(windowId: 40, spaceId: 1))
+            await changes.wait("the window the press created is the popup") { seen.opens == 1 }
+            deliver?(.visibilityChanged(windowId: 10, orderedIn: true))
+            XCTAssertEqual(moves, tracked ? [40] : [], "tracked \(tracked)")
+            deliver?(.closed(windowId: 40))
+            await changes.wait("the popup's dismissal ends the watch") { seen.ended }
+            popup.end()
+            XCTAssertNil(deliver)
+        }
+    }
+
+    func testAPopupMoveQueuedForTheWorkerIsDroppedOnceItsWatchEnds() async {
+        var moves: [StatusItemPopupWatch.Move] = []
+        var deliver: (@MainActor (CGSWindowEvent) -> Void)?
+        let popup = StatusItemPopupWatch(
+            pid: Self.pid, placement: Self.placement, menu: MenuBarMenuWatch(),
+            windows: StatusItemWindows(
+                windows: { _ in [10: false] },
+                owner: { _ in nil },
+                subscribe: { _ in true },
+                unsubscribe: { _ in },
+                observe: { observer in
+                    deliver = observer
+                    return { deliver = nil }
+                },
+                move: { moves.append($0) }
+            )
+        )
+        await popup.arm()
+        popup.pressSent()
+        deliver?(.visibilityChanged(windowId: 10, orderedIn: true))
+        XCTAssertEqual(moves.map(\.window), [10])
+        XCTAssertEqual(moves.map(\.token.isCurrent), [true])
+        popup.end()
+        XCTAssertEqual(moves.map(\.token.isCurrent), [false])
+    }
+
     func testAMenuWatchFollowsTheMenuTreeItOpenedAndIgnoresLaterWindows() async {
-        let watch = MenuBarMenuWatch(onWindow: { _ in XCTFail("a window opened from a menu is not the popup") })
+        let watch = MenuBarMenuWatch()
         let (seen, changes) = follow(watch)
         watch.menuClosed()
         watch.menuOpened()
         watch.menuOpened()
-        watch.windowCreated(AXUIElementCreateApplication(Self.pid)) {
-            XCTFail("a window opened from a menu is not the watched popup")
-        }
+        watch.windowShown()
         watch.menuClosed()
-        watch.windowDestroyed()
+        watch.windowDismissed()
         await changes.wait("the menu opening is reported") { seen.opens == 1 }
         XCTAssertFalse(seen.ended)
         watch.menuClosed()
@@ -540,25 +769,16 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(seen.opens, 1)
     }
 
-    func testAWindowWatchMovesAndFollowsOnlyItsFirstWindow() async {
-        let moves = Mutex<[CFHashCode]>([])
-        let watch = MenuBarMenuWatch(onWindow: { window in
-            let hash = CFHash(window)
-            moves.withLock { $0.append(hash) }
-        })
+    func testAWindowWatchFollowsOnlyItsFirstWindow() async {
+        let watch = MenuBarMenuWatch()
         let (seen, changes) = follow(watch)
-        var registrations = 0
-        let windows = [AXUIElementCreateApplication(Self.pid), AXUIElementCreateApplication(Self.pid + 1)]
-        for window in windows {
-            watch.windowCreated(window) { registrations += 1 }
-        }
+        watch.windowShown()
+        watch.windowShown()
         watch.menuOpened()
         watch.menuClosed()
-        XCTAssertEqual(registrations, 1)
-        XCTAssertEqual(moves.withLock { $0 }, [CFHash(windows[0])])
         await changes.wait("the window opening is reported") { seen.opens == 1 }
         XCTAssertFalse(seen.ended)
-        watch.windowDestroyed()
+        watch.windowDismissed()
         await changes.wait("the watch ends with its window") { seen.ended }
         XCTAssertEqual(seen.opens, 1)
     }

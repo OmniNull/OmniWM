@@ -47,6 +47,7 @@ final class EventInterpreter: EventIntakeSink {
             handleAXWindowIntakeEvent(event, sequence: stamped.seq, controller: controller)
 
         case let .cgs(event):
+            CGSEventObserver.shared.windowEventObserver?(event)
             controller.axEventHandler.handleCGSEvent(event)
 
         case let .hotkeyInvocation(invocation):

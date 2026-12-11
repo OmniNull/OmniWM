@@ -25,9 +25,8 @@ final class StatusItemAgentWatch: Sendable {
         var changes = Changes()
     }
 
-    private static let notifications = [
-        kAXLayoutChangedNotification, kAXMovedNotification, kAXTitleChangedNotification, kAXValueChangedNotification
-    ]
+    private static let layoutNotifications = [kAXLayoutChangedNotification, kAXMovedNotification]
+    private static let readoutNotifications = [kAXTitleChangedNotification, kAXValueChangedNotification]
 
     private let source = Mutex<Source?>(nil)
     private let pending = Mutex(Pending())
@@ -37,7 +36,7 @@ final class StatusItemAgentWatch: Sendable {
         self.onChange = onChange
     }
 
-    func arm(agent: pid_t) -> Bool {
+    func arm(agent: pid_t, readouts: Bool) -> Bool {
         end()
         let armed = source.withLock { source -> Bool in
             var created: AXObserver?
@@ -47,7 +46,7 @@ final class StatusItemAgentWatch: Sendable {
             let app = MenuBarItemLocator.bounded(AXUIElementCreateApplication(agent))
             let refcon = Unmanaged.passUnretained(self).toOpaque()
             var subscribed = false
-            for name in Self.notifications {
+            for name in Self.layoutNotifications + (readouts ? Self.readoutNotifications : []) {
                 subscribed = AXObserverAddNotification(observer, app, name as CFString, refcon) == .success
                     || subscribed
             }

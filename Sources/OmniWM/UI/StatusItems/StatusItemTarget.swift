@@ -39,11 +39,6 @@ struct StatusItemTarget: Equatable, Hashable, Sendable {
         return matches.count == 1 ? matches[0] : nil
     }
 
-    func hiddenBarKey(in cachedItems: [ResolvedMenuBarItem]?) -> MenuBarItemKey? {
-        guard let identifier else { return MenuBarItemKey(bundleID: bundleID, ordinal: ordinal) }
-        return cachedItems?.first { $0.semanticIdentity?.identifier == identifier }?.key
-    }
-
     static func shown(
         _ items: [ResolvedMenuBarItem],
         on display: CGRect,

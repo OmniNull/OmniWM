@@ -23,9 +23,17 @@ extension WorkspaceBarManager {
 
     private func statusItems() -> StatusItemBridgeController {
         if let statusItemBridge { return statusItemBridge }
+        let hiddenBar = controller?.hiddenBarController
+        var windows: (@MainActor (MenuBarItemService) -> StatusItemWindows)?
+        if let controller {
+            windows = { StatusItemWindows.live(controller: controller, service: $0) }
+        }
         let bridge = StatusItemBridgeController(
             setMenuAccess: { [weak self] in self?.menuBarHold?.setMenuAccess($0, for: .statusItems) ?? false },
-            menuBarHidden: { [weak self] in self?.menuBarHold?.hidesMenuBar == true }
+            menuBarHidden: { [weak self] in self?.menuBarHold?.hidesMenuBar == true },
+            reveal: { [weak hiddenBar] in hiddenBar?.beginRevealLease($0, ownerPID: $1) == true },
+            conceal: { [weak hiddenBar] in hiddenBar?.endRevealLease($0) },
+            windows: windows
         )
         bridge.onPublish = { [weak self] in self?.publishShellStatusItems($0) }
         bridge.onCursorWarp = { [weak self] in self?.controller?.mouseWarpHandler.noteProgrammaticCursorMove(to: $0) }
@@ -47,7 +55,6 @@ extension WorkspaceBarManager {
             return report("invalid_target")
         }
         let button: CGMouseButton = origin.event.button == .right ? .right : .left
-        if openHiddenStatusItem(target, button: button, mode: mode, origin: origin, report: report) { return }
         let candidates = NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID)
             .filter { !$0.isTerminated }
             .map { MenuBarAppCandidate(bundleID: target.bundleID, pid: $0.processIdentifier) }
@@ -65,33 +72,15 @@ extension WorkspaceBarManager {
             target: target, candidates: candidates, display: CGDisplayBounds(display), button: button, mode: mode,
             placement: reanchor ? statusItemPlacement(for: origin) : nil
         )
+        request.concealed = isConcealed(target.bundleID)
         if let isCurrent = origin.isCurrent { request.isSourceCurrent = isCurrent }
         statusItems().open(request, menu: statusItemMenu(for: origin), report: report)
     }
 
-    private func openHiddenStatusItem(
-        _ target: StatusItemTarget,
-        button: CGMouseButton,
-        mode: StatusItemClickMode,
-        origin: ShellCommandOrigin,
-        report: @MainActor (String) -> Void
-    ) -> Bool {
-        guard let controller, controller.settings.effectiveHiddenBarEnabled,
-              controller.hiddenBarController.isHidingAvailable,
-              controller.settings.hiddenBar.hiddenBundleIDs.contains(target.bundleID)
-        else { return false }
-        let hiddenBar = controller.hiddenBarController
-        guard let key = target.hiddenBarKey(in: hiddenBar.iconCache.resolvedSnapshot(for: target.bundleID)) else {
-            report("item_not_found")
-            return true
-        }
-        if button == .right || mode == .native {
-            shellHost?.closeHiddenBarMenu()
-            hiddenBar.activate(key, button: button)
-        } else {
-            showHiddenBarMenu(key, origin: origin)
-        }
-        return true
+    private func isConcealed(_ bundleID: String) -> Bool {
+        guard let controller else { return false }
+        return controller.settings.effectiveHiddenBarEnabled && controller.hiddenBarController.isHidingAvailable
+            && controller.settings.hiddenBar.hiddenBundleIDs.contains(bundleID)
     }
 
     private func statusItemFailureReport(_ origin: ShellCommandOrigin) -> @MainActor (String) -> Void {

@@ -24,7 +24,7 @@ final class StatusItemBridgeTests: XCTestCase {
         watch: { _, _ in false },
         bound: { _ in },
         end: { _ in },
-        openMenu: { _, _ in (.unavailable, nil) },
+        openMenu: { _, _ in .init(result: .unavailable, page: nil) },
         selectMenu: { _ in (.ignored, nil) },
         closeMenu: {}
     )
@@ -229,6 +229,7 @@ final class StatusItemBridgeTests: XCTestCase {
         }
         let targets = StatusItemBridgeController.targets(in: config)
         XCTAssertEqual(targets.bundles, ["com.example.huge", "com.example.negative", "com.example.fraction"])
+        XCTAssertFalse(targets.readouts)
         XCTAssertEqual(targets.mirrors, [
             StatusItemTarget(bundleID: "com.example.negative", ordinal: 0, identifier: nil),
             StatusItemTarget(

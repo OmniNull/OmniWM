@@ -37,20 +37,30 @@ enum StatusItemPopoverAnchor {
         CGRect(x: rect.minX, y: -rect.maxY, width: rect.width, height: rect.height)
     }
 
-    static func mover(to placement: Placement?) -> (@Sendable (AXUIElement) -> Void)? {
-        guard let placement else { return nil }
-        return { window in move(window, to: placement) }
+    static func move(_ move: StatusItemPopupWatch.Move) {
+        guard move.token.isCurrent else { return }
+        let app = MenuBarItemLocator.bounded(AXUIElementCreateApplication(move.pid))
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement]
+        else { return }
+        for window in windows {
+            var id = CGWindowID(0)
+            guard _AXUIElementGetWindow(window, &id) == .success, id == move.window else { continue }
+            self.move(window, to: move.placement) { move.token.isCurrent }
+            return
+        }
     }
 
     @discardableResult
-    static func move(_ window: AXUIElement, to placement: Placement) -> Bool {
+    static func move(_ window: AXUIElement, to placement: Placement, while current: () -> Bool) -> Bool {
         let window = MenuBarItemLocator.bounded(window)
         var settable = DarwinBoolean(false)
         guard AXUIElementIsAttributeSettable(window, kAXPositionAttribute as CFString, &settable) == .success,
               settable.boolValue, let frame = MenuBarItemLocator.frame(of: window), !frame.isEmpty
         else { return false }
         var point = origin(of: frame.size, at: placement)
-        guard let value = AXValueCreate(.cgPoint, &point) else { return false }
+        guard let value = AXValueCreate(.cgPoint, &point), current() else { return false }
         return AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
     }
 }

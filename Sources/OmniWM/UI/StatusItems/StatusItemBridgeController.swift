@@ -13,6 +13,7 @@ final class StatusItemBridgeController {
     struct Targets: Equatable {
         var bundles: Set<String> = []
         var mirrors: Set<StatusItemTarget> = []
+        var readouts = false
     }
 
     struct Sources {
@@ -60,13 +61,20 @@ final class StatusItemBridgeController {
     init(
         setMenuAccess: @escaping (Bool) -> Bool,
         menuBarHidden: @escaping () -> Bool,
+        reveal: @escaping @MainActor (String, pid_t) -> Bool = { _, _ in false },
+        conceal: @escaping @MainActor (String) -> Void = { _ in },
+        windows: (@MainActor (MenuBarItemService) -> StatusItemWindows)? = nil,
         backend: StatusItemBackend? = nil,
         sources: Sources = Sources()
     ) {
         forwarder = HiddenBarClickForwarder(itemService: itemService, recordsMissingMenus: false)
         self.sources = sources
+        var live = StatusItemBackend.live(service: itemService, forwarder: forwarder, reader: StatusItemMenuReader())
+        live.reveal = reveal
+        live.conceal = conceal
+        live.windows = windows?(itemService)
         session = StatusItemSession(
-            backend: backend ?? .live(service: itemService, forwarder: forwarder, reader: StatusItemMenuReader()),
+            backend: backend ?? live,
             setMenuAccess: setMenuAccess,
             menuBarHidden: menuBarHidden,
             notifications: sources.notifications
@@ -206,7 +214,8 @@ final class StatusItemBridgeController {
         }
         agentWatch = watch
         watch.watch(owners: Set(running.values.joined()))
-        itemService.post { _ = watch.arm(agent: agent) }
+        let readouts = targets.readouts
+        itemService.post { _ = watch.arm(agent: agent, readouts: readouts) }
     }
 
     private func agentChanged() {
@@ -268,7 +277,9 @@ extension StatusItemBridgeController {
                   !bundle.isEmpty
             else { continue }
             targets.bundles.insert(bundle)
-            guard fields["display"]?.string == "mirror" else { continue }
+            let display = fields["display"]?.string ?? "themed"
+            targets.readouts = targets.readouts || display == "themed" || display == "text_only"
+            guard display == "mirror" else { continue }
             let identifier = fields["identifier"]?.string.flatMap { $0.isEmpty ? nil : $0 }
             let configuredOrdinal = (fields["ordinal"]?.number ?? 0).rounded(.down)
             guard let ordinal = Int(exactly: identifier == nil ? max(0, configuredOrdinal) : 0) else { continue }

@@ -10,6 +10,15 @@ extension AXEventHandler {
         noteWindowSubscriptionIdentityChanged()
     }
 
+    func retainPreparedWindowSubscriptions(_ windowIds: [UInt32]) -> Bool {
+        guard !windowIds.isEmpty else { return true }
+        for windowId in windowIds {
+            preparedWindowSubscriptionRetainCounts[windowId, default: 0] += 1
+        }
+        noteWindowSubscriptionIdentityChanged()
+        return windowIds.allSatisfy(hasSuccessfulWindowSubscription)
+    }
+
     @discardableResult
     func releasePreparedWindowSubscription(_ windowId: UInt32) -> Bool {
         guard let count = preparedWindowSubscriptionRetainCounts[windowId] else { return false }
