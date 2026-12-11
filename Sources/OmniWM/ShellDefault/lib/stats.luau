@@ -3,7 +3,7 @@
 
 local look = require("./look")
 
-local stats = {}
+local stats = { interval = 2 }
 local SAMPLES = 30
 local RING = "M12 2.5 A9.5 9.5 0 1 1 12 21.5 A9.5 9.5 0 1 1 12 2.5"
 
@@ -14,8 +14,9 @@ local function history(ctx, key: string): { number }
         ctx.state.history = all
     end
     local cpu = ctx.data.cpu
-    if cpu and all.sampled ~= cpu then
-        all.sampled = cpu
+    local now = ctx.data.seconds
+    if cpu and (all.sampled == nil or now < all.sampled or now - all.sampled >= stats.interval) then
+        all.sampled = now
         for name, value in { cpu = cpu, memory = ctx.data.memory } do
             local list = all[name]
             list[#list + 1] = value

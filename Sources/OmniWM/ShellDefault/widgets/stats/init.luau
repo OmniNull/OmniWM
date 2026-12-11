@@ -4,6 +4,8 @@
 local look = require("../lib/look")
 local stats = require("../lib/stats")
 
+interval = stats.interval
+
 local function meter(ctx, entry, variant: string)
     local color = if entry.hot then "warning" else "accent"
     local scale = look.scale(ctx)
