@@ -22,6 +22,15 @@ final class ShellComponentLoadingTests: XCTestCase {
         static let size = CGSize(width: width, height: height)
     }
 
+    private enum OptionBox {
+        static let defaultSize = 17
+        static let savedSize = 23
+        static let changedSize = 29
+        static let waitingHeight = 7
+        static let invalidSize = "'wide'"
+        static let malformedSize = "{\(savedSize)}"
+    }
+
     func testLaneDiscoversAndPreviewsAComponentBarViewAlongsideACustomIslandRoot() async throws {
         let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: shell) }
@@ -199,6 +208,235 @@ final class ShellComponentLoadingTests: XCTestCase {
         XCTAssertEqual(starts("tmux").count, 2)
         host.stop()
         await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testBarComponentGetsItsSavedOptionsInItsViewProviderAndPreview() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell)
+        let host = host(root)
+        host.config = try optionConfig(size: String(OptionBox.savedSize), in: shell)
+        XCTAssertEqual(host.config.widgetIntervals["vpn"], ShellWidgetDeclaration.maximumInterval)
+        let source = try host.widgetSource(of: optionState(in: shell))
+        let saved = Double(OptionBox.savedSize)
+        XCTAssertEqual(
+            source.components,
+            [ShellComponentInstance(id: "vpn", widget: "vpn", options: ["size": .number(saved)])]
+        )
+        let provider = try ShellProviderConfiguration(
+            instance: XCTUnwrap(source.components.first),
+            descriptor: XCTUnwrap(source.componentDescriptors.first),
+            permissions: ShellNetworkPermissions()
+        )
+        XCTAssertEqual(try JSONDecoder().decode([String: Double].self, from: provider.options), ["size": saved])
+        let input = try XCTUnwrap(ShellSettingsPreview.input("vpn", config: host.config))
+        let trees = try await ShellSettingsPreviewRenderer.shared.render(
+            inputs: [input], values: [:], settings: host.config.widgetSettings, expanded: nil
+        )
+        let layout = ShellWidgetLayout()
+        XCTAssertTrue(try layout.apply(XCTUnwrap(trees.first).wire, text: ShellTextStore()))
+        XCTAssertEqual(layout.size, CGSize(width: OptionBox.savedSize, height: OptionBox.waitingHeight))
+    }
+
+    func testChangingABarComponentOptionRestartsItsProviderWithTheNewValue() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell)
+        try writeOptionConfig(size: String(OptionBox.savedSize), in: shell)
+        let source = BarSource()
+        let key = ShellBarKey(monitor: .init(displayId: 83))
+        let (changes, changed) = boundedChanges()
+        let host = host(root, bars: { source.bars }, onLayoutChange: { changed.yield() })
+        host.onApprovalsChange = { changed.yield() }
+        host.start()
+        defer { host.stop() }
+        source.bars[key] = ShellBarData()
+        host.updateBars()
+        await changes.wait("the component's program asked for trust") { host.providerApprovals.count == 1 }
+        let approval = try XCTUnwrap(host.providerApprovals.values.first)
+        var decisions = ShellPermissionDecisions()
+        decisions.setProgram(.allowed, for: approval)
+        host.permissions.update(decisions: decisions)
+        host.permissionsChanged()
+        func shown() -> String {
+            "view width and program value \(String(describing: host.slots(for: key.monitor).first?.size))"
+        }
+        func echoes(_ size: Int) -> Bool {
+            host.slots(for: key.monitor).first?.size == CGSize(width: size, height: size)
+        }
+        await changes.wait("the saved option, \(shown())") { echoes(OptionBox.savedSize) }
+        try writeOptionConfig(size: String(OptionBox.changedSize), in: shell)
+        host.reloadConfig()
+        await changes.wait("the changed option after a restart, \(shown())") { echoes(OptionBox.changedSize) }
+        let starts = ((try? String(
+            contentsOf: shell.appendingPathComponent("widgets/vpn/starts"), encoding: .utf8
+        )) ?? "").split(separator: "\n").compactMap { pid_t($0) }
+        XCTAssertEqual(starts.count, 2)
+        let replaced = try XCTUnwrap(starts.first)
+        XCTAssertEqual(kill(replaced, 0), -1)
+        host.stop()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testFixingAnInvalidSavedOptionLoadsTheFailedBarComponent() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell)
+        try writeOptionConfig(size: OptionBox.invalidSize, in: shell)
+        let source = BarSource()
+        let key = ShellBarKey(monitor: .init(displayId: 84))
+        let (changes, changed) = boundedChanges()
+        let host = host(root, bars: { source.bars }, onLayoutChange: { changed.yield() })
+        host.start()
+        defer { host.stop() }
+        source.bars[key] = ShellBarData()
+        host.updateBars()
+        func shown() -> String {
+            String(describing: host.slots(for: key.monitor).first)
+        }
+        await changes.wait("the invalid saved option stops the component loading, \(shown())") {
+            host.slots(for: key.monitor).first?.failure != nil
+        }
+        XCTAssertNil(try XCTUnwrap(host.widgets["vpn"]).package)
+        try writeOptionConfig(size: String(OptionBox.savedSize), in: shell)
+        host.reloadConfig()
+        await changes.wait("the fixed option loads the component, \(shown())") {
+            host.slots(for: key.monitor).first.map {
+                $0.failure == nil && $0.size == CGSize(width: OptionBox.savedSize, height: OptionBox.waitingHeight)
+            } == true
+        }
+        host.stop()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testAMalformedSavedOptionFailsTheBarComponentInsteadOfUsingTheDefault() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell)
+        let host = host(root)
+        host.config = try optionConfig(size: OptionBox.malformedSize, in: shell)
+        host.outbox = ShellWidgetOutbox { _ in }
+        let state = optionState(in: shell)
+        host.widgets[state.name] = state
+        host.load(state)
+        XCTAssertEqual(state.lastFailure?.message, "vpn: invalid option size for vpn")
+        XCTAssertNil(state.loadingPackage)
+    }
+
+    func testUnreadableSavedOptionsFailTheBarComponent() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell)
+        let host = host(root)
+        host.config = try optionConfig(size: String(OptionBox.savedSize), in: shell)
+        host.config.widgetSettings["vpn"]?.removeLast()
+        host.outbox = ShellWidgetOutbox { _ in }
+        let state = optionState(in: shell)
+        host.widgets[state.name] = state
+        host.load(state)
+        XCTAssertEqual(state.lastFailure?.message, "vpn: its saved options could not be read")
+        XCTAssertNil(state.loadingPackage)
+    }
+
+    func testAnInvalidEditKeepsItsErrorWhenAnEarlierValidLoadFinishesAfterIt() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell)
+        let host = host(root)
+        host.config = try optionConfig(size: String(OptionBox.savedSize), in: shell)
+        let invalid = try optionConfig(size: OptionBox.invalidSize, in: shell)
+        let outbox = ShellWidgetOutbox { _ in }
+        host.outbox = outbox
+        let state = optionState(in: shell)
+        host.widgets[state.name] = state
+        let source = try host.widgetSource(of: state)
+        host.nextGeneration += 1
+        let pending = ShellWidgetPackage(name: state.name, generation: host.nextGeneration, outbox: outbox)
+        let loaded = await pending.load(source)
+        XCTAssertNil(loaded)
+        let declaration = await pending.declaration
+        state.loadingPackage = pending
+        state.loadingGeneration = pending.generation
+        state.loadingAdmissionGeneration = host.configurationCoordinator.packageAdmissionGeneration
+        host.applyConfig(invalid)
+        let reported = try XCTUnwrap(state.lastFailure)
+        XCTAssertThrowsError(try host.widgetSource(of: state)) { error in
+            XCTAssertEqual(reported.message, error.localizedDescription)
+        }
+        host.finishLoad(state: state, package: pending, source: source, failure: nil, declaration: declaration)
+        XCTAssertEqual(state.lastFailure, reported)
+        XCTAssertNil(state.package)
+        host.stop()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testMetadataScansResolveABarComponentWhoseSavedOptionIsInvalid() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell, uses: "{'base'}")
+        try write("return {views={'compact'}}", at: shell, path: "widgets/base/component.manifest.luau")
+        try write("return {views={compact=function() end}}", at: shell, path: "widgets/base/component.luau")
+        let host = host(root)
+        host.config = try optionConfig(size: OptionBox.invalidSize, in: shell)
+        let state = optionState(in: shell)
+        XCTAssertThrowsError(try host.widgetSource(of: state))
+        XCTAssertTrue(host.packageFiles(of: state.sourceURL).contains { $0.path == "widgets/base/component.luau" })
+        let manifest = shell.appendingPathComponent("widgets/base/component.manifest.luau")
+        XCTAssertNotNil(host.fingerprint(of: state.sourceURL)[manifest.path])
+    }
+
+    private func optionState(in shell: URL) -> ShellWidgetHost.WidgetState {
+        ShellWidgetHost.WidgetState(name: "vpn", sourceURL: shell.appendingPathComponent("widgets/vpn/component.luau"))
+    }
+
+    private func optionConfig(size: String, in shell: URL) throws -> ShellConfig {
+        try writeOptionConfig(size: size, in: shell)
+        var problems: [String] = []
+        let config = try XCTUnwrap(ShellConfig.load(shellDirectory: shell, problems: &problems))
+        XCTAssertEqual(problems, [])
+        return config
+    }
+
+    private func writeOptionComponent(in shell: URL, uses: String = "{}") throws {
+        let path = "widgets/vpn/"
+        try write("""
+        return {views={'bar'},uses=\(uses),options={size={type='number',default=\(OptionBox.defaultSize)}},
+            capabilities={provider=true},provider={command={'provider'}}}
+        """, at: shell, path: path + "component.manifest.luau")
+        try write("""
+        return { views = { bar = function(ctx)
+            local provider = ctx.instance.provider
+            return ui.box{ w = ctx.instance.options.size,
+                h = provider and provider.state.size or \(OptionBox.waitingHeight) }
+        end } }
+        """, at: shell, path: path + "component.luau")
+        try write(#"""
+        #!/usr/bin/perl
+        use JSON::PP;
+        $| = 1;
+        open(my $starts, '>>', "$ENV{OMNIWM_WIDGET_DIR}/starts") or die $!;
+        print $starts "$$\n"; close($starts);
+        print encode_json(['state', 'size', decode_json($ENV{OMNIWM_PROVIDER_OPTIONS})->{size}]), "\n";
+        while (<STDIN>) {}
+        """#, at: shell, path: path + "provider")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: shell.appendingPathComponent(path + "provider").path
+        )
+    }
+
+    private func writeOptionConfig(size: String, in shell: URL) throws {
+        try write("""
+        return {profiles={default={trailing={'vpn'},
+            widgets={vpn={size=\(size),interval=\(ShellWidgetDeclaration.maximumInterval)}}}}}
+        """, at: shell, path: "shell.luau")
     }
 
     private func writeBarProvider(_ name: String, in shell: URL) throws {

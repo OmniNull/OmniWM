@@ -11,17 +11,19 @@ actor ShellWidgetSourceLoader {
         let directories: [URL]
         let profile: String
         var components: [ShellComponentInstance]?
+        let settings: [UInt8]?
         private let libraryDirectories: [URL]
 
         init(
             name: String, shellDirectory: URL, sourceURL: URL, directories: [URL], profile: String,
-            components: [ShellComponentInstance]? = nil
+            components: [ShellComponentInstance]? = nil, settings: [UInt8]? = nil
         ) {
             self.name = name
             self.sourceURL = sourceURL
             self.directories = directories
             self.profile = profile
             self.components = components
+            self.settings = settings
             if let bundled = ShellDefaults.bundled, sourceURL == ShellConfig.bundledWidget(name) {
                 self.shellDirectory = bundled
                 self.libraryDirectories = [bundled]
@@ -50,13 +52,26 @@ actor ShellWidgetSourceLoader {
         func resolveComponents() throws -> ShellComponentCatalog.Resolution? {
             guard let instances = componentInstances else { return nil }
             let resolution = try ShellComponentCatalog.resolve(instances, directories: directories)
-            if isBarComponent, !resolution.descriptors.contains(where: {
-                $0.widget == name && $0.folder.path == sourceURL.deletingLastPathComponent().path
-                    && $0.views.contains("bar")
-            }) {
-                throw ShellComponentCatalog.Failure("\(name) no longer has a bar view at its selected source")
+            guard isBarComponent else { return resolution }
+            let folder = sourceURL.deletingLastPathComponent().path
+            for descriptor in resolution.descriptors
+                where descriptor.widget == name && descriptor.folder.path == folder && descriptor.views.contains("bar")
+            {
+                var instance = ShellComponentInstance(id: name, widget: name)
+                if let settings {
+                    guard let saved = try? ShellServiceValue.decode(settings).fields else {
+                        throw ShellComponentCatalog.Failure("\(name): its saved options could not be read")
+                    }
+                    for (key, value) in saved where descriptor.options[key] != nil {
+                        guard let option = value.componentValue else {
+                            throw ShellComponentCatalog.Failure("\(name): invalid option \(key) for \(name)")
+                        }
+                        instance.options[key] = option
+                    }
+                }
+                return .init(instances: [try descriptor.validate(instance)], descriptors: resolution.descriptors)
             }
-            return resolution
+            throw ShellComponentCatalog.Failure("\(name) no longer has a bar view at its selected source")
         }
 
         func relativePath(_ url: URL) -> String {

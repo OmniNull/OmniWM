@@ -78,6 +78,8 @@ extension ShellWidgetHost {
         feed?.setWeatherLocation(next.weather)
         for state in widgets.values where next.widgetSettings[state.name] != previous.widgetSettings[state.name] {
             state.mailbox?.yield(.settings(next.widgetSettings[state.name] ?? []))
+            guard state.isBarComponent else { continue }
+            if state.package != nil, state.loadingPackage == nil { syncComponents(of: state) } else { load(state) }
         }
         if next.widgetIntervals != previous.widgetIntervals {
             for state in widgets.values {

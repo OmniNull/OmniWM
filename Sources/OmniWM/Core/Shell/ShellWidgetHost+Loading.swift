@@ -16,11 +16,11 @@ extension ShellWidgetHost {
         let source: ShellWidgetSource
         do {
             source = try widgetSource(of: state)
-        } catch let failure as ShellScriptFailure {
-            report(state, failure)
-            return
         } catch {
-            report(state, ShellScriptFailure(kind: .compile, message: error.localizedDescription))
+            Self.close(state.loadingPackage)
+            state.loadingPackage = nil
+            state.loadingGeneration = state.generation
+            report(state, error as? ShellScriptFailure ?? .init(kind: .compile, message: error.localizedDescription))
             return
         }
         setDeclarations(source, of: state)
@@ -95,12 +95,13 @@ extension ShellWidgetHost {
         return true
     }
 
-    func sourceInput(of sourceURL: URL, name: String) -> ShellWidgetSourceLoader.Input {
+    func sourceInput(of sourceURL: URL, name: String, settings: [UInt8]? = nil) -> ShellWidgetSourceLoader.Input {
         ShellWidgetSourceLoader.Input(
             name: name, shellDirectory: shellDirectory, sourceURL: sourceURL,
             directories: config.directories, profile: config.profile,
             components: sourceURL.deletingLastPathComponent().lastPathComponent == config.island?.root
-                ? config.island?.components : nil
+                ? config.island?.components : nil,
+            settings: settings
         )
     }
 
@@ -129,7 +130,9 @@ extension ShellWidgetHost {
     }
 
     func widgetSource(of state: WidgetState) throws -> ShellWidgetSource {
-        try ShellWidgetSourceLoader.build(sourceInput(of: state.sourceURL, name: state.name))
+        try ShellWidgetSourceLoader.build(
+            sourceInput(of: state.sourceURL, name: state.name, settings: config.widgetSettings[state.name])
+        )
     }
 
     func finishLoad(

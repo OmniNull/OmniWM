@@ -150,7 +150,8 @@ enum ShellSettingsPreview {
         guard let source = config.resolvedWidget(name) else { return nil }
         return ShellWidgetSourceLoader.Input(
             name: name, shellDirectory: config.directories.first ?? source.deletingLastPathComponent(),
-            sourceURL: source, directories: config.directories, profile: config.profile, components: components
+            sourceURL: source, directories: config.directories, profile: config.profile, components: components,
+            settings: config.widgetSettings[name]
         )
     }
 }
