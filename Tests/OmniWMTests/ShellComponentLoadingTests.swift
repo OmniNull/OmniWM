@@ -270,12 +270,77 @@ final class ShellComponentLoadingTests: XCTestCase {
         try writeOptionConfig(size: String(OptionBox.changedSize), in: shell)
         host.reloadConfig()
         await changes.wait("the changed option after a restart, \(shown())") { echoes(OptionBox.changedSize) }
-        let starts = ((try? String(
-            contentsOf: shell.appendingPathComponent("widgets/vpn/starts"), encoding: .utf8
-        )) ?? "").split(separator: "\n").compactMap { pid_t($0) }
+        let starts = providerStarts(in: shell)
         XCTAssertEqual(starts.count, 2)
         let replaced = try XCTUnwrap(starts.first)
         XCTAssertEqual(kill(replaced, 0), -1)
+        host.stop()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testSavingStagedSettingsOptionsRestartsTheRunningProviderOncePerSave() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell)
+        let configuration = ShellConfigurationCoordinator(shellDirectory: shell)
+        try await configuration.ensureLoaded()
+        try write("""
+        return {profiles={default={leading={},center={},trailing={'vpn'},
+            widgets={vpn={size=\(OptionBox.savedSize),interval=\(ShellWidgetDeclaration.maximumInterval)}}}}}
+        """, at: shell, path: "shell.luau")
+        try await configuration.refresh()
+        let source = BarSource()
+        let key = ShellBarKey(monitor: .init(displayId: 83))
+        let (changes, changed) = boundedChanges()
+        let host = host(root, configuration: configuration, bars: { source.bars }, onLayoutChange: { changed.yield() })
+        configuration.onSave = { host.applyConfig($0, problems: configuration.configProblems) }
+        host.onApprovalsChange = { changed.yield() }
+        host.start()
+        defer { host.stop() }
+        source.bars[key] = ShellBarData()
+        host.updateBars()
+        await changes.wait("the component's program asked for trust") { host.providerApprovals.count == 1 }
+        let approval = try XCTUnwrap(host.providerApprovals.values.first)
+        var decisions = ShellPermissionDecisions()
+        decisions.setProgram(.allowed, for: approval)
+        host.permissions.update(decisions: decisions)
+        host.permissionsChanged()
+        func slot() -> CGSize? {
+            host.slots(for: key.monitor).first { $0.id == "vpn" }?.size
+        }
+        func shown() -> String {
+            "view width and program value \(String(describing: slot()))"
+        }
+        func echoes(_ size: Int) -> Bool {
+            slot() == CGSize(width: size, height: size)
+        }
+        await changes.wait("the saved option, \(shown())") { echoes(OptionBox.savedSize) }
+        let editor = settingsEditor(configuration, in: root)
+        await editor.reload()
+        await editor.beginOptionsDraft("vpn")
+        for size in OptionBox.savedSize + 1 ... OptionBox.changedSize {
+            editor.stageOption("vpn", key: "size", value: .number(Double(size)))
+        }
+        let firstSave = await editor.saveDraft(.options("vpn"))
+        XCTAssertTrue(firstSave)
+        await changes.wait("the first saved option after a restart, \(shown())") { echoes(OptionBox.changedSize) }
+        XCTAssertEqual(providerStarts(in: shell).count, 2)
+        let bytes = try Data(contentsOf: shell.appendingPathComponent("shell.luau"))
+        await editor.beginOptionsDraft("vpn")
+        editor.stageOption("vpn", key: "size", value: .number(Double(OptionBox.savedSize)))
+        editor.cancelDraft(.options("vpn"))
+        XCTAssertEqual(try Data(contentsOf: shell.appendingPathComponent("shell.luau")), bytes)
+        await editor.beginOptionsDraft("vpn")
+        editor.stageOption("vpn", key: "size", value: .number(Double(OptionBox.defaultSize)))
+        let secondSave = await editor.saveDraft(.options("vpn"))
+        XCTAssertTrue(secondSave)
+        await changes.wait("the second saved option after a restart, \(shown())") { echoes(OptionBox.defaultSize) }
+        let starts = providerStarts(in: shell)
+        XCTAssertEqual(starts.count, 3)
+        for replaced in starts.dropLast() {
+            XCTAssertEqual(kill(replaced, 0), -1)
+        }
         host.stop()
         await ShellWidgetHost.flushRetiredWork()
     }
@@ -390,6 +455,24 @@ final class ShellComponentLoadingTests: XCTestCase {
         XCTAssertTrue(host.packageFiles(of: state.sourceURL).contains { $0.path == "widgets/base/component.luau" })
         let manifest = shell.appendingPathComponent("widgets/base/component.manifest.luau")
         XCTAssertNotNil(host.fingerprint(of: state.sourceURL)[manifest.path])
+    }
+
+    private func providerStarts(in shell: URL) -> [pid_t] {
+        ((try? String(contentsOf: shell.appendingPathComponent("widgets/vpn/starts"), encoding: .utf8)) ?? "")
+            .split(separator: "\n").compactMap { pid_t($0) }
+    }
+
+    private func settingsEditor(_ configuration: ShellConfigurationCoordinator, in root: URL) -> ShellDesktopEditor {
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: root.appendingPathComponent("config"), startWatching: false, deferSaves: false
+            ),
+            runtimeState: RuntimeStateStore(directory: root.appendingPathComponent("state"), deferSaves: false),
+            autosaveEnabled: false
+        )
+        return ShellDesktopEditor(
+            configuration: configuration, settings: settings, controller: WMController(settings: settings)
+        )
     }
 
     private func optionState(in shell: URL) -> ShellWidgetHost.WidgetState {
@@ -692,12 +775,14 @@ final class ShellComponentLoadingTests: XCTestCase {
 
     private func host(
         _ root: URL,
+        configuration: ShellConfigurationCoordinator? = nil,
         bars: @escaping @MainActor () -> [ShellBarKey: ShellBarData] = { [:] },
         onLayoutChange: @escaping @MainActor () -> Void = {},
         onCommand: @escaping @MainActor (ShellRequest, ShellCommandOrigin) -> Void = { _, _ in }
     ) -> ShellWidgetHost {
         ShellWidgetHost(
             configDirectory: root,
+            configurationCoordinator: configuration,
             resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
             world: { ShellWorldData() }, vars: { [:] }, bars: bars, onLayoutChange: onLayoutChange,
             onCommand: onCommand, onMenu: { _ in }, onPreview: { _ in }, onDrag: { _ in },

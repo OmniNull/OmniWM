@@ -152,8 +152,8 @@ final class ShellConfigurationCoordinator {
         try await setNode(nil, path: table.split(separator: ".").map(String.init), profile: profile)
     }
 
-    func setWidgetValue(
-        _ value: ShellComponentValue?, widget: String, key: String, profile: String? = nil
+    func setWidgetValues(
+        _ changes: [(key: String, value: ShellComponentValue?)], widget: String, profile: String? = nil
     ) async throws {
         let profile = try await targetProfile(profile)
         try await ordered { [self] in
@@ -163,16 +163,13 @@ final class ShellConfigurationCoordinator {
             } else {
                 try await catalogLoader.settings(widgets: [widget], directories: snapshot.directories)[widget]
             }
-            guard let schema,
-                  let option = schema.options[key], value.map(option.accepts) != false
-            else { throw ShellComponentCatalog.Failure("Invalid setting \(key) for \(widget)") }
-            let name = snapshot.profile
-            _ = try await persistence().perform { directory in
-                try ShellProfiles.setNodes(
-                    [(ShellProfiles.key("widgets", of: name) + [widget, key], value?.node)],
-                    in: directory
-                )
+            let entries = try changes.map { key, value in
+                guard let option = schema?.options[key], value.map(option.accepts) != false else {
+                    throw ShellComponentCatalog.Failure("Invalid setting \(key) for \(widget)")
+                }
+                return (ShellProfiles.key("widgets", of: snapshot.profile) + [widget, key], value?.node)
             }
+            _ = try await persistence().perform { directory in try ShellProfiles.setNodes(entries, in: directory) }
             try await saved()
         }
     }

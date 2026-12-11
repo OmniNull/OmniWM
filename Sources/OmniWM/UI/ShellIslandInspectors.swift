@@ -168,35 +168,23 @@ private struct ShellIslandOptionRows: View {
     let keys: [String]
 
     var body: some View {
-        ForEach(keys, id: \.self) { key in
-            if let option = options[key] {
-                if option.kind == .strings || option.kind == .string && !key.lowercased().hasSuffix("color") {
-                    let draftKey: ShellEditorDraft.Key = component.map { .component($0, option: key) }
-                        ?? .islandRoot(editor.island?.root ?? "", option: key)
-                    ShellDesktopTextDraft(
-                        editor: editor, widget: draftKey.widget, option: key, title: option.title,
-                        multiline: option.kind == .strings, maximum: option.maxLength
-                    )
-                } else {
-                    let target = component.map { editor.componentTarget($0, key: key) } ?? editor.islandRootTarget(key)
-                    ShellSettingsOptionRow(
-                        key: key, option: option,
-                        value: editor.pending(target, as: ShellComponentValue.self) ?? values[key]
-                    ) { value in
-                        if let component {
-                            editor.setComponentOption(
-                                component,
-                                key: key,
-                                value: value,
-                                continuous: option.kind == .number
-                            )
-                        } else {
-                            editor.setIslandRoot(key, value: value, continuous: option.kind == .number)
-                        }
-                    }
-                }
+        ShellOptionRows(keys: keys, options: options, value: { key in
+            let target = component.map { editor.componentTarget($0, key: key) } ?? editor.islandRootTarget(key)
+            return editor.pending(target, as: ShellComponentValue.self) ?? values[key]
+        }, write: { key, option, value in
+            if let component {
+                editor.setComponentOption(component, key: key, value: value, continuous: option.kind == .number)
+            } else {
+                editor.setIslandRoot(key, value: value, continuous: option.kind == .number)
             }
-        }
+        }, text: { key, option in
+            let draftKey: ShellEditorDraft.Key = component.map { .component($0, option: key) }
+                ?? .islandRoot(editor.island?.root ?? "", option: key)
+            ShellDesktopTextDraft(
+                editor: editor, widget: draftKey.widget, option: key, title: option.title,
+                multiline: option.kind == .strings, maximum: option.maxLength
+            )
+        })
     }
 
     private var options: [String: ShellComponentOption] {

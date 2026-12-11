@@ -67,6 +67,8 @@ struct ShellComponentInstance: Equatable, Sendable {
 }
 
 struct ShellComponentOption: Equatable, Sendable {
+    static let listLimit = 256
+
     enum Kind: String, Sendable {
         case boolean
         case number
@@ -97,7 +99,7 @@ struct ShellComponentOption: Equatable, Sendable {
         case let (.string, .string(string)): string.count <= maxLength
         case let (.choice, .string(string)): choices.contains(string)
         case let (.strings, .strings(strings)):
-            strings.count <= 256 && strings.allSatisfy { $0.count <= maxLength }
+            strings.count <= Self.listLimit && strings.allSatisfy { $0.count <= maxLength }
         default: false
         }
     }

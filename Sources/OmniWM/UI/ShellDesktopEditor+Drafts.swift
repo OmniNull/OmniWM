@@ -77,6 +77,7 @@ extension ShellDesktopEditor {
             case .weather: await (try? configuration.sharedWeather()).map { .weather(.init($0)) }
             case .text,
                  .lines: textValue(key)
+            case .options: await (try? optionLayers(key.widget, profile: draft.profile)).map { .options($0) }
             }
             guard let fresh, !fresh.matches(draft.original), let current = drafts[key], current.id == draft.id,
                   !current.dirty, !current.saving
@@ -155,6 +156,8 @@ extension ShellDesktopEditor {
             return try await configuration.setWidgetOptions(clocks, widget: widget, key: option, profile: draft.profile)
         case let .weather(weather):
             return try await configuration.setWeather(weather.stored)
+        case .options:
+            return try await configuration.setWidgetValues(draft.optionChanges, widget: widget, profile: draft.profile)
         case let .text(text): value = .string(text)
         case let .lines(lines): value = .strings(lines.filter { !$0.isEmpty })
         }
@@ -178,7 +181,8 @@ extension ShellDesktopEditor {
         case let .text(text): text.count <= limit
         case let .lines(lines): lines.allSatisfy { $0.count <= limit }
         case .clocks,
-             .weather: true
+             .weather,
+             .options: true
         }
     }
 }

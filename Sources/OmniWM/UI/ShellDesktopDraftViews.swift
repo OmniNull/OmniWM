@@ -214,7 +214,7 @@ struct ShellDesktopWeatherDraft: View {
     }
 }
 
-private struct ShellDesktopDraftActions: View {
+struct ShellDesktopDraftActions: View {
     let editor: ShellDesktopEditor
     let key: ShellEditorDraft.Key
     let valid: Bool

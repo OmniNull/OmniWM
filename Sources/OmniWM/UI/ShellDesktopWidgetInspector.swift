@@ -11,6 +11,13 @@ struct ShellDesktopWidgetInspector: View {
         editor.schema(for: widget)
     }
 
+    private var componentOptions: [String: ShellComponentOption]? {
+        guard let options = schema?.options, !options.isEmpty,
+              editor.layout?.widgets.contains(where: { $0.name == widget && $0.isBarComponent }) == true
+        else { return nil }
+        return options
+    }
+
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
@@ -28,16 +35,20 @@ struct ShellDesktopWidgetInspector: View {
             .padding(.vertical, 2)
         }
         Section {
-            ForEach(schema?.options.keys.sorted() ?? [], id: \.self) { key in
-                if let option = schema?.options[key] {
-                    optionRow(key, option: option)
-                }
-            }
-            if schema?.options.isEmpty != false {
-                Text("This widget has no additional visual options.").foregroundStyle(.secondary)
+            if let options = componentOptions {
+                ShellDesktopStagedOptions(editor: editor, widget: widget, options: options)
             } else {
-                Button("Reset Options to Style Defaults") {
-                    editor.reset(table: "widgets." + widget)
+                ForEach(schema?.options.keys.sorted() ?? [], id: \.self) { key in
+                    if let option = schema?.options[key] {
+                        optionRow(key, option: option)
+                    }
+                }
+                if schema?.options.isEmpty != false {
+                    Text("This widget has no additional visual options.").foregroundStyle(.secondary)
+                } else {
+                    Button("Reset Options to Style Defaults") {
+                        editor.reset(table: "widgets." + widget)
+                    }
                 }
             }
         } header: { Text("Options") }

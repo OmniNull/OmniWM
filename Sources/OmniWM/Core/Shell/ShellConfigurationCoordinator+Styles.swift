@@ -20,6 +20,12 @@ extension ShellConfigurationCoordinator {
         try await persistence().perform { try ShellProfiles.sharedWeather(in: $0) }
     }
 
+    func widgetLayers(
+        _ widget: String, profile: String
+    ) async throws -> (personal: [String: SettingsLuauValue], inherited: ShellConfig?) {
+        try await persistence().perform { try ShellProfiles.widgetLayers(widget, profile: profile, in: $0) }
+    }
+
     @discardableResult
     func selectProfile(_ name: String) async throws -> Bool {
         try await editFile(scansSources: false) { try ShellProfiles.select(name, in: $0) }
@@ -50,6 +56,12 @@ extension ShellConfigurationCoordinator {
         try await ensureLoaded()
         guard profiles.contains(profile) else { throw CocoaError(.fileNoSuchFile) }
         return profile
+    }
+
+    func setWidgetValue(
+        _ value: ShellComponentValue?, widget: String, key: String, profile: String? = nil
+    ) async throws {
+        try await setWidgetValues([(key, value)], widget: widget, profile: profile)
     }
 
     func editFile(

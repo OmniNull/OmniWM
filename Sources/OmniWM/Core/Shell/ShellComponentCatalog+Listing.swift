@@ -46,6 +46,16 @@ struct ShellRootSettings: Equatable, Sendable {
         )
     }
 
+    static func barComponent(_ widget: String, directories: [URL]) -> ShellRootSettings? {
+        guard let component = try? ShellComponentCatalog.load(widget, directories: directories),
+              component.views.contains("bar")
+        else { return nil }
+        return ShellRootSettings(
+            widget: widget, options: component.options, network: [], purpose: nil,
+            folder: component.folder, source: ShellWidgetPrincipal.source(of: component.folder)
+        )
+    }
+
     func values(applying configured: [String: ShellComponentValue]) throws -> [String: ShellComponentValue] {
         var result = options.compactMapValues(\.defaultValue)
         for (key, value) in configured {

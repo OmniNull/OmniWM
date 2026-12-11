@@ -47,6 +47,9 @@ actor ShellConfigurationCatalogLoader {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent("widgets/\(widget)/init.luau").path)
             }
             if let source { result[widget] = try ShellRootSettings.load(widget, directories: [source]) }
+            else if ShellConfig.bundledWidget(widget) == nil {
+                result[widget] = ShellRootSettings.barComponent(widget, directories: directories)
+            }
         }
         return result
     }
