@@ -12,6 +12,7 @@ struct StatusItemWindows {
     var observe: @MainActor (@escaping @MainActor (CGSWindowEvent, UInt64) -> Void) -> (@MainActor () -> Void)
     var move: @MainActor (StatusItemPopupWatch.Move) async -> Void
     var sequence: @Sendable () -> UInt64
+    var shown: @Sendable (UInt32, pid_t) -> Bool
 }
 
 final class StatusItemPopupMoveToken: Sendable {
@@ -33,10 +34,14 @@ final class StatusItemPopupWatch {
         let window: UInt32
         let placement: StatusItemPopoverAnchor.Placement
         let token: StatusItemPopupMoveToken
+        let shown: @Sendable (UInt32, pid_t) -> Bool
+
+        var isWritable: Bool {
+            token.isCurrent && shown(window, pid)
+        }
     }
 
     let pid: pid_t
-    private let display: CGRect?
     private let windows: StatusItemWindows
     private let placement: StatusItemPopoverAnchor.Placement?
     private let menu: MenuBarMenuWatch
@@ -48,18 +53,17 @@ final class StatusItemPopupWatch {
     private var tracksHidden = false
     private var popup: UInt32?
     private var press: MenuBarItemDispatch?
+    private var item: CGRect?
     private var moving: Task<Void, Never>?
     private var stopObserving: (@MainActor () -> Void)?
 
     init(
         pid: pid_t,
-        display: CGRect?,
         placement: StatusItemPopoverAnchor.Placement?,
         menu: MenuBarMenuWatch,
         windows: StatusItemWindows
     ) {
         self.pid = pid
-        self.display = display
         self.placement = placement
         self.menu = menu
         self.windows = windows
@@ -76,9 +80,10 @@ final class StatusItemPopupWatch {
         stopObserving = windows.observe { [weak self] in self?.handle($0, $1) }
     }
 
-    func beginPress() -> MenuBarItemDispatch {
+    func beginPress(at item: CGRect) -> MenuBarItemDispatch {
         let press = MenuBarItemDispatch(sequence: windows.sequence)
         self.press = press
+        self.item = item
         return press
     }
 
@@ -125,20 +130,21 @@ final class StatusItemPopupWatch {
     }
 
     private func consider(_ window: UInt32, _ info: WindowServerInfo?, movable: Bool) {
-        guard let info, Self.isPopup(info), let display, display.contains(info.frame.center), window != popup
-        else { return }
+        guard let info, let item, Self.isAnchored(info.frame, to: item), window != popup else { return }
         guard popup == nil else { return token.invalidate() }
         popup = window
+        let shown = windows.shown
         if movable, let placement, token.isCurrent {
-            let move = Move(pid: pid, window: window, placement: placement, token: token)
+            let move = Move(pid: pid, window: window, placement: placement, token: token, shown: shown)
             let apply = windows.move
             moving = Task { await apply(move) }
         }
-        menu.windowShown()
+        menu.windowShown { [pid] in shown(window, pid) }
     }
 
-    nonisolated static func isPopup(_ info: WindowServerInfo) -> Bool {
-        info.level > CGWindowLevelForKey(.normalWindow) || info.hasParentWindow || info.hasPreventsActivationTag
+    nonisolated static func isAnchored(_ frame: CGRect, to item: CGRect) -> Bool {
+        frame.minX <= item.midX && item.midX <= frame.maxX
+            && frame.minY >= item.minY && frame.minY <= item.maxY + item.height
     }
 }
 
@@ -157,7 +163,8 @@ extension StatusItemWindows {
                 return { CGSEventObserver.shared.windowEventObserver = nil }
             },
             move: { move in _ = await service.perform { _ in StatusItemPopoverAnchor.move(move) } },
-            sequence: { EventIntake.currentSeq() }
+            sequence: { EventIntake.currentSeq() },
+            shown: StatusItemPopoverAnchor.isShown
         )
     }
 }

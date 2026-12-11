@@ -11,7 +11,7 @@ final class MenuBarMenuWatch: Sendable {
     private enum Opened {
         case nothing
         case menus(Int)
-        case window
+        case window(@Sendable () -> Bool)
     }
 
     private struct State {
@@ -84,14 +84,31 @@ final class MenuBarMenuWatch: Sendable {
         if closed { end() }
     }
 
-    func windowShown() {
+    func windowShown(while isOpen: @escaping @Sendable () -> Bool) {
         let first = state.withLock { state -> Bool in
             guard !state.ended, case .nothing = state.opened else { return false }
-            state.opened = .window
+            state.opened = .window(isOpen)
             state.deadline = replace(state.deadline, with: Self.windowBound, on: state.runLoop)
             return true
         }
         if first { continuation.yield() }
+    }
+
+    @discardableResult
+    func expire() -> Bool {
+        let isOpen = state.withLock { state -> (@Sendable () -> Bool)? in
+            guard !state.ended, case let .window(isOpen) = state.opened else { return nil }
+            return isOpen
+        }
+        guard let isOpen, isOpen() else {
+            end()
+            return false
+        }
+        return state.withLock { state in
+            guard !state.ended else { return false }
+            state.deadline = replace(state.deadline, with: Self.windowBound, on: state.runLoop)
+            return true
+        }
     }
 
     func windowDismissed() {
@@ -126,7 +143,7 @@ final class MenuBarMenuWatch: Sendable {
         let timer = CFRunLoopTimerCreateWithHandler(
             kCFAllocatorDefault, CFAbsoluteTimeGetCurrent() + bound / .seconds(1), 0, 0, 0
         ) { [weak self] _ in
-            self?.end()
+            self?.expire()
         }
         CFRunLoopAddTimer(runLoop, timer, .defaultMode)
         return timer

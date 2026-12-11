@@ -47,9 +47,16 @@ enum StatusItemPopoverAnchor {
         for window in windows {
             var id = CGWindowID(0)
             guard _AXUIElementGetWindow(window, &id) == .success, id == move.window else { continue }
-            self.move(window, to: move.placement) { move.token.isCurrent }
+            self.move(window, to: move.placement) { move.isWritable }
             return
         }
+    }
+
+    static func isShown(_ window: UInt32, of pid: pid_t) -> Bool {
+        guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], window) as? [[String: Any]])?.first
+        else { return false }
+        return info[kCGWindowOwnerPID as String] as? pid_t == pid && info[kCGWindowIsOnscreen as String] as? Bool ==
+            true
     }
 
     @discardableResult

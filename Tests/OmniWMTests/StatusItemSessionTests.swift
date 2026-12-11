@@ -52,6 +52,18 @@ final class StatusItemSessionTests: XCTestCase {
         }
     }
 
+    private final class PopupOpen: Sendable {
+        private let open = Atomic(true)
+
+        var isOpen: Bool {
+            open.load(ordering: .acquiring)
+        }
+
+        func close() {
+            open.store(false, ordering: .releasing)
+        }
+    }
+
     private final class Seen {
         var opens = 0
         var ended = false
@@ -112,6 +124,7 @@ final class StatusItemSessionTests: XCTestCase {
         infos: [UInt32: WindowServerInfo] = [:],
         subscribes: Bool = true,
         stallingMove moveGate: Gate? = nil,
+        popupOpen: PopupOpen = PopupOpen(),
         pressed: AsyncStream<Void>.Continuation? = nil
     ) -> StatusItemSession {
         var selections = selections
@@ -188,7 +201,8 @@ final class StatusItemSessionTests: XCTestCase {
                         if move.token.isCurrent { record.moves.append(move.window) }
                         pressed?.yield()
                     },
-                    sequence: { [clock = record.clock] in clock.now }
+                    sequence: { [clock = record.clock] in clock.now },
+                    shown: { _, _ in popupOpen.isOpen }
                 )
             }
         )
@@ -234,29 +248,30 @@ final class StatusItemSessionTests: XCTestCase {
         height: display.height
     )
 
-    private enum WindowKind {
-        case popup
-        case panel
-        case normal
-    }
-
     private static let visibleAttribute = (0 ..< UInt32.bitWidth).lazy.map { UInt32(1) << UInt32($0) }
         .first(where: WindowServerInfo.hasVisibleAttribute) ?? 0
-    private static let preventsActivationTag = (0 ..< UInt64.bitWidth).lazy.map { UInt64(1) << UInt64($0) }
-        .first(where: WindowServerInfo.hasPreventsActivationTag) ?? 0
+
+    private static let pressed = items[1].bounds
+    private static let popupSize = CGSize(width: pressed.width * 4, height: pressed.height * 8)
+    private static let underItem = CGRect(
+        origin: CGPoint(x: pressed.midX - popupSize.width / 2, y: pressed.maxY), size: popupSize
+    )
+    private static let elsewhere = CGRect(
+        origin: CGPoint(x: display.minX, y: display.maxY - popupSize.height),
+        size: popupSize
+    )
+    private static let tooFarBelow = underItem.offsetBy(dx: 0, dy: pressed.height * 2)
+    private static let onOtherDisplay = underItem.offsetBy(dx: otherDisplay.minX - display.minX, dy: 0)
 
     private static func window(
         _ id: UInt32,
         pid: pid_t = StatusItemSessionTests.pid,
-        on display: CGRect = StatusItemSessionTests.display,
-        kind: WindowKind = .popup,
+        frame: CGRect = StatusItemSessionTests.underItem,
+        level: CGWindowLevelKey = .popUpMenuWindow,
         visible: Bool = true
     ) -> WindowServerInfo {
         WindowServerInfo(
-            id: id, pid: pid,
-            level: CGWindowLevelForKey(kind == .popup ? .popUpMenuWindow : .normalWindow),
-            frame: display.insetBy(dx: display.width / 4, dy: display.height / 4),
-            tags: kind == .panel ? preventsActivationTag : 0,
+            id: id, pid: pid, level: CGWindowLevelForKey(level), frame: frame,
             attributes: visible ? visibleAttribute : 0
         )
     }
@@ -280,10 +295,11 @@ final class StatusItemSessionTests: XCTestCase {
         infos: [UInt32: WindowServerInfo],
         gate: Gate? = nil,
         moved: AsyncStream<Void>.Continuation? = nil,
+        open: PopupOpen = PopupOpen(),
         tracked: @escaping @MainActor ([UInt32]) -> Bool = { _ in true }
     ) -> StatusItemPopupWatch {
         StatusItemPopupWatch(
-            pid: Self.pid, display: Self.display, placement: Self.placement, menu: menu,
+            pid: Self.pid, placement: Self.placement, menu: menu,
             windows: StatusItemWindows(
                 windows: { _ in snapshot },
                 info: { infos[$0] },
@@ -303,7 +319,8 @@ final class StatusItemSessionTests: XCTestCase {
                     }
                     if move.token.isCurrent { probe.landed.append(move.window) }
                 },
-                sequence: { [clock = probe.clock] in clock.now }
+                sequence: { [clock = probe.clock] in clock.now },
+                shown: { _, _ in open.isOpen }
             )
         )
     }
@@ -446,7 +463,7 @@ final class StatusItemSessionTests: XCTestCase {
             .open(request(button: .right), menu: nil) { record.reports.append($0) }
         await pressed.wait("the item is pressed") { !record.presses.isEmpty }
         let watch = record.watches[0]
-        watch.windowShown()
+        watch.windowShown { true }
         XCTAssertEqual(record.accesses, [true])
         watch.windowDismissed()
         await finish(task, record)
@@ -859,27 +876,30 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertFalse(session.isActive)
     }
 
-    func testOnlyAPopupThePressShowsOnTheItemsDisplayIsTaken() async {
+    func testOnlyAWindowAnchoredUnderThePressedItemIsTaken() async {
         for tracked in [true, false] {
             let probe = PopupProbe()
             let watch = MenuBarMenuWatch()
             let (seen, changes) = follow(watch)
             let popup = popupWatch(probe, menu: watch, windows: [10: false, 11: true], infos: [
                 10: Self.window(10), 11: Self.window(11), 40: Self.window(40),
-                41: Self.window(41, pid: Self.pid + 1), 42: Self.window(42, kind: .normal),
-                43: Self.window(43, on: Self.otherDisplay), 44: Self.window(44, kind: .panel)
+                41: Self.window(41, pid: Self.pid + 1),
+                42: Self.window(42, frame: Self.elsewhere, level: .normalWindow),
+                43: Self.window(43, frame: Self.onOtherDisplay),
+                45: Self.window(45, frame: Self.elsewhere, level: .floatingWindow),
+                46: Self.window(46, frame: Self.elsewhere),
+                44: Self.window(44, level: .normalWindow)
             ]) { $0 == [44] ? tracked : true }
             await popup.arm()
             probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
             probe.deliver(.created(windowId: 40, spaceId: 1))
-            popup.beginPress().send()
+            popup.beginPress(at: Self.pressed).send()
             probe.deliver(.visibilityChanged(windowId: 40, orderedIn: true))
             probe.deliver(.visibilityChanged(windowId: 11, orderedIn: true))
-            probe.deliver(.created(windowId: 41, spaceId: 1))
-            probe.deliver(.created(windowId: 42, spaceId: 1))
-            probe.deliver(.created(windowId: 43, spaceId: 1))
-            probe.deliver(.created(windowId: 44, spaceId: 1))
-            await changes.wait("the panel the press showed is the popup") { seen.opens == 1 }
+            for window: UInt32 in [41, 42, 43, 45, 46, 44] {
+                probe.deliver(.created(windowId: window, spaceId: 1))
+            }
+            await changes.wait("the window under the pressed item is the popup") { seen.opens == 1 }
             await popup.settled()
             XCTAssertEqual(probe.moves.map(\.window), tracked ? [44] : [], "tracked \(tracked)")
             XCTAssertEqual(probe.landed, tracked ? [44] : [], "tracked \(tracked)")
@@ -902,7 +922,7 @@ final class StatusItemSessionTests: XCTestCase {
             gate: gate, moved: move
         )
         await popup.arm()
-        popup.beginPress().send()
+        popup.beginPress(at: Self.pressed).send()
         probe.deliver(.created(windowId: 50, spaceId: 1))
         probe.deliver(.created(windowId: 51, spaceId: 1))
         await moved.wait("the shown window's move waits on the worker") { gate.press != nil }
@@ -915,12 +935,52 @@ final class StatusItemSessionTests: XCTestCase {
         popup.end()
     }
 
+    func testAPopupThatIsNotUnderThePressedItemStaysWhereItOpenedAndHoldsNothing() async {
+        let record = Record()
+        let (pressed, press) = boundedChanges()
+        let session = session(
+            record, hidden: true, windows: [Self.pid: [10: false]],
+            infos: [10: Self.window(10, frame: Self.tooFarBelow)], pressed: press
+        )
+        let task = session.open(request(button: .right, placement: Self.placement), menu: nil) {
+            record.reports.append($0)
+        }
+        await pressed.wait("the item is pressed") { !record.presses.isEmpty }
+        record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
+        XCTAssertFalse(record.watches[0].expire())
+        await finish(task, record)
+        XCTAssertEqual(record.moves, [])
+        XCTAssertEqual(record.accesses, [true, false])
+    }
+
+    func testAVerifiedPopupKeepsTheMenuBarShownPastItsBoundWhileItIsOpen() async {
+        let record = Record()
+        let open = PopupOpen()
+        let (pressed, press) = boundedChanges()
+        let session = session(
+            record, hidden: true, windows: [Self.pid: [10: false]], infos: [10: Self.window(10)],
+            popupOpen: open, pressed: press
+        )
+        let task = session.open(request(button: .right, placement: Self.placement), menu: nil) {
+            record.reports.append($0)
+        }
+        await pressed.wait("the item is pressed") { !record.presses.isEmpty }
+        record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
+        await pressed.wait("the popup is moved") { record.moves == [10] }
+        XCTAssertTrue(record.watches[0].expire())
+        XCTAssertEqual(record.accesses, [true])
+        open.close()
+        XCTAssertFalse(record.watches[0].expire())
+        await finish(task, record)
+        XCTAssertEqual(record.accesses, [true, false])
+    }
+
     func testAWindowEventQueuedBeforeThePressIsNeverThePopup() async {
         let probe = PopupProbe()
         let popup = popupWatch(probe, windows: [10: false], infos: [10: Self.window(10), 40: Self.window(40)])
         await popup.arm()
         let queued = probe.clock.stamp()
-        popup.beginPress().send()
+        popup.beginPress(at: Self.pressed).send()
         probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true), at: queued)
         probe.deliver(.created(windowId: 40, spaceId: 1), at: queued)
         await popup.settled()
@@ -956,15 +1016,18 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(record.reports, [])
     }
 
-    func testAPopupMoveQueuedForTheWorkerIsDroppedOnceItsWatchEnds() async {
+    func testAPopupMoveIsWrittenOnlyWhileItsWatchRunsAndTheWindowIsShown() async {
         let probe = PopupProbe()
-        let popup = popupWatch(probe, windows: [10: false], infos: [10: Self.window(10)])
+        let open = PopupOpen()
+        let popup = popupWatch(probe, windows: [10: false], infos: [10: Self.window(10)], open: open)
         await popup.arm()
-        popup.beginPress().send()
+        popup.beginPress(at: Self.pressed).send()
         probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
         await popup.settled()
         XCTAssertEqual(probe.moves.map(\.window), [10])
-        XCTAssertEqual(probe.moves.map(\.token.isCurrent), [true])
+        XCTAssertEqual(probe.moves.map(\.isWritable), [true])
+        open.close()
+        XCTAssertEqual(probe.moves.map(\.isWritable), [false])
         popup.end()
         XCTAssertEqual(probe.moves.map(\.token.isCurrent), [false])
     }
@@ -1039,7 +1102,7 @@ final class StatusItemSessionTests: XCTestCase {
         watch.menuClosed()
         watch.menuOpened()
         watch.menuOpened()
-        watch.windowShown()
+        watch.windowShown { true }
         watch.menuClosed()
         watch.windowDismissed()
         await changes.wait("the menu opening is reported") { seen.opens == 1 }
@@ -1052,14 +1115,27 @@ final class StatusItemSessionTests: XCTestCase {
     func testAWindowWatchFollowsOnlyItsFirstWindow() async {
         let watch = MenuBarMenuWatch()
         let (seen, changes) = follow(watch)
-        watch.windowShown()
-        watch.windowShown()
+        watch.windowShown { true }
+        watch.windowShown { true }
         watch.menuOpened()
         watch.menuClosed()
         await changes.wait("the window opening is reported") { seen.opens == 1 }
         XCTAssertFalse(seen.ended)
         watch.windowDismissed()
         await changes.wait("the watch ends with its window") { seen.ended }
+        XCTAssertEqual(seen.opens, 1)
+    }
+
+    func testAWindowWatchOutlivesItsBoundOnlyWhileTheWindowIsOpen() async {
+        let watch = MenuBarMenuWatch()
+        let open = PopupOpen()
+        let (seen, changes) = follow(watch)
+        watch.windowShown { open.isOpen }
+        await changes.wait("the window opening is reported") { seen.opens == 1 }
+        XCTAssertTrue(watch.expire())
+        open.close()
+        XCTAssertFalse(watch.expire())
+        await changes.wait("the watch ends once the window is gone") { seen.ended }
         XCTAssertEqual(seen.opens, 1)
     }
 

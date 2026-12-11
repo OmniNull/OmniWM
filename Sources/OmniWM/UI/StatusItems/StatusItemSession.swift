@@ -359,8 +359,7 @@ final class StatusItemSession {
                 watchedPID = target.pid
                 if let windows = backend.windows {
                     let popup = StatusItemPopupWatch(
-                        pid: target.pid, display: displays().first { $0.contains(target.bounds.center) },
-                        placement: request.placement, menu: watch, windows: windows
+                        pid: target.pid, placement: request.placement, menu: watch, windows: windows
                     )
                     self.popup = popup
                     await popup.arm()
@@ -370,7 +369,7 @@ final class StatusItemSession {
                 return .failed("menu_watch_unavailable")
             }
         }
-        let pressed = await backend.press(target, request.button, revealed, popup?.beginPress())
+        let pressed = await backend.press(target, request.button, revealed, popup?.beginPress(at: target.bounds))
         guard isCurrent(request, generation) else { return .cancelled }
         if !pressed { popup?.pressRefused() }
         return pressed ? .pressed : .refused
