@@ -327,6 +327,26 @@ final class WindowRuleEngineTests: XCTestCase {
         XCTAssertEqual(other.ruleProvenance.borderPlacement, general.id)
     }
 
+    func testAnyMatchingRuleExemptsTheWindowFromDimmingAndNamesTheMostSpecificOne() {
+        let engine = WindowRuleEngine()
+        let general = AppRule(bundleId: "com.test.app", exemptFromInactiveDimming: true)
+        let meeting = AppRule(bundleId: "com.test.app", titleSubstring: "Meeting", exemptFromInactiveDimming: true)
+        let other = AppRule(bundleId: "com.other.app", layout: .float, exemptFromInactiveDimming: false)
+        engine.rebuild(rules: [meeting, general, other])
+
+        let focused = evaluate(engine, facts(appName: "Test", bundleId: "com.test.app", title: "Meeting"))
+        XCTAssertTrue(focused.ruleEffects.exemptFromInactiveDimming)
+        XCTAssertEqual(focused.ruleProvenance.exemptFromInactiveDimming, meeting.id)
+
+        let chat = evaluate(engine, facts(appName: "Test", bundleId: "com.test.app", title: "Chat"))
+        XCTAssertTrue(chat.ruleEffects.exemptFromInactiveDimming)
+        XCTAssertEqual(chat.ruleProvenance.exemptFromInactiveDimming, general.id)
+
+        let unexempted = evaluate(engine, facts(appName: "Other", bundleId: "com.other.app"))
+        XCTAssertFalse(unexempted.ruleEffects.exemptFromInactiveDimming)
+        XCTAssertNil(unexempted.ruleProvenance.exemptFromInactiveDimming)
+    }
+
     func testFinderQuickLookHidesTheFocusBorder() {
         let engine = WindowRuleEngine()
         let quickLook = evaluate(engine, facts(
@@ -518,6 +538,7 @@ final class WindowRuleEngineTests: XCTestCase {
         let minWidthRuleId = UUID()
         let scratchpadRuleId = UUID()
         let borderPlacementRuleId = UUID()
+        let exemptionRuleId = UUID()
         let snapshot = WindowDecisionDebugSnapshot(
             token: nil,
             appName: "Test",
@@ -537,12 +558,14 @@ final class WindowRuleEngineTests: XCTestCase {
             minWidth: 400,
             minHeight: nil,
             borderPlacement: .below,
+            exemptFromInactiveDimming: true,
             initialNiriContainerPrimarySpan: nil,
             ruleProvenance: WindowRuleProvenance(
                 workspace: workspaceRuleId,
                 minWidth: minWidthRuleId,
                 scratchpad: scratchpadRuleId,
-                borderPlacement: borderPlacementRuleId
+                borderPlacement: borderPlacementRuleId,
+                exemptFromInactiveDimming: exemptionRuleId
             ),
             heuristicReasons: [],
             attributeFetchSucceeded: true
@@ -556,6 +579,8 @@ final class WindowRuleEngineTests: XCTestCase {
         XCTAssertTrue(lines.contains("minHeightRuleId=nil"))
         XCTAssertTrue(lines.contains("borderPlacement=below"))
         XCTAssertTrue(lines.contains("borderPlacementRuleId=\(borderPlacementRuleId.uuidString)"))
+        XCTAssertTrue(lines.contains("exemptFromInactiveDimming=true"))
+        XCTAssertTrue(lines.contains("exemptFromInactiveDimmingRuleId=\(exemptionRuleId.uuidString)"))
         XCTAssertTrue(lines.contains("layoutRuleId=nil"))
     }
 

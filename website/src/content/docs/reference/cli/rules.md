@@ -45,6 +45,7 @@ omniwmctl rule <action> [arguments...] [options...]
 | `--min-width` | `<points>` | Minimum window width in points |
 | `--min-height` | `<points>` | Minimum window height in points |
 | `--border-placement` | `<above\|below>` | Draw the focus border above or below matching windows, overriding the global setting |
+| `--exempt-from-inactive-dimming` | — | **Unreleased.** Keep matching windows at full brightness while Dim Inactive Windows is on |
 | `--scratchpad` | `<1-10>` | Add every matching window to this scratchpad slot when OmniWM starts managing it. Cannot be combined with `--assign-to-workspace` or `--layout tile` |
 
 When supplied, bundle IDs must match the pattern: `^[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*$`. Every rule needs

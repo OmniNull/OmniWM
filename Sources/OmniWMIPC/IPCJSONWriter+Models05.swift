@@ -5,6 +5,16 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing IPCRuleLayoutSuppression) throws {
+        begin(123)
+        var first = true
+        self.key("manualOverride", &first)
+        try self.value(value.manualOverride)
+        self.key("windowId", &first)
+        try self.value(value.windowId)
+        end(125)
+    }
+
     mutating func value(_ value: borrowing [IPCRuleLayoutSuppression]) throws {
         begin(91)
         var first = true
@@ -250,18 +260,5 @@ extension IPCJSONWriter {
         self.key("summary", &first)
         try self.value(value.summary)
         end(125)
-    }
-
-    mutating func value(_ value: borrowing [IPCDwindleActionDescriptor]) throws {
-        begin(91)
-        var first = true
-        let span = value.span
-        var index = 0
-        while index < span.count {
-            item(&first)
-            try self.value(span[index])
-            index += 1
-        }
-        end(93)
     }
 }

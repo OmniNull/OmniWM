@@ -79,6 +79,10 @@ toggle-floating-focus
 rescue-offscreen-windows
 toggle-workspace-layout
 set-workspace-layout
+toggle-inactive-dimming
+set-inactive-dimming
+set-inactive-dimming-direction
+set-inactive-dimming-strength
 toggle-fullscreen
 toggle-native-fullscreen
 toggle-overview

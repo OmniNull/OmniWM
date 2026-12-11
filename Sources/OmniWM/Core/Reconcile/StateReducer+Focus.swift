@@ -168,7 +168,7 @@ extension StateReducer {
                 if case .managed(focusedToken) = focusSession.nativeFocusOwner {
                     focusSession.nativeFocusOwner = .none
                 } else if case let .external(identity) = focusSession.nativeFocusOwner,
-                          identity.verifiedManagedParentToken == focusedToken
+                          identity.parentToken == focusedToken
                 {
                     focusSession.nativeFocusOwner = .external(identity.clearingVerifiedManagedParent())
                 }

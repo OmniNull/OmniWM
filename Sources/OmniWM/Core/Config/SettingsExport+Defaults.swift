@@ -206,7 +206,8 @@ extension SettingsExport.Borders {
             glow: nil,
             floatingColor: nil,
             floatingDarkColor: nil,
-            aboveWindows: false
+            aboveWindows: false,
+            inactiveWindowDimming: .default
         )
     }
 }

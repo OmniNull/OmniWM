@@ -154,6 +154,7 @@ final class SettingsControlCoverageTests: XCTestCase {
         if member == "id" { return "The native row identifier is assigned on creation." }
         switch id {
         case .monitorBarOverrides,
+             .monitorBorderOverrides,
              .monitorDwindleOverrides,
              .monitorGapOverrides,
              .monitorNiriOverrides,

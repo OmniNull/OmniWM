@@ -80,7 +80,12 @@ extension ConfigScriptSnapshotWriter {
         for index in numbers.indices where numbers[index].1 != nil {
             flags |= numbers[index].0
         }
-        guard flag(flags) else { return false }
+        var exemption: UInt8 = 0
+        if let exempt = rule.exemptFromInactiveDimming {
+            exemption = UInt8(OMNI_CONFIG_RULE_EXEMPT_PRESENT)
+            if exempt { exemption |= UInt8(OMNI_CONFIG_RULE_EXEMPT) }
+        }
+        guard flag(flags), flag(exemption) else { return false }
         for index in numbers.indices {
             if let number = numbers[index].1, !detailValue(number.bitPattern) { return false }
         }

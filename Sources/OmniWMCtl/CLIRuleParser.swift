@@ -62,9 +62,15 @@ enum CLIRuleParser {
             }
             index += 1
 
-            if flag == "--assign-to-workspace-for-all-windows" {
+            switch flag {
+            case "--assign-to-workspace-for-all-windows":
                 parsed.assignToWorkspaceForAllWindows = true
                 continue
+            case "--exempt-from-inactive-dimming":
+                parsed.exemptFromInactiveDimming = true
+                continue
+            default:
+                break
             }
             guard index < arguments.count, !arguments[index].hasPrefix("--") else {
                 throw CLIParseError.usage(CLIParser.usageText)
@@ -103,6 +109,7 @@ enum CLIRuleParser {
 
 private struct CLIRuleDefinitionArguments {
     var assignToWorkspaceForAllWindows: Bool?
+    var exemptFromInactiveDimming: Bool?
 
     private var bundleId: String?
     private var appNameSubstring: String?
@@ -172,6 +179,7 @@ private struct CLIRuleDefinitionArguments {
             minWidth: minWidth,
             minHeight: minHeight,
             borderPlacement: borderPlacement,
+            exemptFromInactiveDimming: exemptFromInactiveDimming,
             scratchpad: scratchpad
         )
 

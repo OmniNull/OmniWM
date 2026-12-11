@@ -751,7 +751,7 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
             ),
             requestDisposition: .unrelatedNoRequest,
             appFullscreen: false,
-            allowsSelectedParentBorderContinuity: false
+            verifiesSelectedParent: false
         )
         try completeScratchpadFronting(in: fixture)
 

@@ -49,6 +49,7 @@ When building from `main`, the menu opens with nothing selected: Down or Tab sel
 | **Move Edge** | At a workspace edge, Move Window sends the focused window to the adjacent routed display and follows it. |
 | **Mouse Warp** | Moves the pointer across matching display edges using OmniWM's Routing Arrangement. On by default; available only with multiple displays. |
 | **Hide Menu Icons** | Hides the menu-bar items selected in Settings (shown only where Hidden Bar concealment is available). |
+| **Dim Inactive** | **Unreleased** (when building from `main`). Turns [Dim Inactive Windows](/features/dim-inactive-windows/) on or off. |
 
 Hovering a tile shows a help card explaining the toggle, with a live preview of the behavior.
 

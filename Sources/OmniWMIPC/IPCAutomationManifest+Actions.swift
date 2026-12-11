@@ -168,6 +168,10 @@ extension IPCAutomationManifest {
             flag: "--border-placement",
             summary: "Draw the focus border above or below matching windows, overriding the global setting.",
             valuePlaceholder: "<above|below>"
+        ),
+        .init(
+            flag: "--exempt-from-inactive-dimming",
+            summary: "Keep matching windows at full brightness while Dim Inactive Windows is on."
         )
     ]
 

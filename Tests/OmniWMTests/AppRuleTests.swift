@@ -68,6 +68,19 @@ final class AppRuleTests: XCTestCase {
         XCTAssertEqual(try SettingsLuauFixture.decode(data).appRules.first?.borderPlacement, .above)
     }
 
+    func testDimmingExemptionCountsAsAnEffectOnlyWhenOnAndRoundTripsThroughJSONAndLuau() throws {
+        XCTAssertTrue(AppRule(bundleId: "com.test.app", exemptFromInactiveDimming: true).hasEffect)
+        XCTAssertFalse(AppRule(bundleId: "com.test.app", exemptFromInactiveDimming: false).hasEffect)
+        let rule = AppRule(bundleId: "com.test.app", exemptFromInactiveDimming: true)
+        let json = try JSONDecoder().decode(AppRule.self, from: JSONEncoder().encode(rule))
+        XCTAssertEqual(json.exemptFromInactiveDimming, true)
+
+        var export = SettingsExport.defaults()
+        export.appRules = [rule]
+        let data = try SettingsLuauDocument.initialSource(export)
+        XCTAssertEqual(try SettingsLuauFixture.decode(data).appRules.first?.exemptFromInactiveDimming, true)
+    }
+
     func testScratchpadRoundTripsThroughJSONAndLuau() throws {
         let rule = AppRule(bundleId: "com.test.app", scratchpad: 3)
         let json = try JSONDecoder().decode(AppRule.self, from: JSONEncoder().encode(rule))
@@ -323,6 +336,21 @@ final class AppRuleTests: XCTestCase {
             XCTAssertEqual(draft.borderPlacement, placement)
             XCTAssertEqual(draft.makeRule(), rule)
         }
+    }
+
+    func testDraftLeavesDimmingAloneUntilTheExemptionIsChosenAndRoundTripsIt() {
+        XCTAssertFalse(AppRuleDraft().exemptFromInactiveDimming)
+        XCTAssertNil(AppRuleDraft().identifierHint)
+        var anyWindow = AppRuleDraft()
+        anyWindow.exemptFromInactiveDimming = true
+        XCTAssertNotNil(anyWindow.identifierHint)
+        let rule = AppRule(bundleId: "com.test.app", exemptFromInactiveDimming: true)
+        let draft = AppRuleDraft(rule: rule)
+        XCTAssertTrue(draft.exemptFromInactiveDimming)
+        XCTAssertEqual(draft.makeRule(), rule)
+        var cleared = draft
+        cleared.exemptFromInactiveDimming = false
+        XCTAssertNil(cleared.makeRule().exemptFromInactiveDimming)
     }
 
     func testSelectingBundledApplicationReplacesOnlyApplicationIdentityMatchers() {

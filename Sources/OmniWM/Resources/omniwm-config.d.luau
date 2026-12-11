@@ -10,6 +10,7 @@ export type OmniWMSettings = {
         axSubrole: string?,
         borderPlacement: ("above" | "below")?,
         bundleId: string,
+        exemptFromInactiveDimming: boolean?,
         id: string?,
         initialContainerPrimarySpan: number?,
         layout: ("auto" | "tile" | "float")?,
@@ -118,6 +119,11 @@ export type OmniWMSettings = {
                 green: number,
                 red: number,
             },
+        }?,
+        inactiveWindowDimming: {
+            direction: ("dark" | "light")?,
+            enabled: boolean?,
+            strength: number?,
         }?,
         width: number?,
     }?,
@@ -285,6 +291,13 @@ export type OmniWMSettings = {
         windowLevel: ("normal" | "floating" | "status" | "popup" | "screensaver")?,
         xOffset: number?,
         yOffset: number?,
+    } }?,
+    monitorBorderOverrides: { {
+        id: string,
+        inactiveWindowDimming: boolean?,
+        monitorDisplayId: number?,
+        monitorDisplayUUID: string?,
+        monitorName: string,
     } }?,
     monitorDwindleOverrides: { {
         defaultSplitRatio: number?,
@@ -591,11 +604,12 @@ export type ConfigRule = {
     minWidth: number?,
     minHeight: number?,
     borderPlacement: ("above" | "below")?,
+    exemptFromInactiveDimming: boolean?,
     scratchpad: number?,
     passThrough: { string }?,
 }
 
-export type ConfigRead = "workspaceWindows" | "windows" | "workspaces" | "monitors" | "placement" | "focusTarget" | "dwindle" | "marks" | "apps" | "rules" | "workspaceBar" | "shell" | "frames" | "columns" | "details"
+export type ConfigRead = "workspaceWindows" | "windows" | "workspaces" | "monitors" | "placement" | "focusTarget" | "dwindle" | "marks" | "apps" | "rules" | "workspaceBar" | "shell" | "inactiveDimming" | "frames" | "columns" | "details"
 export type ConfigReadOptions = { reads: { ConfigRead } }
 export type ConfigCommandOptions = { read reads: { read [number]: ConfigRead }?, read fromWidgets: boolean? }
 export type ConfigRect = { read x: number, read y: number, read width: number, read height: number }
@@ -653,7 +667,7 @@ export type ConfigRuleRow = {
     read axRole: string?, read axSubrole: string?, read layout: "auto" | "tile" | "float",
     read assignToWorkspace: string?, read assignToWorkspaceForAllWindows: boolean?,
     read initialContainerPrimarySpan: number?, read minWidth: number?, read minHeight: number?, read scratchpad: number?,
-    read borderPlacement: ("above" | "below")?,
+    read borderPlacement: ("above" | "below")?, read exemptFromInactiveDimming: boolean?,
     read passThrough: { read [number]: string }?,
     read specificity: number, read isValid: boolean, read invalidRegexMessage: string?,
     read validationMessages: { read [number]: string },
@@ -683,6 +697,9 @@ export type ConfigShellWidget = {
 export type ConfigShellReport = {
     read profile: string, read widgets: { read [number]: ConfigShellWidget }, read problems: { read [number]: string },
 }
+export type ConfigInactiveDimming = {
+    read enabled: boolean, read direction: "dark" | "light", read strength: number,
+}
 export type ConfigLookups = {
     read workspaceWindows: { read [number]: ConfigWindowRow }?,
     read windows: { read [number]: ConfigWindowRow }?,
@@ -696,10 +713,12 @@ export type ConfigLookups = {
     read rules: { read [number]: ConfigRuleRow }?,
     read workspaceBar: ConfigWorkspaceBar?,
     read shell: ConfigShellReport?,
+    read inactiveDimming: ConfigInactiveDimming?,
     read truncated: {
         read workspaceWindows: boolean?, read windows: boolean?, read workspaces: boolean?, read monitors: boolean?,
         read placement: boolean?, read focusTarget: boolean?, read dwindle: boolean?, read marks: boolean?,
         read apps: boolean?, read rules: boolean?, read workspaceBar: boolean?, read shell: boolean?,
+        read inactiveDimming: boolean?,
         read details: {
             read workspaceWindows: boolean?, read windows: boolean?, read workspaces: boolean?, read monitors: boolean?,
         }?,
@@ -864,6 +883,9 @@ export type ConfigCommands = {
     read scratchpad: ((word2: "assign", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction)
         & ((word2: "toggle", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction),
     read setContainerPrimarySpan: (size_change: string) -> ConfigAction,
+    read setInactiveDimming: ((word2: "direction", dimming_direction: "dark" | "light") -> ConfigAction)
+        & ((word2: "strength", dimming_strength: number) -> ConfigAction)
+        & ((state: "on" | "off") -> ConfigAction),
     read setVisibleContainers: (visible_container_count: "0" | "1" | "2" | "3" | "4" | "5") -> ConfigAction,
     read setWindowPrimarySpan: (size_change: string) -> ConfigAction,
     read setWindowSecondarySpan: (size_change: string) -> ConfigAction,
@@ -881,6 +903,7 @@ export type ConfigCommands = {
     read toggleFloatingFocus: () -> ConfigAction,
     read toggleFocusedWindowFloating: () -> ConfigAction,
     read toggleFullscreen: () -> ConfigAction,
+    read toggleInactiveDimming: () -> ConfigAction,
     read toggleNativeFullscreen: () -> ConfigAction,
     read toggleOverview: () -> ConfigAction,
     read toggleQuakeTerminal: () -> ConfigAction,

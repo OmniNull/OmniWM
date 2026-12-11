@@ -253,11 +253,22 @@ final class IPCRuleValidatorTests: XCTestCase {
         }
     }
 
+    func testOnlyAnActiveDimmingExemptionGivesTheRuleAnEffect() {
+        XCTAssertNil(IPCRuleValidator.effectError(for: IPCRuleDefinition(
+            bundleId: "com.example.App",
+            exemptFromInactiveDimming: true
+        )))
+        XCTAssertNotNil(IPCRuleValidator.effectError(for: IPCRuleDefinition(
+            bundleId: "com.example.App",
+            exemptFromInactiveDimming: false
+        )))
+    }
+
     func testMessagesAggregateAllErrors() {
         let report = IPCRuleValidator.validate(IPCRuleDefinition(bundleId: ""))
         XCTAssertEqual(report.messages, [
             "Set a bundle ID, app name, or title matcher",
-            "Set a layout, workspace, scratchpad, initial container primary span, minimum size, or border placement — this rule has no effect"
+            "Set a layout, workspace, scratchpad, initial container primary span, minimum size, border placement, or a Dim Inactive Windows exemption — this rule has no effect"
         ])
         XCTAssertEqual(report.messages, report.messages.filter { !$0.isEmpty })
         XCTAssertFalse(report.messages.isEmpty)

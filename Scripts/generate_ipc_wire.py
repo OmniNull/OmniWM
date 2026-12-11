@@ -162,7 +162,7 @@ def command():
 
     generate('IPCCommandName')
     body = ['        begin(123)', '        var first = true', '        switch value.command {', '        case let .shellAppOpen(appID), let .shellAppNewWindow(appID):', '            try argument("appId", appID, &first)']
-    nested = {'focus': 'IPCFocusCommand', 'windowMovement': 'IPCWindowMovementCommand', 'workspace': 'IPCWorkspaceCommand', 'column': 'IPCColumnCommand', 'sizing': 'IPCSizingCommand', 'dwindle': 'IPCDwindleCommand', 'workspaceLayout': 'IPCWorkspaceLayoutCommand', 'scratchpad': 'IPCScratchpadCommand'}
+    nested = {'focus': 'IPCFocusCommand', 'windowMovement': 'IPCWindowMovementCommand', 'workspace': 'IPCWorkspaceCommand', 'column': 'IPCColumnCommand', 'sizing': 'IPCSizingCommand', 'dwindle': 'IPCDwindleCommand', 'workspaceLayout': 'IPCWorkspaceLayoutCommand', 'inactiveDimming': 'IPCInactiveDimmingCommand', 'scratchpad': 'IPCScratchpadCommand'}
     for (case, typ) in nested.items():
         body += [f'        case let .{case}(command):', '            try arguments(command, &first)']
         source = (root / 'Sources/OmniWMIPC' / f'{typ}.swift').read_text()
@@ -176,8 +176,8 @@ def command():
                 transformed.append(line)
                 continue
             parameters = dict((part.strip().split(': ', 1) for part in found.group(1).split(',')))
-            types = {'direction': 'IPCDirection', 'layout': 'IPCWorkspaceLayout', 'paletteMode': 'IPCCommandPaletteMode', 'sizeChange': 'IPCSizeChange', 'resizeOperation': 'IPCResizeOperation', 'axis': 'IPCResizeAxis', 'operation': 'IPCResizeOperation', 'workspaceNumber': 'Int'}
-            names = {'paletteMode': 'mode', 'sizeChange': 'change', 'resizeOperation': 'operation'}
+            types = {'direction': 'IPCDirection', 'layout': 'IPCWorkspaceLayout', 'paletteMode': 'IPCCommandPaletteMode', 'sizeChange': 'IPCSizeChange', 'resizeOperation': 'IPCResizeOperation', 'axis': 'IPCResizeAxis', 'operation': 'IPCResizeOperation', 'workspaceNumber': 'Int', 'enabled': 'Bool', 'dimmingDirection': 'IPCInactiveDimmingDirection', 'strength': 'Double'}
+            names = {'paletteMode': 'mode', 'sizeChange': 'change', 'resizeOperation': 'operation', 'dimmingDirection': 'direction'}
             if 'integer' in parameters:
                 fields = {parameters['field'].removeprefix('.'): field(parameters['integer'], 'Int')}
             else:

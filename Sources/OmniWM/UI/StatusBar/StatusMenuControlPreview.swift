@@ -35,7 +35,8 @@ struct StatusMenuControlPreviewView: View {
         case .focusedWindow,
              .workspaceBar,
              .keepAwake,
-             .hiddenMenuIcons:
+             .hiddenMenuIcons,
+             .dimInactiveWindows:
             false
         }
     }
@@ -79,6 +80,8 @@ private struct StatusMenuControlPreviewCanvas: View {
                 drawMouseWarp(in: &context)
             case .hiddenMenuIcons:
                 drawHiddenMenuIcons(in: &context)
+            case .dimInactiveWindows:
+                drawDimInactiveWindows(in: &context)
             }
         }
     }
@@ -222,6 +225,14 @@ extension StatusMenuControlPreviewCanvas {
         }
         let symbol = context.resolve(Image(systemName: "eye.slash.fill"))
         context.draw(symbol, at: CGPoint(x: 36, y: 48))
+    }
+
+    private func drawDimInactiveWindows(in context: inout GraphicsContext) {
+        let focused = CGRect(x: 4, y: 14, width: 29, height: 39)
+        let inactive = CGRect(x: 39, y: 14, width: 29, height: 39)
+        drawWindow(focused, focused: true, in: &context)
+        drawWindow(inactive, focused: false, in: &context)
+        context.fill(Path(roundedRect: inactive, cornerRadius: 4), with: .color(.black.opacity(0.3)))
     }
 
     private func drawRoutedDisplays(

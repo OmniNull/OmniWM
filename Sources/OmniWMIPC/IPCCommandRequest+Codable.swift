@@ -37,6 +37,8 @@ extension IPCCommandRequest: Codable {
             try writer.encode(switcherDirection: direction, scope: scope)
         case let .workspaceLayout(command):
             try command.encodeArguments(to: &writer)
+        case let .inactiveDimming(command):
+            try command.encodeArguments(to: &writer)
         case let .scratchpad(command):
             try command.encodeArguments(to: &writer)
         case .monitorFocus,

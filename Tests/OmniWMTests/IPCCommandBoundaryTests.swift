@@ -58,7 +58,9 @@ final class IPCCommandBoundaryTests: XCTestCase {
             ("move-to-workspace-on-monitor", "workspaceNumber"), ("set-workspace-layout", "layout"),
             ("open-command-palette-mode", "mode"),
             ("resize", "axis"), ("resize-focused", "operation"), ("set-container-primary-span", "change"),
-            ("app-open", "appId"), ("app-new-window", "appId")
+            ("app-open", "appId"), ("app-new-window", "appId"),
+            ("set-inactive-dimming", "enabled"), ("set-inactive-dimming-direction", "direction"),
+            ("set-inactive-dimming-strength", "strength")
         ]
         for payload in payloads {
             try assertFailure(#"{"name":"\#(payload.name)"}"#, kind: "keyNotFound", subject: "arguments", path: [])
@@ -176,6 +178,12 @@ final class IPCCommandBoundaryTests: XCTestCase {
             .resizeOperation(.grow)
         case .sizeChange:
             .sizeChange(.setFixed(100))
+        case .switchState:
+            .switchState(true)
+        case .dimmingDirection:
+            .dimmingDirection(.dark)
+        case .dimmingStrength:
+            .dimmingStrength(IPCInactiveDimmingStrength.range.lowerBound)
         }
     }
 }

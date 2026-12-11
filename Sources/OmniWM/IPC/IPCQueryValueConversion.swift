@@ -192,6 +192,8 @@ extension IPCResult {
             self.init(shellWidgets: queryRouter.shellWidgetsResult())
         case .dwindleTree:
             self.init(dwindleTree: queryRouter.dwindleTreeResult())
+        case .inactiveDimming:
+            self.init(inactiveDimming: queryRouter.inactiveDimmingResult())
         }
     }
 

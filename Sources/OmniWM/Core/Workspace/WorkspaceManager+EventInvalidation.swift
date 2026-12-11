@@ -37,9 +37,11 @@ extension WorkspaceManager {
     private func noteReplacementInvalidation(
         in workspaceId: WorkspaceDescriptor.ID,
         restoredTo restoredWorkspaceId: WorkspaceDescriptor.ID?,
-        barsOnly: Bool
+        barsOnly: Bool,
+        utilityChanged: Bool
     ) {
-        let domains: InvalidationDomain = restoredWorkspaceId == nil ? .focus : [.layout, .focus]
+        var domains: InvalidationDomain = restoredWorkspaceId == nil ? .focus : [.layout, .focus]
+        if utilityChanged { domains.insert(.windowRole) }
         noteInvalidation(
             workspaceId: workspaceId,
             domains: domains,
@@ -61,9 +63,10 @@ extension WorkspaceManager {
              let .windowRekeyed(token, _, workspaceId, _, _, _, _, _):
             noteGeometryTransition(for: token, in: workspaceId, domains: [.workspace, .layout, .focus])
 
-        case let .managedReplacementMetadataChanged(_, workspaceId, _, _, barsOnly, _):
+        case let .managedReplacementMetadataChanged(_, workspaceId, _, _, barsOnly, utilityChanged, _):
             noteReplacementInvalidation(
-                in: workspaceId, restoredTo: plan.persistedHydration?.workspaceId, barsOnly: barsOnly
+                in: workspaceId, restoredTo: plan.persistedHydration?.workspaceId, barsOnly: barsOnly,
+                utilityChanged: utilityChanged
             )
 
         case let .hiddenStateChanged(token, workspaceId, _, hiddenState, _):

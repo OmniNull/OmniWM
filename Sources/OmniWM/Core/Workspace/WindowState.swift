@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -33,6 +34,15 @@ struct ManagedReplacementMetadata: Equatable, Sendable {
             degradedWindowServerChildEvidence: degradedWindowServerChildEvidence
                 || overlay.degradedWindowServerChildEvidence
         )
+    }
+}
+
+extension ManagedReplacementMetadata {
+    private static let utilitySubrole = kAXFloatingWindowSubrole as String
+    private static let systemUtilitySubrole = kAXSystemFloatingWindowSubrole as String
+
+    var isUtilityWindow: Bool {
+        subrole == Self.utilitySubrole || subrole == Self.systemUtilitySubrole
     }
 }
 

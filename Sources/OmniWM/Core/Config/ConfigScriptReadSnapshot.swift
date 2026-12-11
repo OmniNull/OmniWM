@@ -255,7 +255,7 @@ extension WMController {
         finishScriptList(&output)
     }
 
-    private func finishScriptList(_ output: inout ConfigScriptSnapshotWriter) {
+    func finishScriptList(_ output: inout ConfigScriptSnapshotWriter) {
         output.finish()
         #if OMNIWM_CONFIG_CALLBACK_TRACE
             ConfigScriptSnapshot.capturedLists += 1
@@ -383,6 +383,7 @@ extension WMController {
             appendScriptShell(workspaceBarManager.shellHost?.widgetReport ?? .empty, to: &output)
             finishScriptList(&output)
         }
+        appendScriptInactiveDimming(reads: reads, to: &output)
     }
 
     private func appendScriptPlacement(

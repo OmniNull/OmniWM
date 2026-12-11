@@ -42,6 +42,7 @@ extension ActionCatalog {
             setWindowMarkActionSpec,
             removeWindowMarkActionSpec,
             renameWorkspaceActionSpec,
+            toggleInactiveDimmingActionSpec,
             IPCPresentationCommand.workspaceBar.actionSpec(),
             IPCPresentationCommand.hiddenBar.actionSpec(),
             IPCPresentationCommand.quakeTerminal.actionSpec(),
@@ -55,6 +56,16 @@ extension ActionCatalog {
             IPCPresentationCommand.overview.actionSpec(),
             IPCPresentationCommand.systemStats.actionSpec()
         ])
+    }
+
+    private static var toggleInactiveDimmingActionSpec: ActionSpec {
+        action(
+            id: "toggleInactiveDimming",
+            command: .inactiveDimming(.toggle),
+            category: .focus,
+            binding: .unassigned,
+            keywords: ["dim", "dimming", "inactive", "unfocused", "brightness"]
+        )
     }
 
     private static var toggleFloatingFocusActionSpec: ActionSpec {

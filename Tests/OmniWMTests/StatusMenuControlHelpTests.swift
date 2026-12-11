@@ -19,7 +19,8 @@ final class StatusMenuControlHelpTests: XCTestCase {
             "focusFollowsWindowToMonitor",
             "moveCrossesMonitorAtEdge",
             "mouseWarpEnabled",
-            "hiddenBarEnabled"
+            "hiddenBarEnabled",
+            "inactiveDimmingEnabled"
         ]
 
         XCTAssertEqual(Set(identifiers), expectedIdentifiers)
@@ -48,7 +49,8 @@ final class StatusMenuControlHelpTests: XCTestCase {
             .focusFollowsWindowToMonitor: .followMonitor,
             .moveCrossesMonitorAtEdge: .moveEdge,
             .mouseWarpEnabled: .mouseWarp,
-            .hiddenBarEnabled: .hiddenMenuIcons
+            .hiddenBarEnabled: .hiddenMenuIcons,
+            .inactiveDimmingEnabled: .dimInactiveWindows
         ]
 
         XCTAssertEqual(expectedPreviews.count, StatusMenuControl.allCases.count)
@@ -397,6 +399,25 @@ final class StatusMenuControlHelpTests: XCTestCase {
         tile.isOn.wrappedValue = false
 
         XCTAssertTrue(fixture.model.settings.focus.raiseOnMouseFocus)
+    }
+
+    func testDimInactiveTileComesLastIsShownByDefaultAndSwitchesTheSetting() throws {
+        for hiddenBarAvailable in [false, true] {
+            let fixture = makeStatusMenuModelFixture(hiddenBarAvailable: hiddenBarAvailable)
+            defer { try? FileManager.default.removeItem(at: fixture.root) }
+            let settings = fixture.model.settings
+            let control = StatusMenuControl.inactiveDimmingEnabled
+            XCTAssertTrue(settings.statusMenu.isControlVisible(control.rawValue))
+            XCTAssertEqual(fixture.model.toggleTiles.last?.control, control)
+            let tile = try XCTUnwrap(fixture.model.toggleTiles.last)
+
+            XCTAssertEqual(tile.isOn.wrappedValue, InactiveWindowDimming.default.enabled)
+            tile.isOn.wrappedValue = true
+            XCTAssertTrue(settings.borders.inactiveWindowDimming.enabled)
+            XCTAssertTrue(tile.isOn.wrappedValue)
+            tile.isOn.wrappedValue = false
+            XCTAssertFalse(settings.borders.inactiveWindowDimming.enabled)
+        }
     }
 
     private struct StatusMenuModelFixture {

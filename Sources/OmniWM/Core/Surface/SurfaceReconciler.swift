@@ -30,6 +30,7 @@ final class SurfaceReconciler {
     private let isWindowBelow: @MainActor (CGWindowID, CGWindowID) -> Bool
     let nativeFullscreenState = NativeFullscreenSurfaceState()
     private(set) var appliedScene = DesiredSurfaceScene.empty
+    var inactiveDimmer: InactiveWindowDimmer
 
     func nativeFullscreenDiagnosticsSnapshot() -> FullscreenSurfaceDiagnosticsSnapshot {
         nativeFullscreenState.diagnostics(applied: appliedScene.placeholders, controller: controller)
@@ -55,13 +56,15 @@ final class SurfaceReconciler {
         isWindowBelow: @escaping @MainActor (CGWindowID, CGWindowID) -> Bool = { window, target in
             let windows = CGWindowListCopyWindowInfo(.optionOnScreenBelowWindow, target) as? [[String: Any]]
             return windows?.contains { $0[kCGWindowNumber as String] as? CGWindowID == window } == true
-        }
+        },
+        inactiveDimmingSystem: InactiveDimmingSystem = .live
     ) {
         self.controller = controller
         self.borderApplier = borderApplier
         self.applyTabRails = applyTabRails
         self.applyNativeFullscreenPlaceholders = applyNativeFullscreenPlaceholders
         self.isWindowBelow = isWindowBelow
+        inactiveDimmer = InactiveWindowDimmer(system: inactiveDimmingSystem)
         borderApplier.onWindowLevelResolved = { [weak self] in
             self?.noteBorderChanged()
         }
@@ -121,6 +124,7 @@ final class SurfaceReconciler {
         case .fullScene:
             runFullReconcile(forceOrdering: forceOrdering)
         }
+        if inactiveDimmer.isDirty { reconcileInactiveDimming() }
     }
 
     func reconcileAnimationTick() {
@@ -435,6 +439,7 @@ extension SurfaceReconciler {
         reconcileScheduled = false
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
+        restoreInactiveDimming()
         cleanupBorder()
         parkingEdgeMaskManager.removeAll()
         nativeFullscreenState.cleanup()

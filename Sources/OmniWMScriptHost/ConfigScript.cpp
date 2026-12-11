@@ -246,6 +246,7 @@ ConfigVM &declarations(lua_State *L) {
 struct CommandGroup {
     const char *member;
     size_t firstWordLength;
+    bool numbers;
 };
 
 #include "ConfigCommandGroups.h"
@@ -259,6 +260,18 @@ uint64_t integerSelector(lua_State *L, ConfigVM &vm, int index, omni_config_loca
     }
     chargeTokenBytes(L, vm, sizeof(number), site);
     return static_cast<uint64_t>(number);
+}
+
+omni_config_word numberWord(lua_State *L, ConfigVM &vm, int index, omni_config_location site, bool numbers) {
+    if (!numbers) {
+        return omni_config_word{{}, integerSelector(L, vm, index, site)};
+    }
+    const double number = lua_tonumber(L, index);
+    if (!std::isfinite(number)) {
+        reject(L, vm, site, "expected a finite number");
+    }
+    chargeTokenBytes(L, vm, sizeof(number), site);
+    return omni_config_word{{}, 0, number, true};
 }
 
 int command(lua_State *L) {
@@ -277,7 +290,7 @@ int command(lua_State *L) {
     for (int i = 0; i < count; i++) {
         const int index = i + 1;
         words[i] = lua_type(L, index) == LUA_TNUMBER
-            ? omni_config_word{{}, integerSelector(L, vm, index, site)}
+            ? numberWord(L, vm, index, site, commandGroups[group].numbers)
             : omni_config_word{token(L, vm, index, site), 0};
     }
     auto *action = static_cast<uint32_t *>(lua_newuserdatatagged(L, sizeof(uint32_t), actionTag));
@@ -328,14 +341,17 @@ constexpr std::string_view appsRead = "apps";
 constexpr std::string_view rulesRead = "rules";
 constexpr std::string_view workspaceBarRead = "workspaceBar";
 constexpr std::string_view shellRead = "shell";
+constexpr std::string_view inactiveDimmingRead = "inactiveDimming";
 constexpr std::array readNames{
     "workspaceWindows", "windows", "workspaces", "monitors", "placement", "focusTarget", dwindleRead.data(),
-    marksRead.data(), appsRead.data(), rulesRead.data(), workspaceBarRead.data(), shellRead.data()
+    marksRead.data(), appsRead.data(), rulesRead.data(), workspaceBarRead.data(), shellRead.data(),
+    inactiveDimmingRead.data()
 };
 constexpr std::array readBits{
     OMNI_CONFIG_READ_WORKSPACE_WINDOWS, OMNI_CONFIG_READ_WINDOWS, OMNI_CONFIG_READ_WORKSPACES, OMNI_CONFIG_READ_MONITORS,
     OMNI_CONFIG_READ_PLACEMENT, OMNI_CONFIG_READ_FOCUS_TARGET, OMNI_CONFIG_READ_DWINDLE, OMNI_CONFIG_READ_MARKS,
-    OMNI_CONFIG_READ_APPS, OMNI_CONFIG_READ_RULES, OMNI_CONFIG_READ_WORKSPACE_BAR, OMNI_CONFIG_READ_SHELL
+    OMNI_CONFIG_READ_APPS, OMNI_CONFIG_READ_RULES, OMNI_CONFIG_READ_WORKSPACE_BAR, OMNI_CONFIG_READ_SHELL,
+    OMNI_CONFIG_READ_INACTIVE_DIMMING
 };
 static_assert(readNames.size() == readBits.size());
 constexpr std::string_view framesRead = "frames";
@@ -343,7 +359,7 @@ constexpr std::string_view columnsRead = "columns";
 constexpr std::string_view detailsRead = "details";
 constexpr uint32_t snapshotSections = OMNI_CONFIG_READ_LISTS | OMNI_CONFIG_READ_DWINDLE |
     OMNI_CONFIG_READ_MARKS | OMNI_CONFIG_READ_APPS | OMNI_CONFIG_READ_RULES | OMNI_CONFIG_READ_WORKSPACE_BAR |
-    OMNI_CONFIG_READ_SHELL;
+    OMNI_CONFIG_READ_SHELL | OMNI_CONFIG_READ_INACTIVE_DIMMING;
 constexpr std::array dwindleDirections{"left", "right", "up", "down"};
 static_assert(OMNI_CONFIG_DWINDLE_DOWN == dwindleDirections.size());
 constexpr uint16_t framedLists = OMNI_CONFIG_READ_WORKSPACE_WINDOWS | OMNI_CONFIG_READ_WINDOWS | OMNI_CONFIG_READ_MONITORS;
@@ -2559,18 +2575,26 @@ void pushRuleRow(lua_State *L, std::string_view &row) {
         std::pair{OMNI_CONFIG_RULE_MIN_HEIGHT, "minHeight"},
         std::pair{OMNI_CONFIG_RULE_SCRATCHPAD, "scratchpad"}
     };
-    lua_createtable(L, 0, 20);
+    lua_createtable(L, 0, 21);
     readStringField(L, row, "id");
     pushNumberField(L, "position", readUnsigned<uint16_t>(row));
     for (const auto *field : strings) {
         readStringField(L, row, field);
     }
     const auto flags = readUnsigned<uint8_t>(row);
+    const auto exemption = readUnsigned<uint8_t>(row);
     if ((flags & OMNI_CONFIG_RULE_ASSIGN_ALL) && !(flags & OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT)) {
+        throw InvalidSnapshot{};
+    }
+    if ((exemption & ~(OMNI_CONFIG_RULE_EXEMPT_PRESENT | OMNI_CONFIG_RULE_EXEMPT)) ||
+        ((exemption & OMNI_CONFIG_RULE_EXEMPT) && !(exemption & OMNI_CONFIG_RULE_EXEMPT_PRESENT))) {
         throw InvalidSnapshot{};
     }
     if (flags & OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT) {
         pushDetailFlag(L, "assignToWorkspaceForAllWindows", flags & OMNI_CONFIG_RULE_ASSIGN_ALL);
+    }
+    if (exemption & OMNI_CONFIG_RULE_EXEMPT_PRESENT) {
+        pushDetailFlag(L, "exemptFromInactiveDimming", exemption & OMNI_CONFIG_RULE_EXEMPT);
     }
     for (const auto &[bit, name] : numbers) {
         if (flags & bit) {
@@ -2817,6 +2841,23 @@ void pushShellReport(lua_State *L, std::string_view &rows, uint16_t count) {
     lua_setreadonly(L, -1, true);
 }
 
+void pushInactiveDimming(lua_State *L, std::string_view &rows, uint16_t count) {
+    if (count == 0) {
+        lua_pushnil(L);
+        return;
+    }
+    const auto flags = readUnsigned<uint8_t>(rows);
+    if (count != 1 || (flags & ~(OMNI_CONFIG_DIMMING_ENABLED | OMNI_CONFIG_DIMMING_LIGHT))) {
+        throw InvalidSnapshot{};
+    }
+    lua_createtable(L, 0, 3);
+    pushDetailFlag(L, "enabled", flags & OMNI_CONFIG_DIMMING_ENABLED);
+    lua_pushstring(L, flags & OMNI_CONFIG_DIMMING_LIGHT ? "light" : "dark");
+    lua_rawsetfield(L, -2, "direction");
+    pushNumberField(L, "strength", readDouble(rows));
+    lua_setreadonly(L, -1, true);
+}
+
 struct WholeList {
     uint32_t bit;
     std::string_view name;
@@ -2828,12 +2869,14 @@ constexpr std::array wholeLists{
     WholeList{OMNI_CONFIG_READ_APPS, appsRead, pushWholeList<pushAppRow>},
     WholeList{OMNI_CONFIG_READ_RULES, rulesRead, pushWholeList<pushRuleRow>},
     WholeList{OMNI_CONFIG_READ_WORKSPACE_BAR, workspaceBarRead, pushWorkspaceBar},
-    WholeList{OMNI_CONFIG_READ_SHELL, shellRead, pushShellReport}
+    WholeList{OMNI_CONFIG_READ_SHELL, shellRead, pushShellReport},
+    WholeList{OMNI_CONFIG_READ_INACTIVE_DIMMING, inactiveDimmingRead, pushInactiveDimming}
 };
 static_assert(OMNI_CONFIG_SECTION_APPS == OMNI_CONFIG_SECTION_MARKS + 1 &&
     OMNI_CONFIG_SECTION_RULES == OMNI_CONFIG_SECTION_MARKS + 2 &&
     OMNI_CONFIG_SECTION_WORKSPACE_BAR == OMNI_CONFIG_SECTION_MARKS + 3 &&
-    OMNI_CONFIG_SECTION_SHELL == OMNI_CONFIG_SECTION_MARKS + 4);
+    OMNI_CONFIG_SECTION_SHELL == OMNI_CONFIG_SECTION_MARKS + 4 &&
+    OMNI_CONFIG_SECTION_INACTIVE_DIMMING == OMNI_CONFIG_SECTION_MARKS + 5);
 
 void pushLookups(lua_State *L, omni_config_span snapshot, uint32_t reads) {
     if (!snapshot.data) {

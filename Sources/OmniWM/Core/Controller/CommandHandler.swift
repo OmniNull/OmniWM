@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import OmniWMAutomation
 
 @MainActor
 final class CommandHandler {
@@ -121,9 +122,7 @@ final class CommandHandler {
              .overviewShortcut: return .notFound
         case .openCommandPalette: controller.openCommandPalette()
         case let .openCommandPaletteMode(mode): controller.openCommandPalette(mode: CommandPaletteMode(ipc: mode))
-        case let .windowSwitcher(direction, scope):
-            let reverse = direction == .previous
-            return controller.windowSwitcherController.advanceFromAutomation(reverse: reverse, scope: scope)
+        case let .windowSwitcher(direction, scope): return advanceWindowSwitcher(direction, scope, controller)
         case .raiseAllFloatingWindows: return controller.raiseAllFloatingWindows()
         case .toggleFloatingFocus: return controller.toggleFloatingFocus()
         case .rescueOffscreenWindows: return controller.rescueOffscreenWindows() > 0 ? .executed : .noChange
@@ -138,6 +137,7 @@ final class CommandHandler {
             return handler.performWindowMarkAction(action, for: controller.workspaceManager.nativeManagedFocusToken)
         case .renameWorkspace: return controller.renameActiveWorkspace(on: source.originatingMonitor)
         case let .presentation(action): return handler.perform(action, controller: controller)
+        case let .inactiveDimming(command): return controller.performInactiveDimming(command)
         case let .media(action): handler.perform(action, controller: controller)
         case let .keyboardMode(command): return controller.performKeyboardModeCommand(command)
         case let .shellToggle(name): return controller.workspaceBarManager.toggleShell(name) ? .executed : .notFound
@@ -149,6 +149,12 @@ final class CommandHandler {
         case let .showNotice(text): handler.scriptNotice.showTransient(text, at: controller.currentMouseLocation())
         }
         return .executed
+    }
+
+    private static func advanceWindowSwitcher(
+        _ direction: IPCWindowSwitcherDirection, _ scope: WindowSwitcherScope?, _ controller: WMController
+    ) -> ExternalCommandResult {
+        controller.windowSwitcherController.advanceFromAutomation(reverse: direction == .previous, scope: scope)
     }
 
     static func shouldIgnoreCommand(_ command: HotkeyCommand, isOverviewOpen: Bool) -> Bool {

@@ -33,7 +33,7 @@ extension AXEventHandler {
         facts: ActivationFacts,
         requestDisposition: ActivationRequestDisposition,
         appFullscreen: Bool,
-        allowsSelectedParentBorderContinuity: Bool
+        verifiesSelectedParent: Bool
     )
         -> FocusedAdmissionAttempt
     {
@@ -46,7 +46,7 @@ extension AXEventHandler {
         }
 
         let windowInfo = resolveWindowInfo(windowId)
-        let verifiedManagedParentToken = allowsSelectedParentBorderContinuity
+        let verifiedManagedParentToken = verifiesSelectedParent
             ? verifiedSelectedManagedParentToken(for: token, childWindowInfo: windowInfo)
             : nil
         let createPlacementContext = retainedCreatePlacementContext(

@@ -16,6 +16,7 @@ enum StatusMenuControlPreview: Equatable {
     case moveEdge
     case mouseWarp
     case hiddenMenuIcons
+    case dimInactiveWindows
 }
 
 enum StatusMenuControl: String, CaseIterable, Identifiable {
@@ -29,6 +30,7 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
     case moveCrossesMonitorAtEdge
     case mouseWarpEnabled
     case hiddenBarEnabled
+    case inactiveDimmingEnabled
 
     var id: String {
         rawValue
@@ -56,6 +58,8 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             "arrow.left.arrow.right"
         case .hiddenBarEnabled:
             "eye.slash"
+        case .inactiveDimmingEnabled:
+            "sun.min"
         }
     }
 
@@ -81,6 +85,8 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             "Mouse Warp"
         case .hiddenBarEnabled:
             "Hide Menu Icons"
+        case .inactiveDimmingEnabled:
+            "Dim Inactive"
         }
     }
 
@@ -106,6 +112,8 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             "Mouse Warp"
         case .hiddenBarEnabled:
             "Hide Menu Bar Icons"
+        case .inactiveDimmingEnabled:
+            "Dim Inactive Windows"
         }
     }
 
@@ -135,6 +143,8 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             "Moves the pointer across matching display edges using OmniWM’s Routing Arrangement. Available only with multiple displays."
         case .hiddenBarEnabled:
             "Hides the menu-bar items selected in Settings. Right-click or Option-click OmniWM’s icon to reveal the hidden-icons bar."
+        case .inactiveDimmingEnabled:
+            "Dims every managed window except the focused one. Choose the direction, strength and excluded displays in Settings."
         }
     }
 
@@ -160,6 +170,8 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             .mouseWarp
         case .hiddenBarEnabled:
             .hiddenMenuIcons
+        case .inactiveDimmingEnabled:
+            .dimInactiveWindows
         }
     }
 }

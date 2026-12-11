@@ -102,6 +102,7 @@ Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`worksp
 | Set Mark on Focused Window | `Unassigned` | `Shared` |
 | Remove Mark from Focused Window | `Unassigned` | `Shared` |
 | Close Focused Window | `Unassigned` | `Shared` |
+| Toggle Dim Inactive Windows | `Unassigned`. **Unreleased** (when building from `main`). | `Shared` |
 | Toggle Workspace Bar | `Unassigned` | `Shared` |
 | Toggle Hidden Icons Panel | `Unassigned` | `Shared` |
 | Toggle Quake Terminal | `` Option + ` `` | `Shared` |

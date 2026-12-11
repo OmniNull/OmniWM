@@ -174,6 +174,20 @@ final class CLIInvocationParsingTests: XCTestCase {
         ))
     }
 
+    func testRuleAddCarriesTheDimmingExemptionAsAValuelessFlag() throws {
+        let add = try CLIParser.parse(
+            arguments: ["omniwmctl", "rule", "add", "--bundle-id", "com.example.App", "--exempt-from-inactive-dimming"]
+        )
+        guard case let .rule(request) = add.request.payload else { return XCTFail("Expected a rule request") }
+        XCTAssertEqual(
+            request,
+            .add(rule: IPCRuleDefinition(bundleId: "com.example.App", exemptFromInactiveDimming: true))
+        )
+        XCTAssertThrowsError(try CLIParser.parse(arguments: [
+            "omniwmctl", "rule", "add", "--bundle-id", "com.example.App", "--exempt-from-inactive-dimming", "true"
+        ]))
+    }
+
     func testRuleAddAndReplaceCarryScratchpadSlot() throws {
         let id = "B9B137A2-9406-4D68-BD0E-8ED465450413"
         let expected = IPCRuleDefinition(bundleId: "com.example.App", scratchpad: 2)

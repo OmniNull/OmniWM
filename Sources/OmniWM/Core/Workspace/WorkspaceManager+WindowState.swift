@@ -67,6 +67,7 @@ extension WorkspaceManager {
                 monitorId: monitorId(for: workspaceId),
                 metadata: metadata,
                 barsOnly: barsOnly,
+                utilityChanged: (oldMetadata?.isUtilityWindow == true) != (metadata?.isUtilityWindow == true),
                 source: .workspaceManager
             )
         )

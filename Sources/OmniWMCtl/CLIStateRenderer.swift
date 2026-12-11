@@ -31,6 +31,21 @@ enum CLIStateRenderer {
         )
     }
 
+    static func formattedInactiveDimming(
+        _ payload: IPCInactiveDimmingQueryResult,
+        format: CLIOutputFormat
+    ) -> String {
+        CLITableRenderer.formatRows(
+            headers: ["ENABLED", "DIRECTION", "STRENGTH"],
+            rows: [[
+                String(payload.enabled),
+                payload.direction.rawValue,
+                String(payload.strength)
+            ]],
+            format: format
+        )
+    }
+
     static func formattedFocusedWindow(
         _ payload: IPCFocusedWindowQueryResult,
         format: CLIOutputFormat

@@ -13,8 +13,15 @@ final class ConfigScriptCommandParserTests: XCTestCase {
         .workspaceNumber: ["1", "3", "0", "-1", "x"],
         .columnIndex: ["1", "2", "0", "x"],
         .windowIndex: ["1", "2", "0", "x"],
-        .sizeChange: ["+10%", "50%", "-5", "x", ""]
+        .sizeChange: ["+10%", "50%", "-5", "x", ""],
+        .dimmingStrength: dimmingStrengthTokens
     ]
+
+    private static var dimmingStrengthTokens: [String] {
+        let range = IPCInactiveDimmingStrength.range
+        return [range.lowerBound, range.upperBound, range.lowerBound.nextDown, range.upperBound.nextUp]
+            .map { String($0) } + ["nan", "x", ""]
+    }
 
     private static let groupsByWord = Dictionary(
         uniqueKeysWithValues: ConfigScriptCommandParser.inventory().enumerated().map { index, group in (
@@ -31,11 +38,37 @@ final class ConfigScriptCommandParserTests: XCTestCase {
                     ?? XCTUnwrap(Self.openTokens[argument.kind], argument.kind.rawValue)
             }
             for arguments in Self.product(choices) {
-                assertSameRequest(descriptor.commandWords + arguments)
+                assertSameRequest(descriptor.commandWords + arguments, kinds: descriptor.arguments.map(\.kind))
                 checked += 1
             }
         }
         XCTAssertGreaterThan(checked, IPCAutomationManifest.commandDescriptors.count)
+    }
+
+    func testDimmingStrengthTakesOnlyFiniteNumbersFromScripts() throws {
+        let group = try XCTUnwrap(Self.groupsByWord["set-inactive-dimming"])
+        let range = IPCInactiveDimmingStrength.range
+        for number in [range.lowerBound, InactiveWindowDimming.default.strength, range.upperBound] {
+            withWords([Array("strength".utf8), []], numbers: [nil, number]) { words in
+                XCTAssertEqual(
+                    ConfigScriptCommandParser.request(group: group, words),
+                    .inactiveDimming(.setStrength(number))
+                )
+                XCTAssertEqual(
+                    ConfigScriptCommandParser.text(group: group, words), "set-inactive-dimming strength \(number)"
+                )
+            }
+        }
+        withWords([Array("strength".utf8), Array(String(range.upperBound).utf8)]) { words in
+            XCTAssertNil(ConfigScriptCommandParser.request(group: group, words))
+        }
+        withWords([Array("strength".utf8), []], numbers: [nil, range.upperBound.nextUp]) { words in
+            XCTAssertNil(ConfigScriptCommandParser.request(group: group, words))
+        }
+        let other = try XCTUnwrap(Self.groupsByWord["switch-workspace"])
+        withWords([[]], numbers: [range.upperBound]) { words in
+            XCTAssertNil(ConfigScriptCommandParser.request(group: other, words))
+        }
     }
 
     func testWrongArityAndBadTextAreRejected() throws {
@@ -55,15 +88,23 @@ final class ConfigScriptCommandParserTests: XCTestCase {
         }
     }
 
-    private func assertSameRequest(_ words: [String], file: StaticString = #filePath, line: UInt = #line) {
+    private func assertSameRequest(
+        _ words: [String], kinds: [IPCCommandArgumentKind] = [], file: StaticString = #filePath, line: UInt = #line
+    ) {
         guard let word = words.first, let group = Self.groupsByWord[word] else {
             return XCTFail("Expected a command group for \(words)", file: file, line: line)
         }
-        let arguments = words.dropFirst().map { Array($0.utf8) }
-        let expected = IPCCommandRequest(commandWords: words)?.command
+        let tail = Array(words.dropFirst())
+        let firstArgument = tail.count - kinds.count
+        let numbers = tail.indices.map { index in
+            index >= firstArgument && kinds[index - firstArgument].acceptsConfigNumber ? Double(tail[index]) : nil
+        }
+        let request = withWords(tail.map { Array($0.utf8) }, numbers: numbers) { buffer in
+            ConfigScriptCommandParser.request(group: group, buffer)
+        }
         XCTAssertEqual(
-            withWords(arguments) { ConfigScriptCommandParser.request(group: group, $0) },
-            expected,
+            request,
+            IPCCommandRequest(commandWords: words)?.command,
             words.joined(separator: " "),
             file: file,
             line: line
@@ -72,10 +113,14 @@ final class ConfigScriptCommandParserTests: XCTestCase {
 
     private func withWords<Result>(
         _ words: [[UInt8]],
+        numbers: [Double?] = [],
         _ body: (UnsafeBufferPointer<omni_config_word>) -> Result
     ) -> Result {
         withConfigSpans(words) { spans in
-            spans.map { omni_config_word(text: $0, selector: 0) }.withUnsafeBufferPointer(body)
+            spans.enumerated().map { index, span in
+                let number = index < numbers.count ? numbers[index] : nil
+                return omni_config_word(text: span, selector: 0, number: number ?? 0, numeric: number != nil)
+            }.withUnsafeBufferPointer(body)
         }
     }
 

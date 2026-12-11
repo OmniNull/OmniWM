@@ -218,6 +218,15 @@ final class StatusMenuModel {
                 )
             )
         }
+        tiles.append(
+            ToggleTileSpec(
+                control: .inactiveDimmingEnabled,
+                isOn: Binding(
+                    get: { settings.borders.inactiveWindowDimming.enabled },
+                    set: { _ = controller?.performInactiveDimming(.set(enabled: $0)) }
+                )
+            )
+        )
         return tiles
     }
 

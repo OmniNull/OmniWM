@@ -13,6 +13,12 @@ struct ComposedUserRules {
         let order: Int
     }
 
+    struct RankedRule {
+        let ruleId: UUID
+        let specificity: Int
+        let order: Int
+    }
+
     private(set) var primary: CompiledWindowRule?
     private(set) var layout: CompiledWindowRule?
     private(set) var destination: CompiledWindowRule?
@@ -20,6 +26,7 @@ struct ComposedUserRules {
     private(set) var minHeight: CompiledWindowRule?
     private(set) var initialContainerPrimarySpan: CompiledWindowRule?
     private(set) var borderPlacement: RankedBorderPlacement?
+    private(set) var inactiveDimmingExemption: RankedRule?
 
     var isEmpty: Bool {
         primary == nil
@@ -46,6 +53,9 @@ struct ComposedUserRules {
         if let placement = rule.borderPlacement {
             Self.keepHigherRanked(&borderPlacement, placement, candidate)
         }
+        if rule.exemptFromInactiveDimming == true {
+            Self.keepHigherRanked(&inactiveDimmingExemption, candidate)
+        }
     }
 
     private static func keepHigherRanked(_ winner: inout CompiledWindowRule?, _ candidate: CompiledWindowRule) {
@@ -62,6 +72,11 @@ struct ComposedUserRules {
         winner = RankedBorderPlacement(
             value: placement, ruleId: candidate.rule.id, specificity: candidate.specificity, order: candidate.order
         )
+    }
+
+    private static func keepHigherRanked(_ winner: inout RankedRule?, _ candidate: CompiledWindowRule) {
+        if let current = winner, !candidate.outranks(specificity: current.specificity, order: current.order) { return }
+        winner = RankedRule(ruleId: candidate.rule.id, specificity: candidate.specificity, order: candidate.order)
     }
 }
 
@@ -167,7 +182,8 @@ struct MatchedWindowRules {
                 minWidth: userRules.minWidth?.rule.minWidth,
                 minHeight: userRules.minHeight?.rule.minHeight,
                 borderPlacement: userRules.borderPlacement?.value,
-                hidesFocusBorder: builtInRule?.hidesFocusBorder == true
+                hidesFocusBorder: builtInRule?.hidesFocusBorder == true,
+                exemptFromInactiveDimming: userRules.inactiveDimmingExemption != nil
             ),
             admissionHints: ManagedWindowAdmissionHints(
                 initialNiriContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule
@@ -181,7 +197,8 @@ struct MatchedWindowRules {
                 minHeight: userRules.minHeight?.rule.id,
                 initialContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule.id,
                 scratchpad: scratchpad == nil ? nil : destinationRule?.id,
-                borderPlacement: userRules.borderPlacement?.ruleId
+                borderPlacement: userRules.borderPlacement?.ruleId,
+                exemptFromInactiveDimming: userRules.inactiveDimmingExemption?.ruleId
             ),
             heuristicReasons: heuristicReasons,
             deferredReason: deferredReason

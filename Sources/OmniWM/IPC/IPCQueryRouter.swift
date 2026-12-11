@@ -269,6 +269,13 @@ final class IPCQueryRouter {
 }
 
 extension IPCQueryRouter {
+    func inactiveDimmingResult() -> IPCInactiveDimmingQueryResult {
+        let dimming = controller.settings.borders.inactiveWindowDimming
+        return IPCInactiveDimmingQueryResult(
+            enabled: dimming.enabled, direction: dimming.direction, strength: dimming.strength
+        )
+    }
+
     func dwindleTreeResult() -> IPCDwindleTreeQueryResult {
         guard let workspace = controller.interactionWorkspaceProjection().workspace else {
             return IPCDwindleTreeQueryResult(workspace: nil, tree: nil, tooLarge: false)

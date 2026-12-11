@@ -158,7 +158,7 @@ extension AXEventHandler {
             facts: facts,
             requestDisposition: requestDisposition,
             appFullscreen: appFullscreen,
-            allowsSelectedParentBorderContinuity: !focusedWindow.isSystemModalSurface
+            verifiesSelectedParent: !focusedWindow.isSystemModalSurface || controller.dimsInactiveWindows
         )
         if admissionAttempt == .handled {
             return
@@ -178,10 +178,13 @@ extension AXEventHandler {
             return
         }
 
+        let parent = admissionAttempt.verifiedManagedParentToken
+        let modal = focusedWindow.isSystemModalSurface
         _ = controller.workspaceManager.recordExternalFocus(
             pid: pid,
             windowId: token.windowId,
-            verifiedManagedParentToken: admissionAttempt.verifiedManagedParentToken
+            verifiedManagedParentToken: modal ? nil : parent,
+            modalParentToken: modal ? parent : nil
         )
         controller.surfaceReconciler.noteRestackOccurred()
 
@@ -395,12 +398,13 @@ extension AXEventHandler {
             || frontmostApplicationPIDProvider() == token.pid
         if ownsProvisionalFocus {
             let provisionalTarget: WindowToken? = reason.hasVerifiedExternalWindowIdentity ? token : nil
+            let parent = provisionalTarget == nil ? nil : verifiedManagedParentToken
+            let modal = observation.focusedWindow.isSystemModalSurface
             _ = controller.workspaceManager.recordExternalFocus(
                 pid: pid,
                 windowId: provisionalTarget?.windowId,
-                verifiedManagedParentToken: provisionalTarget == nil
-                    ? nil
-                    : verifiedManagedParentToken
+                verifiedManagedParentToken: modal ? nil : parent,
+                modalParentToken: modal ? parent : nil
             )
             controller.surfaceReconciler.noteRestackOccurred()
             recordNiriCreateFocusTrace(

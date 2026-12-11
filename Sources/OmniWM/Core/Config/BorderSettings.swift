@@ -48,6 +48,14 @@ final class BorderSettings {
         didSet { onChange?() }
     }
 
+    var inactiveWindowDimming = BorderSettings.defaults.inactiveWindowDimming ?? .default {
+        didSet { onChange?() }
+    }
+
+    var monitorOverrides: [MonitorBorderSettings] = [] {
+        didSet { onChange?() }
+    }
+
     func setDarkGradientColor(
         _ color: SettingsColor?,
         at keyPath: WritableKeyPath<BorderGradientColors, SettingsColor?>
@@ -69,7 +77,8 @@ final class BorderSettings {
             glow: glow,
             floatingColor: floatingColor,
             floatingDarkColor: floatingDarkColor,
-            aboveWindows: aboveWindows
+            aboveWindows: aboveWindows,
+            inactiveWindowDimming: inactiveWindowDimming
         )
     }
 
@@ -85,6 +94,8 @@ final class BorderSettings {
         floatingColor = Self.validatedColor(values.floatingColor, keepingPrevious: floatingColor)
         floatingDarkColor = Self.validatedColor(values.floatingDarkColor, keepingPrevious: floatingDarkColor)
         aboveWindows = values.aboveWindows ?? false
+        inactiveWindowDimming = (values.inactiveWindowDimming ?? .default)
+            .validated(keepingStrength: inactiveWindowDimming.strength)
     }
 
     private static func validatedWidth(_ width: Double) -> Double {

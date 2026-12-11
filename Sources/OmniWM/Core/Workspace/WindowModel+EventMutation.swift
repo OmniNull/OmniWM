@@ -82,7 +82,7 @@ extension WindowModel {
                 restoreFromNativeState(for: token)
             }
 
-        case let .managedReplacementMetadataChanged(token, _, _, metadata, _, _):
+        case let .managedReplacementMetadataChanged(token, _, _, metadata, _, _, _):
             setManagedReplacementMetadata(metadata, for: token)
 
         default:

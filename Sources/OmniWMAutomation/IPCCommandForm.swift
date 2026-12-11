@@ -137,6 +137,18 @@ package struct IPCCommandForm: Sendable {
         .init(.presentation(.quakeTerminal)),
         .init(.workspaceLayout(.toggle)),
         .init(.workspaceLayout(.set), arguments: [.layout]),
+        .init(.inactiveDimming(.toggle)),
+        .init(.inactiveDimming(.set), arguments: [.switchState]),
+        .init(
+            .inactiveDimming(.setDirection),
+            words: ["set-inactive-dimming", "direction"],
+            arguments: [.dimmingDirection]
+        ),
+        .init(
+            .inactiveDimming(.setStrength),
+            words: ["set-inactive-dimming", "strength"],
+            arguments: [.dimmingStrength]
+        ),
         .init(.fullscreen(.managed)),
         .init(.fullscreen(.native)),
         .init(.presentation(.overview)),

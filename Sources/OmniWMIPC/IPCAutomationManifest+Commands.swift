@@ -42,6 +42,9 @@ extension IPCAutomationManifest {
         case .resizeAxis: .resizeAxis
         case .resizeOperation: .resizeOperation
         case .sizeChange: .sizeChange
+        case .switchState: .switchState
+        case .dimmingDirection: .dimmingDirection
+        case .dimmingStrength: .dimmingStrength
         case .workspaceNumber:
             switch command {
             case .workspace(.switchSlot),
@@ -142,6 +145,10 @@ extension IPCAutomationManifest {
         .presentation(.quakeTerminal): "Toggle the configured Quake terminal.",
         .workspaceLayout(.toggle): "Toggle the current workspace between Niri and Dwindle.",
         .workspaceLayout(.set): "Set the current workspace layout explicitly.",
+        .inactiveDimming(.toggle): "Turn Dim Inactive Windows on or off and save the setting.",
+        .inactiveDimming(.set): "Turn Dim Inactive Windows on or off explicitly and save the setting.",
+        .inactiveDimming(.setDirection): "Set whether Dim Inactive Windows darkens or lightens inactive windows, and save it.",
+        .inactiveDimming(.setStrength): "Set the Dim Inactive Windows strength from 0 to 1, and save it.",
         .fullscreen(.managed): "Toggle OmniWM-managed fullscreen.",
         .fullscreen(.native): "Toggle native macOS fullscreen.",
         .presentation(.overview): "Toggle the overview surface.",

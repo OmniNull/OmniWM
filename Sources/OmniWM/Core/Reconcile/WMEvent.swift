@@ -156,6 +156,7 @@ enum WMEvent: Equatable {
         monitorId: Monitor.ID?,
         metadata: ManagedReplacementMetadata?,
         barsOnly: Bool,
+        utilityChanged: Bool,
         source: WMEventSource
     )
     case topologyChanged(
@@ -348,7 +349,7 @@ extension WMEvent {
              let .windowMinimizedChanged(token, _, _, _),
              let .windowNativeWithdrawalChanged(token, _, _, _),
              let .nativeFullscreenTransition(token, _, _, _, _),
-             let .managedReplacementMetadataChanged(token, _, _, _, _, _),
+             let .managedReplacementMetadataChanged(token, _, _, _, _, _, _),
              let .managedFocusRequested(token, _, _, _, _),
              let .managedFocusConfirmed(token, _, _, _, _):
             token
@@ -429,7 +430,7 @@ extension WMEvent {
             "window_native_withdrawal token=\(token) workspace=\(workspaceId.uuidString) withdrawn=\(withdrawn)"
         case let .nativeFullscreenTransition(token, workspaceId, _, change, _):
             "native_fullscreen token=\(token) workspace=\(workspaceId.uuidString) active=\(change.isNativeFullscreenActive)"
-        case let .managedReplacementMetadataChanged(token, workspaceId, monitorId, _, _, _):
+        case let .managedReplacementMetadataChanged(token, workspaceId, monitorId, _, _, _, _):
             "managed_replacement_metadata_changed token=\(token) workspace=\(workspaceId.uuidString) monitor=\(String(describing: monitorId))"
         case let .topologyChanged(displays, _):
             "topology_changed displays=\(displays.count)"

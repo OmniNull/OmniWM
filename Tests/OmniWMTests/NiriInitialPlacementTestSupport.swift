@@ -235,7 +235,7 @@ final class NiriInitialPlacementFixture {
         )
         let attempt = handler.admitFocusedWindowBeforeExternalFocusFallback(
             identity: .init(token: window.token, axRef: window.axRef), facts: facts,
-            requestDisposition: .unrelatedNoRequest, appFullscreen: false, allowsSelectedParentBorderContinuity: false
+            requestDisposition: .unrelatedNoRequest, appFullscreen: false, verifiesSelectedParent: false
         )
         XCTAssertEqual(attempt, .handled)
         XCTAssertNotNil(manager.entry(for: window.token))

@@ -37,7 +37,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
                 }
                 parameters += command.arguments.map { argument in
                     let name = argument.rawValue.replacingOccurrences(of: "-", with: "_")
-                    let type = argument.literalValues.map(union) ?? "string"
+                    let type = argument.acceptsConfigNumber ? "number" : argument.literalValues.map(union) ?? "string"
                     return "\(name): \(argument.acceptsConfigInteger ? "\(type) | number" : type)"
                 }
                 return "(\(parameters.joined(separator: ", "))) -> ConfigAction"
@@ -53,7 +53,8 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
 
     private func renderedCommandGroups(_ inventory: [ConfigScriptCommandParser.Group]) -> String {
         let entries = inventory.map { group in
-            "    CommandGroup{\(group.member.debugDescription), \(group.word.utf8.count)},"
+            "    CommandGroup{\(group.member.debugDescription), \(group.word.utf8.count), "
+                + "\(group.forms.contains { $0.arguments.contains(where: \.acceptsConfigNumber) })},"
         }
         return """
         // SPDX-License-Identifier: GPL-2.0-only
@@ -455,7 +456,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
 }
 
 private let lookupDefinitions = """
-export type ConfigRead = "workspaceWindows" | "windows" | "workspaces" | "monitors" | "placement" | "focusTarget" | "dwindle" | "marks" | "apps" | "rules" | "workspaceBar" | "shell" | "frames" | "columns" | "details"
+export type ConfigRead = "workspaceWindows" | "windows" | "workspaces" | "monitors" | "placement" | "focusTarget" | "dwindle" | "marks" | "apps" | "rules" | "workspaceBar" | "shell" | "inactiveDimming" | "frames" | "columns" | "details"
 export type ConfigReadOptions = { reads: { ConfigRead } }
 export type ConfigCommandOptions = { read reads: { read [number]: ConfigRead }?, read fromWidgets: boolean? }
 export type ConfigRect = { read x: number, read y: number, read width: number, read height: number }
@@ -513,7 +514,7 @@ export type ConfigRuleRow = {
     read axRole: string?, read axSubrole: string?, read layout: "auto" | "tile" | "float",
     read assignToWorkspace: string?, read assignToWorkspaceForAllWindows: boolean?,
     read initialContainerPrimarySpan: number?, read minWidth: number?, read minHeight: number?, read scratchpad: number?,
-    read borderPlacement: ("above" | "below")?,
+    read borderPlacement: ("above" | "below")?, read exemptFromInactiveDimming: boolean?,
     read passThrough: { read [number]: string }?,
     read specificity: number, read isValid: boolean, read invalidRegexMessage: string?,
     read validationMessages: { read [number]: string },
@@ -543,6 +544,9 @@ export type ConfigShellWidget = {
 export type ConfigShellReport = {
     read profile: string, read widgets: { read [number]: ConfigShellWidget }, read problems: { read [number]: string },
 }
+export type ConfigInactiveDimming = {
+    read enabled: boolean, read direction: "dark" | "light", read strength: number,
+}
 export type ConfigLookups = {
     read workspaceWindows: { read [number]: ConfigWindowRow }?,
     read windows: { read [number]: ConfigWindowRow }?,
@@ -556,10 +560,12 @@ export type ConfigLookups = {
     read rules: { read [number]: ConfigRuleRow }?,
     read workspaceBar: ConfigWorkspaceBar?,
     read shell: ConfigShellReport?,
+    read inactiveDimming: ConfigInactiveDimming?,
     read truncated: {
         read workspaceWindows: boolean?, read windows: boolean?, read workspaces: boolean?, read monitors: boolean?,
         read placement: boolean?, read focusTarget: boolean?, read dwindle: boolean?, read marks: boolean?,
         read apps: boolean?, read rules: boolean?, read workspaceBar: boolean?, read shell: boolean?,
+        read inactiveDimming: boolean?,
         read details: {
             read workspaceWindows: boolean?, read windows: boolean?, read workspaces: boolean?, read monitors: boolean?,
         }?,

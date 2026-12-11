@@ -88,10 +88,11 @@ public enum IPCRuleValidator {
             || rule.minWidth != nil
             || rule.minHeight != nil
             || rule.borderPlacement != nil
+            || rule.exemptFromInactiveDimming == true
             || (rule.scratchpad != nil && scratchpadError(for: rule) == nil)
         return hasEffect
             ? nil
-            : "Set a layout, workspace, scratchpad, initial container primary span, minimum size, or border placement — this rule has no effect"
+            : "Set a layout, workspace, scratchpad, initial container primary span, minimum size, border placement, or a Dim Inactive Windows exemption — this rule has no effect"
     }
 
     public static func scratchpadError(for rule: IPCRuleDefinition) -> String? {

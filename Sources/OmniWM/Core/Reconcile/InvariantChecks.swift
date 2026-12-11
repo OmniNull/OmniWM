@@ -141,7 +141,7 @@ extension FocusSessionSnapshot {
         violations: inout [ReconcileInvariantViolation]
     ) {
         if case let .external(identity) = nativeFocusOwner,
-           let parentToken = identity.verifiedManagedParentToken
+           let parentToken = identity.parentToken
         {
             if identity.exactToken == parentToken {
                 violations.append(

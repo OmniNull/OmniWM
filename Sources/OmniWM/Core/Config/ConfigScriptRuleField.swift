@@ -21,6 +21,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
     case minWidth
     case minHeight
     case borderPlacement
+    case exemptFromInactiveDimming
     case scratchpad
     case passThrough
 
@@ -40,7 +41,8 @@ enum ConfigScriptRuleField: String, CaseIterable {
         case .id: .uuid
         case .layout: .layout
         case .borderPlacement: .borderPlacement
-        case .assignToWorkspaceForAllWindows: .boolean
+        case .assignToWorkspaceForAllWindows,
+             .exemptFromInactiveDimming: .boolean
         case .initialContainerPrimarySpan,
              .minWidth,
              .minHeight: .number
@@ -97,6 +99,7 @@ enum ConfigScriptRuleField: String, CaseIterable {
             minWidth: values[.minWidth]?.number_value,
             minHeight: values[.minHeight]?.number_value,
             borderPlacement: borderPlacement,
+            exemptFromInactiveDimming: values[.exemptFromInactiveDimming]?.bool_value,
             scratchpad: values[.scratchpad].flatMap { Int(exactly: $0.number_value) }
         )
         let passThrough = try decodePassThrough(chords)

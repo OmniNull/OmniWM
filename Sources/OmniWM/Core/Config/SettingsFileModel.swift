@@ -37,6 +37,7 @@ struct SettingsFileModel: Codable, Equatable {
     var monitorNiriOverrides: [MonitorNiriSettings]
     var monitorDwindleOverrides: [MonitorDwindleSettings]
     var monitorGapOverrides: [MonitorGapSettings]
+    var monitorBorderOverrides: [MonitorBorderSettings]
     var shellPermissions: ShellPermissionDecisions
 
     struct General: Codable, Equatable {
@@ -166,6 +167,7 @@ extension SettingsFileModel {
         ) ?? []
         monitorGapOverrides = try container
             .decodeIfPresent([MonitorGapSettings].self, forKey: .monitorGapOverrides) ?? []
+        monitorBorderOverrides = try Self.decodeOptionalTable(.monitorBorderOverrides, from: container) ?? []
         shellPermissions = try container
             .decodeIfPresent(ShellPermissionDecisions.self, forKey: .shellPermissions) ?? ShellPermissionDecisions()
     }
@@ -209,6 +211,7 @@ extension SettingsFileModel {
         monitorNiriOverrides = export.monitorNiriSettings
         monitorDwindleOverrides = export.monitorDwindleSettings
         monitorGapOverrides = export.monitorGapSettings
+        monitorBorderOverrides = export.monitorBorderSettings
         shellPermissions = export.shellPermissions
         appTheming = export.appTheming
     }
@@ -241,6 +244,7 @@ extension SettingsFileModel {
             dwindle: dwindle,
             monitorDwindleSettings: monitorDwindleOverrides,
             monitorGapSettings: monitorGapOverrides,
+            monitorBorderSettings: monitorBorderOverrides,
             preventSleepEnabled: general.preventSleepEnabled,
             updateChecksEnabled: general.updateChecksEnabled,
             ipcEnabled: general.ipcEnabled,

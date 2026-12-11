@@ -146,6 +146,8 @@ struct BorderSettingsTab: View {
             }
             .id("Window Borders")
 
+            InactiveWindowDimmingSection(borders: settings.borders, controller: controller)
+
             Section("About") {
                 Text("Borders are displayed around the currently focused window.")
                     .font(.footnote)

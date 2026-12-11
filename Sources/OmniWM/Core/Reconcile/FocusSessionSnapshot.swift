@@ -26,19 +26,23 @@ struct ExternalFocusIdentity: Equatable, Sendable {
     let pid: pid_t?
     let windowId: Int?
     let verifiedManagedParentToken: WindowToken?
+    let modalParentToken: WindowToken?
 
     init(
         pid: pid_t?,
         windowId: Int?,
-        verifiedManagedParentToken: WindowToken? = nil
+        verifiedManagedParentToken: WindowToken? = nil,
+        modalParentToken: WindowToken? = nil
     ) {
         self.pid = pid
         self.windowId = windowId
-        self.verifiedManagedParentToken = if pid != nil, windowId != nil {
-            verifiedManagedParentToken
-        } else {
-            nil
-        }
+        let exact = pid != nil && windowId != nil
+        self.verifiedManagedParentToken = exact ? verifiedManagedParentToken : nil
+        self.modalParentToken = exact && verifiedManagedParentToken == nil ? modalParentToken : nil
+    }
+
+    var parentToken: WindowToken? {
+        verifiedManagedParentToken ?? modalParentToken
     }
 
     var exactToken: WindowToken? {
@@ -51,23 +55,23 @@ struct ExternalFocusIdentity: Equatable, Sendable {
     }
 
     func clearingVerifiedManagedParent() -> ExternalFocusIdentity {
-        guard verifiedManagedParentToken != nil else { return self }
+        guard parentToken != nil else { return self }
         return ExternalFocusIdentity(pid: pid, windowId: windowId)
     }
 
     func rekeying(from oldToken: WindowToken, to newToken: WindowToken) -> ExternalFocusIdentity {
         let rekeysExternalToken = exactToken == oldToken
+        let keepsParent = !rekeysExternalToken && parentToken != oldToken
         return ExternalFocusIdentity(
             pid: rekeysExternalToken ? newToken.pid : pid,
             windowId: rekeysExternalToken ? newToken.windowId : windowId,
-            verifiedManagedParentToken: rekeysExternalToken || verifiedManagedParentToken == oldToken
-                ? nil
-                : verifiedManagedParentToken
+            verifiedManagedParentToken: keepsParent ? verifiedManagedParentToken : nil,
+            modalParentToken: keepsParent ? modalParentToken : nil
         )
     }
 
     func removingManagedToken(_ token: WindowToken) -> ExternalFocusIdentity {
-        if exactToken == token || verifiedManagedParentToken == token {
+        if exactToken == token || parentToken == token {
             return clearingVerifiedManagedParent()
         }
         return self
@@ -83,13 +87,15 @@ enum NativeFocusOwner: Equatable, Sendable {
     static func external(
         pid: pid_t?,
         windowId: Int?,
-        verifiedManagedParentToken: WindowToken? = nil
+        verifiedManagedParentToken: WindowToken? = nil,
+        modalParentToken: WindowToken? = nil
     ) -> NativeFocusOwner {
         .external(
             ExternalFocusIdentity(
                 pid: pid,
                 windowId: windowId,
-                verifiedManagedParentToken: verifiedManagedParentToken
+                verifiedManagedParentToken: verifiedManagedParentToken,
+                modalParentToken: modalParentToken
             )
         )
     }

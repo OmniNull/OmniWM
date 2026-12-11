@@ -226,6 +226,10 @@ See [cycling widths](/features/macos-fusion/#resizing) for how `cycle-size` and 
 | `command toggle-quake-terminal` | — | shared | Toggle the configured Quake terminal |
 | `command toggle-overview` | — | shared | Open Overview when it is closed, or dismiss it onto the current selection when it is open |
 | `command toggle-system-stats` | — | shared | Toggle the system stats popup when a workspace-bar System Stats button is available |
+| `command toggle-inactive-dimming` | — | shared | **Unreleased.** Turn [Dim Inactive Windows](/features/dim-inactive-windows/) on or off and save the setting |
+| `command set-inactive-dimming` | `<on\|off>` | shared | **Unreleased.** Turn Dim Inactive Windows on or off and save the setting |
+| `command set-inactive-dimming direction` | `<dark\|light>` | shared | **Unreleased.** Dim inactive windows toward dark or light and save the setting |
+| `command set-inactive-dimming strength` | `<0-1>` | shared | **Unreleased.** Set how far inactive windows move, from `0` to `1` (`0.05` is 5%), and save the setting |
 
 For example, run `omniwmctl command hidden-bar panel` to show or dismiss the Hidden Bar panel.
 

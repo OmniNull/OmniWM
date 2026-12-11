@@ -47,6 +47,12 @@ struct LauncherShortcut: Codable, Equatable, Sendable {
     let lastUsed: Date
 }
 
+struct InactiveDimmingRecord: Codable, Equatable, Sendable {
+    let windowId: UInt32
+    let pid: Int32
+    let start: UInt64
+}
+
 struct RuntimeCommunityUpdates: Codable, Equatable, Sendable {
     let source: String
     let count: Int
@@ -72,6 +78,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var launchOverlayPlayedVersion: String?
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
+    var inactiveDimmingRecords: [InactiveDimmingRecord]?
 }
 
 @MainActor
@@ -95,6 +102,7 @@ final class RuntimeStateStore {
     private var state: RuntimeState
     private var pendingSave: PendingSave?
     private var saveRevision: UInt64 = 0
+    private(set) var persistedRevision: UInt64 = 0
     private var saveTask: Task<Void, Never>?
 
     init(
@@ -153,6 +161,7 @@ final class RuntimeStateStore {
             if pendingSave?.revision == save.revision {
                 pendingSave = nil
             }
+            persistedRevision = max(persistedRevision, save.revision)
             return true
         case let .failure(error):
             Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
@@ -414,6 +423,24 @@ final class RuntimeStateStore {
 }
 
 extension RuntimeStateStore {
+    var latestRevision: UInt64 {
+        saveRevision
+    }
+
+    func hasPersisted(through revision: UInt64) -> Bool {
+        persistedRevision >= revision
+    }
+
+    var inactiveDimmingRecords: [InactiveDimmingRecord] {
+        get { state.inactiveDimmingRecords ?? [] }
+        set {
+            let stored = newValue.isEmpty ? nil : newValue
+            guard state.inactiveDimmingRecords != stored else { return }
+            state.inactiveDimmingRecords = stored
+            scheduleSave()
+        }
+    }
+
     var screenRecordingPromptDeclined: Bool {
         get { state.screenRecordingPromptDeclined ?? false }
         set {

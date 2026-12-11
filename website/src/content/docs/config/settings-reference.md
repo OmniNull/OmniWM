@@ -235,6 +235,9 @@ Border drawn around the focused window. Finder's Quick Look previews get no bord
 | `glow.opacity` | float | `0.6` | Glow opacity from `0` through `1`. |
 | `glow.color` | optional color table | absent | Overrides the glow color in light appearance. When absent, the glow inherits the border's solid color or gradient endpoints. |
 | `glow.darkColor` | optional color table | absent | Glow color used in dark appearance. Falls back to `glow.color`, then to the border colors. |
+| `inactiveWindowDimming.enabled` | boolean | `false` | **Unreleased** (available when building from `main`). Dims every managed tiled and floating window except the focused one, on all displays. Unmanaged windows, OmniWM's own windows, utility and Picture-in-Picture windows and native fullscreen windows keep their normal brightness. Dimming pauses while an unmanaged app or nothing has focus and while Overview is open, and waits for workspace slides to finish. Keep one display bright with [`monitorBorderOverrides`](#per-monitor-overrides), or one app with the [`exemptFromInactiveDimming`](#apprules) rule effect. See [Dim Inactive Windows](/features/dim-inactive-windows/). |
+| `inactiveWindowDimming.direction` | string | `"dark"` | **Unreleased**. `dark` moves inactive windows toward black; `light` moves them toward white. |
+| `inactiveWindowDimming.strength` | float | `0.05` | **Unreleased**. How far inactive windows move, from `0` to `1` (0–100%). Values outside that range are clamped. If OmniWM quits unexpectedly, the next launch restores any window it left dimmed. |
 
 Gradient and glow are composable. A missing table preserves solid rendering. Non-finite or structurally invalid values preserve the previous valid appearance; finite gradient color components are clamped to `0...1`, while glow radius and opacity must remain within their documented ranges. Glow reuses the border's solid color or gradient endpoints unless `glow.color` or `glow.darkColor` overrides it, so a gradient border produces a spatially matching gradient glow by default.
 
@@ -720,6 +723,7 @@ Array of per-app window rules, editable in the **App Rules** window. Matchers se
 | `minWidth` *(optional)* | float | Minimum layout width in points. |
 | `minHeight` *(optional)* | float | Minimum layout height in points. |
 | `borderPlacement` *(optional)* | string | `above` or `below`: draws the focus border above or just under matching windows. The most specific matching rule that sets it wins, ties follow list order, and `borders.aboveWindows` applies when none does. Below: the window's shadow can dim the border; this keeps the border from triggering Webex's floating mini window. Above: the settled border draws above the window's shadow; Webex may switch to its floating mini window while the meeting is focused. |
+| `exemptFromInactiveDimming` *(optional)* | boolean | **Unreleased** (available when building from `main`). `true` keeps matching windows at full brightness while [Dim Inactive Windows](/features/dim-inactive-windows/) is on. Any matching rule with it set exempts the window; `false` or leaving it out adds nothing. |
 | `passThrough` *(optional)* | string array | Shortcuts that go to the app instead of OmniWM while a matching window has focus, such as `{ "Option+H", "Option+L" }`. Up to 64, with the same names as [`keymap.set`](/config/init-luau/#functions). When several rules match, the app gets all of their shortcuts. Global keyboard shortcuts only. Set them in App Rules or `settings.luau`. |
 | `scratchpad` *(optional)* | integer | [Scratchpad](/features/scratchpads/#joining-by-app-rule) slot (`1`–`10`) that matching windows join when OmniWM starts managing them. Forms one [destination](/features/app-rules/#rule-destination) with `assignToWorkspace`, so a rule can't set both; it also can't be combined with `layout = "tile"`. Such a rule, or a slot outside `1`–`10`, loads with a validation message and its `scratchpad` is ignored. |
 
@@ -817,7 +821,7 @@ Both Boolean keys are optional and default to `true`. Turning a service off canc
 
 ## Per-monitor overrides
 
-Five arrays hold per-monitor exceptions to the global tables. Every entry requires `monitorName`. Use the display’s `monitorDisplayUUID`; for a display without a UUID, supply both `monitorDisplayId` and `monitorName`. A name alone does not match a display. All entries except orientation also carry an `id` UUID identifying the override row, not the display. Override keys are all optional — an omitted key falls back to the corresponding global setting. All five arrays default to empty. Custom routing grids live separately in [`routing.arrangements`](#routing).
+Six arrays hold per-monitor exceptions to the global tables. Every entry requires `monitorName`. Use the display’s `monitorDisplayUUID`; for a display without a UUID, supply both `monitorDisplayId` and `monitorName`. A name alone does not match a display. All entries except orientation also carry an `id` UUID identifying the override row, not the display. Override keys are all optional — an omitted key falls back to the corresponding global setting. All six arrays default to empty. Custom routing grids live separately in [`routing.arrangements`](#routing).
 
 Each override is one record in a list. Add a record to `monitorGapOverrides` to override a display’s gap settings. Remove that record to restore the global values. An empty or omitted list has no overrides.
 
@@ -834,6 +838,7 @@ When `workspaceBar.enabled = false`, no monitor can show its bar. Saved `monitor
 | `monitorNiriOverrides` | `visibleContainerCount`, `fitToVisibleContainerCount`, `defaultContainerPrimarySpan`, `centerFocusedColumn`, `alwaysCenterSingleColumn`, `singleWindowFit`, `infiniteLoop`, `allowOverscroll`, `overscrollVisibleStripPercent`, `edgePeekPercent` — see [`niri`](#niri) |
 | `monitorDwindleOverrides` | `smartSplit`, `defaultSplitRatio`, `splitWidthMultiplier`, `singleWindowFit`, `useGlobalGaps`, `innerGap` — see [`dwindle`](#dwindle) |
 | `monitorGapOverrides` | `innerGap`, `outerGapLeft`, `outerGapRight`, `outerGapTop`, `outerGapBottom`, `fullscreenUsesOuterGaps` — see [`gaps`](#gaps) |
+| `monitorBorderOverrides` | **Unreleased**. `inactiveWindowDimming = false` keeps that display's windows bright while Dim Inactive Windows is on. It can't turn dimming on while `borders.inactiveWindowDimming.enabled` is off — see [`borders`](#borders) |
 
 **Unreleased** (available when building from `main`). `monitorBarOverrides` can also set [`fillLeftOfNotchWidth`](#workspacebar).
 

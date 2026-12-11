@@ -3,10 +3,10 @@
 
 enum SettingsFieldID: String, CaseIterable {
     case appRules, appTheming, appearance, borders, clipboard, commandPalette, dwindle, focus, gaps, general, gestures
-    case hiddenBar, hotkeys, island, keyboardModes, launcher, monitorBarOverrides, monitorDwindleOverrides
-    case monitorGapOverrides, monitorNiriOverrides, monitorOrientationOverrides, monitors, mouseWarp, niri, overview
-    case quakeTerminal, routing, scratchpads, shellPermissions, statusBar, statusMenu, windowSwitcher, workspaceBar
-    case workspaces
+    case hiddenBar, hotkeys, island, keyboardModes, launcher, monitorBarOverrides, monitorBorderOverrides
+    case monitorDwindleOverrides, monitorGapOverrides, monitorNiriOverrides, monitorOrientationOverrides, monitors
+    case mouseWarp, niri, overview, quakeTerminal, routing, scratchpads, shellPermissions, statusBar, statusMenu
+    case windowSwitcher, workspaceBar, workspaces
     case appThemingCustom = "appTheming.custom"
     case appThemingGhostty = "appTheming.ghostty"
     case appThemingGhosttyEnabled = "appTheming.ghostty.enabled"
@@ -37,6 +37,10 @@ enum SettingsFieldID: String, CaseIterable {
     case bordersGradientEnabled = "borders.gradient.enabled"
     case bordersGradientEnd = "borders.gradient.end"
     case bordersGradientStart = "borders.gradient.start"
+    case bordersInactiveWindowDimming = "borders.inactiveWindowDimming"
+    case bordersInactiveWindowDimmingDirection = "borders.inactiveWindowDimming.direction"
+    case bordersInactiveWindowDimmingEnabled = "borders.inactiveWindowDimming.enabled"
+    case bordersInactiveWindowDimmingStrength = "borders.inactiveWindowDimming.strength"
     case bordersWidth = "borders.width"
     case clipboardHistoryEnabled = "clipboard.historyEnabled"
     case clipboardIgnoredTypes = "clipboard.ignoredTypes"
