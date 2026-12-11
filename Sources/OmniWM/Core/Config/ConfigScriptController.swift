@@ -393,7 +393,7 @@ extension ConfigScriptController {
         }
         if rulesChanged { onRulesChanged?() }
         if previous.scriptBindings != resolved.scriptBindings || previous.namedModes != resolved.namedModes
-            || previous.overrides != resolved.overrides
+            || previous.overrides != resolved.overrides || previous.commandLabels != resolved.commandLabels
         {
             didChangeBindings(resolved)
         }

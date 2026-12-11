@@ -936,8 +936,8 @@ export type ConfigDispatch =
     & { read dispatch: (kind: "shell", action: "trigger", widget: string, name: string, value: string?) -> () }
     & ConfigBatchDispatch
 export type ConfigKeymap =
-    { read set: (chord: string, action: ConfigAction, options: { read modeKey: string?, read mode: string?, read repeatWhileHeld: boolean?, read onRelease: boolean?, read reads: nil }?) -> () }
-    & { read set: (chord: string, callback: ConfigFunction, options: { read modeKey: string?, read mode: string?, read repeatWhileHeld: boolean?, read onRelease: boolean?, read reads: { read [number]: ConfigRead }? }?) -> () }
+    { read set: (chord: string, action: ConfigAction, options: { read modeKey: string?, read mode: string?, read label: string?, read repeatWhileHeld: boolean?, read onRelease: boolean?, read reads: nil }?) -> () }
+    & { read set: (chord: string, callback: ConfigFunction, options: { read modeKey: string?, read mode: string?, read label: string?, read repeatWhileHeld: boolean?, read onRelease: boolean?, read reads: { read [number]: ConfigRead }? }?) -> () }
     & { read mode: (name: string, options: { read oneShot: boolean? }?) -> ConfigAction }
 export type ConfigTimers = { read timer: (interval: ConfigTimerOptions, handler: () -> ()) -> ConfigTimer }
     & { read timer: (interval: ConfigTimerOptions, handler: ConfigFunction, callbackOptions: ConfigReadOptions) -> ConfigTimer }

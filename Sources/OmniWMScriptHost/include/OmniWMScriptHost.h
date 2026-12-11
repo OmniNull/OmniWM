@@ -616,6 +616,7 @@ typedef bool (*omni_config_shell_control_callback)(void *context, const omni_con
 typedef struct omni_config_binding_options {
     omni_config_span mode_key;
     omni_config_span mode;
+    omni_config_span label;
     uint32_t reads;
     bool repeat_while_held;
     bool on_release;

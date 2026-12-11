@@ -522,6 +522,8 @@ omni_config_binding_options callbackOptions(lua_State *L, ConfigVM &vm, omni_con
             options.mode_key = token(L, vm, -1, site);
         } else if (binding && key == "mode") {
             options.mode = token(L, vm, -1, site);
+        } else if (binding && key == "label") {
+            options.label = token(L, vm, -1, site);
         } else if (binding && key == "repeatWhileHeld") {
             if (lua_type(L, -1) != LUA_TBOOLEAN) {
                 reject(L, vm, site, "repeatWhileHeld expects a boolean");
@@ -543,7 +545,7 @@ omni_config_binding_options callbackOptions(lua_State *L, ConfigVM &vm, omni_con
             readEventFilter(L, vm, site, *filter);
         } else {
             reject(L, vm, site, binding ?
-                "unknown keymap.set option; expected modeKey, mode, repeatWhileHeld, onRelease or reads on a function" :
+                "unknown keymap.set option; expected modeKey, mode, label, repeatWhileHeld, onRelease or reads on a function" :
                 fromWidgets ? "unknown command option; expected reads or fromWidgets" :
                 filter ? "unknown event option; expected reads or filter" : "unknown callback option; expected reads");
         }

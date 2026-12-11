@@ -50,7 +50,7 @@ Shortcuts, commands, event listeners, rules and placement policies are declared 
 
 | Call | What it does |
 | --- | --- |
-| `omniwm.keymap.set(chord, action, opts?)` | Binds a shortcut, such as `"Control+Option+K"`, to an action. `opts.modeKey` also binds a key for Prefix and Window mode. With `opts.mode`, the chord is a key inside a [key mode](#key-modes) instead. Use `opts.repeatWhileHeld = true` to [repeat](#repeat-while-held) a mode key or sided shortcut. Set `opts.onRelease = true` to [run on release](#run-on-release). |
+| `omniwm.keymap.set(chord, action, opts?)` | Binds a shortcut, such as `"Control+Option+K"`, to an action. `opts.modeKey` also binds a key for Prefix and Window mode. With `opts.mode`, the chord is a key inside a [key mode](#key-modes) instead. Use `opts.repeatWhileHeld = true` to [repeat](#repeat-while-held) a mode key or sided shortcut. Set `opts.onRelease = true` to [run on release](#run-on-release). `opts.label` names the shortcut in the key mode indicator and Settings' Script Shortcuts list; without it, a function shows as Script Function. |
 | `omniwm.keymap.mode(name, opts?)` | Declares a [key mode](#key-modes) and returns the action that enters it. Set `opts.oneShot = true` for a [one-shot mode](#one-shot-modes). |
 | `omniwm.keymap.set(chord, function(ctx) … end, opts?)` | Runs a function instead. `opts` can also hold `reads`. |
 | `omniwm.command(name, function(ctx) … end, opts?)` | Adds a command to the command palette. Set `opts.fromWidgets = true` to let [OmniShell buttons](#commands-from-widgets) run it. |

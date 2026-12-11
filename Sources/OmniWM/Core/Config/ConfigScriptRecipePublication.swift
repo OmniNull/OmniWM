@@ -45,6 +45,7 @@ struct ConfigScriptRecipePublication {
         }
         shortcuts.scriptBindings += recipeBindings
         shortcuts.namedModes = NamedKeyModes(shortcuts.namedModes.modes + resolved.namedModes.modes)
+        shortcuts.commandLabels.merge(resolved.commandLabels) { $1 }
         rules += evaluation.rules
         commands += evaluation.namedCommands
         placements += evaluation.placements

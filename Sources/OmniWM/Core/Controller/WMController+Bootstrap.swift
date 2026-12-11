@@ -257,6 +257,7 @@ extension WMController {
             force: force,
             preservingRegistrations: resolved?.preservingRegistrations == true
         )
+        keyboardModeIndicator.commandLabels = resolved?.commandLabels ?? [:]
         mouseEventHandler.syncTapFilterSnapshot()
         if scriptResolution == nil {
             configScript?.publishDiagnostics(overrides: resolved?.overrides)

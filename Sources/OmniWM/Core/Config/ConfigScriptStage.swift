@@ -132,7 +132,8 @@ extension ConfigScriptStage {
                 do throws(ConfigScriptError) {
                     let stage = context.assumingMemoryBound(to: ConfigScriptStage.self)
                     let id = stage.pointee.register(functionID)
-                    let action = Action(command: .configFunction(id), text: "function")
+                    let command = HotkeyCommand.configFunction(id)
+                    let action = Action(command: command, text: command.displayName)
                     try stage.pointee.bind(chord, action: action, options: options, location: location)
                     return true
                 } catch let failure {
@@ -312,12 +313,14 @@ extension ConfigScriptStage {
             throw ConfigScriptError(line: nil, message: "Invalid keyboard chord '\(raw)'.")
         }
         let reads = ConfigScriptReads(rawValue: options.reads)
+        let label = try options.label.data == nil ? nil : Self.string(options.label)
+        var row = ConfigScriptBinding(
+            rawChord: raw, chord: chord, command: action.command, commandText: label ?? action.text,
+            line: Int(location.line), source: sources.name(of: location.source_id), reads: reads,
+            repeatWhileHeld: options.repeat_while_held, onRelease: options.on_release, label: label
+        )
         if options.mode.data != nil {
-            try bind(ConfigScriptBinding(
-                rawChord: raw, chord: chord, command: action.command, commandText: action.text,
-                line: Int(location.line), source: sources.name(of: location.source_id), reads: reads,
-                repeatWhileHeld: options.repeat_while_held, onRelease: options.on_release
-            ), inMode: Self.string(options.mode))
+            try bind(row, inMode: Self.string(options.mode))
             return
         }
         var modeKey: KeyBinding?
@@ -339,11 +342,8 @@ extension ConfigScriptStage {
                 message: "'\(raw)' for \(action.command.displayName) conflicts with \(prior.command.displayName) at \(prior.source):\(prior.line)."
             )
         }
-        bindings.append(ConfigScriptBinding(
-            rawChord: raw, chord: chord, command: action.command, commandText: action.text, line: Int(location.line),
-            source: sources.name(of: location.source_id), modeKey: modeKey, reads: reads,
-            repeatWhileHeld: options.repeat_while_held, onRelease: options.on_release
-        ))
+        row.modeKey = modeKey
+        bindings.append(row)
     }
 }
 

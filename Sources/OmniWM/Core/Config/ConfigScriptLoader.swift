@@ -18,6 +18,7 @@ struct ConfigScriptBinding: Equatable, Sendable {
     var reads: ConfigScriptReads = []
     var repeatWhileHeld = false
     var onRelease = false
+    var label: String?
 }
 
 struct ConfigScriptNamedMode: Equatable, Sendable {

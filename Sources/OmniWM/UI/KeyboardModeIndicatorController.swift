@@ -24,6 +24,7 @@ final class KeyboardModeIndicatorController {
     private var surfaces: [Monitor.ID: Surface] = [:]
     private(set) var kind = KeyboardModeKind.normal
     private(set) var guideMonitorId: Monitor.ID?
+    var commandLabels: [KeyboardModeLabelKey: String] = [:]
 
     init(ownedWindowRegistry: OwnedWindowRegistry = .shared) {
         self.ownedWindowRegistry = ownedWindowRegistry
