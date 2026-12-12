@@ -38,6 +38,14 @@ extension ShellDesktopEditor {
         snapshot?.schemas[widget] ?? snapshot?.schemas[ShellSlotID.base(widget)]
     }
 
+    func componentOptions(for widget: String) -> [String: ShellComponentOption]? {
+        let base = ShellSlotID.base(widget)
+        guard let options = schema(for: widget)?.options, !options.isEmpty,
+              layout?.widgets.contains(where: { $0.name == base && $0.isBarComponent }) == true
+        else { return nil }
+        return options
+    }
+
     func values(for widget: String) -> [String: ShellComponentValue] {
         snapshot.map { ShellWidgetSettingsModel.values(widget: widget, config: $0.config) } ?? [:]
     }

@@ -12,13 +12,6 @@ struct ShellDesktopWidgetInspector: View {
         editor.schema(for: widget)
     }
 
-    private var componentOptions: [String: ShellComponentOption]? {
-        guard let options = schema?.options, !options.isEmpty,
-              editor.layout?.widgets.contains(where: { $0.name == widget && $0.isBarComponent }) == true
-        else { return nil }
-        return options
-    }
-
     var body: some View {
         headerSection
         optionsSection
@@ -61,7 +54,7 @@ struct ShellDesktopWidgetInspector: View {
             if ShellSlotID.base(widget) == "status-item", !runningItems.isEmpty {
                 statusItemQuickPicker
             }
-            if let options = componentOptions {
+            if let options = editor.componentOptions(for: widget) {
                 ShellDesktopStagedOptions(editor: editor, widget: widget, options: options)
             } else {
                 ForEach(schema?.options.keys.sorted() ?? [], id: \.self) { key in
