@@ -23,6 +23,7 @@ SIGNING_IDENTITY = "Developer ID Application: Oliver Nikolic (VF8LDJRGFM)"
 NOTARIZE_PROFILE = "OmniWM-Notarize"
 APP_ZIP_INFO_PLIST = "OmniWM.app/Contents/Info.plist"
 MACOS_ASSET_SUFFIX_MINIMUM = (27,)
+SWIFT_INT_MAX = (1 << 63) - 1
 MANIFEST_SCHEMA = 4
 PUBLIC_STAGES = ("tag", "release", "main")
 PREVIOUS_PUBLIC_STAGES = ("main", "tag", "release")
@@ -182,10 +183,13 @@ def app_zip_minimum_macos(path: Path) -> str:
     except (zipfile.BadZipFile, plistlib.InvalidFileException, ExpatError) as error:
         raise ReleaseError(f"Cannot read {APP_ZIP_INFO_PLIST} from {path.name}: {error}") from error
     minimum = plist.get("LSMinimumSystemVersion") if isinstance(plist, dict) else None
-    require(
-        isinstance(minimum, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", minimum) is not None,
-        f"{path.name} has an invalid or missing LSMinimumSystemVersion",
-    )
+    invalid = f"{path.name} has an invalid or missing LSMinimumSystemVersion"
+    require(isinstance(minimum, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", minimum), invalid)
+    try:
+        components = parse_version(minimum)
+    except ValueError as error:
+        raise ReleaseError(invalid) from error
+    require(components[0] > 0 and max(components) <= SWIFT_INT_MAX, invalid)
     return minimum
 
 

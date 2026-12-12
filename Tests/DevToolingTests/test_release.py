@@ -437,8 +437,27 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse(any(command[:3] == ["gh", "release", "create"] for command in self.commands))
         self.assertEqual(self.manager.load_manifest(self.version)["state"], "published")
 
+    def test_app_zip_minimum_accepts_short_versions_and_the_largest_swift_int(self):
+        for minimum in ("27", "27.0", "27.9223372036854775807", "27.0.9223372036854775807"):
+            with self.subTest(minimum=minimum):
+                self.write_app_zip(minimum)
+                parsed = RELEASE.app_zip_minimum_macos(self.paths["app"])
+                self.assertEqual(parsed, minimum)
+                RELEASE.require_release_minimum_macos(parsed)
+
+    def test_app_zip_minimum_rejects_components_outside_the_updater_range(self):
+        for minimum in ("0.1", "92233720368547758070.0", "27.0.9223372036854775808", "27." + "9" * 5000):
+            with self.subTest(minimum=minimum):
+                self.write_app_zip(minimum)
+                with self.assertRaisesRegex(RELEASE.ReleaseError, "invalid or missing LSMinimumSystemVersion"):
+                    RELEASE.app_zip_minimum_macos(self.paths["app"])
+
     def test_new_publish_rejects_an_old_or_invalid_minimum_before_public_mutation(self):
-        for minimum, message in (("26.10", "require macOS 27"), ("unknown", "invalid or missing LSMinimumSystemVersion")):
+        for minimum, message in (
+            ("26.10", "require macOS 27"),
+            ("unknown", "invalid or missing LSMinimumSystemVersion"),
+            ("27.9223372036854775808", "invalid or missing LSMinimumSystemVersion"),
+        ):
             with self.subTest(minimum=minimum):
                 self.write_app_zip(minimum)
                 self.manifest["assets"]["app"]["sha256"] = RELEASE.sha256_file(self.paths["app"])
