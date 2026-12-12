@@ -268,22 +268,17 @@ extension AXEventHandler {
         causalGeneration: UInt64?,
         controller: WMController
     ) -> UInt64 {
-        recordNiriCreateFocusTrace(
-            .init(
-                kind: .activationSourceObserved(
-                    pid: pid,
-                    source: source
-                )
-            )
-        )
+        recordNiriCreateFocusTrace(.init(kind: .activationSourceObserved(pid: pid, source: source)))
         controller.scratchpadStacking.noteScratchpadStackingAppActivation(pid: pid, source: source)
         if let causalGeneration { return causalGeneration }
-        invalidateActivationObservations()
+        let repeatsActivation = activatingTabAnchor?.activatingPID == pid
+            && controller.workspaceManager.nativeFocusOwner == .external(pid: pid, windowId: nil)
+        invalidateActivationObservations(preservingTabAnchor: repeatsActivation)
         return latestActivationObservationGeneration
     }
 
-    func invalidateActivationObservations() {
-        activatingTabAnchor = nil
+    func invalidateActivationObservations(preservingTabAnchor: Bool = false) {
+        if !preservingTabAnchor { activatingTabAnchor = nil }
         latestActivationObservationGeneration = nextActivationObservationGeneration
         nextActivationObservationGeneration &+= 1
     }

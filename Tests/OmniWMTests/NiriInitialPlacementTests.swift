@@ -111,7 +111,9 @@ final class NiriInitialPlacementTests: XCTestCase {
     }
 
     func testActivationBeforeCreationKeepsTheTabAnchorOnlyForTheOpeningApp() async throws {
-        enum Activation: CaseIterable { case openingApp, otherApp, invalidated, knownWindow, resolved }
+        enum Activation: CaseIterable {
+            case openingApp, duplicate, superseded, otherApp, invalidated, knownWindow, resolved
+        }
         for activation in Activation.allCases {
             let fixture = try Fixture()
             defer { fixture.stop() }
@@ -129,6 +131,12 @@ final class NiriInitialPlacementTests: XCTestCase {
             controller.eventIntake.open(sink: controller.eventInterpreter)
             defer { controller.eventIntake.close() }
             controller.factResolver.factProvider = { _ in nil }
+            if activation == .duplicate || activation == .superseded {
+                XCTAssertTrue(fixture.handler.handleAppActivation(pid: activatingPID, source: .cgsFrontAppChanged))
+                if activation == .superseded {
+                    XCTAssertTrue(fixture.handler.handleAppActivation(pid: fixture.window().token.pid))
+                }
+            }
             XCTAssertTrue(fixture.handler.handleAppActivation(pid: activatingPID))
             XCTAssertEqual(fixture.manager.nativeFocusOwner, .external(pid: activatingPID, windowId: nil))
             if activation == .invalidated {
@@ -146,7 +154,7 @@ final class NiriInitialPlacementTests: XCTestCase {
             await fixture.finishCreates()
 
             _ = try fixture.plan()
-            if activation == .openingApp {
+            if activation == .openingApp || activation == .duplicate {
                 try assertTab(incoming, after: anchor, in: fixture)
             } else {
                 try fixture.assertOwnColumn(incoming, displayMode: .normal)
