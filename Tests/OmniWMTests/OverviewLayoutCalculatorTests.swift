@@ -25,6 +25,7 @@ final class OverviewLayoutCalculatorTests: XCTestCase {
                     layout.searchBarFrame.maxY,
                     viewport.maxY - safeAreaInset - OverviewLayoutMetrics.searchBarPadding * scale
                 )
+                XCTAssertEqual(layout.searchBarFrame.midX, viewport.midX)
                 XCTAssertLessThan(section.labelFrame.maxY, layout.searchBarFrame.minY)
                 XCTAssertEqual(layout.viewportFrame, viewport)
                 XCTAssertEqual(
@@ -77,7 +78,7 @@ final class OverviewLayoutCalculatorTests: XCTestCase {
         let (layout, handles) = makeMixedLayout()
         let section = try XCTUnwrap(layout.workspaceSections.first)
 
-        XCTAssertEqual(layout.searchBarFrame, CGRect(x: 50, y: 620, width: 500, height: 55))
+        XCTAssertEqual(layout.searchBarFrame, CGRect(x: -25, y: 620, width: 650, height: 55))
         XCTAssertEqual(layout.viewportFrame, CGRect(x: -200, y: -100, width: 1000, height: 800))
         XCTAssertEqual(section.name, "Generic")
         XCTAssertTrue(section.isActive)

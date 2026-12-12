@@ -21,13 +21,17 @@ struct OverviewLayoutGeometry {
 
     init(screenFrame: CGRect, scale: CGFloat, topSafeAreaInset: CGFloat = 0) {
         let metricsScale = OverviewLayoutCalculator.clampedScale(scale)
-        let scaledSearchBarHeight = OverviewLayoutMetrics.searchBarHeight * metricsScale
+        let scaledSearchBarHeight = max(36, OverviewLayoutMetrics.searchBarHeight * metricsScale)
         let scaledSearchBarPadding = OverviewLayoutMetrics.searchBarPadding * metricsScale
+        let searchBarWidth = min(
+            max(OverviewLayoutMetrics.searchBarMinimumWidth, OverviewLayoutMetrics.searchBarWidth * metricsScale),
+            max(0, screenFrame.width - 32)
+        )
         let searchBarY = screenFrame.maxY - max(0, topSafeAreaInset) - scaledSearchBarHeight - scaledSearchBarPadding
         let searchBarFrame = CGRect(
-            x: screenFrame.minX + screenFrame.width * 0.25,
+            x: screenFrame.midX - searchBarWidth / 2,
             y: searchBarY,
-            width: screenFrame.width * 0.5,
+            width: searchBarWidth,
             height: scaledSearchBarHeight
         )
 
