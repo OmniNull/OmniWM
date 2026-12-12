@@ -194,6 +194,8 @@ struct StatusMenuFocusModifier: ViewModifier {
 }
 
 struct StatusMenuPanelView: View {
+    private static let backTab = SwiftUI.KeyEquivalent("\u{19}")
+
     let model: StatusMenuModel
     let page: StatusMenuPage
     let presentation: StatusMenuPresentation
@@ -333,9 +335,11 @@ struct StatusMenuPanelView: View {
             dismissMenu.dismiss()
             return .handled
         }
-        .onKeyPress(keys: [.tab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
-            guard StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers, allowingShift: press.key == .tab)
-            else { return .ignored }
+        .onKeyPress(keys: [.tab, Self.backTab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+            let isBackTab = press.key == Self.backTab || (press.key == .tab && press.modifiers.contains(.shift))
+            guard StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers, allowingShift: isBackTab) else {
+                return .ignored
+            }
             presentation.noteKeyboardUse()
             if press.key == .leftArrow {
                 guard page != .root else { return .ignored }
@@ -352,8 +356,7 @@ struct StatusMenuPanelView: View {
                 return .handled
             }
             guard !focusOrder.isEmpty else { return .ignored }
-            let backwards = press.key == .upArrow
-                || (press.key == .tab && press.modifiers.contains(.shift))
+            let backwards = press.key == .upArrow || isBackTab
             if let next = StatusMenuFocusNavigation.move(from: focusedItem, in: focusOrder, backwards: backwards) {
                 focusedItem = next
                 onFocusMove()

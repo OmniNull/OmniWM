@@ -640,12 +640,14 @@ final class StatusMenuPanelTests: XCTestCase {
     func testFirstDownOrTabSelectsTheFirstItemAndUpOrShiftTabTheLast() throws {
         let down = String(Character(try XCTUnwrap(UnicodeScalar(NSDownArrowFunctionKey))))
         let up = String(Character(try XCTUnwrap(UnicodeScalar(NSUpArrowFunctionKey))))
+        let backTab = String(Character(try XCTUnwrap(UnicodeScalar(NSBackTabCharacter))))
         let arrowFlags: NSEvent.ModifierFlags = [.function, .numericPad]
         let keys: [(characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, fromEnd: Bool)] = [
             (down, UInt16(kVK_DownArrow), arrowFlags, false),
             ("\t", UInt16(kVK_Tab), [], false),
             (up, UInt16(kVK_UpArrow), arrowFlags, true),
-            ("\t", UInt16(kVK_Tab), [.shift], true)
+            ("\t", UInt16(kVK_Tab), [.shift], true),
+            (backTab, UInt16(kVK_Tab), [.shift], true)
         ]
         for key in keys {
             let fixture = makeFixture()
@@ -658,6 +660,7 @@ final class StatusMenuPanelTests: XCTestCase {
             let presses = key.fromEnd ? fixture.trailingRowCount + 1 : fixture.leadingRowCount + 1
             for _ in 0 ..< presses {
                 try fixture.pressKey(key.keyCode, characters: key.characters, modifiers: key.modifiers, in: panel)
+                XCTAssertTrue(fixture.host.presentation.showsFocusRing)
             }
             try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
 
