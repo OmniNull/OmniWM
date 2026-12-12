@@ -192,7 +192,8 @@ final class StatsFixture: Sendable {
                 scratch.devices = storage.next()
                 return true
             },
-            smc: { [smc] in smc }
+            smc: { [smc] in smc },
+            battery: { false }
         )
     }
 

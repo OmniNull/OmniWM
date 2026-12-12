@@ -30,6 +30,15 @@ final class ShellSensorsTests: XCTestCase {
     }
 
     private static let discoveryReads = 1
+    private static let minuteOfSamples = 60 / ShellDataFeed.Cadence.of([(ShellDataKey.sensors.bit, nil)]).sampling
+
+    private static func sample(
+        _ meter: inout ShellSensorsMeter,
+        _ smc: (any ShellSMCReading)?,
+        battery: Bool? = false
+    ) -> ShellSensors {
+        meter.sample(open: { smc }, battery: { battery })
+    }
 
     func testFansAndPowerComeFromKeysLookedUpOnce() throws {
         let samples = 3
@@ -40,7 +49,7 @@ final class ShellSensorsTests: XCTestCase {
             bytes: ["FNum": UInt8(Self.fanSpeeds.count)]
         )
         var meter = ShellSensorsMeter()
-        let first = meter.sample { smc }
+        let first = Self.sample(&meter, smc)
         let lookups = smc.lookups
         XCTAssertEqual(first.fanCount, Self.fanSpeeds.count)
         for (index, fan) in Self.fanSpeeds.enumerated() {
@@ -50,7 +59,7 @@ final class ShellSensorsTests: XCTestCase {
             )
         }
         for sample in 0 ..< samples {
-            let sensors = sample == 0 ? first : meter.sample { smc }
+            let sensors = sample == 0 ? first : Self.sample(&meter, smc)
             XCTAssertEqual(sensors.system, Self.watts(system[Self.discoveryReads + sample]))
             XCTAssertEqual(sensors.adapter, Self.watts(adapter[Self.discoveryReads + sample]))
         }
@@ -63,8 +72,8 @@ final class ShellSensorsTests: XCTestCase {
         let desktop = Self.varying(6.54, count: 2)
         let smc = FixtureSMC(floats: ["PSTR": [0], "PDTR": [0], "PD0R": desktop])
         var meter = ShellSensorsMeter()
-        _ = meter.sample { smc }
-        let sensors = meter.sample { smc }
+        _ = Self.sample(&meter, smc)
+        let sensors = Self.sample(&meter, smc)
         XCTAssertEqual(sensors.system, Self.watts(desktop[1]))
         XCTAssertEqual(sensors.adapter, Self.watts(desktop[1]))
         XCTAssertEqual(sensors.fanCount, 0)
@@ -72,44 +81,53 @@ final class ShellSensorsTests: XCTestCase {
         XCTAssertEqual(smc.reads("PDTR"), 1)
     }
 
-    func testALaptopOnBatteryReadsZeroAdapterPowerWithoutFreezing() {
-        let samples = 2 * ShellSensorsMeter.frozenSamples
+    func testALaptopNeverReportsItsChargingInputAsSystemPower() {
+        let input = Self.varying(31.4, count: Self.discoveryReads + 1)
+        for battery in [true, nil] {
+            let smc = FixtureSMC(floats: ["PSTR": [0], "PDTR": input])
+            var meter = ShellSensorsMeter()
+            let sensors = Self.sample(&meter, smc, battery: battery)
+            let context = "battery \(String(describing: battery))"
+            XCTAssertNil(sensors.system, context)
+            XCTAssertEqual(sensors.adapter, Self.watts(input[Self.discoveryReads]), context)
+        }
+    }
+
+    func testALaptopOnBatteryReadsZeroAdapterPower() {
+        let samples = Self.minuteOfSamples
         let system = Self.varying(8.2, count: Self.discoveryReads + samples)
         let smc = FixtureSMC(floats: ["PSTR": system, "PDTR": [0]])
         var meter = ShellSensorsMeter()
         for sample in 0 ..< samples {
-            let sensors = meter.sample { smc }
+            let sensors = Self.sample(&meter, smc, battery: true)
             XCTAssertEqual(sensors.adapter, 0, "sample \(sample)")
             XCTAssertEqual(sensors.system, Self.watts(system[Self.discoveryReads + sample]), "sample \(sample)")
         }
     }
 
-    func testAFrozenPowerKeyBecomesUnavailableAndIsNotPolled() {
-        let stuck = 12.5
+    func testSteadyPowerKeepsReportingUntilItChanges() {
+        let steady = 12.5
+        let next = steady + 1 / ShellSensorsMeter.wattPrecision
+        let samples = Self.minuteOfSamples
         let smc = FixtureSMC(floats: [
-            "PSTR": [stuck],
-            "PDTR": Self.varying(stuck, count: 3 * ShellSensorsMeter.frozenSamples)
+            "PSTR": Array(repeating: steady, count: Self.discoveryReads + samples) + [next],
+            "PDTR": [steady]
         ])
         var meter = ShellSensorsMeter()
-        for _ in 1 ..< ShellSensorsMeter.frozenSamples {
-            XCTAssertEqual(meter.sample { smc }.system, stuck)
+        for sample in 0 ..< samples {
+            let sensors = Self.sample(&meter, smc)
+            XCTAssertEqual(sensors.system, Self.watts(steady), "sample \(sample)")
+            XCTAssertEqual(sensors.adapter, Self.watts(steady), "sample \(sample)")
         }
-        XCTAssertNil(meter.sample { smc }.system)
-        let reads = smc.reads("PSTR")
-        let later = meter.sample { smc }
-        XCTAssertNil(later.system)
-        XCTAssertNotNil(later.adapter)
-        XCTAssertEqual(smc.reads("PSTR"), reads)
-
-        meter.reset()
-        XCTAssertEqual(meter.sample { smc }.system, stuck)
+        XCTAssertEqual(Self.sample(&meter, smc).system, Self.watts(next))
+        XCTAssertEqual(smc.reads("PSTR"), Self.discoveryReads + samples + 1)
     }
 
     func testMissingKeysAndAMissingSMCReadAsUnavailable() {
         let fan = Self.fanSpeeds[0]
         let smc = FixtureSMC(floats: ["F0Mn": [fan.min], "F0Mx": [fan.max]], bytes: ["FNum": 1])
         var meter = ShellSensorsMeter()
-        let sensors = meter.sample { smc }
+        let sensors = Self.sample(&meter, smc)
         XCTAssertEqual(sensors.fanCount, 1)
         XCTAssertEqual(sensors.fans[0], ShellFan(rpm: nil, min: Float(fan.min), max: Float(fan.max)))
         XCTAssertNil(sensors.system)
@@ -117,14 +135,12 @@ final class ShellSensorsTests: XCTestCase {
 
         var opens = 0
         var missing = ShellSensorsMeter()
-        XCTAssertEqual(missing.sample {
-            opens += 1
-            return nil
-        }, ShellSensors())
-        XCTAssertEqual(missing.sample {
-            opens += 1
-            return nil
-        }, ShellSensors())
+        for _ in 0 ..< 2 {
+            XCTAssertEqual(missing.sample(open: {
+                opens += 1
+                return nil
+            }, battery: { false }), ShellSensors())
+        }
         XCTAssertEqual(opens, 1)
     }
 
@@ -153,12 +169,14 @@ final class ShellSensorsTests: XCTestCase {
     func testTheMacSMCReportsItsFansAndPower() throws {
         guard let smc = ShellSMC() else { return }
         let fans = smc.key(ShellSMC.code("FNum")).flatMap { smc.byte($0) }.map(Int.init) ?? 0
+        let battery = SystemStatsSampler.internalBattery()
         var meter = ShellSensorsMeter()
-        let sensors = meter.sample { smc }
+        let sensors = Self.sample(&meter, smc, battery: battery)
         XCTAssertEqual(sensors.fanCount, min(fans, ShellSensors.Fans.count))
-        let powered = ["PSTR", "PDTR", "PD0R"].contains { name in
+        let positive = { (name: String) in
             smc.key(ShellSMC.code(name)).flatMap { smc.float($0) }.map { $0 > 0 } ?? false
         }
+        let powered = positive("PSTR") || battery == false && (positive("PDTR") || positive("PD0R"))
         XCTAssertEqual(sensors.system != nil, powered)
     }
 }

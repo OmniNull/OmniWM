@@ -4,6 +4,7 @@
 import Darwin
 import Foundation
 import IOKit
+import IOKit.ps
 
 struct CPUTicks: Equatable, Sendable {
     var busy: UInt64
@@ -106,6 +107,16 @@ enum SystemStatsSampler {
         }
         guard read == Averages.count else { return nil }
         return ShellLoadAverage(one: averages[0], five: averages[1], fifteen: averages[2])
+    }
+
+    static func internalBattery() -> Bool? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef]
+        else { return nil }
+        return sources.contains { source in
+            let description = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any]
+            return description?[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
+        }
     }
 
     private static func coreTicks(_ info: UnsafeBufferPointer<integer_t>, _ cpu: Int) -> CPUCoreTicks {
