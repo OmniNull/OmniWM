@@ -860,6 +860,26 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(controller.commandHandler.setWorkspaceLayout(.dwindle), .executed)
         XCTAssertEqual(button.accessibilityValue() as? String, "Workspace 1, Focused workspace 3, Dwindle")
 
+        let badged = try XCTUnwrap(button.image)
+        options.showLayout = true
+        statusBar.refreshWorkspaces()
+        XCTAssertTrue(button.image === badged)
+        XCTAssertEqual(button.accessibilityValue() as? String, "Workspace 1, Focused workspace 3, Dwindle")
+        XCTAssertTrue(manager.setInteractionMonitor(fixture.mainMonitor.id))
+        XCTAssertEqual(
+            button.accessibilityValue() as? String,
+            "Focused workspace 1, Workspace 3, Dwindle, " + LayoutType.niri.localizedDisplayName
+        )
+        XCTAssertTrue(manager.setInteractionMonitor(fixture.sideMonitor.id))
+        options.showStateBadges = false
+        statusBar.refreshWorkspaces()
+        XCTAssertEqual(
+            button.accessibilityValue() as? String,
+            "Workspace 1, Focused workspace 3, " + LayoutType.dwindle.localizedDisplayName
+        )
+        options.showStateBadges = true
+        options.showLayout = false
+
         let pid: pid_t = 55
         let windowId = 7_005
         manager.addWindow(
