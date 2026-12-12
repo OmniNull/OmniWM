@@ -716,6 +716,32 @@ final class StatusMenuPanelTests: XCTestCase {
         }
     }
 
+    func testMotionWithinAHoveredRowReclaimsKeyboardFocusOnlyOnce() {
+        let presentation = StatusMenuPresentation()
+        let row = StatusMenuFocusItem.action("App Rules")
+        var selections: [StatusMenuFocusItem] = []
+        let focus = StatusMenuHoverFocusAction { item, hovered in
+            XCTAssertTrue(hovered)
+            selections.append(item)
+            presentation.notePointerUse()
+        }
+        presentation.noteKeyboardUse()
+        focus.resumePointerFocus(.ended, over: row, isEnabled: true, keyboardOwnsSelection: presentation.showsFocusRing)
+        focus.resumePointerFocus(
+            .active(.zero), over: row, isEnabled: false, keyboardOwnsSelection: presentation.showsFocusRing
+        )
+        XCTAssertTrue(selections.isEmpty)
+
+        for x in [4, 8] {
+            focus.resumePointerFocus(
+                .active(CGPoint(x: x, y: 4)), over: row, isEnabled: true,
+                keyboardOwnsSelection: presentation.showsFocusRing
+            )
+        }
+        XCTAssertEqual(selections, [row])
+        XCTAssertFalse(presentation.showsFocusRing)
+    }
+
     func testPointerLeavingAKeyboardSelectionKeepsIt() {
         let presentation = StatusMenuPresentation()
         let row = StatusMenuFocusItem.action("Settings")
