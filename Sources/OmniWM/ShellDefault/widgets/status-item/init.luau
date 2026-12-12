@@ -46,7 +46,7 @@ function render(ctx: Context)
         else appName
 
     local target = if identifier ~= "" then (bundle .. "~" .. identifier) else (bundle .. "#" .. tostring(ordinal))
-    local clickMode = tostring(settings.clickMode or "auto")
+    local clickMode = tostring(settings.clickMode or "menu")
     local reanchor = if settings.reanchorPopover == false then "0" else "1"
     local action = "status-item activate " .. target .. " " .. clickMode .. " " .. reanchor
     local scale = look.scale(ctx)

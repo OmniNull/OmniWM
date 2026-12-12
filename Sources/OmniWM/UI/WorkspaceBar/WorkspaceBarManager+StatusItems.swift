@@ -48,12 +48,10 @@ extension WorkspaceBarManager {
         host.updateStatusItems(ShellStatusItemsData(items: publication.items))
     }
 
-    func activateStatusItem(target raw: String, mode rawMode: String, reanchor: Bool, origin: ShellCommandOrigin) {
+    func activateStatusItem(target raw: String, mode: StatusItemClickMode, reanchor: Bool, origin: ShellCommandOrigin) {
         let report = statusItemFailureReport(origin)
         guard origin.event.mouseClick else { return report("requires_click") }
-        guard let target = StatusItemTarget(raw), let mode = StatusItemClickMode(rawValue: rawMode) else {
-            return report("invalid_target")
-        }
+        guard let target = StatusItemTarget(raw) else { return report("invalid_target") }
         let button: CGMouseButton = origin.event.button == .right ? .right : .left
         let candidates = NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID)
             .filter { !$0.isTerminated }
@@ -74,7 +72,8 @@ extension WorkspaceBarManager {
         )
         request.concealed = isConcealed(target.bundleID)
         if let isCurrent = origin.isCurrent { request.isSourceCurrent = isCurrent }
-        statusItems().open(request, menu: statusItemMenu(for: origin), report: report)
+        let menu = button == .left && mode == .menu ? statusItemMenu(for: origin) : nil
+        statusItems().open(request, menu: menu, report: report)
     }
 
     private func isConcealed(_ bundleID: String) -> Bool {

@@ -116,7 +116,8 @@ enum SettingsListIdentity {
         default:
             guard case let .string(text) = row else { return row }
             if path.first == "statusMenu" || path == ["workspaceBar", "excludedBundleIDs"] ||
-                path == ["hiddenBar", "hiddenBundleIDs"] || path.starts(with: ["shellPermissions", "widgets"])
+                path == ["hiddenBar", "hiddenBundleIDs"] || path == ["hiddenBar", "nativeMenuBundleIDs"] ||
+                path.starts(with: ["shellPermissions", "widgets"])
             { return .string(SettingsLuauDocument.rowKey(text, in: path)) }
             return row
         }

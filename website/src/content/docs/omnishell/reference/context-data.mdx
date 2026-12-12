@@ -230,7 +230,7 @@ Use `reminders authorize` to request access, `reminders settings` to open Remind
 | `shell trigger <widget> <name> [value]` | Call that widget's `trigger(ctx, event)` on each of its instances, as `omniwmctl shell trigger` does |
 | `shell menu` | Open the OmniWM menu at the widget |
 | `hidden-bar activate <id>` | Click a Hidden Bar item |
-| `status-item activate <target> <mode> <anchor>` | Open a [menu bar item](#status-items) |
+| `status-item activate <target> [mode] [anchor]` | Open a [menu bar item](#status-items) |
 | `window <action> <id>` | Any [`omniwmctl window`](/reference/cli/actions/) action on a window |
 
 ## Logging
@@ -453,7 +453,7 @@ Menu bar items in the workspace bar are available when building from `main`.
 | `image`, `w`, `h` | The latest snapshot and its size, when one exists |
 | `running` | Whether the app is running |
 
-Set `onClick` to `"status-item activate eu.exelban.Stats#0 auto 1"` to open the first Stats item. Use `bundle#ordinal` or `bundle~identifier` as the target. Choose `auto`, `native` or `menu` as described in [Menu bar apps](/omnishell/configuration/bars-drawers/#menu-bar-apps). A final `1` asks OmniWM to anchor a recognized popover to the bar item. Use `0` to leave the popover in its original position.
+Set `onClick` to `"status-item activate eu.exelban.Stats#0 native 1"` to forward a click to the first Stats item. Use `bundle#ordinal` or `bundle~identifier` as the target. The mode is `menu` (the default) or `native`, as described in [Menu bar apps](/omnishell/configuration/bars-drawers/#menu-bar-apps). A final `1` asks OmniWM to anchor a recognized popover to the bar item. Use `0` to leave the popover in its original position.
 
 ```luau
 function render(ctx: Context)

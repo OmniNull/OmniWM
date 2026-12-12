@@ -46,8 +46,11 @@ enum ShellWidgetSettingsModel {
         }
     }
 
-    static func title(_ value: String) -> String {
-        titles[value] ?? ShellBarLayout.widgetTitle(value)
+    static func title(_ value: String, for option: String? = nil) -> String {
+        if option == "clickMode", let mode = StatusItemClickMode(rawValue: value) {
+            return mode == .menu ? "OmniWM" : "Native"
+        }
+        return titles[value] ?? ShellBarLayout.widgetTitle(value)
     }
 
     private static let titles: [String: String] = [

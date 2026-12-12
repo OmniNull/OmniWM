@@ -254,6 +254,7 @@ struct SettingsExport: Equatable {
     struct HiddenBar: Codable, Equatable {
         var enabled: Bool
         var hiddenBundleIDs: [String]
+        var nativeMenuBundleIDs: [String]
         var rehideIntervalSeconds: Double
     }
 

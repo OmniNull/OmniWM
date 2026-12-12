@@ -4,12 +4,6 @@
 import AppKit
 import Synchronization
 
-enum StatusItemClickMode: String, Sendable {
-    case auto
-    case native
-    case menu
-}
-
 final class StatusItemMenuReader: Sendable {
     struct Opened: Sendable {
         let result: HiddenBarMenuSession.OpenResult
@@ -130,13 +124,6 @@ final class StatusItemSession {
         case cancelled
     }
 
-    private enum MenuOutcome {
-        case shown
-        case press(ResolvedMenuBarItem)
-        case failed(String)
-        case cancelled
-    }
-
     private enum Pressed {
         case pressed
         case refused
@@ -228,35 +215,18 @@ final class StatusItemSession {
         }
         let hidden = menuBarHidden()
         if hidden, request.button == .right, !takeMenuAccess() { return report("menu_bar_unavailable") }
-        let target: ResolvedMenuBarItem
-        switch await pressTarget(request, menu: menu, hidden: hidden, generation: generation) {
-        case let .press(item): target = item
-        case let .failed(reason): return report(reason)
-        case .shown,
-             .cancelled: return
+        if request.button == .left, request.mode == .menu {
+            guard let menu else { return report("menu_unavailable") }
+            await project(request, menu: menu, hidden: hidden, generation: generation, report: report)
+            return
         }
-        if let reason = await pressAndWait(target, request: request, hidden: hidden, generation: generation) {
-            report(reason)
-        }
-    }
-
-    private func pressTarget(_ request: Request, menu: Menu?, hidden: Bool, generation: Int) async -> MenuOutcome {
-        guard request.button == .left, request.mode != .native, let menu else {
-            return await located(locate(request, hidden: hidden, generation: generation))
-        }
-        let outcome = await project(request, menu: menu, hidden: hidden, generation: generation)
-        guard case let .press(target) = outcome, hidden, !holdsMenuAccess, needsMenuAccess(target) else {
-            return outcome
-        }
-        guard takeMenuAccess() else { return .failed("menu_bar_hidden") }
-        return await located(locate(request, generation: generation))
-    }
-
-    private func located(_ located: Located) -> MenuOutcome {
-        switch located {
-        case let .found(target, _): .press(target)
-        case let .failed(reason): .failed(reason)
-        case .cancelled: .cancelled
+        switch await locate(request, hidden: hidden, generation: generation) {
+        case let .found(target, _):
+            if let reason = await pressAndWait(target, request: request, hidden: hidden, generation: generation) {
+                report(reason)
+            }
+        case let .failed(reason): report(reason)
+        case .cancelled: return
         }
     }
 
@@ -290,42 +260,49 @@ final class StatusItemSession {
         return nil
     }
 
-    private func project(_ request: Request, menu: Menu, hidden: Bool, generation: Int) async -> MenuOutcome {
+    private func project(
+        _ request: Request,
+        menu: Menu,
+        hidden: Bool,
+        generation: Int,
+        report: @MainActor (String) -> Void
+    ) async {
         while true {
             switch await locate(request, generation: generation) {
             case .cancelled:
-                return .cancelled
+                return
             case let .failed(reason):
-                guard hidden, !holdsMenuAccess, takeMenuAccess() else { return .failed(reason) }
+                guard hidden, !holdsMenuAccess, takeMenuAccess() else { return report(reason) }
             case let .found(target, items):
                 let opened = await backend.openMenu(target, items)
-                guard isCurrent(request, generation) else { return .cancelled }
+                guard isCurrent(request, generation) else { return }
                 if opened.result == .menu, let page = opened.page {
-                    return await show(page, menu: menu, generation: generation)
+                    if await !show(page, menu: menu, generation: generation) { report("menu_unavailable") }
+                    return
                 }
                 if opened.failedReading, hidden, !holdsMenuAccess {
-                    guard takeMenuAccess() else { return .failed("menu_bar_hidden") }
+                    guard takeMenuAccess() else { return report("menu_bar_hidden") }
                     continue
                 }
-                guard request.mode == .auto else {
-                    return .failed(opened.result == .noMenu ? "no_menu" : "menu_unavailable")
-                }
-                return .press(target)
+                releaseReveal()
+                report(opened.result == .noMenu ? "no_menu" : "menu_unavailable")
+                _ = await show(.unavailable, menu: menu, generation: generation)
+                return
             }
         }
     }
 
-    private func show(_ page: HiddenBarMenuPage, menu: Menu, generation: Int) async -> MenuOutcome {
+    private func show(_ page: HiddenBarMenuPage, menu: Menu, generation: Int) async -> Bool {
         let (closed, continuation) = AsyncStream<Void>.makeStream()
         menuClosed = continuation
         guard menu.show(
             page,
             { [weak self] id in self?.select(id, generation: generation) },
             { [weak self] in self?.menuDidClose(generation: generation) }
-        ) else { return .failed("menu_unavailable") }
+        ) else { return false }
         self.menu = menu
         for await _ in closed {}
-        return .shown
+        return true
     }
 
     private func locate(_ request: Request, hidden: Bool = false, generation: Int) async -> Located {
@@ -396,6 +373,10 @@ final class StatusItemSession {
             menu.close()
         }
         backend.closeMenu()
+        releaseReveal()
+    }
+
+    private func releaseReveal() {
         if let leased {
             self.leased = nil
             backend.conceal(leased)

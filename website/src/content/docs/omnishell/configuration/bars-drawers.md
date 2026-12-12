@@ -137,18 +137,20 @@ In **Settings > Styles & Widgets > Bar**, choose **Add Widget…** and pick a ru
 | `identifier` | `""` | The item's identifier. When set, it selects the item instead of `ordinal`. |
 | `display` | `"themed"` | `"themed"` shows the app icon and the item's title in your style. `"mirror"` shows a snapshot of the item. `"icon_only"` and `"text_only"` show one of the two. |
 | `label` | `""` | Text to show in place of the item's title |
-| `clickMode` | `"auto"` | `"auto"` tries to show the menu in OmniWM and falls back to the native item if it cannot read a menu. `"native"` clicks the app's item directly. `"menu"` requires a readable menu. Right-clicks go to the native item. |
+| `clickMode` | `"menu"` | **OmniWM** shows the app’s commands in the bar or displays **Unavailable** if the app exposes no menu. **Native** (`"native"`) forwards the click directly to the app. Right-clicks always go to the app. |
 | `reanchorPopover` | `true` | Asks OmniWM to move a recognized popover to the bar item |
 | `hideWhenInactive` | `false` | Hides the item while its app isn't running |
 
 Mirrors use snapshots and need Screen Recording permission. OmniWM refreshes them on events and when a hidden bar or closed drawer becomes visible again. A constantly changing meter can show an older value between refreshes. Without a snapshot, the widget falls back to the app icon and any available title. An inactive app's icon appears dimmed unless you hide it.
 
-To configure two items in `shell.luau`, put these entries inside the active profile.
+For apps that use a custom popover or only sometimes expose their menu, choose **Native** under **On click**. This choice applies to one bar item. Set the same app’s [Hidden Bar](/features/hidden-bar/) behavior separately.
+
+This example uses the app’s own click behavior for CleanShot X and Stats. Put the following entries inside the active profile in `shell.luau`.
 
 ```luau
 trailing = { "status-item@1", "status-item@2", "clock" },
 widgets = {
-    ["status-item@1"] = { bundleID = "pl.maketheweb.cleanshotx", display = "themed" },
-    ["status-item@2"] = { bundleID = "eu.exelban.Stats", display = "mirror" },
+    ["status-item@1"] = { bundleID = "pl.maketheweb.cleanshotx", display = "themed", clickMode = "native" },
+    ["status-item@2"] = { bundleID = "eu.exelban.Stats", display = "mirror", clickMode = "native" },
 },
 ```

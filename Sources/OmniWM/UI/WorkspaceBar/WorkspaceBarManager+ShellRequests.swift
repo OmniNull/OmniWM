@@ -66,6 +66,9 @@ extension WorkspaceBarManager {
             if origin.event.button == .right {
                 shellHost?.closeHiddenBarMenu()
                 controller.hiddenBarController.activate(key, button: .right)
+            } else if controller.settings.hiddenBar.nativeMenuBundleIDs.contains(key.bundleID) {
+                controller.hiddenBarController.dismissPanel()
+                controller.hiddenBarController.activate(key)
             } else {
                 showHiddenBarMenu(key, origin: origin)
             }

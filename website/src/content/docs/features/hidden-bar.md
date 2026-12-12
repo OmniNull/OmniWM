@@ -11,7 +11,9 @@ Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel
 
 - Pick the apps to hide in **Settings → Menu Bar → Hidden Bar**.
 - Hidden Bar runs while the workspace bar is on; turning the bar off shows the hidden icons again.
-- Right-click (or Option-click) the OmniWM menu bar icon to open the Hidden Icons Bar. Click an app icon to open its menu in an OmniShell dropdown beneath that icon. The icon strip stays open; apps without a menu retain their native activation behavior.
+- Right-click or Option-click the OmniWM menu bar icon to open the Hidden Icons Bar.
+- **OmniWM Menu** is the default for left clicks. The menu opens below the app’s icon and the strip stays open. If the app doesn’t expose its menu, you’ll see **Unavailable**.
+- To open an app’s own menu or popover every time, choose **Native Menu** under **Left Click** for that app in **Settings → Menu Bar → Hidden Bar**. This choice is independent of [the same app’s workspace bar item](/omnishell/configuration/bars-drawers/#menu-bar-apps).
 - Menu checkmarks, shortcuts, disabled commands and submenus are preserved. Click a submenu to enter it and **Back** to return. Click outside or press Escape to dismiss the strip and menu.
 - Revealed icons re-hide automatically after a configurable interval — 5 seconds by default.
 - An optional global hotkey is available and starts unassigned.

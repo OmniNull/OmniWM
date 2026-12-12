@@ -26,6 +26,10 @@ final class HiddenBarSettings {
         didSet { onChange?() }
     }
 
+    var nativeMenuBundleIDs = HiddenBarSettings.defaults.nativeMenuBundleIDs {
+        didSet { onChange?() }
+    }
+
     var rehideIntervalSeconds = HiddenBarSettings.defaults.rehideIntervalSeconds {
         didSet { onChange?() }
     }
@@ -44,6 +48,7 @@ final class HiddenBarSettings {
         SettingsExport.HiddenBar(
             enabled: enabled,
             hiddenBundleIDs: hiddenBundleIDs,
+            nativeMenuBundleIDs: nativeMenuBundleIDs,
             rehideIntervalSeconds: rehideIntervalSeconds
         )
     }
@@ -51,6 +56,7 @@ final class HiddenBarSettings {
     func apply(_ values: SettingsExport.HiddenBar) {
         enabled = values.enabled
         hiddenBundleIDs = HiddenBarSettingsPolicy.normalizedBundleIDs(values.hiddenBundleIDs)
+        nativeMenuBundleIDs = HiddenBarSettingsPolicy.normalizedBundleIDs(values.nativeMenuBundleIDs)
         rehideIntervalSeconds = HiddenBarSettingsPolicy.validatedRehideIntervalSeconds(values.rehideIntervalSeconds)
     }
 }

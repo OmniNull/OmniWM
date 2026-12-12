@@ -218,6 +218,7 @@ export type OmniWMSettings = {
     hiddenBar: {
         enabled: boolean?,
         hiddenBundleIDs: { string }?,
+        nativeMenuBundleIDs: { string }?,
         rehideIntervalSeconds: number?,
     }?,
     hotkeys: { {

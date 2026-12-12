@@ -117,6 +117,7 @@ enum SettingsFieldID: String, CaseIterable {
     case gesturesWorkspaceSwipeSensitivity = "gestures.workspaceSwipeSensitivity"
     case hiddenBarEnabled = "hiddenBar.enabled"
     case hiddenBarHiddenBundleIDs = "hiddenBar.hiddenBundleIDs"
+    case hiddenBarNativeMenuBundleIDs = "hiddenBar.nativeMenuBundleIDs"
     case hiddenBarRehideIntervalSeconds = "hiddenBar.rehideIntervalSeconds"
     case islandEnabled = "island.enabled"
     case keyboardModesPauseTimeoutSeconds = "keyboardModes.pauseTimeoutSeconds"

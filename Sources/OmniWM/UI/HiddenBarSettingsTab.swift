@@ -19,11 +19,21 @@ enum HiddenBarSettingsEdits {
             }
         } else {
             bundleIDs.removeAll { $0 == bundleID }
+            setNativeMenu(false, bundleID: bundleID, hiddenBar: settings.hiddenBar)
         }
         let normalized = HiddenBarSettingsPolicy.normalizedBundleIDs(bundleIDs)
         guard settings.hiddenBar.hiddenBundleIDs != normalized else { return }
         settings.hiddenBar.hiddenBundleIDs = normalized
         reconcile()
+    }
+
+    static func setNativeMenu(_ native: Bool, bundleID: String, hiddenBar: HiddenBarSettings) {
+        guard hiddenBar.nativeMenuBundleIDs.contains(bundleID) != native else { return }
+        if native {
+            hiddenBar.nativeMenuBundleIDs.append(bundleID)
+        } else {
+            hiddenBar.nativeMenuBundleIDs.removeAll { $0 == bundleID }
+        }
     }
 
     static func openFullDiskAccessSettings() {
@@ -125,6 +135,13 @@ struct HiddenBarSettingsTab: View {
                         }
                     }
                     .settingsField(.hiddenBarHiddenBundleIDs, row: row.bundleID)
+                    if settings.hiddenBar.hiddenBundleIDs.contains(row.bundleID) {
+                        Picker("Left Click", selection: nativeMenuBinding(for: row.bundleID)) {
+                            Text("OmniWM Menu").tag(false)
+                            Text("Native Menu").tag(true)
+                        }
+                        .settingsField(.hiddenBarNativeMenuBundleIDs, row: row.bundleID)
+                    }
                 }
             }
         }
@@ -182,6 +199,15 @@ struct HiddenBarSettingsTab: View {
                 editError = error.localizedDescription
             }
         }
+    }
+
+    private func nativeMenuBinding(for bundleID: String) -> Binding<Bool> {
+        Binding(
+            get: { [settings, bundleID] in settings.hiddenBar.nativeMenuBundleIDs.contains(bundleID) },
+            set: { [settings, bundleID] native in
+                HiddenBarSettingsEdits.setNativeMenu(native, bundleID: bundleID, hiddenBar: settings.hiddenBar)
+            }
+        )
     }
 
     private func binding(for bundleID: String) -> Binding<Bool> {

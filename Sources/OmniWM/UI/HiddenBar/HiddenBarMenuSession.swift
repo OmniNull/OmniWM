@@ -18,6 +18,17 @@ struct HiddenBarMenuPage: Equatable, Sendable {
     let title: String?
     let rows: [HiddenBarMenuRow]
     let backID: String?
+
+    static let unavailable = message("Unavailable")
+
+    static func message(_ message: String) -> Self {
+        Self(title: nil, rows: [
+            HiddenBarMenuRow(
+                id: "", title: message, enabled: false,
+                mark: nil, shortcut: nil, submenu: false, separator: false
+            )
+        ], backID: nil)
+    }
 }
 
 @MainActor
@@ -35,17 +46,12 @@ final class HiddenBarMenuSession {
         case ignored
     }
 
-    enum RevealDisposition: Equatable {
-        case conceal
-        case nativeFallback
-    }
-
     private var menu: HiddenBarMenuReader
     private let ownerIsCurrent: (MenuBarAppCandidate) -> Bool
     private var owner: MenuBarAppCandidate?
     private var acquisition: Task<Void, Never>?
     private var generation = 0
-    private var releaseReveal: ((RevealDisposition) -> Void)?
+    private var releaseReveal: (() -> Void)?
     private(set) var lastOpenFailedReading = false
 
     var page: HiddenBarMenuPage? {
@@ -78,7 +84,7 @@ final class HiddenBarMenuSession {
         target: Target,
         resolve: @escaping () async -> [ResolvedMenuBarItem]?,
         onResolve: @escaping ([ResolvedMenuBarItem]) -> Void = { _ in },
-        release: @escaping (RevealDisposition) -> Void,
+        release: @escaping () -> Void,
         onOpen: @escaping (OpenResult) -> Void
     ) {
         let key = target.key
@@ -128,7 +134,7 @@ final class HiddenBarMenuSession {
                 return
             }
             let result = open(target: freshTarget, cachedItems: freshItems)
-            if result != .menu { close(disposition: result == .noMenu ? .nativeFallback : .conceal) }
+            if result != .menu { close() }
             onOpen(result)
         }
     }
@@ -153,7 +159,7 @@ final class HiddenBarMenuSession {
         return result
     }
 
-    func close(disposition: RevealDisposition = .conceal) {
+    func close() {
         generation += 1
         acquisition?.cancel()
         acquisition = nil
@@ -161,7 +167,7 @@ final class HiddenBarMenuSession {
         owner = nil
         let release = releaseReveal
         releaseReveal = nil
-        release?(disposition)
+        release?()
     }
 }
 

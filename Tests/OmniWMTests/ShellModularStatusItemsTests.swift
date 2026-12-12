@@ -98,8 +98,26 @@ final class ShellModularStatusItemsTests: XCTestCase {
         }
         XCTAssertEqual(
             ShellRequest(words: ["status-item", "activate", "\(Self.bundle)#1", "native", "0"]),
-            .statusItemActivate(target: "\(Self.bundle)#1", mode: "native", reanchor: false)
+            .statusItemActivate(target: "\(Self.bundle)#1", mode: .native, reanchor: false)
         )
+    }
+
+    @MainActor
+    func testStatusItemMenusAreExplicitAndDefaultToOmniWM() throws {
+        let defaults = try XCTUnwrap(ShellDefaults.bundled)
+        let widget = try XCTUnwrap(ShellRootSettings.load("status-item", directories: [defaults]))
+        let option = try XCTUnwrap(widget.options["clickMode"])
+        XCTAssertEqual(option.choices, ["menu", "native"])
+        XCTAssertEqual(option.defaultValue, .string("menu"))
+        let action = ["status-item", "activate", Self.bundle]
+        let styled = ShellRequest.statusItemActivate(target: Self.bundle, mode: .menu, reanchor: true)
+        XCTAssertEqual(ShellRequest(words: action), styled)
+        XCTAssertEqual(ShellRequest(words: action + ["menu"]), styled)
+        XCTAssertNil(ShellRequest(words: action + ["auto"]))
+        XCTAssertNil(ShellRequest(words: action + ["unknown"]))
+        XCTAssertEqual(ShellWidgetSettingsModel.title("menu", for: "clickMode"), "OmniWM")
+        XCTAssertEqual(ShellWidgetSettingsModel.title("native", for: "clickMode"), "Native")
+        XCTAssertEqual(ShellWidgetSettingsModel.title("menu"), "Menu")
     }
 
     func testATargetResolvesOnlyTheExactItem() {

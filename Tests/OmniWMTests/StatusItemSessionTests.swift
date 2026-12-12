@@ -639,7 +639,7 @@ final class StatusItemSessionTests: XCTestCase {
             selections: [(.updated, next), (.performed, nil)]
         )
         let (changes, changed) = boundedChanges()
-        let task = session.open(request(mode: .auto), menu: menu(record, changed: changed)) {
+        let task = session.open(request(mode: .menu), menu: menu(record, changed: changed)) {
             record.reports.append($0)
         }
         await changes.wait("the themed menu is shown") { !record.menus.isEmpty }
@@ -663,7 +663,7 @@ final class StatusItemSessionTests: XCTestCase {
             stallingSelection: gate,
             pressed: changed
         )
-        let task = session.open(request(mode: .auto), menu: menu(record, changed: changed)) {
+        let task = session.open(request(mode: .menu), menu: menu(record, changed: changed)) {
             record.reports.append($0)
         }
         await changes.wait("the themed menu is shown") { !record.menus.isEmpty }
@@ -689,7 +689,7 @@ final class StatusItemSessionTests: XCTestCase {
             stallingSelection: gate,
             pressed: changed
         )
-        let task = session.open(request(mode: .auto), menu: menu(record, changed: changed)) {
+        let task = session.open(request(mode: .menu), menu: menu(record, changed: changed)) {
             record.reports.append($0)
         }
         await changes.wait("the themed menu is shown") { !record.menus.isEmpty }
@@ -706,17 +706,57 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(record.reports, [])
     }
 
-    func testAnItemWithoutAMenuIsPressedOnlyInAutomaticMode() async {
-        for mode in [StatusItemClickMode.auto, .menu] {
+    func testNativeAndRightClickNeverReadAnAccessibleMenu() async {
+        for (button, mode) in [(CGMouseButton.left, StatusItemClickMode.native), (.right, .menu)] {
             let record = Record()
+            let session = session(record, menu: { _ in
+                XCTFail("A native click must skip menu discovery")
+                return .init(result: .menu, page: Self.page)
+            })
             await finish(
-                session(record).open(request(mode: mode), menu: menu(record)) { record.reports.append($0) },
+                session.open(request(button: button, mode: mode), menu: menu(record)) { record.reports.append($0) },
                 record
             )
-            XCTAssertEqual(record.menus, [], "\(mode)")
-            XCTAssertEqual(record.presses.count, mode == .auto ? 1 : 0, "\(mode)")
-            XCTAssertEqual(record.reports, mode == .auto ? [] : ["no_menu"], "\(mode)")
+            XCTAssertEqual(record.menus, [])
+            XCTAssertEqual(record.presses.map(\.0), [Self.items[1].key])
+            XCTAssertEqual(record.presses.map(\.1), [button])
+            XCTAssertEqual(record.reports, [])
         }
+    }
+
+    func testAnOmniWMClickWithoutAPresenterCannotPressTheItem() async {
+        let record = Record()
+        await finish(session(record).open(request(mode: .menu), menu: nil) { record.reports.append($0) }, record)
+        XCTAssertEqual(record.reports, ["menu_unavailable"])
+        XCTAssertTrue(record.presses.isEmpty)
+        XCTAssertTrue(record.menus.isEmpty)
+    }
+
+    func testChangingAccessibilityResultsOnlyChangesTheContentsOfTheOmniWMMenu() async {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let responses: [HiddenBarMenuPage?] = [nil, Self.page, nil]
+        let session = session(record, menu: { index in
+            let page = responses[index - 1]
+            return .init(result: page == nil ? .noMenu : .menu, page: page)
+        })
+        for (index, page) in responses.enumerated() {
+            let click = session.open(request(mode: .menu), menu: menu(record, changed: changed)) {
+                record.reports.append($0)
+            }
+            await changes.wait("the next menu appears") { record.menus.count > index }
+            if let page {
+                XCTAssertEqual(record.menus.last, page)
+            } else {
+                XCTAssertEqual(record.menus.last?.rows.map(\.title), ["Unavailable"])
+                XCTAssertEqual(record.menus.last?.rows.map(\.enabled), [false])
+            }
+            record.closed?()
+            await finish(click, record)
+        }
+        XCTAssertEqual(record.resolves, responses.count)
+        XCTAssertTrue(record.presses.isEmpty)
+        XCTAssertEqual(record.reports, responses.filter { $0 == nil }.map { _ in "no_menu" })
     }
 
     func testAClickFromASurfaceThatWentAwayPressesNothing() async {
@@ -743,7 +783,7 @@ final class StatusItemSessionTests: XCTestCase {
                 page: Self.page
             )
         })
-        let task = session.open(request(mode: .auto), menu: menu(record, changed: changed)) {
+        let task = session.open(request(mode: .menu), menu: menu(record, changed: changed)) {
             record.reports.append($0)
         }
         await changes.wait("the reread menu is shown") { !record.menus.isEmpty }
@@ -756,26 +796,43 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(record.reports, [])
     }
 
-    func testAnItemExposingNoMenuIsPressedWithoutShowingTheMenuBar() async {
+    func testAnItemExposingNoMenuIsConcealedBeforeShowingUnavailable() async {
         let record = Record()
-        await finish(session(record, hidden: true).open(request(mode: .auto), menu: menu(record)) {
+        let (changes, changed) = boundedChanges()
+        let click = session(record, hidden: true).open(
+            request(mode: .menu, concealed: true), menu: menu(record, changed: changed)
+        ) {
             record.reports.append($0)
-        }, record)
+        }
+        await changes.wait("the unavailable message appears") { !record.menus.isEmpty }
+        XCTAssertEqual(record.menus.last?.rows.map(\.title), ["Unavailable"])
         XCTAssertEqual(record.resolves, 1)
-        XCTAssertEqual(record.presses.map(\.0), [Self.items[1].key])
+        XCTAssertTrue(record.presses.isEmpty)
         XCTAssertEqual(record.accesses, [])
-        XCTAssertEqual(record.menus, [])
+        XCTAssertEqual(record.conceals, [Self.bundle])
+        XCTAssertEqual(record.reports, ["no_menu"])
+        record.closed?()
+        await finish(click, record)
+        XCTAssertEqual(record.conceals, [Self.bundle])
     }
 
     func testAnExplicitMenuNeverFallsBackToTheNativeItem() async {
         let record = Record()
+        let (changes, changed) = boundedChanges()
         let session = session(record, hidden: true, menu: { _ in
             .init(result: .unavailable, page: nil, failedReading: true)
         })
-        await finish(session.open(request(mode: .menu), menu: menu(record)) { record.reports.append($0) }, record)
+        let click = session.open(request(mode: .menu), menu: menu(record, changed: changed)) {
+            record.reports.append($0)
+        }
+        await changes.wait("the unavailable message appears") { !record.menus.isEmpty }
+        XCTAssertEqual(record.menus.last?.rows.map(\.title), ["Unavailable"])
         XCTAssertEqual(record.resolves, 2)
         XCTAssertEqual(record.presses.count, 0)
         XCTAssertEqual(record.reports, ["menu_unavailable"])
+        XCTAssertEqual(record.accesses, [true, false])
+        record.closed?()
+        await finish(click, record)
         XCTAssertEqual(record.accesses, [true, false])
     }
 

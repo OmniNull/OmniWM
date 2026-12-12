@@ -35,8 +35,8 @@ return {
         clickMode = {
             type = "choice",
             title = "On click",
-            default = "auto",
-            choices = { "auto", "native", "menu" },
+            default = "menu",
+            choices = { "menu", "native" },
         },
         reanchorPopover = {
             type = "boolean",

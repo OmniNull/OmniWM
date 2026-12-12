@@ -646,8 +646,8 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
                     returned.fulfill()
                     return nil
                 },
-                release: { disposition in
-                    XCTAssertEqual(disposition, .conceal)
+                release: { [weak session] in
+                    XCTAssertNil(session?.bundleID)
                     releases += 1
                 },
                 onOpen: { _ in XCTFail("Closed acquisition must not publish") }

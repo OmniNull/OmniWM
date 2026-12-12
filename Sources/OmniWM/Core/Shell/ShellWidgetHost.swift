@@ -28,6 +28,11 @@ struct ShellCommandOrigin {
     var report: (@MainActor @Sendable (String) -> Void)?
 }
 
+enum StatusItemClickMode: String, Sendable {
+    case menu
+    case native
+}
+
 enum ShellRequest: Equatable, Sendable {
     static let statusMenuCommand = "shell menu"
 
@@ -37,7 +42,7 @@ enum ShellRequest: Equatable, Sendable {
     case menu(MenuContent)
     case moveFocusedWindow(target: String)
     case hiddenBarActivate(item: String)
-    case statusItemActivate(target: String, mode: String, reanchor: Bool)
+    case statusItemActivate(target: String, mode: StatusItemClickMode, reanchor: Bool)
 
     init?(words: [String]) {
         if words == ["shell", "menu"] {
@@ -49,7 +54,13 @@ enum ShellRequest: Equatable, Sendable {
         } else if words.count == 3, words[0] == "hidden-bar", words[1] == "activate" {
             self = .hiddenBarActivate(item: words[2])
         } else if words.count >= 3, words.count <= 5, words[0] == "status-item", words[1] == "activate" {
-            let mode = words.count >= 4 ? words[3] : "auto"
+            let mode: StatusItemClickMode
+            if words.count >= 4 {
+                guard let choice = StatusItemClickMode(rawValue: words[3]) else { return nil }
+                mode = choice
+            } else {
+                mode = .menu
+            }
             let reanchor = words.count >= 5 ? words[4] != "0" : true
             self = .statusItemActivate(target: words[2], mode: mode, reanchor: reanchor)
         } else if words.first == "window" {

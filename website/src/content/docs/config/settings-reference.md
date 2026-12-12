@@ -421,6 +421,7 @@ Menu-bar icon concealment (requires macOS 27+ and Full Disk Access).
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Enables the Hidden Bar feature while the workspace bar is on. |
 | `hiddenBundleIDs` | string array | `{}` | Bundle IDs of menu-bar apps whose icons are concealed. |
+| `nativeMenuBundleIDs` | string array | `{}` | Bundle IDs of hidden apps whose left click opens the app's own menu instead of OmniWM's menu. Settings > Menu Bar > Hidden Bar. |
 | `rehideIntervalSeconds` | float | `5.0` | Seconds before revealed icons re-hide automatically. |
 
 A [shell profile](/omnishell/configuration/profiles-palettes/#profile-settings) can override `enabled` and `rehideIntervalSeconds` in its own `hiddenBar`.

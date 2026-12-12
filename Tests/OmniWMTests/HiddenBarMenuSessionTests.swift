@@ -388,8 +388,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
                 fixture.extrasAvailable = true
                 return [fixture.target()]
             },
-            release: { disposition in
-                XCTAssertEqual(disposition, .conceal)
+            release: {
                 releases += 1
                 fixture.extrasAvailable = false
             },
@@ -432,7 +431,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
                 returned.fulfill()
                 return items
             },
-            release: { _ in releases += 1 },
+            release: { releases += 1 },
             onOpen: { _ in XCTFail("closed acquisition must not publish") }
         )
         await fulfillment(of: [started], timeout: failureBound)
@@ -460,7 +459,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
                     cachedItems: [fixture.target()]
                 ),
                 resolve: { replacement },
-                release: { _ in releases += 1 },
+                release: { releases += 1 },
                 onOpen: {
                     result = $0
                     changed.yield()
@@ -476,7 +475,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
         }
     }
 
-    func testAcquiredItemWithoutMenuTransfersRevealToNativeFallback() async {
+    func testAcquiredItemWithoutMenuReleasesRevealBeforeReportingNoMenu() async {
         let fixture = HiddenBarMenuFixture()
         fixture.setChildren([], of: fixture.status)
         let session = fixture.session()
@@ -495,13 +494,12 @@ final class HiddenBarMenuSessionTests: XCTestCase {
         session.acquire(
             target: .init(key: fixture.target().key, ownerPID: fixture.target().pid, cachedItems: [fixture.target()]),
             resolve: { [fixture.target()] },
-            release: { disposition in
+            release: {
                 releases += 1
-                XCTAssertEqual(disposition, .nativeFallback)
-                if disposition == .conceal { hold.setMenuAccess(false) }
+                XCTAssertTrue(hold.setMenuAccess(false))
             },
             onOpen: {
-                XCTAssertFalse(menuBar.nativeAutohide)
+                XCTAssertTrue(menuBar.nativeAutohide)
                 result = $0
                 changed.yield()
             }
@@ -512,10 +510,8 @@ final class HiddenBarMenuSessionTests: XCTestCase {
         XCTAssertNil(session.bundleID)
         XCTAssertTrue(fixture.pressed.isEmpty)
         session.close()
-        XCTAssertFalse(menuBar.nativeAutohide)
-        XCTAssertEqual(releases, 1)
-        XCTAssertTrue(hold.setMenuAccess(false))
         XCTAssertTrue(menuBar.nativeAutohide)
+        XCTAssertEqual(releases, 1)
         XCTAssertEqual(menuBar.calls, [false, true])
     }
 
@@ -533,7 +529,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
                 target: .init(key: target.key, ownerPID: target.pid, cachedItems: nil),
                 resolve: { [target] },
                 onResolve: { cache.replaceResolvedItems([target.key.bundleID: $0]) },
-                release: { _ in releases += 1 },
+                release: { releases += 1 },
                 onOpen: {
                     XCTAssertEqual(cache.resolvedSnapshot(for: target.key.bundleID)?.map(\.key), [target.key])
                     result = $0
@@ -566,7 +562,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
             target: .init(key: fixture.target().key, ownerPID: fixture.target().pid, cachedItems: nil),
             resolve: { fresh },
             onResolve: { cache.replaceResolvedItems([fixture.target().key.bundleID: $0]) },
-            release: { _ in releases += 1 },
+            release: { releases += 1 },
             onOpen: {
                 result = $0
                 changed.yield()
@@ -588,7 +584,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
                 cachedItems: cache.resolvedSnapshot(for: fixture.target().key.bundleID)
             ),
             resolve: { fresh },
-            release: { _ in releases += 1 },
+            release: { releases += 1 },
             onOpen: {
                 result = $0
                 changed.yield()
@@ -617,7 +613,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
                 target: .init(key: fixture.target().key, ownerPID: fixture.target().pid, cachedItems: nil),
                 resolve: { fresh },
                 onResolve: { _ in XCTFail("Unverified resolution must not be published") },
-                release: { _ in releases += 1 },
+                release: { releases += 1 },
                 onOpen: {
                     result = $0
                     changed.yield()
@@ -645,7 +641,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
             session.acquire(
                 target: .init(key: key, ownerPID: fixture.target().pid, cachedItems: cachedItems),
                 resolve: { [fixture.target()] },
-                release: { _ in },
+                release: {},
                 onOpen: {
                     result = $0
                     changed.yield()
@@ -670,7 +666,7 @@ final class HiddenBarMenuSessionTests: XCTestCase {
                 fixture.ownerCurrent = false
                 return [fixture.target()]
             },
-            release: { _ in releases += 1 },
+            release: { releases += 1 },
             onOpen: {
                 result = $0
                 changed.yield()
