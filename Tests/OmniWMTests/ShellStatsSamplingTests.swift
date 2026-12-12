@@ -219,6 +219,32 @@ final class ShellStatsSamplingTests: XCTestCase {
         )
     }
 
+    func testAClockTickIsPublishedWhileItsStatsAreStillBeingRead() async throws {
+        let fixture = StatsFixture(processors: Self.ticks(busy: [10, 30, 50], idle: 100))
+        let deliveries = Deliveries()
+        let (_, changed) = boundedChanges()
+        let feed = feed(stats: fixture.readers, deliveries: deliveries, changed: changed)
+        defer { feed.stop() }
+        let keys = ShellDataKey.seconds.bit | ShellDataKey.cpuDetail.bit
+        feed.setDemand(keys, cadence: .of([(keys, 1)]))
+        await samplesFinished(feed)
+        XCTAssertGreaterThan(feed.interval, 0)
+
+        var entries = fixture.gate.entries.makeAsyncIterator()
+        fixture.gate.arm()
+        feed.data.seconds = 0
+        let delivered = deliveries.data.count
+        feed.fire()
+        XCTAssertTrue(feed.slowSampling)
+        XCTAssertEqual(deliveries.data.count, delivered + 1, "the clock waited for the stats batch")
+        XCTAssertEqual(deliveries.data.last?.seconds, feed.current.seconds)
+        guard await entries.next() != nil else { return XCTFail("the stats batch never started") }
+        fixture.gate.open()
+        await samplesFinished(feed)
+        XCTAssertNotNil(feed.current.cpuDetail)
+        XCTAssertEqual(deliveries.data.last?.cpuDetail, feed.current.cpuDetail)
+    }
+
     func testAFallingTotalDoesNotSpikeTheDeliveredRate() async throws {
         let step: TimeInterval = 2
         let wifi = ShellInterfaceBytes(index: 15, received: 70_000, sent: 30_000)

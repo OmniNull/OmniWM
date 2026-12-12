@@ -22,6 +22,9 @@ final class ShellDataFeed {
     nonisolated static let statsDetailDemand = statsDetailKeys.reduce(0) { $0 | $1.bit }
     nonisolated static let timedKeys: UInt64 = ([.seconds, .clock, .date] + sampledKeys + statsDetailKeys)
         .reduce(0) { $0 | $1.bit }
+    nonisolated static let secondsDemand = ShellDataKey.seconds.bit
+    nonisolated static let clockDemand = ShellDataKey.clock.bit
+    nonisolated static let dateDemand = ShellDataKey.date.bit
 
     struct Cadence: Equatable {
         var tick = 0
@@ -267,7 +270,7 @@ final class ShellDataFeed {
         interval = 0
     }
 
-    private func fire() {
+    func fire() {
         guard let timer else { return }
         let previous = data
         tick += interval
@@ -280,11 +283,19 @@ final class ShellDataFeed {
         refresh()
         arm(timer)
         guard data != previous else { return }
-        if sampling {
+        if sampling, !showsClockChange(since: previous) {
             tickChanged = true
         } else {
             send()
         }
+    }
+
+    private func showsClockChange(since previous: ShellWidgetData) -> Bool {
+        var changed: UInt64 = 0
+        if data.seconds != previous.seconds { changed |= Self.secondsDemand }
+        if data.clock != previous.clock { changed |= Self.clockDemand }
+        if data.date != previous.date { changed |= Self.dateDemand }
+        return demands(any: changed)
     }
 
     private func refresh() {
