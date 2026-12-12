@@ -28,10 +28,11 @@ local function meter(ctx, entry, variant: string)
 end
 
 function render(ctx)
-    local state = stats.state(ctx)
+    local vertical = ctx.select("bar", "style", "vertical")
+    local state = stats.state(ctx, look.statsBar ~= nil or not vertical)
     local button = look.statsBar and look.statsBar(ctx, state)
     if not button then
-        local props = { gap = (if ctx.select("bar", "style", "vertical") then 6 else 12) * look.scale(ctx) }
+        local props = { gap = (if vertical then 6 else 12) * look.scale(ctx) }
         for _, entry in state.meters do
             props[#props + 1] = meter(ctx, entry, state.variant)
         end

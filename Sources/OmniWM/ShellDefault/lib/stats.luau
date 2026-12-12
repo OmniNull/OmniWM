@@ -70,9 +70,9 @@ local function meter(ctx, graph: boolean, key: string, symbol: string, value: nu
         history = if graph then history(ctx, key) else nil }
 end
 
-function stats.state(ctx)
+function stats.state(ctx, sparklines: boolean?)
     local variant = (ctx.data.settings or {}).variant or "meters"
-    local graph = variant == "graph"
+    local graph = variant == "graph" and sparklines ~= false
     return { variant = variant, meters = {
         meter(ctx, graph, "cpu", "cpu", ctx.data.cpu),
         meter(ctx, graph, "memory", "memorychip", ctx.data.memory),

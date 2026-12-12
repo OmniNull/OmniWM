@@ -797,7 +797,9 @@ final class ShellStyleLayoutTests: XCTestCase {
                             case "input-source": [.inputSource]
                             case "privacy": [.privacy]
                             case "world-clock": [.seconds]
-                            case "stats" where variant == "graph": [.cpu, .memory, .seconds]
+                            case "stats" where variant == "graph"
+                                && (!vertical || ["wayline", "nocturne", "celestial"].contains(profile)):
+                                [.cpu, .memory, .seconds]
                             case "stats": [.cpu, .memory]
                             default: []
                             }

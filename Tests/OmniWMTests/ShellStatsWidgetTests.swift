@@ -3,15 +3,18 @@
 
 import Foundation
 @testable import OmniWM
+import OmniWMScriptHost
 import XCTest
 
 @MainActor
 final class ShellStatsWidgetTests: XCTestCase {
     private final class Renders {
-        var bar = 0
+        var horizontal = 0
+        var vertical: Int?
     }
 
     private static let bar = ShellBarKey(monitor: Monitor.ID(displayId: 92_601))
+    private static let marker = "renders"
 
     private static func bar(focused: String, names: [String], vertical: Bool = false) -> ShellBarData {
         var data = ShellBarData()
@@ -20,18 +23,26 @@ final class ShellStatsWidgetTests: XCTestCase {
         return data
     }
 
-    private func delivered() async {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.main.async { continuation.resume() }
+    private static func count(_ delivery: ShellWidgetDelivery, into renders: Renders) {
+        let text = ShellTextStore()
+        text.ingest(delivery.strings, count: delivery.stringCount)
+        for string in text.strings {
+            let fields = string.split(separator: ":")
+            guard fields.count == 3, fields[0] == marker, let count = Int(fields[2]) else { continue }
+            if fields[1] == "vertical" {
+                renders.vertical = max(renders.vertical ?? 0, count)
+            } else {
+                renders.horizontal = max(renders.horizontal, count)
+            }
         }
     }
 
     func testTheStatsBarItemIgnoresFocusAndWorkspaceChanges() async throws {
         let renders = Renders()
+        let (changes, changed) = boundedChanges()
         let outbox = ShellWidgetOutbox { batch in
-            if batch["stats"]?.trees[ShellTreeKey(bar: Self.bar, view: .bar)] != nil {
-                renders.bar += 1
-            }
+            if let delivery = batch["stats"] { Self.count(delivery, into: renders) }
+            changed.yield()
         }
         let package = ShellWidgetPackage(name: "stats", generation: 1, outbox: outbox)
         let bundled = try ShellRenderedWidget.bundledSource("stats")
@@ -41,7 +52,8 @@ final class ShellStatsWidgetTests: XCTestCase {
         local renders = 0
         function render(ctx)
             renders += 1
-            return ui.row{ drawn(ctx), ui.text{ text = tostring(renders) } }
+            local side = if ctx.select("bar", "style", "vertical") then "vertical" else "horizontal"
+            return ui.row{ drawn(ctx), ui.text{ text = "\(Self.marker):" .. side .. ":" .. renders } }
         end
         """, modules: bundled.modules)
         let failure = await package.load(counted)
@@ -52,21 +64,40 @@ final class ShellStatsWidgetTests: XCTestCase {
         await package.receive(.update(data))
         let names = ["1", "2", "3"]
         await package.receive(.bars([Self.bar: Self.bar(focused: names[0], names: names)]))
-        await delivered()
-        let shown = renders.bar
-        XCTAssertGreaterThan(shown, 0)
+        await changes.wait("the stats bar item never rendered") { renders.horizontal > 0 }
+        let shown = renders.horizontal
 
         for focused in names.dropFirst() {
             await package.receive(.bars([Self.bar: Self.bar(focused: focused, names: names)]))
         }
         await package.receive(.bars([Self.bar: Self.bar(focused: names[0], names: names + ["4"])]))
-        await delivered()
-        XCTAssertEqual(renders.bar, shown, "focus and workspace changes rerendered the stats bar item")
-
         await package.receive(.bars([Self.bar: Self.bar(focused: names[0], names: names, vertical: true)]))
-        await delivered()
-        XCTAssertGreaterThan(renders.bar, shown, "a vertical bar must still redraw it")
+        await changes.wait("a vertical bar must still redraw it") { renders.vertical != nil }
+        XCTAssertEqual(renders.vertical, shown + 1, "focus and workspace changes rerendered the stats bar item")
         await package.close()
+    }
+
+    func testOnlyAStatsViewThatDrawsAGraphFollowsTheClock() throws {
+        let widget = try ShellRenderedWidget("stats")
+        widget.set("settings") { ShellServiceValue.object(["variant": .text("graph")]).write(to: &$0) }
+        widget.set("cpu") { $0.number(12) }
+        widget.set("memory") { $0.number(40) }
+        func follows(_ view: omni_view) -> Bool {
+            var stats = omni_render_stats()
+            var error = [CChar](repeating: 0, count: 256)
+            XCTAssertEqual(
+                omni_instance_render(widget.instance, view, widget.renderBudget, &stats, &error, error.count),
+                OMNI_OK
+            )
+            return stats.deps & ShellDataKey.seconds.bit != 0
+        }
+        for vertical in [false, true] {
+            var bar = ShellBarData()
+            bar.style.vertical = vertical
+            widget.render(bar)
+            XCTAssertEqual(follows(OMNI_VIEW_BAR), !vertical, "vertical \(vertical)")
+            XCTAssertTrue(follows(OMNI_VIEW_POPOUT), "vertical \(vertical)")
+        }
     }
 
     func testStatsHistoryKeepsFlatStretchesAndSamplesMemoryWhileCPUIsFlat() throws {
