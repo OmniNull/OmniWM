@@ -18,7 +18,11 @@ final class ShellDesktopEditor {
     private(set) var snapshot: ShellEditorSnapshot?
     private(set) var barSettings = WorkspaceBarSettings()
     private(set) var monitors: [Monitor] = Monitor.current()
-    var selectedMonitor: MonitorOverrideTarget.ID?
+    var selectedMonitor: MonitorOverrideTarget.ID? {
+        didSet { if selectedMonitor != nil { globalBarAnchor = nil } }
+    }
+
+    private(set) var globalBarAnchor: String?
     private(set) var selectedWidget: String?
     private(set) var surface = Surface.bar
     private(set) var selectedComponent: String?
@@ -132,7 +136,9 @@ final class ShellDesktopEditor {
 
     var destination: Destination {
         Destination(
-            surface: surface, widget: selectedWidget, component: selectedComponent, group: group, drawer: selectedDrawer
+            surface: surface, widget: selectedWidget, component: selectedComponent, group: group,
+            drawer: selectedDrawer,
+            globalBarAnchor: globalBarAnchor
         )
     }
 
@@ -151,15 +157,20 @@ final class ShellDesktopEditor {
             )
         } else if route.itemID != nil || route.tab != nil {
             next = Destination(
-                surface: .bar, widget: route.itemID, component: selectedComponent, group: route.tab,
-                drawer: selectedDrawer
+                surface: .bar, widget: route.itemID, component: selectedComponent,
+                group: route.tab == "bar" ? nil : route.tab,
+                drawer: selectedDrawer, globalBarAnchor: route.requiresAllDisplays ? route.anchor : nil
             )
-        } else { return }
+        } else {
+            if surface != .bar || selectedWidget != nil { syncRoute() }
+            return
+        }
         guard next != destination else { return }
         guard next.surface != surface || next.widget != selectedWidget || next.component != selectedComponent
             || next.drawer != selectedDrawer
         else {
             group = next.group
+            revealGlobalBarSetting(next.globalBarAnchor)
             return syncRoute()
         }
         _ = await request(.destination(next))
@@ -185,7 +196,7 @@ final class ShellDesktopEditor {
         guard let transition = pendingTransition else { return }
         switch resolution {
         case .cancel:
-            if case .leave = transition { navigation?.cancelNavigation() }
+            if case let .leave(_, requestID) = transition { navigation?.cancelNavigation(requestID: requestID) }
             pendingTransition = nil
             if transition.selection { syncRoute() }
         case .discard:
@@ -202,7 +213,7 @@ final class ShellDesktopEditor {
             }
             guard await saveDrafts(), await writes.drain() else {
                 problem = "A change could not be saved. Retry or discard it first."
-                if case .leave = transition { navigation?.cancelNavigation() }
+                if case let .leave(_, requestID) = transition { navigation?.cancelNavigation(requestID: requestID) }
                 if transition.selection { syncRoute() }
                 return
             }
@@ -237,6 +248,12 @@ final class ShellDesktopEditor {
         syncRoute()
     }
 
+    func openPermissions(_ role: ShellWidgetPrincipal.Role, _ name: String) {
+        navigation?.request(SettingsRoute(section: .network, anchor: NetworkPermissionsPage.anchor(role, name)))
+    }
+}
+
+extension ShellDesktopEditor {
     func syncRoute() {
         guard navigation?.section == .styles else { return }
         let route = switch surface {
@@ -254,10 +271,12 @@ final class ShellDesktopEditor {
         self.navigation = navigation
         navigation.leaveGuard = { [weak self] route in
             guard let self else { return false }
+            if route?.section == .styles, !hasUnsavedChanges { return false }
+            let leave = Transition.leave(route, requestID: self.navigation?.pendingRequestID)
             if hasUnsavedChanges {
-                pendingTransition = .leave(route)
+                pendingTransition = leave
             } else {
-                Task { _ = await complete(.leave(route)) }
+                Task { _ = await complete(leave) }
             }
             return true
         }
@@ -271,14 +290,12 @@ final class ShellDesktopEditor {
         configuration.removalGuard = nil
     }
 
-    func openPermissions(_ role: ShellWidgetPrincipal.Role, _ name: String) {
-        navigation?.request(SettingsRoute(section: .network, anchor: NetworkPermissionsPage.anchor(role, name)))
-    }
-
     private func complete(_ transition: Transition) async -> Bool {
-        guard await writes.drain() else {
+        let drained = await writes.drain()
+        if case let .leave(_, requestID?) = transition, navigation?.pendingRequestID != requestID { return false }
+        guard drained else {
             problem = "A change could not be saved. Retry or discard it first."
-            if case .leave = transition { navigation?.cancelNavigation() }
+            if case let .leave(_, requestID) = transition { navigation?.cancelNavigation(requestID: requestID) }
             if transition.selection { syncRoute() }
             return false
         }
@@ -289,6 +306,7 @@ final class ShellDesktopEditor {
             selectedComponent = nil
             selectedDrawer = nil
             group = nil
+            globalBarAnchor = nil
             selectedStyle = name
             snapshot = nil
             await reload()
@@ -298,9 +316,9 @@ final class ShellDesktopEditor {
                 problem = error.localizedDescription
                 return false
             }
-        case let .leave(route):
+        case let .leave(route, requestID):
             drafts.removeAll()
-            navigation?.proceed(to: route)
+            navigation?.proceed(to: route, requestID: requestID)
         default:
             select(transition)
         }
@@ -309,6 +327,7 @@ final class ShellDesktopEditor {
 
     private func select(_ transition: Transition) {
         drafts.removeAll()
+        globalBarAnchor = nil
         switch transition {
         case let .widget(name):
             selectedWidget = name
@@ -328,12 +347,18 @@ final class ShellDesktopEditor {
             }
             selectedDrawer = drawerID(next.drawer)
             group = next.group
+            revealGlobalBarSetting(next.globalBarAnchor)
         case .style,
              .useStyle,
              .leave:
             return
         }
         syncRoute()
+    }
+
+    private func revealGlobalBarSetting(_ anchor: String?) {
+        if anchor != nil { selectedMonitor = nil }
+        globalBarAnchor = anchor
     }
 
     private func drawerID(_ id: String?) -> String? {
@@ -371,6 +396,7 @@ extension ShellDesktopEditor {
         var component: String?
         var group: String?
         var drawer: String?
+        var globalBarAnchor: String?
     }
 
     enum Transition: Equatable {
@@ -381,7 +407,7 @@ extension ShellDesktopEditor {
         case drawer(String?)
         case destination(Destination)
         case useStyle
-        case leave(SettingsRoute?)
+        case leave(SettingsRoute?, requestID: UUID? = nil)
 
         var selection: Bool {
             switch self {

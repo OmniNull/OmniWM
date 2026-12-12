@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 @testable import OmniWM
 import XCTest
 
@@ -21,9 +22,11 @@ final class SettingsNavigationTests: XCTestCase {
 
     func testEveryDestinationAppearsInExactlyOneSidebarGroup() {
         let destinations = SettingsSectionGroup.allCases.flatMap(\.sections)
-        XCTAssertEqual(Set(destinations), Set(SettingsSection.allCases))
+        XCTAssertEqual(Set(destinations), Set(SettingsSection.allCases.map(\.sidebarSection)))
+        XCTAssertEqual(destinations.count, 15)
         XCTAssertEqual(destinations.count, Set(destinations).count)
-        XCTAssertEqual(SettingsSectionGroup.desktop.sections, [.styles, .menuBar, .network])
+        XCTAssertEqual(SettingsSectionGroup.desktop.sections, [.styles, .menuBar])
+        XCTAssertEqual(SettingsSectionGroup.utilities.sections, [.commandPalette, .network, .diagnostics, .advanced])
     }
 
     func testSearchFindsShellTasksAndIndividualControls() throws {
@@ -37,15 +40,165 @@ final class SettingsNavigationTests: XCTestCase {
         let spacing = try XCTUnwrap(SettingsSearchIndex.results(for: "Inner Gaps").first { $0.route.tab == "spacing" })
         XCTAssertEqual(spacing.route.section, .layouts)
         XCTAssertEqual(spacing.route.anchor, "Inner Gaps")
-        for title in ["Niri Edge Navigation", "Edge navigation interval"] {
+        for title in ["Niri Edge Navigation", "Edge navigation interval", "Right-Drag Resize Modifier"] {
             let route = SettingsRoute(section: .mouseTrackpad, tab: "mouse", anchor: title)
             XCTAssertTrue(SettingsSearchIndex.results(for: title).contains { $0.route == route })
         }
+        for title in ["Draw Border Above Windows", "Dim Inactive Windows", "Dim Toward", "Strength"] {
+            let route = SettingsRoute(section: .appearance, tab: "borders", anchor: title)
+            XCTAssertTrue(SettingsSearchIndex.results(for: title).contains { $0.route == route })
+        }
+        let tabRails = SettingsRoute(section: .appearance, tab: "app", anchor: "Tab Rails")
+        XCTAssertTrue(SettingsSearchIndex.results(for: "Tab Rails").contains { $0.route == tabRails })
+        let sharedEdgePreviews = SettingsRoute(
+            section: .layouts,
+            tab: "niri",
+            anchor: "Show Previews at Shared Display Edges"
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.results(for: "shared display edges").contains { $0.route == sharedEdgePreviews }
+        )
+        XCTAssertTrue(SettingsSearchIndex.results(for: "App Language").isEmpty)
         XCTAssertTrue(
             SettingsSearchIndex.results(for: "Show Results on Open").contains { $0.route.section == .commandPalette }
         )
         XCTAssertTrue(SettingsSearchIndex.results(for: "zqvnomatch").isEmpty)
         XCTAssertTrue(SettingsSearchIndex.results(for: "  ").isEmpty)
+    }
+
+    func testSearchRoutesAndRanksFullscreenTermsAndConfigKeys() throws {
+        let results = SettingsSearchIndex.results(for: "full screen")
+        let result = try XCTUnwrap(results.first)
+        XCTAssertEqual(
+            result.route,
+            SettingsRoute(section: .layouts, tab: "spacing", anchor: "Keep Outer Margins in Full Screen")
+        )
+        XCTAssertEqual(SettingsSearchIndex.results(for: "gaps.fullscreenUsesOuterGaps").first?.route, result.route)
+        XCTAssertTrue(results.contains { $0.route == SettingsRoute(
+            section: .layouts,
+            tab: "niri",
+            anchor: "niriSingleWindowFit"
+        ) })
+        XCTAssertTrue(results.contains { $0.route == SettingsRoute(
+            section: .layouts,
+            tab: "dwindle",
+            anchor: "dwindleSingleWindowFit"
+        ) })
+    }
+
+    func testSearchReturnKeepsTheSelectedResultAndOriginalRoute() throws {
+        let navigation = SettingsNavigationModel()
+        let original = SettingsRoute(section: .layouts, tab: "dwindle")
+        navigation.request(original)
+        navigation.searchText = "full screen"
+        let results = SettingsSearchIndex.results(for: navigation.searchText)
+        let second = try XCTUnwrap(results.dropFirst().first)
+        navigation.moveSearchSelection(by: 1)
+        XCTAssertEqual(navigation.selectedSearchResultID, second.id)
+        navigation.openSelectedSearchResult()
+        XCTAssertEqual(navigation.route, second.route)
+        XCTAssertEqual(navigation.searchText, "")
+        XCTAssertEqual(navigation.searchAnchor, second.route.anchor)
+        XCTAssertTrue(navigation.canReturnToSearch)
+        navigation.returnToSearch()
+        XCTAssertEqual(navigation.route, original)
+        XCTAssertEqual(navigation.searchText, "full screen")
+        XCTAssertEqual(navigation.selectedSearchResultID, second.id)
+        XCTAssertNil(navigation.searchAnchor)
+    }
+
+    func testSearchFieldOpensTheHighlightedResultAndKeepsAnUnmatchedQuery() throws {
+        let navigation = SettingsNavigationModel()
+        let coordinator = SettingsSearchField.Coordinator(navigation: navigation)
+        let field = NSSearchField()
+        let editor = NSTextView()
+        func press(_ command: Selector) {
+            XCTAssertTrue(coordinator.control(field, textView: editor, doCommandBy: command))
+        }
+        let results = SettingsSearchIndex.results(for: "bar")
+        navigation.searchText = "bar"
+        XCTAssertGreaterThan(results.count, 1)
+        for _ in 0 ..< results.count { press(#selector(NSResponder.moveDown(_:))) }
+        let last = try XCTUnwrap(results.last)
+        XCTAssertEqual(navigation.selectedSearchResultID, last.id)
+        press(#selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(navigation.route, last.route)
+        XCTAssertTrue(navigation.searchText.isEmpty)
+
+        navigation.searchText = "no-matching-setting-123"
+        press(#selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(navigation.route, last.route)
+        XCTAssertEqual(navigation.searchText, "no-matching-setting-123")
+    }
+
+    func testSearchResultRespectsTheDirtyRuleGuard() throws {
+        let navigation = SettingsNavigationModel()
+        navigation.section = .appRules
+        navigation.ruleEditorState.isDirty = true
+        navigation.searchText = "full screen"
+        let result = try XCTUnwrap(SettingsSearchIndex.results(for: navigation.searchText).first)
+        navigation.openSearchResult(result)
+        XCTAssertEqual(navigation.pendingRoute, result.route)
+        navigation.cancelNavigation()
+        XCTAssertEqual(navigation.searchText, "full screen")
+        XCTAssertTrue(navigation.ruleEditorState.isDirty)
+
+        navigation.openSearchResult(result)
+        navigation.discardAndNavigate()
+        XCTAssertEqual(navigation.route, result.route)
+        XCTAssertTrue(navigation.canReturnToSearch)
+        XCTAssertEqual(navigation.searchAnchor, result.route.anchor)
+    }
+
+    func testOpeningTheCurrentSearchResultAgainRequestsAnotherReveal() throws {
+        let navigation = SettingsNavigationModel()
+        let query = "gaps.fullscreenUsesOuterGaps"
+        let result = try XCTUnwrap(SettingsSearchIndex.results(for: query).first)
+
+        navigation.searchText = query
+        navigation.openSearchResult(result)
+        let first = try XCTUnwrap(navigation.searchReveal)
+
+        navigation.searchText = query
+        navigation.openSearchResult(result)
+        let second = try XCTUnwrap(navigation.searchReveal)
+
+        XCTAssertEqual(first.route, result.route)
+        XCTAssertEqual(second.route, result.route)
+        XCTAssertNotEqual(first, second)
+    }
+
+    func testOnlyTheLatestDeferredSearchNavigationCanCompleteOrCancel() throws {
+        let navigation = SettingsNavigationModel()
+        let original = SettingsRoute(section: .styles)
+        navigation.request(original)
+        navigation.leaveGuard = { _ in true }
+        let layouts = try XCTUnwrap(SettingsSearchIndex.results(for: "gaps.fullscreenUsesOuterGaps").first)
+        let menu = try XCTUnwrap(SettingsSearchIndex.results(for: "Hidden Bar").first { $0.route.section == .menuBar })
+
+        navigation.searchText = "Hidden Bar"
+        navigation.openSearchResult(menu)
+        let first = try XCTUnwrap(navigation.pendingRequestID)
+        navigation.searchText = "gaps.fullscreenUsesOuterGaps"
+        navigation.openSearchResult(layouts)
+        let second = try XCTUnwrap(navigation.pendingRequestID)
+        XCTAssertNotEqual(first, second)
+
+        navigation.proceed(to: menu.route, requestID: first)
+        navigation.cancelNavigation(requestID: first)
+        XCTAssertEqual(navigation.route, original)
+        XCTAssertEqual(navigation.searchText, "gaps.fullscreenUsesOuterGaps")
+
+        navigation.proceed(to: layouts.route, requestID: second)
+        navigation.proceed(to: menu.route, requestID: first)
+        XCTAssertEqual(navigation.route, layouts.route)
+        XCTAssertEqual(navigation.searchAnchor, layouts.route.anchor)
+        XCTAssertTrue(navigation.canReturnToSearch)
+        navigation.leaveGuard = nil
+        navigation.returnToSearch()
+        XCTAssertEqual(navigation.route, SettingsRoute(section: .styles, tab: "bar"))
+        XCTAssertEqual(navigation.searchText, "gaps.fullscreenUsesOuterGaps")
+        XCTAssertEqual(navigation.selectedSearchResultID, layouts.id)
     }
 
     func testNetworkPermissionsSearchFindsThePageAndItsServices() throws {

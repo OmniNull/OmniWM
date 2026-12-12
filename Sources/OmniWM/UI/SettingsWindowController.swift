@@ -91,7 +91,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if navigation.leaveGuard?(nil) == true { return false }
+        if navigation.deferWindowClose() { return false }
         guard navigation.ruleEditorState.isDirty else { return true }
         let alert = NSAlert()
         alert.messageText = "Discard unsaved changes?"

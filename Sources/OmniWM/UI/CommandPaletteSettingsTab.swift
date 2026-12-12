@@ -11,6 +11,7 @@ struct CommandPaletteSettingsTab: View {
         Form {
             Section("Opening") {
                 Toggle("Show Results on Open", isOn: Bindable(settings.commandPalette).openExpanded)
+                    .id("Show Results on Open")
                     .settingsField(.commandPaletteOpenExpanded)
                 SettingsCaption(
                     "The palette opens with its results showing, so you can pick one with the arrow keys without typing first."
@@ -35,6 +36,7 @@ struct CommandPaletteSettingsTab: View {
 
             Section("Unified Search") {
                 Toggle("Enable Unified Search", isOn: Bindable(settings.commandPalette).unifiedSearch)
+                    .id("Enable Unified Search")
                     .settingsField(.commandPaletteUnifiedSearch)
                 SettingsCaption(
                     "Open Command Palette searches several palette modes at once and shows up to three top hits above the results. Each mode’s own Command Palette shortcut still opens just that mode."

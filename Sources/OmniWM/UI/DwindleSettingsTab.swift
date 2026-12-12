@@ -111,6 +111,7 @@ private struct GlobalDwindleSettingsSection: View {
                     controller.updateDwindleConfig(singleWindowFit: newValue)
                 }
             )
+            .id("dwindleSingleWindowFit")
             SettingsCaption(
                 "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height"
             )
@@ -193,6 +194,7 @@ private struct MonitorDwindleSettingsSection: View {
                 onChange: { newValue in updateSetting { $0.singleWindowFit = newValue } },
                 onReset: { updateSetting { $0.singleWindowFit = nil } }
             )
+            .id("dwindleSingleWindowFit")
 
             OverridableToggle(
                 field: .init(.monitorDwindleOverrides, row: row, leaf: "useGlobalGaps"),
