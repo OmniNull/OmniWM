@@ -13,7 +13,7 @@ The fastest path is Homebrew:
 brew install --cask omniwm
 ```
 
-Prefer Nix or a plain zip? The [installation guide](/guides/install/) covers every method plus the full requirements (macOS 26+ Tahoe on Apple Silicon).
+The [installation guide](/guides/install/) covers Nix, release ZIPs, and the macOS requirements for published and `main` builds.
 
 :::note[Documentation version]
 These guides follow current `main`. Features newer than the latest [GitHub release](https://github.com/OmniNull/OmniWM/releases/latest) are marked **Unreleased**.

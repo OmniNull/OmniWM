@@ -150,8 +150,9 @@ jobs:
           HEAD_SHA="$(git rev-parse HEAD)"
           SHORT="$(git rev-parse --short HEAD)"
           python3 Scripts/canary_release.py notes --repo . --output "$RUNNER_TEMP/canary-notes.md"
-          ZIP="dist/OmniWM-canary-$TAG.zip"
+          ZIP="dist/OmniWM-canary-$TAG-macos.zip"
           ditto -c -k --keepParent dist/OmniWM.app "$ZIP"
+          python3 Scripts/canary_release.py check-app-minimum "$ZIP"
           URL="$(gh release create "$TAG" "$ZIP" \
             --target "$HEAD_SHA" \
             --prerelease \

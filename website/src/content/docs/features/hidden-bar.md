@@ -22,10 +22,10 @@ When building from `main`, secondary-click a revealed icon to forward a right-cl
 :::
 
 :::caution
-Concealment requires macOS 27 or later and Full Disk Access; core window management supports macOS 26. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM.
+Concealment requires Full Disk Access. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM. In the published v0.9.0 release, concealment also requires macOS 27 or later.
 :::
 
-If you need more features for hiding status bar icons, we recommend [Thaw](https://github.com/thaw-app/Thaw). It also supports macOS 26, where OmniWM's built-in Hidden Bar is unavailable.
+If you need more features for hiding status bar icons, we recommend [Thaw](https://github.com/thaw-app/Thaw), which also supports macOS 26.
 
 ## The status-bar menu
 

@@ -9,6 +9,6 @@ Follow the **[contributor quick start](/developers/contributing/#quick-start)** 
 
 It covers the required Xcode toolchain, automatic GhosttyKit and tool downloads, optional local signing, and building **OmniWM Dev** with separate settings and saved state. You can rebuild your changes and switch back to your normal installation without replacing it.
 
-The same guide includes [everyday commands](/developers/contributing/#everyday-commands), [verification](/developers/contributing/#verification), and [troubleshooting](/developers/contributing/#troubleshooting). Build requirements can be newer than OmniWM's runtime requirements; check the guide before installing Xcode.
+The same guide includes [everyday commands](/developers/contributing/#everyday-commands), [verification](/developers/contributing/#verification), and [troubleshooting](/developers/contributing/#troubleshooting). Apps built from `main` require macOS 27.0 or later.
 
 For a normal installation without compiling, use the [installation guide](/guides/install/).

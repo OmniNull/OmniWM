@@ -11,14 +11,19 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 
 DEFAULT_MAIN_REPO = Path("/Users/barut/OmniWM/OmniWM")
 DEFAULT_GITHUB_REPO = "OmniNull/OmniWM"
 SIGNING_IDENTITY = "Developer ID Application: Oliver Nikolic (VF8LDJRGFM)"
 NOTARIZE_PROFILE = "OmniWM-Notarize"
+APP_ZIP_INFO_PLIST = "OmniWM.app/Contents/Info.plist"
+MACOS_ASSET_SUFFIX_MINIMUM = (27,)
+SWIFT_INT_MAX = (1 << 63) - 1
 MANIFEST_SCHEMA = 4
 PUBLIC_STAGES = ("tag", "release", "main")
 PREVIOUS_PUBLIC_STAGES = ("main", "tag", "release")
@@ -167,6 +172,36 @@ def github_slug(remote):
 
 def parse_version(version):
     return tuple(int(part) for part in version.split("."))
+
+
+def app_zip_minimum_macos(path: Path) -> str:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            plists = [entry for entry in archive.infolist() if entry.filename == APP_ZIP_INFO_PLIST]
+            require(len(plists) == 1, f"{path.name} must contain exactly one {APP_ZIP_INFO_PLIST}")
+            plist = plistlib.loads(archive.read(plists[0]))
+    except (zipfile.BadZipFile, plistlib.InvalidFileException, ExpatError) as error:
+        raise ReleaseError(f"Cannot read {APP_ZIP_INFO_PLIST} from {path.name}: {error}") from error
+    minimum = plist.get("LSMinimumSystemVersion") if isinstance(plist, dict) else None
+    invalid = f"{path.name} has an invalid or missing LSMinimumSystemVersion"
+    require(isinstance(minimum, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", minimum), invalid)
+    try:
+        components = parse_version(minimum)
+    except ValueError as error:
+        raise ReleaseError(invalid) from error
+    require(components[0] > 0 and max(components) <= SWIFT_INT_MAX, invalid)
+    return minimum
+
+
+def require_release_minimum_macos(minimum):
+    require(
+        parse_version(minimum) >= MACOS_ASSET_SUFFIX_MINIMUM,
+        f"New app releases require macOS 27 or later. The app ZIP declares {minimum}.",
+    )
+
+
+def public_app_asset_name(path: Path, minimum: str) -> str:
+    return f"{path.stem}-macos.zip" if parse_version(minimum) >= MACOS_ASSET_SUFFIX_MINIMUM else path.name
 
 
 def manifest_stages(manifest):
@@ -1031,13 +1066,18 @@ class ReleaseManager:
         embedded_hash,
         signing_identity,
     ):
+        minimum_macos = app_zip_minimum_macos(zip_path)
         with tempfile.TemporaryDirectory(prefix="omniwm-release-") as raw:
             destination = Path(raw)
             self.runner.run(["ditto", "-x", "-k", zip_path, destination], cwd=self.main)
             app = destination / "OmniWM.app"
             require(app.exists(), f"{zip_path} does not contain OmniWM.app")
-            with (app / "Contents" / "Info.plist").open("rb") as handle:
+            with (destination / APP_ZIP_INFO_PLIST).open("rb") as handle:
                 plist = plistlib.load(handle)
+            require(
+                plist.get("LSMinimumSystemVersion") == minimum_macos,
+                "Extracted app minimum macOS version does not match the ZIP metadata",
+            )
             require(
                 str(plist.get("CFBundleShortVersionString")) == version,
                 "ZIP app version does not match manifest",
@@ -1067,6 +1107,7 @@ class ReleaseManager:
             self.runner.run(["xattr", "-w", "com.apple.quarantine", quarantine, app], cwd=self.main)
             self.check_distribution(app, verbose=True)
             self.smoke_test(app)
+        return minimum_macos
 
     def prepare(self, version, ghostty_build=None):
         require(not self.manifest_path(version).exists(), "release manifest already exists; use status or abort")
@@ -1134,13 +1175,14 @@ class ReleaseManager:
         require(embedded == expected_embedded, f"embedded Git hash {embedded} does not match release commit {expected_embedded}")
         paths = self.asset_paths(version)
         self.create_zip(app, paths["app"])
-        self.verify_app_zip(
+        minimum_macos = self.verify_app_zip(
             paths["app"],
             version=version,
             build=plan["next_build"],
             embedded_hash=embedded,
             signing_identity=self.config.signing_identity,
         )
+        require_release_minimum_macos(minimum_macos)
         self.package_ghostty(version)
         self.create_release_text(
             version,
@@ -1196,7 +1238,7 @@ class ReleaseManager:
             require(sha256_file(path) == manifest["assets"][key]["sha256"], f"{key} asset hash drift")
         self.verify_ghostty_dependency(version)
         require(paths["notes"].exists(), f"missing notes: {paths['notes']}")
-        self.verify_app_zip(
+        minimum_macos = self.verify_app_zip(
             Path(manifest["assets"]["app"]["path"]),
             version=version,
             build=manifest["build"],
@@ -1212,7 +1254,7 @@ class ReleaseManager:
         else:
             require(manifest["sealed"], "manifest is not sealed; run verify")
             require(manifest["notes_sha256"] == notes_sha, "release notes changed after sealing")
-        return manifest
+        return minimum_macos
 
     def verify(self, version):
         manifest = self.load_manifest(version)
@@ -1262,7 +1304,7 @@ class ReleaseManager:
             remote = self.remote_tag_commit(manifest["tag"])
         require(remote == manifest["release_commit"], "remote tag does not match sealed release commit")
 
-    def verify_existing_release_assets(self, manifest):
+    def verify_existing_release_assets(self, manifest, asset_names):
         with tempfile.TemporaryDirectory(prefix="omniwm-release-download-") as raw:
             destination = Path(raw)
             self.runner.run(
@@ -1278,36 +1320,39 @@ class ReleaseManager:
                 ],
                 cwd=self.main,
             )
-            for data in manifest["assets"].values():
-                local = Path(data["path"])
-                downloaded = destination / local.name
-                require(downloaded.exists(), f"GitHub release is missing {local.name}")
-                require(sha256_file(downloaded) == data["sha256"], f"GitHub asset hash mismatch: {local.name}")
+            for key, filename in asset_names.items():
+                downloaded = destination / filename
+                require(downloaded.is_file(), f"GitHub release is missing {filename}")
+                require(sha256_file(downloaded) == manifest["assets"][key]["sha256"], f"GitHub asset hash mismatch: {filename}")
 
-    def ensure_release_published(self, manifest):
+    def ensure_release_published(self, manifest, release, asset_names):
         notes = self.asset_paths(manifest["version"])["notes"].read_text(encoding="utf-8").rstrip()
-        release = self.github_release(manifest["tag"])
         if release is None:
-            self.runner.run(
-                [
-                    "gh",
-                    "release",
-                    "create",
-                    manifest["tag"],
-                    manifest["assets"]["app"]["path"],
-                    manifest["assets"]["ghostty"]["path"],
-                    "--repo",
-                    self.config.github_repo,
-                    "--title",
-                    f"OmniWM v{manifest['version']}",
-                    "--notes-file",
-                    self.asset_paths(manifest["version"])["notes"],
-                    "--verify-tag",
-                    "--latest",
-                ],
-                cwd=self.main,
-                capture=False,
-            )
+            app = manifest["assets"]["app"]
+            with tempfile.TemporaryDirectory(prefix="omniwm-release-upload-") as raw:
+                upload = Path(raw) / asset_names["app"]
+                shutil.copyfile(app["path"], upload)
+                require(sha256_file(upload) == app["sha256"], "Staged app asset hash drift")
+                self.runner.run(
+                    [
+                        "gh",
+                        "release",
+                        "create",
+                        manifest["tag"],
+                        upload,
+                        manifest["assets"]["ghostty"]["path"],
+                        "--repo",
+                        self.config.github_repo,
+                        "--title",
+                        f"OmniWM v{manifest['version']}",
+                        "--notes-file",
+                        self.asset_paths(manifest["version"])["notes"],
+                        "--verify-tag",
+                        "--latest",
+                    ],
+                    cwd=self.main,
+                    capture=False,
+                )
             release = self.github_release(manifest["tag"])
         require(release is not None, "GitHub release was not created")
         require(release["tagName"] == manifest["tag"], "GitHub release tag mismatch")
@@ -1319,17 +1364,13 @@ class ReleaseManager:
             self.latest_github_release_tag() == manifest["tag"],
             "GitHub release is not the latest release",
         )
-        expected_assets = {
-            Path(data["path"]).name
-            for data in manifest["assets"].values()
-        }
         actual_assets = {
             asset["name"]
             for asset in release["assets"]
             if isinstance(asset, dict) and isinstance(asset.get("name"), str)
         }
-        require(actual_assets == expected_assets, "GitHub release asset set does not exactly match manifest")
-        self.verify_existing_release_assets(manifest)
+        require(actual_assets == set(asset_names.values()), "GitHub release asset set does not exactly match the expected names")
+        self.verify_existing_release_assets(manifest, asset_names)
         manifest["release_url"] = release["url"]
 
     def publish(self, version, yes):
@@ -1338,12 +1379,17 @@ class ReleaseManager:
         self.require_current_schema(manifest, "publish")
         self.verify_destinations(manifest)
         self.fetch()
-        self.verify_manifest(manifest, seal=False)
+        minimum_macos = self.verify_manifest(manifest, seal=False)
         self.require_publishable_main(manifest)
+        asset_names = {key: Path(asset["path"]).name for key, asset in manifest["assets"].items()}
+        asset_names["app"] = public_app_asset_name(Path(manifest["assets"]["app"]["path"]), minimum_macos)
+        release = self.github_release(manifest["tag"])
+        if release is None:
+            require_release_minimum_macos(minimum_macos)
         handlers = {
             "main": self.ensure_main_published,
             "tag": self.ensure_tag_published,
-            "release": self.ensure_release_published,
+            "release": lambda manifest: self.ensure_release_published(manifest, release, asset_names),
         }
         for stage in PUBLIC_STAGES:
             handlers[stage](manifest)
@@ -1360,7 +1406,7 @@ class ReleaseManager:
         manifest["state"] = "published"
         self.save_manifest(manifest)
         self.print_status(manifest)
-        print("Homebrew: the official homebrew/cask omniwm cask is updated by autobump from this GitHub release")
+        print(f"GitHub app asset: {asset_names['app']}")
 
     def print_status(self, manifest):
         print(f"Release {manifest['version']}: {manifest['state']}")

@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from omniwm_release import ReleaseError, app_zip_minimum_macos, require_release_minimum_macos
+
 CANARY_GLOB = "canary-*"
 STABLE_GLOB = "v[0-9]*"
 TAG_GLOBS = (CANARY_GLOB, STABLE_GLOB)
@@ -252,6 +254,9 @@ def main(argv=None):
     notes_parser.add_argument("--repo", default=".")
     notes_parser.add_argument("--output")
 
+    archive_parser = subparsers.add_parser("check-app-minimum", help="check the app ZIP's minimum macOS version")
+    archive_parser.add_argument("archive", type=Path)
+
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
@@ -264,13 +269,15 @@ def main(argv=None):
         elif args.command == "verify-ci":
             ci_run = verify_ci(args.repo, args.repository)
             print(f"OmniWM CI passed for {ci_run['head_sha']}: {ci_run['html_url']}")
+        elif args.command == "check-app-minimum":
+            require_release_minimum_macos(app_zip_minimum_macos(args.archive))
         else:
             text = notes(args.repo)
             if args.output:
                 Path(args.output).write_text(text, encoding="utf-8")
             else:
                 sys.stdout.write(text)
-    except (CanaryError, OSError) as error:
+    except (CanaryError, OSError, ReleaseError) as error:
         print(f"canary-release: {error}", file=sys.stderr)
         return 2
     return 0

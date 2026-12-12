@@ -10,7 +10,7 @@
 
 # OmniWM
 
-OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling window manager for Apple Silicon Macs running macOS 26 or later. It combines Niri-style orientation-aware scrolling containers and Hyprland-style Dwindle BSP layouts, selectable per workspace, with multi-monitor routing and optional local CLI/IPC automation.
+OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling window manager for Apple Silicon Macs. It combines Niri-style orientation-aware scrolling containers and Hyprland-style Dwindle BSP layouts, selectable per workspace, with multi-monitor routing and optional local CLI/IPC automation.
 
 **[Website](https://omniwm.app)** · **[Documentation](https://omniwm.app/guides/quick-start/)** · **[Install](https://omniwm.app/guides/install/)** · **[Compatibility](https://omniwm.app/help/known-limitations/)** · **[Fluxer](https://fluxer.gg/EzdHp3aE)**
 
@@ -21,7 +21,7 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-26.0%2B-green?logo=apple&logoColor=white" alt="macOS">
+  <img src="https://img.shields.io/badge/macOS%20(main)-27.0%2B-green?logo=apple&logoColor=white" alt="Main builds require macOS 27.0 or later">
   <img src="https://img.shields.io/badge/Apple%20Silicon-supported-green?logo=apple&logoColor=white" alt="Apple Silicon">
   <img src="https://custom-icon-badges.demolab.com/badge/OpenAI-Assisted-green?logo=openai&logoColor=white" alt="OpenAI Assisted">
 </p>
@@ -914,7 +914,8 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 
 ## Requirements
 
-- macOS 26+ (Tahoe) on Apple Silicon, SIP stays on
+- Apple Silicon with macOS 27.0 or later for builds from `main`, including new Canary builds. The published [v0.9.0 release](https://github.com/OmniNull/OmniWM/releases/tag/v0.9.0) supports macOS 26.0 or later.
+- System Integrity Protection stays enabled
 - Accessibility and Input Monitoring
 - `Displays have separate Spaces` turned on in System Settings > Desktop & Dock > Mission Control
 - Optional: Screen Recording (Overview thumbnails, drag previews) and Full Disk Access (Hidden Bar, Notifications widget)
