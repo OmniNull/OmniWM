@@ -77,6 +77,69 @@ final class ShellStatsWidgetTests: XCTestCase {
         await package.close()
     }
 
+    func testASelectorOnUsedMemoryRedrawsOnlyWhenTheRoundedPercentChanges() async throws {
+        let page: UInt64 = 16_384
+        let pages: UInt64 = 1 << 21
+        let shown = ShellMemoryCounters(
+            pageSize: page, total: pages * page, free: 300_000, active: 700_000, inactive: 500_000,
+            speculative: 20_000, wired: 250_000, compressed: 120_000, purgeable: 30_000, external: 340_000,
+            pageIns: 9_000, pageOuts: 40, swap: nil, level: nil
+        )
+        var nudged = shown
+        nudged.active += 1
+        nudged.free -= 1
+        nudged.pageIns += 1
+        var moved = shown
+        moved.active += pages / 100
+        moved.free -= pages / 100
+        let details = [shown, nudged, moved].map(ShellMemoryDetail.init)
+        XCTAssertNotEqual(details[1], details[0])
+        XCTAssertEqual(details[1].usedPercent, details[0].usedPercent)
+        XCTAssertNotEqual(details[2].usedPercent, details[0].usedPercent)
+
+        final class Seen {
+            var renders: [UInt8: Int] = [:]
+        }
+        let seen = Seen()
+        let (changes, changed) = boundedChanges()
+        let outbox = ShellWidgetOutbox { batch in
+            if let delivery = batch["used"] {
+                let text = ShellTextStore()
+                text.ingest(delivery.strings, count: delivery.stringCount)
+                for string in text.strings {
+                    let fields = string.split(separator: ":")
+                    guard fields.count == 3, fields[0] == Self.marker, let percent = UInt8(fields[1]),
+                          let count = Int(fields[2]) else { continue }
+                    seen.renders[percent] = max(seen.renders[percent] ?? 0, count)
+                }
+            }
+            changed.yield()
+        }
+        let package = ShellWidgetPackage(name: "used", generation: 1, outbox: outbox)
+        let failure = await package.load(source: """
+        local renders = 0
+        function render(ctx)
+            renders += 1
+            return ui.text{ text = "\(Self.marker):" .. tostring(ctx.select("memoryDetail", "usedPercent")) .. ":" .. renders }
+        end
+        """)
+        XCTAssertNil(failure)
+        var data = ShellWidgetData()
+        data.memoryDetail = details[0]
+        await package.receive(.update(data))
+        await package.receive(.bars([Self.bar: ShellBarData()]))
+        await changes.wait("the used memory widget never rendered") { seen.renders[details[0].usedPercent] != nil }
+        let first = try XCTUnwrap(seen.renders[details[0].usedPercent])
+
+        data.memoryDetail = details[1]
+        await package.receive(.update(data))
+        data.memoryDetail = details[2]
+        await package.receive(.update(data))
+        await changes.wait("a new rounded percent must redraw it") { seen.renders[details[2].usedPercent] != nil }
+        XCTAssertEqual(seen.renders[details[2].usedPercent], first + 1, "an unchanged rounded percent redrew it")
+        await package.close()
+    }
+
     func testOnlyAStatsViewThatDrawsAGraphFollowsTheClock() throws {
         let widget = try ShellRenderedWidget("stats")
         widget.set("settings") { ShellServiceValue.object(["variant": .text("graph")]).write(to: &$0) }

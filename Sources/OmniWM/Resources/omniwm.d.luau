@@ -564,6 +564,7 @@ export type CPUDetail = {
 
 export type MemoryDetail = {
     total: number,
+    usedPercent: number,
     free: number,
     active: number,
     inactive: number,

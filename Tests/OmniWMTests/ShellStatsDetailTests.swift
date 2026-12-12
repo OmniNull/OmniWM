@@ -196,6 +196,15 @@ final class ShellStatsDetailTests: XCTestCase {
         XCTAssertEqual(detail.pageIns, counters.pageIns)
         XCTAssertEqual(detail.pageOuts, counters.pageOuts)
         XCTAssertEqual(detail.pressure.map(Int32.init), counters.level.map { 100 - $0 })
+        let used = counters.active + counters.inactive + counters.speculative - counters.purgeable
+            - counters.external + counters.wired + counters.compressed
+        XCTAssertEqual(detail.usedPercent, UInt8((Double(used * page) / Double(counters.total) * 100).rounded()))
+
+        var overfull = counters
+        overfull.total = (counters.wired + counters.compressed) * page / 2
+        XCTAssertEqual(ShellMemoryDetail(overfull).usedPercent, 100)
+        overfull.total = 0
+        XCTAssertEqual(ShellMemoryDetail(overfull).usedPercent, 0)
 
         var reclaimed = counters
         reclaimed.purgeable = counters.active + counters.inactive + counters.speculative

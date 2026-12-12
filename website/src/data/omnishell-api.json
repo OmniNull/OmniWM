@@ -1214,9 +1214,10 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-memorydetail",
-      "declaration": "export type MemoryDetail = {\n    total: number,\n    free: number,\n    active: number,\n    inactive: number,\n    wired: number,\n    compressed: number,\n    app: number,\n    cache: number,\n    pageIns: number,\n    pageOuts: number,\n    swap: { used: number, total: number }?,\n    pressure: number?,\n}",
+      "declaration": "export type MemoryDetail = {\n    total: number,\n    usedPercent: number,\n    free: number,\n    active: number,\n    inactive: number,\n    wired: number,\n    compressed: number,\n    app: number,\n    cache: number,\n    pageIns: number,\n    pageOuts: number,\n    swap: { used: number, total: number }?,\n    pressure: number?,\n}",
       "fields": [
         "total",
+        "usedPercent",
         "free",
         "active",
         "inactive",

@@ -65,6 +65,7 @@ struct ShellMemoryDetail: Equatable, Sendable, ShellValueWritable {
     var compressed: UInt64 = 0
     var app: UInt64 = 0
     var cache: UInt64 = 0
+    var usedPercent: UInt8 = 0
     var swapUsed: UInt64?
     var swapTotal: UInt64?
     var pageIns: UInt64 = 0
@@ -85,6 +86,8 @@ struct ShellMemoryDetail: Equatable, Sendable, ShellValueWritable {
         compressed = counters.compressed * page
         app = (resident > reclaimable ? resident - reclaimable : 0) * page
         cache = reclaimable * page
+        let used = Double(app + wired + compressed)
+        usedPercent = total > 0 ? UInt8(min((used / Double(total) * 100).rounded(), 100)) : 0
         swapUsed = counters.swap?.used
         swapTotal = counters.swap?.total
         pageIns = counters.pageIns
@@ -93,8 +96,10 @@ struct ShellMemoryDetail: Equatable, Sendable, ShellValueWritable {
     }
 
     func write(into writer: inout ShellValueWriter) {
-        writer.map(12)
+        writer.map(13)
         writer.field("total", total)
+        writer.key("usedPercent")
+        writer.number(Double(usedPercent))
         writer.field("free", free)
         writer.field("active", active)
         writer.field("inactive", inactive)
