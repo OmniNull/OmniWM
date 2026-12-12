@@ -106,6 +106,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 <table align="center">
   <tr>
     <td align="center" valign="top">
+      <a href="https://4mdg.com.br/">
+        <img src="https://4mdg.com.br/icon.svg" width="72" alt="4MDG">
+      </a>
+      <br>
+      <a href="https://4mdg.com.br/"><strong>4MDG</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/Rarasinhoo" title="Raul Roberto da Silva">
+        <img src="https://github.com/Rarasinhoo.png?size=96" width="72" alt="Raul Roberto da Silva">
+      </a>
+      <br>
+      <a href="https://github.com/Rarasinhoo"><strong>Raul Roberto da Silva</strong></a>
+      <br>
+      <sub>@Rarasinhoo</sub>
+    </td>
+    <td align="center" valign="top">
       <a href="https://github.com/atlassian">
         <img src="https://avatars.githubusercontent.com/u/168166?v=4" width="72" alt="Atlassian">
       </a>
@@ -291,6 +308,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/MuhammadKh"><strong>muhammadkh</strong></a>
       <br>
       <sub>@MuhammadKh</sub>
+    </td>
+    <td align="center" valign="top">
+      <a href="https://github.com/hxhq">
+        <img src="https://avatars.githubusercontent.com/u/334592515?v=4" width="72" alt="hxhq">
+      </a>
+      <br>
+      <a href="https://github.com/hxhq"><strong>hxhq</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/ab-dauletkhan" title="Dauletkhan Assanov">
+        <img src="https://github.com/ab-dauletkhan.png?size=96" width="72" alt="Dauletkhan Assanov">
+      </a>
+      <br>
+      <a href="https://github.com/ab-dauletkhan"><strong>Dauletkhan Assanov</strong></a>
+      <br>
+      <sub>@ab-dauletkhan</sub>
     </td>
     <td align="center" valign="top">
       <a href="https://github.com/inDriver">
@@ -624,6 +658,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <sub>@cypressf</sub>
     </td>
     <td align="center" valign="top">
+      <a href="https://www.rit.edu/">
+        <img src="https://www.rit.edu/brandportal/sites/rit.edu.brandportal/files/2020-04/RIT_RGB_hor.png" width="72" alt="Rochester Institute of Technology">
+      </a>
+      <br>
+      <a href="https://www.rit.edu/"><strong>Rochester Institute of Technology</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/csavur" title="Celal Savur">
+        <img src="https://github.com/csavur.png?size=96" width="72" alt="Celal Savur">
+      </a>
+      <br>
+      <a href="https://github.com/csavur"><strong>Celal Savur</strong></a>
+      <br>
+      <sub>@csavur</sub>
+    </td>
+    <td align="center" valign="top">
       <a href="https://www.sustech.edu.cn/en/">
         <img src="https://www.google.com/s2/favicons?domain=www.sustech.edu.cn&sz=96" width="72" alt="SUSTech">
       </a>
@@ -676,6 +727,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/pltanton" title="Anton Plotnikov">
         <img src="https://github.com/pltanton.png?size=96" width="72" alt="Anton Plotnikov">
       </a>
+      <a href="https://github.com/axl-devhub" title="Axel Cuevas">
+        <img src="https://github.com/axl-devhub.png?size=96" width="72" alt="Axel Cuevas">
+      </a>
       <a href="https://github.com/gloomy-breaker" title="Ayaan Sandhu">
         <img src="https://github.com/gloomy-breaker.png?size=96" width="72" alt="Ayaan Sandhu">
       </a>
@@ -697,6 +751,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/CarlitoGrey" title="CarlitoGrey">
         <img src="https://github.com/CarlitoGrey.png?size=96" width="72" alt="CarlitoGrey">
       </a>
+      <a href="https://github.com/csavur" title="Celal Savur">
+        <img src="https://github.com/csavur.png?size=96" width="72" alt="Celal Savur">
+      </a>
       <a href="https://github.com/chanatundev" title="Chanatun Kohsuwan">
         <img src="https://github.com/chanatundev.png?size=96" width="72" alt="Chanatun Kohsuwan">
       </a>
@@ -711,6 +768,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/danieltsam" title="Daniel">
         <img src="https://github.com/danieltsam.png?size=96" width="72" alt="Daniel">
+      </a>
+      <a href="https://github.com/ab-dauletkhan" title="Dauletkhan Assanov">
+        <img src="https://github.com/ab-dauletkhan.png?size=96" width="72" alt="Dauletkhan Assanov">
       </a>
       <a href="https://github.com/DereckAn" title="Dereck Angeles">
         <img src="https://github.com/DereckAn.png?size=96" width="72" alt="Dereck Angeles">
@@ -814,6 +874,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/mssxmt" title="mssxmt">
         <img src="https://github.com/mssxmt.png?size=96" width="72" alt="mssxmt">
       </a>
+      <a href="https://github.com/mtixt" title="mtixt">
+        <img src="https://github.com/mtixt.png?size=96" width="72" alt="mtixt">
+      </a>
       <a href="https://github.com/MuhammadKh" title="muhammadkh">
         <img src="https://github.com/MuhammadKh.png?size=96" width="72" alt="muhammadkh">
       </a>
@@ -837,6 +900,12 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/t1dotdev" title="Panuphong Burakitphachai">
         <img src="https://github.com/t1dotdev.png?size=96" width="72" alt="Panuphong Burakitphachai">
+      </a>
+      <a href="https://github.com/QuantumKuba" title="QuantumKuba">
+        <img src="https://github.com/QuantumKuba.png?size=96" width="72" alt="QuantumKuba">
+      </a>
+      <a href="https://github.com/Rarasinhoo" title="Raul Roberto da Silva">
+        <img src="https://github.com/Rarasinhoo.png?size=96" width="72" alt="Raul Roberto da Silva">
       </a>
       <a href="https://github.com/georgebastille" title="Rich Hanes">
         <img src="https://github.com/georgebastille.png?size=96" width="72" alt="Rich Hanes">

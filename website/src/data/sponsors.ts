@@ -42,4 +42,5 @@ export const sponsors: Sponsor[] = [
   { name: 'gouflv', handle: 'gouflv', avatar: '/credits/sponsors/gouflv.jpg' },
   { name: 'Mykhailo Yermakov', handle: 'yermakovm', avatar: '/credits/sponsors/yermakovm.png' },
   { name: 'Elias Skauge Eriksen', handle: 'sailedev', avatar: '/credits/sponsors/sailedev.png' },
+  { name: 'Takuya HARA', handle: 'takuyahara', avatar: '/credits/sponsors/takuyahara.png' },
 ];

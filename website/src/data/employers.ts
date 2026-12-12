@@ -7,6 +7,7 @@ export interface Employer {
 }
 
 export const employers: Employer[] = [
+  { name: '4MDG', url: 'https://4mdg.com.br/', logo: '/credits/employers/4mdg.svg', contributor: 'Raul Roberto da Silva', handle: 'Rarasinhoo' },
   { name: 'Atlassian', url: 'https://github.com/atlassian', logo: '/credits/employers/atlassian.png', contributor: 'Josh Taylor', handle: 'joshbtay' },
   { name: 'AWS', url: 'https://github.com/aws', logo: '/credits/employers/aws.png', contributor: 'Imogen Reveck', handle: 'megafloras' },
   { name: 'Bilibili', url: 'https://github.com/bilibili', logo: '/credits/employers/bilibili.png', contributor: 'Zhizhen He', handle: 'hezhizhen' },
@@ -18,6 +19,7 @@ export const employers: Employer[] = [
   { name: 'Finanzguru', url: 'https://github.com/finanzguru', logo: '/credits/employers/finanzguru.png', contributor: 'Janek Thomaschewski', handle: 'jthomaschewski' },
   { name: 'GitHub', url: 'https://github.com/github', logo: '/credits/employers/github.png', contributor: 'Ryan Hecht', handle: 'RyanHecht' },
   { name: 'Google', url: 'https://github.com/google', logo: '/credits/employers/google.png', contributor: 'muhammadkh', handle: 'MuhammadKh' },
+  { name: 'hxhq', url: 'https://github.com/hxhq', logo: '/credits/employers/hxhq.png', contributor: 'Dauletkhan Assanov', handle: 'ab-dauletkhan' },
   { name: 'inDrive', url: 'https://github.com/inDriver', logo: '/credits/employers/indrive.png', contributor: 'millia ampora', handle: 'dappermint' },
   { name: 'Learninghubz', url: 'https://www.learninghubz.com', logo: '/credits/employers/learninghubz.png', contributor: 'Nuno Lopes', handle: 'nblopes' },
   { name: 'Liip', url: 'https://github.com/liip', logo: '/credits/employers/liip.png', contributor: 'Jonathan Macheret', handle: 'Jonathanm10' },

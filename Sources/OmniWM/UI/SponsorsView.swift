@@ -68,7 +68,8 @@ private let sponsors: [Sponsor] = [
     Sponsor(name: "stevenshrago", githubUsername: "stevenshrago", imageName: "stevenshrago", imageExtension: "png"),
     Sponsor(name: "gouflv", githubUsername: "gouflv", imageName: "gouflv", imageExtension: "jpg"),
     Sponsor(name: "Mykhailo Yermakov", githubUsername: "yermakovm", imageName: "yermakovm", imageExtension: "png"),
-    Sponsor(name: "Elias Skauge Eriksen", githubUsername: "sailedev", imageName: "sailedev", imageExtension: "png")
+    Sponsor(name: "Elias Skauge Eriksen", githubUsername: "sailedev", imageName: "sailedev", imageExtension: "png"),
+    Sponsor(name: "Takuya HARA", githubUsername: "takuyahara", imageName: "takuyahara", imageExtension: "png")
 ]
 
 private func rankLabel(for index: Int) -> String {
