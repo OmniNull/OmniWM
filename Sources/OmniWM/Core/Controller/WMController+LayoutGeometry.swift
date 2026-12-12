@@ -140,7 +140,7 @@ extension WMController {
               workspaceManager.activeLayoutKind(for: workspaceId) == .niri,
               let monitorId = workspaceManager.monitorIdShowingWorkspace(workspaceId),
               !workspaceManager.animationDriver.hasInteractiveViewportMotion(in: workspaceId),
-              let geometry = cachedNiriFocusArea(on: monitorId)
+              let geometry = niriFocusArea(on: monitorId)
         else { return nil }
         let state = workspaceManager.niriViewportState(for: workspaceId)
         guard let engine = niriEngine,
@@ -153,15 +153,23 @@ extension WMController {
         )
     }
 
-    private func cachedNiriFocusArea(on monitorId: Monitor.ID) -> (area: WorkingAreaContext, gap: CGFloat)? {
+    private func niriFocusArea(on monitorId: Monitor.ID) -> (area: WorkingAreaContext, gap: CGFloat)? {
         let monitorRevision = workspaceManager.monitorRevision
         let revision = settings.layoutConfigurationRevision
         let runtimeGap = workspaceManager.gaps
         let usesEdgeGaps = settings.niri.layoutUsesEdgeGaps
-        return Self.cachedNiriFocusArea(
+        if let cached = Self.cachedNiriFocusArea(
             layout: cachedMonitorLayout, gap: cachedInnerGap,
             monitor: (monitorId, monitorRevision), configuration: (revision, runtimeGap), usesEdgeGaps: usesEdgeGaps
+        ) {
+            return cached
+        }
+        guard let monitor = workspaceManager.monitor(byId: monitorId) else { return nil }
+        let geometry = niriInteractionGeometry(for: monitor)
+        let area = WorkingAreaContext(
+            workingFrame: geometry.workingFrame, viewFrame: monitor.frame, scale: geometry.scale
         )
+        return (area, geometry.innerGap)
     }
 
     private static func cachedNiriFocusArea(
