@@ -119,19 +119,47 @@ struct ShellMemoryDetail: Equatable, Sendable, ShellValueWritable {
     }
 }
 
+struct ShellDiskName: Equatable, Sendable, CustomStringConvertible {
+    typealias Bytes = InlineArray<16, UInt8>
+
+    private var bytes = Bytes(repeating: 0)
+    private var count = 0
+
+    init() {}
+
+    init?(_ name: String) {
+        guard name.utf8.count <= Bytes.count else { return nil }
+        for (index, byte) in name.utf8.enumerated() {
+            bytes[index] = byte
+        }
+        count = name.utf8.count
+    }
+
+    var description: String {
+        withUnsafeBytes(of: bytes) { String(decoding: $0.prefix(count), as: UTF8.self) }
+    }
+
+    func write(into writer: inout ShellValueWriter) {
+        withUnsafeBytes(of: bytes) { writer.string(bytes: $0.prefix(count)) }
+    }
+}
+
 struct ShellDiskDevice: Equatable, Sendable {
-    var name: String
-    var isInternal: Bool
-    var read: Double
-    var write: Double
-    var readTotal: UInt64
-    var writeTotal: UInt64
+    var name = ShellDiskName()
+    var isInternal = false
+    var read = 0.0
+    var write = 0.0
+    var readTotal: UInt64 = 0
+    var writeTotal: UInt64 = 0
 }
 
 struct ShellDiskActivity: Equatable, Sendable, ShellValueWritable {
+    typealias Devices = InlineArray<8, ShellDiskDevice>
+
     var read = 0.0
     var write = 0.0
-    var devices: [ShellDiskDevice] = []
+    var devices = Devices(repeating: ShellDiskDevice())
+    var deviceCount = 0
 
     func write(into writer: inout ShellValueWriter) {
         writer.map(3)
@@ -140,11 +168,12 @@ struct ShellDiskActivity: Equatable, Sendable, ShellValueWritable {
         writer.key("write")
         writer.number(write)
         writer.key("devices")
-        writer.array(devices.count)
-        for device in devices {
+        writer.array(deviceCount)
+        for index in 0 ..< deviceCount {
+            let device = devices[index]
             writer.map(6)
             writer.key("name")
-            writer.string(device.name)
+            device.name.write(into: &writer)
             writer.key("internal")
             writer.bool(device.isInternal)
             writer.key("read")

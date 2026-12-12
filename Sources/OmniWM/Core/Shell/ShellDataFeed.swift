@@ -17,10 +17,11 @@ final class ShellDataFeed {
         .network,
         .networkHistory,
         .system
-    ] + statsDetailKeys
+    ]
     nonisolated static let statsDetailKeys: [ShellDataKey] = [.cpuDetail, .memoryDetail, .diskActivity, .sensors]
     nonisolated static let statsDetailDemand = statsDetailKeys.reduce(0) { $0 | $1.bit }
-    nonisolated static let timedKeys: UInt64 = ([.seconds, .clock, .date] + sampledKeys).reduce(0) { $0 | $1.bit }
+    nonisolated static let timedKeys: UInt64 = ([.seconds, .clock, .date] + sampledKeys + statsDetailKeys)
+        .reduce(0) { $0 | $1.bit }
 
     struct Cadence: Equatable {
         var tick = 0
@@ -28,7 +29,7 @@ final class ShellDataFeed {
 
         static func of(_ readers: [(deps: UInt64, interval: Double?)]) -> Cadence {
             var cadence = Cadence(tick: .max, sampling: .max)
-            let sampled = sampledKeys.reduce(UInt64(0)) { $0 | $1.bit }
+            let sampled = sampledKeys.reduce(UInt64(0)) { $0 | $1.bit } | statsDetailDemand
             let slow = ShellDataKey.clock.bit | ShellDataKey.date.bit | ShellDataKey.weather.bit
             for reader in readers {
                 let declared = reader.interval.map { max(1, Int($0.rounded(.up))) }
@@ -308,6 +309,14 @@ final class ShellDataFeed {
 
     func holds(_ key: ShellDataKey) -> Bool {
         (demand | held) & key.bit != 0
+    }
+
+    func demands(any keys: UInt64) -> Bool {
+        demand & keys != 0
+    }
+
+    func holds(any keys: UInt64) -> Bool {
+        (demand | held) & keys != 0
     }
 }
 

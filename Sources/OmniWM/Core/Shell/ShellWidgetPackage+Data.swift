@@ -15,7 +15,6 @@ extension ShellWidgetPackage {
         updateControls(instance, current, changed)
         updateServices(instance, current, changed)
         updateDeviceSources(instance, current, changed)
-        updateStats(instance, current, changed)
         update(instance, world: current.world, changed: changed)
     }
 
@@ -226,6 +225,7 @@ extension ShellWidgetPackage {
         _ changed: UInt64
     ) {
         updateNetworkSources(instance, next, changed)
+        updateStats(instance, next, changed)
         if changed & ShellDataKey.inputSource.bit != 0 {
             setValue(instance, .inputSource) { writer in
                 next.inputSource.map { $0.write(into: &writer) } ?? writer.null()
@@ -263,6 +263,7 @@ extension ShellWidgetPackage {
         _ next: borrowing ShellWidgetData,
         _ changed: UInt64
     ) {
+        guard changed & ShellDataFeed.statsDetailDemand != 0 else { return }
         if changed & ShellDataKey.cpuDetail.bit != 0 {
             setValue(instance, .cpuDetail) { writer in next.cpuDetail.map { $0.write(into: &writer) } ?? writer.null() }
         }

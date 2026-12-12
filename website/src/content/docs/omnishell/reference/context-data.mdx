@@ -409,7 +409,7 @@ Each feed is sampled on the utility queue, never on the main thread, and only wh
 
 <LuauDeclaration name="MemoryDetail" />
 
-`ctx.data.diskActivity` reads each disk's own counters from its storage driver. `read` and `write` are bytes per second over the last sample, for all disks together and for each one in `devices`; `readTotal` and `writeTotal` are the bytes each disk has moved since it was connected. `name` is the BSD name, such as `disk0`, and `internal` tells the built-in disk from external ones. Disk images aren't listed, because the disk that holds an image already counts its reads and writes. A disk that appears shows no speed until its second sample, a disk that goes away drops out, and a counter that goes back, for example after a reconnect, adds nothing for that sample, so changes never show a spike. The feed is `nil` until the second sample.
+`ctx.data.diskActivity` reads each disk's own counters from its storage driver. `read` and `write` are bytes per second over the last sample, for all disks together and for each of up to eight disks in `devices`; `readTotal` and `writeTotal` are the bytes each disk has moved since it was connected. `name` is the BSD name, such as `disk0`, and `internal` tells the built-in disk from external ones. Disk images aren't listed, because the disk that holds an image already counts its reads and writes. A disk that appears shows no speed until its second sample, a disk that goes away drops out, and a counter that goes back, for example after a reconnect, adds nothing for that sample, so changes never show a spike. The feed is `nil` until the second sample.
 
 <LuauDeclaration name="DiskActivity" />
 

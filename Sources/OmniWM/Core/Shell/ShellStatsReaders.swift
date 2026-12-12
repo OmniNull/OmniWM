@@ -19,7 +19,7 @@ struct CPUCoreTicks: Equatable, Sendable {
 
 struct ShellStorageCounters: Equatable, Sendable {
     var id: UInt64
-    var name: String
+    var name: ShellDiskName
     var isInternal: Bool
     var read: UInt64
     var written: UInt64
@@ -27,7 +27,7 @@ struct ShellStorageCounters: Equatable, Sendable {
 
 struct ShellStorageScratch {
     struct Device {
-        var name: String?
+        var name: ShellDiskName?
         var isInternal = false
         var generation: UInt32 = 0
     }
@@ -202,7 +202,6 @@ struct ShellStorageMeter {
         guard let time, now > time else { return nil }
         let elapsed = now - time
         var activity = ShellDiskActivity()
-        activity.devices.reserveCapacity(scratch.devices.count)
         for device in scratch.devices {
             var rates = (read: 0.0, write: 0.0)
             if let old = previous.first(where: { $0.id == device.id }) {
@@ -212,14 +211,16 @@ struct ShellStorageMeter {
             }
             activity.read += rates.read
             activity.write += rates.write
-            activity.devices.append(ShellDiskDevice(
+            guard activity.deviceCount < ShellDiskActivity.Devices.count else { continue }
+            activity.devices[activity.deviceCount] = ShellDiskDevice(
                 name: device.name,
                 isInternal: device.isInternal,
                 read: rates.read,
                 write: rates.write,
                 readTotal: device.read,
                 writeTotal: device.written
-            ))
+            )
+            activity.deviceCount += 1
         }
         return activity
     }

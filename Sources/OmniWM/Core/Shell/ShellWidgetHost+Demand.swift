@@ -12,8 +12,9 @@ extension ShellWidgetHost {
         var shown: UInt64 = 0
         var readers: [(deps: UInt64, interval: Double?)] = []
         readers.reserveCapacity(widgets.count)
+        let hiding = !hiddenBars.isEmpty
         for state in widgets.values {
-            let deps = demands(of: state)
+            let deps = demands(of: state, hiding: hiding)
             demand |= deps.all
             shown |= deps.shown
             readers.append((deps.shown, interval(of: state)))
@@ -44,10 +45,10 @@ extension ShellWidgetHost {
     }
 
     func demand(of state: WidgetState) -> UInt64 {
-        demands(of: state).all
+        demands(of: state, hiding: false).all
     }
 
-    private func demands(of state: WidgetState) -> (all: UInt64, shown: UInt64) {
+    private func demands(of state: WidgetState, hiding: Bool) -> (all: UInt64, shown: UInt64) {
         var shown: UInt64 = state.package == nil ? 0 : state.backgroundDemand
         var hidden: UInt64 = 0
         var active = false
@@ -56,7 +57,7 @@ extension ShellWidgetHost {
         {
             active = true
             shown |= instance.popoutDeps
-            if key.placement == .bar, hiddenBars.contains(key.monitor) {
+            if hiding, key.placement == .bar, hiddenBars.contains(key.monitor) {
                 hidden |= instance.deps
             } else {
                 shown |= instance.deps

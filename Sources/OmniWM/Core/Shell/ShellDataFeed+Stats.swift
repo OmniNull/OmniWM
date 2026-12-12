@@ -3,6 +3,7 @@
 
 extension ShellDataFeed {
     var statsDemand: SlowRequest {
+        guard demands(any: Self.statsDetailDemand) else { return [] }
         var request: SlowRequest = []
         if demands(.cpuDetail) { request.insert(.cpuDetail) }
         if demands(.memoryDetail) { request.insert(.memoryDetail) }
@@ -12,6 +13,14 @@ extension ShellDataFeed {
     }
 
     func releaseStats() {
+        guard holds(any: Self.statsDetailDemand) else {
+            data.cpuDetail = nil
+            data.memoryDetail = nil
+            data.diskActivity = nil
+            data.sensors = nil
+            staleMeters.formUnion([.cpuDetail, .diskActivity, .sensors])
+            return
+        }
         if !holds(.cpuDetail) {
             data.cpuDetail = nil
             staleMeters.insert(.cpuDetail)

@@ -164,12 +164,16 @@ extension ShellDataFeed {
     @discardableResult
     func sampleSystem() -> Bool {
         let dispatched = sampleProviders()
-        if demands(.cpu), demands(.cpuDetail) {
-            cpuMeter.reset()
-        } else if demands(.cpu) {
-            let now = ProcessInfo.processInfo.systemUptime
-            if cpuMeter.isDue(at: now), let usage = cpuMeter.usage(of: SystemStatsSampler.currentCPUTicks(), at: now) {
-                data.cpu = (usage * 100).rounded()
+        if demands(.cpu) {
+            if demands(.cpuDetail) {
+                cpuMeter.reset()
+            } else {
+                let now = ProcessInfo.processInfo.systemUptime
+                if cpuMeter.isDue(at: now),
+                   let usage = cpuMeter.usage(of: SystemStatsSampler.currentCPUTicks(), at: now)
+                {
+                    data.cpu = (usage * 100).rounded()
+                }
             }
         } else {
             data.cpu = nil

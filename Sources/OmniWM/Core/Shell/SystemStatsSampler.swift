@@ -317,7 +317,7 @@ enum SystemStatsSampler {
         return ShellStorageScratch.Device(
             name: image ? nil : ShellIORegistry.string(
                 ShellIORegistry.search("BSD Name" as CFString, from: driver, parents: false)
-            ),
+            ).flatMap(ShellDiskName.init),
             isInternal: location == "Internal"
         )
     }

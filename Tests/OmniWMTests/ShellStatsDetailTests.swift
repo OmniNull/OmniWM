@@ -228,13 +228,54 @@ final class ShellStatsDetailTests: XCTestCase {
         XCTAssertNil(feed.current.system)
     }
 
+    private static func disk(
+        id: UInt64, name: String, isInternal: Bool, read: UInt64, written: UInt64
+    ) throws -> ShellStorageCounters {
+        try ShellStorageCounters(
+            id: id, name: XCTUnwrap(ShellDiskName(name)), isInternal: isInternal, read: read, written: written
+        )
+    }
+
+    private static func devices(_ activity: ShellDiskActivity) -> [ShellDiskDevice] {
+        (0 ..< activity.deviceCount).map { activity.devices[$0] }
+    }
+
+    func testDiskNamesAndTheDeviceListStayInline() throws {
+        let capacity = ShellDiskActivity.Devices.count
+        let names = (0 ... capacity).map { "disk\($0)" }
+        let step: TimeInterval = 2
+        let moved: UInt64 = 4_000
+        var meter = ShellStorageMeter()
+        var counters = try names.enumerated().map {
+            try Self.disk(id: UInt64($0.offset), name: $0.element, isInternal: false, read: 0, written: 0)
+        }
+        _ = meter.sample(at: 0) { $0.devices = counters
+            return true
+        }
+        for index in counters.indices {
+            counters[index].read += moved
+        }
+        let activity = try XCTUnwrap(meter.sample(at: step) { $0.devices = counters
+            return true
+        })
+        XCTAssertEqual(activity.deviceCount, capacity)
+        XCTAssertEqual(Self.devices(activity).map(\.name.description), Array(names.prefix(capacity)))
+        XCTAssertEqual(activity.read, Double(names.count) * Double(moved) / step)
+        var writer = ShellValueWriter()
+        try XCTUnwrap(ShellDiskName(names[0])).write(into: &writer)
+        var expected = ShellValueWriter()
+        expected.string(names[0])
+        XCTAssertEqual(writer.bytes, expected.bytes)
+        XCTAssertNil(ShellDiskName(String(repeating: "d", count: ShellDiskName.Bytes.count + 1)))
+    }
+
     func testDiskSpeedsSurviveResetsAndDeviceChangesWithoutSpikes() throws {
         let step: TimeInterval = 2
         let read: UInt64 = 8_000_000
         let written: UInt64 = 2_000_000
         let speed = (read: Double(read) / step, write: Double(written) / step)
-        let ssd = ShellStorageCounters(id: 7, name: "disk0", isInternal: true, read: 900 << 30, written: 1_800 << 30)
-        let usb = ShellStorageCounters(id: 41, name: "disk6", isInternal: false, read: 500 << 30, written: 1_100 << 30)
+        let ssd = try Self.disk(id: 7, name: "disk0", isInternal: true, read: 900 << 30, written: 1_800 << 30)
+        let usb = try Self.disk(id: 41, name: "disk6", isInternal: false, read: 500 << 30, written: 1_100 << 30)
         func moved(_ device: ShellStorageCounters) -> ShellStorageCounters {
             var device = device
             device.read += read
@@ -255,10 +296,10 @@ final class ShellStatsDetailTests: XCTestCase {
 
         XCTAssertNil(measure([ssd]))
         let first = try XCTUnwrap(measure([moved(ssd), usb]))
-        XCTAssertEqual(first.devices.map(\.name), [ssd.name, usb.name])
-        XCTAssertEqual(first.devices.map(\.read), [speed.read, 0])
-        XCTAssertEqual(first.devices.map(\.isInternal), [true, false])
-        XCTAssertEqual(first.devices.last?.readTotal, usb.read)
+        XCTAssertEqual(Self.devices(first).map(\.name), [ssd.name, usb.name])
+        XCTAssertEqual(Self.devices(first).map(\.read), [speed.read, 0])
+        XCTAssertEqual(Self.devices(first).map(\.isInternal), [true, false])
+        XCTAssertEqual(Self.devices(first).last?.readTotal, usb.read)
         XCTAssertEqual(first.read, speed.read)
         XCTAssertEqual(first.write, speed.write)
 
@@ -266,11 +307,11 @@ final class ShellStatsDetailTests: XCTestCase {
         reconnected.read = read
         reconnected.written = written
         let reset = try XCTUnwrap(measure([moved(moved(ssd)), reconnected]))
-        XCTAssertEqual(reset.devices.map(\.read), [speed.read, 0])
-        XCTAssertEqual(reset.devices.map(\.write), [speed.write, 0])
+        XCTAssertEqual(Self.devices(reset).map(\.read), [speed.read, 0])
+        XCTAssertEqual(Self.devices(reset).map(\.write), [speed.write, 0])
 
         let unplugged = try XCTUnwrap(measure([moved(moved(moved(ssd)))]))
-        XCTAssertEqual(unplugged.devices.map(\.name), [ssd.name])
+        XCTAssertEqual(Self.devices(unplugged).map(\.name), [ssd.name])
         XCTAssertEqual(unplugged.read, speed.read)
         XCTAssertEqual(unplugged.write, speed.write)
     }
@@ -278,7 +319,7 @@ final class ShellStatsDetailTests: XCTestCase {
     func testTheStorageReaderListsBlockDevicesButNotDiskImages() {
         var scratch = ShellStorageScratch()
         XCTAssertTrue(SystemStatsSampler.storageDevices(into: &scratch))
-        let names = scratch.devices.map(\.name)
+        let names = scratch.devices.map(\.name.description)
         XCTAssertEqual(Set(names).count, names.count)
         XCTAssertTrue(names.allSatisfy { $0.hasPrefix("disk") })
         let unlisted = scratch.known.values.filter { $0.name == nil }.count
@@ -316,7 +357,7 @@ final class ShellStatsDetailTests: XCTestCase {
     func testDiskActivityIsReadOffTheMainThread() async throws {
         let step = Ticker(step: 2 * CPUMeter.window).step
         let moved: UInt64 = 6_000_000
-        let ssd = ShellStorageCounters(id: 7, name: "disk0", isInternal: true, read: 900 << 30, written: 1_800 << 30)
+        let ssd = try Self.disk(id: 7, name: "disk0", isInternal: true, read: 900 << 30, written: 1_800 << 30)
         var later = ssd
         later.read += moved
         let fixture = StatsFixture(storage: [[ssd], [later]])
@@ -333,7 +374,7 @@ final class ShellStatsDetailTests: XCTestCase {
         await changes.wait { deliveries.data.contains { $0.diskActivity != nil } }
         let activity = try XCTUnwrap(deliveries.data.first { $0.diskActivity != nil }?.diskActivity)
         XCTAssertEqual(activity.read, Double(moved) / step)
-        XCTAssertEqual(activity.devices.first?.readTotal, later.read)
+        XCTAssertEqual(Self.devices(activity).first?.readTotal, later.read)
         XCTAssertEqual(fixture.storage.reads, 2)
         XCTAssertEqual(fixture.readsOnMain, 0)
     }
