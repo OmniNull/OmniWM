@@ -27,7 +27,7 @@ extension NiriLayoutHandler {
         let rememberedFocusToken = arrival.rememberedFocusToken ?? selection.rememberedFocusToken
         let stripStationary = relayoutStripIsStationary(pass: pass, state: state, snapshot: snapshot)
         let windowAxes = stripStationary ? pass.engine.windowAnimationAxes(in: pass.wsId) : []
-        let isSettled = stripStationary && windowAxes.isEmpty
+        var isSettled = stripStationary && windowAxes.isEmpty
         var (frames, hiddenHandles) = calculateRelayoutFrames(
             pass: pass, state: state, snapshot: snapshot,
             isSettled: isSettled, edgeTuck: stripStationary ? .windowAnimations(windowAxes) : .settledOnly,
@@ -44,11 +44,12 @@ extension NiriLayoutHandler {
         if pass.motion.animationsEnabled, stripStationary
             ? !updatedAxes.isEmpty : pass.engine.hasAnyWindowAnimationsRunning(in: pass.wsId)
         {
+            isSettled = false
             (frames, hiddenHandles) = calculateRelayoutFrames(
                 pass: pass,
                 state: state,
                 snapshot: snapshot,
-                isSettled: false,
+                isSettled: isSettled,
                 edgeTuck: stripStationary ? .windowAnimations(updatedAxes) : .settledOnly,
                 animationTime: pass.engine.animationClock?.now() ?? CACurrentMediaTime()
             )
@@ -233,25 +234,18 @@ extension NiriLayoutHandler {
         context: NiriLayoutDiffContext,
         isFloating: Bool = false
     ) -> LayoutFrameChange {
-        var target = frame
-        if !isFloating, let monitor = context.settledContext?.monitor, node?.sizingMode == .normal,
-           monitor.frame.contains(frame)
-        {
-            switch monitor.orientation {
-            case .horizontal:
-                target.origin.x = floor(frame.minX + 0.5)
-                target.size.width = floor(frame.maxX + 0.5) - target.minX
-            case .vertical:
-                target.origin.y = floor(frame.minY + 0.5)
-                target.size.height = floor(frame.maxY + 0.5) - target.minY
-            }
-        }
-        return settledFrameChange(
-            token: token, frame: target, node: node, workspace: (context.workspaceId, context.engine),
+        var change = settledFrameChange(
+            token: token, frame: frame, node: node, workspace: (context.workspaceId, context.engine),
             horizontalEdge: context.settledContext.flatMap {
                 $0.monitor.orientation == .horizontal ? ($0.monitor.frame, $0.state) : nil
             }
         )
+        if !isFloating, let monitor = context.settledContext?.monitor, monitor.scale > 1,
+           node?.sizingMode == .normal, monitor.frame.contains(frame)
+        {
+            change.settledColumnAxis = monitor.orientation
+        }
+        return change
     }
 
     func settledFrameChange(
