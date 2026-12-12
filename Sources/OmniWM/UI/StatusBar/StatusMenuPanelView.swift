@@ -98,7 +98,7 @@ final class StatusMenuPresentation {
     private(set) var showsFocusRing = false
 
     func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
-        highlightedBranch == page
+        highlightedBranch == page && (!showsFocusRing || keyboardInSubmenu)
     }
 
     func hasKeyboard(_ page: StatusMenuPage) -> Bool {
