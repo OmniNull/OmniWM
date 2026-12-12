@@ -84,6 +84,10 @@ final class TabRailManager {
         railWindows[key]
     }
 
+    func rail(orderedAbove target: Int, at location: CGPoint?) -> TabRailWindow? {
+        railWindows.values.first { $0.isOrderedAbove(target, at: location) }
+    }
+
     func dragTarget(at point: CGPoint) -> TabRailDropTarget? {
         for index in railWindows.indices {
             guard let hit = railWindows[index].value.dragTarget(at: point) else { continue }

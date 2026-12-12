@@ -161,13 +161,13 @@ extension MouseEventHandler {
         if button == .left {
             endCarriedWindowMove(at: location)
             runDeferredClickScroll()
+            if !state.isMoving, !state.isResizing, let controller {
+                controller.surfaceReconciler.recheckOverlayOrderingAfterMouseUp(at: location, in: controller)
+            }
         }
         if !isCapturedInteraction(button), shouldBlockOwnWindowInput(at: location) {
             cancelActiveMouseInteraction()
             return
-        }
-        if button == .left, !state.isMoving, !state.isResizing {
-            controller?.surfaceReconciler.recheckBorderOrderingAfterMouseUp(at: location)
         }
         handleMouseUpFromTap(at: location, button: button)
     }

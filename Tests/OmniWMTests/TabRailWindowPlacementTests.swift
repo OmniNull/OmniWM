@@ -107,6 +107,21 @@ final class TabRailWindowPlacementTests: XCTestCase {
         XCTAssertEqual(rail.directOrders, [ring, UInt32(other)])
     }
 
+    func testCoveredRailOnlyUsesTheRingWhenItIsStillAboveTheApplication() {
+        let rail = makeRail()
+        defer { rail.close() }
+        let target = UInt32(windowId)
+        let ring = target + 1
+        rail.ringOrderedAbove = { _ in ring }
+        rail.update(info: info(activeWindowId: windowId), forceOrdering: false)
+        rail.directOrders.removeAll()
+
+        rail.restoreOrdering(windowsBelowTarget: [ring])
+        rail.restoreOrdering(windowsBelowTarget: [])
+
+        XCTAssertEqual(rail.directOrders, [target, ring])
+    }
+
     func testRailOrdersAgainstThePictureStandingInForItsWindow() {
         let rail = makeRail()
         defer { rail.close() }

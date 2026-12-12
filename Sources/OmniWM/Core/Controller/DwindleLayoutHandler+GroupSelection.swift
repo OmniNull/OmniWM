@@ -34,6 +34,7 @@ extension DwindleLayoutHandler {
             engine.activateWindowOutcome(token, in: info.workspaceId)
         }
         guard outcome != .missing else { return }
+        controller.surfaceReconciler.noteTabSelection(token)
         if outcome == .activated {
             recordLayoutOperation(.tabActivated(token: token), in: info.workspaceId, source: .mouse)
             commitGroupSelection(
