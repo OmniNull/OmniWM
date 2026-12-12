@@ -123,14 +123,13 @@ extension MouseEventHandler {
             return false
         }
         state.liveDragLayoutStart = layoutStart
-        // A frame change can start the drag before the first tracked pointer sample.
-        // Pair the original press with the starting frame in that case.
-        let referenceFrame = livePointer.location == nil ? start : observed
+        let referenceFrame = livePointer.location == nil ? drag.pressFrame : observed
         let pointer = livePointer.location ?? state.leftPressLocation
-        liveDragSession = .init(referenceOffset: pointer.map {
-            context.primaryStart(of: referenceFrame) + context.primarySpan(of: referenceFrame) / 2 - context
-                .primaryCoordinate(of: $0)
-        })
+        let referenceOffset: CGFloat? = if let referenceFrame, let pointer {
+            context.primaryStart(of: referenceFrame) + context.primarySpan(of: referenceFrame) / 2
+                - context.primaryCoordinate(of: pointer)
+        } else { nil }
+        liveDragSession = .init(referenceOffset: referenceOffset)
         drag.liveDrag = true
         drag.adoptionStartFrame = start
         state.deferredClickScroll = nil

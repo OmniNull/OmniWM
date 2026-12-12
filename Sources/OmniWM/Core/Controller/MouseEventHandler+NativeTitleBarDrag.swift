@@ -273,6 +273,7 @@ extension MouseEventHandler {
             }
         }
         if drag.canStartLiveNiriDrag {
+            drag.pressFrame = startFrame
             let entry = controller.workspaceManager.entry(for: drag.token)
             drag.liveStartFrame = entry.flatMap(fastNativeWindowFrame) ?? layoutStartFrame ?? startFrame
                 ?? entry.flatMap { entry in
