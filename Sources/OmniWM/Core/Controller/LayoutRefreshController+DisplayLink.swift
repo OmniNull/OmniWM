@@ -53,6 +53,7 @@ extension LayoutRefreshController {
 
     private func handleScreenParametersChanged() {
         workspaceSwipe.cancelAll(reason: "display-change")
+        scratchpadSlides.settleAll()
         detectRefreshRates()
         controller?.syncMonitorsToNiriEngine()
         controller?.surfaceReconciler.noteWorldChanged()
@@ -64,6 +65,7 @@ extension LayoutRefreshController {
             controller?.mouseEventHandler.cancelModifierMouseResize(settles: false)
         }
         workspaceSwipe.cancelFlights(onDisplay: displayId, reason: "display-disconnected")
+        scratchpadSlides.settleFlights(onDisplay: displayId)
         if let workspaceId = niriHandler.scrollAnimationByDisplay[displayId] {
             niriHandler.terminateViewportGesture(
                 for: workspaceId,
@@ -338,6 +340,7 @@ extension LayoutRefreshController {
         if layoutState.modifierResizeDisplayId != displayId,
            niriHandler.scrollAnimationByDisplay[displayId] == nil,
            !workspaceSwipe.hasDisplayWork(displayId),
+           !scratchpadSlides.hasDisplayWork(displayId),
            dwindleHandler.dwindleAnimationByDisplay[displayId] == nil,
            layoutState.closingAnimationsByDisplay[displayId].map({ $0.isEmpty }) ?? true
         {
@@ -373,6 +376,7 @@ extension LayoutRefreshController {
 
     private func hasDisplayAnimationWork(for displayId: CGDirectDisplayID) -> Bool {
         workspaceSwipe.hasDisplayWork(displayId)
+            || scratchpadSlides.hasDisplayWork(displayId)
             || niriHandler.scrollAnimationByDisplay[displayId] != nil
             || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
             || !(layoutState.closingAnimationsByDisplay[displayId]?.isEmpty ?? true)
@@ -436,6 +440,7 @@ extension LayoutRefreshController {
 
         SkyLight.shared.withTransactionScope {
             workspaceSwipe.tick(displayId: displayId, timestamp: displayLink.targetTimestamp)
+            scratchpadSlides.tick(displayId: displayId, targetTime: displayLink.targetTimestamp)
             niriHandler.tickScrollAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)
             scrollEndTime = traceActive ? CACurrentMediaTime() : 0
             dwindleHandler.tickDwindleAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)

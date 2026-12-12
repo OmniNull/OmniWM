@@ -185,6 +185,7 @@ export type OmniWMSettings = {
         preventSleepEnabled: boolean?,
         restoreReopenedAppWindows: boolean?,
         showSecureInputExplanation: boolean?,
+        slideScratchpads: boolean?,
         slideWorkspaceSwitches: boolean?,
         systemHyperTrigger: string?,
         updateChecksEnabled: boolean?,

@@ -74,6 +74,14 @@ struct AppearanceSettingsPage: View {
                     "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
                 )
 
+                Toggle("Slide Scratchpads", isOn: $settings.slideScratchpads)
+                    .id("Slide Scratchpads")
+                    .disabled(!controller.motionPolicy.animationsEnabled)
+                    .settingsField(.generalSlideScratchpads)
+                SettingsCaption(
+                    "Showing and hiding a scratchpad slides its windows in from and out to the screen edge. A window whose path would cross another display moves instantly."
+                )
+
                 SettingsSliderRow(
                     field: .init(.generalAnimationSpeed),
                     label: "Tiling Animation Speed",

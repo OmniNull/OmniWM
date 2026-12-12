@@ -28,11 +28,13 @@ extension WMController {
         _ entry: WindowState,
         monitor: Monitor,
         captureGeometry: Bool = true,
-        admission: ScratchpadParkAdmission? = nil
+        admission: ScratchpadParkAdmission? = nil,
+        animated: Bool = false
     ) -> Bool {
         let logicalOnly = workspaceManager.isWindowSuppressedByMacOS(entry.token)
             || isManagedWindowSuspendedForNativeFullscreen(entry.token)
         if logicalOnly {
+            layoutRefreshController.scratchpadSlides.abandon(entry.windowId)
             guard let hiddenState = logicalScratchpadHiddenState(for: entry, monitor: monitor) else {
                 return false
             }
@@ -57,7 +59,8 @@ extension WMController {
             monitor: monitor,
             side: layoutRefreshController.preferredHideSide(for: monitor),
             reason: .scratchpad,
-            observedFrame: admission?.observedFrame
+            observedFrame: admission?.observedFrame,
+            animated: animated && admission == nil
         )
         if !parked,
            workspaceManager.hiddenState(for: entry.token) == nil,
@@ -82,7 +85,8 @@ extension WMController {
             _ = parkScratchpadWindow(
                 entry,
                 monitor: workspaceManager.monitor(for: entry.workspaceId) ?? fallbackMonitor,
-                captureGeometry: captureGeometry
+                captureGeometry: captureGeometry,
+                animated: true
             )
         }
         requestWorkspaceBarRefresh()
@@ -102,7 +106,8 @@ extension WMController {
         on workspaceId: WorkspaceDescriptor.ID,
         monitor: Monitor,
         onRevealed: LayoutRefreshController.PostLayoutAction? = nil,
-        revealGroupId: UInt64? = nil
+        revealGroupId: UInt64? = nil,
+        animated: Bool = false
     ) -> Bool {
         let entry = workspaceManager.entry(for: entry.token) ?? entry
         if entry.axRef != nil { axManager.markWindowActive(entry.windowId) }
@@ -113,7 +118,8 @@ extension WMController {
                     entry,
                     monitor: monitor,
                     onSuccess: onRevealed,
-                    revealGroupId: revealGroupId
+                    revealGroupId: revealGroupId,
+                    animated: animated
                 )
             }
             return layoutRefreshController.unhideWindow(
@@ -124,6 +130,7 @@ extension WMController {
             )
         }
 
+        layoutRefreshController.scratchpadSlides.abandon(entry.windowId)
         if let frame = workspaceManager.resolvedFloatingFrame(
             for: entry.token,
             preferredMonitor: monitor
@@ -229,7 +236,8 @@ extension WMController {
             entry,
             on: workspaceId,
             monitor: monitor,
-            revealGroupId: groupId
+            revealGroupId: groupId,
+            animated: true
         ) {
             revealed = true
         }

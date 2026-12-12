@@ -35,6 +35,8 @@ extension LayoutRefreshController {
                 hasPinnedAXElement: hasPinnedAXElement
             )
             switch observation?.evidence {
+            case .visibleFrame where scratchpadSlides.isSliding(entry.windowId):
+                seenKeys.insert(entry.token)
             case .visibleFrame:
                 if pendingRevealTransaction(for: entry.windowId)?.token == entry.token,
                    let visibleFrame = observation?.visibleFrame

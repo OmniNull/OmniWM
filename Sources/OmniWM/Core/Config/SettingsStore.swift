@@ -149,6 +149,10 @@ final class SettingsStore {
         _slideWorkspaceSwitches
     }
 
+    var slideScratchpads = SettingsStore.defaultExport.slideScratchpads {
+        didSet { scheduleSave() }
+    }
+
     var pausePalettePasteDuringSecureInput = SettingsStore.defaultExport.pausePalettePasteDuringSecureInput {
         didSet { scheduleSave() }
     }
