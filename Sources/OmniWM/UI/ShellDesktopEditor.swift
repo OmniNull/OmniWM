@@ -271,6 +271,7 @@ extension ShellDesktopEditor {
         self.navigation = navigation
         navigation.leaveGuard = { [weak self] route in
             guard let self else { return false }
+            if route?.section == .styles, !hasUnsavedChanges { return false }
             let leave = Transition.leave(route, requestID: self.navigation?.pendingRequestID)
             if hasUnsavedChanges {
                 pendingTransition = leave

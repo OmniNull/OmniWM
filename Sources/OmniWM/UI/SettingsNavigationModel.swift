@@ -22,10 +22,13 @@ final class SettingsNavigationModel {
     var launcherEditorRequest: LauncherEditorRequest?
     var searchText = "" {
         didSet {
-            if oldValue != searchText { selectedSearchResultID = nil }
+            guard oldValue != searchText else { return }
+            searchResults = SettingsSearchIndex.results(for: searchText)
+            selectedSearchResultID = nil
         }
     }
 
+    private(set) var searchResults: [SettingsSearchEntry] = []
     var selectedSearchResultID: String?
     var spacingDisplay: MonitorOverrideTarget.ID?
     var spacingFullscreenPreview = false
@@ -107,9 +110,13 @@ final class SettingsNavigationModel {
     private func request(_ destination: SettingsRoute, from search: SearchAction?, ruleDraft: AppRuleDraft? = nil) {
         guard route != destination || search != nil || ruleDraft != nil else { return }
         pendingRequest = PendingRequest(destination: destination, search: search, ruleDraft: ruleDraft)
+        let needsLeaveGuard = switch search {
+        case .restore: route != destination
+        default: route.section != destination.section
+        }
         if ruleEditorState.isDirty, ruleDraft != nil || (route != destination && route.section == .appRules) {
             pendingRoute = destination
-        } else if destination.section == route.section || leaveGuard?(destination) != true {
+        } else if !needsLeaveGuard || leaveGuard?(destination) != true {
             proceed(to: destination)
         }
     }
@@ -179,18 +186,18 @@ final class SettingsNavigationModel {
     }
 
     func moveSearchSelection(by step: Int) {
-        let results = SettingsSearchIndex.results(for: searchText)
-        guard !results.isEmpty else { return }
-        let current = results.firstIndex { $0.id == selectedSearchResultID } ?? 0
-        let next = min(results.count - 1, max(0, current + step))
-        selectedSearchResultID = results[next].id
+        guard !searchResults.isEmpty else { return }
+        let current = searchResults.firstIndex { $0.id == selectedSearchResultID } ?? 0
+        let next = min(searchResults.count - 1, max(0, current + step))
+        selectedSearchResultID = searchResults[next].id
     }
 
-    func openSelectedSearchResult() {
-        let results = SettingsSearchIndex.results(for: searchText)
-        if let result = results.first(where: { $0.id == selectedSearchResultID }) ?? results.first {
-            openSearchResult(result)
-        }
+    @discardableResult
+    func openSelectedSearchResult() -> Bool {
+        guard let result = searchResults.first(where: { $0.id == selectedSearchResultID }) ?? searchResults.first
+        else { return false }
+        openSearchResult(result)
+        return true
     }
 
     func selectTab(_ tab: String) {

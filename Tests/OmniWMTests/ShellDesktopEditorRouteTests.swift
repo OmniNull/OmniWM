@@ -71,6 +71,44 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(editor.surface, .island)
     }
 
+    func testCancellingReturnToSearchKeepsTheClockDraftVisibleAndAllowsRetry() async throws {
+        let fixture = try await fixture()
+        let editor = fixture.editor
+        let navigation = SettingsNavigationModel()
+        navigation.request(SettingsRoute(section: .styles))
+        editor.attach(navigation)
+        defer { editor.detach() }
+        await editor.open(navigation.route)
+        XCTAssertNil(editor.selectedWidget)
+
+        navigation.searchText = "World Clock"
+        navigation.openSelectedSearchResult()
+        await editor.open(navigation.route)
+        XCTAssertEqual(editor.selectedWidget, "world-clock")
+        editor.beginClocksDraft()
+        let key = ShellEditorDraft.Key(widget: "world-clock", option: "zones")
+        guard case let .clocks(clocks)? = editor.draft(key)?.value else { return XCTFail("Missing clock draft") }
+        editor.updateDraft(key, .clocks(clocks + [ShellWorldClockEntry(label: "New York", zone: "America/New_York")]))
+
+        navigation.returnToSearch()
+        await editor.open(navigation.route)
+        XCTAssertNotNil(editor.pendingTransition)
+        await editor.resolve(.cancel)
+        XCTAssertTrue(editor.draft(key)?.dirty == true)
+        XCTAssertEqual(editor.selectedWidget, "world-clock")
+        XCTAssertEqual(navigation.route.itemID, "world-clock")
+        XCTAssertTrue(navigation.searchText.isEmpty)
+        XCTAssertTrue(navigation.canReturnToSearch)
+
+        navigation.returnToSearch()
+        await editor.resolve(.discard)
+        await editor.open(navigation.route)
+        XCTAssertNil(editor.selectedWidget)
+        XCTAssertNil(editor.draft(key))
+        XCTAssertEqual(navigation.searchText, "World Clock")
+        XCTAssertFalse(navigation.canReturnToSearch)
+    }
+
     func testNativeFullscreenSearchSwitchesTheBarInspectorToAllDisplays() async throws {
         let fixture = try await fixture()
         fixture.editor.refreshMonitors([display()])
