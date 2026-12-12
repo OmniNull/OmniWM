@@ -714,18 +714,18 @@ final class BorderSurfaceTests: XCTestCase {
         let updates = panel.borderUpdateCount
         let previousOrders = recorder.orderCalls.count
 
-        reconciler.recheckBorderOrderingAfterMouseUp(at: CGPoint(x: frame.maxX + 20, y: frame.midY))
-        XCTAssertNil(reconciler.borderOrderCheckTask)
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: CGPoint(x: frame.maxX + 20, y: frame.midY))
+        XCTAssertNil(reconciler.overlayOrderCheckTask)
 
-        reconciler.recheckBorderOrderingAfterMouseUp(at: frame.center)
-        await reconciler.borderOrderCheckTask?.value
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
+        await reconciler.overlayOrderCheckTask?.value
         XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target]])
         XCTAssertEqual(recorder.orderCalls.count, previousOrders)
 
         recorder.orderQueries = []
         recorder.reportsBorderBelowOnQuery = 2
-        reconciler.recheckBorderOrderingAfterMouseUp(at: frame.center)
-        await reconciler.borderOrderCheckTask?.value
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
+        await reconciler.overlayOrderCheckTask?.value
         reconciler.reconcileNow()
 
         XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target]])
@@ -735,10 +735,61 @@ final class BorderSurfaceTests: XCTestCase {
         XCTAssertEqual(panel.borderUpdateCount, updates)
 
         recorder.orderQueries = []
-        reconciler.recheckBorderOrderingAfterMouseUp(at: frame.center)
-        let pendingCheck = try XCTUnwrap(reconciler.borderOrderCheckTask)
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
+        let pendingCheck = try XCTUnwrap(reconciler.overlayOrderCheckTask)
         _ = controller.workspaceManager.clearNativeFocusOwner()
         await pendingCheck.value
+        XCTAssertTrue(recorder.orderQueries.isEmpty)
+    }
+
+    @MainActor
+    func testMouseUpRestoresAnOverlaidTabRailWithoutAnAboveWindowBorder() async throws {
+        let (controller, entry) = try reconcileFixture()
+        controller.settings.borders.enabled = false
+        let recorder = BorderOperationsRecorder()
+        var restacks = 0
+        let reconciler = SurfaceReconciler(
+            controller: controller,
+            applyTabRails: { _, _, force in
+                if force { restacks += 1 }
+            },
+            isWindowBelow: { rail, target in
+                recorder.orderQueries.append([rail, target])
+                return recorder.orderQueries.count == 2
+            }
+        )
+        let manager = controller.tabRailManager
+        defer {
+            manager.removeAll()
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        let info = TabRailInfo(
+            workspaceId: entry.workspaceId, owner: .niriColumn(NodeId()), plannedSeq: 1,
+            tileFrame: frame, tabCount: 2, activeVisualIndex: 0, activeWindowId: entry.windowId
+        )
+        manager.updateRails([info])
+        let rail = try XCTUnwrap(manager.existingWindow(for: info.key))
+        let pair = [try XCTUnwrap(CGWindowID(exactly: rail.windowNumber)), CGWindowID(entry.windowId)]
+
+        controller.settings.tabRailMode = .reserved
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
+        XCTAssertNil(reconciler.overlayOrderCheckTask)
+        controller.settings.tabRailMode = .overlay
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: CGPoint(x: frame.maxX + 20, y: frame.midY))
+        XCTAssertNil(reconciler.overlayOrderCheckTask)
+
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
+        await reconciler.overlayOrderCheckTask?.value
+        reconciler.reconcileNow()
+        XCTAssertEqual(recorder.orderQueries, [pair, pair])
+        XCTAssertEqual(restacks, 1)
+
+        recorder.orderQueries = []
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
+        let pending = try XCTUnwrap(reconciler.overlayOrderCheckTask)
+        manager.removeAll()
+        await pending.value
         XCTAssertTrue(recorder.orderQueries.isEmpty)
     }
 

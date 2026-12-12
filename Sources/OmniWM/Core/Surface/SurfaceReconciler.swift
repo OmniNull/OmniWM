@@ -18,7 +18,7 @@ final class SurfaceReconciler {
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
     private(set) var pendingReconcileScope: ReconcileScope?
-    private(set) var borderOrderCheckTask: Task<Void, Never>?
+    var overlayOrderCheckTask: Task<Void, Never>?
     private var pendingWorkspaceBorderFadeToken: WindowToken?
     private var pendingWorkspaceBorderFadeWorkspaceId: WorkspaceDescriptor.ID?
     var settledBorderBounds: SettledBorderBounds?
@@ -27,7 +27,7 @@ final class SurfaceReconciler {
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
     private let applyTabRails: TabRailApply
     private let applyNativeFullscreenPlaceholders: NativeFullscreenPlaceholderApply
-    private let isWindowBelow: @MainActor (CGWindowID, CGWindowID) -> Bool
+    let isWindowBelow: @MainActor (CGWindowID, CGWindowID) -> Bool
     let nativeFullscreenState = NativeFullscreenSurfaceState()
     private(set) var appliedScene = DesiredSurfaceScene.empty
     var inactiveDimmer: InactiveWindowDimmer
@@ -428,14 +428,14 @@ extension SurfaceReconciler {
 
     func cleanupBorder() {
         invalidateBorderBounds()
-        borderOrderCheckTask?.cancel()
-        borderOrderCheckTask = nil
         clearPendingWorkspaceBorderFade()
         borderApplier.cleanup()
         appliedScene.border = nil
     }
 
     func cleanup() {
+        overlayOrderCheckTask?.cancel()
+        overlayOrderCheckTask = nil
         reconcileScheduled = false
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
@@ -449,32 +449,6 @@ extension SurfaceReconciler {
 
     func ringWindowId(orderedAbove target: UInt32) -> UInt32? {
         borderApplier.ringWindowId(orderedAbove: target)
-    }
-
-    func recheckBorderOrderingAfterMouseUp(at location: CGPoint) {
-        guard let border = appliedScene.border, border.frame.contains(location),
-              controller?.workspaceManager.nativeManagedFocusToken == border.token,
-              let target = CGWindowID(exactly: border.token.windowId),
-              let ring = ringWindowId(orderedAbove: target)
-        else { return }
-
-        borderOrderCheckTask?.cancel()
-        borderOrderCheckTask = Task { [weak self] in
-            defer {
-                if !Task.isCancelled { self?.borderOrderCheckTask = nil }
-            }
-            // The app can raise its focused window after the mouse-up event without sending an order notification.
-            for delay in [Duration.milliseconds(100), .milliseconds(400)] {
-                try? await Task.sleep(for: delay)
-                guard let self, !Task.isCancelled,
-                      let controller, controller.isEnabled, !controller.isLockScreenActive,
-                      controller.workspaceManager.nativeManagedFocusToken == border.token,
-                      appliedScene.border?.token == border.token,
-                      ringWindowId(orderedAbove: target) == ring
-                else { return }
-                if isWindowBelow(ring, target) { noteRestackOccurred() }
-            }
-        }
     }
 
     func noteInvalidation(_ scope: SessionSurfaceInvalidationScope) {

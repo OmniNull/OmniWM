@@ -13,7 +13,7 @@ class TabRailWindow: NSPanel {
     private var lastFrame: CGRect?
     private var windowServerPlacement: (appKitFrame: CGRect, frame: CGRect)?
     private var isOrderedOutInWindowServer = false
-    private var lastOrderingWindowId: Int?
+    private(set) var lastOrderingWindowId: Int?
     private var currentInfo: TabRailInfo?
     private var style: TabRailStyle = .compact
     private var animationGeometryNeedsAccessibilityRefresh = false
