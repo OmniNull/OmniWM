@@ -535,7 +535,7 @@ final class OverviewRendererTests: XCTestCase {
     }
 
     @MainActor
-    func testCaretUsesIndependentAnimationAndStopsForEmptySearchOrDisabledMotion() {
+    func testCaretBlinksWithOrWithoutQueryAndStopsForDisabledMotion() {
         let renderer = OverviewLayerRenderer()
         var layout = OverviewLayout()
         layout.searchBarFrame = CGRect(x: 20, y: 400, width: 400, height: 44)
@@ -559,8 +559,9 @@ final class OverviewRendererTests: XCTestCase {
         XCTAssertEqual(renderer.caret.opacity, 1)
 
         renderer.updateLayout(layout, state: state(""), caretAnimated: true)
-        XCTAssertNil(renderer.caret.animation(forKey: "blink"))
-        XCTAssertTrue(renderer.caret.isHidden)
+        XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
+        XCTAssertFalse(renderer.caret.isHidden)
+        XCTAssertLessThan(renderer.caret.frame.maxX, renderer.searchText.frame.minX)
     }
 
     @MainActor
