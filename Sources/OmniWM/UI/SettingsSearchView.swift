@@ -63,9 +63,7 @@ struct SettingsSearchField: NSViewRepresentable {
             case #selector(NSResponder.moveDown(_:)): navigation.moveSearchSelection(by: 1)
             case #selector(NSResponder.moveUp(_:)): navigation.moveSearchSelection(by: -1)
             case #selector(NSResponder.insertNewline(_:)):
-                if SettingsSearchIndex.results(for: navigation.searchText).isEmpty { return true }
-                navigation.openSelectedSearchResult()
-                if navigation.searchText.isEmpty { control.abortEditing() }
+                if navigation.openSelectedSearchResult(), navigation.searchText.isEmpty { control.abortEditing() }
             case #selector(NSResponder.cancelOperation(_:)):
                 navigation.clearSearch()
                 control.abortEditing()
@@ -81,7 +79,7 @@ struct SettingsSearchResultsView: View {
 
     var body: some View {
         let query = navigation.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let results = SettingsSearchIndex.results(for: query)
+        let results = navigation.searchResults
         let selectedID = navigation.selectedSearchResultID ?? results.first?.id
         let summary = results.count == 1 ? "1 setting matches “\(query)”" : "\(results.count) settings match “\(query)”"
         VStack(alignment: .leading, spacing: 0) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 @testable import OmniWM
 import XCTest
 
@@ -104,6 +105,30 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertEqual(navigation.searchText, "full screen")
         XCTAssertEqual(navigation.selectedSearchResultID, second.id)
         XCTAssertNil(navigation.searchAnchor)
+    }
+
+    func testSearchFieldOpensTheHighlightedResultAndKeepsAnUnmatchedQuery() throws {
+        let navigation = SettingsNavigationModel()
+        let coordinator = SettingsSearchField.Coordinator(navigation: navigation)
+        let field = NSSearchField()
+        let editor = NSTextView()
+        func press(_ command: Selector) {
+            XCTAssertTrue(coordinator.control(field, textView: editor, doCommandBy: command))
+        }
+        let results = SettingsSearchIndex.results(for: "bar")
+        navigation.searchText = "bar"
+        XCTAssertGreaterThan(results.count, 1)
+        for _ in 0 ..< results.count { press(#selector(NSResponder.moveDown(_:))) }
+        let last = try XCTUnwrap(results.last)
+        XCTAssertEqual(navigation.selectedSearchResultID, last.id)
+        press(#selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(navigation.route, last.route)
+        XCTAssertTrue(navigation.searchText.isEmpty)
+
+        navigation.searchText = "no-matching-setting-123"
+        press(#selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(navigation.route, last.route)
+        XCTAssertEqual(navigation.searchText, "no-matching-setting-123")
     }
 
     func testSearchResultRespectsTheDirtyRuleGuard() throws {
