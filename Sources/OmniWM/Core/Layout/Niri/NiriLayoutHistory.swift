@@ -87,10 +87,12 @@ struct NiriLayoutSnapshot {
 
     func hasSameLayout(as other: NiriLayoutSnapshot) -> Bool {
         columns.count == other.columns.count
-            && zip(columns, other.columns).allSatisfy { $0.hasSameLayout(as: $1) }
+            && zip(columns, other.columns).allSatisfy { lhs, rhs in
+                lhs.hasSameLayout(as: rhs)
+                    && shrinkToFitColumnIds.contains(lhs.id) == other.shrinkToFitColumnIds.contains(rhs.id)
+            }
             && manualWidthColumnCount == other.manualWidthColumnCount
             && manualHeightColumnCount == other.manualHeightColumnCount
-            && shrinkToFitColumnIds == other.shrinkToFitColumnIds
             && shrinkToFitGeometry == other.shrinkToFitGeometry
     }
 }
