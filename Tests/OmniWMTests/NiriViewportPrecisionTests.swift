@@ -119,7 +119,8 @@ final class NiriViewportPrecisionTests: XCTestCase {
                     windows: windows, frames: Dictionary(uniqueKeysWithValues: zip(windows.map(\.token), input)),
                     hiddenHandles: [:], context: context
                 )
-                return diff.frameChanges.map(\.frame)
+                XCTAssertEqual(diff.frameChanges.map(\.frame), input)
+                return diff.frameChanges.map(\.applicationFrame)
             }
             XCTAssertEqual(targets(frames), frames)
             context.settledContext = (monitor, fixture.state)
