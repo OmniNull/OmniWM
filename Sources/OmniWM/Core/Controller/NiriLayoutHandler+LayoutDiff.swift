@@ -201,7 +201,7 @@ extension NiriLayoutHandler {
             diff.visibilityChanges.append(.show(token))
         }
         diff.frameChanges.append(layoutFrameChange(
-            token: token, frame: floating, node: workspace?.nodesByToken[token], context: context
+            token: token, frame: floating, node: workspace?.nodesByToken[token], context: context, isFloating: true
         ))
     }
 
@@ -230,10 +230,24 @@ extension NiriLayoutHandler {
         token: WindowToken,
         frame: CGRect,
         node: NiriWindow?,
-        context: NiriLayoutDiffContext
+        context: NiriLayoutDiffContext,
+        isFloating: Bool = false
     ) -> LayoutFrameChange {
-        settledFrameChange(
-            token: token, frame: frame, node: node, workspace: (context.workspaceId, context.engine),
+        var target = frame
+        if !isFloating, let monitor = context.settledContext?.monitor, node?.sizingMode == .normal,
+           monitor.frame.contains(frame)
+        {
+            switch monitor.orientation {
+            case .horizontal:
+                target.origin.x = floor(frame.minX + 0.5)
+                target.size.width = floor(frame.maxX + 0.5) - target.minX
+            case .vertical:
+                target.origin.y = floor(frame.minY + 0.5)
+                target.size.height = floor(frame.maxY + 0.5) - target.minY
+            }
+        }
+        return settledFrameChange(
+            token: token, frame: target, node: node, workspace: (context.workspaceId, context.engine),
             horizontalEdge: context.settledContext.flatMap {
                 $0.monitor.orientation == .horizontal ? ($0.monitor.frame, $0.state) : nil
             }
