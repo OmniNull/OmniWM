@@ -210,6 +210,42 @@ final class NiriPicturePrewarmingTests: XCTestCase {
         XCTAssertEqual(log.tokens, [token])
     }
 
+    func testFractionalLandingWaitsForTheSubmittedFrameEvenAfterRetargeting() {
+        let log = CaptureLog()
+        let presenter = presenter(log)
+        let frame = display.insetBy(dx: 0, dy: 1.5)
+        var change = LayoutFrameChange(token: token, frame: frame, forceApply: false)
+        change.settledColumnAxis = .vertical
+        var landing = plan(warm: [token: frame.size], scale: 2)
+        landing.diff.frameChanges = [change]
+        presenter.reconcile(landing)
+        XCTAssertEqual(presenter.pendingCaptures[token]?.targetFrame, change.applicationFrame)
+
+        var moved = LayoutFrameChange(token: token, frame: frame.offsetBy(dx: 0, dy: -1), forceApply: false)
+        moved.settledColumnAxis = .vertical
+        presenter.updatePendingCapture(for: moved, in: workspaceId)
+        presenter.frameApplicationEnded(token: token, targetFrame: change.applicationFrame)
+        XCTAssertTrue(log.tokens.isEmpty)
+        presenter.frameApplicationEnded(token: token, targetFrame: moved.applicationFrame)
+        XCTAssertEqual(log.tokens, [token])
+        XCTAssertNil(presenter.pendingCaptures[token])
+    }
+
+    func testFractionalRevealTracksTheNativeTargetWithoutMovingThePreview() throws {
+        let log = CaptureLog()
+        let presenter = presenter(log)
+        presenter.reconcile(plan(warm: [token: display.size], pictured: true, scale: 2))
+        try XCTUnwrap(log.completions.first)(image())
+        var change = LayoutFrameChange(token: token, frame: display.insetBy(dx: 0, dy: 0.5), forceApply: false)
+        change.settledColumnAxis = .vertical
+        var landing = plan(scale: 2)
+        landing.diff.frameChanges = [change]
+        presenter.reconcile(landing)
+        let picture = try XCTUnwrap(presenter.pictures[token])
+        XCTAssertEqual(picture.geometry.frame, change.frame)
+        XCTAssertEqual(picture.revealFrame, change.applicationFrame)
+    }
+
     func testFailedLandingDoesNotCaptureOrRetryUnchangedKey() {
         let log = CaptureLog()
         let presenter = presenter(log)
