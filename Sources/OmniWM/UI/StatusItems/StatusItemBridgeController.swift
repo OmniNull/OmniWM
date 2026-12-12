@@ -37,6 +37,12 @@ final class StatusItemBridgeController {
     private struct Mirror {
         let icon: CapturedIcon
         let generation: Int
+        let owner: pid_t
+        let ordinal: Int
+
+        func isCapture(of resolved: ResolvedMenuBarItem) -> Bool {
+            owner == resolved.pid && ordinal == resolved.key.ordinal
+        }
     }
 
     nonisolated static let agentBundleID = NativeMenuBarOverflowWatcher.agentBundleID
@@ -360,14 +366,21 @@ extension StatusItemBridgeController {
         }
         guard !captures.isEmpty else { return }
         let previous = captures.reduce(into: [MenuBarItemKey: CapturedIcon]()) { result, entry in
-            if let mirror = mirrors[entry.key] { result[entry.value.key] = mirror.icon }
+            if let mirror = mirrors[entry.key], mirror.isCapture(of: entry.value) {
+                result[entry.value.key] = mirror.icon
+            }
         }
         let changed = await sources.capture(Array(captures.values), previous)
         guard isNeeded, !Task.isCancelled else { return }
         for (target, item) in captures where live.mirrors.contains(target) {
             guard let icon = changed[item.key] else { continue }
             mirrorGeneration &+= 1
-            mirrors[target] = Mirror(icon: icon, generation: mirrorGeneration)
+            mirrors[target] = Mirror(
+                icon: icon,
+                generation: mirrorGeneration,
+                owner: item.pid,
+                ordinal: item.key.ordinal
+            )
         }
     }
 
@@ -406,8 +419,8 @@ extension StatusItemBridgeController {
             }
             for (ordinal, item) in shown.enumerated() {
                 let identity = item.semanticIdentity
-                let mirror = mirrors.first { target, _ in
-                    target.bundleID == bundle
+                let mirror = mirrors.first { target, mirror in
+                    target.bundleID == bundle && mirror.isCapture(of: item)
                         && (target.identifier.map { $0 == identity?.identifier } ?? (target.ordinal == ordinal))
                 }
                 var image: String?

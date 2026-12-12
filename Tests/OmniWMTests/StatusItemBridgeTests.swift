@@ -355,7 +355,7 @@ final class StatusItemBridgeTests: XCTestCase {
         XCTAssertEqual(record.publications.last?.bitmaps.isEmpty, true)
     }
 
-    func testResumingKeepsCachedItemsOnlyForProcessesStillRunning() async throws {
+    func testResumingKeepsCachedItemsAndMirrorsOnlyForProcessesStillRunning() async throws {
         let record = Record()
         let (changes, changed) = boundedChanges()
         let bundle = "com.example.stats"
@@ -363,10 +363,12 @@ final class StatusItemBridgeTests: XCTestCase {
         let restarted: pid_t = 4302
         let processes = Processes([bundle: [ended]])
         let icon = try Self.icon(red: 1)
+        let key = MenuBarItemKey(bundleID: bundle, ordinal: 0)
+        let restartedFirstCapture = 2
         let bridge = bridge(record, running: [:], processes: processes, resolve: { candidates in
             let pid = candidates.first?.pid ?? ended
             return [bundle: Self.items(bundle, pid: pid, titles: [pid == ended ? "before" : "after"])]
-        }, captured: { _ in [MenuBarItemKey(bundleID: bundle, ordinal: 0): icon] }, changed: changed)
+        }, captured: { count in count == restartedFirstCapture ? [:] : [key: icon] }, changed: changed)
         defer { bridge.stop() }
         let targets = StatusItemBridgeController.Targets(
             bundles: [bundle],
@@ -390,6 +392,15 @@ final class StatusItemBridgeTests: XCTestCase {
         await changes.wait("the restarted process is read") {
             record.publications.last?.items.map(\.title) == ["after"]
         }
+        XCTAssertEqual(record.captures, restartedFirstCapture)
+        XCTAssertNil(record.publications.last?.items.first?.mirrorImage)
+        XCTAssertEqual(record.publications.last?.bitmaps.isEmpty, true)
+
+        bridge.handle(.init(layout: true, owners: []))
+        await changes.wait("the restarted process shows its own capture") {
+            !bridge.isRefreshing && record.publications.last?.items.first?.mirrorImage != nil
+        }
+        XCTAssertEqual(record.captures, restartedFirstCapture + 1)
     }
 
     func testAMirrorPublishesANewBitmapWhenItsPixelsChangeAtTheSameSize() async throws {
