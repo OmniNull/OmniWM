@@ -4,10 +4,43 @@
 import AppKit
 import ApplicationServices
 
+struct SyntheticPointer {
+    let location: @MainActor () -> CGPoint?
+    let motion: @MainActor () -> [UInt32]
+    let buttonsUp: @MainActor () -> Bool
+    let warp: @MainActor (CGPoint) -> Void
+    let settle: @MainActor () async -> Void
+    let delivered: @MainActor () async -> Void
+
+    @MainActor
+    func click(at point: CGPoint, dispatched: MenuBarItemDispatch?, post: @MainActor () -> Void) async -> Bool {
+        let previous = location()
+        warp(point)
+        let moves = motion()
+        await settle()
+        let posted = !Task.isCancelled
+        if posted {
+            dispatched?.send()
+            post()
+            await delivered()
+        }
+        restore(previous, from: point, since: moves)
+        return posted
+    }
+
+    @MainActor
+    func restore(_ previous: CGPoint?, from point: CGPoint, since moves: [UInt32]) {
+        guard let previous, let cursor = location(), cursor.distanceSquared(to: point) <= 2, motion() == moves,
+              buttonsUp()
+        else { return }
+        warp(previous)
+    }
+}
+
 @MainActor
 final class HiddenBarClickForwarder {
     private static let warpSettleDelay: Duration = .milliseconds(10)
-    private static let cursorRestoreDelay: Duration = .milliseconds(50)
+    private static let deliveryBound: Duration = .milliseconds(50)
     nonisolated static let menuOpenCheckDelay: Duration = .milliseconds(1500)
 
     var onCursorWarp: ((CGPoint) -> Void)?
@@ -144,24 +177,23 @@ final class HiddenBarClickForwarder {
         for event in [mouseDown, mouseUp] {
             event.setIntegerValueField(.mouseEventClickState, value: 1)
         }
-
-        let restorePoint = CGEvent(source: nil)?.location
-        CGWarpMouseCursorPosition(clickPoint)
-        onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: clickPoint))
-        try? await Task.sleep(for: Self.warpSettleDelay)
-        let posted = !Task.isCancelled
-        if posted {
-            dispatched?.send()
+        return await pointer.click(at: clickPoint, dispatched: dispatched) {
             mouseDown.post(tap: .cghidEventTap)
             mouseUp.post(tap: .cghidEventTap)
-            await Self.awaitPostedEvents()
         }
-        if let restorePoint {
-            CGWarpMouseCursorPosition(restorePoint)
-            onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: restorePoint))
-        }
-        return posted
     }
+
+    private lazy var pointer = SyntheticPointer(
+        location: { CGEvent(source: nil)?.location },
+        motion: { HiddenBarClickForwarder.pointerMotionCounts() },
+        buttonsUp: { NSEvent.pressedMouseButtons == 0 },
+        warp: { [weak self] point in
+            CGWarpMouseCursorPosition(point)
+            self?.onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: point))
+        },
+        settle: { try? await Task.sleep(for: HiddenBarClickForwarder.warpSettleDelay) },
+        delivered: { await Task { try? await Task.sleep(for: HiddenBarClickForwarder.deliveryBound) }.value }
+    )
 
     private func postRightClick(to target: ResolvedMenuBarItem, dispatched: MenuBarItemDispatch?) async -> Bool {
         let point = target.bounds.center
@@ -187,8 +219,9 @@ final class HiddenBarClickForwarder {
         guard await itemService.isHitTarget(target, before: deadline, retrying: !panels.isEmpty), !Task.isCancelled,
               itemService.isRunning, !CGEventSource.buttonState(.combinedSessionState, button: .left),
               !CGEventSource.buttonState(.combinedSessionState, button: .right) else { return false }
-        let previous = CGEvent(source: nil)?.location
-        let motionCounts = Self.pointerMotionCounts()
+        let pointer = pointer
+        let previous = pointer.location()
+        let motionCounts = pointer.motion()
         source.localEventsSuppressionInterval = 0
         dispatched?.send()
         for event in [down, up] {
@@ -197,18 +230,9 @@ final class HiddenBarClickForwarder {
             event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(CGMouseButton.right.rawValue))
             event.post(tap: .cghidEventTap)
         }
-        await Self.awaitPostedEvents()
-        if let previous, let cursor = CGEvent(source: nil)?.location, cursor.distanceSquared(to: point) <= 2,
-           Self.pointerMotionCounts() == motionCounts, NSEvent.pressedMouseButtons == 0
-        {
-            CGWarpMouseCursorPosition(previous)
-            onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: previous))
-        }
+        await pointer.delivered()
+        pointer.restore(previous, from: point, since: motionCounts)
         return true
-    }
-
-    private static func awaitPostedEvents() async {
-        await Task { try? await Task.sleep(for: cursorRestoreDelay) }.value
     }
 
     private func scheduleMenuOpenDiagnostic(bundleID: String) {

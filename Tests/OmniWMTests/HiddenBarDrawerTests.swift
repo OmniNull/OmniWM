@@ -17,6 +17,138 @@ final class HiddenBarDrawerTests: XCTestCase {
         }
     }
 
+    private enum Cancel: CaseIterable {
+        case never
+        case beforePosting
+        case afterPosting
+    }
+
+    private enum Interference: CaseIterable {
+        case none
+        case movedAway
+        case movedAndBack
+        case warpedAway
+        case buttonHeld
+    }
+
+    @MainActor
+    private final class FakePointer {
+        var cursor: CGPoint?
+        var moves: UInt32 = 0
+        var buttonsUp = true
+        var warps: [CGPoint] = []
+        var posts: [Bool] = []
+        private(set) var result: Bool?
+        private var settling: CheckedContinuation<Void, Never>?
+        private var delivering: CheckedContinuation<Void, Never>?
+        let changes: AsyncStream<Void>
+        private let changed: AsyncStream<Void>.Continuation
+
+        init(cursor: CGPoint) {
+            self.cursor = cursor
+            (changes, changed) = boundedChanges()
+        }
+
+        var isSettling: Bool {
+            settling != nil
+        }
+
+        var isDelivering: Bool {
+            delivering != nil
+        }
+
+        var pointer: SyntheticPointer {
+            SyntheticPointer(
+                location: { self.cursor },
+                motion: { [self.moves] },
+                buttonsUp: { self.buttonsUp },
+                warp: {
+                    self.cursor = $0
+                    self.warps.append($0)
+                },
+                settle: {
+                    await withCheckedContinuation {
+                        self.settling = $0
+                        self.changed.yield()
+                    }
+                },
+                delivered: {
+                    await withCheckedContinuation {
+                        self.delivering = $0
+                        self.changed.yield()
+                    }
+                }
+            )
+        }
+
+        func finish(_ posted: Bool) {
+            result = posted
+            changed.yield()
+        }
+
+        func finishSettling() {
+            settling?.resume()
+        }
+
+        func finishDelivery() {
+            delivering?.resume()
+        }
+
+        func interfere(_ interference: Interference, movingTo away: CGPoint) {
+            switch interference {
+            case .none:
+                break
+            case .movedAway:
+                moves += 1
+                cursor = away
+            case .movedAndBack:
+                moves += 1
+            case .warpedAway:
+                cursor = away
+            case .buttonHeld:
+                buttonsUp = false
+            }
+        }
+    }
+
+    func testASyntheticClickPutsThePointerBackOnlyWhenNothingElseMovedIt() async {
+        let previous = CGPoint(x: 400, y: 300)
+        let item = CGPoint(x: 900, y: 12)
+        let away = CGPoint(x: 700, y: 500)
+        let sentAt: UInt64 = 0
+        for cancel in Cancel.allCases {
+            for interference in Interference.allCases {
+                let label = "\(cancel), \(interference)"
+                let fake = FakePointer(cursor: previous)
+                let dispatch = MenuBarItemDispatch(sequence: { sentAt })
+                let pointer = fake.pointer
+                let click = Task {
+                    let posted = await pointer.click(at: item, dispatched: dispatch) {
+                        fake.posts.append(dispatch.admits(sentAt + 1))
+                    }
+                    fake.finish(posted)
+                }
+                await fake.changes.wait("the click waits for the warp to settle: \(label)") { fake.isSettling }
+                if cancel == .beforePosting {
+                    fake.interfere(interference, movingTo: away)
+                    click.cancel()
+                    fake.finishSettling()
+                } else {
+                    fake.finishSettling()
+                    await fake.changes.wait("the click waits for delivery: \(label)") { fake.isDelivering }
+                    fake.interfere(interference, movingTo: away)
+                    if cancel == .afterPosting { click.cancel() }
+                    fake.finishDelivery()
+                }
+                await fake.changes.wait("the click finishes: \(label)") { fake.result != nil }
+                let posted = cancel != .beforePosting
+                XCTAssertEqual(fake.result, posted, label)
+                XCTAssertEqual(fake.posts, posted ? [true] : [], label)
+                XCTAssertEqual(fake.warps, interference == .none ? [item, previous] : [item], label)
+            }
+        }
+    }
+
     func testOverlappingNativeClicksRestoreTheCurrentPanelMousePolicy() {
         let panel = ShellFocusPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
