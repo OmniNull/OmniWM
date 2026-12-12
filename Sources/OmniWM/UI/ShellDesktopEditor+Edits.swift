@@ -35,11 +35,46 @@ extension ShellDesktopEditor {
     }
 
     func schema(for widget: String) -> ShellRootSettings? {
-        snapshot?.schemas[widget]
+        snapshot?.schemas[widget] ?? snapshot?.schemas[ShellSlotID.base(widget)]
     }
 
     func values(for widget: String) -> [String: ShellComponentValue] {
         snapshot.map { ShellWidgetSettingsModel.values(widget: widget, config: $0.config) } ?? [:]
+    }
+
+    func displayTitle(for widget: String) -> String {
+        let configured = values(for: widget)
+        if case let .string(label)? = configured["label"] {
+            let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        if ShellSlotID.base(widget) == "status-item",
+           case let .string(bundle)? = configured["bundleID"]
+        {
+            let trimmed = bundle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                let name = StatusItemBridgeController.appName(for: trimmed)
+                if case let .number(ordinal)? = configured["ordinal"], Int(ordinal) > 0 {
+                    return "\(name) #\(Int(ordinal) + 1)"
+                }
+                return name
+            }
+        }
+        return ShellBarLayout.title(of: widget)
+    }
+
+    @discardableResult
+    func addStatusItem(_ item: DiscoveredStatusItem, to lane: ShellLane) async -> Bool {
+        var options: [String: ShellComponentValue] = [
+            "bundleID": .string(item.key.bundleID),
+            "ordinal": .number(Double(item.key.ordinal)),
+            "display": .string("themed")
+        ]
+        if !item.identifier.isEmpty {
+            options["identifier"] = .string(item.identifier)
+        }
+        let hint = item.key.ordinal > 0 ? "\(item.appName)-\(item.key.ordinal + 1)" : item.appName
+        return await addConfiguredSlot(base: "status-item", hint: hint, options: options, to: lane) != nil
     }
 
     func status(for widget: String) -> (state: String, error: String?)? {
@@ -81,6 +116,11 @@ extension ShellDesktopEditor {
     func reset(table: String = "workspaceBar") {
         let profile = selectedStyle
         perform { [configuration] in try await configuration.reset(table: table, profile: profile) }
+    }
+
+    func resetWidgetOptions(_ widget: String) {
+        let profile = selectedStyle
+        perform { [configuration] in try await configuration.resetWidgetOptions(widget: widget, profile: profile) }
     }
 
     func setDisplay<Value: Sendable>(
@@ -192,11 +232,40 @@ extension ShellDesktopEditor {
     @discardableResult
     func add(_ name: String, to lane: ShellLane) async -> Bool {
         let profile = selectedStyle
+        var placedName = name
         let added = await run { [configuration] in
-            try await configuration.editBar(profile: profile) { $0.add(name, to: lane) }
+            try await configuration.editBar(profile: profile) { layout in
+                let base = ShellSlotID.base(name)
+                if layout.lane(of: name) != nil, ShellBarLayout.repeatableWidgets.contains(base) {
+                    let existing = Set(layout.leading + layout.center + layout.trailing)
+                    placedName = ShellSlotID.make(base: base, hint: "copy", existing: existing)
+                }
+                layout.add(placedName, to: lane)
+            }
         }
-        if added { focus(name) }
+        if added { focus(placedName) }
         return added
+    }
+
+    @discardableResult
+    func addConfiguredSlot(
+        base: String,
+        hint: String,
+        options: [String: ShellComponentValue],
+        to lane: ShellLane
+    ) async -> String? {
+        let profile = selectedStyle
+        var created: String?
+        let added = await run { [configuration] in
+            created = try await configuration.addConfiguredSlot(
+                base: base, hint: hint, options: options, to: lane, profile: profile
+            )
+        }
+        if added, let created {
+            focus(created)
+            return created
+        }
+        return nil
     }
 
     func remove(_ name: String) {

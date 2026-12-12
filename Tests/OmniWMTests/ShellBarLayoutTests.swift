@@ -111,7 +111,7 @@ final class ShellBarLayoutTests: XCTestCase {
         XCTAssertEqual(layout.source(of: "mine"), .yours)
         XCTAssertEqual(layout.source(of: "clock"), .builtIn)
         XCTAssertNil(layout.source(of: "hidden-bar"))
-        XCTAssertEqual(layout.addable.map(\.name), ["mine", "weather"])
+        XCTAssertEqual(layout.addable.map(\.name), ["mine", "clock", "weather"])
         XCTAssertNil(ShellConfig.resolve(shellDirectory: shell).barLane(of: "mine"))
         XCTAssertEqual(ShellBarLayout.title(of: "system-stats"), "System Stats")
         XCTAssertEqual(ShellBarLayout.title(of: "fx-lab"), "FX Lab")
@@ -143,7 +143,7 @@ final class ShellBarLayoutTests: XCTestCase {
         layout.move("clock", to: .center)
         layout.remove("mine")
         layout.remove("weather")
-        XCTAssertEqual(Set(layout.addable.map(\.name)), ["weather", "mine"])
+        XCTAssertEqual(Set(layout.addable.map(\.name)), ["weather", "mine", "clock"])
         layout.add("mine", to: .trailing)
         XCTAssertEqual(layout.trailing, ["workspaces", "mine"])
     }
@@ -157,7 +157,7 @@ final class ShellBarLayoutTests: XCTestCase {
         let layout = try ShellBarLayout.load(shellDirectory: shell).get()
         XCTAssertEqual(layout.center, ["weather"])
         XCTAssertTrue(layout.customized)
-        XCTAssertEqual(layout.addable.map(\.name), ["mine"])
+        XCTAssertEqual(layout.addable.map(\.name), ["mine", "clock"])
     }
 
     func testAHandWrittenProfileTableSupportsTheSameEditsAsDottedKeys() throws {

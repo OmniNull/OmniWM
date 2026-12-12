@@ -4,6 +4,18 @@
 import AppKit
 import OmniWMIPC
 
+struct ShellBitmapSet {
+    private(set) var live: Set<String> = []
+    private var retired: Set<String> = []
+
+    mutating func replace(with bitmaps: Set<String>) -> Set<String> {
+        let stale = retired.subtracting(bitmaps)
+        retired = live.subtracting(bitmaps)
+        live = bitmaps
+        return stale
+    }
+}
+
 struct ShellDragState: Equatable {
     var sources: Set<WindowToken> = []
     var highlights: [WorkspaceBarDropHighlight] = []

@@ -323,7 +323,8 @@ final class ShellDefaultsTests: XCTestCase {
             "privacy",
             "world-clock",
             "stats",
-            "control-center"
+            "control-center",
+            "status-item"
         ]
         XCTAssertEqual(widgets, expectedWidgets.sorted())
         for widget in expectedWidgets {
