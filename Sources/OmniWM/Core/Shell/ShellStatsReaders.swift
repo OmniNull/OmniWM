@@ -128,17 +128,17 @@ struct ShellCPUMeter {
         at now: TimeInterval,
         read: (inout [CPUCoreTicks]) -> Bool,
         load: () -> ShellLoadAverage?
-    ) -> ShellCPUSample? {
-        if let time, now - time < CPUMeter.window { return nil }
+    ) -> ShellMeterReading<ShellCPUSample> {
+        if let time, now - time < CPUMeter.window { return .warming }
         guard read(&current) else {
             reset()
-            return nil
+            return .failed
         }
         defer {
             swap(&previous, &current)
             time = now
         }
-        guard time != nil, previous.count == current.count else { return nil }
+        guard time != nil, previous.count == current.count else { return .warming }
         var detail = ShellCPUDetail()
         var user: UInt64 = 0
         var system: UInt64 = 0
@@ -158,7 +158,7 @@ struct ShellCPUMeter {
         }
         let busy = user + system
         let total = busy + idle
-        guard total > 0 else { return nil }
+        guard total > 0 else { return .warming }
         let busyPercent = Self.percent(busy, of: total)
         detail.user = Self.percent(user, of: total)
         detail.system = busyPercent - detail.user
@@ -170,7 +170,7 @@ struct ShellCPUMeter {
                 fifteen: Self.rounded(average.fifteen)
             )
         }
-        return ShellCPUSample(detail: detail, busy: Double(busyPercent))
+        return .measured(ShellCPUSample(detail: detail, busy: Double(busyPercent)))
     }
 
     private static func percent(_ part: UInt64, of whole: UInt64) -> UInt8 {
@@ -191,16 +191,19 @@ struct ShellStorageMeter {
         time = nil
     }
 
-    mutating func sample(at now: TimeInterval, read: (inout ShellStorageScratch) -> Bool) -> ShellDiskActivity? {
+    mutating func sample(
+        at now: TimeInterval,
+        read: (inout ShellStorageScratch) -> Bool
+    ) -> ShellMeterReading<ShellDiskActivity> {
         guard read(&scratch) else {
             reset()
-            return nil
+            return .failed
         }
         defer {
             swap(&previous, &scratch.devices)
             time = now
         }
-        guard let time, now > time else { return nil }
+        guard let time, now > time else { return .warming }
         let elapsed = now - time
         var activity = ShellDiskActivity()
         for device in scratch.devices {
@@ -223,7 +226,7 @@ struct ShellStorageMeter {
             )
             activity.deviceCount += 1
         }
-        return activity
+        return .measured(activity)
     }
 }
 
@@ -337,7 +340,7 @@ final class ShellStatsSampler: Sendable {
         }
     }
 
-    func storage(reset: Bool) -> ShellDiskActivity? {
+    func storage(reset: Bool) -> ShellMeterReading<ShellDiskActivity> {
         state.withLock { state in
             if reset { state.storage.reset() }
             return state.storage.sample(at: readers.uptime(), read: readers.storage)
@@ -355,7 +358,7 @@ final class ShellStatsSampler: Sendable {
         readers.memory().map(ShellMemoryDetail.init)
     }
 
-    func cpu(reset: Bool) -> ShellCPUSample? {
+    func cpu(reset: Bool) -> ShellMeterReading<ShellCPUSample> {
         state.withLock { state in
             if reset { state.cpu.reset() }
             return state.cpu.sample(at: readers.uptime(), read: readers.processors, load: readers.loadAverage)

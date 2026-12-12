@@ -226,6 +226,24 @@ struct ShellCPUSample: Equatable, Sendable {
     var busy: Double
 }
 
+enum ShellMeterReading<Value> {
+    case failed
+    case warming
+    case measured(Value)
+
+    func map<Other>(_ transform: (Value) -> Other) -> ShellMeterReading<Other> {
+        switch self {
+        case .failed: .failed
+        case .warming: .warming
+        case let .measured(value): .measured(transform(value))
+        }
+    }
+}
+
+extension ShellMeterReading: Sendable where Value: Sendable {}
+
+extension ShellMeterReading: Equatable where Value: Equatable {}
+
 extension ShellValueWriter {
     mutating func field(_ name: String, _ value: UInt64) {
         key(name)

@@ -23,9 +23,9 @@ extension ShellDataFeed {
         var gpu: Double?
         var disk: (used: Int64, total: Int64)?
         var network: ShellNetworkReading?
-        var cpu: ShellCPUSample?
+        var cpu = ShellMeterReading<ShellCPUSample>.warming
         var memory: ShellMemoryDetail?
-        var storage: ShellDiskActivity?
+        var storage = ShellMeterReading<ShellDiskActivity>.warming
         var sensors: ShellSensors?
 
         nonisolated init(_ request: SlowRequest, reset: SlowRequest, sampler: ShellStatsSampler) {

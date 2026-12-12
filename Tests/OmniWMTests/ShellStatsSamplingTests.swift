@@ -245,6 +245,77 @@ final class ShellStatsSamplingTests: XCTestCase {
         XCTAssertEqual(deliveries.data.last?.cpuDetail, feed.current.cpuDetail)
     }
 
+    func testFailingReadersClearTheirFeedsUntilTheyReadAgain() async throws {
+        let disk = try ShellStorageCounters(
+            id: 7, name: XCTUnwrap(ShellDiskName("disk0")), isInternal: true, read: 1 << 30, written: 1 << 29
+        )
+        let moved: UInt64 = 4_000_000
+        func disks(_ steps: UInt64) -> [ShellStorageCounters] {
+            var device = disk
+            device.read += steps * moved
+            device.written += steps * moved
+            return [device]
+        }
+        let ticks = Self.ticks(busy: [10, 30, 50, 70], idle: 100)
+        let memory = [40_000, 41_000, 42_000, 43_000].map { Self.memory(free: $0) }
+        let fixture = StatsFixture(
+            processors: [ticks[0], ticks[1], nil, nil, ticks[2], ticks[3]],
+            memory: [memory[0], memory[1], nil, nil, memory[2], memory[3]],
+            storage: [disks(0), disks(1), nil, nil, disks(2), disks(3)]
+        )
+        let deliveries = Deliveries()
+        let (_, changed) = boundedChanges()
+        let feed = feed(stats: fixture.readers, deliveries: deliveries, changed: changed)
+        defer { feed.stop() }
+        let keys = ShellDataKey.cpu.bit | ShellDataKey.cpuDetail.bit | ShellDataKey.memoryDetail.bit
+            | ShellDataKey.diskActivity.bit
+        func shown(_ data: ShellWidgetData?) -> [Bool] {
+            [data?.cpu != nil, data?.cpuDetail != nil, data?.memoryDetail != nil, data?.diskActivity != nil]
+        }
+        feed.setDemand(keys, cadence: .of([]))
+        await samplesFinished(feed)
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        XCTAssertEqual(shown(feed.current), [true, true, true, true])
+
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        XCTAssertEqual(shown(feed.current), [false, false, false, false], "a failed read kept its last value")
+        XCTAssertEqual(shown(deliveries.data.last), [false, false, false, false])
+        let delivered = deliveries.data.count
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        XCTAssertEqual(shown(feed.current), [false, false, false, false])
+        XCTAssertEqual(deliveries.data.count, delivered)
+
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        XCTAssertEqual(shown(feed.current), [false, false, true, false], "rates start over after a failure")
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        XCTAssertEqual(shown(feed.current), [true, true, true, true])
+    }
+
+    func testACPUSampleThatIsNotDueYetKeepsTheShownDetail() async throws {
+        let fixture = StatsFixture(step: CPUMeter.window / 2, processors: Self.ticks(busy: [10, 30], idle: 100))
+        let deliveries = Deliveries()
+        let (_, changed) = boundedChanges()
+        let feed = feed(stats: fixture.readers, deliveries: deliveries, changed: changed)
+        defer { feed.stop() }
+        feed.setDemand(ShellDataKey.cpuDetail.bit, cadence: .of([]))
+        await samplesFinished(feed)
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        XCTAssertEqual(fixture.processors.reads, 1, "the CPU window had not passed")
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        let detail = try XCTUnwrap(feed.current.cpuDetail)
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        XCTAssertEqual(fixture.processors.reads, 2, "the CPU window had not passed")
+        XCTAssertEqual(feed.current.cpuDetail, detail)
+    }
+
     func testAFallingTotalDoesNotSpikeTheDeliveredRate() async throws {
         let step: TimeInterval = 2
         let wifi = ShellInterfaceBytes(index: 15, received: 70_000, sent: 30_000)

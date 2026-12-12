@@ -75,8 +75,8 @@ final class ShellStatsDetailTests: XCTestCase {
             ticks = samples.removeFirst()
             return true
         }
-        XCTAssertNil(meter.sample(at: 0, read: read, load: { Self.rawLoad }))
-        let sample = try XCTUnwrap(meter.sample(at: CPUMeter.window, read: read, load: { Self.rawLoad }))
+        XCTAssertEqual(meter.sample(at: 0, read: read, load: { Self.rawLoad }), .warming)
+        let sample = try XCTUnwrap(meter.sample(at: CPUMeter.window, read: read, load: { Self.rawLoad }).measured)
         XCTAssertEqual(sample.detail, Self.expectedDetail(Self.delta, load: Self.rawLoad))
         XCTAssertEqual(sample.busy, Self.legacyBusy(Self.before, after))
         XCTAssertEqual(Double(sample.detail.user) + Double(sample.detail.system), sample.busy)
@@ -97,15 +97,15 @@ final class ShellStatsDetailTests: XCTestCase {
             ticks = samples.removeFirst()
             return true
         }
-        XCTAssertNil(meter.sample(at: 0, read: read, load: { nil }))
-        XCTAssertNil(meter.sample(at: CPUMeter.window / 2, read: read, load: { nil }))
+        XCTAssertEqual(meter.sample(at: 0, read: read, load: { nil }), .warming)
+        XCTAssertEqual(meter.sample(at: CPUMeter.window / 2, read: read, load: { nil }), .warming)
         XCTAssertEqual(reads, 1)
-        let sample = try XCTUnwrap(meter.sample(at: CPUMeter.window, read: read, load: { nil }))
+        let sample = try XCTUnwrap(meter.sample(at: CPUMeter.window, read: read, load: { nil }).measured)
         XCTAssertEqual(sample.detail, Self.expectedDetail(Self.delta, load: nil))
 
         samples = [after + after.prefix(1), Self.adding(Self.delta + Self.delta.prefix(1), to: after + after.prefix(1))]
-        XCTAssertNil(meter.sample(at: 2 * CPUMeter.window, read: read, load: { nil }))
-        let regrown = try XCTUnwrap(meter.sample(at: 3 * CPUMeter.window, read: read, load: { nil }))
+        XCTAssertEqual(meter.sample(at: 2 * CPUMeter.window, read: read, load: { nil }), .warming)
+        let regrown = try XCTUnwrap(meter.sample(at: 3 * CPUMeter.window, read: read, load: { nil }).measured)
         XCTAssertEqual(regrown.detail.coreCount, Self.delta.count + 1)
     }
 
@@ -258,7 +258,7 @@ final class ShellStatsDetailTests: XCTestCase {
         }
         let activity = try XCTUnwrap(meter.sample(at: step) { $0.devices = counters
             return true
-        })
+        }.measured)
         XCTAssertEqual(activity.deviceCount, capacity)
         XCTAssertEqual(Self.devices(activity).map(\.name.description), Array(names.prefix(capacity)))
         XCTAssertEqual(activity.read, Double(names.count) * Double(moved) / step)
@@ -292,7 +292,7 @@ final class ShellStatsDetailTests: XCTestCase {
             return meter.sample(at: time) { scratch in
                 scratch.devices = samples.removeFirst()
                 return true
-            }
+            }.measured
         }
 
         XCTAssertNil(measure([ssd]))

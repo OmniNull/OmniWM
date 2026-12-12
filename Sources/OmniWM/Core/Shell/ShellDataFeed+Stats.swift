@@ -40,25 +40,33 @@ extension ShellDataFeed {
 
     func receiveStats(_ sample: SlowSample) -> Bool {
         var changed = false
-        if sample.read.contains(.cpuDetail), demands(.cpuDetail), let cpu = sample.cpu {
-            changed = Self.update(&data.cpuDetail, to: cpu.detail) || changed
+        if sample.read.contains(.cpuDetail), demands(.cpuDetail) {
+            changed = Self.update(&data.cpuDetail, to: sample.cpu.map(\.detail)) || changed
             if demands(.cpu) {
-                changed = Self.update(&data.cpu, to: cpu.busy) || changed
+                changed = Self.update(&data.cpu, to: sample.cpu.map(\.busy)) || changed
             }
         }
-        if sample.read.contains(.memoryDetail), demands(.memoryDetail), let memory = sample.memory {
-            changed = Self.update(&data.memoryDetail, to: memory) || changed
+        if sample.read.contains(.memoryDetail), demands(.memoryDetail) {
+            changed = Self.update(&data.memoryDetail, to: sample.memory) || changed
         }
-        if sample.read.contains(.diskActivity), demands(.diskActivity), let storage = sample.storage {
-            changed = Self.update(&data.diskActivity, to: storage) || changed
+        if sample.read.contains(.diskActivity), demands(.diskActivity) {
+            changed = Self.update(&data.diskActivity, to: sample.storage) || changed
         }
-        if sample.read.contains(.sensors), demands(.sensors), let sensors = sample.sensors {
-            changed = Self.update(&data.sensors, to: sensors) || changed
+        if sample.read.contains(.sensors), demands(.sensors) {
+            changed = Self.update(&data.sensors, to: sample.sensors) || changed
         }
         return changed
     }
 
-    private static func update<Value: Equatable>(_ field: inout Value?, to value: Value) -> Bool {
+    private static func update<Value: Equatable>(_ field: inout Value?, to reading: ShellMeterReading<Value>) -> Bool {
+        switch reading {
+        case .warming: false
+        case .failed: update(&field, to: nil)
+        case let .measured(value): update(&field, to: value)
+        }
+    }
+
+    private static func update<Value: Equatable>(_ field: inout Value?, to value: Value?) -> Bool {
         guard field != value else { return false }
         field = value
         return true

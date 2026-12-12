@@ -152,23 +152,25 @@ final class ReadGate: Sendable {
 }
 
 final class StatsFixture: Sendable {
-    let ticker = Ticker(step: 2 * CPUMeter.window)
+    let ticker: Ticker
     let gate = ReadGate()
     let interfaces: Script<[ShellInterfaceBytes]>
-    let processors: Script<[CPUCoreTicks]>
+    let processors: Script<[CPUCoreTicks]?>
     let load: Script<ShellLoadAverage?>
     let memory: Script<ShellMemoryCounters?>
-    let storage: Script<[ShellStorageCounters]>
+    let storage: Script<[ShellStorageCounters]?>
     let smc: FixtureSMC
 
     init(
+        step: TimeInterval = 2 * CPUMeter.window,
         interfaces: [[ShellInterfaceBytes]] = [[]],
-        processors: [[CPUCoreTicks]] = [[]],
+        processors: [[CPUCoreTicks]?] = [[]],
         load: [ShellLoadAverage?] = [nil],
         memory: [ShellMemoryCounters?] = [nil],
-        storage: [[ShellStorageCounters]] = [[]],
+        storage: [[ShellStorageCounters]?] = [[]],
         smc: FixtureSMC = FixtureSMC()
     ) {
+        ticker = Ticker(step: step)
         self.interfaces = Script(interfaces)
         self.processors = Script(processors)
         self.load = Script(load)
@@ -183,13 +185,15 @@ final class StatsFixture: Sendable {
             network: ShellStatsSamplingTests.network(interfaces),
             processors: { [processors, gate] ticks in
                 gate.pass()
-                ticks = processors.next()
+                guard let next = processors.next() else { return false }
+                ticks = next
                 return true
             },
             loadAverage: { [load] in load.next() },
             memory: { [memory] in memory.next() },
             storage: { [storage] scratch in
-                scratch.devices = storage.next()
+                guard let next = storage.next() else { return false }
+                scratch.devices = next
                 return true
             },
             smc: { [smc] in smc },
@@ -216,4 +220,10 @@ func samplesFinished(_ feed: ShellDataFeed, file: StaticString = #filePath, line
     feed.onSample = { changed.yield() }
     defer { feed.onSample = nil }
     await changes.wait("a stats sample did not finish", file: file, line: line) { !feed.slowSampling }
+}
+
+extension ShellMeterReading {
+    var measured: Value? {
+        if case let .measured(value) = self { value } else { nil }
+    }
 }
