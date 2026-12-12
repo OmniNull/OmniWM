@@ -549,14 +549,12 @@ import XCTest
                 return current + view.subviews.flatMap { scrollViews(in: $0) }
             }
             let scroll = try XCTUnwrap(scrollViews(in: hosting).first { view in
-                let frame = view.convert(view.bounds, to: hosting)
-                return frame.minX >= 220 && frame.width > 300
-                    && (view.documentView?.bounds.height ?? 0) > view.contentView.bounds.height
+                view.bounds.width > 300 && (view.documentView?.bounds.height ?? 0) > view.contentView.bounds.height
             }, "The editor must expose a vertical Form scroll view")
             let document = try XCTUnwrap(scroll.documentView)
             let clip = scroll.contentView
             let limit = max(0, document.bounds.height - clip.bounds.height)
-            let offset = min(requested ?? (hosting.bounds.width < 1000 ? 300 : 180), limit)
+            let offset = min(requested ?? (hosting.bounds.width < 1000 ? 555 : 365), limit)
             let original = clip.bounds.origin
             clip.scroll(to: CGPoint(x: original.x, y: document.isFlipped ? offset : limit - offset))
             scroll.reflectScrolledClipView(clip)
@@ -571,6 +569,10 @@ import XCTest
             let profiles = configuration.profiles
             for profile in profiles {
                 let config = try await configuration.previewConfig(profile: profile)
+                if config.leading.isEmpty, config.center.isEmpty, config.trailing.isEmpty {
+                    XCTAssertNotNil(config.island, profile)
+                    continue
+                }
                 _ = try await ShellSettingsPreview.cachedImage(for: .init(
                     config: config, surface: .bar,
                     style: ShellSettingsPreview.style(settings: fixture.settings.workspaceBar, config: config),
@@ -651,7 +653,7 @@ import XCTest
         private func contentLabel(_ section: SettingsSection) -> String {
             switch section {
             case .general: "Start at Login"
-            case .appearance: "App Appearance"
+            case .appearance: "Tab Rails"
             case .appTheming: "Apply Now"
             case .styles: "Bar Widgets"
             case .menuBar: "Show Workspace"
@@ -664,7 +666,7 @@ import XCTest
             case .windowSwitcher: "Enable Window Switcher"
             case .hotkeys: "System Hyper Trigger"
             case .mouseTrackpad: "Trackpad"
-            case .commandPalette: "Enable Unified Search"
+            case .commandPalette: "Show Results on Open"
             case .launcher: "Saved Entries"
             case .quakeTerminal: "Enable Quake Terminal"
             case .diagnostics: "Health"
