@@ -371,7 +371,7 @@ final class StatusItemSession {
         }
         let pressed = await backend.press(target, request.button, revealed, popup?.beginPress(at: target.bounds))
         guard isCurrent(request, generation) else { return .cancelled }
-        if !pressed { popup?.pressRefused() }
+        if pressed { popup?.pressSucceeded() } else { popup?.pressRefused() }
         return pressed ? .pressed : .refused
     }
 

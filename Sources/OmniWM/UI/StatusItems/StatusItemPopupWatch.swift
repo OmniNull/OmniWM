@@ -53,6 +53,8 @@ final class StatusItemPopupWatch {
     private var tracksHidden = false
     private var popup: UInt32?
     private var press: MenuBarItemDispatch?
+    private var pressed = false
+    private var candidate: (window: UInt32, movable: Bool)?
     private var item: CGRect?
     private var moving: Task<Void, Never>?
     private var stopObserving: (@MainActor () -> Void)?
@@ -84,11 +86,20 @@ final class StatusItemPopupWatch {
         let press = MenuBarItemDispatch(sequence: windows.sequence)
         self.press = press
         self.item = item
+        pressed = false
         return press
+    }
+
+    func pressSucceeded() {
+        pressed = true
+        guard let candidate else { return }
+        self.candidate = nil
+        accept(candidate.window, movable: candidate.movable)
     }
 
     func pressRefused() {
         press = nil
+        candidate = nil
     }
 
     func settled() async {
@@ -121,6 +132,7 @@ final class StatusItemPopupWatch {
         case let .visibilityChanged(window, false),
              let .destroyed(window, _),
              let .closed(window):
+            if window == candidate?.window { candidate = nil }
             guard window == popup else { return }
             token.invalidate()
             menu.windowDismissed()
@@ -130,8 +142,13 @@ final class StatusItemPopupWatch {
     }
 
     private func consider(_ window: UInt32, _ info: WindowServerInfo?, movable: Bool) {
-        guard let info, let item, Self.isAnchored(info.frame, to: item), window != popup else { return }
-        guard popup == nil else { return token.invalidate() }
+        guard let info, let item, Self.isAnchored(info.frame, to: item), window != popup, window != candidate?.window
+        else { return }
+        guard popup == nil, candidate == nil else { return token.invalidate() }
+        if pressed { accept(window, movable: movable) } else { candidate = (window, movable) }
+    }
+
+    private func accept(_ window: UInt32, movable: Bool) {
         popup = window
         let shown = windows.shown
         if movable, let placement, token.isCurrent {

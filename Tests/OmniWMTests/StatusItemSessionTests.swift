@@ -894,6 +894,7 @@ final class StatusItemSessionTests: XCTestCase {
             probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
             probe.deliver(.created(windowId: 40, spaceId: 1))
             popup.beginPress(at: Self.pressed).send()
+            popup.pressSucceeded()
             probe.deliver(.visibilityChanged(windowId: 40, orderedIn: true))
             probe.deliver(.visibilityChanged(windowId: 11, orderedIn: true))
             for window: UInt32 in [41, 42, 43, 45, 46, 44] {
@@ -923,6 +924,7 @@ final class StatusItemSessionTests: XCTestCase {
         )
         await popup.arm()
         popup.beginPress(at: Self.pressed).send()
+        popup.pressSucceeded()
         probe.deliver(.created(windowId: 50, spaceId: 1))
         probe.deliver(.created(windowId: 51, spaceId: 1))
         await moved.wait("the shown window's move waits on the worker") { gate.press != nil }
@@ -981,6 +983,7 @@ final class StatusItemSessionTests: XCTestCase {
         await popup.arm()
         let queued = probe.clock.stamp()
         popup.beginPress(at: Self.pressed).send()
+        popup.pressSucceeded()
         probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true), at: queued)
         probe.deliver(.created(windowId: 40, spaceId: 1), at: queued)
         await popup.settled()
@@ -988,6 +991,53 @@ final class StatusItemSessionTests: XCTestCase {
         probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
         await popup.settled()
         XCTAssertEqual(probe.moves.map(\.window), [10])
+    }
+
+    func testAWindowShownWhileThePressIsPendingWaitsForTheResult() async {
+        enum Outcome: CaseIterable {
+            case refused
+            case retried
+            case pressed
+        }
+        for outcome in Outcome.allCases {
+            let record = Record()
+            let gate = Gate()
+            defer { gate.open() }
+            let (changes, changed) = boundedChanges()
+            let session = session(
+                record,
+                hidden: outcome == .retried,
+                pressResults: outcome == .pressed ? [true] : [false, true],
+                stallingFirstPress: gate,
+                windows: [Self.pid: [10: false, 11: false]],
+                infos: [10: Self.window(10), 11: Self.window(11)],
+                pressed: changed
+            )
+            let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
+            await changes.wait("the first press is pending") { record.presses.count == 1 }
+            record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
+            gate.open()
+            switch outcome {
+            case .refused:
+                await finish(task, record)
+                XCTAssertEqual(record.reports, ["press_failed"])
+            case .retried:
+                await changes.wait("the retry is pressed") { record.presses.count == 2 }
+                record.deliver(.visibilityChanged(windowId: 11, orderedIn: true))
+                await changes.wait("the retry's popup is moved") { record.moves == [11] }
+                record.deliver(.visibilityChanged(windowId: 11, orderedIn: false))
+                await finish(task, record)
+            case .pressed:
+                await changes.wait("the popup is moved once the press lands") { record.moves == [10] }
+                await finish(task, record)
+            }
+            let expected: [UInt32] = switch outcome {
+            case .refused: []
+            case .retried: [11]
+            case .pressed: [10]
+            }
+            XCTAssertEqual(record.moves, expected, "\(outcome)")
+        }
     }
 
     func testARefusedPressTakesNoWindowUntilItsRetryIsSent() async {
@@ -1022,6 +1072,7 @@ final class StatusItemSessionTests: XCTestCase {
         let popup = popupWatch(probe, windows: [10: false], infos: [10: Self.window(10)], open: open)
         await popup.arm()
         popup.beginPress(at: Self.pressed).send()
+        popup.pressSucceeded()
         probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
         await popup.settled()
         XCTAssertEqual(probe.moves.map(\.window), [10])
