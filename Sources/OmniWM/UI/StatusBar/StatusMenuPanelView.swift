@@ -152,9 +152,11 @@ struct StatusMenuHoverFocusAction: Sendable {
 
     @MainActor
     func resumePointerFocus(
-        _ phase: HoverPhase, over item: StatusMenuFocusItem, isEnabled: Bool, keyboardOwnsSelection: Bool
+        _ phase: HoverPhase, over item: StatusMenuFocusItem, isEnabled: Bool, keyboardOwnsSelection: Bool,
+        onHover: (Bool) -> Void
     ) {
         guard case .active = phase, isEnabled, keyboardOwnsSelection else { return }
+        onHover(true)
         handler(item, true)
     }
 }
@@ -201,7 +203,7 @@ struct StatusMenuFocusModifier: ViewModifier {
         }
         .onContinuousHover { phase in
             focusHoveredItem.resumePointerFocus(
-                phase, over: item, isEnabled: isEnabled, keyboardOwnsSelection: showsFocusRing
+                phase, over: item, isEnabled: isEnabled, keyboardOwnsSelection: showsFocusRing, onHover: onHover
             )
         }
     }
