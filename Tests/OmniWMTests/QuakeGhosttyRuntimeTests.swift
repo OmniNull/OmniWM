@@ -114,10 +114,21 @@ final class QuakeGhosttyRuntimeTests: XCTestCase {
         let baseline = overrides(nil)
         XCTAssertFalse(baseline.contains("GHOSTTY_BIN_DIR"))
         XCTAssertEqual(overrides(application), baseline)
+        try FileManager.default.createDirectory(at: executable, withIntermediateDirectories: false)
+        XCTAssertEqual(overrides(application), baseline)
+        try FileManager.default.removeItem(at: executable)
         try Data().write(to: executable)
         XCTAssertEqual(overrides(application), baseline)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
-        XCTAssertEqual(overrides(application), baseline + "env = GHOSTTY_BIN_DIR=\(bin.path)\n")
+        let expected = baseline + "env = GHOSTTY_BIN_DIR=\(bin.path)\n"
+        XCTAssertEqual(overrides(application), expected)
+        let binary = bin.appendingPathComponent("ghostty-bin")
+        try FileManager.default.moveItem(at: executable, to: binary)
+        try FileManager.default.createSymbolicLink(
+            atPath: executable.path,
+            withDestinationPath: binary.lastPathComponent
+        )
+        XCTAssertEqual(overrides(application), expected)
 
         let multiline = root.appendingPathComponent("Ghostty\nApp.app")
         try FileManager.default.moveItem(at: application, to: multiline)

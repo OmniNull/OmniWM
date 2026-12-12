@@ -167,6 +167,8 @@ struct QuakeGhosttyConfigBuilder: Sendable {
 
         """
         if let executable = ExternalTerminalProcess.bundledExecutable("ghostty", in: ghosttyApplication),
+           let values = try? executable.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]),
+           values.isRegularFile == true,
            !executable.path.contains(where: \.isNewline)
         {
             content += "env = GHOSTTY_BIN_DIR=\(executable.deletingLastPathComponent().path)\n"
