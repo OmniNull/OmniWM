@@ -78,6 +78,7 @@ final class ShellDataFeed {
     var pendingSlowRequest: SlowRequest = []
     var staleMeters: SlowRequest = []
     var tickChanged = false
+    var onSample: (() -> Void)?
     var diskWanted = false
     lazy var host = SystemStatsSampler.hostInfo()
     var weatherLocation: ShellWeatherLocation?
@@ -180,6 +181,7 @@ final class ShellDataFeed {
     func start() {
         guard !started else { return }
         started = true
+        allowSampling()
         listenToAwake(!paused && demands(.awake))
         listenToMicrophone(!paused && demands(.microphone))
         listenToBadges()
@@ -192,6 +194,7 @@ final class ShellDataFeed {
 
     func stop() {
         started = false
+        allowSampling()
         listenToBadges()
         cancelTimer()
         removeAudioListeners()

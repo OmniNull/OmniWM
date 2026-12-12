@@ -148,6 +148,77 @@ final class ShellStatsSamplingTests: XCTestCase {
         XCTAssertEqual(measure(resumed), growing.tripled, "counters that rise again count again")
     }
 
+    private static func ticks(busy: [UInt32], idle: UInt32) -> [[CPUCoreTicks]] {
+        var total = CPUCoreTicks()
+        return [[total]] + busy.map { busy in
+            total.user += busy
+            total.idle += idle
+            return [total]
+        }
+    }
+
+    private static func memory(free: UInt64) -> ShellMemoryCounters {
+        ShellMemoryCounters(
+            pageSize: 16_384, total: 1 << 34, free: free, active: 200_000, inactive: 150_000, speculative: 0,
+            wired: 90_000, compressed: 30_000, purgeable: 5_000, external: 60_000, pageIns: 1_000, pageOuts: 10,
+            swap: nil, level: nil
+        )
+    }
+
+    private func checkAQueuedRead(
+        stoppedBy stop: (ShellDataFeed) -> Void,
+        resumedBy resume: (ShellDataFeed) -> Void
+    ) async throws {
+        let fixture = StatsFixture(
+            processors: Self.ticks(busy: [10, 30, 50, 70], idle: 100),
+            memory: [40_000, 41_000, 42_000].map { Self.memory(free: $0) }
+        )
+        let deliveries = Deliveries()
+        let (_, changed) = boundedChanges()
+        let feed = feed(stats: fixture.readers, deliveries: deliveries, changed: changed)
+        defer { feed.stop() }
+        feed.setDemand(ShellDataKey.cpuDetail.bit | ShellDataKey.memoryDetail.bit, cadence: .of([]))
+        await samplesFinished(feed)
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        let shown = feed.current
+        XCTAssertNotNil(shown.cpuDetail)
+        XCTAssertNotNil(shown.memoryDetail)
+        let memoryReads = fixture.memory.reads
+        let delivered = deliveries.data.count
+
+        var entries = fixture.gate.entries.makeAsyncIterator()
+        fixture.gate.arm()
+        feed.sampleSystem()
+        guard await entries.next() != nil else { return XCTFail("the queued CPU read never started") }
+        stop(feed)
+        fixture.gate.open()
+        await samplesFinished(feed)
+        XCTAssertEqual(fixture.memory.reads, memoryReads, "a read queued behind the stop still ran")
+        XCTAssertEqual(feed.current.cpuDetail, shown.cpuDetail)
+        XCTAssertEqual(feed.current.memoryDetail, shown.memoryDetail)
+        XCTAssertEqual(deliveries.data.count, delivered)
+
+        resume(feed)
+        await samplesFinished(feed)
+        XCTAssertEqual(fixture.memory.reads, memoryReads + 1)
+        XCTAssertNotEqual(feed.current.cpuDetail, shown.cpuDetail)
+        XCTAssertNotEqual(feed.current.memoryDetail, shown.memoryDetail)
+        XCTAssertEqual(deliveries.data.last?.cpuDetail, feed.current.cpuDetail)
+    }
+
+    func testALockStopsTheReadsAndTheMergeOfAQueuedSample() async throws {
+        try await checkAQueuedRead(stoppedBy: { $0.setPaused(true) }, resumedBy: { $0.setPaused(false) })
+    }
+
+    func testAHiddenBarStopsTheReadsOfAQueuedSample() async throws {
+        let keys = ShellDataKey.cpuDetail.bit | ShellDataKey.memoryDetail.bit
+        try await checkAQueuedRead(
+            stoppedBy: { $0.setDemand(0, held: keys, cadence: .of([])) },
+            resumedBy: { $0.setDemand(keys, cadence: .of([])) }
+        )
+    }
+
     func testAFallingTotalDoesNotSpikeTheDeliveredRate() async throws {
         let step: TimeInterval = 2
         let wifi = ShellInterfaceBytes(index: 15, received: 70_000, sent: 30_000)
@@ -172,5 +243,45 @@ final class ShellStatsSamplingTests: XCTestCase {
         XCTAssertEqual(delivered.network, ShellNetworkRate(down: 12_000 / step, up: 2_000 / step))
         XCTAssertEqual(delivered.networkHistory?.down, [12_000 / step])
         XCTAssertEqual(delivered.networkHistory?.received, later.received)
+    }
+
+    func testASkippedReadKeepsTheResetItsMeterStillNeeds() async throws {
+        let disk = try ShellStorageCounters(
+            id: 7, name: XCTUnwrap(ShellDiskName("disk0")), isInternal: true, read: 1 << 30, written: 1 << 29
+        )
+        let moved: UInt64 = 4_000_000
+        let disks = (0 ..< 4).map { steps in
+            var device = disk
+            device.read += UInt64(steps) * moved
+            return [device]
+        }
+        let fixture = StatsFixture(processors: Self.ticks(busy: [10, 30, 50, 70, 90], idle: 100), storage: disks)
+        let deliveries = Deliveries()
+        let (_, changed) = boundedChanges()
+        let feed = feed(stats: fixture.readers, deliveries: deliveries, changed: changed)
+        defer { feed.stop() }
+        let cpu = ShellDataKey.cpuDetail.bit
+        let both = cpu | ShellDataKey.diskActivity.bit
+        feed.setDemand(both, cadence: .of([]))
+        await samplesFinished(feed)
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        XCTAssertNotNil(feed.current.diskActivity)
+        feed.setDemand(cpu, cadence: .of([]))
+        await samplesFinished(feed)
+        XCTAssertNil(feed.current.diskActivity)
+
+        var entries = fixture.gate.entries.makeAsyncIterator()
+        fixture.gate.arm()
+        feed.setDemand(both, cadence: .of([]))
+        guard await entries.next() != nil else { return XCTFail("the queued CPU read never started") }
+        feed.setPaused(true)
+        fixture.gate.open()
+        await samplesFinished(feed)
+        let reads = fixture.storage.reads
+        feed.setPaused(false)
+        await samplesFinished(feed)
+        XCTAssertEqual(fixture.storage.reads, reads + 1)
+        XCTAssertNil(feed.current.diskActivity, "the disk speed was measured across the gap instead of starting over")
     }
 }

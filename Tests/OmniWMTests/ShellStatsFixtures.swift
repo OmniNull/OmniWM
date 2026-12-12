@@ -122,8 +122,38 @@ final class FixtureSMC: ShellSMCReading {
     }
 }
 
+final class ReadGate: Sendable {
+    private let armed = Mutex(false)
+    private let opened = DispatchSemaphore(value: 0)
+    let entries: AsyncStream<Void>
+    private let entered: AsyncStream<Void>.Continuation
+
+    init() {
+        (entries, entered) = boundedChanges()
+    }
+
+    func arm() {
+        armed.withLock { $0 = true }
+    }
+
+    func pass() {
+        let blocks = armed.withLock { armed in
+            defer { armed = false }
+            return armed
+        }
+        guard blocks else { return }
+        entered.yield()
+        _ = opened.wait(timeout: .now() + failureBound)
+    }
+
+    func open() {
+        opened.signal()
+    }
+}
+
 final class StatsFixture: Sendable {
     let ticker = Ticker(step: 2 * CPUMeter.window)
+    let gate = ReadGate()
     let interfaces: Script<[ShellInterfaceBytes]>
     let processors: Script<[CPUCoreTicks]>
     let load: Script<ShellLoadAverage?>
@@ -151,7 +181,8 @@ final class StatsFixture: Sendable {
         ShellStatsReaders(
             uptime: { [ticker] in ticker.next() },
             network: ShellStatsSamplingTests.network(interfaces),
-            processors: { [processors] ticks in
+            processors: { [processors, gate] ticks in
+                gate.pass()
                 ticks = processors.next()
                 return true
             },
@@ -179,14 +210,9 @@ final class StatsFixture: Sendable {
 }
 
 @MainActor
-func samplingSettled(_ feed: ShellDataFeed) async {
-    while true {
-        let (changes, changed) = boundedChanges()
-        var drained = changes.makeAsyncIterator()
-        ShellDataFeed.slowSampler.async {
-            DispatchQueue.main.async { changed.yield() }
-        }
-        _ = await drained.next()
-        if !feed.slowSampling { return }
-    }
+func samplesFinished(_ feed: ShellDataFeed, file: StaticString = #filePath, line: UInt = #line) async {
+    let (changes, changed) = boundedChanges()
+    feed.onSample = { changed.yield() }
+    defer { feed.onSample = nil }
+    await changes.wait("a stats sample did not finish", file: file, line: line) { !feed.slowSampling }
 }

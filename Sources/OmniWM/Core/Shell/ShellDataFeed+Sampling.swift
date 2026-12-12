@@ -19,6 +19,7 @@ extension ShellDataFeed {
     }
 
     struct SlowSample: Sendable {
+        var read: SlowRequest = []
         var gpu: Double?
         var disk: (used: Int64, total: Int64)?
         var network: ShellNetworkReading?
@@ -28,13 +29,20 @@ extension ShellDataFeed {
         var sensors: ShellSensors?
 
         nonisolated init(_ request: SlowRequest, reset: SlowRequest, sampler: ShellStatsSampler) {
-            gpu = request.contains(.gpu) ? SystemStatsSampler.gpuUtilization() : nil
-            disk = request.contains(.disk) ? SystemStatsSampler.diskSample() : nil
-            network = request.contains(.network) ? sampler.network(reset: reset.contains(.network)) : nil
-            cpu = request.contains(.cpuDetail) ? sampler.cpu(reset: reset.contains(.cpuDetail)) : nil
-            memory = request.contains(.memoryDetail) ? sampler.memory() : nil
-            storage = request.contains(.diskActivity) ? sampler.storage(reset: reset.contains(.diskActivity)) : nil
-            sensors = request.contains(.sensors) ? sampler.sensors(reset: reset.contains(.sensors)) : nil
+            var read: SlowRequest = []
+            func next(_ kind: SlowRequest) -> Bool {
+                guard request.contains(kind), sampler.allows(kind) else { return false }
+                read.insert(kind)
+                return true
+            }
+            if next(.gpu) { gpu = SystemStatsSampler.gpuUtilization() }
+            if next(.disk) { disk = SystemStatsSampler.diskSample() }
+            if next(.network) { network = sampler.network(reset: reset.contains(.network)) }
+            if next(.cpuDetail) { cpu = sampler.cpu(reset: reset.contains(.cpuDetail)) }
+            if next(.memoryDetail) { memory = sampler.memory() }
+            if next(.diskActivity) { storage = sampler.storage(reset: reset.contains(.diskActivity)) }
+            if next(.sensors) { sensors = sampler.sensors(reset: reset.contains(.sensors)) }
+            self.read = read
         }
     }
 
@@ -100,17 +108,26 @@ extension ShellDataFeed {
         Self.slowSampler.async { [weak self, sampler] in
             let sample = SlowSample(request, reset: reset, sampler: sampler)
             DispatchQueue.main.async { [weak self] in
-                self?.finishSlowSample(request, sample)
+                self?.finishSlowSample(sample, reset: reset)
             }
         }
         return true
     }
 
-    private func finishSlowSample(_ request: SlowRequest, _ sample: SlowSample) {
+    func allowSampling() {
+        sampler.allow(started && !paused ? slowDemand : [])
+    }
+
+    private func finishSlowSample(_ sample: SlowSample, reset: SlowRequest) {
         slowSampling = false
-        guard started else { return }
+        staleMeters.formUnion(reset.subtracting(sample.read))
+        defer { onSample?() }
+        guard started, !paused else {
+            pendingSlowRequest = []
+            return
+        }
         var changed = false
-        if request.contains(.gpu), demands(.gpu) {
+        if sample.read.contains(.gpu), demands(.gpu) {
             let gpu = sample.gpu.map { ($0 * 100).rounded() }
             if data.gpu != gpu {
                 data.gpu = gpu
@@ -127,13 +144,13 @@ extension ShellDataFeed {
             )
             changed = changed || previous != (data.disk, data.system)
         }
-        if request.contains(.network), wantsNetwork {
+        if sample.read.contains(.network), wantsNetwork {
             changed = receiveNetwork(sample.network) || changed
         }
-        changed = receiveStats(request, sample) || changed
+        changed = receiveStats(sample) || changed
         let pending = pendingSlowRequest.intersection(slowDemand)
         pendingSlowRequest = []
-        if !paused, !pending.isEmpty {
+        if !pending.isEmpty {
             sampleSlowly(pending)
         }
         if changed || tickChanged {

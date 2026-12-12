@@ -147,7 +147,7 @@ final class ShellStatsDetailTests: XCTestCase {
             feed.start()
             feed.setDemand(group.key.bit, cadence: .of([]))
             feed.sampleSystem()
-            await samplingSettled(feed)
+            await samplesFinished(feed)
             feed.stop()
             let read = Set(fixture.reads.filter { $0.value > 0 }.keys)
             XCTAssertTrue(read.isSubset(of: group.readers), "\(group.key) read \(read)")
@@ -223,7 +223,7 @@ final class ShellStatsDetailTests: XCTestCase {
         XCTAssertEqual(deliveries.data.first { $0.memoryDetail != nil }?.memoryDetail, ShellMemoryDetail(Self.memory))
         XCTAssertEqual(fixture.memory.reads, 1)
         XCTAssertEqual(fixture.readsOnMain, 0)
-        await samplingSettled(feed)
+        await samplesFinished(feed)
         XCTAssertNil(feed.diskBytes)
         XCTAssertNil(feed.current.system)
     }
@@ -402,34 +402,35 @@ final class ShellStatsDetailTests: XCTestCase {
         feed.sampleSystem()
         await harness.layoutChanges.wait { harness.slot?.size.width == shown }
 
-        await samplingSettled(feed)
+        await samplesFinished(feed)
         let visibleReads = fixture.processors.reads
         host.setBar(on: StatsHostHarness.monitor, hidden: true)
         XCTAssertFalse(feed.demands(.cpuDetail))
         XCTAssertTrue(feed.holds(.cpuDetail))
         XCTAssertEqual(feed.interval, 0)
         feed.sampleSystem()
-        await samplingSettled(feed)
+        await samplesFinished(feed)
         XCTAssertEqual(fixture.processors.reads, visibleReads)
         XCTAssertNotNil(feed.current.cpuDetail)
 
         host.setBar(on: StatsHostHarness.monitor, hidden: false)
         XCTAssertTrue(feed.demands(.cpuDetail))
         XCTAssertNotEqual(feed.interval, 0)
-        await samplingSettled(feed)
+        await samplesFinished(feed)
         XCTAssertGreaterThan(fixture.processors.reads, visibleReads)
 
         host.setLocked(true)
         XCTAssertEqual(feed.interval, 0)
-        await samplingSettled(feed)
+        XCTAssertFalse(feed.slowSampling, "the lock queued a stats batch")
         let lockedReads = fixture.processors.reads
         host.setBar(on: StatsHostHarness.monitor, hidden: true)
         host.setBar(on: StatsHostHarness.monitor, hidden: false)
-        await samplingSettled(feed)
+        XCTAssertFalse(feed.slowSampling, "a bar change while locked queued a stats batch")
+        await samplesFinished(feed)
         XCTAssertEqual(fixture.processors.reads, lockedReads)
 
         host.setLocked(false)
-        await samplingSettled(feed)
+        await samplesFinished(feed)
         XCTAssertGreaterThan(fixture.processors.reads, lockedReads)
     }
 }

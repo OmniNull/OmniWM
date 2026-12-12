@@ -38,21 +38,21 @@ extension ShellDataFeed {
         }
     }
 
-    func receiveStats(_ request: SlowRequest, _ sample: SlowSample) -> Bool {
+    func receiveStats(_ sample: SlowSample) -> Bool {
         var changed = false
-        if request.contains(.cpuDetail), demands(.cpuDetail), let cpu = sample.cpu {
+        if sample.read.contains(.cpuDetail), demands(.cpuDetail), let cpu = sample.cpu {
             changed = Self.update(&data.cpuDetail, to: cpu.detail) || changed
             if demands(.cpu) {
                 changed = Self.update(&data.cpu, to: cpu.busy) || changed
             }
         }
-        if request.contains(.memoryDetail), demands(.memoryDetail), let memory = sample.memory {
+        if sample.read.contains(.memoryDetail), demands(.memoryDetail), let memory = sample.memory {
             changed = Self.update(&data.memoryDetail, to: memory) || changed
         }
-        if request.contains(.diskActivity), demands(.diskActivity), let storage = sample.storage {
+        if sample.read.contains(.diskActivity), demands(.diskActivity), let storage = sample.storage {
             changed = Self.update(&data.diskActivity, to: storage) || changed
         }
-        if request.contains(.sensors), demands(.sensors), let sensors = sample.sensors {
+        if sample.read.contains(.sensors), demands(.sensors), let sensors = sample.sensors {
             changed = Self.update(&data.sensors, to: sensors) || changed
         }
         return changed
