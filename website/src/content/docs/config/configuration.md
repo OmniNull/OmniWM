@@ -34,7 +34,7 @@ You can use local variables, functions and `require("./sizes")` or `require("../
 
 To enable editor completion and type checking, open the config folder in luau-lsp, select the standard platform, enable the new solver, and register `omniwm-config.d.luau` as a definitions file. It covers `settings.luau` and `init.luau`. OmniShell widgets and apps use [`omniwm.d.luau`](/omnishell/configuration/development/#modules-and-editor-types).
 
-In v0.9.0, use the definitions from your app bundle. This VS Code example uses the path for OmniWM installed in `/Applications`.
+This VS Code example uses the copy in the app bundle for OmniWM installed in `/Applications`.
 
 ```json
 {
@@ -44,9 +44,7 @@ In v0.9.0, use the definitions from your app bundle. This VS Code example uses t
 }
 ```
 
-:::note[Unreleased]
-When building from `main`, OmniWM also copies and updates `omniwm-config.d.luau` next to `settings.luau` at launch. In VS Code you can point `@omniwm` to that copy, normally `~/.config/omniwm/omniwm-config.d.luau`.
-:::
+OmniWM also copies and updates `omniwm-config.d.luau` next to `settings.luau` at launch. In VS Code you can point `@omniwm` to that copy, normally `~/.config/omniwm/omniwm-config.d.luau`.
 
 The version on `main` is [on GitHub](https://github.com/OmniNull/OmniWM/blob/main/Sources/OmniWM/Resources/omniwm-config.d.luau). Keep the `--!strict` and `OmniWMSettings` annotation shown above. See the [settings reference](/config/settings-reference/) for keys, defaults and examples.
 

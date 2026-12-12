@@ -27,7 +27,7 @@ This installs `OmniWM.app` and puts `omniwmctl` on your `PATH`. Then finish with
 
 Quit OmniWM first, then run `brew upgrade omniwm` and relaunch it. Homebrew replaces the app bundle underneath a running OmniWM.
 
-**Moving to Luau settings.** Starting with v0.9.0, OmniWM converts `~/.config/omniwm/settings.toml` to `settings.luau` and the OmniShell file `shell/shell.toml` to `shell/shell.luau` on first launch, unless the corresponding Luau file already exists. Your TOML files stay on disk. A notice lists anything that didn't carry over, such as retired settings. If a file can't be converted, OmniWM uses defaults for that launch without saving them and tries again at the next launch. Update earlier installed styles from **Settings > Styles & Widgets** to get their Luau version. The notice names custom styles, themes and widgets that need manual conversion.
+**Moving to Luau settings.** Starting with v0.9.0, OmniWM converts `~/.config/omniwm/settings.toml` to `settings.luau` and the OmniShell file `shell/shell.toml` to `shell/shell.luau` on first launch, unless the corresponding Luau file already exists. Your TOML files stay on disk. A notice lists anything that didn't carry over, such as retired settings. If a file can't be converted, OmniWM uses defaults for that launch without saving them and tries again at the next launch. Update earlier installed styles in **Community** to get their Luau version. The notice names custom styles, themes and widgets that need manual conversion.
 
 ### Migrating from the project tap
 

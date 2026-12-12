@@ -35,7 +35,7 @@ Use the active profile’s name instead of `default`. In that profile folder’s
 
 ### Component buttons
 
-A component package can expose a bar button by listing `"bar"` in `component.manifest.luau`'s `views` and implementing `views.bar(ctx)` in `component.luau`. Place its folder name in `leading`, `center` or `trailing`, or choose it in **Add Widget**. For example, `trailing = { "vpn", "tmux" }` hosts one instance of each component alongside any configured island root. Each instance uses its folder name as its `id`. Its options are the manifest's defaults, replaced by any values for them in `profiles.<profile>.widgets.<name>` (**Unreleased**, available when building from `main`). Select the component in **Settings > Styles & Widgets > Bar** to edit these options; changes apply together when you choose **Save** (**Unreleased**, available when building from `main`). An existing widget entry point (`init.luau`) takes precedence for the same name.
+A component package can expose a bar button by listing `"bar"` in `component.manifest.luau`'s `views` and implementing `views.bar(ctx)` in `component.luau`. Place its folder name in `leading`, `center` or `trailing`, or choose it in **Add Widget**. For example, `trailing = { "vpn", "tmux" }` hosts one instance of each component alongside any configured island root. Each instance uses its folder name as its `id`. Its options are the manifest's defaults, replaced by any values for them in `profiles.<profile>.widgets.<name>`. Select the component in **Settings > Styles & Widgets > Bar** to edit these options. Choose **Save** to apply the changes together. An existing widget entry point (`init.luau`) takes precedence for the same name.
 
 All displays share the component instance and its optional [provider](/omnishell/reference/providers/). Removing the component from the lanes or disabling the last workspace bar retires the instance and stops its provider. Adding it back uses the existing approval for the same program.
 
@@ -100,9 +100,7 @@ In a profile folder’s `shell.luau`, use `drawer.controls`. A drawer widget sup
 
 Hidden Bar app menus use the `hidden-bar-menu` widget, which opens beneath the clicked icon while the icon strip stays visible. Its `ctx.data.hiddenBar.menu` contains the current menu's `title`, optional `backID`, and `rows` with `id`, `title`, `enabled`, `mark`, `shortcut`, `submenu`, and `separator`. The widget sends `hidden-bar-menu <id>` to enter a submenu, go back, or execute a command. IDs are valid only for the displayed page. OmniWM temporarily exposes the selected native status item while acquiring and using its menu, then conceals it again when the menu ends. Like other widgets, its appearance can be customized in the selected profile’s `widgets/hidden-bar-menu/init.luau`.
 
-:::note[Unreleased]
-When building from `main`, you can also bind `onRightClick = "hidden-bar activate " .. item.id` to forward a secondary click to the native status item, as the bundled `hidden-bar` widget does.
-:::
+You can also bind `onRightClick = "hidden-bar activate " .. item.id` to forward a secondary click to the native status item, as the bundled `hidden-bar` widget does.
 
 `ctx.data.hiddenBar.items` stays current while the drawer is closed, so a bar widget can put hidden apps inline, beside the system controls:
 
@@ -123,10 +121,6 @@ end
 See [Hidden Bar](/features/hidden-bar/) for concealment setup and Full Disk Access requirements, and the [context and data reference](/omnishell/reference/context-data/) for menu field types.
 
 ## Menu bar apps
-
-:::note[Unreleased]
-Menu bar items in the workspace bar are available when building from `main`.
-:::
 
 In **Settings > Styles & Widgets > Bar**, choose **Add Widget…** and pick a running app under **Menu Bar Apps**. Choose a lane for its item. You can add more items from the same app or different apps. Each **Menu Bar Item** gets its own slot and settings. Select the item in the bar editor, change its **Options**, then choose **Save**.
 

@@ -40,9 +40,7 @@ Use a notification's close button to request dismissal, or **Clear All** to proc
 
 “Reply submitted to Notification Center” confirms dispatch of the native action, not delivery to the recipient. If Notification Center remains open after an action, the widget asks you to close it. Custom widgets can use the same [notification data and commands](/omnishell/reference/context-data/#notification-snapshots).
 
-:::note[Unreleased]
-When building from `main`, a native macOS notification banner that overlaps the workspace bar can receive clicks. OmniWM temporarily places the affected bar panel behind the banner and restores its normal level when the banner goes away.
-:::
+A native macOS notification banner that overlaps the workspace bar can receive clicks. OmniWM temporarily places the affected bar panel behind the banner and restores its normal level when the banner goes away.
 
 ## Notification badges
 
@@ -148,10 +146,6 @@ These options also support per-monitor overrides. See the [Settings Reference](/
 
 ### Show an app’s menu bar item in the workspace bar
 
-:::note[Unreleased]
-Menu bar items in the workspace bar are available when building from `main`.
-:::
-
 Open **Settings > Styles & Widgets > Bar > Add Widget…** and choose a running app under **Menu Bar Apps**. Select the new item to change how it appears or opens, then choose **Save**. See [Menu bar apps](/omnishell/configuration/bars-drawers/#menu-bar-apps) for snapshots, click behavior and separate options for each item.
 
 ## Keep your macOS menu bar icons
@@ -164,9 +158,7 @@ To keep the real macOS menu bar icons, such as Wi-Fi, the clock or an app like S
 
 The bar covers the app menus on the left, and the macOS icons stay on the right. On a display without a notch, it covers the left half of the menu bar. For one even strip, turn on **Solid Black Background**, and turn off the menu bar background in macOS's Menu Bar settings.
 
-:::note[Unreleased]
-When building from `main`, use **Fill Width > Custom** to choose a narrower width in points for the style or display. App menus wider than the bar remain visible to its right. See [`fillLeftOfNotchWidth`](/config/settings-reference/#workspacebar).
-:::
+Use **Fill Width > Custom** to choose a narrower width in points for the style or display. App menus wider than the bar remain visible to its right. See [`fillLeftOfNotchWidth`](/config/settings-reference/#workspacebar).
 
 ## Excluding apps and overriding icons
 

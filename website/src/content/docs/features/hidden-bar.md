@@ -18,10 +18,7 @@ Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel
 - Revealed icons re-hide automatically after a configurable interval — 5 seconds by default.
 - An optional global hotkey is available and starts unassigned.
 - The panel is drawn by the `hidden-bar` [OmniShell](/omnishell/configuration/bars-drawers/#hidden-bar-menus) widget and can be navigated with Tab and the arrow keys.
-
-:::note[Unreleased]
-When building from `main`, secondary-click a revealed icon to forward a right-click to the native status item. The app determines what opens.
-:::
+- Secondary-click a revealed icon to forward a right-click to the native status item. The app determines what opens.
 
 :::caution
 Concealment requires macOS 27 or later and Full Disk Access; core window management supports macOS 26. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM.
@@ -35,9 +32,7 @@ Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors
 
 Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
 
-:::note[Unreleased]
-When building from `main`, the menu opens with nothing selected: Down or Tab selects the first item, Up or Shift + Tab the last, and Return or Space closes the menu while nothing is selected. Hovering over an item selects it and moving the pointer off clears that selection, so Return or Space acts on the item under the pointer. Keyboard focus uses the hover highlight on rows and draws a ring on toggle tiles. Right enters a selected submenu at its first item, and Left returns to the main menu.
-:::
+The menu opens with nothing selected. Down or Tab selects the first item, Up or Shift + Tab the last, and Return or Space closes the menu while nothing is selected. Hovering over an item selects it and moving the pointer off clears that selection, so Return or Space acts on the item under the pointer. Keyboard focus uses the hover highlight on rows and draws a ring on toggle tiles. Right enters a selected submenu at its first item, and Left returns to the main menu.
 
 | Tile | What it does |
 |------|--------------|
@@ -51,7 +46,7 @@ When building from `main`, the menu opens with nothing selected: Down or Tab sel
 | **Move Edge** | At a workspace edge, Move Window sends the focused window to the adjacent routed display and follows it. |
 | **Mouse Warp** | Moves the pointer across matching display edges using OmniWM's Routing Arrangement. On by default; available only with multiple displays. |
 | **Hide Menu Icons** | Hides the menu-bar items selected in Settings (shown only where Hidden Bar concealment is available). |
-| **Dim Inactive** | **Unreleased** (when building from `main`). Turns [Dim Inactive Windows](/features/dim-inactive-windows/) on or off. |
+| **Dim Inactive** | Turns [Dim Inactive Windows](/features/dim-inactive-windows/) on or off. |
 
 Hovering a tile shows a help card explaining the toggle, with a live preview of the behavior.
 

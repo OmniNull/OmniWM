@@ -397,9 +397,7 @@ Weather supplies current conditions, 24 hourly entries, and seven daily entries;
 
 ## Stats detail
 
-:::note[Unreleased]
-When building from `main`, these feeds give a widget the detail of a system monitor such as Stats.
-:::
+These feeds give a widget the detail of a system monitor such as Stats.
 
 Each feed is sampled on the utility queue, never on the main thread, and only while a widget that reads it can be seen: a bar view on a shown bar, a shown island, an open popout or drawer, or a component activity. While the bar holding a reader is hidden, for example by auto-hide or a full-screen app, the feed keeps its last value and takes no samples; it resumes as soon as the bar shows again. Nothing is sampled while the Mac is locked or its displays sleep. Like the other statistics, they follow the fastest `interval` among their readers, every 2 seconds by default. A feed whose read fails is `nil` rather than an old value until a read works again; `cpuDetail` and `diskActivity` then return with the second sample that works, because they measure between two samples.
 
@@ -432,10 +430,6 @@ The panel envelope stays fixed while the Luau content expands or collapses. Coor
 <LuauDeclaration name="IslandNavigation" />
 
 ## Status items
-
-:::note[Unreleased]
-Menu bar items in the workspace bar are available when building from `main`.
-:::
 
 <LuauDeclaration name="StatusItems" />
 
