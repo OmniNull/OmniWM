@@ -12,10 +12,15 @@ struct CapturedIcon: Sendable {
 enum HiddenBarIconCaptureService {
     static let captureDeadline: Duration = .milliseconds(500)
 
-    static func captureVisible(_ items: [ResolvedMenuBarItem]) async -> [MenuBarItemKey: CapturedIcon] {
-        guard !items.isEmpty else { return [:] }
-        guard CGPreflightScreenCaptureAccess() else { return [:] }
-        guard let icons = await captureMenuBarBand(items) else {
+    static func captureVisible(
+        _ items: [ResolvedMenuBarItem],
+        allowed: () -> Bool = { CGPreflightScreenCaptureAccess() },
+        content: () async -> SCShareableContent? = {
+            try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        }
+    ) async -> [MenuBarItemKey: CapturedIcon] {
+        guard !Task.isCancelled, !items.isEmpty, allowed() else { return [:] }
+        guard let icons = await captureMenuBarBand(items, content: content) else {
             if !Task.isCancelled { FallbackFiringRecorder.shared.note(.capture, "hiddenBarVisibleCaptureFailed") }
             return [:]
         }
@@ -58,16 +63,14 @@ enum HiddenBarIconCaptureService {
     }
 
     private static func captureMenuBarBand(
-        _ items: [ResolvedMenuBarItem]
+        _ items: [ResolvedMenuBarItem],
+        content request: () async -> SCShareableContent?
     ) async -> [MenuBarItemKey: CapturedIcon]? {
         let bounds = items.map(\.bounds)
         let union = bounds.reduce(CGRect.null) { $0.union($1) }
         guard !union.isNull, union.width > 0, union.height > 0 else { return nil }
 
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(
-            false,
-            onScreenWindowsOnly: false
-        ), !Task.isCancelled else { return nil }
+        guard !Task.isCancelled, let content = await request(), !Task.isCancelled else { return nil }
 
         let display = content.displays
             .map { ($0, $0.frame.intersection(union)) }

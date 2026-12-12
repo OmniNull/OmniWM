@@ -2,9 +2,15 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 @testable import OmniWM
+import Synchronization
 import XCTest
 
 final class HiddenBarIconCaptureTests: XCTestCase {
+    private final class Calls: Sendable {
+        let allowed = Atomic<Int>(0)
+        let requests = Atomic<Int>(0)
+    }
+
     private let displayFrame = CGRect(x: 2560, y: -1080, width: 1920, height: 1080)
     private let hostFrame = CGRect(x: 2560, y: -1080, width: 1920, height: 30)
     private let itemBounds = CGRect(x: 4000, y: -1077, width: 100, height: 24)
@@ -22,6 +28,30 @@ final class HiddenBarIconCaptureTests: XCTestCase {
             displayFrame: displayFrame,
             itemBounds: bounds ?? itemBounds
         )
+    }
+
+    func testACaptureCancelledBeforeItStartsMakesNoScreenCaptureKitRequest() async {
+        let items = [ResolvedMenuBarItem(
+            key: MenuBarItemKey(bundleID: "com.example.app", ordinal: 0), pid: 1, bounds: itemBounds
+        )]
+        for cancelledWhileStarting in [false, true] {
+            let calls = Calls()
+            let icons = await Task {
+                if !cancelledWhileStarting { withUnsafeCurrentTask { $0?.cancel() } }
+                return await HiddenBarIconCaptureService.captureVisible(items, allowed: {
+                    calls.allowed.add(1, ordering: .relaxed)
+                    if cancelledWhileStarting { withUnsafeCurrentTask { $0?.cancel() } }
+                    return true
+                }, content: {
+                    calls.requests.add(1, ordering: .relaxed)
+                    return nil
+                })
+            }.value
+            let label = "cancelled while starting \(cancelledWhileStarting)"
+            XCTAssertTrue(icons.isEmpty, label)
+            XCTAssertEqual(calls.allowed.load(ordering: .relaxed), cancelledWhileStarting ? 1 : 0, label)
+            XCTAssertEqual(calls.requests.load(ordering: .relaxed), 0, label)
+        }
     }
 
     func testAcceptsHostOnDisplayAbovePrimary() {
