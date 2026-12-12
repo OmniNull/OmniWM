@@ -365,7 +365,15 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
     }
 
     func testTheDraggedWindowsCentreNotThePointerOpensTheHint() throws {
-        let fixture = try makeFixture(pid: 938_090)
+        try checkOffCentreDrop(pid: 938_090, delayedTarget: false)
+    }
+
+    func testTheGrabOffsetSurvivesAFrameChangeBeforeTheFirstTrackedDrag() throws {
+        try checkOffCentreDrop(pid: 938_392, delayedTarget: true)
+    }
+
+    private func checkOffCentreDrop(pid: pid_t, delayedTarget: Bool) throws {
+        let fixture = try makeFixture(pid: pid)
         let clock = DragClock()
         fixture.handler.liveDragClock = { clock.now }
         let (dragged, target) = (fixture.tokens[1], fixture.tokens[2])
@@ -378,9 +386,14 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         XCTAssertFalse(fixture.handler.dispatchMouseDown(
             at: grab,
             modifiers: [],
-            windowIdUnderPointer: dragged.windowId
+            windowIdUnderPointer: delayedTarget ? nil : dragged.windowId
         ))
-        fixture.drag(to: CGPoint(x: grab.x + 5, y: grab.y))
+        let first = CGPoint(x: grab.x + 5, y: grab.y)
+        if delayedTarget {
+            fixture.handler.dispatchAnnotatedLeftMouseDragged(at: first, windowIdUnderPointer: dragged.windowId)
+        } else {
+            fixture.drag(to: first)
+        }
         try fixture.macOSMoves(dragged, to: start.offsetBy(dx: 5, dy: 0))
         XCTAssertTrue(fixture.handler.isLiveColumnDragActive)
         let offset = start.midX - grab.x
