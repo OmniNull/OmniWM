@@ -381,9 +381,11 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(presentation.expandedPage, .advanced)
         XCTAssertFalse(presentation.showsBranchHighlight(.advanced))
         XCTAssertFalse(presentation.showsBranchHighlight(.diagnostics))
+        presentation.noteKeyboardUse()
         fixture.host.submenuEntered()
         await crossedDwell.value
 
+        XCTAssertFalse(presentation.showsFocusRing)
         XCTAssertTrue(presentation.showsBranchHighlight(.advanced))
         fixture.host.hoverSubmenu(.help, hovered: true)
         let helpDwell = try XCTUnwrap(fixture.host.hoverTask)
@@ -570,7 +572,7 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
     }
 
-    func testAnExpandedBranchDrawsOnlyOneCue() {
+    func testOpenBranchYieldsItsHighlightToKeyboardNavigationInTheRootMenu() {
         let presentation = StatusMenuPresentation()
         let expandedPage = StatusMenuPage.advanced
         presentation.highlightedBranch = expandedPage
@@ -582,6 +584,14 @@ final class StatusMenuPanelTests: XCTestCase {
             isHovered: false,
             isBranchHighlighted: presentation.showsBranchHighlight(expandedPage)
         ), .highlight)
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing,
+            isFocused: false,
+            isHovered: true,
+            isBranchHighlighted: presentation.showsBranchHighlight(expandedPage)
+        ), .none)
+
+        presentation.moveKeyboard(to: expandedPage)
         XCTAssertEqual(StatusMenuRowCue(
             showsFocusRing: presentation.showsFocusRing,
             isFocused: false,
