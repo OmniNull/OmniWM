@@ -12,6 +12,7 @@ final class StatusItemBridgeTests: XCTestCase {
         var resolves: [Set<String>] = []
         var captures = 0
         var capturedOwners: [pid_t] = []
+        var stoppedCaptures = 0
     }
 
     private final class Processes {
@@ -118,6 +119,11 @@ final class StatusItemBridgeTests: XCTestCase {
                     record.capturedOwners += items.map(\.pid)
                     let count = record.captures
                     await hold?.once(changed)
+                    guard !Task.isCancelled else {
+                        record.stoppedCaptures += 1
+                        changed.yield()
+                        return [:]
+                    }
                     return StatusItemBridgeController.changes(captured(count), from: previous)
                 },
                 notifications: notifications,
@@ -324,7 +330,7 @@ final class StatusItemBridgeTests: XCTestCase {
         XCTAssertEqual(record.publications.last?.items.map(\.title), [clock, ""])
     }
 
-    func testAMirrorHiddenWhileItIsCapturedKeepsNoBitmap() async throws {
+    func testHidingAMirrorWhileItsAppStaysShownStopsItsCapture() async throws {
         let record = Record()
         let (changes, changed) = boundedChanges()
         let stats = "com.example.stats"
@@ -350,9 +356,11 @@ final class StatusItemBridgeTests: XCTestCase {
 
         bridge.setTargets(all, live: readout)
         hold.release()
-        await changes.wait("the readout is published") {
-            !bridge.isRefreshing && record.publications.last?.items.map(\.title) == ["1%"]
+        await changes.wait("the capture stops and the shown readout is read again") {
+            record.stoppedCaptures == 1 && !bridge.isRefreshing && record.resolves.count == 2
         }
+        XCTAssertEqual(record.captures, 1)
+        XCTAssertEqual(record.publications.last?.items.map(\.title), ["1%"])
         XCTAssertNil(record.publications.last?.items.first?.mirrorImage)
         XCTAssertEqual(record.publications.last?.bitmaps.isEmpty, true)
     }

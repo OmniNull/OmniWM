@@ -16,7 +16,7 @@ enum HiddenBarIconCaptureService {
         guard !items.isEmpty else { return [:] }
         guard CGPreflightScreenCaptureAccess() else { return [:] }
         guard let icons = await captureMenuBarBand(items) else {
-            FallbackFiringRecorder.shared.note(.capture, "hiddenBarVisibleCaptureFailed")
+            if !Task.isCancelled { FallbackFiringRecorder.shared.note(.capture, "hiddenBarVisibleCaptureFailed") }
             return [:]
         }
         return icons
@@ -67,7 +67,7 @@ enum HiddenBarIconCaptureService {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(
             false,
             onScreenWindowsOnly: false
-        ) else { return nil }
+        ), !Task.isCancelled else { return nil }
 
         let display = content.displays
             .map { ($0, $0.frame.intersection(union)) }
@@ -100,7 +100,7 @@ enum HiddenBarIconCaptureService {
         guard let composite = try? await SCScreenshotManager.captureImage(
             contentFilter: filter,
             configuration: configuration
-        ) else { return nil }
+        ), !Task.isCancelled else { return nil }
 
         var result: [MenuBarItemKey: CapturedIcon] = [:]
         let rects = cropRects(bounds: bounds, union: window.frame, scale: scale)

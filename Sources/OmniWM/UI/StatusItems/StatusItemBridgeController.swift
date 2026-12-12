@@ -70,6 +70,7 @@ final class StatusItemBridgeController {
     private var appObservers: [NSObjectProtocol] = []
     private var pending: Set<String> = []
     private var refreshing: Set<String> = []
+    private var capturing: Set<StatusItemTarget> = []
     private var refresh: Task<Void, Never>?
 
     init(
@@ -121,7 +122,7 @@ final class StatusItemBridgeController {
         live = nextLive
         mirrors = mirrors.filter { next.mirrors.contains($0.key) }
         items = items.filter { next.bundles.contains($0.key) }
-        if !refreshing.isSubset(of: nextLive.bundles) { yieldRefresh() }
+        if !refreshing.isSubset(of: nextLive.bundles) || !capturing.isSubset(of: nextLive.mirrors) { yieldRefresh() }
         pending.formIntersection(nextLive.bundles)
         reconcileRuntime(after: previous)
     }
@@ -186,6 +187,7 @@ final class StatusItemBridgeController {
         self.refresh = nil
         pending.formUnion(refreshing)
         refreshing = []
+        capturing = []
     }
 
     private func stopRuntime() {
@@ -193,6 +195,7 @@ final class StatusItemBridgeController {
         refresh = nil
         pending = []
         refreshing = []
+        capturing = []
         appObservers.forEach(sources.notifications.removeObserver)
         appObservers = []
         if let agentWatch {
@@ -372,9 +375,11 @@ extension StatusItemBridgeController {
                 result[entry.value.key] = mirror.icon
             }
         }
+        capturing = Set(captures.keys)
         let changed = await sources.capture(Array(captures.values), previous)
         guard isNeeded, !Task.isCancelled else { return }
-        for (target, item) in captures where live.mirrors.contains(target) {
+        capturing = []
+        for (target, item) in captures {
             guard let icon = changed[item.key] else { continue }
             mirrorGeneration &+= 1
             mirrors[target] = Mirror(
