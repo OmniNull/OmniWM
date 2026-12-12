@@ -311,7 +311,9 @@ final class ShellDataFeed {
         data.date = dateFormatter.string(from: now)
         data.seconds = now.timeIntervalSince1970.rounded(.down)
     }
+}
 
+extension ShellDataFeed {
     func setDemand(_ deps: UInt64, held: UInt64 = 0, cadence: Cadence) {
         guard deps != demand || held != self.held || cadence != self.cadence else { return }
         let changed = deps | held != demand | self.held
