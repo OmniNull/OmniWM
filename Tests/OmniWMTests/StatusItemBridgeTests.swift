@@ -26,6 +26,30 @@ final class StatusItemBridgeTests: XCTestCase {
         let bundle: String
     }
 
+    @MainActor
+    private final class Hold {
+        private var held: CheckedContinuation<Void, Never>?
+        private var armed = true
+
+        var isHolding: Bool {
+            held != nil
+        }
+
+        func once(_ changed: AsyncStream<Void>.Continuation) async {
+            guard armed else { return }
+            armed = false
+            await withCheckedContinuation {
+                held = $0
+                changed.yield()
+            }
+        }
+
+        func release() {
+            held?.resume()
+            held = nil
+        }
+    }
+
     private static let inert = StatusItemBackend(
         resolve: { _, _ in nil },
         press: { _, _, _, _ in false },
@@ -74,6 +98,7 @@ final class StatusItemBridgeTests: XCTestCase {
         notifications: NotificationCenter = NotificationCenter(),
         resolve: @escaping ([MenuBarAppCandidate]) async -> [String: [ResolvedMenuBarItem]],
         captured: @escaping (Int) -> [MenuBarItemKey: CapturedIcon] = { _ in [:] },
+        holdingCapture hold: Hold? = nil,
         changed: AsyncStream<Void>.Continuation
     ) -> StatusItemBridgeController {
         let processes = processes ?? Processes(running)
@@ -89,7 +114,9 @@ final class StatusItemBridgeTests: XCTestCase {
                 },
                 capture: { _, previous in
                     record.captures += 1
-                    return StatusItemBridgeController.changes(captured(record.captures), from: previous)
+                    let count = record.captures
+                    await hold?.once(changed)
+                    return StatusItemBridgeController.changes(captured(count), from: previous)
                 },
                 notifications: notifications,
                 agent: { nil }
@@ -266,6 +293,66 @@ final class StatusItemBridgeTests: XCTestCase {
         await changes.wait("the revealed mirror is captured once") { !bridge.isRefreshing && record.captures == 1 }
         XCTAssertEqual(record.resolves.count, 3)
         XCTAssertNotNil(record.publications.last?.items.first?.mirrorImage)
+    }
+
+    func testHidingAnAppWhileItIsReadRereadsOnlyTheAppsStillShown() async {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let stats = "com.example.stats"
+        let clock = "com.example.clock"
+        let pids: [String: pid_t] = [stats: 4601, clock: 4602]
+        let hold = Hold()
+        let bridge = bridge(record, running: pids.mapValues { [$0] }, resolve: { candidates in
+            await hold.once(changed)
+            return Dictionary(uniqueKeysWithValues: candidates.map {
+                ($0.bundleID, Self.items($0.bundleID, pid: $0.pid, titles: [$0.bundleID]))
+            })
+        }, changed: changed)
+        defer { bridge.stop() }
+        let all = StatusItemBridgeController.Targets(bundles: [stats, clock])
+        let shown = StatusItemBridgeController.Targets(bundles: [clock])
+        bridge.setTargets(all, live: all)
+        await changes.wait("the read of both apps is held") { hold.isHolding }
+
+        bridge.setTargets(all, live: shown)
+        hold.release()
+        await changes.wait("the shown app is read again") { !bridge.isRefreshing && record.resolves.count == 2 }
+        XCTAssertEqual(record.resolves, [[stats, clock], [clock]])
+        XCTAssertEqual(record.publications.last?.items.map(\.bundleID), [clock, stats])
+        XCTAssertEqual(record.publications.last?.items.map(\.title), [clock, ""])
+    }
+
+    func testAMirrorHiddenWhileItIsCapturedKeepsNoBitmap() async throws {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let stats = "com.example.stats"
+        let pid: pid_t = 4701
+        let hold = Hold()
+        let icon = try Self.icon(red: 1)
+        let bridge = bridge(
+            record,
+            running: [stats: [pid]],
+            resolve: { _ in
+                [stats: Self.items(stats, pid: pid, titles: ["1%"])]
+            },
+            captured: { _ in [MenuBarItemKey(bundleID: stats, ordinal: 0): icon] },
+            holdingCapture: hold,
+            changed: changed
+        )
+        defer { bridge.stop() }
+        let readout = StatusItemBridgeController.Targets(bundles: [stats], readouts: true)
+        var all = readout
+        all.mirrors = [StatusItemTarget(bundleID: stats, ordinal: 0, identifier: nil)]
+        bridge.setTargets(all, live: all)
+        await changes.wait("the mirror's capture is held") { hold.isHolding }
+
+        bridge.setTargets(all, live: readout)
+        hold.release()
+        await changes.wait("the readout is published") {
+            !bridge.isRefreshing && record.publications.last?.items.map(\.title) == ["1%"]
+        }
+        XCTAssertNil(record.publications.last?.items.first?.mirrorImage)
+        XCTAssertEqual(record.publications.last?.bitmaps.isEmpty, true)
     }
 
     func testResumingKeepsCachedItemsOnlyForProcessesStillRunning() async throws {

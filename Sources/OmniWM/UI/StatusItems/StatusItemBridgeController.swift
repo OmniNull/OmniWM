@@ -115,6 +115,7 @@ final class StatusItemBridgeController {
         live = nextLive
         mirrors = mirrors.filter { next.mirrors.contains($0.key) }
         items = items.filter { next.bundles.contains($0.key) }
+        if !refreshing.isSubset(of: nextLive.bundles) { yieldRefresh() }
         pending.formIntersection(nextLive.bundles)
         reconcileRuntime(after: previous)
     }
@@ -363,7 +364,7 @@ extension StatusItemBridgeController {
         }
         let changed = await sources.capture(Array(captures.values), previous)
         guard isNeeded, !Task.isCancelled else { return }
-        for (target, item) in captures {
+        for (target, item) in captures where live.mirrors.contains(target) {
             guard let icon = changed[item.key] else { continue }
             mirrorGeneration &+= 1
             mirrors[target] = Mirror(icon: icon, generation: mirrorGeneration)
