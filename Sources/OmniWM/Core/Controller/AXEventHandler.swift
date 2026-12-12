@@ -29,6 +29,7 @@ final class AXEventHandler {
     private var nextActivationObservationGeneration: UInt64 = 1
     private var latestActivationObservationGeneration: UInt64 = 0
     var latestNativeActivationPID: pid_t?
+    var activatingTabAnchor: InitialTabAnchor?
     var terminalFrameFailureStateByWindowId: [Int: TerminalFrameFailureState] = [:]
     var admissionQuarantineByWindowId: [Int: AdmissionQuarantine] = [:]
     var identityAliasesByWindowId: [Int: WindowIdentityAliasHistory] = [:]
@@ -276,14 +277,13 @@ extension AXEventHandler {
             )
         )
         controller.scratchpadStacking.noteScratchpadStackingAppActivation(pid: pid, source: source)
-        if let causalGeneration {
-            return causalGeneration
-        }
+        if let causalGeneration { return causalGeneration }
         invalidateActivationObservations()
         return latestActivationObservationGeneration
     }
 
     func invalidateActivationObservations() {
+        activatingTabAnchor = nil
         latestActivationObservationGeneration = nextActivationObservationGeneration
         nextActivationObservationGeneration &+= 1
     }

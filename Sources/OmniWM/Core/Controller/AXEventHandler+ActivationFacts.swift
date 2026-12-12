@@ -32,6 +32,9 @@ extension AXEventHandler {
         guard isCurrentActivationFacts(facts, controller: controller) else { return }
 
         let pid = facts.pid
+        defer {
+            if activatingTabAnchor?.activatingPID == pid { activatingTabAnchor = nil }
+        }
         let axRef = facts.focusedWindow?.axRef
         let observedToken = axRef.map { canonicalObservedWindowToken(pid: pid, axRef: $0) }
         guard acceptsActivationFacts(facts, observedToken: observedToken) else { return }

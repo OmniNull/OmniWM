@@ -110,6 +110,51 @@ final class NiriInitialPlacementTests: XCTestCase {
         }
     }
 
+    func testActivationBeforeCreationKeepsTheTabAnchorOnlyForTheOpeningApp() async throws {
+        enum Activation: CaseIterable { case openingApp, otherApp, invalidated, knownWindow, resolved }
+        for activation in Activation.allCases {
+            let fixture = try Fixture()
+            defer { fixture.stop() }
+            try await loadCap(2, in: fixture, tabbed: true)
+            let neighbor = fixture.window()
+            let anchor = fixture.window()
+            for window in [neighbor, anchor] { await fixture.admit(window) }
+            _ = try fixture.plan()
+            try fixture.focus(anchor)
+
+            let incoming = fixture.window()
+            let activatingPID = activation == .otherApp ? fixture.window().token.pid : incoming.token.pid
+            let controller = fixture.controller
+            controller.hasStartedServices = true
+            controller.eventIntake.open(sink: controller.eventInterpreter)
+            defer { controller.eventIntake.close() }
+            controller.factResolver.factProvider = { _ in nil }
+            XCTAssertTrue(fixture.handler.handleAppActivation(pid: activatingPID))
+            XCTAssertEqual(fixture.manager.nativeFocusOwner, .external(pid: activatingPID, windowId: nil))
+            if activation == .invalidated {
+                fixture.handler.invalidateActivationObservations()
+            } else if activation == .knownWindow {
+                _ = fixture.manager.recordExternalFocus(pid: activatingPID, windowId: incoming.token.windowId + 1)
+            } else if activation == .resolved {
+                controller.eventIntake.drainNow()
+                XCTAssertEqual(fixture.manager.nativeFocusOwner, .external(pid: activatingPID, windowId: nil))
+            }
+            fixture.beginCreate(incoming, viaCGSEvent: true)
+            let captured = try XCTUnwrap(fixture.handler.pendingCreatePlacementContext(for: incoming.token.windowId))
+            XCTAssertNil(captured.focusedWorkspaceId)
+            try fixture.focus(neighbor)
+            await fixture.finishCreates()
+
+            _ = try fixture.plan()
+            if activation == .openingApp {
+                try assertTab(incoming, after: anchor, in: fixture)
+            } else {
+                try fixture.assertOwnColumn(incoming, displayMode: .normal)
+            }
+            try fixture.assertOwnColumn(neighbor, displayMode: .tabbed)
+        }
+    }
+
     func testMissingClosedMovedOrRekeyedAnchorFallsBackAtInsertion() async throws {
         for invalidation in AnchorInvalidation.allCases {
             let fixture = try Fixture()
