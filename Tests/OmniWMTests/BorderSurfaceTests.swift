@@ -89,11 +89,16 @@ final class BorderSurfaceTests: XCTestCase {
         var backingScale: CGFloat = 2
         var screenFrame = CGRect(x: 0, y: 0, width: 5000, height: 5000)
         var orderCalls: [OrderCall] = []
-        var reportsBorderBelowOnQuery: Int?
-        var orderQueries: [[CGWindowID]] = []
+        var orderQueries: [CGWindowID] = []
+        var belowOnSecondCheck: Set<CGWindowID>? = []
         var failsNextCreation = false
         var windowInfoProvider: @MainActor (UInt32) -> WindowServerInfo? = {
             WindowServerInfo(id: $0, pid: 1234, level: 0, frame: .zero)
+        }
+
+        func windowsBelow(_ target: CGWindowID) -> Set<CGWindowID>? {
+            orderQueries.append(target)
+            return orderQueries.count == 2 ? belowOnSecondCheck : []
         }
 
         func operations() -> BorderWindow.Operations {
@@ -689,18 +694,23 @@ final class BorderSurfaceTests: XCTestCase {
     func testMouseUpRestoresFocusBorderOnlyWhenWindowServerReportsItBelowTheTarget() async throws {
         let (controller, entry) = try reconcileFixture()
         controller.settings.borders.aboveWindows = true
+        controller.settings.tabRailMode = .overlay
+        let manager = controller.tabRailManager
+        let info = TabRailInfo(
+            workspaceId: entry.workspaceId, owner: .niriColumn(NodeId()), plannedSeq: 1,
+            tileFrame: frame, tabCount: 2, activeVisualIndex: 0, activeWindowId: entry.windowId
+        )
         let recorder = BorderOperationsRecorder()
         recorder.windowInfoProvider = { WindowServerInfo(id: $0, pid: entry.pid, level: 0, frame: .zero) }
         let applier = makeApplier(recorder) { _ in self.sample(WindowCornerRadii(uniform: 13)) }
         let reconciler = SurfaceReconciler(
             controller: controller,
             borderApplier: applier,
-            isWindowBelow: { ring, target in
-                recorder.orderQueries.append([ring, target])
-                return recorder.reportsBorderBelowOnQuery == recorder.orderQueries.count
-            }
+            applyTabRails: { _, _, force in manager.updateRails([info], forceOrdering: force) },
+            windowIDsBelow: recorder.windowsBelow
         )
         defer {
+            manager.removeAll()
             controller.hasStartedServices = false
             reconciler.cleanup()
         }
@@ -713,22 +723,39 @@ final class BorderSurfaceTests: XCTestCase {
         let panel = try XCTUnwrap(recorder.layerPanels.first)
         let updates = panel.borderUpdateCount
         let previousOrders = recorder.orderCalls.count
+        manager.updateRails([info])
+        let rail = try XCTUnwrap(manager.existingWindow(for: info.key) as? TabRailWindow)
+        let railID = try XCTUnwrap(CGWindowID(exactly: rail.windowNumber))
+        var railOrders: [UInt32] = []
+        manager.ringOrderedAbove = { id in
+            railOrders.append(id)
+            return ring
+        }
 
         reconciler.recheckOverlayOrderingAfterMouseUp(at: CGPoint(x: frame.maxX + 20, y: frame.midY))
         XCTAssertNil(reconciler.overlayOrderCheckTask)
 
-        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
-        await reconciler.overlayOrderCheckTask?.value
-        XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target]])
+        func checkOrdering(below: Set<CGWindowID>?, line: UInt = #line) async {
+            recorder.orderQueries = []
+            recorder.belowOnSecondCheck = below
+            reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
+            await reconciler.overlayOrderCheckTask?.value
+            XCTAssertEqual(recorder.orderQueries, [target, target], line: line)
+        }
+
+        await checkOrdering(below: [])
+        await checkOrdering(below: nil)
+        XCTAssertTrue(railOrders.isEmpty)
         XCTAssertEqual(recorder.orderCalls.count, previousOrders)
 
-        recorder.orderQueries = []
-        recorder.reportsBorderBelowOnQuery = 2
-        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
-        await reconciler.overlayOrderCheckTask?.value
+        await checkOrdering(below: [railID])
+        XCTAssertEqual(railOrders, [target])
+        XCTAssertEqual(recorder.orderCalls.count, previousOrders)
+
+        await checkOrdering(below: [ring, railID])
         reconciler.reconcileNow()
 
-        XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target]])
+        XCTAssertEqual(railOrders, [target, target])
         XCTAssertEqual(recorder.orderCalls.count, previousOrders + 1)
         XCTAssertEqual(recorder.orderCalls.last?.targetWindowId, target)
         XCTAssertEqual(recorder.orderCalls.last?.order, .above)
@@ -740,6 +767,67 @@ final class BorderSurfaceTests: XCTestCase {
         _ = controller.workspaceManager.clearNativeFocusOwner()
         await pendingCheck.value
         XCTAssertTrue(recorder.orderQueries.isEmpty)
+    }
+
+    @MainActor
+    func testOnlyLatestOverlaySelectionGetsBothChecksAfterNativeFocus() async throws {
+        let (controller, entry) = try reconcileFixture()
+        controller.settings.borders.enabled = false
+        controller.settings.tabRailMode = .overlay
+        let workspace = controller.workspaceManager
+        let manager = controller.tabRailManager
+        let selected = WindowToken(pid: entry.pid, windowId: entry.windowId + 1)
+        _ = WindowAdmissionTestSupport.track(selected, in: entry.workspaceId, controller: controller)
+        let owner = TabRailOwner.niriColumn(NodeId())
+        func show(_ token: WindowToken) throws -> CGWindowID {
+            let info = TabRailInfo(
+                workspaceId: entry.workspaceId, owner: owner, plannedSeq: 1,
+                tileFrame: frame, tabCount: 2, activeVisualIndex: token == selected ? 1 : 0,
+                activeWindowId: token.windowId
+            )
+            manager.updateRails([info])
+            let rail = try XCTUnwrap(manager.existingWindow(for: info.key) as? TabRailWindow)
+            return try XCTUnwrap(CGWindowID(exactly: rail.windowNumber))
+        }
+        let recorder = BorderOperationsRecorder()
+        let reconciler = SurfaceReconciler(
+            controller: controller, applyTabRails: { _, _, _ in }, windowIDsBelow: recorder.windowsBelow
+        )
+        defer {
+            manager.removeAll()
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        _ = try show(entry.token)
+        reconciler.noteTabSelection(selected)
+        try await Task.sleep(for: .milliseconds(130))
+        XCTAssertNil(reconciler.overlayOrderCheckTask)
+        reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
+        XCTAssertTrue(workspace.setManagedFocus(selected, in: entry.workspaceId))
+        recorder.belowOnSecondCheck = [try show(selected)]
+        var orders: [UInt32] = []
+        manager.ringOrderedAbove = { target in
+            orders.append(target)
+            return nil
+        }
+        reconciler.noteSessionStateChanged(.border)
+        await reconciler.overlayOrderCheckTask?.value
+        let target = CGWindowID(selected.windowId)
+        XCTAssertEqual(recorder.orderQueries, [target, target])
+        XCTAssertEqual(orders, [target])
+
+        recorder.orderQueries = []
+        reconciler.noteTabSelection(entry.token)
+        reconciler.noteTabSelection(selected)
+        let check = try XCTUnwrap(reconciler.overlayOrderCheckTask)
+        XCTAssertTrue(workspace.setManagedFocus(entry.token, in: entry.workspaceId))
+        manager.ringOrderedAbove = nil
+        _ = try show(entry.token)
+        reconciler.noteSessionStateChanged(.border)
+        await check.value
+        await reconciler.overlayOrderCheckTask?.value
+        XCTAssertTrue(recorder.orderQueries.isEmpty)
+        XCTAssertEqual(orders, [target])
     }
 
     @MainActor
@@ -780,10 +868,7 @@ final class BorderSurfaceTests: XCTestCase {
             applyTabRails: { _, _, force in
                 if force { manager.updateRails([info], forceOrdering: true) }
             },
-            isWindowBelow: { rail, target in
-                recorder.orderQueries.append([rail, target])
-                return recorder.orderQueries.count == 2
-            }
+            windowIDsBelow: recorder.windowsBelow
         )
         defer {
             manager.removeAll()
@@ -792,7 +877,8 @@ final class BorderSurfaceTests: XCTestCase {
         }
         manager.updateRails([info])
         let rail = try XCTUnwrap(manager.existingWindow(for: info.key) as? TabRailWindow)
-        let pair = [try XCTUnwrap(CGWindowID(exactly: rail.windowNumber)), CGWindowID(entry.windowId)]
+        let target = CGWindowID(entry.windowId)
+        recorder.belowOnSecondCheck = [try XCTUnwrap(CGWindowID(exactly: rail.windowNumber))]
 
         controller.settings.tabRailMode = .reserved
         reconciler.recheckOverlayOrderingAfterMouseUp(at: frame.center)
@@ -815,7 +901,7 @@ final class BorderSurfaceTests: XCTestCase {
             return nil
         }
         await reconciler.overlayOrderCheckTask?.value
-        XCTAssertEqual(recorder.orderQueries, [pair, pair])
+        XCTAssertEqual(recorder.orderQueries, [target, target])
         XCTAssertEqual(orders, [CGWindowID(entry.windowId)])
         XCTAssertEqual(rail.appliedFrame, expectedFrame)
 

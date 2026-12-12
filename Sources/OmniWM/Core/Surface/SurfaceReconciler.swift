@@ -19,6 +19,7 @@ final class SurfaceReconciler {
     private(set) var forceOrderingOnNextReconcile = false
     private(set) var pendingReconcileScope: ReconcileScope?
     var overlayOrderCheckTask: Task<Void, Never>?
+    var pendingOverlaySelection: WindowToken?
     private var pendingWorkspaceBorderFadeToken: WindowToken?
     private var pendingWorkspaceBorderFadeWorkspaceId: WorkspaceDescriptor.ID?
     var settledBorderBounds: SettledBorderBounds?
@@ -27,7 +28,7 @@ final class SurfaceReconciler {
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
     private let applyTabRails: TabRailApply
     private let applyNativeFullscreenPlaceholders: NativeFullscreenPlaceholderApply
-    let isWindowBelow: @MainActor (CGWindowID, CGWindowID) -> Bool
+    let windowIDsBelow: @MainActor (CGWindowID) -> Set<CGWindowID>?
     let nativeFullscreenState = NativeFullscreenSurfaceState()
     private(set) var appliedScene = DesiredSurfaceScene.empty
     var inactiveDimmer: InactiveWindowDimmer
@@ -53,17 +54,14 @@ final class SurfaceReconciler {
                 forceOrdering: forceOrdering
             )
         },
-        isWindowBelow: @escaping @MainActor (CGWindowID, CGWindowID) -> Bool = { window, target in
-            let windows = CGWindowListCopyWindowInfo(.optionOnScreenBelowWindow, target) as? [[String: Any]]
-            return windows?.contains { $0[kCGWindowNumber as String] as? CGWindowID == window } == true
-        },
+        windowIDsBelow: @escaping @MainActor (CGWindowID) -> Set<CGWindowID>? = SurfaceReconciler.liveWindowIDsBelow,
         inactiveDimmingSystem: InactiveDimmingSystem = .live
     ) {
         self.controller = controller
         self.borderApplier = borderApplier
         self.applyTabRails = applyTabRails
         self.applyNativeFullscreenPlaceholders = applyNativeFullscreenPlaceholders
-        self.isWindowBelow = isWindowBelow
+        self.windowIDsBelow = windowIDsBelow
         inactiveDimmer = InactiveWindowDimmer(system: inactiveDimmingSystem)
         borderApplier.onWindowLevelResolved = { [weak self] in
             self?.noteBorderChanged()
@@ -436,6 +434,7 @@ extension SurfaceReconciler {
     func cleanup() {
         overlayOrderCheckTask?.cancel()
         overlayOrderCheckTask = nil
+        pendingOverlaySelection = nil
         reconcileScheduled = false
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil

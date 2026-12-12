@@ -4,6 +4,28 @@
 import CoreGraphics
 
 extension SurfaceReconciler {
+    static func liveWindowIDsBelow(_ target: CGWindowID) -> Set<CGWindowID>? {
+        guard let windows = CGWindowListCopyWindowInfo(.optionOnScreenBelowWindow, target) as? [[String: Any]]
+        else { return nil }
+        return Set(windows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+    }
+
+    func noteTabSelection(_ token: WindowToken) {
+        guard controller?.settings.tabRailModeUntracked == .overlay else { return }
+        overlayOrderCheckTask?.cancel()
+        overlayOrderCheckTask = nil
+        pendingOverlaySelection = token
+        checkSelectedTabWhenFocused()
+    }
+
+    func checkSelectedTabWhenFocused() {
+        // Dwindle can keep focus on the previous tab until the new frame is verified.
+        guard let token = pendingOverlaySelection,
+              controller?.workspaceManager.nativeManagedFocusToken == token else { return }
+        pendingOverlaySelection = nil
+        scheduleOverlayOrderCheck(for: token)
+    }
+
     func recheckOverlayOrderingAfterMouseUp(at location: CGPoint) {
         guard let controller, let token = controller.workspaceManager.nativeManagedFocusToken,
               let target = CGWindowID(exactly: token.windowId) else { return }
@@ -19,7 +41,7 @@ extension SurfaceReconciler {
         return controller.tabRailManager.rail(orderedAbove: token.windowId, at: location)
     }
 
-    func scheduleOverlayOrderCheck(for token: WindowToken, ring: CGWindowID? = nil) {
+    private func scheduleOverlayOrderCheck(for token: WindowToken, ring: CGWindowID? = nil) {
         guard let target = CGWindowID(exactly: token.windowId) else { return }
         overlayOrderCheckTask?.cancel()
         overlayOrderCheckTask = Task { [weak self] in
@@ -33,16 +55,21 @@ extension SurfaceReconciler {
                       let controller, controller.isEnabled, !controller.isLockScreenActive,
                       controller.workspaceManager.nativeManagedFocusToken == token
                 else { return }
-                if let ring, appliedScene.border?.token == token,
-                   ringWindowId(orderedAbove: target) == ring, isWindowBelow(ring, target)
-                {
-                    noteRestackOccurred()
-                } else if let rail = overlayRail(for: token), let id = CGWindowID(exactly: rail.windowNumber),
-                          isWindowBelow(id, target)
-                {
-                    rail.restoreOrdering(isWindowBelow: isWindowBelow)
-                }
+                checkOverlayOrdering(for: token, target: target, ring: ring)
             }
+        }
+    }
+
+    private func checkOverlayOrdering(for token: WindowToken, target: CGWindowID, ring: CGWindowID?) {
+        let rail = overlayRail(for: token)
+        let currentRing = ring.flatMap { id in
+            appliedScene.border?.token == token && ringWindowId(orderedAbove: target) == id ? id : nil
+        }
+        guard currentRing != nil || rail != nil, let below = windowIDsBelow(target) else { return }
+        if let currentRing, below.contains(currentRing) {
+            noteRestackOccurred()
+        } else if let rail, let id = CGWindowID(exactly: rail.windowNumber), below.contains(id) {
+            rail.restoreOrdering(windowsBelowTarget: below)
         }
     }
 }

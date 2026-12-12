@@ -116,8 +116,8 @@ final class TabRailWindowPlacementTests: XCTestCase {
         rail.update(info: info(activeWindowId: windowId), forceOrdering: false)
         rail.directOrders.removeAll()
 
-        rail.restoreOrdering { $0 == ring && $1 == target }
-        rail.restoreOrdering { _, _ in false }
+        rail.restoreOrdering(windowsBelowTarget: [ring])
+        rail.restoreOrdering(windowsBelowTarget: [])
 
         XCTAssertEqual(rail.directOrders, [target, ring])
     }
