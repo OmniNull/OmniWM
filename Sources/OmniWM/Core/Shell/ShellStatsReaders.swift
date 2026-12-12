@@ -315,18 +315,20 @@ final class ShellStatsSampler: Sendable {
 
     let readers: ShellStatsReaders
     private let state = Mutex(State())
-    private let allowed = Atomic<UInt8>(0)
+    private let allowed = Atomic<UInt64>(0)
 
     init(readers: ShellStatsReaders = ShellStatsReaders()) {
         self.readers = readers
     }
 
-    func allow(_ requests: ShellDataFeed.SlowRequest) {
-        allowed.store(requests.rawValue, ordering: .relaxed)
+    func allow(_ requests: ShellDataFeed.SlowRequest, generation: UInt32) {
+        allowed.store(UInt64(generation) << 8 | UInt64(requests.rawValue), ordering: .relaxed)
     }
 
-    func allows(_ request: ShellDataFeed.SlowRequest) -> Bool {
-        allowed.load(ordering: .relaxed) & request.rawValue == request.rawValue
+    func allows(_ request: ShellDataFeed.SlowRequest, generation: UInt32) -> Bool {
+        let current = allowed.load(ordering: .relaxed)
+        return UInt32(truncatingIfNeeded: current >> 8) == generation
+            && UInt8(truncatingIfNeeded: current) & request.rawValue == request.rawValue
     }
 
     func network(reset: Bool) -> ShellNetworkReading? {

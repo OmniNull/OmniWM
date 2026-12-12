@@ -19,6 +19,7 @@ extension ShellDataFeed {
     }
 
     struct SlowSample: Sendable {
+        let generation: UInt32
         var read: SlowRequest = []
         var gpu: Double?
         var disk: (used: Int64, total: Int64)?
@@ -28,10 +29,16 @@ extension ShellDataFeed {
         var storage = ShellMeterReading<ShellDiskActivity>.warming
         var sensors: ShellSensors?
 
-        nonisolated init(_ request: SlowRequest, reset: SlowRequest, sampler: ShellStatsSampler) {
+        nonisolated init(
+            _ request: SlowRequest,
+            reset: SlowRequest,
+            generation: UInt32,
+            sampler: ShellStatsSampler
+        ) {
+            self.generation = generation
             var read: SlowRequest = []
             func next(_ kind: SlowRequest) -> Bool {
-                guard request.contains(kind), sampler.allows(kind) else { return false }
+                guard request.contains(kind), sampler.allows(kind, generation: generation) else { return false }
                 read.insert(kind)
                 return true
             }
@@ -105,8 +112,9 @@ extension ShellDataFeed {
         slowSampling = true
         let reset = staleMeters.intersection(request)
         staleMeters.subtract(reset)
+        let generation = samplingGeneration
         Self.slowSampler.async { [weak self, sampler] in
-            let sample = SlowSample(request, reset: reset, sampler: sampler)
+            let sample = SlowSample(request, reset: reset, generation: generation, sampler: sampler)
             DispatchQueue.main.async { [weak self] in
                 self?.finishSlowSample(sample, reset: reset)
             }
@@ -115,7 +123,12 @@ extension ShellDataFeed {
     }
 
     func allowSampling() {
-        sampler.allow(started && !paused ? slowDemand : [])
+        let allowed = started && !paused ? slowDemand : []
+        if !allowedSampling.subtracting(allowed).isEmpty {
+            samplingGeneration &+= 1
+        }
+        allowedSampling = allowed
+        sampler.allow(allowed, generation: samplingGeneration)
     }
 
     private func finishSlowSample(_ sample: SlowSample, reset: SlowRequest) {
@@ -126,6 +139,18 @@ extension ShellDataFeed {
             pendingSlowRequest = []
             return
         }
+        let changed = sample.generation == samplingGeneration && merge(sample)
+        let pending = pendingSlowRequest.intersection(slowDemand)
+        pendingSlowRequest = []
+        if !pending.isEmpty {
+            sampleSlowly(pending)
+        }
+        if changed || tickChanged {
+            publish()
+        }
+    }
+
+    private func merge(_ sample: SlowSample) -> Bool {
         var changed = false
         if sample.read.contains(.gpu), demands(.gpu) {
             let gpu = sample.gpu.map { ($0 * 100).rounded() }
@@ -147,15 +172,7 @@ extension ShellDataFeed {
         if sample.read.contains(.network), wantsNetwork {
             changed = receiveNetwork(sample.network) || changed
         }
-        changed = receiveStats(sample) || changed
-        let pending = pendingSlowRequest.intersection(slowDemand)
-        pendingSlowRequest = []
-        if !pending.isEmpty {
-            sampleSlowly(pending)
-        }
-        if changed || tickChanged {
-            publish()
-        }
+        return receiveStats(sample) || changed
     }
 
     private func receiveNetwork(_ reading: ShellNetworkReading?) -> Bool {

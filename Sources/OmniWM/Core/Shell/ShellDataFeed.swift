@@ -80,6 +80,8 @@ final class ShellDataFeed {
     var slowSampling = false
     var pendingSlowRequest: SlowRequest = []
     var staleMeters: SlowRequest = []
+    var allowedSampling: SlowRequest = []
+    var samplingGeneration: UInt32 = 0
     var tickChanged = false
     var onSample: (() -> Void)?
     var diskWanted = false

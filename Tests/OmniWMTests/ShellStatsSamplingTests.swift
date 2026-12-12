@@ -219,6 +219,58 @@ final class ShellStatsSamplingTests: XCTestCase {
         )
     }
 
+    private func checkAQueuedReadResumedWhileItWaits(
+        stoppedBy stop: (ShellDataFeed) -> Void,
+        resumedBy resume: (ShellDataFeed) -> Void
+    ) async throws {
+        let fixture = StatsFixture(
+            processors: Self.ticks(busy: [10, 30, 50, 70], idle: 100),
+            memory: [40_000, 41_000, 42_000].map { Self.memory(free: $0) }
+        )
+        let deliveries = Deliveries()
+        let (_, changed) = boundedChanges()
+        let feed = feed(stats: fixture.readers, deliveries: deliveries, changed: changed)
+        defer { feed.stop() }
+        feed.setDemand(ShellDataKey.cpuDetail.bit | ShellDataKey.memoryDetail.bit, cadence: .of([]))
+        await samplesFinished(feed)
+        feed.sampleSystem()
+        await samplesFinished(feed)
+        let shown = try XCTUnwrap(feed.current.cpuDetail)
+        let memoryReads = fixture.memory.reads
+
+        var entries = fixture.gate.entries.makeAsyncIterator()
+        fixture.gate.arm()
+        feed.sampleSystem()
+        guard await entries.next() != nil else { return XCTFail("the queued CPU read never started") }
+        stop(feed)
+        resume(feed)
+        let delivered = deliveries.data.count
+        fixture.gate.open()
+        await samplesFinished(feed)
+        XCTAssertEqual(fixture.memory.reads, memoryReads + 1, "the withdrawn batch kept reading after the resume")
+        XCTAssertEqual(
+            deliveries.data[delivered...].map(\.cpuDetail),
+            [feed.current.cpuDetail],
+            "the withdrawn batch published its results"
+        )
+        XCTAssertNotEqual(feed.current.cpuDetail, shown)
+    }
+
+    func testALockLiftedWhileAReadWaitsDropsTheOldBatch() async throws {
+        try await checkAQueuedReadResumedWhileItWaits(
+            stoppedBy: { $0.setPaused(true) },
+            resumedBy: { $0.setPaused(false) }
+        )
+    }
+
+    func testABarShownAgainWhileAReadWaitsDropsTheOldBatch() async throws {
+        let keys = ShellDataKey.cpuDetail.bit | ShellDataKey.memoryDetail.bit
+        try await checkAQueuedReadResumedWhileItWaits(
+            stoppedBy: { $0.setDemand(0, held: keys, cadence: .of([])) },
+            resumedBy: { $0.setDemand(keys, cadence: .of([])) }
+        )
+    }
+
     func testAClockTickIsPublishedWhileItsStatsAreStillBeingRead() async throws {
         let fixture = StatsFixture(processors: Self.ticks(busy: [10, 30, 50], idle: 100))
         let deliveries = Deliveries()
