@@ -252,10 +252,13 @@ extension CrossDisplayDragTests {
         mixedHistoryCompleteLayout(fixture)
         let neighborWidth = try XCTUnwrap(fixture.frame(neighbor)).width
         let savedFit = try XCTUnwrap(fixture.niri.columns(in: fixture.source).last?.fittedWidth)
+        let anchor = try XCTUnwrap(fixture.niri.columns(in: fixture.source).first)
+        XCTAssertTrue(anchor.hasManualSingleWindowWidthOverride)
 
         mixedHistoryFocus(neighbor, index: 0, fixture)
         mixedHistoryCommand(.workspace(.moveTo(1)), fixture)
         XCTAssertNil(fixture.niri.states[fixture.source]?.manualWidthColumnCount)
+        XCTAssertFalse(anchor.hasManualSingleWindowWidthOverride)
         mixedHistoryFocus(resident, index: 1, fixture)
         mixedHistoryCommand(.sizing(.undo), fixture)
 
@@ -263,12 +266,21 @@ extension CrossDisplayDragTests {
         mixedHistoryAssertGroups(fixture, index: 1, groups: [[resident]])
         let returned = try XCTUnwrap(fixture.niri.columns(in: fixture.source).last)
         XCTAssertEqual(returned.fittedWidth, savedFit)
+        XCTAssertTrue(anchor.hasManualSingleWindowWidthOverride)
         XCTAssertEqual(try XCTUnwrap(fixture.frame(neighbor)).width, neighborWidth, accuracy: FrameTolerance.frameWrite)
+
+        mixedHistoryFocus(resized, index: 0, fixture)
+        mixedHistoryCommand(.sizing(.undo), fixture)
+        XCTAssertEqual(try XCTUnwrap(fixture.frame(resized)).width, frame.width, accuracy: FrameTolerance.frameWrite)
+
+        mixedHistoryCommand(.sizing(.redo), fixture)
+        let refitted = try XCTUnwrap(fixture.niri.columns(in: fixture.source).last)
+        XCTAssertEqual(refitted.fittedWidth, savedFit)
 
         let gap = fixture.controller.innerGap(for: fixture.monitors[0])
         fixture.controller.setGapSize(2 * gap, publishChange: false)
         mixedHistoryCompleteLayout(fixture)
-        XCTAssertNil(returned.fittedWidth)
+        XCTAssertNil(refitted.fittedWidth)
     }
 
     func testMixedTransferIntoEmptyTargetUndoRedoKeepsEmptyMembership() throws {

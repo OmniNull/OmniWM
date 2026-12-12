@@ -176,14 +176,15 @@ extension NiriLayoutEngine {
         for emptied in root.columns where emptied.windowNodes.isEmpty {
             emptied.remove()
         }
-        restoreAwayFittedSpans(returningFits, from: away.snapshot, in: root.workspaceId)
+        restoreAwayFittedSpans(returningFits, from: away, in: root.workspaceId)
     }
 
     private func restoreAwayFittedSpans(
         _ columns: [NiriContainer],
-        from snapshot: NiriLayoutSnapshot,
+        from away: NiriLayoutAway,
         in workspaceId: WorkspaceDescriptor.ID
     ) {
+        let snapshot = away.snapshot
         guard !columns.isEmpty, let geometry = snapshot.shrinkToFitGeometry else { return }
         let workspace = ensureState(for: workspaceId)
         let horizontal = geometry.orientation == .horizontal
@@ -205,6 +206,21 @@ extension NiriLayoutEngine {
         workspace[keyPath: countKey] = savedCount
         workspace.shrinkToFitColumnIds = fitIds
         workspace.shrinkToFitGeometry = geometry
+
+        // Entering single-window mode cleared the surviving column's overrides.
+        // Restore them only for spans that have not changed since the transfer.
+        let excluded = projectionExclusions(in: workspaceId).union(away.tokens)
+        guard let single = singleWindowLayoutContext(in: workspaceId, excluding: excluded),
+              let saved = snapshot.columns.first(where: {
+                  $0.id == single.container.id && $0.windows == [single.window.token]
+              })?.sizing.sizing
+        else { return }
+        if saved.hasManualSingleWindowWidthOverride, single.container.width == saved.width {
+            single.container.hasManualSingleWindowWidthOverride = true
+        }
+        if saved.hasManualSingleWindowHeightOverride, single.container.height == saved.height {
+            single.container.hasManualSingleWindowHeightOverride = true
+        }
     }
 
     private func awayColumnIndex(
