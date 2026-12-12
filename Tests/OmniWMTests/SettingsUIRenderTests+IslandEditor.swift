@@ -133,7 +133,7 @@ import XCTest
                 switch self {
                 case .inspector,
                      .component: dark ? 415 : 390
-                case .componentOptions: dark ? 570 : 430
+                case .componentOptions: dark ? 530 : 430
                 case .styleDefined: 160
                 default: nil
                 }
@@ -152,8 +152,8 @@ import XCTest
                 let stateLabels = switch self {
                 case .widgets: ["Island Widgets"]
                 case .inspector: ["Appearance", "Expanded width"]
-                case .component: ["Clock", "Enabled", "Placement"]
-                case .componentOptions: ["Options", "London"]
+                case .component: ["Clock", "Enabled"]
+                case .componentOptions: ["Placement", "Options", "London"]
                 case .dirtyDraft: ["Save", "Discard", "Cancel"]
                 case .focusRibbon: ["Focus Ribbon"]
                 case .absent: ["This style has no Dynamic Island."]
