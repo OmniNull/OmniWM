@@ -11,6 +11,7 @@ final class StatusItemBridgeTests: XCTestCase {
         var publications: [StatusItemPublication] = []
         var resolves: [Set<String>] = []
         var captures = 0
+        var capturedOwners: [pid_t] = []
     }
 
     private final class Processes {
@@ -112,8 +113,9 @@ final class StatusItemBridgeTests: XCTestCase {
                     record.resolves.append(Set(candidates.map(\.bundleID)))
                     return await resolve(candidates)
                 },
-                capture: { _, previous in
+                capture: { items, previous in
                     record.captures += 1
+                    record.capturedOwners += items.map(\.pid)
                     let count = record.captures
                     await hold?.once(changed)
                     return StatusItemBridgeController.changes(captured(count), from: previous)
@@ -353,6 +355,62 @@ final class StatusItemBridgeTests: XCTestCase {
         }
         XCTAssertNil(record.publications.last?.items.first?.mirrorImage)
         XCTAssertEqual(record.publications.last?.bitmaps.isEmpty, true)
+    }
+
+    func testARestartDuringARefreshNeverPublishesTheEndedProcessesItemOrMirror() async throws {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bundle = "com.example.stats"
+        let ended: pid_t = 4801
+        let restarted: pid_t = 4802
+        let hold = Hold()
+        let icon = try Self.icon(red: 1)
+        let bridge = bridge(record, running: [bundle: [ended]], resolve: { candidates in
+            let pid = candidates.first?.pid ?? ended
+            if pid == ended { await hold.once(changed) }
+            return [bundle: Self.items(bundle, pid: pid, titles: [pid == ended ? "before" : "after"])]
+        }, captured: { _ in [MenuBarItemKey(bundleID: bundle, ordinal: 0): icon] }, changed: changed)
+        defer { bridge.stop() }
+        let targets = StatusItemBridgeController.Targets(
+            bundles: [bundle],
+            mirrors: [StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil)]
+        )
+        bridge.setTargets(targets, live: targets)
+        await changes.wait("the ended process's read is held") { hold.isHolding }
+
+        bridge.applicationChanged(bundle, pid: ended, name: nil, launched: false)
+        bridge.applicationChanged(bundle, pid: restarted, name: nil, launched: true)
+        let restartedAt = record.publications.count
+        hold.release()
+        await changes.wait("the restarted process is read") {
+            !bridge.isRefreshing && record.publications.last?.items.map(\.title) == ["after"]
+        }
+        XCTAssertEqual(record.publications.dropFirst(restartedAt).flatMap { $0.items.map(\.title) }, ["", "after"])
+        XCTAssertEqual(record.capturedOwners, [restarted])
+        XCTAssertNotNil(record.publications.last?.items.first?.mirrorImage)
+    }
+
+    func testAQuitInstanceLosesItsItemsWhileAnotherInstanceKeepsRunning() async {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bundle = "com.example.stats"
+        let first: pid_t = 4901
+        let second: pid_t = 4902
+        let bridge = bridge(record, running: [bundle: [first, second]], resolve: { _ in
+            [
+                bundle: Self.items(bundle, pid: first, titles: ["first"])
+                    + Self.items(bundle, pid: second, titles: ["", "second"]).dropFirst()
+            ]
+        }, changed: changed)
+        defer { bridge.stop() }
+        let targets = StatusItemBridgeController.Targets(bundles: [bundle], readouts: true)
+        bridge.setTargets(targets, live: targets)
+        await changes.wait("both instances are read") {
+            !bridge.isRefreshing && record.publications.last?.items.map(\.title) == ["first", "second"]
+        }
+
+        bridge.applicationChanged(bundle, pid: first, name: nil, launched: false)
+        XCTAssertEqual(record.publications.last?.items.map(\.title), ["second"])
     }
 
     func testResumingKeepsCachedItemsAndMirrorsOnlyForProcessesStillRunning() async throws {

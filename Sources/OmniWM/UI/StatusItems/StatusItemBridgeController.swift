@@ -221,7 +221,7 @@ final class StatusItemBridgeController {
         }
     }
 
-    private func applicationChanged(_ bundle: String, pid: pid_t, name: String?, launched: Bool) {
+    func applicationChanged(_ bundle: String, pid: pid_t, name: String?, launched: Bool) {
         if bundle == Self.agentBundleID {
             if launched { armAgentWatch() }
             return
@@ -232,6 +232,7 @@ final class StatusItemBridgeController {
             if let name, !name.isEmpty { names[bundle] = name }
         } else {
             running[bundle]?.removeAll { $0 == pid }
+            items[bundle]?.removeAll { $0.pid == pid }
             if running[bundle]?.isEmpty == true {
                 running[bundle] = nil
                 items[bundle] = nil
@@ -282,8 +283,9 @@ final class StatusItemBridgeController {
             }
             let resolved = await resolve(candidates)
             guard isNeeded, !Task.isCancelled, let resolved else { break }
-            for bundle in bundles where running[bundle] != nil {
-                items[bundle] = resolved[bundle] ?? []
+            for bundle in bundles {
+                guard let pids = running[bundle] else { continue }
+                items[bundle] = (resolved[bundle] ?? []).filter { pids.contains($0.pid) }
             }
             await captureMirrors(in: bundles)
             guard isNeeded, !Task.isCancelled else { break }
