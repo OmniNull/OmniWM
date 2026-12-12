@@ -40,6 +40,25 @@ final class StatusBarLayoutTests: XCTestCase {
         XCTAssertNotEqual(glyphSamples[0], glyphSamples[1])
     }
 
+    func testWorkspacePillImageAdaptsToMenuBarAppearance() throws {
+        let pills = [
+            StatusBarWorkspacePill(label: "Code", isFocused: true, badges: [.after(2, vertical: false), .tabbed]),
+            StatusBarWorkspacePill(label: "Chat", isFocused: false, badges: [.floating])
+        ]
+        let images = try [NSAppearance.Name.aqua, .darkAqua].map { name in
+            StatusBarWorkspacePill.image(
+                pills: pills, leadingImage: nil, appearance: try XCTUnwrap(NSAppearance(named: name))
+            )
+        }
+        XCTAssertFalse(images[0].isTemplate)
+        XCTAssertEqual(images[0].size, images[1].size)
+        let light = try samples(images[0], scale: 2)
+        let dark = try samples(images[1], scale: 2)
+        XCTAssertTrue(light.contains { $0 != 0 })
+        XCTAssertTrue(dark.contains { $0 != 0 })
+        XCTAssertNotEqual(light, dark)
+    }
+
     func testCombinedImagesPreserveBothComponentsAndColors() throws {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let appearance = try XCTUnwrap(NSAppearance(named: name))
@@ -344,11 +363,11 @@ final class StatusBarLayoutTests: XCTestCase {
         )
     }
 
-    private func samples(_ image: NSImage) throws -> [UInt8] {
+    private func samples(_ image: NSImage, scale: CGFloat = 1) throws -> [UInt8] {
         let bitmap = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil,
-            pixelsWide: Int(image.size.width.rounded(.up)),
-            pixelsHigh: Int(image.size.height.rounded(.up)),
+            pixelsWide: Int((image.size.width * scale).rounded(.up)),
+            pixelsHigh: Int((image.size.height * scale).rounded(.up)),
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         ))
@@ -357,6 +376,7 @@ final class StatusBarLayoutTests: XCTestCase {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = context
         context.cgContext.clear(CGRect(x: 0, y: 0, width: bitmap.pixelsWide, height: bitmap.pixelsHigh))
+        context.cgContext.scaleBy(x: scale, y: scale)
         image.draw(in: NSRect(origin: .zero, size: image.size))
         context.flushGraphics()
         let data = try XCTUnwrap(bitmap.bitmapData)

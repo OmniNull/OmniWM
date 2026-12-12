@@ -128,7 +128,7 @@ extension LayoutRefreshController {
         }
         niriHandler.followOverflowMessage(in: workspaceId)
         niriHandler.scheduleOverflowCheck()
-        controller.surfaceReconciler.noteInvalidation(.layoutEdge)
+        controller.surfaceReconciler.noteLayoutEdgeChanged(refreshBadges: false)
     }
 }
 
