@@ -26,18 +26,22 @@ extension SurfaceReconciler {
         scheduleOverlayOrderCheck(for: token)
     }
 
-    func recheckOverlayOrderingAfterMouseUp(at location: CGPoint) {
-        guard let controller, let token = controller.workspaceManager.nativeManagedFocusToken,
+    func recheckOverlayOrderingAfterMouseUp(at location: CGPoint, in controller: WMController) {
+        guard let token = controller.workspaceManager.nativeManagedFocusToken,
               let target = CGWindowID(exactly: token.windowId) else { return }
         let ring = appliedScene.border.flatMap { border in
             border.token == token && border.frame.contains(location) ? ringWindowId(orderedAbove: target) : nil
         }
-        guard ring != nil || overlayRail(for: token, at: location) != nil else { return }
+        guard ring != nil || overlayRail(for: token, in: controller, at: location) != nil else { return }
         scheduleOverlayOrderCheck(for: token, ring: ring)
     }
 
-    private func overlayRail(for token: WindowToken, at location: CGPoint? = nil) -> TabRailWindow? {
-        guard let controller, controller.settings.tabRailModeUntracked == .overlay else { return nil }
+    private func overlayRail(
+        for token: WindowToken,
+        in controller: WMController,
+        at location: CGPoint? = nil
+    ) -> TabRailWindow? {
+        guard controller.settings.tabRailModeUntracked == .overlay else { return nil }
         return controller.tabRailManager.rail(orderedAbove: token.windowId, at: location)
     }
 
@@ -55,20 +59,27 @@ extension SurfaceReconciler {
                       let controller, controller.isEnabled, !controller.isLockScreenActive,
                       controller.workspaceManager.nativeManagedFocusToken == token
                 else { return }
-                checkOverlayOrdering(for: token, target: target, ring: ring)
+                checkOverlayOrdering(for: token, target: target, ring: ring, in: controller)
             }
         }
     }
 
-    private func checkOverlayOrdering(for token: WindowToken, target: CGWindowID, ring: CGWindowID?) {
-        let rail = overlayRail(for: token)
+    private func checkOverlayOrdering(
+        for token: WindowToken,
+        target: CGWindowID,
+        ring: CGWindowID?,
+        in controller: WMController
+    ) {
+        let rail = overlayRail(for: token, in: controller)
         let currentRing = ring.flatMap { id in
             appliedScene.border?.token == token && ringWindowId(orderedAbove: target) == id ? id : nil
         }
-        guard currentRing != nil || rail != nil, let below = windowIDsBelow(target) else { return }
-        if let currentRing, below.contains(currentRing) {
-            noteRestackOccurred()
-        } else if let rail, let id = CGWindowID(exactly: rail.windowNumber), below.contains(id) {
+        guard currentRing != nil || rail != nil, var below = windowIDsBelow(target) else { return }
+        if let currentRing, below.remove(currentRing) != nil {
+            // A forced scene update would replay the rail's pre-animation frame.
+            restoreRingOrdering(above: token)
+        }
+        if let rail, let id = CGWindowID(exactly: rail.windowNumber), below.contains(id) {
             rail.restoreOrdering(windowsBelowTarget: below)
         }
     }

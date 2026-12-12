@@ -161,8 +161,8 @@ extension MouseEventHandler {
         if button == .left {
             endCarriedWindowMove(at: location)
             runDeferredClickScroll()
-            if !state.isMoving, !state.isResizing {
-                controller?.surfaceReconciler.recheckOverlayOrderingAfterMouseUp(at: location)
+            if !state.isMoving, !state.isResizing, let controller {
+                controller.surfaceReconciler.recheckOverlayOrderingAfterMouseUp(at: location, in: controller)
             }
         }
         if !isCapturedInteraction(button), shouldBlockOwnWindowInput(at: location) {

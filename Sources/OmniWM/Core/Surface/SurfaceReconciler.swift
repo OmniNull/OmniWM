@@ -450,6 +450,10 @@ extension SurfaceReconciler {
         borderApplier.ringWindowId(orderedAbove: target)
     }
 
+    func restoreRingOrdering(above token: WindowToken) {
+        borderApplier.restoreRingOrdering(above: token)
+    }
+
     func noteInvalidation(_ scope: SessionSurfaceInvalidationScope) {
         switch scope {
         case .full:
