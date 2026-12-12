@@ -40,7 +40,7 @@ extension SurfaceReconciler {
                 } else if let rail = overlayRail(for: token), let id = CGWindowID(exactly: rail.windowNumber),
                           isWindowBelow(id, target)
                 {
-                    rail.restoreOrdering()
+                    rail.restoreOrdering(isWindowBelow: isWindowBelow)
                 }
             }
         }
