@@ -10,13 +10,13 @@ extension SurfaceReconciler {
         let ring = appliedScene.border.flatMap { border in
             border.token == token && border.frame.contains(location) ? ringWindowId(orderedAbove: target) : nil
         }
-        guard ring != nil || overlayRailId(for: token, at: location) != nil else { return }
+        guard ring != nil || overlayRail(for: token, at: location) != nil else { return }
         scheduleOverlayOrderCheck(for: token, ring: ring)
     }
 
-    private func overlayRailId(for token: WindowToken, at location: CGPoint? = nil) -> CGWindowID? {
+    private func overlayRail(for token: WindowToken, at location: CGPoint? = nil) -> TabRailWindow? {
         guard let controller, controller.settings.tabRailModeUntracked == .overlay else { return nil }
-        return controller.tabRailManager.railWindowId(orderedAbove: token.windowId, at: location)
+        return controller.tabRailManager.rail(orderedAbove: token.windowId, at: location)
     }
 
     func scheduleOverlayOrderCheck(for token: WindowToken, ring: CGWindowID? = nil) {
@@ -37,8 +37,10 @@ extension SurfaceReconciler {
                    ringWindowId(orderedAbove: target) == ring, isWindowBelow(ring, target)
                 {
                     noteRestackOccurred()
-                } else if let rail = overlayRailId(for: token), isWindowBelow(rail, target) {
-                    noteRestackOccurred()
+                } else if let rail = overlayRail(for: token), let id = CGWindowID(exactly: rail.windowNumber),
+                          isWindowBelow(id, target)
+                {
+                    rail.restoreOrdering()
                 }
             }
         }
