@@ -59,32 +59,48 @@ private final class HiddenBarMenuFixture {
 
     func session() -> HiddenBarMenuSession {
         HiddenBarMenuSession(
-            environment: MenuExtractorEnvironment(
-                now: { 0 },
-                readAttribute: { [self] element, name, _ in
-                    if name as String == "AXExtrasMenuBar" {
-                        guard extrasAvailable else { throw MenuExtractionError.ax(.noValue) }
-                        return extras
-                    }
-                    if let failedElement, CFEqual(element, failedElement) {
-                        throw MenuExtractionError.ax(.cannotComplete)
-                    }
-                    return attributes[ObjectIdentifier(element)]?[name as String]
-                },
-                readAttributes: { [self] element, names, _ in
-                    reads.append(ObjectIdentifier(element))
-                    if let failedElement, CFEqual(element, failedElement) {
-                        throw MenuExtractionError.ax(.cannotComplete)
-                    }
-                    guard let names = names as? [String] else { throw MenuExtractionError.invalidResponse }
-                    return names.map { attributes[ObjectIdentifier(element)]?[$0] ?? NSNull() }
-                }
-            ),
+            environment: environment,
             ownerIsCurrent: { [self] _ in ownerCurrent },
             elementPID: { [self] _ in expectedPID },
             press: { [self] element in
                 pressed.append(element)
                 return pressResult
+            }
+        )
+    }
+
+    func reader() -> HiddenBarMenuReader {
+        HiddenBarMenuReader(
+            environment: environment,
+            ownerIsCurrent: { [self] _ in ownerCurrent },
+            elementPID: { [self] _ in expectedPID },
+            press: { [self] element in
+                pressed.append(element)
+                return pressResult
+            }
+        )
+    }
+
+    private var environment: MenuExtractorEnvironment {
+        MenuExtractorEnvironment(
+            now: { 0 },
+            readAttribute: { [self] element, name, _ in
+                if name as String == "AXExtrasMenuBar" {
+                    guard extrasAvailable else { throw MenuExtractionError.ax(.noValue) }
+                    return extras
+                }
+                if let failedElement, CFEqual(element, failedElement) {
+                    throw MenuExtractionError.ax(.cannotComplete)
+                }
+                return attributes[ObjectIdentifier(element)]?[name as String]
+            },
+            readAttributes: { [self] element, names, _ in
+                reads.append(ObjectIdentifier(element))
+                if let failedElement, CFEqual(element, failedElement) {
+                    throw MenuExtractionError.ax(.cannotComplete)
+                }
+                guard let names = names as? [String] else { throw MenuExtractionError.invalidResponse }
+                return names.map { attributes[ObjectIdentifier(element)]?[$0] ?? NSNull() }
             }
         )
     }
@@ -122,6 +138,19 @@ final class HiddenBarMenuSessionTests: XCTestCase {
         XCTAssertNil(page.backID)
         XCTAssertEqual(session.bundleID, "com.example.menu")
         XCTAssertTrue(fixture.pressed.isEmpty)
+    }
+
+    func testAReaderWhoseCallerMovedOnPressesNothing() throws {
+        let fixture = HiddenBarMenuFixture()
+        fixture.setChildren([fixture.item("Command")])
+        var reader = fixture.reader()
+
+        XCTAssertEqual(try reader.open(target: fixture.target(), cachedItems: [fixture.target()]), .menu)
+        let id = try XCTUnwrap(reader.page?.rows.first?.id)
+        XCTAssertEqual(reader.select(id: id, pressing: { false }), .ignored)
+        XCTAssertTrue(fixture.pressed.isEmpty)
+        XCTAssertEqual(reader.select(id: id), .performed)
+        XCTAssertEqual(fixture.pressed.count, 1)
     }
 
     func testIdentitySurvivesReorderingWithoutGeometry() {

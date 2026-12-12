@@ -3,6 +3,7 @@
 
 import AppKit
 import ApplicationServices
+import Synchronization
 
 struct MenuBarItemKey: Hashable, Sendable {
     let bundleID: String
@@ -51,6 +52,23 @@ struct MenuBarItemActivationCandidate: Sendable {
     var allowsClick = true
 }
 
+final class MenuBarItemDispatch: Sendable {
+    private let sequence: @Sendable () -> UInt64
+    private let sentAfter = Atomic(UInt64.max)
+
+    init(sequence: @escaping @Sendable () -> UInt64) {
+        self.sequence = sequence
+    }
+
+    func send() {
+        sentAfter.store(sequence(), ordering: .releasing)
+    }
+
+    func admits(_ event: UInt64) -> Bool {
+        event > sentAfter.load(ordering: .acquiring)
+    }
+}
+
 enum MenuBarItemActivation: Sendable {
     case axPressed
     case clickFrame(CGRect)
@@ -62,7 +80,6 @@ enum MenuBarItemLocator {
     private static let settlePollInterval: TimeInterval = 0.05
     private static let locateDeadline: Duration = .seconds(2)
 
-    @MainActor
     static func menuTarget(
         matching target: ResolvedMenuBarItem,
         cachedItems: [ResolvedMenuBarItem],
@@ -179,6 +196,8 @@ enum MenuBarItemLocator {
     static func activate(
         candidates: [MenuBarItemActivationCandidate],
         target: ResolvedMenuBarItem,
+        settles: Bool = true,
+        dispatched: MenuBarItemDispatch? = nil,
         job: RunLoopJob
     ) throws -> MenuBarItemActivation {
         let clock = ContinuousClock()
@@ -201,12 +220,13 @@ enum MenuBarItemLocator {
                     previousFrames.removeValue(forKey: candidate.pid)
                     continue
                 }
-                if item.frame == previousFrames[candidate.pid] {
+                if !settles || item.frame == previousFrames[candidate.pid] {
                     try job.checkCancellation()
                     guard semanticIdentity(of: item.element, includesHelp: elements.count > 1) == target
                         .semanticIdentity
                     else { return .unavailable }
                     if usesAXPress(for: candidate, hosted: item.hosted) {
+                        dispatched?.send()
                         if performAXAction(
                             item.element,
                             "AXPress" as CFString,
@@ -219,6 +239,7 @@ enum MenuBarItemLocator {
                 }
                 previousFrames[candidate.pid] = item.frame
             }
+            guard settles else { break }
             Thread.sleep(forTimeInterval: settlePollInterval)
         }
         return .unavailable
@@ -370,5 +391,28 @@ enum MenuBarItemLocator {
         var valueRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, "AXFrame" as CFString, &valueRef) == .success else { return nil }
         return AXAttributeValue.rectValue(valueRef)
+    }
+}
+
+extension MenuBarItemLocator {
+    static func currentItems(
+        candidates: [MenuBarAppCandidate],
+        agent: HostedItemIndex = HostedItemIndex(),
+        job: RunLoopJob
+    ) throws -> [String: [ResolvedMenuBarItem]] {
+        var resolved: [String: [ResolvedMenuBarItem]] = [:]
+        for candidate in candidates where resolved[candidate.bundleID]?.isEmpty != false {
+            try job.checkCancellation()
+            guard let elements = itemElements(pid: candidate.pid, agent: agent, job: job) else { continue }
+            resolved[candidate.bundleID] = elements.enumerated().map { ordinal, item in
+                ResolvedMenuBarItem(
+                    key: MenuBarItemKey(bundleID: candidate.bundleID, ordinal: ordinal),
+                    pid: candidate.pid,
+                    bounds: item.frame,
+                    semanticIdentity: semanticIdentity(of: item.element, includesHelp: elements.count > 1)
+                )
+            }
+        }
+        return resolved
     }
 }

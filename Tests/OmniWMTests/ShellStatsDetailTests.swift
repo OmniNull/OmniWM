@@ -389,6 +389,34 @@ final class ShellStatsDetailTests: XCTestCase {
         XCTAssertEqual(fixture.readsOnMain, 0)
     }
 
+    func testBarVisibilityUpdatesStatsAndStatusItemsTogether() async throws {
+        let fixture = StatsFixture(processors: [Self.before])
+        let harness = try StatsHostHarness(stats: fixture.readers, source: """
+        function render(ctx)
+            local cpu = ctx.data.cpuDetail
+            local items = ctx.data.statusItems
+            return ui.text{ text = tostring(cpu ~= nil) .. tostring(items ~= nil) }
+        end
+        """)
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait { harness.slot != nil }
+        let feed = try XCTUnwrap(host.feed)
+        XCTAssertTrue(feed.demands(.cpuDetail))
+        XCTAssertEqual(host.shownStatusItems, ["stats"])
+
+        host.setBar(on: StatsHostHarness.monitor, hidden: true)
+        XCTAssertFalse(feed.demands(.cpuDetail))
+        XCTAssertTrue(feed.holds(.cpuDetail))
+        XCTAssertTrue(host.shownStatusItems.isEmpty)
+        XCTAssertFalse(host.publishDemand())
+
+        host.setBar(on: StatsHostHarness.monitor, hidden: false)
+        XCTAssertTrue(feed.demands(.cpuDetail))
+        XCTAssertEqual(host.shownStatusItems, ["stats"])
+        XCTAssertFalse(host.publishDemand())
+    }
+
     func testAHiddenBarOrALockedScreenTakesNoStatsSamples() async throws {
         let base = 10
         let steps = 8

@@ -231,6 +231,40 @@ extension ShellDesktopEditorTests {
         XCTAssertNil(editor.layout?.lane(of: Staged.widget))
     }
 
+    func testASlottedComponentStagesAndSavesItsOwnOptions() async throws {
+        let fixture = try await fixture()
+        try installComponent(in: fixture.shell)
+        let slot = "\(Staged.widget)@2"
+        try Data("""
+        return {
+            profile = "default",
+            profiles = {
+                lake = {
+                    trailing = { "\(Staged.widget)", "\(slot)" },
+                    widgets = { \(Staged.widget) = { size = \(Staged.savedSize) } },
+                },
+            },
+        }
+        """.utf8).write(to: fixture.shell.appendingPathComponent("shell.luau"))
+        try await fixture.configuration.refresh()
+        await fixture.editor.reload()
+        let editor = fixture.editor
+        XCTAssertEqual(editor.layout?.lane(of: slot), .trailing)
+        XCTAssertEqual(editor.componentOptions(for: slot)?.keys.sorted(), ["hosts", "label", "note", "size"])
+        let selected = await editor.selectWidget(slot)
+        XCTAssertTrue(selected)
+        await editor.beginOptionsDraft(slot)
+        let key = ShellEditorDraft.Key.options(slot)
+        XCTAssertNotNil(editor.draft(key))
+        editor.stageOption(slot, key: "size", value: .number(Double(Staged.changedSize)))
+        let saves = fixture.saves.count
+        let saved = await editor.saveDraft(key)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(fixture.saves.count, saves + 1)
+        XCTAssertEqual(editor.values(for: slot)["size"], .number(Double(Staged.changedSize)))
+        XCTAssertEqual(editor.values(for: Staged.widget)["size"], .number(Double(Staged.savedSize)))
+    }
+
     private func hosted(_ content: some View) -> NSWindow {
         _ = NSApplication.shared
         let window = NSWindow(

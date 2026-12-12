@@ -98,6 +98,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `privacy` | Whether any app is using a microphone or a camera |
 | `wifi` | Wi-Fi power, signal, band, channel and security, and the network name once Location access is allowed |
 | `wifiNetworks` | Known Networks (saved and in range, in macOS auto-join order) and Other Networks (in range, by signal), up to 12 each, plus scan, join and failure state. Each network's `opensSettings` is true when clicking it hands off to Wi-Fi Settings. Reading it starts a scan every 10 seconds, so read it only in a popout; it stays empty until Location access is allowed |
+| `statusItems` | Items requested by visible menu bar widgets, including placeholders for unavailable apps. See [status items](#status-items) |
 | `connection` | How the Mac reaches the network (`wifi`, `ethernet`, `cellular`, `other` or `none`) and the interface name; a VPN reports the Wi-Fi or Ethernet link beneath it |
 | `bluetooth` | Bluetooth power and paired devices with their battery levels, once Bluetooth access is allowed |
 | `volume`, `muted`, `outputs` | Output volume and the audio outputs, each with a device `kind` such as `airpodspro`, `headphones` or `display` |
@@ -229,6 +230,7 @@ Use `reminders authorize` to request access, `reminders settings` to open Remind
 | `shell trigger <widget> <name> [value]` | Call that widget's `trigger(ctx, event)` on each of its instances, as `omniwmctl shell trigger` does |
 | `shell menu` | Open the OmniWM menu at the widget |
 | `hidden-bar activate <id>` | Click a Hidden Bar item |
+| `status-item activate <target> <mode> <anchor>` | Open a [menu bar item](#status-items) |
 | `window <action> <id>` | Any [`omniwmctl window`](/reference/cli/actions/) action on a window |
 
 ## Logging
@@ -428,3 +430,39 @@ The panel envelope stays fixed while the Luau content expands or collapses. Coor
 <LuauDeclaration name="Island" />
 
 <LuauDeclaration name="IslandNavigation" />
+
+## Status items
+
+:::note[Unreleased]
+Menu bar items in the workspace bar are available when building from `main`.
+:::
+
+<LuauDeclaration name="StatusItems" />
+
+<LuauDeclaration name="StatusItem" />
+
+`ctx.data.statusItems.items` contains the menu bar items requested by the current widgets. Check `running` before using a snapshot. An unavailable app can have a placeholder entry.
+
+| Field | Contents |
+| --- | --- |
+| `id` | The item's ID |
+| `bundle`, `name` | The app's bundle identifier and name |
+| `ordinal` | The item's position among the app's items, counting from 0 |
+| `identifier` | The item's own identifier, or `""` |
+| `title`, `detail` | The item's title and description |
+| `image`, `w`, `h` | The latest snapshot and its size, when one exists |
+| `running` | Whether the app is running |
+
+Set `onClick` to `"status-item activate eu.exelban.Stats#0 auto 1"` to open the first Stats item. Use `bundle#ordinal` or `bundle~identifier` as the target. Choose `auto`, `native` or `menu` as described in [Menu bar apps](/omnishell/configuration/bars-drawers/#menu-bar-apps). A final `1` asks OmniWM to anchor a recognized popover to the bar item. Use `0` to leave the popover in its original position.
+
+```luau
+function render(ctx: Context)
+    local statusItems = ctx.data.statusItems
+    for _, item in ipairs(statusItems and statusItems.items or {}) do
+        if item.bundle == "eu.exelban.Stats" and item.title ~= "" then
+            return ui.text{ text = item.title }
+        end
+    end
+    return ui.box{ w = 0, h = 0 }
+end
+```

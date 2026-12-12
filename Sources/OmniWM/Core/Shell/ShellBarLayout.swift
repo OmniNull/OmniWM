@@ -157,7 +157,13 @@ struct ShellBarLayout: Equatable, Sendable {
     }
 
     static func title(of name: String) -> String {
-        switch name {
+        let baseTitle = widgetTitle(ShellSlotID.base(name))
+        guard let suffix = ShellSlotID.instance(name) else { return baseTitle }
+        return "\(baseTitle) (\(suffix))"
+    }
+
+    static func widgetTitle(_ base: String) -> String {
+        switch base {
         case "apple-menu": "Apple Menu"
         case "app-menu": "App Menu"
         case "omniwm": "OmniWM"
@@ -182,15 +188,18 @@ struct ShellBarLayout: Equatable, Sendable {
         case "world-clock": "World Clock"
         case "privacy": "Privacy"
         case "control-center": "Control Center"
+        case "status-item": "Menu Bar Item"
         default:
-            name.split(whereSeparator: { $0 == "-" || $0 == "_" })
+            base.split(whereSeparator: { $0 == "-" || $0 == "_" })
                 .map { $0.count <= 2 ? $0.uppercased() : $0.prefix(1).uppercased() + $0.dropFirst() }
                 .joined(separator: " ")
         }
     }
 
+    static let repeatableWidgets: Set<String> = ["status-item"]
+
     var addable: [Widget] {
-        widgets.filter { lane(of: $0.name) == nil }
+        widgets.filter { lane(of: $0.name) == nil || Self.repeatableWidgets.contains($0.name) }
     }
 
     func lane(of name: String) -> ShellLane? {
@@ -198,7 +207,8 @@ struct ShellBarLayout: Equatable, Sendable {
     }
 
     func source(of name: String) -> Source? {
-        widgets.first { $0.name == name }?.source
+        let base = ShellSlotID.base(name)
+        return widgets.first { $0.name == name || $0.name == base }?.source
     }
 
     func names(in lane: ShellLane) -> [String] {

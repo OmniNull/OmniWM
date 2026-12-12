@@ -146,7 +146,15 @@ return {
 
 These options also support per-monitor overrides. See the [Settings Reference](/config/settings-reference/#workspacebar) for keys and defaults.
 
-### Keep your macOS menu bar icons
+### Show an app’s menu bar item in the workspace bar
+
+:::note[Unreleased]
+Menu bar items in the workspace bar are available when building from `main`.
+:::
+
+Open **Settings > Styles & Widgets > Bar > Add Widget…** and choose a running app under **Menu Bar Apps**. Select the new item to change how it appears or opens, then choose **Save**. See [Menu bar apps](/omnishell/configuration/bars-drawers/#menu-bar-apps) for snapshots, click behavior and separate options for each item.
+
+## Keep your macOS menu bar icons
 
 To keep the real macOS menu bar icons, such as Wi-Fi, the clock or an app like Stats, live and clickable next to OmniShell's bar:
 

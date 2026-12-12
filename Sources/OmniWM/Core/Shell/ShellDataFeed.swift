@@ -165,6 +165,11 @@ final class ShellDataFeed {
         publish()
     }
 
+    func setStatusItemsRevision(_ revision: UInt64) {
+        data.statusItemsRevision = revision
+        publish()
+    }
+
     func setBadges(_ labels: [String: String]) {
         guard labels != data.badges else { return }
         data.badges = labels

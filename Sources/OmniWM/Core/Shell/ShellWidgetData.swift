@@ -64,6 +64,7 @@ enum ShellDataKey: String, CaseIterable, Sendable {
     case memoryDetail
     case diskActivity
     case sensors
+    case statusItems
 
     private static let order = allCases
     static let table = order.map(\.rawValue).joined(separator: "\n")
@@ -179,6 +180,7 @@ struct ShellWidgetData: Equatable, Sendable {
     var vars: [String: String] = [:]
     var weather: ShellWeather?
     var hiddenBar = ShellHiddenBarData()
+    var statusItemsRevision: UInt64 = 0
     var commandPalette: ShellCommandPaletteData?
     var system: ShellSystemData?
     var world = ShellWorldData()
@@ -226,6 +228,7 @@ extension ShellWidgetData {
             | Self.changed(.vars, when: vars != previous.vars)
             | Self.changed(.weather, when: weather != previous.weather)
             | Self.changed(.hiddenBar, when: hiddenBar != previous.hiddenBar)
+            | Self.changed(.statusItems, when: statusItemsRevision != previous.statusItemsRevision)
             | Self.changed(.commandPalette, when: commandPalette != previous.commandPalette)
             | Self.changed(.system, when: system != previous.system)
             | Self.changed(.tempo, when: spectrum?.bpm != previous.spectrum?.bpm)

@@ -70,6 +70,9 @@ extension WorkspaceBarManager {
                 showHiddenBarMenu(key, origin: origin)
             }
             return
+        case let .statusItemActivate(target, mode, reanchor):
+            activateStatusItem(target: target, mode: mode, reanchor: reanchor, origin: origin)
+            return
         case let .command(command):
             let monitor = useOriginMonitor ? origin.monitor : nil
             route = { $0.handle(command, originatingMonitor: monitor) }
@@ -160,7 +163,7 @@ extension WorkspaceBarManager {
         )
     }
 
-    private func popupEdge(
+    func popupEdge(
         for origin: ShellCommandOrigin,
         frame: CGRect,
         monitor: Monitor,

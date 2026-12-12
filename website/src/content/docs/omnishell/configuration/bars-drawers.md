@@ -121,3 +121,34 @@ end
 ```
 
 See [Hidden Bar](/features/hidden-bar/) for concealment setup and Full Disk Access requirements, and the [context and data reference](/omnishell/reference/context-data/) for menu field types.
+
+## Menu bar apps
+
+:::note[Unreleased]
+Menu bar items in the workspace bar are available when building from `main`.
+:::
+
+In **Settings > Styles & Widgets > Bar**, choose **Add Widget…** and pick a running app under **Menu Bar Apps**. Choose a lane for its item. You can add more items from the same app or different apps. Each **Menu Bar Item** gets its own slot and settings. Select the item in the bar editor, change its **Options**, then choose **Save**.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `bundleID` | `""` | The app whose item to show |
+| `ordinal` | `0` | Which of the app's items to show, counting from 0 |
+| `identifier` | `""` | The item's identifier. When set, it selects the item instead of `ordinal`. |
+| `display` | `"themed"` | `"themed"` shows the app icon and the item's title in your style. `"mirror"` shows a snapshot of the item. `"icon_only"` and `"text_only"` show one of the two. |
+| `label` | `""` | Text to show in place of the item's title |
+| `clickMode` | `"auto"` | `"auto"` tries to show the menu in OmniWM and falls back to the native item if it cannot read a menu. `"native"` clicks the app's item directly. `"menu"` requires a readable menu. Right-clicks go to the native item. |
+| `reanchorPopover` | `true` | Asks OmniWM to move a recognized popover to the bar item |
+| `hideWhenInactive` | `false` | Hides the item while its app isn't running |
+
+Mirrors use snapshots and need Screen Recording permission. OmniWM refreshes them on events and when a hidden bar or closed drawer becomes visible again. A constantly changing meter can show an older value between refreshes. Without a snapshot, the widget falls back to the app icon and any available title. An inactive app's icon appears dimmed unless you hide it.
+
+To configure two items in `shell.luau`, put these entries inside the active profile.
+
+```luau
+trailing = { "status-item@1", "status-item@2", "clock" },
+widgets = {
+    ["status-item@1"] = { bundleID = "pl.maketheweb.cleanshotx", display = "themed" },
+    ["status-item@2"] = { bundleID = "eu.exelban.Stats", display = "mirror" },
+},
+```

@@ -63,6 +63,22 @@ extension HiddenBarController {
         readFailed && !readHeldAccess && menuBarHiddenByBar
     }
 
+    func beginRevealLease(_ bundleID: String, ownerPID: pid_t) -> Bool {
+        reconcealment.cancel(reason: .cancelled)
+        guard temporarilyReveal(bundleID, ownerPID: ownerPID) else {
+            if !temporarilyRevealed.isEmpty {
+                reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
+            }
+            return false
+        }
+        return true
+    }
+
+    func endRevealLease(_ bundleID: String) {
+        guard temporarilyRevealed.contains(bundleID) else { return }
+        reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
+    }
+
     func takeMenuAccessForReveal(required: Bool = false) -> Bool {
         (!required && menuBarHiddenByBar()) || acquireMenuAccess()
     }

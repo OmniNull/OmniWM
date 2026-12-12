@@ -106,6 +106,7 @@ extension WorkspaceBarManager {
             secondary: instance.secondary.flatMap { Self.order($0.panel, visible: visible) }
         )
         if !visible { closeShellSystemStats(on: monitorId) }
+        shellHost?.setBar(on: monitorId, hidden: !visible)
     }
 
     private static func order(_ panel: WorkspaceBarPanel, visible: Bool) -> CGRect? {

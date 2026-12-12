@@ -170,6 +170,24 @@ export type HiddenBar = {
     menu: HiddenBarMenu?,
 }
 
+export type StatusItem = {
+    id: string,
+    bundle: string,
+    ordinal: number,
+    name: string,
+    identifier: string,
+    title: string,
+    detail: string,
+    image: string?,
+    w: number,
+    h: number,
+    running: boolean,
+}
+
+export type StatusItems = {
+    items: { StatusItem },
+}
+
 export type CommandPaletteBadge = {
     text: string,
     tone: "neutral" | "accent" | "danger" | "warning" | "shortcut" | "shortcutMuted",
@@ -761,6 +779,7 @@ export type Data = {
     memoryDetail: MemoryDetail?,
     diskActivity: DiskActivity?,
     sensors: Sensors?,
+    statusItems: StatusItems,
 }
 
 export type Format = {

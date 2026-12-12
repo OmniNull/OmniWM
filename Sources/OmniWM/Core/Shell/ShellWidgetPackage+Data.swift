@@ -154,6 +154,9 @@ extension ShellWidgetPackage {
                 next.microphone.map { $0.write(into: &writer) } ?? writer.null()
             }
         }
+        if changed & ShellDataKey.statusItems.bit != 0, let statusItems = latestData?.statusItems {
+            setValue(instance, .statusItems) { statusItems.write(into: &$0) }
+        }
     }
 
     private func updateServices(
