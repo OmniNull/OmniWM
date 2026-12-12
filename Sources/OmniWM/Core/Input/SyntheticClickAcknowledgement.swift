@@ -16,7 +16,9 @@ enum SyntheticClickAcknowledgement {
 
     static func observe(_ event: CGEvent) {
         guard pending.load(ordering: .acquiring) > 0 else { return }
-        resolve(event.getIntegerValueField(.eventSourceUserData), delivered: true)
+        let tag = event.getIntegerValueField(.eventSourceUserData)
+        guard tag & ~0xFFFF_FFFF == namespace else { return }
+        resolve(tag, delivered: true)
     }
 
     @MainActor
