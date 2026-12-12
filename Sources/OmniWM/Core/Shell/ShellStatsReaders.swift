@@ -247,6 +247,7 @@ struct ShellSensorsMeter {
     private var fans: [Fan] = []
     private var system: ShellSMC.Key?
     private var adapter: ShellSMC.Key?
+    private var pstrUndetermined = false
 
     mutating func reset() {
         discovered = false
@@ -270,8 +271,16 @@ struct ShellSensorsMeter {
             sensors.fans[index] = speeds
         }
         sensors.fanCount = fans.count
-        sensors.system = system.flatMap { Self.watts(smc.float($0)) }.flatMap { $0 > 0 ? $0 : nil }
+        let systemWatts = system.flatMap { smc.float($0) }
+        sensors.system = Self.watts(systemWatts).flatMap { $0 > 0 ? $0 : nil }
         sensors.adapter = adapter == system ? sensors.system : adapter.flatMap { Self.watts(smc.float($0)) }
+        if pstrUndetermined, let systemWatts {
+            pstrUndetermined = false
+            if systemWatts == 0, let adapter, battery() == false {
+                system = adapter
+                sensors.system = sensors.adapter.flatMap { $0 > 0 ? $0 : nil }
+            }
+        }
         return sensors
     }
 
@@ -287,7 +296,10 @@ struct ShellSensorsMeter {
                 )
             )
         }
-        let total = smc.key(Self.systemPower).flatMap { key in smc.float(key).map { $0 > 0 } ?? true ? key : nil }
+        let pstr = smc.key(Self.systemPower)
+        let firstWatts = pstr.flatMap { smc.float($0) }
+        pstrUndetermined = pstr != nil && firstWatts == nil
+        let total = firstWatts.map { $0 > 0 } ?? true ? pstr : nil
         let inputs = Self.inputPower.compactMap { code in smc.key(code).map { (key: $0, watts: smc.float($0) ?? 0) } }
         let input = inputs.first { $0.watts > 0 }
         adapter = (input ?? inputs.first)?.key

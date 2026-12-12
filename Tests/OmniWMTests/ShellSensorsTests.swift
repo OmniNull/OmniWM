@@ -96,6 +96,31 @@ final class ShellSensorsTests: XCTestCase {
         }
     }
 
+    func testZeroAfterAnUnreadablePSTRUsesDCInputOnlyOnAConfirmedDesktop() {
+        let failedReads = Self.discoveryReads + 1
+        let input = Self.varying(6.54, count: failedReads + 2)
+        for battery in [false, true, nil] {
+            let smc = FixtureSMC(
+                floats: ["PSTR": [0], "PDTR": [0], "PD0R": input],
+                failures: ["PSTR": Set(0 ..< failedReads)]
+            )
+            var meter = ShellSensorsMeter()
+            let context = "battery \(String(describing: battery))"
+            let unavailable = Self.sample(&meter, smc, battery: battery)
+            XCTAssertNil(unavailable.system, context)
+            XCTAssertEqual(unavailable.adapter, Self.watts(input[Self.discoveryReads]), context)
+
+            let desktop = battery == false
+            for sample in failedReads ..< input.count {
+                let sensors = Self.sample(&meter, smc, battery: battery)
+                let watts = Self.watts(input[sample])
+                XCTAssertEqual(sensors.system, desktop ? watts : nil, context)
+                XCTAssertEqual(sensors.adapter, watts, context)
+            }
+            XCTAssertEqual(smc.reads("PSTR"), desktop ? failedReads + 1 : input.count, context)
+        }
+    }
+
     func testADesktopWithoutPSTRUsesItsDCInput() {
         let input = Self.varying(6.54, count: Self.discoveryReads + 1)
         let smc = FixtureSMC(floats: ["PDTR": input])
