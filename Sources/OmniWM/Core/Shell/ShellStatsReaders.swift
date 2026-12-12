@@ -250,6 +250,7 @@ struct ShellSensorsMeter {
 
     mutating func reset() {
         discovered = false
+        opened = smc != nil
     }
 
     mutating func sample(open: () -> (any ShellSMCReading)?, battery: () -> Bool?) -> ShellSensors {
@@ -286,7 +287,7 @@ struct ShellSensorsMeter {
                 )
             )
         }
-        let total = smc.key(Self.systemPower).flatMap { key in (smc.float(key) ?? 0) > 0 ? key : nil }
+        let total = smc.key(Self.systemPower).flatMap { key in smc.float(key).map { $0 > 0 } ?? true ? key : nil }
         let inputs = Self.inputPower.compactMap { code in smc.key(code).map { (key: $0, watts: smc.float($0) ?? 0) } }
         let input = inputs.first { $0.watts > 0 }
         adapter = (input ?? inputs.first)?.key

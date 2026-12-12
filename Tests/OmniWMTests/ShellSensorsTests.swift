@@ -81,6 +81,50 @@ final class ShellSensorsTests: XCTestCase {
         XCTAssertEqual(smc.reads("PDTR"), 1)
     }
 
+    func testAFailedFirstPSTRReadKeepsReadingPSTR() {
+        let system = Self.varying(14.2, count: Self.discoveryReads + 2)
+        let input = Self.varying(31.4, count: Self.discoveryReads + 2)
+        for battery in [true, false] {
+            let smc = FixtureSMC(floats: ["PSTR": system, "PDTR": input], failures: ["PSTR": [0]])
+            var meter = ShellSensorsMeter()
+            for sample in 0 ..< 2 {
+                let sensors = Self.sample(&meter, smc, battery: battery)
+                let context = "battery \(battery), sample \(sample)"
+                XCTAssertEqual(sensors.system, Self.watts(system[Self.discoveryReads + sample]), context)
+                XCTAssertEqual(sensors.adapter, Self.watts(input[Self.discoveryReads + sample]), context)
+            }
+        }
+    }
+
+    func testADesktopWithoutPSTRUsesItsDCInput() {
+        let input = Self.varying(6.54, count: Self.discoveryReads + 1)
+        let smc = FixtureSMC(floats: ["PDTR": input])
+        var meter = ShellSensorsMeter()
+        let sensors = Self.sample(&meter, smc)
+        XCTAssertEqual(sensors.system, Self.watts(input[Self.discoveryReads]))
+        XCTAssertEqual(sensors.adapter, Self.watts(input[Self.discoveryReads]))
+    }
+
+    func testAFailedSMCOpenIsRetriedAfterAReset() {
+        let power = Self.varying(9.5, count: Self.discoveryReads + 1)
+        let smc = FixtureSMC(floats: ["PSTR": power])
+        var opens = 0
+        let open = { () -> (any ShellSMCReading)? in
+            opens += 1
+            return opens == 1 ? nil : smc
+        }
+        var meter = ShellSensorsMeter()
+        XCTAssertEqual(meter.sample(open: open, battery: { false }), ShellSensors())
+        XCTAssertEqual(meter.sample(open: open, battery: { false }), ShellSensors())
+        XCTAssertEqual(opens, 1)
+        meter.reset()
+        XCTAssertEqual(meter.sample(open: open, battery: { false }).system, Self.watts(power[Self.discoveryReads]))
+        XCTAssertEqual(opens, 2)
+        meter.reset()
+        _ = meter.sample(open: open, battery: { false })
+        XCTAssertEqual(opens, 2, "a working SMC connection was opened again")
+    }
+
     func testALaptopNeverReportsItsChargingInputAsSystemPower() {
         let input = Self.varying(31.4, count: Self.discoveryReads + 1)
         for battery in [true, nil] {

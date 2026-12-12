@@ -54,6 +54,7 @@ final class Ticker: Sendable {
 final class FixtureSMC: ShellSMCReading {
     private struct State {
         var floats: [UInt32: [Double]] = [:]
+        var failures: [UInt32: Set<Int>] = [:]
         var bytes: [UInt32: UInt8] = [:]
         var reads: [UInt32: Int] = [:]
         var lookups = 0
@@ -64,10 +65,13 @@ final class FixtureSMC: ShellSMCReading {
     private static let byteType = ShellSMC.code("ui8 ")
     private let state: Mutex<State>
 
-    init(floats: [String: [Double]] = [:], bytes: [String: UInt8] = [:]) {
+    init(floats: [String: [Double]] = [:], failures: [String: Set<Int>] = [:], bytes: [String: UInt8] = [:]) {
         var state = State()
         for (name, values) in floats {
             state.floats[ShellSMC.code(name)] = values
+        }
+        for (name, reads) in failures {
+            state.failures[ShellSMC.code(name)] = reads
         }
         for (name, value) in bytes {
             state.bytes[ShellSMC.code(name)] = value
@@ -101,8 +105,10 @@ final class FixtureSMC: ShellSMCReading {
 
     func float(_ key: ShellSMC.Key) -> Double? {
         read(key) { state in
-            guard let values = state.floats[key.code], !values.isEmpty else { return nil }
             let read = state.reads[key.code, default: 0]
+            guard state.failures[key.code]?.contains(read) != true, let values = state.floats[key.code],
+                  !values.isEmpty
+            else { return nil }
             return values[min(read, values.count - 1)]
         }
     }
