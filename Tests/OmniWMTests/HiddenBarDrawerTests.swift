@@ -17,6 +17,11 @@ final class HiddenBarDrawerTests: XCTestCase {
         }
     }
 
+    private enum Phase: CaseIterable {
+        case settling
+        case delivering
+    }
+
     private enum Cancel: CaseIterable {
         case never
         case beforePosting
@@ -38,6 +43,9 @@ final class HiddenBarDrawerTests: XCTestCase {
         var buttonsUp = true
         var warps: [CGPoint] = []
         var posts: [Bool] = []
+        var tags: [Int64] = []
+        var acknowledges = true
+        var expectsDelivery = true
         private(set) var result: Bool?
         private var settling: CheckedContinuation<Void, Never>?
         private var delivering: CheckedContinuation<Void, Never>?
@@ -72,11 +80,16 @@ final class HiddenBarDrawerTests: XCTestCase {
                         self.changed.yield()
                     }
                 },
-                delivered: {
-                    await withCheckedContinuation {
-                        self.delivering = $0
-                        self.changed.yield()
+                deliver: { tag, post in
+                    self.tags.append(tag)
+                    post()
+                    if self.expectsDelivery {
+                        await withCheckedContinuation {
+                            self.delivering = $0
+                            self.changed.yield()
+                        }
                     }
+                    return self.acknowledges
                 }
             )
         }
@@ -111,41 +124,90 @@ final class HiddenBarDrawerTests: XCTestCase {
         }
     }
 
-    func testASyntheticClickPutsThePointerBackOnlyWhenNothingElseMovedIt() async {
+    func testASyntheticClickPostsOnlyOntoAStillPointerAndPutsItBackOnlyAfterItsAcknowledgement() async {
         let previous = CGPoint(x: 400, y: 300)
         let item = CGPoint(x: 900, y: 12)
         let away = CGPoint(x: 700, y: 500)
         let sentAt: UInt64 = 0
-        for cancel in Cancel.allCases {
-            for interference in Interference.allCases {
-                let label = "\(cancel), \(interference)"
-                let fake = FakePointer(cursor: previous)
-                let dispatch = MenuBarItemDispatch(sequence: { sentAt })
-                let pointer = fake.pointer
-                let click = Task {
-                    let posted = await pointer.click(at: item, dispatched: dispatch) {
-                        fake.posts.append(dispatch.admits(sentAt + 1))
+        let tag = SyntheticClickAcknowledgement.tag()
+        for phase in Phase.allCases {
+            for cancel in Cancel.allCases where phase == .settling || cancel != .beforePosting {
+                for interference in Interference.allCases {
+                    for acknowledged in [true, false] {
+                        let label = "\(phase), \(cancel), \(interference), acknowledged \(acknowledged)"
+                        let posted = cancel != .beforePosting && (phase == .delivering || interference == .none)
+                        let fake = FakePointer(cursor: previous)
+                        fake.acknowledges = acknowledged
+                        fake.expectsDelivery = posted
+                        let dispatch = MenuBarItemDispatch(sequence: { sentAt })
+                        let pointer = fake.pointer
+                        let click = Task {
+                            let result = await pointer.click(at: item, tag: tag, dispatched: dispatch) {
+                                fake.posts.append(dispatch.admits(sentAt + 1))
+                            }
+                            fake.finish(result)
+                        }
+                        await fake.changes.wait("the warp settles: \(label)") { fake.isSettling }
+                        if phase == .settling { fake.interfere(interference, movingTo: away) }
+                        if cancel == .beforePosting { click.cancel() }
+                        fake.finishSettling()
+                        if posted {
+                            await fake.changes.wait("the click is delivered: \(label)") { fake.isDelivering }
+                            if phase == .delivering { fake.interfere(interference, movingTo: away) }
+                            if cancel == .afterPosting { click.cancel() }
+                            fake.finishDelivery()
+                        }
+                        await fake.changes.wait("the click finishes: \(label)") { fake.result != nil }
+                        let restored = interference == .none && (!posted || acknowledged)
+                        XCTAssertEqual(fake.result, posted && acknowledged, label)
+                        XCTAssertEqual(fake.posts, posted ? [true] : [], label)
+                        XCTAssertEqual(fake.tags, posted ? [tag] : [], label)
+                        XCTAssertEqual(fake.warps, restored ? [item, previous] : [item], label)
                     }
-                    fake.finish(posted)
                 }
-                await fake.changes.wait("the click waits for the warp to settle: \(label)") { fake.isSettling }
-                if cancel == .beforePosting {
-                    fake.interfere(interference, movingTo: away)
-                    click.cancel()
-                    fake.finishSettling()
-                } else {
-                    fake.finishSettling()
-                    await fake.changes.wait("the click waits for delivery: \(label)") { fake.isDelivering }
-                    fake.interfere(interference, movingTo: away)
-                    if cancel == .afterPosting { click.cancel() }
-                    fake.finishDelivery()
-                }
-                await fake.changes.wait("the click finishes: \(label)") { fake.result != nil }
-                let posted = cancel != .beforePosting
-                XCTAssertEqual(fake.result, posted, label)
-                XCTAssertEqual(fake.posts, posted ? [true] : [], label)
-                XCTAssertEqual(fake.warps, interference == .none ? [item, previous] : [item], label)
             }
+        }
+    }
+
+    func testATaggedMouseUpAcknowledgesOnlyItsOwnClickAndExpiryCountsAsFailure() async throws {
+        let up = try XCTUnwrap(CGEvent(
+            mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: .zero, mouseButton: .left
+        ))
+        let untagged = try XCTUnwrap(up.copy())
+        let tag = SyntheticClickAcknowledgement.tag()
+        up.setIntegerValueField(.eventSourceUserData, value: tag)
+        let (expired, expire) = boundedChanges()
+        defer { expire.finish() }
+        let delivered = await SyntheticClickAcknowledgement.deliver(tag, until: { for await _ in expired {} }) {
+            SyntheticClickAcknowledgement.observe(untagged)
+            SyntheticClickAcknowledgement.observe(up)
+        }
+        XCTAssertTrue(delivered)
+
+        let unacknowledged = SyntheticClickAcknowledgement.tag()
+        let failed = await SyntheticClickAcknowledgement.deliver(unacknowledged, until: {}) {
+            SyntheticClickAcknowledgement.observe(untagged)
+            SyntheticClickAcknowledgement.observe(up)
+        }
+        XCTAssertFalse(failed)
+        up.setIntegerValueField(.eventSourceUserData, value: unacknowledged)
+        SyntheticClickAcknowledgement.observe(up)
+    }
+
+    func testTheSessionTapAcknowledgesATaggedSyntheticMouseUp() async throws {
+        let proxy = try XCTUnwrap(OpaquePointer(bitPattern: 1))
+        for (type, button) in [(CGEventType.leftMouseUp, CGMouseButton.left), (.rightMouseUp, .right)] {
+            let up = try XCTUnwrap(CGEvent(
+                mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: button
+            ))
+            let tag = SyntheticClickAcknowledgement.tag()
+            up.setIntegerValueField(.eventSourceUserData, value: tag)
+            let (expired, expire) = boundedChanges()
+            defer { expire.finish() }
+            let delivered = await SyntheticClickAcknowledgement.deliver(tag, until: { for await _ in expired {} }) {
+                _ = MouseEventHandler.sessionTapCallback(proxy, type, up, nil)
+            }
+            XCTAssertTrue(delivered, "\(type)")
         }
     }
 

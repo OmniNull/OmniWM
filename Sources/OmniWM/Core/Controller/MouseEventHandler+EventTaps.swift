@@ -149,6 +149,7 @@ extension MouseEventHandler {
             }
             return Unmanaged.passUnretained(event)
         }
+        if type == .leftMouseUp || type == .rightMouseUp { SyntheticClickAcknowledgement.observe(event) }
 
         guard let evaluated = MouseEventHandler.processTap(type: type, event: event) else {
             return nil

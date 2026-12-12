@@ -10,30 +10,34 @@ struct SyntheticPointer {
     let buttonsUp: @MainActor () -> Bool
     let warp: @MainActor (CGPoint) -> Void
     let settle: @MainActor () async -> Void
-    let delivered: @MainActor () async -> Void
+    let deliver: @MainActor (Int64, () -> Void) async -> Bool
 
     @MainActor
-    func click(at point: CGPoint, dispatched: MenuBarItemDispatch?, post: @MainActor () -> Void) async -> Bool {
+    func click(at point: CGPoint, tag: Int64, dispatched: MenuBarItemDispatch?, post: () -> Void) async -> Bool {
         let previous = location()
         warp(point)
         let moves = motion()
         await settle()
-        let posted = !Task.isCancelled
-        if posted {
-            dispatched?.send()
-            post()
-            await delivered()
+        guard !Task.isCancelled, isUntouched(at: point, since: moves) else {
+            restore(previous, from: point, since: moves)
+            return false
         }
+        dispatched?.send()
+        guard await deliver(tag, post) else { return false }
         restore(previous, from: point, since: moves)
-        return posted
+        return true
     }
 
     @MainActor
     func restore(_ previous: CGPoint?, from point: CGPoint, since moves: [UInt32]) {
-        guard let previous, let cursor = location(), cursor.distanceSquared(to: point) <= 2, motion() == moves,
-              buttonsUp()
-        else { return }
+        guard let previous, isUntouched(at: point, since: moves) else { return }
         warp(previous)
+    }
+
+    @MainActor
+    private func isUntouched(at point: CGPoint, since moves: [UInt32]) -> Bool {
+        guard let cursor = location() else { return false }
+        return cursor.distanceSquared(to: point) <= 2 && motion() == moves && buttonsUp()
     }
 }
 
@@ -177,7 +181,9 @@ final class HiddenBarClickForwarder {
         for event in [mouseDown, mouseUp] {
             event.setIntegerValueField(.mouseEventClickState, value: 1)
         }
-        return await pointer.click(at: clickPoint, dispatched: dispatched) {
+        let tag = SyntheticClickAcknowledgement.tag()
+        mouseUp.setIntegerValueField(.eventSourceUserData, value: tag)
+        return await pointer.click(at: clickPoint, tag: tag, dispatched: dispatched) {
             mouseDown.post(tap: .cghidEventTap)
             mouseUp.post(tap: .cghidEventTap)
         }
@@ -192,7 +198,13 @@ final class HiddenBarClickForwarder {
             self?.onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: point))
         },
         settle: { try? await Task.sleep(for: HiddenBarClickForwarder.warpSettleDelay) },
-        delivered: { await Task { try? await Task.sleep(for: HiddenBarClickForwarder.deliveryBound) }.value }
+        deliver: { tag, post in
+            let delivered = await SyntheticClickAcknowledgement.deliver(
+                tag, until: { try? await Task.sleep(for: HiddenBarClickForwarder.deliveryBound) }, post: post
+            )
+            if !delivered { FallbackFiringRecorder.shared.note(.input, "syntheticClickUnacknowledged") }
+            return delivered
+        }
     )
 
     private func postRightClick(to target: ResolvedMenuBarItem, dispatched: MenuBarItemDispatch?) async -> Bool {
@@ -223,14 +235,19 @@ final class HiddenBarClickForwarder {
         let previous = pointer.location()
         let motionCounts = pointer.motion()
         source.localEventsSuppressionInterval = 0
-        dispatched?.send()
         for event in [down, up] {
             event.flags = []
             event.setIntegerValueField(.mouseEventClickState, value: 1)
             event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(CGMouseButton.right.rawValue))
-            event.post(tap: .cghidEventTap)
         }
-        await pointer.delivered()
+        let tag = SyntheticClickAcknowledgement.tag()
+        up.setIntegerValueField(.eventSourceUserData, value: tag)
+        dispatched?.send()
+        let delivered = await pointer.deliver(tag) {
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        }
+        guard delivered else { return false }
         pointer.restore(previous, from: point, since: motionCounts)
         return true
     }
