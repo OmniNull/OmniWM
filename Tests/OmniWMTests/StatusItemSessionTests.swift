@@ -250,6 +250,8 @@ final class StatusItemSessionTests: XCTestCase {
 
     private static let visibleAttribute = (0 ..< UInt32.bitWidth).lazy.map { UInt32(1) << UInt32($0) }
         .first(where: WindowServerInfo.hasVisibleAttribute) ?? 0
+    private static let nonActivatingTag = (0 ..< UInt64.bitWidth).lazy.map { UInt64(1) << UInt64($0) }
+        .first(where: WindowServerInfo.hasPreventsActivationTag) ?? 0
 
     private static let pressed = items[1].bounds
     private static let popupSize = CGSize(width: pressed.width * 4, height: pressed.height * 8)
@@ -268,11 +270,12 @@ final class StatusItemSessionTests: XCTestCase {
         pid: pid_t = StatusItemSessionTests.pid,
         frame: CGRect = StatusItemSessionTests.underItem,
         level: CGWindowLevelKey = .popUpMenuWindow,
+        nonActivating: Bool = false,
         visible: Bool = true
     ) -> WindowServerInfo {
         WindowServerInfo(
             id: id, pid: pid, level: CGWindowLevelForKey(level), frame: frame,
-            attributes: visible ? visibleAttribute : 0
+            tags: nonActivating ? nonActivatingTag : 0, attributes: visible ? visibleAttribute : 0
         )
     }
 
@@ -888,7 +891,8 @@ final class StatusItemSessionTests: XCTestCase {
                 43: Self.window(43, frame: Self.onOtherDisplay),
                 45: Self.window(45, frame: Self.elsewhere, level: .floatingWindow),
                 46: Self.window(46, frame: Self.elsewhere),
-                44: Self.window(44, level: .normalWindow)
+                47: Self.window(47, level: .normalWindow),
+                44: Self.window(44, level: .normalWindow, nonActivating: true)
             ]) { $0 == [44] ? tracked : true }
             await popup.arm()
             probe.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
@@ -897,7 +901,7 @@ final class StatusItemSessionTests: XCTestCase {
             popup.pressSucceeded()
             probe.deliver(.visibilityChanged(windowId: 40, orderedIn: true))
             probe.deliver(.visibilityChanged(windowId: 11, orderedIn: true))
-            for window: UInt32 in [41, 42, 43, 45, 46, 44] {
+            for window: UInt32 in [41, 42, 43, 45, 46, 47, 44] {
                 probe.deliver(.created(windowId: window, spaceId: 1))
             }
             await changes.wait("the window under the pressed item is the popup") { seen.opens == 1 }
@@ -1081,6 +1085,18 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(probe.moves.map(\.isWritable), [false])
         popup.end()
         XCTAssertEqual(probe.moves.map(\.token.isCurrent), [false])
+    }
+
+    func testAPopupMoveChecksItsWatchAfterTheBlockingVisibilityLookup() {
+        let token = StatusItemPopupMoveToken()
+        let move = StatusItemPopupWatch.Move(
+            pid: Self.pid, window: 10, placement: Self.placement, token: token,
+            shown: { _, _ in
+                token.invalidate()
+                return true
+            }
+        )
+        XCTAssertFalse(move.isWritable)
     }
 
     func testOnlyAPressAfterARevealWaitsForTheItemToSettle() async {

@@ -149,6 +149,10 @@ struct WindowServerInfo: Equatable, Sendable {
         (tags & 0x8000_0000) != 0
     }
 
+    static func hasPreventsActivationTag(_ tags: UInt64) -> Bool {
+        (tags & 0x1_0000) != 0
+    }
+
     static func hasVisibleAttribute(_ attributes: UInt32) -> Bool {
         (attributes & 0x2) != 0
     }
@@ -163,6 +167,10 @@ struct WindowServerInfo: Equatable, Sendable {
 
     var hasModalTag: Bool {
         Self.hasModalTag(tags)
+    }
+
+    var hasPreventsActivationTag: Bool {
+        Self.hasPreventsActivationTag(tags)
     }
 
     var hasVisibleAttribute: Bool {

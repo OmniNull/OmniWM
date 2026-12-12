@@ -37,7 +37,7 @@ final class StatusItemPopupWatch {
         let shown: @Sendable (UInt32, pid_t) -> Bool
 
         var isWritable: Bool {
-            token.isCurrent && shown(window, pid)
+            shown(window, pid) && token.isCurrent
         }
     }
 
@@ -142,7 +142,8 @@ final class StatusItemPopupWatch {
     }
 
     private func consider(_ window: UInt32, _ info: WindowServerInfo?, movable: Bool) {
-        guard let info, let item, Self.isAnchored(info.frame, to: item), window != popup, window != candidate?.window
+        guard let info, let item, Self.isPopupSurface(info), Self.isAnchored(info.frame, to: item),
+              window != popup, window != candidate?.window
         else { return }
         guard popup == nil, candidate == nil else { return token.invalidate() }
         if pressed { accept(window, movable: movable) } else { candidate = (window, movable) }
@@ -157,6 +158,10 @@ final class StatusItemPopupWatch {
             moving = Task { await apply(move) }
         }
         menu.windowShown { [pid] in shown(window, pid) }
+    }
+
+    nonisolated static func isPopupSurface(_ info: WindowServerInfo) -> Bool {
+        info.level > CGWindowLevelForKey(.normalWindow) || info.hasParentWindow || info.hasPreventsActivationTag
     }
 
     nonisolated static func isAnchored(_ frame: CGRect, to item: CGRect) -> Bool {
