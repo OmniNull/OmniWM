@@ -118,6 +118,7 @@ final class StatusItemSessionTests: XCTestCase {
         selections: [StatusItemMenuReader.Selected] = [],
         workspace: NotificationCenter = NotificationCenter(),
         stallingFirstPress gate: Gate? = nil,
+        fallingBack fallbackGate: Gate? = nil,
         stallingSelection selectGate: Gate? = nil,
         reveals: Bool = true,
         windows: [pid_t: [UInt32: Bool]]? = nil,
@@ -143,6 +144,11 @@ final class StatusItemSessionTests: XCTestCase {
                 let count = record.presses.count
                 pressed?.yield()
                 if count == 1, let gate { await withCheckedContinuation { gate.press = $0 } }
+                if count == 1, let fallbackGate {
+                    dispatched?.send()
+                    pressed?.yield()
+                    await withCheckedContinuation { fallbackGate.press = $0 }
+                }
                 return pressResults[min(count, pressResults.count) - 1]
             },
             watch: { pid, watch in
@@ -1041,6 +1047,43 @@ final class StatusItemSessionTests: XCTestCase {
             case .pressed: [10]
             }
             XCTAssertEqual(record.moves, expected, "\(outcome)")
+        }
+    }
+
+    func testAWindowShownBeforeAFallbackClickIsNotTakenForItsPopup() async {
+        for shownAfterFallback in [false, true] {
+            let record = Record()
+            let press = Gate()
+            let fallback = Gate()
+            defer {
+                press.open()
+                fallback.open()
+            }
+            let (changes, changed) = boundedChanges()
+            let session = session(
+                record,
+                stallingFirstPress: press,
+                fallingBack: fallback,
+                windows: [Self.pid: [10: false, 11: false]],
+                infos: [10: Self.window(10), 11: Self.window(11)],
+                pressed: changed
+            )
+            let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
+            await changes.wait("the AXPress is dispatched") { press.press != nil }
+            record.deliver(.visibilityChanged(windowId: 10, orderedIn: true))
+            press.open()
+            await changes.wait("the fallback click is dispatched") { fallback.press != nil }
+            if shownAfterFallback { record.deliver(.visibilityChanged(windowId: 11, orderedIn: true)) }
+            fallback.open()
+            if shownAfterFallback {
+                await changes.wait("the fallback's popup is moved") { record.moves == [11] }
+                record.deliver(.visibilityChanged(windowId: 11, orderedIn: false))
+            } else {
+                await changes.wait("the menu watch is armed") { record.watches.count == 1 }
+                record.watches[0].end()
+            }
+            await finish(task, record)
+            XCTAssertEqual(record.moves, shownAfterFallback ? [11] : [], "shown after fallback \(shownAfterFallback)")
         }
     }
 

@@ -41,6 +41,12 @@ final class StatusItemPopupWatch {
         }
     }
 
+    private struct Candidate {
+        let window: UInt32
+        let movable: Bool
+        let sequence: UInt64
+    }
+
     let pid: pid_t
     private let windows: StatusItemWindows
     private let placement: StatusItemPopoverAnchor.Placement?
@@ -54,7 +60,7 @@ final class StatusItemPopupWatch {
     private var popup: UInt32?
     private var press: MenuBarItemDispatch?
     private var pressed = false
-    private var candidate: (window: UInt32, movable: Bool)?
+    private var candidate: Candidate?
     private var item: CGRect?
     private var moving: Task<Void, Never>?
     private var stopObserving: (@MainActor () -> Void)?
@@ -92,6 +98,7 @@ final class StatusItemPopupWatch {
 
     func pressSucceeded() {
         pressed = true
+        dropStaleCandidate()
         guard let candidate else { return }
         self.candidate = nil
         accept(candidate.window, movable: candidate.movable)
@@ -124,11 +131,11 @@ final class StatusItemPopupWatch {
             let tracked = windows.subscribe([window])
             subscribed.append(window)
             created[window] = tracked
-            if info.hasVisibleAttribute { consider(window, info, movable: tracked) }
+            if info.hasVisibleAttribute { consider(window, info, movable: tracked, sequence: sequence) }
         case let .visibilityChanged(window, true):
             guard press?.admits(sequence) == true,
                   let movable = hidden.contains(window) ? tracksHidden : created[window] else { return }
-            consider(window, windows.info(window), movable: movable)
+            consider(window, windows.info(window), movable: movable, sequence: sequence)
         case let .visibilityChanged(window, false),
              let .destroyed(window, _),
              let .closed(window):
@@ -141,12 +148,21 @@ final class StatusItemPopupWatch {
         }
     }
 
-    private func consider(_ window: UInt32, _ info: WindowServerInfo?, movable: Bool) {
+    private func dropStaleCandidate() {
+        if let candidate, press?.admits(candidate.sequence) != true { self.candidate = nil }
+    }
+
+    private func consider(_ window: UInt32, _ info: WindowServerInfo?, movable: Bool, sequence: UInt64) {
+        dropStaleCandidate()
         guard let info, let item, Self.isPopupSurface(info), Self.isAnchored(info.frame, to: item),
               window != popup, window != candidate?.window
         else { return }
         guard popup == nil, candidate == nil else { return token.invalidate() }
-        if pressed { accept(window, movable: movable) } else { candidate = (window, movable) }
+        if pressed {
+            accept(window, movable: movable)
+        } else {
+            candidate = Candidate(window: window, movable: movable, sequence: sequence)
+        }
     }
 
     private func accept(_ window: UInt32, movable: Bool) {
