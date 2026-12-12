@@ -177,12 +177,14 @@ final class StatusBarController: NSObject {
     ) {
         button.wantsLayer = true
         button.contentTintColor = nil
+        let layout = settings.statusBar.showLayout ? summary?.layout : nil
+        let hasLayoutBadge = layout == .dwindle && pills.contains { $0.isFocused && $0.badges.contains(.dwindle) }
         let icon = StatusIconKey(
             profile: controller?.traceCaptureStatus.profile,
             secureInput: controller?.isSecureInputIndicated == true,
             mode: controller?.keyboardModeKind ?? .normal,
             modeName: controller?.keyboardModeName,
-            layout: settings.statusBar.showLayout ? summary?.layout : nil,
+            layout: hasLayoutBadge ? nil : layout,
             showIcon: settings.statusBar.showIcon,
             hasStateIcon: hasStateIcon
         )
@@ -195,7 +197,7 @@ final class StatusBarController: NSObject {
         let image = workspacePillImage(pills, icon: icon, appearance: button.effectiveAppearance)
         if button.image !== image { button.image = image }
         button.toolTip = Self.statusToolTip(icon)
-        updateButtonAccessibility(button, controller: controller, summary: summary, pills: pills)
+        updateButtonAccessibility(button, controller: controller, summary: summary, layout: icon.layout, pills: pills)
     }
 
     private func applyRecordingPulse(to button: NSStatusBarButton, animationsEnabled: Bool) {
@@ -224,6 +226,7 @@ final class StatusBarController: NSObject {
         _ button: NSStatusBarButton,
         controller: WMController?,
         summary: WMController.StatusBarWorkspaceSummary?,
+        layout: ActiveLayoutKind?,
         pills: [StatusBarWorkspacePill]
     ) {
         let workspaceLabel = settings.statusBar.showsWorkspace ? summary.map {
@@ -238,7 +241,7 @@ final class StatusBarController: NSObject {
                 focusedAppName: focusedAppName,
                 isRecording: controller?.isTraceCaptureActive == true,
                 isSecureInputActive: controller?.isSecureInputIndicated == true,
-                layout: settings.statusBar.showLayout ? summary?.layout : nil,
+                layout: layout,
                 pills: pills
             )
         )

@@ -20,7 +20,7 @@ final class SurfaceReconciler {
     private(set) var pendingReconcileScope: ReconcileScope?
     var overlayOrderCheckTask: Task<Void, Never>?
     var pendingOverlaySelection: WindowToken?
-    private var pendingStatusBarBadgeRefresh = false
+    private(set) var pendingStatusBarBadgeRefresh = false
     private var pendingWorkspaceBorderFadeToken: WindowToken?
     private var pendingWorkspaceBorderFadeWorkspaceId: WorkspaceDescriptor.ID?
     var settledBorderBounds: SettledBorderBounds?
@@ -475,13 +475,16 @@ extension SurfaceReconciler {
         case .border:
             noteBorderChanged()
         case .layoutEdge:
-            let needsFullScene = !appliedScene.tabRails.isEmpty
-                || controller?.hasNiriColumnSummaryConsumers == true
-            if !needsFullScene, statusBarSettings.workspaceBadgesEnabled {
-                pendingStatusBarBadgeRefresh = true
-            }
-            scheduleReconcile(needsFullScene ? .fullScene : .borderOnly)
+            noteLayoutEdgeChanged(refreshBadges: true)
         }
+    }
+
+    func noteLayoutEdgeChanged(refreshBadges: Bool) {
+        let needsFullScene = !appliedScene.tabRails.isEmpty || controller?.hasNiriColumnSummaryConsumers == true
+        if refreshBadges, !needsFullScene, statusBarSettings.workspaceBadgesEnabled {
+            pendingStatusBarBadgeRefresh = true
+        }
+        scheduleReconcile(needsFullScene ? .fullScene : .borderOnly)
     }
 
     func reapplyParkingEdgeMasks() {
