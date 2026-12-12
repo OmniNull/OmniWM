@@ -716,6 +716,84 @@ final class StatusMenuPanelTests: XCTestCase {
         }
     }
 
+    func testPointerMotionSwitchesBackToTheHoveredBranchAfterKeyboardNavigation() async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        fixture.showOnlyBranchRows()
+        fixture.show()
+        fixture.seedSubmenuRows()
+        fixture.flush()
+        let host = fixture.host
+        let panel = try XCTUnwrap(host.panel)
+        let presentation = host.presentation
+        let hover = { (hovered: Bool) in host.hoverSubmenu(.advanced, hovered: hovered) }
+        hover(true)
+        try await fixture.elapseHoverDwell()
+        XCTAssertEqual(presentation.expandedPage, .advanced)
+        for _ in 0 ... (fixture.leadingRowCount + 1) {
+            try fixture.pressDownArrow(in: panel)
+        }
+        try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
+        XCTAssertEqual(presentation.expandedPage, .diagnostics)
+        XCTAssertTrue(presentation.showsBranchHighlight(.diagnostics))
+
+        let focus = StatusMenuHoverFocusAction { _, _ in host.focusHoveredPanel(.root) }
+        let showsFocusRing = presentation.showsFocusRing
+        func move(_ x: CGFloat) {
+            focus.resumePointerFocus(
+                .active(CGPoint(x: x, y: 4)), over: .action(StatusMenuPage.advanced.title), isEnabled: true,
+                keyboardOwnsSelection: showsFocusRing, onHover: hover
+            )
+        }
+
+        move(4)
+        XCTAssertFalse(presentation.showsFocusRing)
+        XCTAssertFalse(presentation.showsBranchHighlight(.diagnostics))
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing, isFocused: false, isHovered: true,
+            isBranchHighlighted: presentation.showsBranchHighlight(.advanced)
+        ), .highlight)
+        let dwell = try XCTUnwrap(host.hoverTask)
+        move(8)
+        XCTAssertEqual(host.hoverTask, dwell)
+        try await fixture.elapseHoverDwell()
+        XCTAssertEqual(presentation.expandedPage, .advanced)
+        XCTAssertTrue(presentation.showsBranchHighlight(.advanced))
+        XCTAssertFalse(presentation.showsBranchHighlight(.diagnostics))
+    }
+
+    func testMotionWithinAHoveredRowReclaimsKeyboardFocusOnlyOnce() {
+        let presentation = StatusMenuPresentation()
+        let row = StatusMenuFocusItem.action("App Rules")
+        var selections: [StatusMenuFocusItem] = []
+        let focus = StatusMenuHoverFocusAction { item, hovered in
+            XCTAssertTrue(hovered)
+            selections.append(item)
+            presentation.notePointerUse()
+        }
+        var hovers: [Bool] = []
+        let hover = { (hovered: Bool) in hovers.append(hovered) }
+        presentation.noteKeyboardUse()
+        focus.resumePointerFocus(
+            .ended, over: row, isEnabled: true, keyboardOwnsSelection: presentation.showsFocusRing, onHover: hover
+        )
+        focus.resumePointerFocus(
+            .active(.zero), over: row, isEnabled: false, keyboardOwnsSelection: presentation.showsFocusRing,
+            onHover: hover
+        )
+        XCTAssertTrue(selections.isEmpty)
+
+        for x in [4, 8] {
+            focus.resumePointerFocus(
+                .active(CGPoint(x: x, y: 4)), over: row, isEnabled: true,
+                keyboardOwnsSelection: presentation.showsFocusRing, onHover: hover
+            )
+        }
+        XCTAssertEqual(selections, [row])
+        XCTAssertEqual(hovers, [true])
+        XCTAssertFalse(presentation.showsFocusRing)
+    }
+
     func testPointerLeavingAKeyboardSelectionKeepsIt() {
         let presentation = StatusMenuPresentation()
         let row = StatusMenuFocusItem.action("Settings")

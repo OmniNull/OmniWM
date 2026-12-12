@@ -149,6 +149,16 @@ struct StatusMenuHoverFocusAction: Sendable {
     func callAsFunction(_ item: StatusMenuFocusItem, hovered: Bool) {
         handler(item, hovered)
     }
+
+    @MainActor
+    func resumePointerFocus(
+        _ phase: HoverPhase, over item: StatusMenuFocusItem, isEnabled: Bool, keyboardOwnsSelection: Bool,
+        onHover: (Bool) -> Void
+    ) {
+        guard case .active = phase, isEnabled, keyboardOwnsSelection else { return }
+        onHover(true)
+        handler(item, true)
+    }
 }
 
 extension EnvironmentValues {
@@ -174,6 +184,7 @@ struct StatusMenuFocusModifier: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.statusMenuFocus) private var focus
     @Environment(\.statusMenuFocusHoveredItem) private var focusHoveredItem
+    @Environment(\.statusMenuShowsFocusRing) private var showsFocusRing
 
     func body(content: Content) -> some View {
         Group {
@@ -189,6 +200,11 @@ struct StatusMenuFocusModifier: ViewModifier {
             if isEnabled {
                 focusHoveredItem(item, hovered: hovered)
             }
+        }
+        .onContinuousHover { phase in
+            focusHoveredItem.resumePointerFocus(
+                phase, over: item, isEnabled: isEnabled, keyboardOwnsSelection: showsFocusRing, onHover: onHover
+            )
         }
     }
 }
