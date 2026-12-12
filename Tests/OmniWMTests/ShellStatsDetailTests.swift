@@ -158,7 +158,7 @@ final class ShellStatsDetailTests: XCTestCase {
     private static let memory = ShellMemoryCounters(
         pageSize: 16_384,
         total: 36 << 30,
-        free: 9_000,
+        free: 29_000,
         active: 600_000,
         inactive: 580_000,
         speculative: 20_000,
@@ -177,7 +177,7 @@ final class ShellStatsDetailTests: XCTestCase {
         let page = counters.pageSize
         let detail = ShellMemoryDetail(counters)
         XCTAssertEqual(detail.total, counters.total)
-        XCTAssertEqual(detail.free, counters.free * page)
+        XCTAssertEqual(detail.free, (counters.free - counters.speculative) * page)
         XCTAssertEqual(detail.active, counters.active * page)
         XCTAssertEqual(detail.inactive, counters.inactive * page)
         XCTAssertEqual(detail.wired, counters.wired * page)
@@ -189,8 +189,7 @@ final class ShellStatsDetailTests: XCTestCase {
         )
         XCTAssertEqual(
             detail.app + detail.wired + detail.compressed + detail.cache + detail.free,
-            (counters.active + counters.inactive + counters.speculative + counters.wired + counters.compressed
-                + counters.free) * page
+            (counters.active + counters.inactive + counters.wired + counters.compressed + counters.free) * page
         )
         XCTAssertEqual(detail.swapUsed, counters.swap?.used)
         XCTAssertEqual(detail.swapTotal, counters.swap?.total)
@@ -200,10 +199,12 @@ final class ShellStatsDetailTests: XCTestCase {
 
         var reclaimed = counters
         reclaimed.purgeable = counters.active + counters.inactive + counters.speculative
+        reclaimed.free = counters.speculative / 2
         reclaimed.level = 101
         reclaimed.swap = nil
         let saturated = ShellMemoryDetail(reclaimed)
         XCTAssertEqual(saturated.app, 0)
+        XCTAssertEqual(saturated.free, 0)
         XCTAssertNil(saturated.pressure)
         XCTAssertNil(saturated.swapTotal)
     }

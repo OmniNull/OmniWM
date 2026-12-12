@@ -78,7 +78,7 @@ struct ShellMemoryDetail: Equatable, Sendable, ShellValueWritable {
         let resident = counters.active + counters.inactive + counters.speculative
         let reclaimable = counters.purgeable + counters.external
         total = counters.total
-        free = counters.free * page
+        free = (counters.free > counters.speculative ? counters.free - counters.speculative : 0) * page
         active = counters.active * page
         inactive = counters.inactive * page
         wired = counters.wired * page
