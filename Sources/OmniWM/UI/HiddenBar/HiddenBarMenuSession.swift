@@ -36,6 +36,7 @@ final class HiddenBarMenuSession {
     enum OpenResult: Equatable {
         case menu
         case noMenu
+        case missingChildren
         case unavailable
     }
 
@@ -229,7 +230,18 @@ struct HiddenBarMenuReader {
             Log.hiddenBar.error("AX menu item identity changed for \(owner.bundleID)")
             return .unavailable
         }
-        guard let root = try menuRoot(of: element) else { return .noMenu }
+        let deadline = MenuAXDeadline(start: environment.now(), timeout: 0.25)
+        let value: Any?
+        do {
+            value = try environment.readAttribute(
+                element, kAXChildrenAttribute as CFString, deadline.remaining(at: environment.now())
+            )
+        } catch MenuExtractionError.ax(.noValue) {
+            return .missingChildren
+        } catch MenuExtractionError.ax(.attributeUnsupported) {
+            return .noMenu
+        }
+        guard let root = try menuRoot(in: value, deadline: deadline) else { return .noMenu }
         self.owner = owner
         levels = [Level(root: root, title: nil)]
         try loadPage()
@@ -268,16 +280,7 @@ struct HiddenBarMenuReader {
         owner = nil
     }
 
-    private func menuRoot(of element: AXUIElement) throws -> AXUIElement? {
-        let deadline = MenuAXDeadline(start: environment.now(), timeout: 0.25)
-        let value: Any?
-        do {
-            value = try environment.readAttribute(
-                element, kAXChildrenAttribute as CFString, deadline.remaining(at: environment.now())
-            )
-        } catch MenuExtractionError.ax(.attributeUnsupported), MenuExtractionError.ax(.noValue) {
-            return nil
-        }
+    private func menuRoot(in value: Any?, deadline: MenuAXDeadline) throws -> AXUIElement? {
         guard let value else { return nil }
         guard let children = value as? [AXUIElement] else { throw MenuExtractionError.invalidResponse }
         var menu: AXUIElement?

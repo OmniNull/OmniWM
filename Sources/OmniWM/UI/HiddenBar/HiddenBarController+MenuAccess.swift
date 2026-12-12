@@ -47,7 +47,7 @@ extension HiddenBarController {
     ) -> (HiddenBarMenuSession.OpenResult) -> Void {
         { [weak self] result in
             guard let self, Self.retriesMenuWithAccess(
-                readFailed: menuSession.lastOpenFailedReading,
+                readFailed: menuSession.lastOpenFailedReading || result == .missingChildren,
                 readHeldAccess: menuReadHeldAccess,
                 menuBarHiddenByBar: menuBarHiddenByBar()
             ) else { return onOpen(result) }

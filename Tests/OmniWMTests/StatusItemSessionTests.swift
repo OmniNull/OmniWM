@@ -110,6 +110,7 @@ final class StatusItemSessionTests: XCTestCase {
         _ record: Record,
         hidden: Bool = false,
         covered: Bool = true,
+        allowsAccess: Bool = true,
         items: @escaping (Int) -> [ResolvedMenuBarItem]? = { _ in StatusItemSessionTests.items },
         pressResults: [Bool] = [true],
         arms: Bool = true,
@@ -216,7 +217,7 @@ final class StatusItemSessionTests: XCTestCase {
             backend: backend,
             setMenuAccess: {
                 record.accesses.append($0)
-                return true
+                return !$0 || allowsAccess
             },
             menuBarHidden: { hidden },
             covers: { _ in covered },
@@ -794,6 +795,56 @@ final class StatusItemSessionTests: XCTestCase {
         XCTAssertEqual(record.accesses, [true, false])
         XCTAssertEqual(record.presses.count, 0)
         XCTAssertEqual(record.reports, [])
+    }
+
+    func testMissingChildrenRecoverOnlyUnderAHiddenBarAndOnlyOnce() async {
+        for hidden in [false, true] {
+            for recovers in [false, true] {
+                let record = Record()
+                let (changes, changed) = boundedChanges()
+                let session = session(record, hidden: hidden, menu: { read in
+                    if read > 1, recovers { return .init(result: .menu, page: Self.page) }
+                    return .init(result: .missingChildren, page: nil)
+                })
+                let click = session.open(request(mode: .menu, concealed: true), menu: menu(record, changed: changed)) {
+                    record.reports.append($0)
+                }
+                await changes.wait("menu recovery resolved") { !record.menus.isEmpty }
+                let expected = hidden && recovers ? Self.page : HiddenBarMenuPage.unavailable
+                XCTAssertEqual(record.menus.last, expected)
+                XCTAssertEqual(record.resolves, hidden ? 2 : 1)
+                XCTAssertEqual(record.reports, hidden && recovers ? [] : ["no_menu"])
+                record.closed?()
+                await finish(click, record)
+                XCTAssertEqual(record.accesses, hidden ? [true, false] : [])
+                XCTAssertEqual(record.conceals, [Self.bundle])
+                XCTAssertTrue(record.presses.isEmpty)
+            }
+        }
+    }
+
+    func testMissingChildrenKeepUnavailableWhenAccessIsDeniedOrTheItemDisappears() async {
+        for allowsAccess in [false, true] {
+            let record = Record()
+            let (changes, changed) = boundedChanges()
+            let session = session(
+                record, hidden: true, allowsAccess: allowsAccess,
+                items: { $0 == 1 ? Self.items : nil },
+                menu: { _ in .init(result: .missingChildren, page: nil) }
+            )
+            let click = session.open(request(mode: .menu, concealed: true), menu: menu(record, changed: changed)) {
+                record.reports.append($0)
+            }
+            await changes.wait("unavailable after failed recovery") { !record.menus.isEmpty }
+            XCTAssertEqual(record.menus, [.unavailable])
+            XCTAssertEqual(record.reports, allowsAccess ? ["item_not_found"] : ["no_menu"])
+            XCTAssertEqual(record.accesses, allowsAccess ? [true, false] : [true])
+            XCTAssertEqual(record.resolves, allowsAccess ? 2 : 1)
+            XCTAssertEqual(record.conceals, [Self.bundle])
+            XCTAssertTrue(record.presses.isEmpty)
+            record.closed?()
+            await finish(click, record)
+        }
     }
 
     func testAnItemExposingNoMenuIsConcealedBeforeShowingUnavailable() async {

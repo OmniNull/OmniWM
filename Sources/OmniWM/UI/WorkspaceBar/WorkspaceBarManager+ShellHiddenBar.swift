@@ -65,7 +65,8 @@ extension WorkspaceBarManager {
             switch result {
             case .menu:
                 if let page = hiddenBar.menuSession.page { host.hiddenBarMenu?.update(page: page) }
-            case .noMenu,
+            case .missingChildren,
+                 .noMenu,
                  .unavailable:
                 host.hiddenBarMenu?.update(page: .unavailable)
             }

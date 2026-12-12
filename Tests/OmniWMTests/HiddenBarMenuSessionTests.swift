@@ -12,6 +12,7 @@ private final class HiddenBarMenuFixture {
     var extrasAvailable = true
     var expectedPID: pid_t = 1234
     var failedElement: AXUIElement?
+    var itemChildrenError: AXError?
     var pressResult = AXError.success
     var pressed: [AXUIElement] = []
     var reads: [ObjectIdentifier] = []
@@ -88,6 +89,9 @@ private final class HiddenBarMenuFixture {
                 if name as String == "AXExtrasMenuBar" {
                     guard extrasAvailable else { throw MenuExtractionError.ax(.noValue) }
                     return extras
+                }
+                if let itemChildrenError, element === status, name as String == kAXChildrenAttribute {
+                    throw MenuExtractionError.ax(itemChildrenError)
                 }
                 if let failedElement, CFEqual(element, failedElement) {
                     throw MenuExtractionError.ax(.cannotComplete)
@@ -238,6 +242,21 @@ final class HiddenBarMenuSessionTests: XCTestCase {
         let session = fixture.session()
 
         XCTAssertEqual(session.open(target: target, cachedItems: [target]), .unavailable)
+    }
+
+    func testOnlyMissingChildrenOnTheMatchedItemCanRequestVisibility() {
+        let fixture = HiddenBarMenuFixture()
+        let session = fixture.session()
+        let target = fixture.target()
+        fixture.itemChildrenError = .noValue
+        XCTAssertEqual(session.open(target: target, cachedItems: [target]), .missingChildren)
+        XCTAssertFalse(session.lastOpenFailedReading)
+        fixture.itemChildrenError = .attributeUnsupported
+        XCTAssertEqual(session.open(target: target, cachedItems: [target]), .noMenu)
+        fixture.itemChildrenError = nil
+        fixture.attributes[ObjectIdentifier(fixture.status)]?["AXChildren"] = nil
+        XCTAssertEqual(session.open(target: target, cachedItems: [target]), .noMenu)
+        XCTAssertTrue(fixture.pressed.isEmpty)
     }
 
     func testNoMenuAndEmptyMenuAreDistinct() throws {

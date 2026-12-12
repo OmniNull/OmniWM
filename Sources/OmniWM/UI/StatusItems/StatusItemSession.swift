@@ -267,12 +267,18 @@ final class StatusItemSession {
         generation: Int,
         report: @MainActor (String) -> Void
     ) async {
+        var recoveringMissingChildren = false
         while true {
+            let failure: String
             switch await locate(request, generation: generation) {
             case .cancelled:
                 return
             case let .failed(reason):
-                guard hidden, !holdsMenuAccess, takeMenuAccess() else { return report(reason) }
+                if !recoveringMissingChildren {
+                    guard hidden, !holdsMenuAccess, takeMenuAccess() else { return report(reason) }
+                    continue
+                }
+                failure = reason
             case let .found(target, items):
                 let opened = await backend.openMenu(target, items)
                 guard isCurrent(request, generation) else { return }
@@ -284,11 +290,16 @@ final class StatusItemSession {
                     guard takeMenuAccess() else { return report("menu_bar_hidden") }
                     continue
                 }
-                releaseReveal()
-                report(opened.result == .noMenu ? "no_menu" : "menu_unavailable")
-                _ = await show(.unavailable, menu: menu, generation: generation)
-                return
+                if opened.result == .missingChildren, hidden, !holdsMenuAccess, takeMenuAccess() {
+                    recoveringMissingChildren = true
+                    continue
+                }
+                failure = opened.result == .noMenu || opened.result == .missingChildren ? "no_menu" : "menu_unavailable"
             }
+            releaseReveal()
+            report(failure)
+            _ = await show(.unavailable, menu: menu, generation: generation)
+            return
         }
     }
 
