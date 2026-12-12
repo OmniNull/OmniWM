@@ -50,6 +50,8 @@ Blur only shows through a translucent terminal — lower the opacity to see it.
 
 ## Behavior
 
+When macOS can locate an installed Ghostty app with a `ghostty` executable, Quake sets `GHOSTTY_BIN_DIR` to that executable's directory after loading your Ghostty configuration. This lets Ghostty's shell integration run `ghostty +ssh` when you enable `ssh-terminfo` or `ssh-env`. The setting applies to new Quake sessions and takes precedence over an `env` entry for that variable in the Ghostty configuration. If Ghostty isn't installed, Quake leaves the variable alone.
+
 Command-click an OSC 8 web or email hyperlink printed by a terminal application to open it in the default browser or mail app. Supported schemes are `http`, `https`, and `mailto`; file links and custom application schemes remain blocked. Plain URL detection continues to follow Ghostty's `link-url` setting.
 
 - **Animation Duration** — 0 to 1 second, default 0.2s, also used for foot. Ignored while global animations are disabled.
