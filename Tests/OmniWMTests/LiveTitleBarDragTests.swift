@@ -365,7 +365,19 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
     }
 
     func testTheDraggedWindowsCentreNotThePointerOpensTheHint() throws {
-        let fixture = try makeFixture(pid: 938_090)
+        try checkOffCentreDrop(pid: 938_090)
+    }
+
+    func testTheGrabOffsetSurvivesAFrameChangeBeforeTheFirstTrackedDrag() throws {
+        try checkOffCentreDrop(pid: 938_392, movementBeforeAnnotation: 0)
+    }
+
+    func testTheGrabOffsetSurvivesMovementBeforeTheDragTargetIsKnown() throws {
+        try checkOffCentreDrop(pid: 938_393, movementBeforeAnnotation: 100)
+    }
+
+    private func checkOffCentreDrop(pid: pid_t, movementBeforeAnnotation: CGFloat? = nil) throws {
+        let fixture = try makeFixture(pid: pid)
         let clock = DragClock()
         fixture.handler.liveDragClock = { clock.now }
         let (dragged, target) = (fixture.tokens[1], fixture.tokens[2])
@@ -378,10 +390,18 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         XCTAssertFalse(fixture.handler.dispatchMouseDown(
             at: grab,
             modifiers: [],
-            windowIdUnderPointer: dragged.windowId
+            windowIdUnderPointer: movementBeforeAnnotation == nil ? dragged.windowId : nil
         ))
-        fixture.drag(to: CGPoint(x: grab.x + 5, y: grab.y))
-        try fixture.macOSMoves(dragged, to: start.offsetBy(dx: 5, dy: 0))
+        if let movementBeforeAnnotation {
+            fixture.reported.frame = start.offsetBy(dx: movementBeforeAnnotation, dy: 0)
+            fixture.handler.dispatchAnnotatedLeftMouseDragged(
+                at: CGPoint(x: grab.x + max(5, movementBeforeAnnotation), y: grab.y),
+                windowIdUnderPointer: dragged.windowId
+            )
+        } else {
+            fixture.drag(to: CGPoint(x: grab.x + 5, y: grab.y))
+        }
+        try fixture.macOSMoves(dragged, to: start.offsetBy(dx: (movementBeforeAnnotation ?? 0) + 5, dy: 0))
         XCTAssertTrue(fixture.handler.isLiveColumnDragActive)
         let offset = start.midX - grab.x
 

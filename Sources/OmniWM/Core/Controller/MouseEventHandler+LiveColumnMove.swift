@@ -123,10 +123,13 @@ extension MouseEventHandler {
             return false
         }
         state.liveDragLayoutStart = layoutStart
-        liveDragSession = .init(referenceOffset: livePointer.location.map {
-            context.primaryStart(of: observed) + context.primarySpan(of: observed) / 2 - context
-                .primaryCoordinate(of: $0)
-        })
+        let referenceFrame = livePointer.location == nil ? drag.pressFrame : observed
+        let pointer = livePointer.location ?? state.leftPressLocation
+        let referenceOffset: CGFloat? = if let referenceFrame, let pointer {
+            context.primaryStart(of: referenceFrame) + context.primarySpan(of: referenceFrame) / 2
+                - context.primaryCoordinate(of: pointer)
+        } else { nil }
+        liveDragSession = .init(referenceOffset: referenceOffset)
         drag.liveDrag = true
         drag.adoptionStartFrame = start
         state.deferredClickScroll = nil

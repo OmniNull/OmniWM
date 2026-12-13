@@ -17,16 +17,18 @@ macOS has its own tiling, which starts when you drag a window to a screen edge o
 
 Drag the window by its title bar. It lifts off the strip and follows the pointer, and its old place stays open as an empty **home spot**.
 
+On a horizontal strip, aim with the centre of the title bar, even if you grabbed it near one end. Near the screen edge the drop target shifts towards the pointer. Watch where the **drop space** opens before you let go.
+
 ![Dragging Notes past the window next to it: a narrow gap opens on Editor's far side, and Notes lands there on release.](../../../assets/macos-fusion/move-neighbour.svg)
 
 ![Pausing on Mail moves the home spot next to it, and the windows in between slide over.](../../../assets/macos-fusion/move-shelf.svg)
 
-![The left half of a window lands yours on its left, the right half on its right.](../../../assets/macos-fusion/target-halves.svg)
+![A quick release over the left half of a window lands yours on its left, and over the right half on its right.](../../../assets/macos-fusion/target-halves.svg)
 
-- **The window next to it:** move about 20 points onto the window beside the one you're dragging. A narrow **drop space** opens on its far side, and that window stays where it is.
+- **The window next to it:** pause over its far third to swap places. A narrow drop space opens beyond it. Pausing over the third nearest the home spot keeps the original order.
 - **A window further along:** pause on it. When everything involved fits on screen, the home spot moves next to it and the windows in between slide over. What you see is where the window will land.
-- **Which side:** the half of the window you pause on decides. The left half lands yours to its left, the right half to its right.
-- **Crossing is safe:** nothing moves until you pause, so you can sweep across several windows to reach the one you want. Letting go over a window before anything opened still lands yours on its far side.
+- **Which side:** pause over the left or right third to land on that side. Pausing over the middle third opens a [stacking hint](#stacks-and-tabs) when the target has room for one.
+- **Quick release:** you can sweep across several windows. If you let go before a gap or hint opens, the left half of the target lands your window to its left and the right half to its right. This also applies to the window next to you.
 - **Changing your mind:** move back over the home spot, or over the half of a window that faces it, and the window goes back to its old place. Esc doesn't cancel a drag; drag the window back, or use Undo afterwards.
 - **The view stays:** after a drop, the strip goes back to where it was before the drag if the dropped window is visible there.
 - **Keys don't change a drag:** holding `Option`, `Command`, `Control` or `Shift` while dragging a title bar makes no difference. Use the title bar to move a window. Modified drags inside window content are left to the app.
