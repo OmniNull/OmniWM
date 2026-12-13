@@ -57,7 +57,7 @@ extension MouseEventHandler {
             workspaceId: wsId,
             monitor: monitor
         )
-        controller.niriLayoutHandler.cancelActiveAnimations(for: wsId)
+        controller.niriLayoutHandler.cancelActiveAnimations(for: wsId, finishFocusWarp: false)
         let currentViewOffset = controller.workspaceManager.niriViewportState(for: wsId).viewOffset
         guard engine.interactiveResizeBegin(
             windowId: tiledWindow.id,

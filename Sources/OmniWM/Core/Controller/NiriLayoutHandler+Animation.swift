@@ -240,7 +240,7 @@ extension NiriLayoutHandler {
         )
     }
 
-    func cancelActiveAnimations(for workspaceId: WorkspaceDescriptor.ID) {
+    func cancelActiveAnimations(for workspaceId: WorkspaceDescriptor.ID, finishFocusWarp: Bool = true) {
         guard let controller else { return }
 
         let hadScrollAnimation = scrollAnimationByDisplay.values.contains(workspaceId)
@@ -249,19 +249,26 @@ extension NiriLayoutHandler {
             controller.layoutRefreshController.stopScrollAnimation(for: displayId)
         }
 
-        guard hadScrollAnimation || hadMotion,
-              let engine = controller.niriEngine,
-              let monitor = controller.workspaceManager.monitor(for: workspaceId),
-              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
-        else {
-            return
+        guard hadScrollAnimation || hadMotion else { return }
+        let applied = if let engine = controller.niriEngine,
+                         let monitor = controller.workspaceManager.monitor(for: workspaceId),
+                         controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
+        {
+            applyFramesOnDemand(
+                wsId: workspaceId,
+                state: controller.workspaceManager.niriViewportState(for: workspaceId),
+                engine: engine,
+                monitor: monitor
+            )
+        } else {
+            false
         }
-        applyFramesOnDemand(
-            wsId: workspaceId,
-            state: controller.workspaceManager.niriViewportState(for: workspaceId),
-            engine: engine,
-            monitor: monitor
-        )
+        guard controller.deferredNiriFocusWarp?.workspaceId == workspaceId else { return }
+        if applied, finishFocusWarp {
+            controller.retryDeferredNiriFocusWarp()
+        } else {
+            controller.deferredNiriFocusWarp = nil
+        }
     }
 
     @discardableResult

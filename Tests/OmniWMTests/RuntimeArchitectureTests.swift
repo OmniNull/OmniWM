@@ -729,6 +729,23 @@ final class RuntimeArchitectureTests: XCTestCase {
 
     @MainActor
     func testNiriKeyboardConfirmedFocusMovesMouseToFocusedWindowAfterAnimationSettles() throws {
+        try assertNiriFocusWarpAfterScroll(.settled)
+    }
+
+    @MainActor
+    func testMinimizingAnotherWindowDuringNiriScrollFinishesDeferredWarp() throws {
+        try assertNiriFocusWarpAfterScroll(.neighborMinimized)
+    }
+
+    @MainActor
+    func testInterruptingNiriScrollForResizeDropsDeferredWarp() throws {
+        try assertNiriFocusWarpAfterScroll(.resize)
+    }
+
+    private enum ScrollEnd { case settled, neighborMinimized, resize }
+
+    @MainActor
+    private func assertNiriFocusWarpAfterScroll(_ end: ScrollEnd) throws {
         let fixture = try Self.managedNiriActivationFixture(
             origin: .keyboardOrProgrammatic,
             pid: 765_703,
@@ -756,11 +773,36 @@ final class RuntimeArchitectureTests: XCTestCase {
         )
         XCTAssertTrue(warpedPoints.isEmpty)
 
-        controller.niriLayoutHandler.tickScrollAnimation(targetTime: 0, displayId: monitor.displayId)
+        XCTAssertEqual(controller.deferredNiriFocusWarp?.token, token)
+        switch end {
+        case .neighborMinimized:
+            let neighbor = controller.workspaceManager.addWindow(
+                AXWindowRef(element: AXUIElementCreateApplication(765_714), windowId: 765_814),
+                pid: 765_714, windowId: 765_814, to: workspaceId
+            )
+            XCTAssertTrue(controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId))
+            XCTAssertTrue(controller.axEventHandler.updateWindowMinimizedState(true, token: neighbor))
+        case .resize:
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let began = controller.workspaceManager.withEngineMutationScope(in: workspaceId) {
+                controller.mouseEventHandler.beginNiriResize(
+                    window: node, engine: engine, wsId: workspaceId, at: movingFrame.center, source: .mouse(.right)
+                )
+            }
+            XCTAssertTrue(began)
+        case .settled:
+            controller.niriLayoutHandler.tickScrollAnimation(targetTime: 0, displayId: monitor.displayId)
+        }
+        XCTAssertFalse(controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId))
+        XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, token)
+        XCTAssertNil(controller.deferredNiriFocusWarp)
 
         let settledFrame = try XCTUnwrap(controller.preferredKeyboardFocusFrame(for: token))
         XCTAssertNotEqual(movingFrame.center, settledFrame.center)
-        XCTAssertEqual(warpedPoints, [ScreenCoordinateSpace.toWindowServer(point: settledFrame.center)])
+        XCTAssertEqual(
+            warpedPoints,
+            end == .resize ? [] : [ScreenCoordinateSpace.toWindowServer(point: settledFrame.center)]
+        )
     }
 
     @MainActor
