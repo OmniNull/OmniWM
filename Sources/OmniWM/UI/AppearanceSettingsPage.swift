@@ -74,6 +74,16 @@ struct AppearanceSettingsPage: View {
                     "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
                 )
 
+                Picker("Slide Direction", selection: $settings.workspaceSlideDirection) {
+                    ForEach(WorkspaceSlideDirection.allCases) { direction in
+                        Text(direction.displayName).tag(direction)
+                    }
+                }
+                .id("Slide Direction")
+                .disabled(!controller.motionPolicy.animationsEnabled || !settings.slideWorkspaceSwitches)
+                .settingsField(.generalWorkspaceSlideDirection)
+                SettingsCaption("Applies to the switches above. Trackpad swipes follow your fingers.")
+
                 SettingsSliderRow(
                     field: .init(.generalAnimationSpeed),
                     label: "Tiling Animation Speed",

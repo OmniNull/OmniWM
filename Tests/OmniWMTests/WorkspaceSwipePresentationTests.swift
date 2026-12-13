@@ -712,6 +712,34 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         swipe.cancelAll(reason: "test-complete")
     }
 
+    func testSlideDirectionOverridesTheSwipeAxisForKeyboardSlidesOnly() throws {
+        for (direction, horizontal) in [
+            (WorkspaceSlideDirection.swipe, false), (.horizontal, true), (.vertical, false)
+        ] {
+            var mediaTime = 0.0
+            let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
+            controller.settings.workspaceSlideDirection = direction
+            let next = try XCTUnwrap(controller.workspaceManager.nextWorkspaceInOrder(
+                on: monitor.id, from: source, wrapAround: true
+            ))
+            XCTAssertTrue(swipe.animateSwitch(to: next.id, on: monitor.id, isNext: true))
+            mediaTime = slideDuration(controller) / 2
+            swipe.tick(displayId: monitor.displayId, timestamp: mediaTime)
+
+            let offset = try XCTUnwrap(swipe.flights[monitor.id]).offset(destination: true)
+
+            if horizontal {
+                XCTAssertGreaterThan(offset.dx, 0)
+                XCTAssertEqual(offset.dy, 0)
+            } else {
+                XCTAssertEqual(offset.dx, 0)
+                XCTAssertLessThan(offset.dy, 0)
+            }
+            XCTAssertEqual(controller.settings.gestures.effectiveWorkspaceSwipeAxis, .vertical)
+            swipe.cancelAll(reason: "test-complete")
+        }
+    }
+
     func testShortcutDuringSettlingSwipeCountsFromTheSwipeOnlyWhileSlidesAreOn() throws {
         for slides in [false, true] {
             let (controller, swipe, monitor, source) = try fixture()

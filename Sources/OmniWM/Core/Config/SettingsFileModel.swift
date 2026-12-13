@@ -51,6 +51,7 @@ struct SettingsFileModel: Codable, Equatable {
         var animationsEnabled: Bool
         var animationSpeed: Double?
         var slideWorkspaceSwitches: Bool?
+        var workspaceSlideDirection: WorkspaceSlideDirection?
         var focusBorderFadeIn: Bool?
         var focusBorderFadeInDuration: Double?
         var pausePalettePasteDuringSecureInput: Bool?
@@ -83,6 +84,7 @@ extension SettingsFileModel.General {
             animationsEnabled: export.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(export.animationSpeed),
             slideWorkspaceSwitches: export.slideWorkspaceSwitches,
+            workspaceSlideDirection: export.workspaceSlideDirection,
             focusBorderFadeIn: export.focusBorderFadeIn,
             focusBorderFadeInDuration: FocusBorderFadeDuration.normalized(export.focusBorderFadeInDuration),
             pausePalettePasteDuringSecureInput: export.pausePalettePasteDuringSecureInput,
@@ -255,6 +257,7 @@ extension SettingsFileModel {
             animationsEnabled: general.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(general.animationSpeed ?? 1),
             slideWorkspaceSwitches: general.slideWorkspaceSwitches ?? false,
+            workspaceSlideDirection: general.workspaceSlideDirection ?? .swipe,
             pausePalettePasteDuringSecureInput: general.pausePalettePasteDuringSecureInput ?? true,
             showSecureInputExplanation: general.showSecureInputExplanation ?? true,
             launcher: launcher,

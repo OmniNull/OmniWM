@@ -91,6 +91,7 @@ enum SettingsFieldID: String, CaseIterable {
     case generalSlideWorkspaceSwitches = "general.slideWorkspaceSwitches"
     case generalSystemHyperTrigger = "general.systemHyperTrigger"
     case generalUpdateChecksEnabled = "general.updateChecksEnabled"
+    case generalWorkspaceSlideDirection = "general.workspaceSlideDirection"
     case generalWorkspaceAutoBackAndForth = "general.workspaceAutoBackAndForth"
     case generalWorkspaceSwitchWrapAround = "general.workspaceSwitchWrapAround"
     case gesturesDwindleGroupDragAcrossDisplays = "gestures.dwindleGroupDragAcrossDisplays"
