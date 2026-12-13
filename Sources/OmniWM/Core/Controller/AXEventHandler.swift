@@ -29,6 +29,7 @@ final class AXEventHandler {
     private var nextActivationObservationGeneration: UInt64 = 1
     private var latestActivationObservationGeneration: UInt64 = 0
     var latestNativeActivationPID: pid_t?
+    var activatingTabAnchor: InitialTabAnchor?
     var terminalFrameFailureStateByWindowId: [Int: TerminalFrameFailureState] = [:]
     var admissionQuarantineByWindowId: [Int: AdmissionQuarantine] = [:]
     var identityAliasesByWindowId: [Int: WindowIdentityAliasHistory] = [:]
@@ -267,23 +268,17 @@ extension AXEventHandler {
         causalGeneration: UInt64?,
         controller: WMController
     ) -> UInt64 {
-        recordNiriCreateFocusTrace(
-            .init(
-                kind: .activationSourceObserved(
-                    pid: pid,
-                    source: source
-                )
-            )
-        )
+        recordNiriCreateFocusTrace(.init(kind: .activationSourceObserved(pid: pid, source: source)))
         controller.scratchpadStacking.noteScratchpadStackingAppActivation(pid: pid, source: source)
-        if let causalGeneration {
-            return causalGeneration
-        }
-        invalidateActivationObservations()
+        if let causalGeneration { return causalGeneration }
+        let repeatsActivation = activatingTabAnchor?.activatingPID == pid
+            && controller.workspaceManager.nativeFocusOwner == .external(pid: pid, windowId: nil)
+        invalidateActivationObservations(preservingTabAnchor: repeatsActivation)
         return latestActivationObservationGeneration
     }
 
-    func invalidateActivationObservations() {
+    func invalidateActivationObservations(preservingTabAnchor: Bool = false) {
+        if !preservingTabAnchor { activatingTabAnchor = nil }
         latestActivationObservationGeneration = nextActivationObservationGeneration
         nextActivationObservationGeneration &+= 1
     }

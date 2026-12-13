@@ -108,7 +108,7 @@ extension AXEventHandler {
         controller: WMController,
         nativeSpaceMonitorId: Monitor.ID? = nil
     ) -> WindowCreatePlacementContext {
-        var initialPlacementAnchor: WindowToken?
+        var initialPlacementAnchor: InitialTabAnchor?
         let focusedWorkspaceId = resolveFocusedPlacementWorkspaceId(
             controller: controller, initialPlacementAnchor: &initialPlacementAnchor
         )
@@ -141,15 +141,20 @@ extension AXEventHandler {
     }
 
     private func resolveFocusedPlacementWorkspaceId(
-        controller: WMController, initialPlacementAnchor: inout WindowToken?
+        controller: WMController, initialPlacementAnchor: inout InitialTabAnchor?
     ) -> WorkspaceDescriptor.ID? {
         guard let focusedToken = controller.workspaceManager.nativeManagedFocusToken,
               let workspaceId = controller.workspaceManager.workspace(for: focusedToken)
         else {
+            if let anchor = activatingTabAnchor, let external = controller.workspaceManager.externalFocusIdentity,
+               external.pid == anchor.activatingPID, external.windowId == nil
+            {
+                initialPlacementAnchor = anchor
+            }
             return nil
         }
         if controller.initialPlacementPolicies.canUseFocusedTab {
-            initialPlacementAnchor = focusedToken
+            initialPlacementAnchor = InitialTabAnchor(token: focusedToken, workspaceId: workspaceId)
         }
         return workspaceId
     }
