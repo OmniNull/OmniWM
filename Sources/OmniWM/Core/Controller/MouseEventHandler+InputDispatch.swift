@@ -328,6 +328,15 @@ extension MouseEventHandler {
         receiveAnnotatedNativeMouseDragged(at: location, windowIdUnderPointer: windowIdUnderPointer)
     }
 
+    private static func crossedResizeEdge(from press: CGPoint, to point: CGPoint, in frame: CGRect) -> Bool {
+        guard frame.contains(press) else { return false }
+        let inset = NiriLayoutEngine.doubleClickEdgeInset
+        return press.x >= frame.maxX - inset && point.x >= frame.maxX
+            || press.x < frame.minX + inset && point.x < frame.minX
+            || press.y >= frame.maxY - inset && point.y >= frame.maxY
+            || press.y < frame.minY + inset && point.y < frame.minY
+    }
+
     func receiveAnnotatedNativeMouseDragged(at location: CGPoint, windowIdUnderPointer: Int?) {
         guard state.awaitsNativeTitleBarDragTarget,
               state.nativeTitleBarDrag == nil,
@@ -350,17 +359,24 @@ extension MouseEventHandler {
         }
         let released = state.nativeTitleBarDragFallbackReleased
         let fallbackToken = state.nativeTitleBarDragFallbackToken
-        if released, let fallbackToken, fallbackToken != entry.token {
-            retainNativeResizeCorrection(for: fallbackToken)
+        var target = entry.token
+        if let fallbackToken, fallbackToken != target {
+            if released {
+                retainNativeResizeCorrection(for: fallbackToken)
+            } else if let start = state.nativeResizeStart, start.token == fallbackToken,
+                      Self.crossedResizeEdge(from: start.location, to: location, in: start.frame)
+            {
+                target = fallbackToken
+            }
         }
-        correctDeferredNativeResizeFrameIfNeeded(excluding: entry.token)
+        correctDeferredNativeResizeFrameIfNeeded(excluding: target)
         state.awaitsNativeTitleBarDragTarget = false
         state.nativeTitleBarDragFallbackToken = nil
         state.nativeTitleBarDragFallbackReleased = false
-        state.nativeTitleBarDrag = .init(token: entry.token)
+        state.nativeTitleBarDrag = .init(token: target)
         if let fallbackToken { recheckRetainedNativeResizeCorrection(for: fallbackToken) }
-        if state.nativeCrossDisplayMove?.token != entry.token {
-            captureNativeCrossDisplayMove(for: entry.token)
+        if state.nativeCrossDisplayMove?.token != target {
+            captureNativeCrossDisplayMove(for: target)
         }
         confirmNativeMouseDrag(at: location, button: .left)
         if released { finishNativeTitleBarDragIfNeeded(button: .left) }
