@@ -5,11 +5,16 @@ import ApplicationServices
 import Foundation
 
 extension AXEventHandler.LifecycleQueries {
-    mutating func nextReadyQuery() -> AXEventHandler.LifecycleQuery? {
-        guard !pending.isEmpty else { return nil }
-        guard !destructionProbes.isEmpty else { return pending.removeFirst() }
+    mutating func activate(at index: Int) -> AXEventHandler.LifecycleQuery {
+        let request = index == pending.startIndex ? pending.removeFirst() : pending.remove(at: index)
+        active = request
+        return request
+    }
 
-        var waitingWindows = Set<UInt32>()
+    mutating func nextReadyIndex() -> Int? {
+        guard !pending.isEmpty else { return nil }
+
+        waitingWindows.removeAll(keepingCapacity: true)
         for index in pending.indices {
             let query = pending[index]
             guard destructionProbes[query.windowId] == nil, !waitingWindows.contains(query.windowId) else { continue }
@@ -19,7 +24,7 @@ extension AXEventHandler.LifecycleQueries {
                 waitingWindows.insert(query.windowId)
                 continue
             }
-            return pending.remove(at: index)
+            return index
         }
         return nil
     }
@@ -48,14 +53,42 @@ extension AXEventHandler.LifecycleQueries {
 }
 
 extension AXEventHandler {
-    // Some apps (WhatsApp) keep a closed window alive, ordered out, in the WindowServer and
-    // post `closed` only on next activation. A dead AX element is the authoritative signal.
+    func startOrResumeLifecycleDrain() {
+        guard lifecycleQueries.task == nil else {
+            lifecycleQueries.resumeDrain()
+            return
+        }
+        lifecycleQueries.task = Task { @MainActor [weak self] in
+            while !Task.isCancelled, let self {
+                let index: Int
+                if self.lifecycleQueries.destructionProbes.isEmpty {
+                    guard !self.lifecycleQueries.pending.isEmpty else { break }
+                    index = self.lifecycleQueries.pending.startIndex
+                } else if let ready = self.lifecycleQueries.nextReadyIndex() {
+                    index = ready
+                } else {
+                    await self.waitForLifecycleWork()
+                    continue
+                }
+                let request = self.lifecycleQueries.activate(at: index)
+                await self.performLifecycleQuery(request)
+            }
+            guard !Task.isCancelled else { return }
+            self?.lifecycleQueries.task = nil
+        }
+    }
+
+    private func waitForLifecycleWork() async {
+        await withCheckedContinuation { lifecycleQueries.waitingForWork = $0 }
+    }
+
     func deferDestructionForAXProbe(
-        _ request: LifecycleQuery, windowInfo: WindowServerInfo?, observedAtSeq: UInt64
+        _ request: LifecycleQuery, identity: LifecycleIdentity, windowInfo: WindowServerInfo?, observedAtSeq: UInt64
     ) -> Bool {
-        guard case .spaceDestroyed = request.kind, windowInfo?.isOrderedIn == false,
-              let axRef = request.destructionIdentity?.axRef, let token = request.destructionIdentity?.token
-        else { return false }
+        guard let axRef = identity.axRef, let token = identity.token else { return false }
+        var pending = request
+        pending.destructionIdentity = identity
+        let sequence = request.sequence
 
         let windowId = request.windowId
         let probe = lifecycleQueries.probe
@@ -65,7 +98,7 @@ extension AXEventHandler {
             let invalid = await probe(axRef, worker)
             guard !Task.isCancelled, let self,
                   let current = self.lifecycleQueries.destructionProbes[windowId]?.request,
-                  current.sequence == request.sequence, let identity = current.destructionIdentity
+                  current.sequence == sequence, let identity = current.destructionIdentity
             else { return }
             lifecycleQueries.destructionProbes[windowId] = nil
             applyLifecycleObservation(
@@ -75,7 +108,7 @@ extension AXEventHandler {
             finishLifecycleQuery(current)
             lifecycleQueries.resumeDrain()
         }
-        lifecycleQueries.destructionProbes[windowId] = (request, task)
+        lifecycleQueries.destructionProbes[windowId] = (pending, task)
         return true
     }
 }

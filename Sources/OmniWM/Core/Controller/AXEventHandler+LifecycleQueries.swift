@@ -73,6 +73,7 @@ extension AXEventHandler {
         var nextSequence: UInt64 = 1
         var task: Task<Void, Never>?
         var destructionProbes: [UInt32: (request: LifecycleQuery, task: Task<Void, Never>)] = [:]
+        var waitingWindows: Set<UInt32> = []
         var waitingForWork: CheckedContinuation<Void, Never>?
         var deferredCloseProbeExpiration: IntentID?
         var borderSuppressions: [WindowToken: BorderSuppression] = [:]
@@ -120,23 +121,7 @@ extension AXEventHandler {
         )
         lifecycleQueries.nextSequence &+= 1
         lifecycleQueries.pending.append(query)
-        guard lifecycleQueries.task == nil else {
-            lifecycleQueries.resumeDrain()
-            return
-        }
-        lifecycleQueries.task = Task { @MainActor [weak self] in
-            while !Task.isCancelled, let self {
-                if let request = self.lifecycleQueries.nextReadyQuery() {
-                    self.lifecycleQueries.active = request
-                    await self.performLifecycleQuery(request)
-                } else if self.lifecycleQueries.destructionProbes.isEmpty {
-                    self.lifecycleQueries.task = nil
-                    return
-                } else {
-                    await withCheckedContinuation { self.lifecycleQueries.waitingForWork = $0 }
-                }
-            }
-        }
+        startOrResumeLifecycleDrain()
     }
 
     private func coalescePendingLifecycleQuery(windowId: UInt32, kind: LifecycleQueryKind) -> Bool {
@@ -240,7 +225,7 @@ extension AXEventHandler {
         }
     }
 
-    private func performLifecycleQuery(_ request: LifecycleQuery) async {
+    func performLifecycleQuery(_ request: LifecycleQuery) async {
         defer {
             if lifecycleQueries.destructionProbes[request.windowId] == nil { finishLifecycleQuery(request) }
         }
@@ -261,12 +246,22 @@ extension AXEventHandler {
                 return
             }
         }
-        guard !Task.isCancelled, let active = lifecycleQueries.active, active.sequence == request.sequence,
+        guard !Task.isCancelled, lifecycleQueries.active?.sequence == request.sequence,
               isCurrentLifecycleCreate(request) else { return }
+        let appliedIdentity = lifecycleQueries.active?.destructionIdentity ?? identity
         lifecycleQueries.active = nil
-        if deferDestructionForAXProbe(active, windowInfo: info, observedAtSeq: observedAtSeq) { return }
+        if case .spaceDestroyed = request.kind, info?.isOrderedIn == false,
+           deferDestructionForAXProbe(
+               request,
+               identity: appliedIdentity,
+               windowInfo: info,
+               observedAtSeq: observedAtSeq
+           )
+        {
+            return
+        }
         applyLifecycleObservation(
-            request, identity: active.destructionIdentity ?? identity, observedAtSeq: observedAtSeq, windowInfo: info
+            request, identity: appliedIdentity, observedAtSeq: observedAtSeq, windowInfo: info
         )
     }
 

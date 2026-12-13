@@ -567,7 +567,7 @@ final class WindowLifecycleQueryTests: XCTestCase {
         let readRole: @Sendable (AXWindowRef) -> AXError = { _ in
             if timeouts.read() == 1 {
                 firstReading.fulfill()
-                _ = releaseFirstRead.wait(timeout: .now() + 5)
+                XCTAssertEqual(releaseFirstRead.wait(timeout: .now() + failureBound), .success)
                 return .success
             }
             return .invalidUIElement
@@ -606,7 +606,7 @@ final class WindowLifecycleQueryTests: XCTestCase {
         let started = expectation(description: "AX worker busy")
         worker.runInLoopAsync { _ in
             started.fulfill()
-            _ = releaseWorker.wait(timeout: .now() + 5)
+            XCTAssertEqual(releaseWorker.wait(timeout: .now() + failureBound), .success)
         }
         await fulfillment(of: [started], timeout: failureBound)
         let timeouts = LifecycleProbeTimeouts()
@@ -664,7 +664,8 @@ final class WindowLifecycleQueryTests: XCTestCase {
             return queries.count == 1 ? retained : nil
         }
         let task = try await startGatedProbe(handler, gate: gate, invalid: false)
-        for _ in 0 ..< 20 { handler.handleCGSEvent(.orderChanged(windowId: retained.id)) }
+        handler.handleCGSEvent(.orderChanged(windowId: retained.id))
+        handler.handleCGSEvent(.orderChanged(windowId: retained.id))
         handler.handleCGSEvent(.closed(windowId: retained.id))
         handler.handleCGSEvent(.closed(windowId: otherId))
         handler.handleCGSEvent(.orderChanged(windowId: markerId))
@@ -871,7 +872,7 @@ private struct StalledProbe {
                 axRef, on: worker, setTimeout: { _, _ in .success },
                 readRole: { _ in
                     reading.fulfill()
-                    _ = gate.wait(timeout: .now() + 5)
+                    XCTAssertEqual(gate.wait(timeout: .now() + failureBound), .success)
                     return .invalidUIElement
                 }
             )
