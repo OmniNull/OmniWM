@@ -83,6 +83,28 @@ final class HostedWindowPresentationTests: XCTestCase {
         }
     }
 
+    func testIPCWindowFramesUseLocalBoundsForHostedWindows() throws {
+        let fixture = try HostedPresentationFixture()
+        defer { fixture.close() }
+        let hosted = try fixture.add(fixture.notes)
+        let localFrame = try XCTUnwrap(fixture.controller.shellAppWindowManager.frame(for: hosted.token))
+        var batches: [[UInt32]] = []
+        let router = IPCQueryRouter(controller: fixture.controller, appVersion: nil, sessionToken: "hosted-frames")
+        router.windowBoundsProvider = { ids in
+            batches.append(ids)
+            return [:]
+        }
+        let request = IPCQueryRequest(name: .windows, fields: ["window-id", "frame"])
+        let hostedOnly = router.windowsResult(request).windows
+        XCTAssertEqual(hostedOnly.map(\.frame), [IPCRect(localFrame)])
+        XCTAssertTrue(batches.isEmpty)
+
+        let external = try fixture.addExternal()
+        let mixed = router.windowsResult(request).windows
+        XCTAssertEqual(batches, [[UInt32(external.windowId)]])
+        XCTAssertEqual(mixed.first { $0.windowId == hosted.windowId }?.frame, IPCRect(localFrame))
+    }
+
     func testSwitcherPresentsDeclaredTitlesAndIconsWithTheExactHandles() throws {
         let fixture = try HostedPresentationFixture()
         defer { fixture.close() }

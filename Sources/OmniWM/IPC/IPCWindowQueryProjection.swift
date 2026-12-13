@@ -7,19 +7,38 @@ import OmniWMIPC
 
 @MainActor
 struct IPCWindowQueryProjection {
+    private struct Match {
+        let entry: WindowState
+        let isFullscreen: Bool
+        let isVisible: Bool?
+        let isAppHidden: Bool?
+        let columnIndex: Int?
+        let focusRank: Int?
+
+        var boundsId: UInt32? {
+            switch entry.target {
+            case let .external(reference): UInt32(reference.windowId)
+            case .steamUpdater: UInt32(entry.windowId)
+            case .hosted: nil
+            }
+        }
+    }
+
     private let controller: WMController
     private let sessionToken: String
     private let selectors: IPCQuerySelectors
     private let fields: Set<String>?
     private let sort: IPCQuerySort?
     private let focusedToken: WindowToken?
+    private let windowBoundsProvider: ([UInt32]) -> [UInt32: CGRect]
     private let windowOrderedInProvider: (UInt32) -> Bool?
 
     init(
         controller: WMController,
         sessionToken: String,
         request: IPCQueryRequest,
-        windowOrderedInProvider: @escaping (UInt32) -> Bool?
+        windowOrderedInProvider: @escaping (UInt32) -> Bool?,
+        windowBoundsProvider: @escaping ([UInt32]) -> [UInt32: CGRect] = { SkyLight.shared.getWindowBounds($0) }
     ) {
         self.controller = controller
         self.sessionToken = sessionToken
@@ -28,9 +47,21 @@ struct IPCWindowQueryProjection {
         sort = request.sort
         focusedToken = controller.workspaceManager.nativeManagedFocusToken
         self.windowOrderedInProvider = windowOrderedInProvider
+        self.windowBoundsProvider = windowBoundsProvider
     }
 
     func result() -> IPCWindowsQueryResult {
+        let matches = matchingWindows()
+        let includesFrame = IPCQuerySelection.include("frame", in: fields)
+        let ids = includesFrame ? matches.compactMap(\.boundsId) : []
+        let bounds = ids.isEmpty ? [:] : windowBoundsProvider(ids)
+        let windows = matches.map { match in
+            windowSnapshot(match, frame: includesFrame ? windowFrame(match, bounds: bounds) : nil)
+        }
+        return IPCWindowsQueryResult(windows: windows)
+    }
+
+    private func matchingWindows() -> [Match] {
         let includesColumnIndex = IPCQuerySelection.include("column-index", in: fields)
         let includesFocusRank = IPCQuerySelection.include("focus-rank", in: fields)
         let includesVisibility = IPCQuerySelection.include("is-visible", in: fields)
@@ -41,7 +72,7 @@ struct IPCWindowQueryProjection {
         if includesFocusRank || sort == .mru {
             controller.workspaceManager.indexWindowFocusRanks(into: &focusRanks)
         }
-        let ranked = IPCQuerySelection.orderedWorkspaces(controller: controller).flatMap { workspace in
+        let matches = IPCQuerySelection.orderedWorkspaces(controller: controller).flatMap { workspace in
             let topology = controller.workspaceManager.layoutTopology(for: workspace.id)
             let workspaceShown = needsVisibility && visibleWorkspaceIds.contains(workspace.id)
             let columnIndexByToken = includesColumnIndex
@@ -51,7 +82,7 @@ struct IPCWindowQueryProjection {
                 controller.workspaceManager.entries(in: workspace.id),
                 topology: topology
             )
-            .compactMap { entry -> (Int?, IPCWindowQuerySnapshot)? in
+            .compactMap { entry -> Match? in
                 guard matchesNonVisibilitySelectors(entry) else { return nil }
                 let isAppHidden = (needsVisibility || includesAppHidden)
                     && controller.workspaceManager.isAppHidden(pid: entry.pid)
@@ -59,41 +90,26 @@ struct IPCWindowQueryProjection {
                     && entry.isModelVisible(workspaceShown: workspaceShown, appHidden: isAppHidden)
                     && (windowOrderedInProvider(UInt32(entry.windowId)) ?? true)
                 guard selectors.visible != true || isVisible else { return nil }
-                let focusRank = focusRanks[entry.token]
-                return (focusRank, windowSnapshot(
-                    from: entry,
+                return Match(
+                    entry: entry,
                     isFullscreen: topology.isFullscreen(entry.token),
-                    visibility: (includesVisibility ? isVisible : nil, includesAppHidden ? isAppHidden : nil),
+                    isVisible: includesVisibility ? isVisible : nil,
+                    isAppHidden: includesAppHidden ? isAppHidden : nil,
                     columnIndex: columnIndexByToken?[entry.token],
-                    focusRank: includesFocusRank ? focusRank : nil
-                ))
+                    focusRank: focusRanks[entry.token]
+                )
             }
         }
 
-        let ordered = switch sort {
-        case .mru:
-            ranked.enumerated().sorted { lhs, rhs in
-                (lhs.element.0 ?? .max, lhs.offset) < (rhs.element.0 ?? .max, rhs.offset)
-            }.map(\.element.1)
-        case nil:
-            ranked.map(\.1)
-        }
-        return IPCWindowsQueryResult(windows: ordered)
+        guard sort == .mru else { return matches }
+        return matches.sorted { ($0.focusRank ?? .max) < ($1.focusRank ?? .max) }
     }
 
-    private func windowSnapshot(
-        from entry: WindowState,
-        isFullscreen: Bool,
-        visibility: (isVisible: Bool?, isAppHidden: Bool?),
-        columnIndex: Int?,
-        focusRank: Int?
-    ) -> IPCWindowQuerySnapshot {
-        let workspaceDescriptor = controller.workspaceManager.descriptor(for: entry.workspaceId)
-        let monitor = controller.workspaceManager.monitor(for: entry.workspaceId)
-        let appInfo = controller.appInfoCache.info(for: entry.pid)
+    private func windowSnapshot(_ match: Match, frame: CGRect?) -> IPCWindowQuerySnapshot {
+        let entry = match.entry
+        let manager = controller.workspaceManager
         let hosted = entry.target.hostedMetadata
-        let hiddenState = controller.workspaceManager.hiddenState(for: entry.token)
-        let scratchpadIndex = controller.workspaceManager.scratchpadIndex(for: entry.token)
+        let scratchpadIndex = manager.scratchpadIndex(for: entry.token)
 
         return IPCWindowQuerySnapshot(
             id: IPCQuerySelection.include("id", in: fields) ? IPCWindowOpaqueID.encode(
@@ -102,49 +118,49 @@ struct IPCWindowQueryProjection {
             ) : nil,
             pid: IPCQuerySelection.include("pid", in: fields) ? entry.pid : nil,
             windowId: IPCQuerySelection.include("window-id", in: fields) ? entry.windowId : nil,
-            workspace: IPCQuerySelection.include("workspace", in: fields) ? workspaceDescriptor.map { IPCWorkspaceRef(
-                descriptor: $0,
-                settings: controller.settings
-            ) } : nil,
-            display: IPCQuerySelection.include("display", in: fields) ? monitor.map(IPCDisplayRef.init(monitor:)) : nil,
+            workspace: IPCQuerySelection.include("workspace", in: fields)
+                ? manager.descriptor(for: entry.workspaceId).map { IPCWorkspaceRef(
+                    descriptor: $0, settings: controller.settings
+                ) } : nil,
+            display: IPCQuerySelection.include("display", in: fields)
+                ? manager.monitor(for: entry.workspaceId).map(IPCDisplayRef.init(monitor:)) : nil,
             app: IPCQuerySelection.include("app", in: fields)
-                ? hosted.map { IPCAppRef(name: $0.title, bundleId: $0.appId) } ?? IPCAppRef(appInfo: appInfo) : nil,
+                ? hosted.map { IPCAppRef(name: $0.title, bundleId: $0.appId) }
+                ?? IPCAppRef(appInfo: controller.appInfoCache.info(for: entry.pid)) : nil,
             title: IPCQuerySelection.include("title", in: fields) ? hosted?.title ?? AXWindowService
                 .titlePreferFast(windowId: UInt32(entry.windowId)) : nil,
-            frame: IPCQuerySelection.include("frame", in: fields) ? windowFrame(entry).map(IPCRect.init) : nil,
+            frame: frame.map(IPCRect.init),
             mode: IPCQuerySelection.include("mode", in: fields) ? IPCWindowMode(mode: entry.mode) : nil,
             layoutReason: IPCQuerySelection
                 .include("layout-reason", in: fields) ? IPCLayoutReason(reason: entry.layoutReason) : nil,
             manualOverride: IPCQuerySelection.include("manual-override", in: fields)
-                ? controller.workspaceManager.manualLayoutOverride(for: entry.token)
+                ? manager.manualLayoutOverride(for: entry.token)
                 .map(IPCManualWindowOverride.init(override:))
                 : nil,
             isFocused: IPCQuerySelection.include("is-focused", in: fields) ? (entry.token == focusedToken) : nil,
-            isFullscreen: IPCQuerySelection.include("is-fullscreen", in: fields) ? isFullscreen : nil,
-            isVisible: visibility.isVisible,
-            isAppHidden: visibility.isAppHidden,
+            isFullscreen: IPCQuerySelection.include("is-fullscreen", in: fields) ? match.isFullscreen : nil,
+            isVisible: match.isVisible,
+            isAppHidden: match.isAppHidden,
             isScratchpad: IPCQuerySelection.include("is-scratchpad", in: fields) ? scratchpadIndex != nil : nil,
             scratchpadIndex: IPCQuerySelection.include("scratchpad-index", in: fields) ? scratchpadIndex?
                 .rawValue : nil,
-            hiddenReason: IPCQuerySelection.include("hidden-reason", in: fields) ? hiddenState.map { hiddenState in
-                IPCHiddenReason(
-                    hiddenState: hiddenState,
-                    isInactiveTabMember: hiddenState.offscreenSide != nil
-                        && controller.workspaceManager.isInactiveTabMember(entry.token, in: entry.workspaceId)
-                )
-            } : nil,
-            columnIndex: columnIndex,
-            focusRank: focusRank
+            hiddenReason: IPCQuerySelection.include("hidden-reason", in: fields) ? manager
+                .hiddenState(for: entry.token).map { hiddenState in
+                    IPCHiddenReason(
+                        hiddenState: hiddenState,
+                        isInactiveTabMember: hiddenState.offscreenSide != nil
+                            && manager.isInactiveTabMember(entry.token, in: entry.workspaceId)
+                    )
+                } : nil,
+            columnIndex: match.columnIndex,
+            focusRank: IPCQuerySelection.include("focus-rank", in: fields) ? match.focusRank : nil
         )
     }
 
-    private func windowFrame(_ entry: WindowState) -> CGRect? {
-        if entry.target == .steamUpdater {
-            return SkyLight.shared.getWindowBounds(UInt32(entry.windowId))
-                .map(ScreenCoordinateSpace.toAppKit(rect:)) ?? entry.observedState.frame
-        }
-        guard let axRef = entry.axRef else { return controller.shellAppWindowManager.frame(for: entry.token) }
-        return AXWindowService.framePreferFast(axRef)
+    private func windowFrame(_ match: Match, bounds: [UInt32: CGRect]) -> CGRect? {
+        guard let id = match.boundsId else { return controller.shellAppWindowManager.frame(for: match.entry.token) }
+        if let frame = bounds[id] { return ScreenCoordinateSpace.toAppKit(rect: frame) }
+        return match.entry.target == .steamUpdater ? match.entry.observedState.frame : nil
     }
 
     private func matchesNonVisibilitySelectors(_ entry: WindowState) -> Bool {
