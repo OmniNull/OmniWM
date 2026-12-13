@@ -508,27 +508,30 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     func testKeyboardSlideStartsAfterPreviewCapture() throws {
         var mediaTime = 0.0
+        var captureDuration: TimeInterval = 0
         let preview = WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(),
-            backdrop: try makeBackdrop { mediaTime += 1 },
+            backdrop: try makeBackdrop { mediaTime += captureDuration },
             hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
         )
         let (controller, swipe, monitor, source) = try fixture(
             previewSurface: preview,
             mediaTimeProvider: { mediaTime }
         )
+        let duration = slideDuration(controller)
+        captureDuration = duration
         let manager = controller.workspaceManager
         let next = try XCTUnwrap(manager.nextWorkspaceInOrder(on: monitor.id, from: source, wrapAround: true))
 
         XCTAssertTrue(swipe.animateSwitch(to: next.id, on: monitor.id, isNext: true))
         let flight = try XCTUnwrap(swipe.flights[monitor.id])
         swipe.didSubmitPlacement(flight)
-        XCTAssertEqual(mediaTime, 1)
+        XCTAssertEqual(mediaTime, captureDuration)
         XCTAssertEqual(flight.motion.progress(at: mediaTime), 0)
-        swipe.tick(displayId: monitor.displayId, timestamp: mediaTime + 1.0 / 60)
+        swipe.tick(displayId: monitor.displayId, timestamp: mediaTime + duration / 2)
         XCTAssertGreaterThan(flight.progress, 0)
         XCTAssertLessThan(flight.progress, 1)
-        swipe.tick(displayId: monitor.displayId, timestamp: mediaTime + 1)
+        swipe.tick(displayId: monitor.displayId, timestamp: mediaTime + duration)
         XCTAssertFalse(swipe.hasPresentation)
     }
 
