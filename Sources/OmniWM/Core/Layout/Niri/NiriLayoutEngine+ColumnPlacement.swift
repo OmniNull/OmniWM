@@ -315,7 +315,7 @@ extension NiriLayoutEngine {
                 at: pass.context.time,
                 orientation: pass.context.orientation
             ).roundedToPhysicalPixels(scale: pass.context.area.scale)
-            guard !frame.intersection(pass.context.area.viewFrame).isEmpty else { continue }
+            guard NiriMonitorPlaneGeometry.overlaps(frame, pass.context.area.viewFrame) else { continue }
             result[window.token] = frame
         }
     }
