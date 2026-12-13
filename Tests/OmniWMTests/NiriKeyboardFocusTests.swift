@@ -305,7 +305,19 @@ final class NiriKeyboardFocusTests: XCTestCase {
         try checkScrollCoverage(.moves)
     }
 
-    private func checkScrollCoverage(_ coverage: ScrollCoverage, sharedPid: Bool = true) throws {
+    func testScrollingKeepsARevealedScratchpadAboveTheIncomingColumn() throws {
+        try checkScrollCoverage(.landing, navigation: .wheel)
+        try checkScrollCoverage(.landing, sharedPid: false, navigation: .wheel)
+        try checkScrollCoverage(.landing, navigation: .edge)
+    }
+
+    private enum Navigation {
+        case keyboard, wheel, edge
+    }
+
+    private func checkScrollCoverage(
+        _ coverage: ScrollCoverage, sharedPid: Bool = true, navigation: Navigation = .keyboard
+    ) throws {
         try withFixture(selection: 1, sharedPid: sharedPid, halfWidthColumns: true) { fixture in
             let controller = fixture.controller
             controller.setFocusFollowsMouse(false)
@@ -365,6 +377,10 @@ final class NiriKeyboardFocusTests: XCTestCase {
                 WindowAdmissionTestSupport.axRef(for: floating), pid: floating.pid, windowId: floating.windowId,
                 to: fixture.workspaceId, mode: .floating
             )
+            if navigation != .keyboard {
+                XCTAssertTrue(manager.setScratchpadMembership(floating, to: 1))
+                XCTAssertTrue(manager.setRevealedScratchpad(1))
+            }
             let floatingId = UInt32(floating.windowId)
             let disjoint = floatFrame(inside: firstTile)
             XCTAssertFalse(disjoint.intersects(live))
@@ -398,7 +414,21 @@ final class NiriKeyboardFocusTests: XCTestCase {
             ))
             fixture.recorder.operations.removeAll()
 
-            XCTAssertTrue(controller.niriLayoutHandler.focusNeighbor(direction: .right))
+            switch navigation {
+            case .keyboard:
+                XCTAssertTrue(controller.niriLayoutHandler.focusNeighbor(direction: .right))
+            case .wheel:
+                controller.settings.gestures.scrollEnabled = true
+                controller.mouseEventHandler.handleScrollWheelFromTap(MouseScrollIntake(
+                    location: monitor.frame.center, deltaX: niriWheelScrollTickAmount, deltaY: 0,
+                    momentumPhase: 0, phase: 0,
+                    modifiersRawValue: controller.settings.gestures.scrollModifierKey.cgEventFlag.rawValue
+                ))
+            case .edge:
+                XCTAssertTrue(controller.niriLayoutHandler.focusAdjacentColumn(
+                    step: 1, in: fixture.workspaceId, on: monitor
+                ))
+            }
 
             let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
             XCTAssertEqual(request.token, target.token)
@@ -414,7 +444,13 @@ final class NiriKeyboardFocusTests: XCTestCase {
                 return
             }
 
-            let firstFocus: FocusOperation = sharedPid ? .deactivate(source) : .submittedFocus(target.token)
+            let firstFocus: FocusOperation = if sharedPid {
+                .deactivate(source)
+            } else if navigation == .keyboard {
+                .submittedFocus(target.token)
+            } else {
+                .focus(target.token)
+            }
             XCTAssertEqual(fixture.recorder.operations, [firstFocus])
             XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
             if coverage == .moves { currentFloatFrame = disjoint }

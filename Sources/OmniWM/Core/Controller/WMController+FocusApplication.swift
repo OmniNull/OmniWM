@@ -25,7 +25,7 @@ extension WMController {
         }
         guard !candidates.isEmpty else { return true }
         let landingFrame: CGRect?
-        if let request, intentLedger.defersRetryRaise(for: request, requiringLandingCoverage: true) {
+        if let request, request.origin.checksNiriLandingCoverage {
             landingFrame = settledKeyboardFocusFrame(for: entry)
         } else {
             landingFrame = nil

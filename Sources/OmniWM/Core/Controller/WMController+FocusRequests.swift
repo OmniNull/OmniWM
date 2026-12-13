@@ -14,7 +14,6 @@ extension WMController {
         requiresWorkerRaise: Bool = false,
         gestureLandingOrientation: Monitor.Orientation? = nil,
         queuesCoveredFocus: Bool = false,
-        checksNiriLandingCoverage: Bool = false,
         requiresAppliedFocus: Bool = false
     ) -> ManagedFocusRequest? {
         let token = workspaceManager.entry(for: token)?.target.hostedMetadata == nil
@@ -30,7 +29,7 @@ extension WMController {
         }
         let request = publishManagedFocusRequest(
             entry, origin: origin, defersRetryRaise: defersRetryRaise,
-            requiresWorkerRaise: needsWorkerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
+            requiresWorkerRaise: needsWorkerRaise
         )
 
         let allowsRaise = shouldRaiseManagedFocus(request.origin, entry: entry, request: request)
@@ -170,8 +169,7 @@ extension WMController {
         _ entry: WindowState,
         origin: ManagedFocusOrigin,
         defersRetryRaise: Bool,
-        requiresWorkerRaise: Bool,
-        checksNiriLandingCoverage: Bool
+        requiresWorkerRaise: Bool
     ) -> ManagedFocusRequest {
         let previousRequestId = intentLedger.activeManagedRequest?.requestId
         let request = intentLedger.beginManagedRequest(
@@ -180,9 +178,7 @@ extension WMController {
             origin: origin
         )
         if defersRetryRaise || requiresWorkerRaise {
-            intentLedger.enableDeferredRetryRaise(
-                for: request, required: requiresWorkerRaise, landing: checksNiriLandingCoverage
-            )
+            intentLedger.enableDeferredRetryRaise(for: request, required: requiresWorkerRaise)
         }
         if let previousRequestId {
             scratchpadStacking.abortScratchpadStacking(matching: previousRequestId)
