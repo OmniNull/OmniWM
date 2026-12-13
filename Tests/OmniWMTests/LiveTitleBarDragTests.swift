@@ -1758,12 +1758,12 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
             workspaceId: fixture.workspaceId
         ))
         XCTAssertTrue(layOut(fixture))
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.workspaceId)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
         XCTAssertNil(fixture.controller.columnModeToast.message)
 
         settle(fixture)
         XCTAssertTrue(layOut(fixture))
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.workspaceId)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
 
         XCTAssertNotNil(fixture.controller.columnModeToast.message)
     }
@@ -1962,7 +1962,7 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         settle(fixture)
         checkOverflows(fixture)
         settle(fixture)
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.workspaceId)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
 
         XCTAssertEqual(try column(holding: fixture.tokens[2], in: fixture).windowNodes.count, 1)
         XCTAssertNotNil(fixture.controller.columnModeToast.message)
@@ -2211,7 +2211,7 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         checkOverflows(fixture)
         let panel = try XCTUnwrap(fixture.controller.ownedWindowRegistry.visibleWindows(kind: .columnModeToast).first)
         XCTAssertTrue(layOut(fixture))
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.workspaceId)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
         let before = try XCTUnwrap(column(holding: fixture.tokens[1], in: fixture).renderedFrame)
         XCTAssertEqual(panel.frame.midX, before.midX, accuracy: 1)
 

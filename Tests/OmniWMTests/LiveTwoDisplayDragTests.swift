@@ -847,7 +847,7 @@ extension CrossDisplayDragTests {
         fixture.controller.layoutRefreshController.dropQueuedRefreshes()
         fixture.controller.niriLayoutHandler.checkOverflowReports()
         fixture.layout()
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.source)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.source)
 
         XCTAssertEqual(fixture.manager.workspace(for: drag.moved), fixture.source)
         XCTAssertEqual(fixture.columns(fixture.target), [[drag.residents[0]], [drag.residents[1]]])

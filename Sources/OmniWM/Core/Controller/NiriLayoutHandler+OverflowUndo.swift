@@ -3,13 +3,6 @@
 
 import Foundation
 
-struct UnshownOverflowMessage {
-    let message: ColumnModeToastController.Message
-    let workspaceId: WorkspaceDescriptor.ID
-    let undoneAt: TimeInterval
-    let userActionCount: UInt64
-}
-
 extension NiriLayoutHandler {
     private enum OverflowVerdict {
         case undo(columnId: NodeId, joined: WindowToken?, asked: CGFloat, shown: CGFloat, age: TimeInterval)
@@ -153,63 +146,15 @@ extension NiriLayoutHandler {
         _ message: ColumnModeToastController.Message,
         from workspaceId: WorkspaceDescriptor.ID
     ) {
-        guard let controller, let engine = controller.niriEngine, let followed = message.followed else { return }
-        let shownIn = followed.window.flatMap(engine.workspaceHolding) ?? workspaceId
-        unshownOverflowMessage = UnshownOverflowMessage(
+        guard let controller, let engine = controller.niriEngine else { return }
+        let shownIn = message.followed.window.flatMap(engine.workspaceHolding) ?? workspaceId
+        pendingColumnMessage = PendingColumnMessage(
             message: message,
             workspaceId: shownIn,
-            undoneAt: layoutStepClock(),
-            userActionCount: controller.userActionCount
+            userActionCount: controller.userActionCount,
+            trigger: .overflowUndo(layoutStepClock())
         )
-        followOverflowMessage(in: shownIn)
-    }
-
-    func followOverflowMessage(in workspaceId: WorkspaceDescriptor.ID) {
-        guard let controller, let engine = controller.niriEngine else { return }
-        if let unshown = unshownOverflowMessage, unshown.workspaceId == workspaceId {
-            let newerStep = engine.newestLayoutStep(in: workspaceId).map { $0.timing.recordedAt > unshown.undoneAt }
-            guard controller.userActionCount == unshown.userActionCount, newerStep != true else {
-                unshownOverflowMessage = nil
-                return
-            }
-            guard !hasPendingNiriAnimationWork(
-                      state: controller.workspaceManager.niriViewportState(for: workspaceId),
-                      driver: controller.workspaceManager.animationDriver,
-                      engine: engine,
-                      workspaceId: workspaceId
-                  ),
-                  let followed = unshown.message.followed,
-                  toastFrame(of: overflowMessageColumn(followed, in: workspaceId, engine: engine)) != nil
-            else { return }
-            unshownOverflowMessage = nil
-            showToast(
-                unshown.message,
-                over: overflowMessageColumn(followed, in: workspaceId, engine: engine),
-                in: workspaceId,
-                motion: controller.motionPolicy.snapshot()
-            )
-            return
-        }
-        guard let message = controller.columnModeToast.message,
-              let followed = message.followed,
-              controller.columnModeToast.source?.workspaceId == workspaceId
-        else { return }
-        guard let frame = toastFrame(of: overflowMessageColumn(followed, in: workspaceId, engine: engine)),
-              let monitor = controller.workspaceManager.monitor(for: workspaceId)
-        else {
-            controller.columnModeToast.hide()
-            return
-        }
-        controller.columnModeToast.move(columnFrame: frame, visibleFrame: monitor.visibleFrame)
-    }
-
-    private func overflowMessageColumn(
-        _ followed: (columnId: NodeId, window: WindowToken?),
-        in workspaceId: WorkspaceDescriptor.ID,
-        engine: NiriLayoutEngine
-    ) -> NiriContainer? {
-        followed.window.flatMap { engine.findNode(for: $0, in: workspaceId)?.parent as? NiriContainer }
-            ?? engine.liveColumn(withId: followed.columnId, in: workspaceId)
+        followColumnMessage(in: shownIn)
     }
 }
 

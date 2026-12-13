@@ -168,7 +168,7 @@ extension MouseEventHandler {
 
     func handleNiriAnimationsSettled(in workspaceId: WorkspaceDescriptor.ID) {
         guard let engine = controller?.niriEngine else { return }
-        controller?.niriLayoutHandler.followOverflowMessage(in: workspaceId)
+        controller?.niriLayoutHandler.followColumnMessage(in: workspaceId)
         if engine.isLiveStackDropPending(in: workspaceId), engine.liveColumnMove?.workspaceId != workspaceId {
             finishLiveStackDrop(in: workspaceId)
             return

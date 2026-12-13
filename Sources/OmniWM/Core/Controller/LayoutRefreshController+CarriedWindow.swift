@@ -126,7 +126,7 @@ extension LayoutRefreshController {
                 controller.shellAppWindowManager.reconcileAttachedGeometry(in: workspaceId)
             }
         }
-        niriHandler.followOverflowMessage(in: workspaceId)
+        niriHandler.followColumnMessage(in: workspaceId)
         niriHandler.scheduleOverflowCheck()
         controller.surfaceReconciler.noteInvalidation(.layoutEdge)
     }

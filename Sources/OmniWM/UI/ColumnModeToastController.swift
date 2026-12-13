@@ -12,7 +12,7 @@ final class ColumnModeToastController {
     }
 
     enum Message: Equatable {
-        case columnMode(isTabbed: Bool)
+        case columnMode(isTabbed: Bool, columnId: NodeId)
         case overflowUndone(columnId: NodeId, window: WindowToken?)
 
         var displayDuration: Duration {
@@ -22,9 +22,9 @@ final class ColumnModeToastController {
             }
         }
 
-        var followed: (columnId: NodeId, window: WindowToken?)? {
+        var followed: (columnId: NodeId, window: WindowToken?) {
             switch self {
-            case .columnMode: nil
+            case let .columnMode(_, columnId): (columnId, nil)
             case let .overflowUndone(columnId, window): (columnId, window)
             }
         }
@@ -65,13 +65,11 @@ final class ColumnModeToastController {
         if let visiblePanel = surface?.panel, visiblePanel.isVisible, !visiblePanel.isOnActiveSpace {
             destroy()
         }
-        let (panel, hostingView) = surface ?? makeSurface()
-
         dismissalTask?.cancel()
         generation += 1
         self.source = source
         self.message = message
-        hostingView.rootView = ColumnModeToastView(message: message)
+        let (panel, hostingView) = prepareSurface(for: message)
         pillSize = hostingView.fittingSize
         panel.setFrame(
             Self.pillFrame(size: pillSize, columnFrame: columnFrame, visibleFrame: visibleFrame),
@@ -148,7 +146,13 @@ final class ColumnModeToastController {
         hide()
     }
 
-    private func makeSurface() -> (panel: NSPanel, hostingView: NSHostingView<ColumnModeToastView>) {
+    private func prepareSurface(for message: Message)
+        -> (panel: NSPanel, hostingView: NSHostingView<ColumnModeToastView>)
+    {
+        if let surface {
+            surface.hostingView.rootView = ColumnModeToastView(message: message)
+            return surface
+        }
         let panel = NSPanel(
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -166,7 +170,7 @@ final class ColumnModeToastController {
         panel.level = .floating
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .stationary, .ignoresCycle]
 
-        let hostingView = NSHostingView(rootView: ColumnModeToastView(message: .columnMode(isTabbed: false)))
+        let hostingView = NSHostingView(rootView: ColumnModeToastView(message: message))
         panel.contentView = hostingView
 
         ownedWindowRegistry.register(
@@ -189,7 +193,7 @@ struct ColumnModeToastView: View {
 
     private var text: String {
         switch message {
-        case let .columnMode(isTabbed): isTabbed ? "Tabbed mode on" : "Tabbed mode off"
+        case let .columnMode(isTabbed, _): isTabbed ? "Tabbed mode on" : "Tabbed mode off"
         case .overflowUndone: "Not enough room for these windows, so the change was undone."
         }
     }

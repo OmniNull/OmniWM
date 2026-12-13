@@ -283,7 +283,7 @@ extension NiriLayoutHandler {
     func toggleColumnTabbed(target: WindowTarget) -> Bool {
         guard let controller else { return false }
         var toggled = false
-        withNiriWindowContext(target) { engine, windowNode, context, state in
+        withNiriWindowContext(target) { engine, windowNode, context, _ in
             let workspaceId = context.workspaceId
             guard let column = engine.column(of: windowNode) else { return }
             let previousPlaces = context.motion.animationsEnabled
@@ -302,12 +302,12 @@ extension NiriLayoutHandler {
                 engine.animateDisplayChange(of: column, from: previousPlaces, onlyMoving: shownTab, context: context)
             }
             recordLayoutOperation(.displayModeChanged, in: workspaceId)
+            if case .focused = target {
+                queueColumnModeMessage(for: column, in: workspaceId, controller: controller)
+            }
             controller.layoutRefreshController.requestLayoutCommandRelayout(affectedWorkspaceIds: [workspaceId])
             if engine.hasAnyWindowAnimationsRunning(in: workspaceId) {
                 controller.layoutRefreshController.startScrollAnimation(for: workspaceId)
-            }
-            if case .focused = target {
-                showColumnModeToast(engine: engine, workspaceId: workspaceId, state: state, motion: context.motion)
             }
             toggled = true
         }

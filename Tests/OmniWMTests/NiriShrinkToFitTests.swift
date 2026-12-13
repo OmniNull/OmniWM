@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import ApplicationServices
 import Foundation
 @testable import OmniWM
@@ -385,7 +386,76 @@ final class NiriShrinkToFitTests: XCTestCase {
         XCTAssertTrue(engine.shrinkToFit)
     }
 
-    private func makeFixture(shrinkToFit: Bool, portrait: Bool = false) throws -> Fixture {
+    func testColumnModeMessageCentersOnTheResizedColumn() throws {
+        let fixture = try makeFixture(shrinkToFit: false, singleWindowFill: true)
+        let controller = fixture.controller
+        let handler = controller.niriLayoutHandler
+        defer { controller.columnModeToast.destroy() }
+        let column = try XCTUnwrap(fixture.columns.first)
+        XCTAssertEqual(fixture.columns.count, 1)
+        for tabbed in [true, false, true, false] {
+            let before = try XCTUnwrap(column.renderedFrame)
+            let generation = controller.columnModeToast.generation
+            XCTAssertTrue(handler.toggleColumnTabbed(target: .focused))
+            XCTAssertEqual(controller.columnModeToast.generation, generation)
+            XCTAssertEqual(column.isTabbed, tabbed)
+            fixture.settle()
+            handler.followColumnMessage(in: fixture.workspaceId)
+            let after = try XCTUnwrap(column.renderedFrame)
+            XCTAssertNotEqual(after.midX, before.midX)
+            XCTAssertEqual(controller.columnModeToast.message, .columnMode(isTabbed: tabbed, columnId: column.id))
+            XCTAssertEqual(controller.columnModeToast.generation, generation + 1)
+            let panel = try XCTUnwrap(
+                controller.ownedWindowRegistry.visibleWindows(kind: .columnModeToast).first as? NSPanel
+            )
+            XCTAssertTrue(panel.isVisible)
+            XCTAssertEqual(panel.frame.midX, after.midX, accuracy: 1 / panel.backingScaleFactor)
+        }
+    }
+
+    func testColumnModeMessageTracksTheToggledColumnWithoutRestarting() throws {
+        let fixture = try makeFixture(shrinkToFit: false)
+        let controller = fixture.controller
+        let handler = controller.niriLayoutHandler
+        defer { controller.columnModeToast.destroy() }
+        let column = try XCTUnwrap(fixture.columns.first)
+        let before = try XCTUnwrap(column.renderedFrame)
+        XCTAssertTrue(handler.toggleColumnTabbed(target: .focused))
+        fixture.settle()
+        handler.followColumnMessage(in: fixture.workspaceId)
+        let panel = try XCTUnwrap(
+            controller.ownedWindowRegistry.visibleWindows(kind: .columnModeToast).first as? NSPanel
+        )
+        XCTAssertEqual(panel.frame.midX, before.midX, accuracy: 1 / panel.backingScaleFactor)
+        let generation = controller.columnModeToast.generation
+        try fixture.focus(column: 1)
+        XCTAssertTrue(fixture.setSpan(.setProportion(40), onColumn: 0))
+        fixture.settle()
+        handler.followColumnMessage(in: fixture.workspaceId)
+        let after = try XCTUnwrap(column.renderedFrame)
+        XCTAssertNotEqual(before.midX, after.midX)
+        XCTAssertEqual(panel.frame.midX, after.midX, accuracy: 1 / panel.backingScaleFactor)
+        XCTAssertEqual(controller.columnModeToast.generation, generation)
+    }
+
+    func testNewActionCancelsThePendingColumnModeMessage() throws {
+        let fixture = try makeFixture(shrinkToFit: false, singleWindowFill: true)
+        let controller = fixture.controller
+        let handler = controller.niriLayoutHandler
+        defer { controller.columnModeToast.destroy() }
+        XCTAssertTrue(handler.toggleColumnTabbed(target: .focused))
+        controller.noteUserAction()
+        fixture.settle()
+        handler.followColumnMessage(in: fixture.workspaceId)
+        XCTAssertNil(handler.pendingColumnMessage)
+        XCTAssertNil(controller.columnModeToast.message)
+    }
+
+    private func makeFixture(
+        shrinkToFit: Bool,
+        portrait: Bool = false,
+        singleWindowFill: Bool = false
+    ) throws -> Fixture {
         let frame = portrait
             ? CGRect(x: 0, y: 0, width: monitorFrame.height, height: monitorFrame.width)
             : monitorFrame
@@ -413,6 +483,12 @@ final class NiriShrinkToFitTests: XCTestCase {
         settings.gaps.outerGapBottom = portrait ? Double(padding) : 0
         settings.niri.edgeGaps = false
         settings.niri.shrinkToFit = shrinkToFit
+        if singleWindowFill {
+            settings.niri.singleWindowFit = .fullScreen
+            settings.niri.defaultContainerPrimarySpan = 0.5
+            settings.niri.alwaysCenterSingleColumn = false
+            settings.niri.centerFocusedColumn = .never
+        }
         let monitor = Monitor(
             id: .init(displayId: 1),
             displayId: 1,
@@ -440,7 +516,7 @@ final class NiriShrinkToFitTests: XCTestCase {
         XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(workspaceId, on: monitor.id))
         let fixture = Fixture(controller: controller, monitor: monitor, workspaceId: workspaceId)
         try fixture.addWindow()
-        try fixture.addWindow()
+        if !singleWindowFill { try fixture.addWindow() }
         let engine = try XCTUnwrap(controller.niriEngine)
         let first = try XCTUnwrap(engine.findNode(for: fixture.tokens[0], in: workspaceId))
         _ = controller.workspaceManager.commitWorkspaceSelection(
