@@ -43,6 +43,29 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         XCTAssertEqual(missing.visibleFrame(hidden, screen: screen, safeAreaTop: 0, displayBounds: bounds), hidden)
     }
 
+    func testMissingOrUnrelatedWindowDataKeepsTheReportedFrame() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let bar = CGRect(origin: screen.origin, size: CGSize(width: screen.width, height: 30))
+        let window: [String: Any] = [
+            kCGWindowOwnerName as String: "Window Server",
+            kCGWindowLayer as String: CGWindowLevelForKey(.normalWindow),
+            kCGWindowBounds as String: bar.dictionaryRepresentation
+        ]
+        var menu = window
+        menu[kCGWindowLayer as String] = Int64(CGWindowLevelForKey(.mainMenuWindow))
+        var malformed = menu
+        malformed[kCGWindowBounds as String] = NSNull()
+        var unrelated = MenuBarInsetSample(autoHides: false) { [window, malformed] }
+        var missing = MenuBarInsetSample(autoHides: false) { nil }
+        var matching = MenuBarInsetSample(autoHides: false) { [window, malformed, menu] }
+        var expected = screen
+        expected.size.height -= bar.height
+
+        XCTAssertEqual(unrelated.visibleFrame(screen, screen: screen, safeAreaTop: 0, displayBounds: screen), screen)
+        XCTAssertEqual(missing.visibleFrame(screen, screen: screen, safeAreaTop: 0, displayBounds: screen), screen)
+        XCTAssertEqual(matching.visibleFrame(screen, screen: screen, safeAreaTop: 0, displayBounds: screen), expected)
+    }
+
     func testWindowInventoryIsLazyAndSharedAcrossDisplaysInOneSample() {
         var reads = 0
         var sample = MenuBarInsetSample(autoHides: false) {

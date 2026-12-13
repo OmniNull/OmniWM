@@ -214,8 +214,6 @@ struct LayoutFrameChange {
         self.widthPresetGeneration = widthPresetGeneration
     }
 
-    // AppKit can round origin and size independently. Round both edges in the same
-    // direction at half points, even across zero, without changing the layout model.
     var applicationFrame: CGRect {
         guard let settledColumnAxis else { return frame }
         var target = frame

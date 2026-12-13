@@ -17,20 +17,30 @@ struct MenuBarInsetSample {
     }
 
     let autoHides: Bool
-    var readWindows: () -> [[String: Any]] = {
-        CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    var readWindows: () -> NSArray? = {
+        CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as NSArray?
     }
 
-    // One inventory per monitor sample, only when AppKit disagrees with the preference.
-    private lazy var menuBars: [CGRect] = {
-        let level = CGWindowLevelForKey(.mainMenuWindow)
-        return readWindows().compactMap { window in
-            guard window[kCGWindowLayer as String] as? Int32 == level,
-                  window[kCGWindowOwnerName as String] as? String == "Window Server",
-                  let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
-            return CGRect(dictionaryRepresentation: bounds)
+    private lazy var menuBars = loadMenuBars()
+
+    private func loadMenuBars() -> [CGRect] {
+        guard let windows = readWindows() else { return [] }
+        defer { withExtendedLifetime(windows) {} }
+        let level = CGWindowLevelForKey(.mainMenuWindow) as NSNumber
+        let layerKey = Unmanaged.passUnretained(kCGWindowLayer).toOpaque()
+        var bars: [CGRect] = []
+        for index in 0 ..< windows.count {
+            guard let rawWindow = CFArrayGetValueAtIndex(windows, index),
+                  let window = Unmanaged<AnyObject>.fromOpaque(rawWindow).takeUnretainedValue() as? NSDictionary,
+                  let rawLayer = CFDictionaryGetValue(window, layerKey),
+                  CFEqual(Unmanaged<AnyObject>.fromOpaque(rawLayer).takeUnretainedValue(), level),
+                  window[kCGWindowOwnerName] as? String == "Window Server",
+                  let bounds = window[kCGWindowBounds] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { continue }
+            bars.append(frame)
         }
-    }()
+        return bars
+    }
 
     mutating func visibleFrame(
         _ visible: CGRect,
@@ -38,12 +48,10 @@ struct MenuBarInsetSample {
         safeAreaTop: CGFloat,
         displayBounds: @autoclosure () -> CGRect
     ) -> CGRect {
-        // visibleFrame can retain the old inset even after the menu bar change notification.
         let inset = screen.maxY - visible.maxY
         guard safeAreaTop == 0, !visible.isEmpty, screen.contains(visible),
               autoHides ? inset > 0 : inset == 0 else { return visible }
 
-        // Quartz uses a top-left origin. A hidden bar can sit immediately above the display.
         let bounds = displayBounds()
         guard bounds.size == screen.size,
               let bar = menuBars.first(where: {
