@@ -52,6 +52,9 @@ extension AXEventHandler {
             floatingTargetFrame = nil
         }
         bindPreparedCreate(trackedEntry, floatingTargetFrame: floatingTargetFrame, controller: controller)
+        if !candidate.appFullscreen, let frame = candidate.observedFrame ?? candidate.replacementMetadata.frame {
+            controller.scheduleDwindleLaunchSizeRecheck(for: trackedEntry, launchSize: frame.size)
+        }
         let relayoutWorkspaceId = joinArrival == nil
             ? trackedEntry.workspaceId
             : controller.workspaceManager.workspace(for: trackedEntry.token) ?? trackedEntry.workspaceId

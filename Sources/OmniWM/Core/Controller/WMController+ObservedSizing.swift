@@ -101,6 +101,41 @@ extension WMController {
         adoptObservedSizeEvidence(evidence, for: token, in: window.workspaceId)
     }
 
+    func scheduleDwindleLaunchSizeRecheck(for entry: borrowing WindowState, launchSize: CGSize) {
+        let workspaceId = entry.workspaceId
+        guard entry.mode == .tiling, workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle,
+              let screen = workspaceManager.monitor(for: workspaceId)?.visibleFrame.size
+        else { return }
+        let fullWidth = launchSize.width >= screen.width - FrameTolerance.frameWrite
+        let fullHeight = launchSize.height >= screen.height - FrameTolerance.frameWrite
+        guard fullWidth || fullHeight else { return }
+
+        let token = entry.token
+        let admission = entry.admission
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1_500))
+            guard let self, isEnabled, !Task.isCancelled,
+                  let current = workspaceManager.entry(for: token),
+                  current.admission == admission, current.workspaceId == workspaceId,
+                  current.mode == .tiling, current.layoutReason == .standard,
+                  current.hiddenState == nil, !workspaceManager.isWindowSuppressedByMacOS(token),
+                  workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle,
+                  var evidence = workspaceManager.observedSizeEvidence(for: token)
+            else { return }
+
+            let minimum = evidence.minSize
+            if fullWidth, abs(minimum.width - launchSize.width) < FrameTolerance.frameWrite {
+                evidence.minSize.width = 1
+            }
+            if fullHeight, abs(minimum.height - launchSize.height) < FrameTolerance.frameWrite {
+                evidence.minSize.height = 1
+            }
+            guard evidence.minSize != minimum else { return }
+            axManager.forceApplyNextFrame(for: token.windowId)
+            adoptObservedSizeEvidence(evidence, for: token, in: workspaceId)
+        }
+    }
+
     private func acceptsObservedWidth(
         from generation: WidthPresetGeneration,
         for token: WindowToken,

@@ -473,3 +473,77 @@ final class ObservedMinimumSizeClampTests: XCTestCase {
         )
     }
 }
+
+extension ObservedMinimumSizeClampTests {
+    private func makeDwindleWorkspace(in controller: WMController) throws -> WorkspaceDescriptor.ID {
+        let screen = CGRect(x: 0, y: 0, width: 2_560, height: 1_440)
+        controller.workspaceManager.applyMonitorConfigurationChange([Monitor(
+            id: .init(displayId: 467_605),
+            displayId: 467_605,
+            frame: screen,
+            visibleFrame: screen,
+            hasNotch: false,
+            name: "Dwindle"
+        )])
+        let workspaceId = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+            named: "625", layoutType: .dwindle, controller: controller
+        ))
+        _ = controller.workspaceManager.focusWorkspace(named: "625")
+        return workspaceId
+    }
+
+    func testDwindleRechecksOnlyTheLaunchSizeAxisAfterAdmission() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let manager = controller.workspaceManager
+        let workspaceId = try makeDwindleWorkspace(in: controller)
+        let monitor = try XCTUnwrap(manager.monitor(for: workspaceId))
+        let token = WindowToken(pid: 467_606, windowId: 467_607)
+        let launch = CGRect(x: 0, y: 12, width: 2_560, height: 1_392)
+        func admit(_ token: WindowToken) {
+            controller.axEventHandler.trackPreparedCreate(.init(
+                windowId: UInt32(token.windowId), token: token, axRef: WindowAdmissionTestSupport.axRef(for: token),
+                ruleEffects: .none, admissionHints: .none, appFullscreen: false,
+                replacementMetadata: .init(workspaceId: workspaceId, mode: .tiling, frame: launch),
+                structuralReplacementMatch: nil, observedFrame: launch
+            ))
+        }
+
+        let reused = WindowToken(pid: token.pid, windowId: 467_608)
+        admit(reused)
+        XCTAssertNotNil(manager.removeWindow(pid: reused.pid, windowId: reused.windowId))
+        _ = WindowAdmissionTestSupport.track(reused, in: workspaceId, controller: controller)
+        let realMinimum = ObservedSizeEvidence(minSize: launch.size)
+        XCTAssertTrue(manager.setObservedSizeEvidence(realMinimum, for: reused))
+
+        admit(token)
+        let window = try XCTUnwrap(manager.entry(for: token)?.axRef)
+        let fixture = Fixture(controller: controller, workspaceId: workspaceId, token: token, window: window)
+        let target = CGRect(x: 1_300, y: 8, width: 1_252, height: 1_392)
+        manager.setCachedConstraints(
+            WindowSizeConstraints(minSize: CGSize(width: 150, height: 130), maxSize: .zero, isFixed: false),
+            for: token
+        )
+        let observed = CGRect(origin: target.origin, size: launch.size)
+        let refusal = clampResult(fixture, target: target, observed: observed)
+        XCTAssertTrue(manager.setObservedSizeEvidence(
+            ObservedSizeEvidence(minSize: CGSize(width: 1, height: 320)), for: token
+        ))
+        controller.adoptObservedMinimumAfterStableSizeClamp(refusal)
+        XCTAssertEqual(manager.observedSizeEvidence(for: token)?.minSize.width, launch.width)
+
+        let deadline = ContinuousClock.now + .seconds(4)
+        while manager.observedSizeEvidence(for: token)?.minSize.width == launch.width,
+              ContinuousClock.now < deadline
+        {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        XCTAssertEqual(manager.observedSizeEvidence(for: reused), realMinimum)
+        XCTAssertEqual(
+            controller.layoutRefreshController.destinationConstraints(for: token, on: monitor).minSize,
+            CGSize(width: 150, height: 320)
+        )
+        controller.adoptObservedMinimumAfterStableSizeClamp(refusal)
+        XCTAssertEqual(manager.observedSizeEvidence(for: token)?.minSize.width, launch.width)
+    }
+}
