@@ -25,6 +25,7 @@ struct PointerEdgeTopology: Sendable {
     var alignment = MouseWarpAlignment.proportional
     var flipY: CGFloat = 0
     var monitors: [Monitor] = []
+    var barRevealTargets: [WorkspaceBarAutoHideTarget] = []
     var edges: [EdgeKey: Edge] = [:]
     var containment: MouseContainment?
 
@@ -151,7 +152,11 @@ struct PointerEdgeRecognizer: Sendable {
         let edge = key.flatMap { topology.edges[$0] }
         let continuing = hold != nil && hold?.key == key && edge?.target != nil
         let starting = !continuing && edge?.target != nil
-            && edge?.finSpan.map { Self.spans($0, location, direction) } == true
+            && (edge?.finSpan.map { Self.spans($0, location, direction) } == true
+                || topology.barRevealTargets.contains { bar in
+                    guard bar.id == source.id, let direction else { return false }
+                    return bar.activates(Self.edgePoint(location, in: source.frame, direction: direction))
+                })
         let sample = Sample(location: location, motion: motion, timestamp: timestamp)
         if !coolingDown, let key, let target = edge?.target, continuing || starting {
             return holdDecision(
