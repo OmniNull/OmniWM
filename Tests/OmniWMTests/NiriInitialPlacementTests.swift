@@ -112,7 +112,7 @@ final class NiriInitialPlacementTests: XCTestCase {
 
     func testActivationBeforeCreationKeepsTheTabAnchorOnlyForTheOpeningApp() async throws {
         enum Activation: CaseIterable {
-            case openingApp, duplicate, superseded, otherApp, invalidated, knownWindow, resolved
+            case openingApp, duplicate, superseded, otherApp, invalidated, knownWindow, emptyReply
         }
         for activation in Activation.allCases {
             let fixture = try Fixture()
@@ -143,7 +143,7 @@ final class NiriInitialPlacementTests: XCTestCase {
                 fixture.handler.invalidateActivationObservations()
             } else if activation == .knownWindow {
                 _ = fixture.manager.recordExternalFocus(pid: activatingPID, windowId: incoming.token.windowId + 1)
-            } else if activation == .resolved {
+            } else if activation == .emptyReply {
                 controller.eventIntake.drainNow()
                 XCTAssertEqual(fixture.manager.nativeFocusOwner, .external(pid: activatingPID, windowId: nil))
             }
@@ -154,12 +154,64 @@ final class NiriInitialPlacementTests: XCTestCase {
             await fixture.finishCreates()
 
             _ = try fixture.plan()
-            if activation == .openingApp || activation == .duplicate {
+            if activation == .openingApp || activation == .duplicate || activation == .emptyReply {
                 try assertTab(incoming, after: anchor, in: fixture)
             } else {
                 try fixture.assertOwnColumn(incoming, displayMode: .normal)
             }
             try fixture.assertOwnColumn(neighbor, displayMode: .tabbed)
+        }
+    }
+
+    func testEmptyActivationReplyKeepsTheTargetForOnlyTheFirstEligibleWindow() async throws {
+        enum Arrival: CaseIterable {
+            case direct, rescan, afterFloatingWindow, afterFocusChange
+        }
+        for arrival in Arrival.allCases {
+            let fixture = try Fixture()
+            defer { fixture.stop() }
+            let neighbor = fixture.window()
+            let anchor = fixture.window(pid: neighbor.token.pid)
+            let existing = [neighbor, anchor]
+            try await loadCap(existing.count, in: fixture, tabbed: true)
+            for window in existing { await fixture.admit(window) }
+            _ = try fixture.plan()
+            try fixture.focus(anchor)
+
+            let incoming = fixture.window()
+            let pid = incoming.token.pid
+            let controller = fixture.controller
+            controller.hasStartedServices = true
+            controller.eventIntake.open(sink: controller.eventInterpreter)
+            defer { controller.eventIntake.close() }
+            controller.factResolver.factProvider = { _ in nil }
+            XCTAssertTrue(fixture.handler.handleAppActivation(pid: pid))
+            controller.eventIntake.drainNow()
+            XCTAssertEqual(fixture.manager.nativeFocusOwner, .external(pid: pid, windowId: nil))
+
+            if arrival == .afterFloatingWindow {
+                let dialog = fixture.window(pid: pid, subrole: kAXDialogSubrole as String)
+                await fixture.admit(dialog)
+                XCTAssertEqual(fixture.manager.entry(for: dialog.token)?.mode, .floating)
+            } else if arrival == .afterFocusChange {
+                try fixture.focus(neighbor)
+            }
+            if arrival == .rescan {
+                fixture.captureCreate(incoming)
+                fixture.finishViaRescan(incoming)
+            } else {
+                await fixture.admit(incoming, viaCGSEvent: true)
+            }
+            _ = try fixture.plan()
+            try assertTab(incoming, after: arrival == .afterFocusChange ? neighbor : anchor, in: fixture)
+            XCTAssertEqual(fixture.engine.columns(in: fixture.source).count, existing.count)
+
+            if arrival == .afterFocusChange { continue }
+            XCTAssertEqual(fixture.manager.nativeFocusOwner, .external(pid: pid, windowId: nil))
+            let later = fixture.window(pid: pid)
+            await fixture.admit(later)
+            _ = try fixture.plan()
+            try fixture.assertOwnColumn(later, displayMode: .normal)
         }
     }
 

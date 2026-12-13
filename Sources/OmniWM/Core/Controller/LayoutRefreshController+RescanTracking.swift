@@ -34,18 +34,20 @@ extension LayoutRefreshController {
             candidate.enumeratedWindow.decisionEvidence.sizeConstraints,
             for: admittedToken
         )
+        let handler = controller.axEventHandler
         if window.identity.isTracked {
             _ = controller.workspaceManager.updateAdmissionHints(admissionHints, for: admittedToken)
         } else {
-            controller.axEventHandler.discardCreatePlacementContext(for: winId)
+            if let niri = admission.initialPlacement?.niri {
+                handler.consumeActivatingTabAnchor(for: admittedToken, placement: niri)
+            }
+            handler.discardCreatePlacementContext(for: winId)
         }
         if let windowId = UInt32(exactly: winId) {
-            controller.axEventHandler.finishAdmissionRetryAfterTracking(
-                windowId: windowId
-            )
+            handler.finishAdmissionRetryAfterTracking(windowId: windowId)
         }
 
-        controller.axEventHandler.applyObservedWindowOrdering(
+        handler.applyObservedWindowOrdering(
             candidate.windowServerInfo,
             token: admittedToken,
             appFullscreen: window.decision.appFullscreen,

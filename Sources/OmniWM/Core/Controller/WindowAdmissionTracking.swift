@@ -255,6 +255,13 @@ extension AXEventHandler {
         ])
     }
 
+    func consumeActivatingTabAnchor(for token: WindowToken, placement: borrowing NiriInitialPlacement) {
+        guard let anchor = activatingTabAnchor, anchor.activatingPID == token.pid,
+              anchor.token == placement.anchor, anchor.workspaceId == placement.workspaceId
+        else { return }
+        activatingTabAnchor = nil
+    }
+
     private func admitPreparedCreate(
         _ candidate: PreparedCreate,
         mode: TrackedWindowMode,
@@ -289,6 +296,9 @@ extension AXEventHandler {
         guard trackedToken == candidate.token else {
             handleCollidingCreate(candidate, trackedEntry: trackedEntry, axPid: axPid)
             return nil
+        }
+        if let niri = placement.decision?.niri {
+            consumeActivatingTabAnchor(for: trackedToken, placement: niri)
         }
         WindowAdmissionTrace.record(
             .init(
