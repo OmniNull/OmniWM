@@ -186,10 +186,10 @@ export type OmniWMSettings = {
         restoreReopenedAppWindows: boolean?,
         showSecureInputExplanation: boolean?,
         slideWorkspaceSwitches: boolean?,
-        workspaceSlideDirection: ("swipe" | "horizontal" | "vertical")?,
         systemHyperTrigger: string?,
         updateChecksEnabled: boolean?,
         workspaceAutoBackAndForth: boolean?,
+        workspaceSlideDirection: ("swipe" | "horizontal" | "vertical")?,
         workspaceSwitchWrapAround: boolean?,
     }?,
     gestures: {
