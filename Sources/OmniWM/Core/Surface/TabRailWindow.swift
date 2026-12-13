@@ -352,9 +352,9 @@ extension TabRailWindow {
         return visibleTileFrame.contains(location) || appliedFrame.contains(location)
     }
 
-    func restoreOrdering(windowsBelowTarget: Set<CGWindowID>) {
+    func restoreOrdering(coveredRing: CGWindowID?) {
         guard isOrderedIn, let target = lastOrderingWindowId.flatMap(CGWindowID.init(exactly:)) else { return }
-        if let ring = ringOrderedAbove?(target), !windowsBelowTarget.contains(ring) {
+        if let ring = ringOrderedAbove?(target), ring != coveredRing {
             orderDirectly(above: ring)
         } else {
             orderDirectly(above: target)

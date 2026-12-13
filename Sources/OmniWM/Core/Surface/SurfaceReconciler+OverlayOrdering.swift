@@ -2,12 +2,20 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
+import OmniWMLayerCorners
 
 extension SurfaceReconciler {
-    static func liveWindowIDsBelow(_ target: CGWindowID) -> Set<CGWindowID>? {
-        guard let windows = CGWindowListCopyWindowInfo(.optionOnScreenBelowWindow, target) as? [[String: Any]]
-        else { return nil }
-        return Set(windows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+    static func liveOverlaysBelow(
+        _ target: CGWindowID, ring: CGWindowID?, rail: CGWindowID?
+    ) -> (ring: Bool, rail: Bool)? {
+        guard let windows = omniwm_copy_window_ids_below(target) else { return nil }
+        var below = (ring: false, rail: false)
+        for index in 0 ..< CFArrayGetCount(windows) {
+            guard let id = UInt32(exactly: UInt(bitPattern: CFArrayGetValueAtIndex(windows, index))) else { continue }
+            if id == ring { below.ring = true } else if id == rail { below.rail = true }
+            if below.ring || ring == nil, below.rail || rail == nil { break }
+        }
+        return below
     }
 
     func noteTabSelection(_ token: WindowToken) {
@@ -19,7 +27,6 @@ extension SurfaceReconciler {
     }
 
     func checkSelectedTabWhenFocused() {
-        // Dwindle can keep focus on the previous tab until the new frame is verified.
         guard let token = pendingOverlaySelection,
               controller?.workspaceManager.nativeManagedFocusToken == token else { return }
         pendingOverlaySelection = nil
@@ -52,7 +59,6 @@ extension SurfaceReconciler {
             defer {
                 if !Task.isCancelled { self?.overlayOrderCheckTask = nil }
             }
-            // The app can raise its focused window after the mouse-up event without sending an order notification.
             for delay in [Duration.milliseconds(100), .milliseconds(400)] {
                 try? await Task.sleep(for: delay)
                 guard let self, !Task.isCancelled,
@@ -71,16 +77,16 @@ extension SurfaceReconciler {
         in controller: WMController
     ) {
         let rail = overlayRail(for: token, in: controller)
-        let currentRing = ring.flatMap { id in
-            appliedScene.border?.token == token && ringWindowId(orderedAbove: target) == id ? id : nil
-        }
-        guard currentRing != nil || rail != nil, var below = windowIDsBelow(target) else { return }
-        if let currentRing, below.remove(currentRing) != nil {
-            // A forced scene update would replay the rail's pre-animation frame.
+        let ringAbove = ringWindowId(orderedAbove: target)
+        let restoresRing = ring != nil && ring == ringAbove && appliedScene.border?.token == token
+        guard restoresRing || rail != nil,
+              let below = overlaysBelow(target, ringAbove, rail.flatMap { CGWindowID(exactly: $0.windowNumber) })
+        else { return }
+        if restoresRing, below.ring {
             restoreRingOrdering(above: token)
         }
-        if let rail, let id = CGWindowID(exactly: rail.windowNumber), below.contains(id) {
-            rail.restoreOrdering(windowsBelowTarget: below)
+        if let rail, below.rail {
+            rail.restoreOrdering(coveredRing: below.ring && !restoresRing ? ringAbove : nil)
         }
     }
 }

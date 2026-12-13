@@ -28,7 +28,7 @@ final class SurfaceReconciler {
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
     private let applyTabRails: TabRailApply
     private let applyNativeFullscreenPlaceholders: NativeFullscreenPlaceholderApply
-    let windowIDsBelow: @MainActor (CGWindowID) -> Set<CGWindowID>?
+    let overlaysBelow: @MainActor (CGWindowID, CGWindowID?, CGWindowID?) -> (ring: Bool, rail: Bool)?
     let nativeFullscreenState = NativeFullscreenSurfaceState()
     private(set) var appliedScene = DesiredSurfaceScene.empty
     var inactiveDimmer: InactiveWindowDimmer
@@ -54,14 +54,15 @@ final class SurfaceReconciler {
                 forceOrdering: forceOrdering
             )
         },
-        windowIDsBelow: @escaping @MainActor (CGWindowID) -> Set<CGWindowID>? = SurfaceReconciler.liveWindowIDsBelow,
+        overlaysBelow: @escaping @MainActor (CGWindowID, CGWindowID?, CGWindowID?) -> (ring: Bool, rail: Bool)? =
+            SurfaceReconciler.liveOverlaysBelow,
         inactiveDimmingSystem: InactiveDimmingSystem = .live
     ) {
         self.controller = controller
         self.borderApplier = borderApplier
         self.applyTabRails = applyTabRails
         self.applyNativeFullscreenPlaceholders = applyNativeFullscreenPlaceholders
-        self.windowIDsBelow = windowIDsBelow
+        self.overlaysBelow = overlaysBelow
         inactiveDimmer = InactiveWindowDimmer(system: inactiveDimmingSystem)
         borderApplier.onWindowLevelResolved = { [weak self] in
             self?.noteBorderChanged()
