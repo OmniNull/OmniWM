@@ -145,11 +145,11 @@ extension LayoutRefreshController {
         }
         let activeWindowIds = workspaceEntries.filter { activeWorkspaceIds.contains($0.workspace.id) }
             .flatMap { $0.entries.map(\.windowId) }
-        let parks = prepareHides(
-            targets, reason: .workspaceInactive, hiddenPlacementMonitors: hiddenPlacementMonitors
-        )
-        applyParkPositionPlans(
-            parks.all, movablePlans: parks.movable, animationTick: false, afterFrameWritesOf: Set(activeWindowIds)
+        applyHides(
+            targets,
+            reason: .workspaceInactive,
+            hiddenPlacementMonitors: hiddenPlacementMonitors,
+            afterFrameWritesOf: Set(activeWindowIds)
         )
     }
 

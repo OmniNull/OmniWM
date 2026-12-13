@@ -197,52 +197,42 @@ extension LayoutRefreshController {
         }
     }
 
-    typealias ParkPlans = (all: [WindowPositionPlan], movable: [WindowPositionPlan])
-
     func applyLayoutTransientHides(
         _ hiddenEntries: [(entry: WindowState, side: HideSide)],
         monitor: Monitor,
         isAnimationTick: Bool,
         preserveWorkspaceInactive: Bool,
+        afterFrameWritesOf awaitedWindowIds: Set<Int> = [],
         requiresNativePark: Bool = false,
-        trustsKnownFrames: Bool = false
+        trustsKnownFrames: Bool = false,
+        beforeParking: () -> Void = {}
     ) {
-        let parks = prepareLayoutTransientHides(
-            hiddenEntries, monitor: monitor, isAnimationTick: isAnimationTick,
-            preserveWorkspaceInactive: preserveWorkspaceInactive, trustsKnownFrames: trustsKnownFrames
-        )
-        applyParkPositionPlans(
-            parks.all, movablePlans: parks.movable, animationTick: isAnimationTick && !requiresNativePark
-        )
-    }
-
-    func prepareLayoutTransientHides(
-        _ hiddenEntries: [(entry: WindowState, side: HideSide)],
-        monitor: Monitor,
-        isAnimationTick: Bool,
-        preserveWorkspaceInactive: Bool,
-        trustsKnownFrames: Bool = false
-    ) -> ParkPlans {
-        guard !hiddenEntries.isEmpty, let controller else { return ([], []) }
-        return prepareHides(
+        guard !hiddenEntries.isEmpty, let controller else { return beforeParking() }
+        applyHides(
             hiddenEntries.map { HideTarget(entry: $0.entry, monitor: monitor, side: $0.side) },
             reason: .layoutTransient,
             hiddenPlacementMonitors: controller.workspaceManager.monitors.map(HiddenPlacementMonitorContext.init),
             isAnimationTick: isAnimationTick,
             preserveWorkspaceInactive: preserveWorkspaceInactive,
-            trustsKnownFrames: trustsKnownFrames
+            afterFrameWritesOf: awaitedWindowIds,
+            requiresNativePark: requiresNativePark,
+            trustsKnownFrames: trustsKnownFrames,
+            beforeParking: beforeParking
         )
     }
 
-    func prepareHides(
+    func applyHides(
         _ targets: [HideTarget],
         reason: HideReason,
         hiddenPlacementMonitors: [HiddenPlacementMonitorContext],
         isAnimationTick: Bool = false,
         preserveWorkspaceInactive: Bool = true,
-        trustsKnownFrames: Bool = false
-    ) -> ParkPlans {
-        guard !targets.isEmpty, let controller else { return ([], []) }
+        afterFrameWritesOf awaitedWindowIds: Set<Int> = [],
+        requiresNativePark: Bool = false,
+        trustsKnownFrames: Bool = false,
+        beforeParking: () -> Void = {}
+    ) {
+        guard !targets.isEmpty, let controller else { return beforeParking() }
         let observationEpoch = isAnimationTick ? nil : primeHideFrames(
             for: targets, mayObserve: reason == .workspaceInactive, trustsKnownFrames: trustsKnownFrames,
             controller: controller
@@ -288,7 +278,12 @@ extension LayoutRefreshController {
             controller.axManager.cancelPendingFrameJobs(hiddenJobs, reason: "hide-batch")
             controller.axManager.suppressFrameWrites(hiddenJobs)
         }
-        return (parkPlans, movableParkPlans)
+        beforeParking()
+        guard !parkPlans.isEmpty else { return }
+        applyParkPositionPlans(
+            parkPlans, movablePlans: movableParkPlans,
+            animationTick: isAnimationTick && !requiresNativePark, afterFrameWritesOf: awaitedWindowIds
+        )
     }
 
     private func noteSettledParkBounds(

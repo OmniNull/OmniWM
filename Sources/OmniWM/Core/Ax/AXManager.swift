@@ -43,7 +43,7 @@ final class AXManager {
     let managedWindowBindings = AXManagedWindowBindings()
     let frameLedger = AXFrameApplicationLedger()
     var workspaceFrameSettlements: [AXFrameSettlement] = []
-    var deferredParkRequests: [AXFrameApplicationRequest] = []
+    var deferredParkRequests: [(request: AXFrameApplicationRequest, moveViaSkyLight: Bool)] = []
     var deferredParkAwaitedWindowIds: Set<Int> = []
     var deferredParkTimeout: Task<Void, Never>?
     private var pendingFrameRetryTasksByWindowId: [Int: Task<Void, Never>] = [:]

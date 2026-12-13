@@ -50,19 +50,17 @@ struct LayoutVisibilityApplication {
         prepareVisibility()
         prepareRestores()
         beginReveals()
-        let incoming = incomingColumnWindowIds()
-        guard !incoming.isEmpty else {
+        guard let incoming = incomingColumnWindowIds() else {
             applyHiddenEntries()
             applyVisibleEntries()
             return
         }
-        let parks = refreshController.prepareLayoutTransientHides(
-            hiddenEntries, monitor: monitor, isAnimationTick: false, preserveWorkspaceInactive: false
-        )
-        applyVisibleEntries()
-        refreshController.applyParkPositionPlans(
-            parks.all, movablePlans: parks.movable, animationTick: false, afterFrameWritesOf: incoming
-        )
+        refreshController.applyLayoutTransientHides(
+            hiddenEntries, monitor: monitor, isAnimationTick: false, preserveWorkspaceInactive: false,
+            afterFrameWritesOf: incoming
+        ) {
+            applyVisibleEntries()
+        }
     }
 
     private mutating func applyVisibleEntries() {
@@ -73,15 +71,18 @@ struct LayoutVisibilityApplication {
         applyFrames()
     }
 
-    private func incomingColumnWindowIds() -> Set<Int> {
-        guard !hiddenEntries.isEmpty, !restoreEntries.isEmpty, plan.isActiveWorkspace,
+    private func incomingColumnWindowIds() -> Set<Int>? {
+        guard !hiddenEntries.isEmpty, plan.isActiveWorkspace,
               !plan.isAnimationTick, !plan.isSlideInFlight, !plan.isInteractiveResize, !plan.isInteractiveMove,
-              controller.isNiriStrip(plan.workspaceId) else { return [] }
-        return Set(restoreEntries.compactMap { entry, hidden in
-            guard hidden.offscreenSide != nil, entry.axRef != nil, frameChangeByToken[entry.token] != nil
-            else { return nil }
-            return entry.windowId
-        })
+              !restoreEntries.isEmpty || !controller.axManager.deferredParkRequests.isEmpty,
+              controller.isNiriStrip(plan.workspaceId) else { return nil }
+        var incoming = controller.axManager.deferredParkDependencies(for: hiddenTokens)
+        for (entry, hidden) in restoreEntries
+            where hidden.offscreenSide != nil && entry.axRef != nil && frameChangeByToken[entry.token] != nil
+        {
+            incoming.insert(entry.windowId)
+        }
+        return incoming.isEmpty ? nil : incoming
     }
 
     private func applyHiddenEntries() {
