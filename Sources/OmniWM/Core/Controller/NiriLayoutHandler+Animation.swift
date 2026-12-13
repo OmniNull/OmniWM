@@ -94,7 +94,8 @@ extension NiriLayoutHandler {
         }
 
         if !animationsOngoing {
-            finalizeAnimation(in: wsId)
+            controller.surfaceReconciler.noteRestackOccurred()
+            controller.finishNiriFocusWarp(in: wsId)
             controller.layoutRefreshController.hideInactiveWorkspaces(
                 activeWorkspaceIds: activeWorkspaceIds(controller: controller)
             )
@@ -237,22 +238,6 @@ extension NiriLayoutHandler {
                 isAnimationTick: plan.isAnimationTick
             )
         )
-    }
-
-    private func finalizeAnimation(in workspaceId: WorkspaceDescriptor.ID) {
-        guard let controller else { return }
-
-        controller.surfaceReconciler.noteRestackOccurred()
-
-        if controller.moveMouseToFocusedWindowEnabled,
-           controller.workspaceManager.pendingFocusedToken == nil,
-           let token = controller.workspaceManager.nativeManagedFocusToken,
-           controller.workspaceManager.workspace(for: token) == workspaceId,
-           !controller.axEventHandler.suppressesMouseWarp(for: token),
-           controller.intentLedger.allowsMouseToFocusedWarp(for: token)
-        {
-            controller.moveMouseToWindow(token, preferredFrame: controller.preferredKeyboardFocusFrame(for: token))
-        }
     }
 
     func cancelActiveAnimations(for workspaceId: WorkspaceDescriptor.ID) {

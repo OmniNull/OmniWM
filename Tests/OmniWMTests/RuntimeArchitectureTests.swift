@@ -789,6 +789,59 @@ final class RuntimeArchitectureTests: XCTestCase {
     }
 
     @MainActor
+    func testSettledNiriWarpWaitsForPendingFocusOnAnotherDisplay() throws {
+        enum Outcome: CaseIterable { case minimized, confirmed, pointerInside, pointerClick, disabled }
+        for outcome in Outcome.allCases {
+            let fixture = try Self.managedNiriActivationFixture(
+                origin: .keyboardOrProgrammatic, pid: 765_709, windowId: 765_809
+            )
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            let (left, right) = Self.horizontallyAdjacentUnequalMonitors()
+            manager.applyMonitorConfigurationChange([left, right])
+            let workspaceId = fixture.entry.workspaceId
+            let other = try XCTUnwrap(manager.activeWorkspaceOrFirst(on: right.id))
+            let next = manager.addWindow(
+                AXWindowRef(element: AXUIElementCreateApplication(765_713), windowId: 765_813),
+                pid: 765_713, windowId: 765_813, to: other.id
+            )
+            var points: [CGPoint] = []
+            controller.warpMouseCursorPosition = { points.append($0) }
+            controller.currentMouseLocation = { CGPoint(x: -10_000, y: -10_000) }
+            XCTAssertTrue(controller.niriLayoutHandler.registerScrollAnimation(workspaceId, on: left.displayId))
+            controller.axEventHandler.handleManagedAppActivation(
+                entry: fixture.entry, isWorkspaceActive: true, appFullscreen: false, activeRequestId: fixture.requestId
+            )
+            XCTAssertEqual(manager.nativeManagedFocusToken, fixture.entry.token)
+            let request = controller.intentLedger.beginManagedRequest(
+                token: next, workspaceId: other.id, origin: .keyboardOrProgrammatic
+            )
+            XCTAssertTrue(manager.beginManagedFocusRequest(next, in: other.id, requestId: request.requestId))
+            controller.niriLayoutHandler.tickScrollAnimation(targetTime: 0, displayId: left.displayId)
+            XCTAssertFalse(controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId))
+            XCTAssertTrue(points.isEmpty)
+
+            let frame = try XCTUnwrap(controller.preferredKeyboardFocusFrame(for: fixture.entry.token))
+            if outcome == .confirmed {
+                let entry = try XCTUnwrap(manager.entry(for: next))
+                Self.confirmManagedNiriFocus(controller: controller, entry: entry, requestId: request.requestId)
+            } else {
+                if outcome == .pointerInside { controller.currentMouseLocation = { frame.center } }
+                if outcome == .pointerClick { controller.axEventHandler.noteUnmanagedPointerClick() }
+                if outcome == .disabled { controller.setMoveMouseToFocusedWindow(false) }
+                XCTAssertTrue(controller.axEventHandler.updateWindowMinimizedState(true, token: next))
+                XCTAssertEqual(manager.nativeManagedFocusToken, fixture.entry.token)
+            }
+            XCTAssertNil(manager.pendingFocusedToken)
+            XCTAssertNil(controller.deferredNiriFocusWarp)
+            XCTAssertEqual(
+                points,
+                outcome == .minimized ? [ScreenCoordinateSpace.toWindowServer(point: frame.center)] : []
+            )
+        }
+    }
+
+    @MainActor
     func testKeyboardManagedFocusDoesNotWarpWhenCursorInsideWindowOnActivationConfirm() throws {
         let fixture = try Self.managedNiriActivationFixture(
             origin: .keyboardOrProgrammatic,

@@ -9,6 +9,7 @@ extension WMController {
     func handleSessionStateChanged(surfaceScope: SessionSurfaceInvalidationScope) {
         pruneEdgePictures()
         intentLedger.cancelConfirmedWorkerRaise(unlessFocused: workspaceManager.nativeManagedFocusToken)
+        retryDeferredNiriFocusWarp()
         axEventHandler.recheckVisibilityAfterFocusLoss()
         if let source = columnModeToast.source,
            workspaceManager.visibleWorkspaceId(on: source.monitorId) != source.workspaceId
