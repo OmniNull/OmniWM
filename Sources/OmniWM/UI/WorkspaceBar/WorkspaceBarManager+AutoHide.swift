@@ -78,6 +78,7 @@ extension WorkspaceBarManager {
 
     func rebuildAutoHideTargets() {
         guard let controller else { return }
+        let hadTargets = !autoHideTargets.isEmpty
         autoHideTargets = barsByMonitor.values.compactMap { instance in
             let resolved = controller.settings.workspaceBar.resolved(for: instance.monitor)
             guard resolved.edgeReveal, controller.canAutoHideWorkspaceBar(on: instance.monitor, resolved: resolved)
@@ -90,6 +91,9 @@ extension WorkspaceBarManager {
                 isVisible: instance.primary.panel.isVisible,
                 isPinned: false
             )
+        }
+        if hadTargets || !autoHideTargets.isEmpty {
+            controller.pointerEdgeBarrier.publishBarRevealTargets(autoHideTargets)
         }
         controller.mouseEventHandler.reconcileMouseMoveSubscription()
         if needsAutoHideMouseMoves {

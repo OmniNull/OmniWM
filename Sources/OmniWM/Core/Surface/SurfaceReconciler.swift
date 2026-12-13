@@ -344,7 +344,6 @@ extension SurfaceReconciler {
         controller.workspaceBarManager.apply(bars)
         controller.publishWorkspaceBarDataChanges(from: appliedScene.bars, to: bars)
         appliedScene.bars = bars
-        if controller.mouseWarpOwnsPointerEdgeTap { controller.publishPointerEdgeTopology() }
     }
 }
 

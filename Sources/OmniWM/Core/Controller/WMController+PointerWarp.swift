@@ -58,7 +58,6 @@ extension WMController {
         topology.alignment = settings.pointer.crossingAlignment
         topology.flipY = NSScreen.screens.first?.frame.maxY ?? 0
         topology.monitors = monitors
-        topology.barRevealTargets = workspaceBarManager.autoHideTargets
         if settings.pointer.constrainToArrangement, settings.monitors.routingMode == .custom {
             topology.containment = MouseContainment(
                 layout: MonitorRouting.layout(for: monitors, in: settings.monitors.arrangements),

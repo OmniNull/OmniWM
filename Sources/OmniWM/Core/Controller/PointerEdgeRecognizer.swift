@@ -25,7 +25,6 @@ struct PointerEdgeTopology: Sendable {
     var alignment = MouseWarpAlignment.proportional
     var flipY: CGFloat = 0
     var monitors: [Monitor] = []
-    var barRevealTargets: [WorkspaceBarAutoHideTarget] = []
     var edges: [EdgeKey: Edge] = [:]
     var containment: MouseContainment?
 
@@ -41,6 +40,7 @@ struct PointerEdgeTopology: Sendable {
 struct PointerEdgeRecognizer: Sendable {
     struct Hold: Equatable, Sendable {
         let key: PointerEdgeTopology.EdgeKey
+        let fromFin: Bool
         var pressure: CGFloat
         var outward: CGFloat
     }
@@ -93,6 +93,7 @@ struct PointerEdgeRecognizer: Sendable {
         }
     }
 
+    var barRevealTargets: [WorkspaceBarAutoHideTarget] = []
     private(set) var hold: Hold?
     private var lastLocation: CGPoint?
     private var lastMonitorId: Monitor.ID?
@@ -150,20 +151,18 @@ struct PointerEdgeRecognizer: Sendable {
                 : Self.exitDirection(of: location, from: source.frame))
         let key = direction.map { PointerEdgeTopology.EdgeKey(monitorId: source.id, direction: $0) }
         let edge = key.flatMap { topology.edges[$0] }
-        let continuing = hold != nil && hold?.key == key && edge?.target != nil
-        let starting = !continuing && edge?.target != nil
-            && (edge?.finSpan.map { Self.spans($0, location, direction) } == true
-                || topology.barRevealTargets.contains { bar in
-                    guard bar.id == source.id, let direction else { return false }
-                    return bar.activates(Self.edgePoint(location, in: source.frame, direction: direction))
-                })
         let sample = Sample(location: location, motion: motion, timestamp: timestamp)
-        if !coolingDown, let key, let target = edge?.target, continuing || starting {
-            return holdDecision(
-                sample: sample,
-                boundary: HoldBoundary(source: source, key: key, topology: topology),
-                target: target, inside: inside, starting: starting
-            )
+        if !coolingDown, let key, let target = edge?.target {
+            let fin = (hold?.key == key && hold?.fromFin == true)
+                || edge?.finSpan.map { Self.spans($0, location, direction) } == true
+            let point = Self.edgePoint(location, in: source.frame, direction: key.direction)
+            if fin || barRevealTargets.contains(where: { $0.id == source.id && $0.activates(point) }) {
+                return holdDecision(
+                    sample: sample,
+                    boundary: HoldBoundary(source: source, key: key, topology: topology),
+                    target: target, inside: inside, fromFin: fin
+                )
+            }
         }
 
         return unheldDecision(
@@ -231,7 +230,7 @@ struct PointerEdgeRecognizer: Sendable {
         boundary: HoldBoundary,
         target: Monitor,
         inside: Bool,
-        starting: Bool
+        fromFin: Bool
     ) -> Decision {
         let direction = boundary.key.direction
         let accepted = inside ? sample.location : Self.edgePoint(
@@ -241,9 +240,7 @@ struct PointerEdgeRecognizer: Sendable {
         lastMonitorId = boundary.key.monitorId
         lastLocation = accepted
         lastSampleAt = sample.timestamp
-        if starting {
-            hold = Hold(key: boundary.key, pressure: 0, outward: outward)
-        } else if var current = hold {
+        if var current = hold, current.key == boundary.key, current.fromFin == fromFin {
             let push = Self.outward(sample.motion, direction) - max(0, outward - current.outward)
             current.pressure = max(0, current.pressure + push)
             current.outward = outward
@@ -266,6 +263,8 @@ struct PointerEdgeRecognizer: Sendable {
                     pushed: true
                 ))
             }
+        } else {
+            hold = Hold(key: boundary.key, fromFin: fromFin, pressure: 0, outward: outward)
         }
         return accepted == sample.location ? .pass : .clamp(accepted)
     }
