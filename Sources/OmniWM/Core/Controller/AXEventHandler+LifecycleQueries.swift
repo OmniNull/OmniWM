@@ -68,32 +68,12 @@ extension AXEventHandler {
             await LifecycleQueries.probeAXElement($0, on: $1)
         }
 
-        @MainActor
-        static func probeAXElement(
-            _ axRef: AXWindowRef,
-            on worker: Thread?,
-            setTimeout: @escaping @Sendable (AXWindowRef, Float) -> AXError = {
-                AXUIElementSetMessagingTimeout($0.element, $1)
-            },
-            readRole: @escaping @Sendable (AXWindowRef) -> AXError = { axRef in
-                var role: CFTypeRef?
-                return AXUIElementCopyAttributeValue(axRef.element, kAXRoleAttribute as CFString, &role)
-            }
-        ) async -> Bool {
-            guard let worker else { return false }
-            return (try? await worker.runInLoop(timeout: .seconds(AXManager.perAppTimeout)) { job in
-                let timeoutResult = setTimeout(axRef, Float(AXManager.perAppTimeout))
-                guard timeoutResult == .success else { return timeoutResult == .invalidUIElement }
-                defer { _ = setTimeout(axRef, 0) }
-                try job.checkCancellation()
-                return readRole(axRef) == .invalidUIElement
-            }) ?? false
-        }
-
         var pending: [LifecycleQuery] = []
         var active: LifecycleQuery?
         var nextSequence: UInt64 = 1
         var task: Task<Void, Never>?
+        var destructionProbes: [UInt32: (request: LifecycleQuery, task: Task<Void, Never>)] = [:]
+        var waitingForWork: CheckedContinuation<Void, Never>?
         var deferredCloseProbeExpiration: IntentID?
         var borderSuppressions: [WindowToken: BorderSuppression] = [:]
         var exhaustedRetryRecheck: Task<Void, Never>?
@@ -101,6 +81,11 @@ extension AXEventHandler {
         var exhaustedRetrySweep: Task<Void, Never>?
         var exhaustedRetryRecheckSleeper: @MainActor (Duration) async throws -> Void = {
             try await Task.sleep(for: $0)
+        }
+
+        mutating func resumeDrain() {
+            waitingForWork?.resume()
+            waitingForWork = nil
         }
     }
 
@@ -135,15 +120,22 @@ extension AXEventHandler {
         )
         lifecycleQueries.nextSequence &+= 1
         lifecycleQueries.pending.append(query)
-        guard lifecycleQueries.task == nil else { return }
+        guard lifecycleQueries.task == nil else {
+            lifecycleQueries.resumeDrain()
+            return
+        }
         lifecycleQueries.task = Task { @MainActor [weak self] in
-            while !Task.isCancelled, let self, !self.lifecycleQueries.pending.isEmpty {
-                let request = self.lifecycleQueries.pending.removeFirst()
-                self.lifecycleQueries.active = request
-                await self.performLifecycleQuery(request)
+            while !Task.isCancelled, let self {
+                if let request = self.lifecycleQueries.nextReadyQuery() {
+                    self.lifecycleQueries.active = request
+                    await self.performLifecycleQuery(request)
+                } else if self.lifecycleQueries.destructionProbes.isEmpty {
+                    self.lifecycleQueries.task = nil
+                    return
+                } else {
+                    await withCheckedContinuation { self.lifecycleQueries.waitingForWork = $0 }
+                }
             }
-            guard !Task.isCancelled else { return }
-            self?.lifecycleQueries.task = nil
         }
     }
 
@@ -186,7 +178,8 @@ extension AXEventHandler {
                  .activation: return false
             }
         }
-        return lifecycleQueries.active.map(matches) ?? false || lifecycleQueries.pending.contains(where: matches)
+        return lifecycleQueries.destructionProbes[windowId] != nil
+            || lifecycleQueries.active.map(matches) == true || lifecycleQueries.pending.contains(where: matches)
     }
 
     func cancelQueuedWindowCreation(windowId: UInt32) {
@@ -205,6 +198,9 @@ extension AXEventHandler {
     func cancelLifecycleQueries() {
         lifecycleQueries.task?.cancel()
         lifecycleQueries.task = nil
+        for probe in lifecycleQueries.destructionProbes.values { probe.task.cancel() }
+        lifecycleQueries.destructionProbes.removeAll()
+        lifecycleQueries.resumeDrain()
         lifecycleQueries.active = nil
         lifecycleQueries.pending.removeAll()
         lifecycleQueries.deferredCloseProbeExpiration = nil
@@ -245,7 +241,9 @@ extension AXEventHandler {
     }
 
     private func performLifecycleQuery(_ request: LifecycleQuery) async {
-        defer { finishLifecycleQuery(request) }
+        defer {
+            if lifecycleQueries.destructionProbes[request.windowId] == nil { finishLifecycleQuery(request) }
+        }
         guard let controller, isCurrentLifecycleCreate(request) else { return }
         let identity = request.destructionIdentity ?? lifecycleIdentity(windowId: request.windowId)
         let observedAtSeq = controller.workspaceManager.worldSeq
@@ -263,28 +261,16 @@ extension AXEventHandler {
                 return
             }
         }
-        guard !Task.isCancelled, lifecycleQueries.active?.sequence == request.sequence else { return }
-        guard isCurrentLifecycleCreate(request) else { return }
-        var appliedIdentity = lifecycleQueries.active?.destructionIdentity ?? identity
-        // Some apps (WhatsApp) keep a closed window alive, ordered out, in the WindowServer and
-        // post `closed` only on next activation. A dead AX element is the authoritative signal.
-        var closedButRetained = false
-        if case .spaceDestroyed = request.kind, info?.isOrderedIn == false,
-           let axRef = appliedIdentity.axRef, let token = appliedIdentity.token
-        {
-            let invalid = await lifecycleQueries.probe(axRef, AppAXContextRegistry.contexts[token.pid]?.axThread)
-            guard !Task.isCancelled, lifecycleQueries.active?.sequence == request.sequence else { return }
-            appliedIdentity = lifecycleQueries.active?.destructionIdentity ?? identity
-            closedButRetained = invalid && CFEqual(appliedIdentity.axRef?.element, axRef.element)
-        }
+        guard !Task.isCancelled, let active = lifecycleQueries.active, active.sequence == request.sequence,
+              isCurrentLifecycleCreate(request) else { return }
         lifecycleQueries.active = nil
+        if deferDestructionForAXProbe(active, windowInfo: info, observedAtSeq: observedAtSeq) { return }
         applyLifecycleObservation(
-            request, identity: appliedIdentity, observedAtSeq: observedAtSeq,
-            windowInfo: info, closedButRetained: closedButRetained
+            request, identity: active.destructionIdentity ?? identity, observedAtSeq: observedAtSeq, windowInfo: info
         )
     }
 
-    private func applyLifecycleObservation(
+    func applyLifecycleObservation(
         _ request: LifecycleQuery, identity: LifecycleIdentity, observedAtSeq: UInt64,
         windowInfo: WindowServerInfo?, closedButRetained: Bool = false
     ) {
@@ -418,6 +404,9 @@ extension AXEventHandler {
         {
             lifecycleQueries.active?.destructionIdentity?.retryGeneration = generation
         }
+        if lifecycleQueries.destructionProbes[windowId]?.request.destructionIdentity?.retryGeneration == previous {
+            lifecycleQueries.destructionProbes[windowId]?.request.destructionIdentity?.retryGeneration = generation
+        }
         for index in lifecycleQueries.pending.indices
             where lifecycleQueries.pending[index].windowId == windowId
             && lifecycleQueries.pending[index].destructionIdentity?.retryGeneration == previous
@@ -465,8 +454,8 @@ extension AXEventHandler {
     }
 
     func hasPendingLifecycleDestruction(_ token: WindowToken) -> Bool {
-        guard let controller, let entry = controller.workspaceManager.entry(for: token),
-              let entryAXRef = entry.axRef
+        guard let windowId = UInt32(exactly: token.windowId), let controller,
+              let entry = controller.workspaceManager.entry(for: token), let entryAXRef = entry.axRef
         else { return false }
         let handle = controller.workspaceManager.handle(for: token)
         func matches(_ request: LifecycleQuery) -> Bool {
@@ -474,10 +463,11 @@ extension AXEventHandler {
             return identity.token == token && identity.handle === handle
                 && CFEqual(identity.axRef?.element, entryAXRef.element)
         }
-        return lifecycleQueries.active.map(matches) == true || lifecycleQueries.pending.contains(where: matches)
+        return lifecycleQueries.destructionProbes[windowId].map { matches($0.request) } == true
+            || lifecycleQueries.active.map(matches) == true || lifecycleQueries.pending.contains(where: matches)
     }
 
-    private func finishLifecycleQuery(_ request: LifecycleQuery) {
+    func finishLifecycleQuery(_ request: LifecycleQuery) {
         guard !Task.isCancelled else { return }
         if case let .created(create) = request.kind, let execution = create.retryExecution {
             suspendCreatedWindowLookupExecution(execution)
