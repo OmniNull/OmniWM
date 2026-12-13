@@ -37,7 +37,7 @@ extension AXEventHandler {
         }
         controller.mouseEventHandler.handleAppVisibilityChanged()
         for workspaceId in affectedWorkspaceIds {
-            controller.layoutRefreshController.cancelActiveAnimations(for: workspaceId)
+            controller.niriLayoutHandler.cancelActiveAnimations(for: workspaceId, finishFocusWarp: false)
         }
         controller.layoutRefreshController.stopAllDwindleAnimations()
         controller.layoutRefreshController.cancelFrameAnimations(forPID: pid)

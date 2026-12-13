@@ -243,6 +243,9 @@ extension NiriLayoutHandler {
     func cancelActiveAnimations(for workspaceId: WorkspaceDescriptor.ID, finishFocusWarp: Bool = true) {
         guard let controller else { return }
 
+        if !finishFocusWarp, controller.deferredNiriFocusWarp?.workspaceId == workspaceId {
+            controller.deferredNiriFocusWarp = nil
+        }
         let hadScrollAnimation = scrollAnimationByDisplay.values.contains(workspaceId)
         let hadMotion = cancelAnimationMotion(for: workspaceId, gestureDisposition: .settleLiveOffset)
         for (displayId, wsId) in scrollAnimationByDisplay where wsId == workspaceId {
@@ -264,7 +267,7 @@ extension NiriLayoutHandler {
             false
         }
         guard controller.deferredNiriFocusWarp?.workspaceId == workspaceId else { return }
-        if applied, finishFocusWarp {
+        if applied {
             controller.retryDeferredNiriFocusWarp()
         } else {
             controller.deferredNiriFocusWarp = nil
