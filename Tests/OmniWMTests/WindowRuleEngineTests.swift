@@ -14,6 +14,7 @@ final class WindowRuleEngineTests: XCTestCase {
         ("app.zen-browser.zen", "Picture-in-Picture"),
         ("net.librewolf.librewolf", "Picture-in-Picture"),
         ("com.google.Chrome", "Picture-in-picture"),
+        ("com.google.Chrome", "Picture in Picture"),
         ("com.brave.Browser", "Picture-in-picture"),
         ("com.microsoft.edgemac", "Picture in Picture")
     ]
@@ -1175,9 +1176,10 @@ final class WindowRuleEngineTests: XCTestCase {
                 ).disposition,
                 .managed
             )
-            for browser in pictureInPictureBrowsers where browser.title != title {
+            let matchingBrowsers = pictureInPictureBrowsers.filter { $0.title == title }.map(\.bundleId)
+            for bundleId in Set(pictureInPictureBrowsers.map(\.bundleId)).subtracting(matchingBrowsers) {
                 XCTAssertEqual(
-                    evaluate(engine, facts(appName: "Browser", bundleId: browser.bundleId, title: title)).disposition,
+                    evaluate(engine, facts(appName: "Browser", bundleId: bundleId, title: title)).disposition,
                     .managed
                 )
             }
