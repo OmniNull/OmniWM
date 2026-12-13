@@ -738,6 +738,11 @@ final class RuntimeArchitectureTests: XCTestCase {
     }
 
     @MainActor
+    func testHidingAnotherAppDuringNiriScrollFinishesDeferredWarp() throws {
+        try assertNiriFocusWarpAfterScroll(.neighborHidden)
+    }
+
+    @MainActor
     func testInterruptingNiriScrollForResizeDropsDeferredWarp() throws {
         try assertNiriFocusWarpAfterScroll(.resize)
     }
@@ -747,7 +752,18 @@ final class RuntimeArchitectureTests: XCTestCase {
         try assertNiriFocusWarpAfterScroll(.appHidden)
     }
 
-    private enum ScrollEnd { case settled, neighborMinimized, resize, appHidden }
+    private enum ScrollEnd { case settled, neighborMinimized, neighborHidden, resize, appHidden }
+
+    @MainActor
+    private func addFocusWarpNeighbor(
+        _ controller: WMController,
+        in workspaceId: WorkspaceDescriptor.ID
+    ) -> WindowToken {
+        controller.workspaceManager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(765_714), windowId: 765_814),
+            pid: 765_714, windowId: 765_814, to: workspaceId
+        )
+    }
 
     @MainActor
     private func beginFocusWarpResize(_ controller: WMController, entry: WindowState) throws {
@@ -794,12 +810,13 @@ final class RuntimeArchitectureTests: XCTestCase {
         XCTAssertEqual(controller.deferredNiriFocusWarp?.token, token)
         switch end {
         case .neighborMinimized:
-            let neighbor = controller.workspaceManager.addWindow(
-                AXWindowRef(element: AXUIElementCreateApplication(765_714), windowId: 765_814),
-                pid: 765_714, windowId: 765_814, to: workspaceId
-            )
+            let neighbor = addFocusWarpNeighbor(controller, in: workspaceId)
             XCTAssertTrue(controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId))
             XCTAssertTrue(controller.axEventHandler.updateWindowMinimizedState(true, token: neighbor))
+        case .neighborHidden:
+            let neighbor = addFocusWarpNeighbor(controller, in: workspaceId)
+            controller.axEventHandler.handleAppHidden(pid: neighbor.pid)
+            XCTAssertTrue(controller.workspaceManager.isAppHidden(neighbor))
         case .resize:
             try beginFocusWarpResize(controller, entry: fixture.entry)
         case .appHidden:
@@ -851,7 +868,9 @@ final class RuntimeArchitectureTests: XCTestCase {
 
     @MainActor
     func testSettledNiriWarpWaitsForPendingFocusOnAnotherDisplay() throws {
-        enum Outcome: CaseIterable { case minimized, confirmed, pointerInside, pointerClick, disabled, resize }
+        enum Outcome: CaseIterable {
+            case minimized, confirmed, pointerInside, pointerClick, disabled, resize, neighborHidden
+        }
         for outcome in Outcome.allCases {
             let fixture = try Self.managedNiriActivationFixture(
                 origin: .keyboardOrProgrammatic, pid: 765_709, windowId: 765_809
@@ -895,15 +914,21 @@ final class RuntimeArchitectureTests: XCTestCase {
                     try beginFocusWarpResize(controller, entry: fixture.entry)
                     XCTAssertNil(controller.deferredNiriFocusWarp)
                 }
+                if outcome == .neighborHidden {
+                    let neighbor = addFocusWarpNeighbor(controller, in: workspaceId)
+                    XCTAssertEqual(controller.deferredNiriFocusWarp?.token, fixture.entry.token)
+                    controller.axEventHandler.handleAppHidden(pid: neighbor.pid)
+                    XCTAssertTrue(manager.isAppHidden(neighbor))
+                    XCTAssertEqual(controller.deferredNiriFocusWarp?.token, fixture.entry.token)
+                    XCTAssertTrue(points.isEmpty)
+                }
                 XCTAssertTrue(controller.axEventHandler.updateWindowMinimizedState(true, token: next))
                 XCTAssertEqual(manager.nativeManagedFocusToken, fixture.entry.token)
             }
             XCTAssertNil(manager.pendingFocusedToken)
             XCTAssertNil(controller.deferredNiriFocusWarp)
-            XCTAssertEqual(
-                points,
-                outcome == .minimized ? [ScreenCoordinateSpace.toWindowServer(point: frame.center)] : []
-            )
+            let shouldWarp = outcome == .minimized || outcome == .neighborHidden
+            XCTAssertEqual(points, shouldWarp ? [ScreenCoordinateSpace.toWindowServer(point: frame.center)] : [])
         }
     }
 
