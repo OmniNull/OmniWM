@@ -34,7 +34,7 @@ struct RuleApplicationSection: View {
                         .font(.headline)
 
                     if runningApps.isEmpty {
-                        SettingsCaption(localized: "No running apps found")
+                        SettingsCaption("No running apps found")
                     } else {
                         ScrollView(.vertical) {
                             LazyVStack(spacing: 0) {
@@ -83,7 +83,7 @@ struct RuleApplicationSection: View {
             }
 
             SettingsCaption(
-                localized: "Bundle ID is the app's runtime identifier (e.g. com.apple.finder). Some apps have none — leave it blank and match by app name or title instead. A codesign identifier won't match."
+                "Bundle ID is the app's runtime identifier (e.g. com.apple.finder). Some apps have none — leave it blank and match by app name or title instead. A codesign identifier won't match."
             )
 
             if let identifierHint = draft.identifierHint {
@@ -138,7 +138,7 @@ private struct RunningAppRow: View {
                 Text(app.appName)
                     .font(.body)
                     .foregroundStyle(.primary)
-                Text(app.bundleId ?? String(localized: "No bundle ID"))
+                Text(app.bundleId ?? "No bundle ID")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -153,14 +153,14 @@ private struct RunningAppRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "\(app.appName), \(app.bundleId ?? String(localized: "no bundle ID"))"))
+        .accessibilityLabel("\(app.appName), \(app.bundleId ?? "no bundle ID")")
         .accessibilityValue(accessibilityValue)
     }
 
     private var accessibilityValue: String {
         guard let windowSize = app.trackedWindowSize else {
-            return String(localized: "Running application")
+            return "Running application"
         }
-        return String(localized: "\(Int(windowSize.width)) by \(Int(windowSize.height)) pixels")
+        return "\(Int(windowSize.width)) by \(Int(windowSize.height)) pixels"
     }
 }

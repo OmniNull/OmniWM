@@ -11,15 +11,15 @@ enum ShellDrawerName {
 
     static func problem(_ name: String, drawers: [String], widgets: [String]) -> String? {
         let name = normalized(name)
-        if name.isEmpty { return String(localized: "Enter a drawer name.") }
-        if name.contains(where: \.isWhitespace) { return String(localized: "Drawer names can't contain spaces.") }
-        if name.contains(".") { return String(localized: "Drawer names can't contain periods.") }
-        if name.utf8.count > ShellRuntimeLimits.keyLimit { return String(localized: "This drawer name is too long.") }
+        if name.isEmpty { return "Enter a drawer name." }
+        if name.contains(where: \.isWhitespace) { return "Drawer names can't contain spaces." }
+        if name.contains(".") { return "Drawer names can't contain periods." }
+        if name.utf8.count > ShellRuntimeLimits.keyLimit { return "This drawer name is too long." }
         if !ShellComponentCatalog.validName(name) {
-            return String(localized: "Drawer names can't contain /, \\, : or control characters.")
+            return "Drawer names can't contain /, \\, : or control characters."
         }
-        if drawers.contains(name) { return String(localized: "This style already has a drawer named \(name).") }
-        if widgets.contains(name) { return String(localized: "\(name) is a widget name. Choose another name.") }
+        if drawers.contains(name) { return "This style already has a drawer named \(name)." }
+        if widgets.contains(name) { return "\(name) is a widget name. Choose another name." }
         return nil
     }
 

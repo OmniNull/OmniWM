@@ -293,8 +293,10 @@ extension ShellVitreusDeskTests {
         let far = CGPoint(x: start.x - 300, y: start.y + 160)
         surface.drag(to: far, screen: .zero, timestamp: 0.015)
         let pointer = try XCTUnwrap(surface.pointer)
-        XCTAssertFalse(CGRect(try surface.presentedFrame(of: VitreusFixture.element(widget, key: "grip")))
-            .contains(pointer))
+        XCTAssertFalse(
+            CGRect(try surface.presentedFrame(of: VitreusFixture.element(widget, key: "grip")))
+                .contains(pointer)
+        )
         VitreusFixture.show(widget)
         XCTAssertNotNil(surface.manipulation)
         XCTAssertEqual(try opacity().paint, 1)
@@ -346,8 +348,10 @@ extension ShellVitreusDeskTests {
         let widget = try VitreusFixture.desk(shell())
         let surface = widget.surface
         let layout = surface.layout
-        let reveal = try XCTUnwrap(surface
-            .reveal(layout.core.paint(of: VitreusFixture.element(widget, key: "desk")).reveal))
+        let reveal = try XCTUnwrap(
+            surface
+                .reveal(layout.core.paint(of: VitreusFixture.element(widget, key: "desk")).reveal)
+        )
         XCTAssertEqual(reveal.response, 0.482)
         XCTAssertEqual(reveal.bounce, 0.31)
         let shape = try XCTUnwrap(surface.morph(
@@ -437,8 +441,10 @@ extension ShellVitreusDeskTests {
             for box in boxes {
                 Self.assertSpring(widget.surface.animation(for: box)?.motion, 0.482, 0.31)
             }
-            let plate = try XCTUnwrap(boxes
-                .max { layout.core.absoluteFrame(of: $0).width < layout.core.absoluteFrame(of: $1).width })
+            let plate = try XCTUnwrap(
+                boxes
+                    .max { layout.core.absoluteFrame(of: $0).width < layout.core.absoluteFrame(of: $1).width }
+            )
             let fill = layout.core.paint(of: plate).fill
             return (fill.role & 0xFF, Double(fill.role >> 8) / 255)
         }

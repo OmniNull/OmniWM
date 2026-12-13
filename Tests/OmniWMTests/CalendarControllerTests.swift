@@ -120,7 +120,7 @@ final class CalendarControllerTests: XCTestCase {
             )
             .write(into: &$0)
         }
-        let none = ShellLocalizer.string("No upcoming events", [])
+        let none = "No upcoming events"
         widget.set("seconds") { $0.number(now) }
         _ = widget.renderPopout()
         let open = widget.strings(OMNI_VIEW_POPOUT)
@@ -138,15 +138,17 @@ final class CalendarControllerTests: XCTestCase {
 
     func testTheCalendarWidgetCountsDownAndOffersAccessByState() throws {
         let widget = try ShellRenderedWidget("calendar")
-        widget.set("seconds") { $0.number(1_000_000) }
+        let now = 1_000_000.0
+        let countdown = 12.0
+        widget.set("seconds") { $0.number(now) }
         let data = { (access: String, events: [ShellCalendarEvent]) in
             widget
                 .set("calendar") { ShellCalendar(access: access, events: events, month: self.month()).write(into: &$0) }
         }
-        data("full", [event("a", start: 1_000_000 - 3600, allDay: true), event("b", start: 1_000_000 + 12 * 60 - 30)])
+        data("full", [event("a", start: now - 3600, allDay: true), event("b", start: now + countdown * 60 - 30)])
         widget.render(ShellBarData())
         XCTAssertTrue(widget.strings().contains("Standup b"))
-        XCTAssertTrue(widget.strings().contains(ShellLocalizer.string("In %lld min", [.number(12)])))
+        XCTAssertTrue(widget.strings().contains("In \(Int(countdown)) min"))
         let actions = Set(widget.renderPopout().map { widget.text.string($0.content.action) })
         XCTAssertTrue(actions.isSuperset(of: [
             "calendar open a", "calendar open b", "calendar open", "calendar month previous", "calendar month next",
@@ -159,8 +161,10 @@ final class CalendarControllerTests: XCTestCase {
         XCTAssertFalse(widget.strings().contains("Standup c"))
 
         data("notDetermined", [])
-        XCTAssertTrue(widget.renderPopout().map { widget.text.string($0.content.action) }
-            .contains("calendar authorize"))
+        XCTAssertTrue(
+            widget.renderPopout().map { widget.text.string($0.content.action) }
+                .contains("calendar authorize")
+        )
         data("denied", [])
         XCTAssertTrue(widget.renderPopout().map { widget.text.string($0.content.action) }.contains("calendar settings"))
     }

@@ -77,6 +77,15 @@ extension AXManager {
         frameLedger.hasPendingFrameWrite(for: windowId)
     }
 
+    func hasOutstandingFrameWrite(for token: WindowToken) -> Bool {
+        hasLedgerFrameWrite(for: token.windowId) || AppAXContextRegistry.hasOutstandingFrameWrite(for: token)
+    }
+
+    @inline(__always)
+    func hasLedgerFrameWrite(for windowId: Int) -> Bool {
+        isAwaitingFrameWrite(windowId) || parkLedger.pendingParkWindowIds.contains(windowId)
+    }
+
     func hasInFlightFrameWrite(for token: WindowToken) -> Bool {
         inFlightFrameWrite(for: token) != nil
     }
@@ -90,12 +99,25 @@ extension AXManager {
     }
 
     func stageFrameWrite(for target: AXFrameApplicationTarget) -> AXFrameApplicationRequest? {
-        frameLedger.prepareFrameApplication(
+        let request = frameLedger.prepareFrameApplication(
             target,
             isRetry: false,
             verify: true,
             terminalObserver: nil
         ).request
+        if let windowId = request?.windowId {
+            borderBoundsObservation.windowChanged(windowId)
+        }
+        return request
+    }
+
+    func noteBorderFrameWrites(_ requests: borrowing [AXFrameApplicationRequest], pid: pid_t) {
+        guard let token = borderBoundsObservation.token, token.pid == pid else { return }
+        let frames = requests.span
+        for index in frames.indices where frames[index].windowId == token.windowId {
+            borderBoundsObservation.invalidate()
+            return
+        }
     }
 
     func shouldSuppressFrameChangeRelayout(for windowId: Int, observedFrame: CGRect?) -> Bool {

@@ -429,8 +429,10 @@ extension ShellVitreusNotchesTests {
             .filter { layout.core.parent(of: $0) == group && layout.core.kind(of: $0) == .path }
         XCTAssertEqual(passes.count, 2)
         let main = try XCTUnwrap(passes.first { layout.core.paint(of: $0).opacity > 0.3 })
-        let numbers = ShellVitreusBarTests.numbers(fixture.widget.text.string(layout.core.content(of: main).text)
-            .replacingOccurrences(of: "M", with: " ").replacingOccurrences(of: "Q", with: " "))
+        let numbers = ShellVitreusBarTests.numbers(
+            fixture.widget.text.string(layout.core.content(of: main).text)
+                .replacingOccurrences(of: "M", with: " ").replacingOccurrences(of: "Q", with: " ")
+        )
         XCTAssertEqual(numbers.count, 10)
         func jitter(_ seed: Double) -> Double {
             0.15 * unit * sin(seed * (.pi / 180))

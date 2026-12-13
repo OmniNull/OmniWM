@@ -29,10 +29,12 @@ final class AppThemeNeovimTests: XCTestCase {
     }
 
     private func base16(in lua: String, dark: Bool) throws -> [String: String] {
-        try Dictionary(uniqueKeysWithValues: table(dark, in: lua).matches(of: /(base0[0-9A-F]) = "(#[0-9a-f]{6})",/)
-            .map {
-                (String($0.1), String($0.2))
-            })
+        try Dictionary(
+            uniqueKeysWithValues: table(dark, in: lua).matches(of: /(base0[0-9A-F]) = "(#[0-9a-f]{6})",/)
+                .map {
+                    (String($0.1), String($0.2))
+                }
+        )
     }
 
     private var wallpaper: AppThemePalette {
@@ -110,7 +112,7 @@ final class AppThemeNeovimTests: XCTestCase {
         XCTAssertTrue(outcome.succeeded)
         XCTAssertEqual(
             outcome.message,
-            String(localized: "Neovim isn’t running; it loads the new colors when it starts")
+            "Neovim isn’t running; it loads the new colors when it starts"
         )
     }
 
@@ -174,8 +176,10 @@ final class AppThemeNeovimTests: XCTestCase {
 
     func testModuleOffersTransparencyRemembersOptionsAndAnnouncesColors() throws {
         let lua = try module(AppThemeFixtures.palette, dark: true)
-        XCTAssertTrue(lua
-            .contains("if opts ~= nil then\n    state.opts = opts\n  end"))
+        XCTAssertTrue(
+            lua
+                .contains("if opts ~= nil then\n    state.opts = opts\n  end")
+        )
         XCTAssertTrue(lua.contains("pcall(apply, state.opts or {})"))
         XCTAssertTrue(lua.contains("if opts.transparent then"))
         for group in ["Normal", "NormalNC", "SignColumn", "EndOfBuffer", "LineNr", "FoldColumn"] {

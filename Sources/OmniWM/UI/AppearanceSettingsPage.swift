@@ -33,13 +33,28 @@ struct AppearanceSettingsPage: View {
         )
         return Form {
             Section("Appearance") {
+                Picker("Tab Rails", selection: Binding(
+                    get: { settings.tabRailMode },
+                    set: { controller.setTabRailMode($0) }
+                )) {
+                    Text("Beside Windows").tag(TabRailMode.reserved)
+                    Text("Over Windows").tag(TabRailMode.overlay)
+                    Text("Hidden").tag(TabRailMode.hidden)
+                }
+                .id("Tab Rails")
+                .settingsField(.appearanceTabRailMode)
+                SettingsCaption(
+                    "Over Windows and Hidden give grouped windows the rail’s width. Applies to Niri and Dwindle."
+                )
+
                 Toggle("Show app icons in tab rails", isOn: Binding(
                     get: { settings.tabRailAppIcons },
                     set: { controller.setTabRailAppIcons($0) }
                 ))
                 .id("Show app icons in tab rails")
+                .disabled(settings.tabRailMode == .hidden)
                 .settingsField(.appearanceTabRailAppIcons)
-                SettingsCaption(localized: "Replaces compact markers with app icons. Applies to Niri and Dwindle.")
+                SettingsCaption("Replaces compact markers with app icons. Applies to Niri and Dwindle.")
 
                 Toggle("Enable Animations", isOn: animationsEnabled)
                     .id("Enable Animations")
@@ -47,8 +62,8 @@ struct AppearanceSettingsPage: View {
                     .settingsField(.generalAnimationsEnabled)
                 SettingsCaption(
                     controller.motionPolicy.systemReducesMotion
-                        ? String(localized: "Off while macOS Reduce Motion is on.")
-                        : String(localized: "Turns OmniWM-authored animations on or off live without relaunching.")
+                        ? "Off while macOS Reduce Motion is on."
+                        : "Turns OmniWM-authored animations on or off live without relaunching."
                 )
 
                 Toggle("Slide Workspace Switches", isOn: $settings.slideWorkspaceSwitches)
@@ -56,27 +71,25 @@ struct AppearanceSettingsPage: View {
                     .disabled(!controller.motionPolicy.animationsEnabled)
                     .settingsField(.generalSlideWorkspaceSwitches)
                 SettingsCaption(
-                    localized: "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
+                    "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
                 )
 
                 SettingsSliderRow(
                     field: .init(.generalAnimationSpeed),
-                    label: String(localized: "Tiling Animation Speed"),
+                    label: "Tiling Animation Speed",
                     value: Binding(
                         get: { controller.motionPolicy.animationSpeed },
                         set: { controller.setAnimationSpeed($0) }
                     ),
                     range: AnimationSpeed.range,
                     step: 0.25,
-                    valueText: String(
-                        localized: "\(controller.motionPolicy.animationSpeed.formatted(.number.precision(.fractionLength(0 ... 2))))×"
-                    ),
+                    valueText: "\(controller.motionPolicy.animationSpeed.formatted(.number.precision(.fractionLength(0 ... 2))))×",
                     resetAction: { controller.setAnimationSpeed(SettingsExport.defaults().animationSpeed) }
                 )
                 .id("Tiling Animation Speed")
                 .disabled(!controller.motionPolicy.animationsEnabled)
                 SettingsCaption(
-                    localized: "1× is the default. Higher values make window and workspace transitions faster."
+                    "1× is the default. Higher values make window and workspace transitions faster."
                 )
 
                 AppWindowCornerSettings(preferences: windowCornerPreferences)

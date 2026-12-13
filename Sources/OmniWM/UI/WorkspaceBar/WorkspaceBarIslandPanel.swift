@@ -41,7 +41,9 @@ final class WorkspaceBarIslandPanel {
         let level = resolved.windowLevel.nsWindowLevel
         configuredLevel = if fillsMenuBar {
             NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-        } else if WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved) == .overlappingMenuBar {
+        } else if level.rawValue >= NSWindow.Level.mainMenu.rawValue,
+                  WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved) == .overlappingMenuBar
+        {
             NSWindow.Level(rawValue: max(level.rawValue, NSWindow.Level.statusBar.rawValue + 1))
         } else {
             level

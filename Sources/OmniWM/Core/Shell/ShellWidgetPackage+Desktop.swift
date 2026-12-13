@@ -8,6 +8,8 @@ struct ShellDesktopSubmission: Sendable {
     let request: ShellDesktopRequest
     let component: String?
     let origin: ShellDesktopOrigin?
+    let clicked: Bool
+    let consent: ShellConsentIdentity?
 }
 
 extension ShellDesktopRequest {
@@ -106,7 +108,7 @@ extension ShellWidgetPackage {
     func enqueueDesktop(
         _ id: ShellServiceID,
         component: String?,
-        origin: ShellDesktopOrigin?,
+        wire: borrowing omni_service_request,
         value: [UInt8],
         in script: ShellScript
     ) {
@@ -135,7 +137,11 @@ extension ShellWidgetPackage {
             outbox.desktop(
                 name: name,
                 generation: generation,
-                request: ShellDesktopSubmission(request: request, component: component, origin: origin)
+                request: ShellDesktopSubmission(
+                    request: request, component: component, origin: desktopOrigin(wire, in: script),
+                    clicked: wire.clicked,
+                    consent: consentIdentity(for: id.owner, component: component)
+                )
             )
         } catch {
             services.complete(ShellServiceCompletion(

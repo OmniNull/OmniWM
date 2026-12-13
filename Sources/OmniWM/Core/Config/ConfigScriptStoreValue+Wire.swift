@@ -117,9 +117,10 @@ private struct ConfigScriptStoreWireReader {
         return count
     }
 
-    private mutating func integer<T: FixedWidthInteger & BitwiseCopyable>(_ type: T
-        .Type) throws(ConfigScriptError) -> T
-    {
+    private mutating func integer<T: FixedWidthInteger & BitwiseCopyable>(
+        _ type: T
+            .Type
+    ) throws(ConfigScriptError) -> T {
         let size = MemoryLayout<T>.size
         guard size <= bytes.count - offset else { throw Self.invalid }
         let raw = bytes.loadUnaligned(fromByteOffset: offset, as: type)

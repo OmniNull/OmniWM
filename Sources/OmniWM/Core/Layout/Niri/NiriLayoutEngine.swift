@@ -27,6 +27,11 @@ final class NiriLayoutEngine {
     private(set) var axisSolveConfigurationRevision: UInt64 = 0
 
     var excludedTokensByWorkspace: [WorkspaceDescriptor.ID: Set<WindowToken>] = [:]
+    var widthPresetRecheckWorkspaces: Set<WorkspaceDescriptor.ID> = [] {
+        didSet { hasWidthPresetRechecks = !widthPresetRecheckWorkspaces.isEmpty }
+    }
+
+    private(set) var hasWidthPresetRechecks = false
 
     var visibleContainerCount: Int
     var infiniteLoop: Bool

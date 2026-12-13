@@ -22,9 +22,9 @@ enum LaunchPermissionKind: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .accessibility: String(localized: "Accessibility")
-        case .inputMonitoring: String(localized: "Input Monitoring")
-        case .screenRecording: String(localized: "Screen Recording")
+        case .accessibility: "Accessibility"
+        case .inputMonitoring: "Input Monitoring"
+        case .screenRecording: "Screen Recording"
         }
     }
 
@@ -39,17 +39,11 @@ enum LaunchPermissionKind: CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .accessibility:
-            String(
-                localized: "Lets OmniWM inspect, focus, move, and resize windows. Window management cannot start without it."
-            )
+            "Lets OmniWM inspect, focus, move, and resize windows. Window management cannot start without it."
         case .inputMonitoring:
-            String(
-                localized: "Lets OmniWM receive global keyboard, mouse, and trackpad input. Window management cannot start without it."
-            )
+            "Lets OmniWM receive global keyboard, mouse, and trackpad input. Window management cannot start without it."
         case .screenRecording:
-            String(
-                localized: "Enables Overview thumbnails, drag previews, and captured Hidden Bar glyphs. These visuals are unavailable without it; a restart may be required after granting access."
-            )
+            "Enables Overview thumbnails, drag previews, and captured Hidden Bar glyphs. These visuals are unavailable without it; a restart may be required after granting access."
         }
     }
 
@@ -142,8 +136,8 @@ final class LaunchPermissionsModel {
 
     var primaryActionTitle: String {
         snapshot.screenRecordingGranted
-            ? String(localized: "Start OmniWM")
-            : String(localized: "Continue Without Screen Recording")
+            ? "Start OmniWM"
+            : "Continue Without Screen Recording"
     }
 
     func refresh() {
@@ -195,7 +189,7 @@ final class LaunchPermissionsWindowController {
         quitAction = onQuit
         model.refresh()
         presenter.present(
-            title: String(localized: "OmniWM Permissions"),
+            title: "OmniWM Permissions",
             styleMask: [.titled, .resizable],
             contentSize: NSSize(width: 640, height: 500),
             minSize: NSSize(width: 640, height: 500),
@@ -309,7 +303,7 @@ private struct LaunchPermissionRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 7) {
                     Text(kind.title).font(.headline)
-                    Text(kind.isRequired ? String(localized: "Required") : String(localized: "Optional"))
+                    Text(kind.isRequired ? "Required" : "Optional")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(kind.isRequired ? Color.orange : Color.secondary)
                 }
@@ -323,7 +317,7 @@ private struct LaunchPermissionRow: View {
 
             VStack(alignment: .trailing, spacing: 8) {
                 Label(
-                    granted ? String(localized: "Granted") : String(localized: "Not Granted"),
+                    granted ? "Granted" : "Not Granted",
                     systemImage: granted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
                 )
                 .font(.caption.weight(.semibold))

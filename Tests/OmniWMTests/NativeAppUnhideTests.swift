@@ -77,8 +77,10 @@ final class NativeAppUnhideTests: XCTestCase {
             token: fixture.token,
             workspaceId: fixture.targetWorkspace,
             handleIdentity: ObjectIdentifier(handle),
-            pendingApps: [fixture.token.pid: controller.workspaceManager
-                .appVisibilityGeneration(for: fixture.token.pid)],
+            pendingApps: [
+                fixture.token.pid: controller.workspaceManager
+                    .appVisibilityGeneration(for: fixture.token.pid)
+            ],
             focusFingerprint: AppRevealActions.appRevealFocusFingerprint(controller: controller)
         )
 

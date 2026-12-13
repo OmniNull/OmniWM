@@ -5,7 +5,7 @@ import SwiftUI
 
 struct SettingsTabs<Value: Hashable, Content: View>: View {
     @Binding var selection: Value
-    let tabs: [(title: LocalizedStringKey, value: Value)]
+    let tabs: [(title: String, value: Value)]
     @ViewBuilder let content: (Value) -> Content
     @State private var shown: Set<Value> = []
 

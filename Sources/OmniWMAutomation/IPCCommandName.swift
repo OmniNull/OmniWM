@@ -17,6 +17,7 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
     case toggleFloatingFocus
     case rescueOffscreenWindows
     case workspaceLayout(IPCWorkspaceLayoutCommandName)
+    case inactiveDimming(IPCInactiveDimmingCommandName)
     case fullscreen(IPCFullscreenCommand)
     case presentation(IPCPresentationCommand)
     case media(IPCMediaCommand)
@@ -59,6 +60,8 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
         case .rescueOffscreenWindows:
             "rescue-offscreen-windows"
         case let .workspaceLayout(name):
+            name.rawValue
+        case let .inactiveDimming(name):
             name.rawValue
         case let .fullscreen(name):
             name.rawValue
@@ -116,6 +119,7 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
             name = name ?? IPCSizingCommandName(rawValue: rawValue).map(Self.sizing)
             name = name ?? IPCDwindleCommandName(rawValue: rawValue).map(Self.dwindle)
             name = name ?? IPCWorkspaceLayoutCommandName(rawValue: rawValue).map(Self.workspaceLayout)
+            name = name ?? IPCInactiveDimmingCommandName(rawValue: rawValue).map(Self.inactiveDimming)
             name = name ?? IPCFullscreenCommand(rawValue: rawValue).map(Self.fullscreen)
             name = name ?? IPCPresentationCommand(rawValue: rawValue).map(Self.presentation)
             name = name ?? IPCMediaCommand(rawValue: rawValue).map(Self.media)
@@ -144,6 +148,7 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
         names.append(.toggleFloatingFocus)
         names.append(.rescueOffscreenWindows)
         names.append(contentsOf: IPCWorkspaceLayoutCommandName.allCases.map(Self.workspaceLayout))
+        names.append(contentsOf: IPCInactiveDimmingCommandName.allCases.map(Self.inactiveDimming))
         names.append(contentsOf: IPCFullscreenCommand.allCases.map(Self.fullscreen))
         names.append(contentsOf: IPCPresentationCommand.allCases.map(Self.presentation))
         names.append(contentsOf: IPCMediaCommand.allCases.map(Self.media))

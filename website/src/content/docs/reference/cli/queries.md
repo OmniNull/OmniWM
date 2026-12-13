@@ -101,6 +101,7 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `workspaces` | `--workspace`, `--display`, `--current`, `--visible`, `--focused` | workspace fields | Configured workspaces with occupancy |
 | `displays` | `--display`, `--main`, `--current` | display fields | Connected displays with geometry |
 | `dwindle-tree` | — | — | The interaction workspace's Dwindle tree; see [Dwindle Tree](#dwindle-tree) |
+| `inactive-dimming` | — | — | **Unreleased.** [Dim Inactive Windows](/features/dim-inactive-windows/): `enabled`, `direction` (`dark` or `light`) and `strength` (`0` to `1`) |
 | `rules` | — | — | Persisted user window rules |
 | `rule-actions` | — | — | Rule action registry |
 | `queries` | — | — | Query registry |

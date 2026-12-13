@@ -5,6 +5,23 @@ import CoreGraphics
 import Foundation
 
 enum NiriMonitorPlaneGeometry {
+    static func sharedHorizontalEdge(of source: CGRect, with other: CGRect) -> AxisHideEdge? {
+        guard min(source.maxY, other.maxY) > max(source.minY, other.minY) else { return nil }
+        if source.minX == other.maxX { return .minimum }
+        if source.maxX == other.minX { return .maximum }
+        return nil
+    }
+
+    static func sharedHorizontalOverflowEdge(
+        _ frame: CGRect, source: HiddenPlacementMonitorContext, monitors: [HiddenPlacementMonitorContext]
+    ) -> AxisHideEdge? {
+        guard !source.frame.contains(frame), !frame.intersection(source.frame).isEmpty else { return nil }
+        for monitor in monitors where monitor.id != source.id && !frame.intersection(monitor.frame).isEmpty {
+            if let edge = sharedHorizontalEdge(of: source.frame, with: monitor.frame) { return edge }
+        }
+        return nil
+    }
+
     static func clampedFrame(
         _ frame: CGRect,
         screenClampRect: CGRect,
@@ -150,6 +167,7 @@ struct NiriSettledCoverageEvaluator {
         let orientation: Monitor.Orientation
         let scale: CGFloat
         var edgePicturesAvailable = true
+        var readySharedEdgeColumns: Set<Int> = []
 
         fileprivate func renderedContainerRect(
             position: CGFloat,
@@ -186,8 +204,17 @@ struct NiriSettledCoverageEvaluator {
         fileprivate func visibleContainerRect(
             _ renderedRect: CGRect,
             within revealFrame: CGRect,
-            isActive: Bool
+            isActive: Bool,
+            hasSharedEdgePicture: Bool = false
         ) -> CGRect? {
+            if orientation == .horizontal, hasSharedEdgePicture,
+               NiriMonitorPlaneGeometry.sharedHorizontalOverflowEdge(
+                   renderedRect, source: sourceMonitor, monitors: monitors
+               ) != nil
+            {
+                let visible = renderedRect.intersection(sourceMonitor.frame).intersection(workingFrame)
+                return visible.isEmpty ? nil : visible
+            }
             if orientation == .vertical, !edgePicturesAvailable, !isActive,
                renderedRect.maxY > sourceMonitor.frame.maxY,
                monitors.contains(where: { $0.id != sourceMonitor.id })
@@ -310,7 +337,8 @@ struct NiriSettledCoverageEvaluator {
             )
 
             if let visibleRect = input.visibleContainerRect(
-                renderedRect, within: revealFrame, isActive: index == input.activeIndex
+                renderedRect, within: revealFrame, isActive: index == input.activeIndex,
+                hasSharedEdgePicture: input.readySharedEdgeColumns.contains(index)
             ) {
                 let start = primaryOrigin(of: visibleRect, orientation: input.orientation)
                 let end = primaryMaximum(of: visibleRect, orientation: input.orientation)
@@ -410,81 +438,5 @@ struct NiriSettledCoverageEvaluator {
         case .horizontal: rect.width
         case .vertical: rect.height
         }
-    }
-}
-
-extension NiriLayoutEngine {
-    @discardableResult
-    func recoverSettledCoverage(
-        context: NiriInteractionContext,
-        state: inout ViewportState
-    ) -> Bool {
-        assertSanctionedMutation()
-        guard interactiveResize == nil, interactiveMove == nil else { return false }
-        let settings = effectiveSettings(in: context.workspaceId)
-        guard settings.centerFocusedColumn != .always else { return false }
-
-        guard singleWindowLayoutContext(
-                  in: context.workspaceId,
-                  excluding: projectionExclusions(in: context.workspaceId)
-              ) == nil,
-              let sourceMonitor = monitorForWorkspace(context.workspaceId)
-        else {
-            return false
-        }
-
-        return withProjectedViewport(state: &state, context: context) { containers, projectedState in
-            guard !centresWholeStrip(containers, context: context),
-                  containers.count > 1,
-                  containers.allSatisfy({ $0.effectiveSizingMode == .normal }),
-                  let selectedNodeId = projectedState.selectedNodeId,
-                  let selectedNode = findNode(by: selectedNodeId, in: context.workspaceId) as? NiriWindow,
-                  !isExcludedFromProjection(selectedNode.token, in: context.workspaceId),
-                  let selectedContainer = findColumn(containing: selectedNode, in: context.workspaceId),
-                  selectedContainer.effectiveSizingMode == .normal,
-                  let selectedIndex = containers.firstIndex(where: { $0 === selectedContainer }),
-                  let spans = settledCoverageSpans(in: containers, orientation: context.orientation)
-            else {
-                return false
-            }
-
-            let activeIndex = projectedState.activeColumnIndex.clamped(to: 0 ... containers.count - 1)
-            let offset = settledCoverageOffset(
-                for: .init(
-                    containerSpans: spans,
-                    selectedIndex: selectedIndex,
-                    activeIndex: activeIndex,
-                    semanticOffset: projectedState.viewOffset,
-                    gap: context.gaps,
-                    workingFrame: context.workingFrame,
-                    sourceMonitor: HiddenPlacementMonitorContext(sourceMonitor),
-                    monitors: monitors.values.map(HiddenPlacementMonitorContext.init),
-                    orientation: context.orientation,
-                    scale: sourceMonitor.scale,
-                    edgePicturesAvailable: edgePicturesAvailable
-                )
-            )
-            guard abs(offset - projectedState.viewOffset) > 0.0001 else { return false }
-
-            projectedState.animateToOffset(offset, motion: context.motion, scale: sourceMonitor.scale)
-            return true
-        } ?? false
-    }
-
-    private func settledCoverageSpans(
-        in containers: [NiriContainer],
-        orientation: Monitor.Orientation
-    ) -> [CGFloat]? {
-        var spans: [CGFloat] = []
-        spans.reserveCapacity(containers.count)
-        for container in containers {
-            let span: CGFloat = switch orientation {
-            case .horizontal: container.settledWidth
-            case .vertical: container.settledHeight
-            }
-            guard span > 0 else { return nil }
-            spans.append(span)
-        }
-        return spans
     }
 }

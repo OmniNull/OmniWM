@@ -192,14 +192,21 @@ extension IPCResult {
             self.init(shellWidgets: queryRouter.shellWidgetsResult())
         case .dwindleTree:
             self.init(dwindleTree: queryRouter.dwindleTreeResult())
+        case .inactiveDimming:
+            self.init(inactiveDimming: queryRouter.inactiveDimmingResult())
         }
     }
 
     @MainActor
-    init(channel: IPCSubscriptionChannel, queryRouter: IPCQueryRouter) {
+    init(channel: IPCSubscriptionChannel, queryRouter: IPCQueryRouter, eventId: borrowing UUID) {
         switch channel {
         case .focus:
-            self.init(focusedWindow: queryRouter.focusedWindowResult())
+            let generation = FrameEffectTraceContext.captureSessionGeneration
+            let trace = generation == 0 ? nil : FocusPipelineTrace.Projection(
+                captureGeneration: generation,
+                eventId: copy eventId
+            )
+            self.init(focusedWindow: queryRouter.focusedWindowResult(trace: trace))
         case .workspaceBar:
             self.init(workspaceBar: queryRouter.workspaceBarResult())
         case .activeWorkspace:

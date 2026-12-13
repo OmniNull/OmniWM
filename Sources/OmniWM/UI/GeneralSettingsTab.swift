@@ -13,19 +13,6 @@ struct GeneralSettingsTab: View {
     var body: some View {
         let startAtLogin = Binding(get: { loginItems.isEnabled }, set: { loginItems.setEnabled($0) })
         Form {
-            Section("Language") {
-                Picker("App Language", selection: $settings.language) {
-                    Text("Follow macOS").tag(String?.none)
-                    ForEach(AppLanguagePreference.availableLanguages, id: \.self) { language in
-                        Text(AppLanguagePreference.nativeName(for: language)).tag(String?.some(language))
-                    }
-                }
-                .id("App Language")
-                .settingsField(.generalLanguage)
-                SettingsCaption(localized: "Language changes take effect after you restart OmniWM.")
-            }
-            .id("Language")
-
             Section("Startup") {
                 Toggle("Start at Login", isOn: startAtLogin)
                     .id("Start at Login")
@@ -41,13 +28,13 @@ struct GeneralSettingsTab: View {
                     }
                     .id("Open Login Items Settings...")
                     SettingsCaption(
-                        localized: "macOS needs your approval before OmniWM can start at login. Approve it under System Settings > General > Login Items."
+                        "macOS needs your approval before OmniWM can start at login. Approve it under System Settings > General > Login Items."
                     )
                 }
                 if let loginItemError = loginItems.lastErrorDescription {
-                    SettingsCaption(localized: "Could not update the login item: \(loginItemError)")
+                    SettingsCaption("Could not update the login item: \(loginItemError)")
                 }
-                SettingsCaption(localized: "Launches OmniWM automatically when you log in.")
+                SettingsCaption("Launches OmniWM automatically when you log in.")
             }
             .id("Startup")
 
@@ -63,7 +50,7 @@ struct GeneralSettingsTab: View {
                 .disabled(updateCoordinator == nil)
 
                 SettingsCaption(
-                    localized: "OmniWM checks the latest GitHub release once per day on launch. Updates stay manual and the popup includes both the GitHub page and the Homebrew command."
+                    "OmniWM checks the latest GitHub release once per day on launch. Updates stay manual and the popup includes both the GitHub page and the Homebrew command."
                 )
             }
             .id("Updates")

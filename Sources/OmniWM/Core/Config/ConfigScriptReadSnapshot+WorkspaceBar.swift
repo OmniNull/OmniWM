@@ -315,7 +315,7 @@ extension WMController {
         scratch.order.append(contentsOf: scratch.grouping.pills.indices)
         guard sorted, scratch.order.count > 1 else { return }
         scratch.names.removeAll(keepingCapacity: true)
-        let unknown = String(localized: "Unknown")
+        let unknown = "Unknown"
         for pill in scratch.grouping.pills.indices {
             let named = scriptBarNamedMember(of: scratch.grouping.pills[pill], source, grouping: scratch.grouping)
             scratch.names.append(scriptBarName(of: named, source) ?? unknown)

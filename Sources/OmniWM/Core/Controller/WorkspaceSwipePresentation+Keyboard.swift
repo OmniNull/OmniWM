@@ -14,7 +14,8 @@ extension WorkspaceSwipePresentation {
         on monitorId: Monitor.ID,
         isNext explicitIsNext: Bool?
     ) -> Bool {
-        guard let controller, canAnimateSwitch(to: targetId, on: monitorId),
+        guard let refreshController, let controller = refreshController.controller,
+              canAnimateSwitch(to: targetId, on: monitorId),
               let monitor = controller.workspaceManager.monitor(byId: monitorId)
         else { return false }
         let preview = previewSurface(controller, for: monitorId)
@@ -33,7 +34,9 @@ extension WorkspaceSwipePresentation {
         }
         let isNext = explicitIsNext ?? isAfter(targetId, sourceId, on: monitorId)
         let preparation = Preparation(
-            monitor: monitor, frame: monitor.visibleFrame, source: source,
+            monitor: monitor,
+            frame: controller.workspaceSwipeFrame(for: monitor, scale: refreshController.backingScale(for: monitor)),
+            source: source,
             previous: isNext ? nil : destination, next: isNext ? destination : nil
         )
         if let predecessor,
@@ -91,7 +94,7 @@ extension WorkspaceSwipePresentation {
             cancel(flight, reason: "display-link-unavailable")
             return false
         }
-        controller.surfaceReconciler.reconcileNow()
+        controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: now)
         commit(flight)
         guard isCurrent(flight), flight.committing else { return false }

@@ -319,7 +319,7 @@ extension WorkspaceBarSettings {
         return _profileOverride?.autoHideHideDelayMilliseconds ?? autoHideHideDelayMilliseconds
     }
 
-    var resolvedRevealModifier: WorkspaceBarRevealModifier {
+    var resolvedRevealModifier: ModifierChord {
         access(keyPath: \.profileOverride)
         return _profileOverride?.revealModifier ?? revealModifier
     }

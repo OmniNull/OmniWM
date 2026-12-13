@@ -22,7 +22,7 @@ final class SettingsStore {
     let workspaces = WorkspaceSettings()
 
     private let persistence: SettingsFilePersistence
-    private let runtimeState: RuntimeStateStore
+    let runtimeState: RuntimeStateStore
     private let autosaveEnabled: Bool
     private(set) var isApplyingExport = false
     @ObservationIgnored private var restoringFormulaDraft = false
@@ -159,10 +159,6 @@ final class SettingsStore {
         }
     }
 
-    var language = SettingsStore.defaultExport.language {
-        didSet { scheduleSave() }
-    }
-
     var launcher = LauncherConfiguration() {
         didSet {
             if launcher.entries != oldValue.entries { reconcileDynamicHotkeys() }
@@ -199,13 +195,16 @@ final class SettingsStore {
         }
     }
 
-    func resetQuakeTerminalCustomFrame() {
-        quakeTerminalUseCustomFrame = false
-        quakeTerminalCustomFrame = nil
-    }
-
     var tabRailAppIcons = SettingsStore.defaultExport.tabRailAppIcons {
         didSet { scheduleSave() }
+    }
+
+    var tabRailMode = SettingsStore.defaultExport.tabRailMode {
+        didSet { scheduleSave() }
+    }
+
+    var tabRailModeUntracked: TabRailMode {
+        _tabRailMode
     }
 
     var monitorSetupStatus = RuntimeStateStore.defaultMonitorSetupStatus {
@@ -258,6 +257,7 @@ final class SettingsStore {
         let outcome = persistence.loadOutcome()
         transitionConfigNotice(to: outcome.notice)
         applyExport(outcome.export ?? SettingsExport.defaults())
+        shellPermissions.loadLocalApprovals(in: runtimeState.directoryURL, matching: outcome.export?.shellPermissions)
         persistence.recordAppliedExport(toExport())
         connectFormulaEdits(to: persistence)
         persistence.setExternalChangeHandler { [weak self] outcome in
@@ -299,9 +299,11 @@ final class SettingsStore {
         }
     }
 
-    func commitSettingsDraft(_ draft: SettingsExport) throws {
-        guard draft != toExport() else { return }
+    func commitSettingsDraft(_ draft: SettingsExport, verifyUnchanged: Bool = false) throws {
+        let changesSettings = draft != toExport()
+        guard changesSettings || verifyUnchanged else { return }
         try persistence.saveImmediately(draft, staged: true)
+        guard changesSettings else { return }
         transitionConfigNotice(to: nil)
         applyExport(draft)
         persistence.recordAppliedExport(toExport())
@@ -360,6 +362,10 @@ final class SettingsStore {
 }
 
 extension SettingsStore {
+    var runtimeStateDirectory: URL {
+        runtimeState.directoryURL
+    }
+
     var commandPaletteApplicationsViewStyle: LauncherViewStyle {
         get { runtimeState.commandPaletteViewStyle(for: .applications) }
         set { runtimeState.setCommandPaletteViewStyle(newValue, for: .applications) }
@@ -478,6 +484,7 @@ extension SettingsStore {
         dwindle.apply(export.dwindle)
         dwindle.monitorOverrides = export.monitorDwindleSettings
         gaps.monitorOverrides = export.monitorGapSettings.filter(\.hasOverrides)
+        borders.monitorOverrides = export.monitorBorderSettings.filter(\.hasOverrides)
 
         applyServiceSettings(export)
     }

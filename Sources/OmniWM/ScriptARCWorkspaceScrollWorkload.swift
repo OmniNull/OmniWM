@@ -125,8 +125,10 @@ private struct ScriptARCScrollWorkspace {
             precondition(state == initial, "A refused scroll changed the viewport")
         } else {
             precondition(state.viewOffset == expectedOffset, "The audited scroll did not reach its target")
-            precondition(state.activeColumnIndex == initial.activeColumnIndex && state.selectedNodeId == initial
-                .selectedNodeId)
+            precondition(
+                state.activeColumnIndex == initial.activeColumnIndex && state.selectedNodeId == initial
+                    .selectedNodeId
+            )
         }
     }
 }

@@ -6,7 +6,7 @@ import Synchronization
 
 enum ShellHTTPPolicy: Sendable {
     case denied
-    case widget(ShellWidgetPrincipal, hosts: Set<String>, permissions: ShellNetworkPermissions)
+    case widget(ShellNetworkSubject, hosts: Set<String>, permissions: ShellNetworkPermissions)
     case declared(ShellHTTPDeclarations, owner: String?)
 
     static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
@@ -17,8 +17,14 @@ enum ShellHTTPPolicy: Sendable {
     }
 
     static func root(_ source: ShellWidgetSource, permissions: ShellNetworkPermissions) -> ShellHTTPPolicy {
-        guard let principal = source.principal else { return .denied }
-        return .widget(principal, hosts: source.declaredHosts, permissions: permissions)
+        guard let subject = source.effectiveNetworkSubject else { return .denied }
+        return .widget(subject, hosts: source.declaredHosts, permissions: permissions)
+    }
+
+    static func widget(
+        _ principal: ShellWidgetPrincipal, hosts: Set<String>, permissions: ShellNetworkPermissions
+    ) -> ShellHTTPPolicy {
+        .widget(.saved(principal), hosts: hosts, permissions: permissions)
     }
 
     static func resolve(
@@ -30,8 +36,8 @@ enum ShellHTTPPolicy: Sendable {
               let descriptor = descriptors.first(where: { $0.widget == instance.widget })
         else { return .denied }
         return .widget(
-            descriptor.principal,
-            hosts: Set((descriptor.capabilities.network + (instance.capabilities?.network ?? [])).map(canonicalHost)),
+            descriptor.effectiveNetworkSubject,
+            hosts: componentHosts(descriptor, instance: instance),
             permissions: permissions
         )
     }
@@ -43,14 +49,21 @@ enum ShellHTTPPolicy: Sendable {
     }
 
     func decide(_ url: URL) -> ShellNetworkDecision {
-        guard case let .widget(principal, hosts, permissions) = current,
+        if case let .declared(declarations, owner) = self {
+            return declarations[owner].decideResolved(url)
+        }
+        return decideResolved(url)
+    }
+
+    func decideResolved(_ url: URL) -> ShellNetworkDecision {
+        guard case let .widget(subject, hosts, permissions) = self,
               let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty,
               url.user == nil, url.password == nil
         else { return .denied }
         let canonical = Self.canonicalHost(host)
         guard scheme == "https" || scheme == "http" && Self.loopbackHosts.contains(canonical),
               hosts.contains(canonical) else { return .denied }
-        return permissions.decide(canonical, for: principal)
+        return permissions.decide(canonical, for: subject)
     }
 
     func failure(_ url: URL?) -> ShellHTTPFailure? {

@@ -3,26 +3,59 @@
 
 import Foundation
 
-struct ShellProviderConfiguration: Equatable, Sendable {
+final class ShellProviderConfiguration: Equatable, Sendable {
     let widget: String
     let instance: String
     let folder: URL
-    let command: [String]
+    private let folderAlias: URL?
+    let approvalKey: ShellProviderApproval.Key
+    let launchGeneration: ShellProviderLaunchGate.Generation?
     let options: Data
-    let principal: ShellWidgetPrincipal
     let sha256: String?
 
+    var watchedFolder: URL {
+        folderAlias ?? folder
+    }
+
+    var command: [String] {
+        approvalKey.command
+    }
+
+    var principal: ShellWidgetPrincipal {
+        approvalKey.principal
+    }
+
     init(
-        widget: String, instance: String, folder: URL, command: [String], options: Data, sha256: String?,
-        principal: ShellWidgetPrincipal? = nil
+        widget: String, instance: String, folder: URL, options: Data, sha256: String?,
+        approvalKey: ShellProviderApproval.Key, launchGeneration: ShellProviderLaunchGate.Generation?,
+        preparedFolder: URL? = nil
     ) {
         self.widget = widget
         self.instance = instance
-        self.folder = folder
-        self.command = command
+        let canonicalFolder = preparedFolder ?? folder.resolvingSymlinksInPath().standardizedFileURL
+        self.folder = canonicalFolder
+        folderAlias = canonicalFolder.path == folder.standardizedFileURL.path ? nil : folder
         self.options = options
         self.sha256 = sha256
-        self.principal = principal ?? ShellWidgetPrincipal(role: .component, name: widget, folder: folder)
+        self.approvalKey = approvalKey
+        self.launchGeneration = launchGeneration
+    }
+
+    convenience init(
+        widget: String, instance: String, folder: URL, command: [String], options: Data, sha256: String?,
+        principal: ShellWidgetPrincipal? = nil
+    ) {
+        let principal = principal ?? ShellWidgetPrincipal(role: .component, name: widget, folder: folder)
+        self.init(
+            widget: widget, instance: instance, folder: folder, options: options, sha256: sha256,
+            approvalKey: .init(principal: principal, command: command), launchGeneration: nil
+        )
+    }
+
+    static func == (lhs: ShellProviderConfiguration, rhs: ShellProviderConfiguration) -> Bool {
+        lhs === rhs || (lhs.widget == rhs.widget && lhs.instance == rhs.instance && lhs.folder == rhs.folder
+            && lhs.folderAlias == rhs.folderAlias && lhs.approvalKey == rhs.approvalKey
+            && lhs.launchGeneration == rhs.launchGeneration && lhs.options == rhs.options && lhs.sha256 == rhs.sha256)
     }
 }
 

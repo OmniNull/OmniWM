@@ -24,6 +24,7 @@ final class KeyboardModeIndicatorController {
     private var surfaces: [Monitor.ID: Surface] = [:]
     private(set) var kind = KeyboardModeKind.normal
     private(set) var guideMonitorId: Monitor.ID?
+    var commandLabels: [KeyboardModeLabelKey: String] = [:]
 
     init(ownedWindowRegistry: OwnedWindowRegistry = .shared) {
         self.ownedWindowRegistry = ownedWindowRegistry
@@ -191,7 +192,7 @@ struct KeyboardModeIndicatorView: View {
         .fixedSize()
     }
 
-    private var title: LocalizedStringKey {
+    private var title: String {
         switch kind {
         case .paused: "Shortcuts paused"
         case .prefix: "Prefix · Escape cancels"

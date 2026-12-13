@@ -192,10 +192,10 @@ extension PresentationShortcuts {
             guard let chord = binding.binding.chordBinding else { return [] }
             var notes: [String] = []
             if paletteChords.contains(where: chord.conflicts(with:)) {
-                notes.append(String(localized: "The Command Palette uses this shortcut while it is open."))
+                notes.append("The Command Palette uses this shortcut while it is open.")
             }
             if overviewChords.contains(where: chord.conflicts(with:)) {
-                notes.append(String(localized: "Overview uses this shortcut while it is open."))
+                notes.append("Overview uses this shortcut while it is open.")
             }
             return notes
         }
@@ -205,14 +205,12 @@ extension PresentationShortcuts {
         if case .overviewShortcut = command,
            assigned.contains(where: { chord in overviewToggleChords.contains(where: chord.conflicts(with:)) })
         {
-            notes.append(String(localized: "The Overview toggle takes priority over this shortcut."))
+            notes.append("The Overview toggle takes priority over this shortcut.")
         }
         if ambiguousCommands.contains(command) {
             notes
                 .append(
-                    String(
-                        localized: "Another shortcut in this view uses the same key. The shared key is inactive where both actions are available."
-                    )
+                    "Another shortcut in this view uses the same key. The shared key is inactive where both actions are available."
                 )
         }
         let active = assigned.filter { chord in Context.all.contains { maps[$0]?[chord] == command } }
@@ -221,9 +219,7 @@ extension PresentationShortcuts {
         }) {
             notes
                 .append(
-                    String(
-                        localized: "This shortcut takes priority over the matching global shortcut while this view is open."
-                    )
+                    "This shortcut takes priority over the matching global shortcut while this view is open."
                 )
         }
         return notes

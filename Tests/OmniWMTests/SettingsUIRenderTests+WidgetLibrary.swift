@@ -27,10 +27,10 @@ import XCTest
                             fixture: fixture, windowClass: windowClass,
                             name: "settings-library-\(target == .bar ? "bar" : "island")-\(windowClass.suffix)",
                             requiredText: [
-                                target == .bar ? String(localized: "Add Widget") :
-                                    String(localized: "Add Island Widget"),
-                                target == .bar ? String(localized: "World Clock") : String(localized: "Clock"),
-                                String(localized: "Time in the places you choose.")
+                                target == .bar ? "Add Widget" :
+                                    "Add Island Widget",
+                                target == .bar ? "World Clock" : "Clock",
+                                "Time in the places you choose."
                             ]
                         )
                     }
@@ -64,9 +64,9 @@ import XCTest
                     fixture: fixture, windowClass: windowClass,
                     name: "settings-library-drawer-no-panel-\(windowClass.suffix)",
                     requiredText: [
-                        String(localized: "Add Widget"),
+                        "Add Widget",
                         "Fixture Static", "Broken drawer library fixture",
-                        String(localized: "No panel")
+                        "No panel"
                     ]
                 ) { _ in
                     let request = try XCTUnwrap(editor.panelRequest(editor.drawerCandidates("dashboard")))

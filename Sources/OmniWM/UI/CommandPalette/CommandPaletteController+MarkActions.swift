@@ -87,52 +87,48 @@ extension CommandPaletteController {
     private func markActionFeedback(for outcome: CommandPaletteMarkInteraction.Outcome) -> String {
         switch outcome {
         case let .marked(name):
-            String(localized: "Marked the selected window as ‘\(name)’.")
+            "Marked the selected window as ‘\(name)’."
         case let .alreadyMarked(name):
-            String(localized: "The selected window is already marked ‘\(name)’.")
+            "The selected window is already marked ‘\(name)’."
         case let .duplicateName(name):
-            String(localized: "‘\(name)’ is already used by another window. Choose a different mark name.")
+            "‘\(name)’ is already used by another window. Choose a different mark name."
         case .invalidName:
-            String(localized: "Mark names must be non-empty and contain no control characters. Try another name.")
+            "Mark names must be non-empty and contain no control characters. Try another name."
         case .staleWindow:
-            String(
-                localized: "The window is no longer eligible. Reopen the Palette and choose a current managed window."
-            )
+            "The window is no longer eligible. Reopen the Palette and choose a current managed window."
         case .cancelled:
-            String(localized: "No mark was changed.")
+            "No mark was changed."
         case let .removed(name):
-            String(localized: "Removed mark ‘\(name)’ from the selected window.")
+            "Removed mark ‘\(name)’ from the selected window."
         case .noSelectedWindow:
-            String(localized: "Select a current window row before changing its marks.")
+            "Select a current window row before changing its marks."
         case .noMarks:
-            String(localized: "The selected window has no marks to remove. Select a marked window.")
+            "The selected window has no marks to remove. Select a marked window."
         case .staleMark:
-            String(localized: "That mark changed while the chooser was open. Choose a current mark and try again.")
+            "That mark changed while the chooser was open. Choose a current mark and try again."
         }
     }
 
     func markedSummonFeedback(for outcome: WindowSummonRightOutcome) -> String {
         switch outcome {
         case .summoned:
-            String(localized: "Window summoned right.")
+            "Window summoned right."
         case .movedToWorkspace:
-            String(localized: "Window moved to the empty workspace.")
+            "Window moved to the empty workspace."
         case .moveFailed:
-            String(localized: "Could not move this window into the empty workspace. Press Enter to focus it instead.")
+            "Could not move this window into the empty workspace. Press Enter to focus it instead."
         case .noAnchor:
-            String(localized: "This workspace is not empty. Focus a managed window here before using Shift-Enter.")
+            "This workspace is not empty. Focus a managed window here before using Shift-Enter."
         case .selfSummon:
-            String(localized: "A window cannot be summoned beside itself. Choose a different marked window.")
+            "A window cannot be summoned beside itself. Choose a different marked window."
         case .hiddenTarget:
-            String(localized: "This app is hidden. Press Enter to unhide and focus it; Shift-Enter cannot summon it.")
+            "This app is hidden. Press Enter to unhide and focus it; Shift-Enter cannot summon it."
         case .staleTarget:
-            String(localized: "This marked window is no longer available. Search again for a current result.")
+            "This marked window is no longer available. Search again for a current result."
         case .unsupportedLayout:
-            String(
-                localized: "Summon right is not supported by the current layout. Press Enter to focus this window instead."
-            )
+            "Summon right is not supported by the current layout. Press Enter to focus this window instead."
         case .actionFailed:
-            String(localized: "Could not summon this window right now. Press Enter to focus it instead.")
+            "Could not summon this window right now. Press Enter to focus it instead."
         }
     }
 
@@ -141,7 +137,7 @@ extension CommandPaletteController {
         selectedItemID: CommandPaletteSelectionID?
     ) -> String {
         guard case let .window(token)? = selectedItemID else {
-            return String(localized: "Select a current window result first.")
+            return "Select a current window result first."
         }
 
         guard let wmController,
@@ -149,31 +145,25 @@ extension CommandPaletteController {
               entry.layoutReason == .standard,
               wmController.workspaceManager.handle(for: token) != nil
         else {
-            return String(localized: "This window or mark is no longer available. Search again for a current result.")
+            return "This window or mark is no longer available. Search again for a current result."
         }
 
         switch trigger {
         case .primary,
              .reveal:
-            return String(
-                localized: "This window is no longer in the current results. Search again before focusing it."
-            )
+            return "This window is no longer in the current results. Search again before focusing it."
         case .alternate:
             break
         }
 
         if wmController.workspaceManager.isAppHidden(pid: token.pid) {
-            return String(
-                localized: "This app is hidden. Press Enter to unhide and focus it; Shift-Enter cannot summon it."
-            )
+            return "This app is hidden. Press Enter to unhide and focus it; Shift-Enter cannot summon it."
         }
         guard let anchor = focusSession.summonAnchor,
               wmController.workspaceManager.entry(for: anchor.token) != nil
         else {
-            return String(
-                localized: "Summon right is unavailable. Focus a managed window in the active workspace first."
-            )
+            return "Summon right is unavailable. Focus a managed window in the active workspace first."
         }
-        return String(localized: "This window cannot be summoned right now. Press Enter to focus it instead.")
+        return "This window cannot be summoned right now. Press Enter to focus it instead."
     }
 }

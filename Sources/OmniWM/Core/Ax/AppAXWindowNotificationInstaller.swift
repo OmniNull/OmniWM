@@ -118,9 +118,11 @@ struct AppAXWindowNotificationInstaller {
             result = addNotification(notification, refcon)
         }
         guard result == .success else {
-            return .failed(result == .notificationAlreadyRegistered
-                ? [.init(element: element, notification: notification)]
-                : [])
+            return .failed(
+                result == .notificationAlreadyRegistered
+                    ? [.init(element: element, notification: notification)]
+                    : []
+            )
         }
         return .installed
     }

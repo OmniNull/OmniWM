@@ -28,8 +28,7 @@ struct ShellEditorSnapshot: Equatable, Sendable {
         descriptors = island?.descriptors ?? [:]
         componentTitles = ShellIslandTitles.titles(
             components: config.island?.components ?? [],
-            descriptors: descriptors,
-            strings: self.style.strings
+            descriptors: descriptors
         )
     }
 }

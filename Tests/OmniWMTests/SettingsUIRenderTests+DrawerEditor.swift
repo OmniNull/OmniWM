@@ -19,8 +19,10 @@ import XCTest
                     do {
                         let configuration = fixture.controller.workspaceBarManager.shellConfiguration
                         try await prepareDrawerFixture(fixture, state: state)
-                        let original = try Data(contentsOf: configuration.shellDirectory
-                            .appendingPathComponent("shell.luau"))
+                        let original = try Data(
+                            contentsOf: configuration.shellDirectory
+                                .appendingPathComponent("shell.luau")
+                        )
                         try await renderDrawerState(fixture, state: state, windowClass: windowClass)
                         XCTAssertEqual(
                             try Data(contentsOf: configuration.shellDirectory.appendingPathComponent("shell.luau")),
@@ -91,8 +93,8 @@ import XCTest
                         fixture: fixture, windowClass: windowClass,
                         name: "settings-drawers-delete-confirmation-\(windowClass.suffix)",
                         requiredText: [
-                            String(localized: "Delete Drawer"),
-                            String(localized: "Cancel"),
+                            "Delete Drawer",
+                            "Cancel",
                             "Its shortcut binding will be kept."
                         ]
                     )
@@ -132,9 +134,9 @@ import XCTest
                 name: "settings-drawers-\(state.rawValue)-\(windowClass.suffix)",
                 requiredText: state.labels,
                 requiredObservations: [
-                    String(localized: "Bar"),
-                    String(localized: "Island"),
-                    String(localized: "Drawers")
+                    "Bar",
+                    "Island",
+                    "Drawers"
                 ],
                 editorFormScrollOffset: state == .inspector ? windowClass.dark ? 420 : 300 : nil
             ) { scale in
@@ -175,9 +177,9 @@ import XCTest
                 fixture: fixture, windowClass: windowClass,
                 name: "settings-drawers-add-name-error-\(windowClass.suffix)",
                 requiredText: [
-                    String(localized: "Add Drawer"),
+                    "Add Drawer",
                     "bad.name",
-                    String(localized: "Drawer names can't contain periods.")
+                    "Drawer names can't contain periods."
                 ]
             )
             XCTAssertEqual(try Data(contentsOf: file), original)
@@ -195,10 +197,10 @@ import XCTest
                 fixture: fixture, windowClass: windowClass,
                 name: "settings-drawers-add-write-error-\(windowClass.suffix)",
                 requiredText: [
-                    String(localized: "Add Drawer"),
+                    "Add Drawer",
                     "tools",
-                    String(localized: "Left"),
-                    String(localized: "Weather"),
+                    "Left",
+                    "Weather",
                     problem
                 ]
             )
@@ -218,10 +220,10 @@ import XCTest
 
             var labels: [String] {
                 switch self {
-                case .preset: [String(localized: "Dashboard"), String(localized: "Add Drawer…")]
-                case .user: [String(localized: "Dashboard"), "Tools"]
-                case .inspector: [String(localized: "Hover Area Depth"), String(localized: "Limit Hover Area Length")]
-                case .empty: [String(localized: "This style has no drawers."), String(localized: "Add Drawer…")]
+                case .preset: ["Dashboard", "Add Drawer…"]
+                case .user: ["Dashboard", "Tools"]
+                case .inspector: ["Hover Area Depth", "Limit Hover Area Length"]
+                case .empty: ["This style has no drawers.", "Add Drawer…"]
                 }
             }
         }

@@ -14,8 +14,7 @@ struct ConfigScriptRuleApplyOwner: Equatable {
     @MainActor
     func currentQueue(in controller: WMController) -> ConfigScriptCallbackQueue? {
         guard controller.scriptSession.identity == session,
-              let queue = controller.configScript?.callbackQueue,
-              queue.ruleApplyGeneration == generation, !queue.isRetired
+              let queue = controller.configScript?.acceptedQueue(generation: generation), !queue.isRetired
         else { return nil }
         return queue
     }

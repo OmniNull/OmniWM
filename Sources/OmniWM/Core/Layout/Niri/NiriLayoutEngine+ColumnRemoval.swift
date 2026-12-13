@@ -49,7 +49,7 @@ extension NiriLayoutEngine {
             state.activatePrevColumnOnRemoval = nil
         }
         if removedIdx == activeIdx {
-            state.viewOffsetToRestore = nil
+            state.fullscreenViewportRestore = nil
         }
 
         for window in removedWindows {

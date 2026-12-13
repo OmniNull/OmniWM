@@ -34,8 +34,10 @@ final class NativeWindowSuppressionTests: XCTestCase {
             }
 
             XCTAssertFalse(controller.axManager.isWindowNativeSuppressed(token))
-            XCTAssertFalse(try XCTUnwrap(controller.workspaceManager.entry(for: token)).observedState
-                .isNativeSuppressed)
+            XCTAssertFalse(
+                try XCTUnwrap(controller.workspaceManager.entry(for: token)).observedState
+                    .isNativeSuppressed
+            )
         }
     }
 

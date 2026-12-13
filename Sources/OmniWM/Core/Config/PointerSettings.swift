@@ -14,10 +14,10 @@ enum MouseWarpAlignment: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .proportional: String(localized: "Proportionally")
-        case .start: String(localized: "At Top or Left Edges")
-        case .center: String(localized: "At Centers")
-        case .end: String(localized: "At Bottom or Right Edges")
+        case .proportional: "Proportionally"
+        case .start: "At Top or Left Edges"
+        case .center: "At Centers"
+        case .end: "At Bottom or Right Edges"
         }
     }
 }

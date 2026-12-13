@@ -43,9 +43,10 @@ struct DwindleSettingsTab: View {
         }
         .formStyle(.grouped)
         .onAppear { connectedMonitors = Monitor.current() }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             connectedMonitors = Monitor.current()
         }
     }
@@ -63,16 +64,16 @@ private struct GlobalDwindleSettingsSection: View {
                 .onChange(of: settings.dwindle.smartSplit) { _, newValue in
                     controller.updateDwindleConfig(smartSplit: newValue)
                 }
-            SettingsCaption(localized: "Automatically choose split direction")
+            SettingsCaption("Automatically choose split direction")
 
             Toggle("Move to Root: Stable", isOn: Bindable(settings.dwindle).moveToRootStable)
                 .id("Move to Root: Stable")
                 .settingsField(.dwindleMoveToRootStable)
-            SettingsCaption(localized: "Keep window on same screen side when moving to root")
+            SettingsCaption("Keep window on same screen side when moving to root")
 
             SettingsSliderRow(
                 field: .init(.dwindleDefaultSplitRatio),
-                label: String(localized: "Default Split Ratio"),
+                label: "Default Split Ratio",
                 value: Bindable(settings.dwindle).defaultSplitRatio,
                 range: 0.1 ... 1.9,
                 step: 0.1,
@@ -83,11 +84,11 @@ private struct GlobalDwindleSettingsSection: View {
             .onChange(of: settings.dwindle.defaultSplitRatio) { _, newValue in
                 controller.updateDwindleConfig(defaultSplitRatio: CGFloat(newValue))
             }
-            SettingsCaption(localized: "1.0 = equal split, <1.0 = first smaller, >1.0 = first larger")
+            SettingsCaption("1.0 = equal split, <1.0 = first smaller, >1.0 = first larger")
 
             SettingsSliderRow(
                 field: .init(.dwindleSplitWidthMultiplier),
-                label: String(localized: "Split Width Multiplier"),
+                label: "Split Width Multiplier",
                 value: Bindable(settings.dwindle).splitWidthMultiplier,
                 range: 0.5 ... 2.0,
                 step: 0.1,
@@ -98,10 +99,10 @@ private struct GlobalDwindleSettingsSection: View {
             .onChange(of: settings.dwindle.splitWidthMultiplier) { _, newValue in
                 controller.updateDwindleConfig(splitWidthMultiplier: CGFloat(newValue))
             }
-            SettingsCaption(localized: "Affects when to prefer vertical vs horizontal splits")
+            SettingsCaption("Affects when to prefer vertical vs horizontal splits")
 
             SingleWindowFitControls(
-                label: String(localized: "Single Window"),
+                label: "Single Window",
                 field: .dwindleSingleWindowFit,
                 fit: settings.dwindle.singleWindowFit,
                 modes: SingleWindowFit.dwindleModes,
@@ -111,7 +112,7 @@ private struct GlobalDwindleSettingsSection: View {
                 }
             )
             SettingsCaption(
-                localized: "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height"
+                "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height"
             )
 
             Toggle("Use Global Gap Settings", isOn: Bindable(settings.dwindle).useGlobalGaps)
@@ -120,7 +121,7 @@ private struct GlobalDwindleSettingsSection: View {
                 .onChange(of: settings.dwindle.useGlobalGaps) { _, _ in
                     controller.updateDwindleConfig()
                 }
-            SettingsCaption(localized: "When enabled, uses the gap values from General settings")
+            SettingsCaption("When enabled, uses the gap values from General settings")
         }
         .id("Dwindle Layout")
     }
@@ -148,17 +149,17 @@ private struct MonitorDwindleSettingsSection: View {
         Section("Dwindle Layout") {
             OverridableToggle(
                 field: .init(.monitorDwindleOverrides, row: row, leaf: "smartSplit"),
-                label: String(localized: "Smart Split"),
+                label: "Smart Split",
                 value: ms.smartSplit,
                 globalValue: settings.dwindle.smartSplit,
                 onChange: { newValue in updateSetting { $0.smartSplit = newValue } },
                 onReset: { updateSetting { $0.smartSplit = nil } }
             )
-            SettingsCaption(localized: "Automatically choose split direction")
+            SettingsCaption("Automatically choose split direction")
 
             OverridableSlider(
                 field: .init(.monitorDwindleOverrides, row: row, leaf: "defaultSplitRatio"),
-                label: String(localized: "Default Split Ratio"),
+                label: "Default Split Ratio",
                 value: ms.defaultSplitRatio,
                 globalValue: settings.dwindle.defaultSplitRatio,
                 range: 0.1 ... 1.9,
@@ -167,11 +168,11 @@ private struct MonitorDwindleSettingsSection: View {
                 onChange: { newValue in updateSetting { $0.defaultSplitRatio = newValue } },
                 onReset: { updateSetting { $0.defaultSplitRatio = nil } }
             )
-            SettingsCaption(localized: "1.0 = equal split, <1.0 = first smaller, >1.0 = first larger")
+            SettingsCaption("1.0 = equal split, <1.0 = first smaller, >1.0 = first larger")
 
             OverridableSlider(
                 field: .init(.monitorDwindleOverrides, row: row, leaf: "splitWidthMultiplier"),
-                label: String(localized: "Split Width Multiplier"),
+                label: "Split Width Multiplier",
                 value: ms.splitWidthMultiplier,
                 globalValue: settings.dwindle.splitWidthMultiplier,
                 range: 0.5 ... 2.0,
@@ -180,10 +181,10 @@ private struct MonitorDwindleSettingsSection: View {
                 onChange: { newValue in updateSetting { $0.splitWidthMultiplier = newValue } },
                 onReset: { updateSetting { $0.splitWidthMultiplier = nil } }
             )
-            SettingsCaption(localized: "Affects when to prefer vertical vs horizontal splits")
+            SettingsCaption("Affects when to prefer vertical vs horizontal splits")
 
             SingleWindowFitControls(
-                label: String(localized: "Single Window"),
+                label: "Single Window",
                 field: .monitorDwindleOverrides,
                 row: row,
                 fit: ms.singleWindowFit ?? settings.dwindle.singleWindowFit,
@@ -195,13 +196,13 @@ private struct MonitorDwindleSettingsSection: View {
 
             OverridableToggle(
                 field: .init(.monitorDwindleOverrides, row: row, leaf: "useGlobalGaps"),
-                label: String(localized: "Use Global Gap Settings"),
+                label: "Use Global Gap Settings",
                 value: ms.useGlobalGaps,
                 globalValue: settings.dwindle.useGlobalGaps,
                 onChange: { newValue in updateSetting { $0.useGlobalGaps = newValue } },
                 onReset: { updateSetting { $0.useGlobalGaps = nil } }
             )
-            SettingsCaption(localized: "When enabled, uses the gap values from General settings")
+            SettingsCaption("When enabled, uses the gap values from General settings")
         }
         .id("Dwindle Layout")
 
@@ -209,12 +210,12 @@ private struct MonitorDwindleSettingsSection: View {
             Section("Dwindle Gaps") {
                 OverridableSlider(
                     field: .init(.monitorDwindleOverrides, row: row, leaf: "innerGap"),
-                    label: String(localized: "Inner Gap"),
+                    label: "Inner Gap",
                     value: ms.innerGap,
                     globalValue: settings.gaps.size,
                     range: 0 ... 32,
                     step: 1,
-                    formatter: { String(localized: "\(Int($0)) px") },
+                    formatter: { "\(Int($0)) px" },
                     onChange: { newValue in updateSetting { $0.innerGap = newValue } },
                     onReset: { updateSetting { $0.innerGap = nil } }
                 )

@@ -55,22 +55,22 @@ extension StatusBarController {
     ) -> String {
         var components: [String] = []
         if isRecording {
-            components.append(String(localized: "Recording diagnostics"))
+            components.append("Recording diagnostics")
         }
         if isSecureInputActive {
-            components.append(String(localized: "Secure Input is on"))
+            components.append("Secure Input is on")
         }
         if let workspaceLabel, !workspaceLabel.isEmpty {
-            components.append(String(localized: "Workspace \(workspaceLabel)"))
+            components.append("Workspace \(workspaceLabel)")
         }
         if let focusedAppName, !focusedAppName.isEmpty {
-            components.append(String(localized: "Focused app \(focusedAppName)"))
+            components.append("Focused app \(focusedAppName)")
         }
         if let layout {
             components.append(Self.layoutDisplayName(layout))
         }
-        return components.isEmpty ? String(localized: "Window manager controls") : components
-            .joined(separator: String(localized: ", "))
+        return components.isEmpty ? "Window manager controls" : components
+            .joined(separator: ", ")
     }
 
     static func layoutGlyph(_ layout: ActiveLayoutKind) -> NSImage? {

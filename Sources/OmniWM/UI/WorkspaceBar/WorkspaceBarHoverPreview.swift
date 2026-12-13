@@ -9,6 +9,7 @@ struct WorkspaceBarHoverTarget: Equatable {
         let title: String
         let appName: String
         let icon: NSImage?
+        var size: CGSize?
     }
 
     let key: WorkspaceBarHitTarget
@@ -202,16 +203,16 @@ final class WorkspaceBarHoverPreviewController {
             capture.clear()
             return
         }
-        let tileSize = WorkspaceBarPreviewPanel.tileSize(forWindowCount: windows.count)
         let scale = NSScreen.screen(containing: target.attachment.anchor)?
             .backingScaleFactor ?? 2
         capture.reconcile(
             represented: Set(windows.map(\.handle)),
             visible: windows.map {
-                OverviewPreviewRequest(
+                let size = WorkspaceBarPreviewPanel.thumbnailSize(for: $0.size, windowCount: windows.count)
+                return OverviewPreviewRequest(
                     handle: $0.handle,
-                    pixelWidth: Int(tileSize.width * scale),
-                    pixelHeight: Int(tileSize.height * scale)
+                    pixelWidth: Int((size.width * scale).rounded(.up)),
+                    pixelHeight: Int((size.height * scale).rounded(.up))
                 )
             },
             retainingUnrepresentedPreviews: true

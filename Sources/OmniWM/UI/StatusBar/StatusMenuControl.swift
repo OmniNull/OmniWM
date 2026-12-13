@@ -16,6 +16,7 @@ enum StatusMenuControlPreview: Equatable {
     case moveEdge
     case mouseWarp
     case hiddenMenuIcons
+    case dimInactiveWindows
 }
 
 enum StatusMenuControl: String, CaseIterable, Identifiable {
@@ -29,6 +30,7 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
     case moveCrossesMonitorAtEdge
     case mouseWarpEnabled
     case hiddenBarEnabled
+    case inactiveDimmingEnabled
 
     var id: String {
         rawValue
@@ -56,64 +58,70 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             "arrow.left.arrow.right"
         case .hiddenBarEnabled:
             "eye.slash"
+        case .inactiveDimmingEnabled:
+            "sun.min"
         }
     }
 
     var label: String {
         switch self {
         case .bordersEnabled:
-            String(localized: "Borders")
+            "Borders"
         case .workspaceBarEnabled:
-            String(localized: "Workspace Bar")
+            "Workspace Bar"
         case .preventSleepEnabled:
-            String(localized: "Keep Awake")
+            "Keep Awake"
         case .focusFollowsMouse:
-            String(localized: "Focus Mouse")
+            "Focus Mouse"
         case .focusCrossesMonitorAtEdge:
-            String(localized: "Focus Edge")
+            "Focus Edge"
         case .moveMouseToFocusedWindow:
-            String(localized: "Mouse to Focused")
+            "Mouse to Focused"
         case .focusFollowsWindowToMonitor:
-            String(localized: "Follow Monitor")
+            "Follow Monitor"
         case .moveCrossesMonitorAtEdge:
-            String(localized: "Move Edge")
+            "Move Edge"
         case .mouseWarpEnabled:
-            String(localized: "Mouse Warp")
+            "Mouse Warp"
         case .hiddenBarEnabled:
-            String(localized: "Hide Menu Icons")
+            "Hide Menu Icons"
+        case .inactiveDimmingEnabled:
+            "Dim Inactive"
         }
     }
 
     var accessibilityName: String {
         switch self {
         case .bordersEnabled:
-            String(localized: "Window Borders")
+            "Window Borders"
         case .workspaceBarEnabled:
-            String(localized: "Workspace Bar")
+            "Workspace Bar"
         case .preventSleepEnabled:
-            String(localized: "Keep Awake")
+            "Keep Awake"
         case .focusFollowsMouse:
-            String(localized: "Focus Follows Mouse")
+            "Focus Follows Mouse"
         case .focusCrossesMonitorAtEdge:
-            String(localized: "Focus Across Monitor at Edge")
+            "Focus Across Monitor at Edge"
         case .moveMouseToFocusedWindow:
-            String(localized: "Mouse to Focused")
+            "Mouse to Focused"
         case .focusFollowsWindowToMonitor:
-            String(localized: "Follow Window to Monitor")
+            "Follow Window to Monitor"
         case .moveCrossesMonitorAtEdge:
-            String(localized: "Move Window Across Monitor at Edge")
+            "Move Window Across Monitor at Edge"
         case .mouseWarpEnabled:
-            String(localized: "Mouse Warp")
+            "Mouse Warp"
         case .hiddenBarEnabled:
-            String(localized: "Hide Menu Bar Icons")
+            "Hide Menu Bar Icons"
+        case .inactiveDimmingEnabled:
+            "Dim Inactive Windows"
         }
     }
 
     var explanation: String {
-        String(localized: explanationResource)
+        explanationResource
     }
 
-    private var explanationResource: LocalizedStringResource {
+    private var explanationResource: String {
         switch self {
         case .bordersEnabled:
             "Shows a colored outline around the currently focused managed window. Customize its appearance in Settings."
@@ -135,6 +143,8 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             "Moves the pointer across matching display edges using OmniWM’s Routing Arrangement. Available only with multiple displays."
         case .hiddenBarEnabled:
             "Hides the menu-bar items selected in Settings. Right-click or Option-click OmniWM’s icon to reveal the hidden-icons bar."
+        case .inactiveDimmingEnabled:
+            "Dims every managed window except the focused one. Choose the direction, strength and excluded displays in Settings."
         }
     }
 
@@ -160,6 +170,8 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             .mouseWarp
         case .hiddenBarEnabled:
             .hiddenMenuIcons
+        case .inactiveDimmingEnabled:
+            .dimInactiveWindows
         }
     }
 }

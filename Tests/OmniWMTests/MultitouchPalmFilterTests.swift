@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class MultitouchPalmFilterTests: XCTestCase {
-    private struct Contact {
+    struct Contact {
         var pathId: Int32
         var state = multitouchTouchingState
         var fingerId: Int32 = 2
@@ -15,10 +15,10 @@ final class MultitouchPalmFilterTests: XCTestCase {
         var y: Float = 0.5
     }
 
-    private static let palmFingerId = multitouchFingerIds.upperBound + 1
-    private static let oversizedMajorAxis = multitouchPalmMajorAxisMillimeters.nextUp
+    static let palmFingerId = multitouchFingerIds.upperBound + 1
+    static let oversizedMajorAxis = multitouchPalmMajorAxisMillimeters.nextUp
 
-    private static func withRawContacts<Result>(
+    static func withRawContacts<Result>(
         _ contacts: [Contact],
         _ body: (UnsafeMutableRawPointer?, Int32) -> Result
     ) -> Result {
@@ -69,6 +69,104 @@ final class MultitouchPalmFilterTests: XCTestCase {
             Contact(pathId: 4, fingerId: Self.palmFingerId, majorAxis: 17, x: 0.07, y: 0.86)
         ]
         XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+    }
+
+    func testMovingFourFingersRecognizeColumnScrollWhenOneStartsWithAPalmLabel() {
+        let config = TrackpadGestureIntent.Config(
+            columnScrollEnabled: true, columnScrollFingerCount: 4,
+            workspaceSwipeEnabled: false, workspaceSwipeFingerCount: 3, workspaceSwipeAxis: .horizontal,
+            overviewAction: nil, windowMoveEnabled: true, windowMoveFingerCount: 3
+        )
+        for pathId in [4, multitouchTrackedPathCount] {
+            var filter = MultitouchPalmFilter()
+            var contacts = [
+                Contact(pathId: 1, fingerId: 2, x: 0.23, y: 0.41),
+                Contact(pathId: 2, fingerId: 3, x: 0.32, y: 0.46),
+                Contact(pathId: 3, fingerId: 4, x: 0.44, y: 0.44),
+                Contact(pathId: pathId, fingerId: Self.palmFingerId, x: 0.02, y: 0.34)
+            ]
+            XCTAssertEqual(touchCount(Array(contacts.dropFirst()), filter: &filter), 2)
+            XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+            let recognitionTravel = TrackpadGestureIntent.recognitionThreshold
+            let gestureUnits = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+            for index in contacts.indices {
+                contacts[index].x += Float(recognitionTravel / gestureUnits)
+            }
+            let count = touchCount(Array(contacts.reversed()), filter: &filter)
+            XCTAssertEqual(
+                TrackpadGestureIntent.resolveMode(
+                    config, fingerCount: count, cumulativeTranslation: CGVector(dx: recognitionTravel, dy: 0),
+                    columnScrollAxis: .horizontal, columnContextAvailable: true, windowContextAvailable: true
+                ),
+                .columnScroll
+            )
+            contacts[3].fingerId = 1
+            XCTAssertEqual(touchCount(contacts, filter: &filter), 4)
+            contacts[3].fingerId = Self.palmFingerId
+            XCTAssertEqual(touchCount(contacts, filter: &filter), 4)
+            XCTAssertEqual(touchCount(Array(contacts.dropLast()), filter: &filter), 3)
+            XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+        }
+    }
+
+    func testRestingOrOversizedPalmIsExcludedWhileFingersSwipe() {
+        for majorAxis in [Float(14), Self.oversizedMajorAxis] {
+            var filter = MultitouchPalmFilter()
+            var contacts = [
+                Contact(pathId: 1, fingerId: 2, x: 0.42, y: 0.41),
+                Contact(pathId: 2, fingerId: 3, x: 0.5, y: 0.57),
+                Contact(pathId: 3, fingerId: 4, x: 0.68, y: 0.58),
+                Contact(pathId: 5, fingerId: Self.palmFingerId, majorAxis: majorAxis, x: 0.03, y: 0.8)
+            ]
+            XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+            for index in contacts.indices.dropLast() {
+                contacts[index].x += 0.04
+            }
+            contacts[3].fingerId = 1
+            contacts[3].majorAxis = 14
+            contacts[3].x += majorAxis == Self.oversizedMajorAxis ? 0.04 : 0.002
+            XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+        }
+    }
+
+    func testPalmThatMovesBeforeTheFingersIsNotRecovered() {
+        var filter = MultitouchPalmFilter()
+        var contacts = [
+            Contact(pathId: 1, fingerId: 2, x: 0.42, y: 0.41),
+            Contact(pathId: 2, fingerId: 3, x: 0.5, y: 0.57),
+            Contact(pathId: 3, fingerId: 4, x: 0.68, y: 0.58),
+            Contact(pathId: 4, fingerId: Self.palmFingerId, x: 0.03, y: 0.8)
+        ]
+        XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+        let travel: Float = 0.04
+        contacts[3].x += travel
+        XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+        for index in contacts.indices.dropLast() {
+            contacts[index].x += travel
+        }
+        XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+    }
+
+    func testSlowCoherentSwipeRecoversAfterANonFiniteSample() {
+        var filter = MultitouchPalmFilter()
+        var contacts = [
+            Contact(pathId: 1, fingerId: 2, x: .nan, y: 0.41),
+            Contact(pathId: 2, fingerId: 3, x: 0.5, y: 0.57),
+            Contact(pathId: 3, fingerId: 4, x: 0.68, y: 0.58),
+            Contact(pathId: 4, fingerId: Self.palmFingerId, x: 0.02, y: 0.8)
+        ]
+        XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+        contacts[0].x = 0.42
+        XCTAssertEqual(touchCount(contacts, filter: &filter), 3)
+        var counts: [Int] = []
+        for _ in 0 ..< 4 {
+            for index in contacts.indices {
+                contacts[index].x += 0.004
+            }
+            counts.append(touchCount(contacts, filter: &filter))
+        }
+        XCTAssertEqual(Array(counts.prefix(2)), [3, 3])
+        XCTAssertEqual(counts.last, 4)
     }
 
     func testOversizedContactIsRejectedDespiteFingerLabel() {

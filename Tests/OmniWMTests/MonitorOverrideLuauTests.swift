@@ -143,9 +143,11 @@ final class MonitorOverrideLuauTests: XCTestCase {
             let navigation = SettingsNavigationModel()
             navigation.proceed(to: SettingsRoute(section: .styles))
             let ready = expectation(description: "Bar editor loaded")
-            await panel.present(ShellDesktopEditorPage(editor: editor)
-                .environment(navigation)
-                .environment(\.shellDesktopEditorReady, ShellDesktopEditorObserver { _ in ready.fulfill() }))
+            await panel.present(
+                ShellDesktopEditorPage(editor: editor)
+                    .environment(navigation)
+                    .environment(\.shellDesktopEditorReady, ShellDesktopEditorObserver { _ in ready.fulfill() })
+            )
             await fulfillment(of: [ready], timeout: failureBound)
             await panel.draw()
             try panel.observe(["Display"], snapshot: "bar-initial")
@@ -218,9 +220,11 @@ final class MonitorOverrideLuauTests: XCTestCase {
         }
 
         func present(_ view: some View) async {
-            let host = NSHostingController(rootView: view.environment(\.locale, Locale(identifier: "en"))
-                .background(Color(nsColor: .windowBackgroundColor))
-                .transaction { $0.animation = nil })
+            let host = NSHostingController(
+                rootView: view.environment(\.locale, Locale(identifier: "en"))
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .transaction { $0.animation = nil }
+            )
             host.sizingOptions = []
             contentViewController = host
             setContentSize(Self.size)
@@ -350,8 +354,10 @@ extension MonitorOverrideLuauTests {
         try Data(source.utf8).write(to: persistence.fileURL)
         let settings = SettingsStore(persistence: persistence, runtimeState: RuntimeStateStore(directory: directory))
         let initial = settings.toExport()
-        let target = try XCTUnwrap(MonitorOverrideTarget.choices(monitors: [], layers: [settings.gaps.monitorOverrides])
-            .first)
+        let target = try XCTUnwrap(
+            MonitorOverrideTarget.choices(monitors: [], layers: [settings.gaps.monitorOverrides])
+                .first
+        )
         var row = try XCTUnwrap(target.settings(in: settings.gaps.monitorOverrides))
         XCTAssertEqual(row.innerGap, 9)
         row.outerGapTop = nil

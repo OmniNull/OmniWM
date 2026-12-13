@@ -252,6 +252,10 @@ final class WindowModel {
         Self.scanStandardWindowTokens(&entries, into: &tokens)
     }
 
+    func forEachEntry<Visitor>(_ visitor: inout Visitor, _ visit: (inout Visitor, borrowing WindowState) -> Void) {
+        Self.visitEntries(&entries, &visitor, visit)
+    }
+
     func windowCount(in workspace: WorkspaceDescriptor.ID) -> Int {
         workspaceIndex.tokensByKey[workspace]?.count ?? 0
     }

@@ -27,10 +27,10 @@ enum LauncherFilter: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .all: String(localized: "All")
-        case .apps: String(localized: "Apps")
-        case .saved: String(localized: "Saved")
-        case .cli: String(localized: "CLI")
+        case .all: "All"
+        case .apps: "Apps"
+        case .saved: "Saved"
+        case .cli: "CLI"
         }
     }
 }

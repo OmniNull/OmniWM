@@ -13,6 +13,14 @@ struct ShellStylePayload: Equatable, Sendable {
     let name: String
     let source: String
     let files: [ShellStyleFile]
+    let origin: ShellStyleInstaller.Origin?
+
+    init(name: String, source: String, files: [ShellStyleFile], origin: ShellStyleInstaller.Origin? = nil) {
+        self.name = name
+        self.source = source
+        self.files = files
+        self.origin = origin
+    }
 }
 
 struct ShellStyleListing: Equatable, Sendable, Identifiable {
@@ -20,14 +28,18 @@ struct ShellStyleListing: Equatable, Sendable, Identifiable {
     let manifest: ShellStyleManifest
     let revision: String?
     let previews: [URL]
+    var programs: [String]?
 
-    init(name: String, manifest: ShellStyleManifest, folder: URL, revision: String? = nil) throws {
+    init(
+        name: String, manifest: ShellStyleManifest, folder: URL, revision: String? = nil, programs: [String]? = nil
+    ) throws {
         guard manifest.name == name else {
             throw ShellStyleInstaller.Failure("\(name): the manifest name must match its folder")
         }
         self.name = name
         self.manifest = manifest
         self.revision = revision
+        self.programs = programs
         previews = manifest.previews.map { folder.appending(path: "\(ShellStyleRepository.previewsFolder)/\($0)") }
     }
 
@@ -71,7 +83,10 @@ struct ShellStyleRepository: Equatable, ShellStyleSource {
             guard let manifest = try ShellStyleManifest.load(in: style) else {
                 throw ShellStyleInstaller.Failure("\(style.lastPathComponent) has no \(ShellStyleManifest.fileName)")
             }
-            return try ShellStyleListing(name: style.lastPathComponent, manifest: manifest, folder: style)
+            return try ShellStyleListing(
+                name: style.lastPathComponent, manifest: manifest, folder: style,
+                programs: try? programs(of: style.lastPathComponent)
+            )
         }
     }
 
@@ -80,33 +95,51 @@ struct ShellStyleRepository: Equatable, ShellStyleSource {
     }
 
     func files(of name: String) throws -> [ShellStyleFile] {
+        var files: [ShellStyleFile] = []
+        try walk(name) { path, url, executable in
+            try files.append(ShellStyleFile(path: path, data: Data(contentsOf: url), executable: executable))
+        }
+        return files.sorted { $0.path < $1.path }
+    }
+
+    func programs(of name: String) throws -> [String] {
+        var programs: [String] = []
+        try walk(name) { path, _, executable in
+            if executable { programs.append(path) }
+        }
+        return programs.sorted()
+    }
+
+    private func walk(_ name: String, _ visit: (String, URL, Bool) throws -> Void) throws {
         let root = folder.appendingPathComponent(name, isDirectory: true).standardizedFileURL
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isExecutableKey]
         var unreadable: (any Error)?
         guard let entries = FileManager.default.enumerator(
-            at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles],
+            at: root, includingPropertiesForKeys: [], options: [.skipsHiddenFiles],
             errorHandler: { _, error in
                 unreadable = error
                 return false
             }
         ) else { throw ShellStyleInstaller.Failure("\(name) cannot be read") }
-        var files: [ShellStyleFile] = []
         for case let url as URL in entries {
             let path = String(url.standardizedFileURL.path.dropFirst(root.path.count + 1))
-            let values = try url.resourceValues(forKeys: Set(keys))
-            if path == Self.previewsFolder, values.isDirectory == true {
-                entries.skipDescendants()
-            } else if values.isSymbolicLink == true || values.isDirectory != true && values.isRegularFile != true {
+            var info = stat()
+            guard lstat(url.path, &info) == 0 else {
+                throw ShellStyleInstaller.Failure("\(name)/\(path) cannot be read")
+            }
+            switch info.st_mode & S_IFMT {
+            case S_IFDIR:
+                if path == Self.previewsFolder { entries.skipDescendants() }
+            case S_IFREG:
+                guard info.st_mode & (S_ISUID | S_ISGID) == 0 else {
+                    throw ShellStyleInstaller.Failure("\(name)/\(path) is setuid or setgid")
+                }
+                try visit(path, url, info.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH) != 0)
+            default:
                 throw ShellStyleInstaller.Failure("\(name)/\(path) is not a regular file")
-            } else if values.isRegularFile == true {
-                files.append(ShellStyleFile(
-                    path: path, data: try Data(contentsOf: url), executable: values.isExecutable == true
-                ))
             }
         }
         if let unreadable {
             throw ShellStyleInstaller.Failure("\(name) cannot be read: \(unreadable.localizedDescription)")
         }
-        return files.sorted { $0.path < $1.path }
     }
 }

@@ -44,7 +44,9 @@ final class ScriptARCFixture {
 
     init(
         directory: URL, snapshotRows: Int? = nil, ownedWindowRegistry: OwnedWindowRegistry = .shared,
-        diagnosticFileURL: URL? = nil, nativeRowsPerWorkspace: Int? = nil
+        diagnosticFileURL: URL? = nil, nativeRowsPerWorkspace: Int? = nil,
+        recipeStore: FlexRecipeStore? = nil,
+        timerSleep: @escaping ConfigScriptTimerSleep = { try await Task.sleep(for: $0) }
     ) throws {
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
@@ -67,7 +69,9 @@ final class ScriptARCFixture {
             fileURL: diagnosticFileURL ?? directory.appendingPathComponent("init.luau"),
             settings: settings,
             loader: Self.storeLoader(in: directory),
-            wmController: controller
+            wmController: controller,
+            recipeStore: recipeStore,
+            timerSleep: timerSleep
         ) { _ in }
         let pid = getpid()
         token = WindowToken(pid: pid, windowId: Int(pid))
@@ -192,8 +196,10 @@ final class ScriptARCFixture {
     func dormant(report: Bool) {
         let manager = controller.workspaceManager
         precondition(controller.configScript === script && script.callbackQueue == nil && script.eventObservers == nil)
-        precondition(controller.axEventHandler.scriptWindowTitleObserver == nil && manager
-            .scriptWindowMinimizeObserver == nil)
+        precondition(
+            controller.axEventHandler.scriptWindowTitleObserver == nil && manager
+                .scriptWindowMinimizeObserver == nil
+        )
         precondition(manager.scriptWindowModeObserver == nil && manager.scriptWindowFullscreenObserver == nil)
         precondition(manager.scriptTopologyObserver == nil && controller.scriptModeObserver == nil)
         title("ARC fixture renamed window B", native: false, measured: true)

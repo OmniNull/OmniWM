@@ -32,14 +32,14 @@ struct LauncherLaunchRequest: Sendable {
             ? FileManager.default.homeDirectoryForCurrentUser.path : LauncherPaths.expanded(entry.workingDirectory)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory), isDirectory.boolValue else {
-            throw LauncherFailure(String(localized: "The working directory does not exist: \(directory)"))
+            throw LauncherFailure("The working directory does not exist: \(directory)")
         }
         let executable: String
         let arguments: [String]
         switch entry.kind {
         case .command:
             guard !entry.command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw LauncherFailure(String(localized: "Enter a command to run."))
+                throw LauncherFailure("Enter a command to run.")
             }
             executable = environment.executable
             arguments = environment.shell.commandArguments(entry.command, interactive: false)
@@ -47,7 +47,7 @@ struct LauncherLaunchRequest: Sendable {
              .executable:
             let path = LauncherPaths.expanded(entry.path)
             guard FileManager.default.fileExists(atPath: path) else {
-                throw LauncherFailure(String(localized: "The selected file does not exist: \(path)"))
+                throw LauncherFailure("The selected file does not exist: \(path)")
             }
             if !entry.interpreter.isEmpty {
                 executable = LauncherPaths.expanded(entry.interpreter)
@@ -58,11 +58,11 @@ struct LauncherLaunchRequest: Sendable {
             }
             guard FileManager.default.isExecutableFile(atPath: executable) else {
                 throw LauncherFailure(
-                    String(localized: "The file is not executable. Choose an interpreter or an executable script.")
+                    "The file is not executable. Choose an interpreter or an executable script."
                 )
             }
         case .application:
-            throw LauncherFailure(String(localized: "Applications use the application launcher."))
+            throw LauncherFailure("Applications use the application launcher.")
         }
         return Self(executable: executable, arguments: arguments, directory: directory, environment: environment.values)
     }
@@ -137,9 +137,9 @@ final class LauncherExecution {
                         environment: request.environment, directory: request.directory
                     )
                     var output = String(decoding: result.output, as: UTF8.self)
-                    if result.truncated { output += "\n" + String(localized: "Output truncated.") }
+                    if result.truncated { output += "\n" + "Output truncated." }
                     outcome = Outcome(
-                        name: entry.name, message: String(localized: "Exited with status \(result.status)"),
+                        name: entry.name, message: "Exited with status \(result.status)",
                         output: output, failed: result.status != 0
                     )
                     if result.status != 0 { Self.showOutcome(settings: controller.settings, controller: controller) }
@@ -175,11 +175,11 @@ final class LauncherExecution {
         if terminal == .builtIn {
             guard controller.appliedQuakeTerminalSelection == .ghostty else {
                 throw LauncherFailure(
-                    String(localized: "Enable the built-in Ghostty Quake Terminal, or choose an external terminal.")
+                    "Enable the built-in Ghostty Quake Terminal, or choose an external terminal."
                 )
             }
             guard controller.quakeTerminalController.launch(request) else {
-                throw LauncherFailure(String(localized: "The built-in terminal could not create a command tab."))
+                throw LauncherFailure("The built-in terminal could not create a command tab.")
             }
             return
         }
@@ -226,7 +226,7 @@ enum LauncherExternalTerminal {
         guard let identifier = terminal.bundleIdentifier,
               let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier)
         else {
-            throw LauncherFailure(String(localized: "The selected terminal is not installed."))
+            throw LauncherFailure("The selected terminal is not installed.")
         }
         let reused = terminal == .terminal || terminal == .iterm
         let transfer = try LauncherEnvironmentTransfer(
@@ -272,7 +272,7 @@ enum LauncherExternalTerminal {
                         guard let object = reply.paramDescriptor(forKeyword: AEKeyword(keyDirectObject)),
                               object.descriptorType == typeObjectSpecifier
                         else {
-                            throw LauncherFailure(String(localized: "The terminal did not return its new session."))
+                            throw LauncherFailure("The terminal did not return its new session.")
                         }
                         continuation.resume(returning: LauncherTerminalReference(
                             type: object.descriptorType,
@@ -312,12 +312,12 @@ enum LauncherExternalTerminal {
         guard let reference,
               let object = NSAppleEventDescriptor(descriptorType: reference.type, data: reference.data)
         else {
-            throw LauncherFailure(String(localized: "The terminal session is unavailable."))
+            throw LauncherFailure("The terminal session is unavailable.")
         }
         if case .close = action {
             event = makeEvent(pid: target, eventClass: 0x636F7265, id: 0x636C6F73)
             let window = terminal == .terminal ? object.forKeyword(AEKeyword(keyAEContainer)) : object
-            guard let window else { throw LauncherFailure(String(localized: "The terminal window is unavailable.")) }
+            guard let window else { throw LauncherFailure("The terminal window is unavailable.") }
             event.setParam(window, forKeyword: AEKeyword(keyDirectObject))
             if terminal == .terminal { event.setParam(
                 NSAppleEventDescriptor(enumCode: kAENo),
@@ -352,7 +352,7 @@ enum LauncherExternalTerminal {
         property.setDescriptor(NSAppleEventDescriptor(typeCode: 0x5763736E), forKeyword: AEKeyword(keyAEKeyData))
         property.setDescriptor(object, forKeyword: AEKeyword(keyAEContainer))
         guard let session = property.coerce(toDescriptorType: typeObjectSpecifier) else {
-            throw LauncherFailure(String(localized: "The terminal session could not be addressed."))
+            throw LauncherFailure("The terminal session could not be addressed.")
         }
         return session
     }

@@ -247,8 +247,10 @@ final class CLIRendererOutputTests: XCTestCase {
             kind: .query,
             result: IPCResult(workspaces: IPCWorkspacesQueryResult(workspaces: [IPCWorkspaceQuerySnapshot(id: "niri")]))
         )
-        XCTAssertFalse(try String(decoding: CLIRenderer.responseOutput(omitted, format: .tsv).data, as: UTF8.self)
-            .contains("COLUMNS"))
+        XCTAssertFalse(
+            try String(decoding: CLIRenderer.responseOutput(omitted, format: .tsv).data, as: UTF8.self)
+                .contains("COLUMNS")
+        )
     }
 
     func testDisplayFullscreenGapsColumnUsesTrueFalseAndIsOmittedWhenUnrequested() throws {
@@ -340,6 +342,38 @@ final class CLIRendererOutputTests: XCTestCase {
             XCTAssertNil(rows[1]["passThrough"])
             XCTAssertEqual(rows[2]["passThrough"] as? [String], [])
         }
+    }
+
+    func testRuleApplyRendersSuppressedLayoutsInHumanAndJSONOutput() throws {
+        let rule = AppRule(bundleId: "com.example.terminal", layout: .tile)
+        let snapshot = IPCRuleProjection.snapshot(from: rule, position: 1, invalidRegexMessagesByRuleId: [:])
+        let plain = IPCRulesQueryResult(rules: [snapshot])
+        let suppressions = [
+            IPCRuleLayoutSuppression(windowId: "first-window", manualOverride: .forceFloat),
+            IPCRuleLayoutSuppression(windowId: "second-window", manualOverride: .forceTile)
+        ]
+        let payload = IPCRulesQueryResult(rules: plain.rules, suppressedLayouts: suppressions)
+        let response = IPCResponse.success(id: "apply", kind: .rule, result: IPCResult(rules: payload))
+
+        for format in [CLIOutputFormat.text, .table] {
+            let output = try String(decoding: CLIRenderer.responseOutput(response, format: format).data, as: UTF8.self)
+            XCTAssertTrue(output.contains(rule.bundleId))
+            for suppression in suppressions {
+                XCTAssertTrue(output.contains(
+                    "Manual override \(suppression.manualOverride.rawValue) suppresses the rule layout for \(suppression.windowId)."
+                ))
+            }
+        }
+        for format in [CLIOutputFormat.json, .ndjson] {
+            let output = try CLIRenderer.responseOutput(response, format: format)
+            XCTAssertEqual(try IPCWire.decodeResponse(from: output.data), response)
+        }
+
+        let plainResponse = IPCResponse.success(id: response.id, kind: .rule, result: IPCResult(rules: plain))
+        XCTAssertEqual(
+            try CLIRenderer.responseOutput(response, format: .tsv).data,
+            try CLIRenderer.responseOutput(plainResponse, format: .tsv).data
+        )
     }
 
     func testRulesShowScratchpadColumnAfterWorkspace() throws {

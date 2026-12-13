@@ -7,18 +7,11 @@ import OmniWMAutomation
 import OmniWMIPC
 
 extension IPCMonitorFocusCommand {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .previous: LocalizedStringResource(
-                "command.monitor.previous", defaultValue: "Focus Previous Monitor in Order", table: "Commands",
-                bundle: .omniWM
-            )
-        case .next: LocalizedStringResource(
-                "command.monitor.next", defaultValue: "Focus Next Monitor in Order", table: "Commands", bundle: .omniWM
-            )
-        case .last: LocalizedStringResource(
-                "command.monitor.last", defaultValue: "Focus Last Active Monitor", table: "Commands", bundle: .omniWM
-            )
+        case .previous: "Focus Previous Monitor in Order"
+        case .next: "Focus Next Monitor in Order"
+        case .last: "Focus Last Active Monitor"
         }
     }
 

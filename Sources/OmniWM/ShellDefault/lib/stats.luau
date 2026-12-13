@@ -91,18 +91,18 @@ function stats.model(ctx)
             text = if value then ctx.format.percent(value / 100) else "—",
             history = if graph and sampled then history(ctx, key) else nil }
     end
-    usage("cpu", "cpu", omniwm.l10n("CPU"), data.cpu, true)
-    usage("memory", "memorychip", omniwm.l10n("Memory"), data.memory, true)
+    usage("cpu", "cpu", "CPU", data.cpu, true)
+    usage("memory", "memorychip", "Memory", data.memory, true)
     if data.gpu then
-        usage("gpu", "cube", omniwm.l10n("GPU"), data.gpu, false)
+        usage("gpu", "cube", "GPU", data.gpu, false)
     end
     if data.disk then
-        usage("disk", "internaldrive", omniwm.l10n("Disk"), data.disk, false)
+        usage("disk", "internaldrive", "Disk", data.disk, false)
     end
     if data.network then
-        rows[#rows + 1] = { key = "down", symbol = "arrow.down", label = omniwm.l10n("Download"),
+        rows[#rows + 1] = { key = "down", symbol = "arrow.down", label = "Download",
             text = rate(ctx, data.network.down) }
-        rows[#rows + 1] = { key = "up", symbol = "arrow.up", label = omniwm.l10n("Upload"),
+        rows[#rows + 1] = { key = "up", symbol = "arrow.up", label = "Upload",
             text = rate(ctx, data.network.up) }
     end
     return { graph = graph, rows = rows }
@@ -121,7 +121,7 @@ function stats.content(ctx, width: number?, m)
                 elseif m.graph then ui.box{ w = 80, h = 18 } else nil }
     end
     return ui.column{ w = width, gap = 12, center = false,
-        look.heading(omniwm.l10n("System")),
+        look.heading("System"),
         look.group(rows) }
 end
 

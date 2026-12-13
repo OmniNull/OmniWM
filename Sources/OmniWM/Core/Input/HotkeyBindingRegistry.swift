@@ -155,6 +155,10 @@ enum HotkeyBindingRegistry {
         }
     }
 
+    static func canonicalizeSavedID(_ id: String) -> String {
+        id == "centerColumn" ? "alignColumn.center" : id
+    }
+
     static func canonicalizeTrigger(_ trigger: HotkeyTrigger) -> HotkeyTrigger {
         switch trigger {
         case .unassigned,

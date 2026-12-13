@@ -166,8 +166,10 @@ extension WorkspaceNavigationHandler {
         return controller.settings.workspaceBar.resolved(for: monitor).hideEmptyWorkspaces
     }
 
-    func workspaceSlot(_ slot: Int) -> WorkspaceDescriptor? {
-        guard let controller, slot >= 1, let monitorId = interactionMonitorId(for: controller) else { return nil }
+    func workspaceSlot(_ slot: Int, on originatingMonitor: Monitor.ID? = nil) -> WorkspaceDescriptor? {
+        guard let controller, slot >= 1,
+              let monitorId = originatingMonitor ?? interactionMonitorId(for: controller)
+        else { return nil }
         let ordered = controller.workspaceManager.workspaces(on: monitorId)
         return ordered.indices.contains(slot - 1) ? ordered[slot - 1] : nil
     }
@@ -177,16 +179,18 @@ extension WorkspaceNavigationHandler {
         switchWorkspaceSlotResult(slot, autoBackAndForth: false) == .executed
     }
 
-    func switchWorkspaceSlotResult(_ slot: Int, autoBackAndForth: Bool) -> ExternalCommandResult {
+    func switchWorkspaceSlotResult(
+        _ slot: Int, autoBackAndForth: Bool, on originatingMonitor: Monitor.ID? = nil
+    ) -> ExternalCommandResult {
         guard slot >= 1 else { return .invalidArguments }
         guard let controller,
-              let monitorId = interactionMonitorId(for: controller),
-              let targetWorkspace = workspaceSlot(slot),
+              let monitorId = originatingMonitor ?? interactionMonitorId(for: controller),
+              let targetWorkspace = workspaceSlot(slot, on: monitorId),
               let currentWorkspace = controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId)
         else { return .notFound }
         if currentWorkspace.id == targetWorkspace.id, canSkipSwitch(toVisibleWorkspace: targetWorkspace.id) {
             guard autoBackAndForth else { return .noChange }
-            workspaceBackAndForth()
+            workspaceBackAndForth(on: originatingMonitor)
             return .executed
         }
         return activateWorkspaceInOrder(
@@ -272,16 +276,20 @@ extension WorkspaceNavigationHandler {
     }
 
     @discardableResult
-    func workspaceBackAndForth() -> SwitchOrigin? {
+    func workspaceBackAndForth(on originatingMonitor: Monitor.ID? = nil) -> SwitchOrigin? {
         guard let controller else { return nil }
-        guard let currentMonitorId = interactionMonitorId(for: controller)
+        guard let currentMonitorId = originatingMonitor ?? interactionMonitorId(for: controller)
         else { return nil }
 
         guard let prevWorkspace = controller.workspaceManager.previousWorkspace(on: currentMonitorId) else {
             return nil
         }
 
-        let currentWorkspace = controller.activeWorkspace()
+        let currentWorkspace = if originatingMonitor != nil {
+            controller.workspaceManager.activeWorkspaceOrFirst(on: currentMonitorId)
+        } else {
+            controller.activeWorkspace()
+        }
         let origin = SwitchOrigin(id: currentWorkspace?.id)
         if controller.settings.slideWorkspaceSwitchesUntracked, let currentWorkspace,
            controller.workspaceManager.monitor(for: currentWorkspace.id)?.id == currentMonitorId,

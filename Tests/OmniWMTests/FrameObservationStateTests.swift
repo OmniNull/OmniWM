@@ -64,8 +64,10 @@ final class FrameObservationStateTests: XCTestCase {
         XCTAssertEqual(matched.lastSampleNs, 30)
         XCTAssertEqual(state.pendingCount, 0)
         XCTAssertEqual(state.prepareObservation(windowId: 42, token: staleToken), .none)
-        XCTAssertNil(state.completeObservation(windowId: 42, token: staleToken, observed: accepted, sampledNs: 60)
-            .pending)
+        XCTAssertNil(
+            state.completeObservation(windowId: 42, token: staleToken, observed: accepted, sampledNs: 60)
+                .pending
+        )
     }
 
     func testCapacityEvictionAndExpiryClearOnlyTheirWindowObservations() throws {

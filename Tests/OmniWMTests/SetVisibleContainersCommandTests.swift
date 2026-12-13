@@ -53,8 +53,8 @@ final class SetVisibleContainersCommandTests: XCTestCase {
         let specs = ActionCatalog.allSpecs().filter { $0.id.hasPrefix("setVisibleContainers.") }
         XCTAssertEqual(specs.map(\.id), counts.map { "setVisibleContainers.\($0)" })
         XCTAssertEqual(specs.map(\.command), counts.map { .sizing(.setVisibleContainers($0)) })
-        XCTAssertEqual(specs.first?.localizedTitle, "Set Visible Containers to Off")
-        XCTAssertEqual(specs.last?.localizedTitle, "Set Visible Containers to \(counts.upperBound)")
+        XCTAssertEqual(specs.first?.title, "Set Visible Containers to Off")
+        XCTAssertEqual(specs.last?.title, "Set Visible Containers to \(counts.upperBound)")
         for spec in specs {
             XCTAssertEqual(spec.defaultBinding, .unassigned, spec.id)
             XCTAssertEqual(spec.layoutCompatibility, .shared, spec.id)

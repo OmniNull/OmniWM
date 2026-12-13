@@ -19,23 +19,21 @@ final class KittyQuickAccessTerminal {
         var message: String {
             switch self {
             case .notInstalled:
-                String(localized: "Kitty is not installed. Install the kitty app, or choose Ghostty.")
+                "Kitty is not installed. Install the kitty app, or choose Ghostty."
             case .starting:
-                String(localized: "Kitty is starting. Press the Quake Terminal shortcut again in a moment.")
+                "Kitty is starting. Press the Quake Terminal shortcut again in a moment."
             case .launchFailed:
-                String(localized: "OmniWM could not start Kitty's quick-access terminal.")
+                "OmniWM could not start Kitty's quick-access terminal."
             case .socketUnavailable:
-                String(localized: "OmniWM could not prepare Kitty's remote control socket.")
+                "OmniWM could not prepare Kitty's remote control socket."
             case .commandRejected:
-                String(localized: "Kitty did not accept the Quake Terminal command.")
+                "Kitty did not accept the Quake Terminal command."
             case .controlsUnavailable:
-                String(localized: "OmniWM could not prepare Kitty's panel controls.")
+                "OmniWM could not prepare Kitty's panel controls."
             case .opacityNeedsRestart:
-                String(
-                    localized: "Live opacity needs a new Kitty Quake session. Close the Kitty panel when ready, then reopen it; OmniWM will not restart its shells."
-                )
+                "Live opacity needs a new Kitty Quake session. Close the Kitty panel when ready, then reopen it; OmniWM will not restart its shells."
             case let .instanceExited(status):
-                String(localized: "Kitty's quick-access terminal exited with status \(status).")
+                "Kitty's quick-access terminal exited with status \(status)."
             }
         }
 

@@ -89,9 +89,6 @@ struct ScriptRuntime {
 struct omni_vm : omni_detail::ScriptRuntime {
     uint32_t loads = 0;
     uint32_t encodeSteps = 0;
-    omni_localizer localizer = nullptr;
-    void *localizerContext = nullptr;
-    omni_release localizerRelease = nullptr;
     omni_formatter formatter = nullptr;
     void *formatterContext = nullptr;
     omni_measurer measurer = nullptr;
@@ -101,6 +98,7 @@ struct omni_vm : omni_detail::ScriptRuntime {
     bool longFontReported = false;
     omni_detail::ShellPackage package;
     omni_capture_stats capture{};
+    omni_owner_token clickGrant{};
 };
 
 namespace omni_detail {
@@ -144,7 +142,6 @@ int popoutAction(lua_State *L);
 int runRequest(lua_State *L);
 int invokeFlexCommand(lua_State *L);
 int logMessage(lua_State *L);
-int localizeMessage(lua_State *L);
 void installFormat(lua_State *L, ShellPackage &package);
 int requireModule(lua_State *L);
 void markTimeReads(lua_State *L);

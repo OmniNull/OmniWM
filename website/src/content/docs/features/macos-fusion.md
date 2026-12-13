@@ -59,13 +59,13 @@ A **stack** is a column with several windows, one above another.
 - **Not enough room:** if the windows can't all be as short as the stack needs, because an app won't let its window get that short, OmniWM takes the stacking back and shows a message over the window that went back. The same happens when a keyboard move or a resize leaves a stack without room. Taking windows out of a stack is never undone.
 - **Moving a whole stack:** a stack can't be dragged as a whole. Move its windows one at a time, or make the column tabbed first and drag it by its title bar.
 
-In a **tabbed column**, drag the title bar to move the column with all its tabs, drag an entry in the tab rail to pull that tab out, and rest a window over the column's middle third to add it as a tab: a blank entry appears right after the active tab, and letting go adds the window there.
+In a **tabbed column**, drag the title bar to move the column with all its tabs, drag an entry in the tab rail to pull that tab out, and rest a window over the column's middle third to add it as a tab: a blank entry appears right after the active tab, and letting go adds the window there. With **Tab Rails** set to **Hidden**, the window still joins as a tab, but no blank entry shows. Pulling a tab out needs the rail, so it isn't available while **Tab Rails** is set to **Hidden** (**Unreleased**, available when building from `main`).
 
 ![Moving a tabbed column, pulling one tab out of its rail, and adding a window as a new tab.](../../../assets/macos-fusion/tabbed-columns.svg)
 
 ## Resizing
 
-The usual macOS ways to resize a window work in the Niri layout on a landscape display, and the result stays.
+Dragging an edge or corner resizes a Niri tile in either orientation. The double-click examples below show a horizontal strip.
 
 ![What a double-click does on a window's edges and title bar.](../../../assets/macos-fusion/double-click.svg)
 
@@ -79,6 +79,10 @@ The usual macOS ways to resize a window work in the Niri layout on a landscape d
 - A title-bar double-click puts the column back at its earlier width and place. If you resize it while it's at full width, the next double-click goes to full width again.
 - Double-clicks on buttons, text fields and tabs in a title bar still go to the app.
 - **Cycle Size Forward** (`Option + .`) and **Cycle Size Backward** (`Option + ,`) step through the preset widths around the column's centre. The cycle starts from the window's width: if that is visually a preset, the first step goes to the next one. A full cycle from a preset brings the window back to the width and place it started at.
+
+:::note[Unreleased]
+When building from `main`, **Cycle Size** and **Cycle Window Primary Span** can skip horizontal presets that resolve to the current width because of a window's minimum size. If no preset gives a distinct width, the cycle advances to its usual next stop.
+:::
 
 ![Widening Editor by its right edge: on release, the windows to its right slide over.](../../../assets/macos-fusion/edge-drag.svg)
 
@@ -111,8 +115,8 @@ At the edge between two displays, the pointer holds for a moment while the strip
 
 ## Good to know
 
-- **The mouse gestures are for Niri on landscape displays.** Dwindle, portrait displays and floating windows keep their usual mouse behaviour. Undo and Redo, and the slide when a window is minimized or hidden, work on every Niri workspace.
-- **Widths are yours to set.** On a landscape display **Visible Containers** starts at **Off**, which leaves every column at its own width; set a number and columns grow to fill the display when fewer are open. A new window opens at the span set in **Span Mode**, or as wide as its app makes it when that is **App's Own Width**. The **Kept Sizes** settings decide what keeps its size when a window is already open, is pulled out of a stack, moves with its workspace to another display, or when the layout settings change.
+- **The diagrams show horizontal Niri strips.** On a vertical strip, swap the scroll and stack axes. Dwindle uses its own [drag targets](/guides/tips/#swap-windows-by-dragging). Undo and Redo, and the slide when a window is minimized or hidden, work on every Niri workspace.
+- **Widths are yours to set.** On a horizontal strip **Visible Containers** starts at **Off**, leaving each column at its own width. Set a number and columns grow to fill the display when fewer are open. A new window opens at the span set in **Span Mode**, or as wide as its app makes it with **App’s Own Size**. The **Kept Sizes** settings decide what keeps its size when a window is already open, is pulled out of a stack, moves with its workspace to another display, or when the layout settings change.
 - **The ends of the strip** can stay on screen: with **Keep Strip Ends on Screen**, focusing or closing the first or last column leaves no empty space past the end. With **Center Focused Column** set to **Always**, the focused column is still centred.
 - **A strip that fits is centred** as a whole when **Always Center Single Column** is on.
 - **Drags cut short** put the layout back as it was before the drag.
@@ -126,8 +130,8 @@ All in **Settings → Layouts → Niri**. The config file keys are in the [setti
 | **Visible Containers** (`fitToVisibleContainerCount`, `visibleContainerCount`) | With fewer columns than this number, columns grow to fill a landscape display; Off leaves every column at its own width | Off |
 | **Keep Strip Ends on Screen** (`keepStripEndsOnScreen`) | Focusing or closing the first or last column leaves no empty space past the end of the strip, except that **Center Focused Column** set to **Always** still centres the focused column | Off |
 | **Peripheral Vision** (`edgePeekPercent`) | How much of the next window stays in view at each screen edge with more windows, as a share of the display's width | 0% (off) |
-| **Span Mode** (`defaultContainerPrimarySpan`) | The span a new column starts at. **App's Own Width** (`"app"`) opens a new window on a landscape display as wide as its app makes it | 50% |
-| **Keep Existing Window Widths** (`keepExistingWindowWidth`) | A window that is already open when OmniWM first tiles it keeps the width it has | Off |
+| **Span Mode** (`defaultContainerPrimarySpan`) | The span a new container starts at. **App’s Own Size** (`"app"`) uses the app's width in a horizontal strip or height in a vertical strip | 50% |
+| **Keep Existing Window Sizes** (`keepExistingWindowWidth`) | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip | Off |
 | **Keep Size When Pulling Out or Gathering** (`keepSizeOnUnstack`) | A window moved out of a stack, or gathered into a new column, takes the size of the column it came from | Off |
 | **Keep Sizes When Moving a Workspace to Another Display** (`keepSizesOnDisplayMove`) | A workspace moved to another display keeps its automatically sized columns as they are | Off |
 | **Keep Sizes When Layout Settings Change** (`keepSizesOnSettingsChange`) | Changing Visible Containers or the default span leaves open columns as they are | Off |

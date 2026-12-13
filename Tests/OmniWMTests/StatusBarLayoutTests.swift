@@ -3,6 +3,7 @@
 
 import AppKit
 @testable import OmniWM
+import Synchronization
 import XCTest
 
 @MainActor
@@ -216,18 +217,100 @@ final class StatusBarLayoutTests: XCTestCase {
         }
     }
 
+    func testTheUpdateDotIsDrawnOnceAndTheButtonImageIsWrittenOnlyWhenItAppearsOrClears() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarCommunityDot")
+        let service = CommunityCatalogService()
+        let (statusBar, button) = try makeStatusBar(for: controller, showIcon: true, communityService: service)
+        let layout = try XCTUnwrap(controller.activeStatusBarWorkspaceSummary()).layout
+        let base = try XCTUnwrap(StatusBarController.brandedLayoutImage(layout))
+        XCTAssertTrue(button.image === base)
+        let writes = Mutex(0)
+        let observation = button.observe(\.image) { _, _ in writes.withLock { $0 += 1 } }
+        defer { observation.invalidate() }
+
+        service.publish(updates: 1, from: nil)
+        let badged = try XCTUnwrap(button.image)
+        XCTAssertFalse(badged === base)
+        XCTAssertEqual(badged.size, base.size)
+
+        statusBar.refreshWorkspaces()
+        service.publish(updates: 2, from: nil)
+        statusBar.refreshWorkspaces()
+        XCTAssertTrue(button.image === badged)
+        XCTAssertEqual(statusBar.communityBadge.renders, 1)
+        XCTAssertEqual(writes.withLock { $0 }, 1)
+
+        service.publish(updates: 0, from: nil)
+        XCTAssertTrue(button.image === base)
+        XCTAssertEqual(writes.withLock { $0 }, 2)
+    }
+
+    func testTheUpdateDotKeepsTextOnlyModeWithoutAnImage() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarCommunityText")
+        let service = CommunityCatalogService()
+        let (_, button) = try makeStatusBar(for: controller, showIcon: false, communityService: service)
+        controller.settings.statusBar.showLayout = false
+        controller.settings.statusBar.showWorkspaceName = true
+
+        service.publish(updates: 1, from: nil)
+
+        XCTAssertEqual(button.imagePosition, .noImage)
+        XCTAssertFalse(button.title.isEmpty)
+    }
+
+    func testTheUpdateDotTintsATemplateIconForEachAppearance() throws {
+        let side = StatusBarController.statusIconPointSize
+        let base = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            rect.fill()
+            return true
+        }
+        base.isTemplate = true
+        var cache = StatusBadgeCache<Bool>()
+        let badged = try XCTUnwrap(cache.badged(key: true) { base })
+        XCTAssertFalse(badged.isTemplate)
+        let expected = NSImage(size: base.size, flipped: false) { rect in
+            base.draw(in: rect)
+            NSColor.labelColor.set()
+            rect.fill(using: .sourceAtop)
+            let diameter = (min(rect.width, rect.height) * StatusBadgeCache<Bool>.dotFraction).rounded(.down)
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(ovalIn: NSRect(
+                x: rect.maxX - diameter, y: rect.maxY - diameter, width: diameter, height: diameter
+            )).fill()
+            return true
+        }
+        var drawn: [[UInt8]] = []
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = try XCTUnwrap(NSAppearance(named: name))
+            var result: Result<([UInt8], [UInt8]), Error>?
+            appearance.performAsCurrentDrawingAppearance {
+                result = Result { try (self.samples(badged), self.samples(expected)) }
+            }
+            let (actual, wanted) = try XCTUnwrap(result).get()
+            XCTAssertEqual(actual, wanted, "\(name)")
+            drawn.append(actual)
+        }
+        XCTAssertNotEqual(drawn.first, drawn.last)
+        XCTAssertEqual(cache.renders, 1)
+    }
+
     private func makeStatusBar(
         for controller: WMController,
-        showIcon: Bool
+        showIcon: Bool,
+        communityService: CommunityCatalogService = CommunityCatalogService()
     ) throws -> (StatusBarController, NSStatusBarButton) {
-        let statusBar = try makeStatusBarController(for: controller, showIcon: showIcon)
+        let statusBar = try makeStatusBarController(
+            for: controller, showIcon: showIcon, communityService: communityService
+        )
         return (statusBar, try XCTUnwrap(statusBar.statusButton))
     }
 
     private func makeStatusBarController(
         for controller: WMController,
         showIcon: Bool,
-        enabled: Bool = true
+        enabled: Bool = true,
+        communityService: CommunityCatalogService = CommunityCatalogService()
     ) throws -> StatusBarController {
         controller.hotkeysEnabled = false
         controller.settings.statusBar.enabled = enabled
@@ -242,7 +325,8 @@ final class StatusBarLayoutTests: XCTestCase {
             settings: controller.settings,
             controller: controller,
             hiddenBarController: controller.hiddenBarController,
-            statusItemDefaults: defaults
+            statusItemDefaults: defaults,
+            communityService: communityService
         )
         controller.statusBarController = statusBar
         addTeardownBlock {
@@ -254,8 +338,10 @@ final class StatusBarLayoutTests: XCTestCase {
     }
 
     private func expectedGlyph(_ symbol: String) throws -> NSImage {
-        try XCTUnwrap(NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: StatusBarController.layoutSymbolPointSize, weight: .regular)))
+        try XCTUnwrap(
+            NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: StatusBarController.layoutSymbolPointSize, weight: .regular))
+        )
     }
 
     private func samples(_ image: NSImage) throws -> [UInt8] {

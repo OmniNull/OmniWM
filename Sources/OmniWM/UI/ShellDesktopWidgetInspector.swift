@@ -6,10 +6,16 @@ import SwiftUI
 struct ShellDesktopWidgetInspector: View {
     let editor: ShellDesktopEditor
     let widget: String
-    @Environment(\.locale) private var locale
 
     private var schema: ShellRootSettings? {
         editor.schema(for: widget)
+    }
+
+    private var componentOptions: [String: ShellComponentOption]? {
+        guard let options = schema?.options, !options.isEmpty,
+              editor.layout?.widgets.contains(where: { $0.name == widget && $0.isBarComponent }) == true
+        else { return nil }
+        return options
     }
 
     var body: some View {
@@ -19,7 +25,7 @@ struct ShellDesktopWidgetInspector: View {
                 Text(ShellWidgetSettingsModel.description(widget)).font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Source", value: source).font(.caption).foregroundStyle(.secondary)
                 if let status = editor.status(for: widget) {
-                    LabeledContent("Status", value: ShellWidgetSettingsModel.title(status.state, locale: locale))
+                    LabeledContent("Status", value: ShellWidgetSettingsModel.title(status.state))
                         .font(.caption)
                     if let error = status.error {
                         Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
@@ -29,16 +35,20 @@ struct ShellDesktopWidgetInspector: View {
             .padding(.vertical, 2)
         }
         Section {
-            ForEach(schema?.options.keys.sorted() ?? [], id: \.self) { key in
-                if let option = schema?.options[key] {
-                    optionRow(key, option: option)
-                }
-            }
-            if schema?.options.isEmpty != false {
-                Text("This widget has no additional visual options.").foregroundStyle(.secondary)
+            if let options = componentOptions {
+                ShellDesktopStagedOptions(editor: editor, widget: widget, options: options)
             } else {
-                Button("Reset Options to Style Defaults") {
-                    editor.reset(table: "widgets." + widget)
+                ForEach(schema?.options.keys.sorted() ?? [], id: \.self) { key in
+                    if let option = schema?.options[key] {
+                        optionRow(key, option: option)
+                    }
+                }
+                if schema?.options.isEmpty != false {
+                    Text("This widget has no additional visual options.").foregroundStyle(.secondary)
+                } else {
+                    Button("Reset Options to Style Defaults") {
+                        editor.reset(table: "widgets." + widget)
+                    }
                 }
             }
         } header: { Text("Options") }
@@ -72,15 +82,14 @@ struct ShellDesktopWidgetInspector: View {
             launcherMode(key)
         } else if option.kind == .strings || option.kind == .string && !key.lowercased().hasSuffix("color") {
             ShellDesktopTextDraft(
-                editor: editor, widget: widget, option: key, title: title(option),
+                editor: editor, widget: widget, option: key, title: option.title,
                 multiline: option.kind == .strings, maximum: option.maxLength
             )
         } else {
             let target = editor.widgetTarget(widget, key: key)
             ShellSettingsOptionRow(
                 key: key, option: option,
-                value: editor.pending(target, as: ShellComponentValue.self) ?? editor.values(for: widget)[key],
-                strings: editor.strings
+                value: editor.pending(target, as: ShellComponentValue.self) ?? editor.values(for: widget)[key]
             ) {
                 editor.setWidget($0, widget: widget, key: key, continuous: option.kind == .number)
             }
@@ -103,14 +112,10 @@ struct ShellDesktopWidgetInspector: View {
 
     private var source: String {
         switch editor.layout?.source(of: widget) {
-        case .builtIn: String(localized: "Built-in")
+        case .builtIn: "Built-in"
         case let .profile(name): editor.configuration.styleTitle(name)
-        case .yours: String(localized: "Your shell folder")
-        case nil: String(localized: "Unavailable")
+        case .yours: "Your shell folder"
+        case nil: "Unavailable"
         }
-    }
-
-    private func title(_ option: ShellComponentOption) -> String {
-        editor.strings.title(option.title, locale: locale)
     }
 }

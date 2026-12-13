@@ -54,36 +54,22 @@ extension ShellVitreusFrameTests {
     }
 
     private func prepareClock(_ fixture: Fixture) async throws {
-        let library = fixture.widget.resources.shaders
-        let program = library.program(
-            source: "vitreus-clock-gradient.metal",
-            directories: fixture.widget.surface.shaderDirectories
-        )
-        if program.isCompiling {
-            let previous = library.onChange
-            await withCheckedContinuation { continuation in
-                library.onChange = {
-                    previous?()
-                    if !program.isCompiling {
-                        library.onChange = previous
-                        continuation.resume()
-                    }
-                }
-            }
-        }
-        XCTAssertNotNil(program.pipeline, program.failure ?? "Clock shader did not compile")
-        fixture.widget.surface.refreshShaders()
+        let surface = fixture.widget.surface
         let slot = try VitreusFixture.element(fixture.widget, key: "clock-numerals").slot
-        let output = try ShellLayerScene.engineQueue.sync {
-            try XCTUnwrap(fixture.widget.surface.scene.effects[slot]?.output)
+        let program = try XCTUnwrap(surface.effects[slot]?.program)
+        await waitForShaders(in: fixture.widget.resources.shaders) { !program.isCompiling }
+        _ = try XCTUnwrap(program.pipeline, program.failure ?? "Clock shader did not compile")
+        surface.refreshShaders()
+        let scene = surface.scene
+        let (changes, changed) = boundedChanges()
+        let (output, observation) = try ShellLayerScene.engineQueue.sync {
+            let output = try XCTUnwrap(scene.effects[slot]?.output)
+            return (output, output.observe(\.contents) { _, _ in changed.yield() })
         }
-        let published = expectation(description: "The clock shader published its first image")
-        published.assertForOverFulfill = false
-        let observation = output.observe(\.contents, options: [.initial, .new]) { layer, _ in
-            if layer.contents != nil { published.fulfill() }
+        defer { ShellLayerScene.engineQueue.sync { observation.invalidate() } }
+        await changes.wait(program.failure ?? "The clock shader published its first image") {
+            ShellLayerScene.engineQueue.sync { output.contents != nil }
         }
-        await fulfillment(of: [published], timeout: failureBound)
-        withExtendedLifetime(observation) {}
     }
 
     private func save(_ bytes: [UInt8], width: Int, height: Int, name: String) throws {
@@ -98,8 +84,10 @@ extension ShellVitreusFrameTests {
             bytesPerRow: width * 4,
             space: space,
             bitmapInfo: CGBitmapInfo.byteOrder32Little
-                .union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst
-                        .rawValue)),
+                .union(CGBitmapInfo(
+                    rawValue: CGImageAlphaInfo.premultipliedFirst
+                        .rawValue
+                )),
             provider: provider,
             decode: nil,
             shouldInterpolate: false,

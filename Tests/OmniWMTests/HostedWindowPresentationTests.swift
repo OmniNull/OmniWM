@@ -114,7 +114,7 @@ final class HostedWindowPresentationTests: XCTestCase {
         XCTAssertEqual(
             control.toolTip,
             nativeTitle.isEmpty
-                ? NSRunningApplication.current.localizedName ?? String(localized: "Window") : nativeTitle
+                ? NSRunningApplication.current.localizedName ?? "Window" : nativeTitle
         )
         switcher.handle(.cancel)
         XCTAssertEqual(fixture.world.nativeManagedFocusToken, hosted.token)

@@ -43,6 +43,7 @@ enum FocusLockModifier: String, CaseIterable, Codable {
         case .either: return true
         case .left: return rawFlags & mask.left != 0 && rawFlags & mask.right == 0
         case .right: return rawFlags & mask.right != 0 && rawFlags & mask.left == 0
+        case .both: return rawFlags & mask.left != 0 && rawFlags & mask.right != 0
         }
     }
 

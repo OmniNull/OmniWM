@@ -15,6 +15,19 @@ struct CompiledWindowRule {
     let source: Source
     let titleRegex: NSRegularExpression?
     let order: Int
+    let specificity: Int
+    let hidesFocusBorder: Bool
+
+    init(
+        rule: AppRule, source: Source, titleRegex: NSRegularExpression?, order: Int, hidesFocusBorder: Bool = false
+    ) {
+        self.rule = rule
+        self.source = source
+        self.titleRegex = titleRegex
+        self.order = order
+        specificity = rule.specificity
+        self.hidesFocusBorder = hidesFocusBorder
+    }
 
     var requiresTitle: Bool {
         rule.titleSubstring?.isEmpty == false || titleRegex != nil
@@ -51,8 +64,11 @@ struct CompiledWindowRule {
     }
 
     func outranks(_ other: CompiledWindowRule) -> Bool {
-        rule.specificity > other.rule.specificity
-            || (rule.specificity == other.rule.specificity && order < other.order)
+        outranks(specificity: other.specificity, order: other.order)
+    }
+
+    func outranks(specificity: Int, order: Int) -> Bool {
+        self.specificity > specificity || (self.specificity == specificity && self.order < order)
     }
 
     var explicitlyIncludesNonstandardSurface: Bool {
@@ -105,8 +121,6 @@ struct CompiledWindowRule {
         guard let value, !value.isEmpty else { return nil }
         return value
     }
-
-    private static let finderQuickLookSubrole = "Quick Look"
 
     static func compile(
         rule: AppRule,
@@ -172,14 +186,15 @@ struct CompiledWindowRule {
         rules.append(
             CompiledWindowRule(
                 rule: AppRule(
-                    bundleId: "com.apple.finder",
+                    bundleId: AXWindowService.finderBundleId,
                     axRole: kAXWindowRole as String,
-                    axSubrole: finderQuickLookSubrole,
+                    axSubrole: AXWindowService.finderQuickLookSubrole,
                     layout: .float
                 ),
                 source: .builtIn("finderQuickLook"),
                 titleRegex: nil,
-                order: rules.count
+                order: rules.count,
+                hidesFocusBorder: true
             )
         )
 

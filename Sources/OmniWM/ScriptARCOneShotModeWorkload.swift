@@ -155,15 +155,19 @@ extension ScriptARCFixture {
             for step in steps {
                 if report {
                     hotkeys.onCommand = { [controller] invocation in
-                        precondition(CommandHandler
-                            .handleHotkeyInvocation(invocation, controller: controller) == .noChange)
+                        precondition(
+                            CommandHandler
+                                .handleHotkeyInvocation(invocation, controller: controller) == .noChange
+                        )
                     }
                 } else {
                     let expected = step.after
                     hotkeys.onCommand = { [controller] invocation in
                         precondition(controller.hotkeys.keyboardModeInput.state == expected)
-                        precondition(CommandHandler
-                            .handleHotkeyInvocation(invocation, controller: controller) == .noChange)
+                        precondition(
+                            CommandHandler
+                                .handleHotkeyInvocation(invocation, controller: controller) == .noChange
+                        )
                     }
                 }
                 let before = controller.userActionCount

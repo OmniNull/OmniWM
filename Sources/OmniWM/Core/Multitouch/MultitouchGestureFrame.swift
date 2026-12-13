@@ -79,15 +79,16 @@ extension MultitouchGestureSource {
     struct RawFrame: Sendable {
         let touches: RawTouchBuffer
         let timestamp: Double
+        let hasPendingFourthContact: Bool
 
         init(touches: [RawTouch], timestamp: Double) {
-            self.touches = RawTouchBuffer(touches)
-            self.timestamp = timestamp
+            self.init(touches: RawTouchBuffer(touches), timestamp: timestamp)
         }
 
-        init(touches: consuming RawTouchBuffer, timestamp: Double) {
+        init(touches: consuming RawTouchBuffer, timestamp: Double, hasPendingFourthContact: Bool = false) {
             self.touches = consume touches
             self.timestamp = timestamp
+            self.hasPendingFourthContact = hasPendingFourthContact
         }
     }
 
@@ -124,7 +125,8 @@ extension MultitouchGestureSource {
             phaseRawValue: phase.rawValue,
             timestamp: frame.timestamp,
             touches: touches,
-            contactSession: contactSession
+            contactSession: contactSession,
+            hasPendingFourthContact: frame.hasPendingFourthContact
         )
         return (snapshot, activeCount)
     }
@@ -156,21 +158,49 @@ extension MultitouchGestureSource {
         palmFilter: inout MultitouchPalmFilter
     ) -> RawFrame {
         defer { palmFilter.finishFrame() }
-        guard let fingers, count > 0 else { return RawFrame(touches: [], timestamp: timestamp) }
+        guard let fingers, count > 0 else {
+            palmFilter.clearRecoveryAnchor()
+            return RawFrame(touches: [], timestamp: timestamp)
+        }
         var touches = RawTouchBuffer()
+        var activeCount = 0
+        var fingerPaths = SIMD3<Int32>(repeating: 0)
+        var labelledContact: (pathId: Int32, touch: RawTouch)?
         for index in 0 ..< Int(count) {
             let base = index * multitouchTouchStride
             let state = fingers.load(fromByteOffset: base + multitouchStateByteOffset, as: Int32.self)
-            let isPalm = palmFilter.isPalm(
-                pathId: fingers.load(fromByteOffset: base + multitouchPathIdByteOffset, as: Int32.self),
+            let pathId = fingers.load(fromByteOffset: base + multitouchPathIdByteOffset, as: Int32.self)
+            let classification = palmFilter.classify(
+                pathId: pathId,
                 fingerId: fingers.load(fromByteOffset: base + multitouchFingerIdByteOffset, as: Int32.self),
                 majorAxis: fingers.load(fromByteOffset: base + multitouchMajorAxisByteOffset, as: Float.self)
             )
-            guard state == multitouchTouchingState, !isPalm else { continue }
+            guard state == multitouchTouchingState else { continue }
+            activeCount += 1
+            guard classification != .oversizedPalm else { continue }
             let x = fingers.load(fromByteOffset: base + multitouchPositionXByteOffset, as: Float.self)
             let y = fingers.load(fromByteOffset: base + multitouchPositionYByteOffset, as: Float.self)
-            touches.append(RawTouch(x: x, y: y))
+            let touch = RawTouch(x: x, y: y)
+            if classification == .labelledPalm {
+                labelledContact = (pathId, touch)
+            } else {
+                if touches.count < fingerPaths.scalarCount { fingerPaths[touches.count] = pathId }
+                touches.append(touch)
+            }
         }
-        return RawFrame(touches: touches, timestamp: timestamp)
+        guard activeCount == 4, touches.count == 3, let labelledContact else {
+            palmFilter.clearRecoveryAnchor()
+            return RawFrame(touches: touches, timestamp: timestamp)
+        }
+        let centre = SIMD2(
+            (touches[0].x + touches[1].x + touches[2].x) / 3,
+            (touches[0].y + touches[1].y + touches[2].y) / 3
+        )
+        let recovery = palmFilter.recoverFinger(
+            pathId: labelledContact.pathId, position: SIMD2(labelledContact.touch.x, labelledContact.touch.y),
+            fingerPaths: fingerPaths, fingerCentre: centre
+        )
+        if recovery == .finger { touches.append(labelledContact.touch) }
+        return RawFrame(touches: touches, timestamp: timestamp, hasPendingFourthContact: recovery == .pending)
     }
 }

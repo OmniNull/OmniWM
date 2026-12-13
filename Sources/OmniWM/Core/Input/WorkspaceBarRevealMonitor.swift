@@ -8,7 +8,7 @@ final class WorkspaceBarRevealMonitor {
     var onRevealChanged: ((Bool) -> Void)?
     private(set) var isRevealed = false
 
-    private var modifier: WorkspaceBarRevealModifier
+    private var modifier: ModifierChord
     private var holdMilliseconds: Int64
     private(set) var holdTask: Task<Void, Never>?
     private var localMonitor: Any?
@@ -16,7 +16,7 @@ final class WorkspaceBarRevealMonitor {
     private let sleep: @MainActor (Duration) async throws -> Void
 
     init(
-        modifier: WorkspaceBarRevealModifier = .off,
+        modifier: ModifierChord = .off,
         holdMilliseconds: Double = 200,
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
@@ -25,7 +25,7 @@ final class WorkspaceBarRevealMonitor {
         self.sleep = sleep
     }
 
-    func start(modifier: WorkspaceBarRevealModifier, holdMilliseconds: Double) {
+    func start(modifier: ModifierChord, holdMilliseconds: Double) {
         self.modifier = modifier
         self.holdMilliseconds = Self.normalizedHoldMilliseconds(holdMilliseconds)
         installEventMonitors()

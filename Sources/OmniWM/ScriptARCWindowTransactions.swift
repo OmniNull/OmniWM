@@ -13,8 +13,10 @@ extension ScriptARCFixture {
         let extra = WindowToken(pid: token.pid, windowId: token.windowId + Self.totalRows)
         let ax = AXWindowRef(element: AXUIElementCreateApplication(token.pid), windowId: extra.windowId)
         func admit() {
-            precondition(manager
-                .addWindow(ax, pid: extra.pid, windowId: extra.windowId, to: first, mode: .tiling) == extra)
+            precondition(
+                manager
+                    .addWindow(ax, pid: extra.pid, windowId: extra.windowId, to: first, mode: .tiling) == extra
+            )
         }
         func remove() {
             precondition(manager.removeWindow(pid: extra.pid, windowId: extra.windowId) != nil)

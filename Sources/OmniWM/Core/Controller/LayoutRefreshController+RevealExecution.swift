@@ -121,8 +121,10 @@ extension LayoutRefreshController {
         } else {
             acceptedPostLayoutAction(
                 reveal.onSuccess,
-                workspaceIds: [controller.workspaceManager.workspace(for: reveal.entry.token) ?? reveal.entry
-                    .workspaceId]
+                workspaceIds: [
+                    controller.workspaceManager.workspace(for: reveal.entry.token) ?? reveal.entry
+                        .workspaceId
+                ]
             )?.runIfCurrent(using: controller.workspaceManager)
         }
     }

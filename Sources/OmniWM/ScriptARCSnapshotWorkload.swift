@@ -325,8 +325,10 @@ extension ScriptARCFixture {
         let missing = ConfigScriptSnapshot.byteLimit - used(header())
         precondition(manager.updateManagedReplacementTitle(title + String(repeating: "x", count: missing), for: last))
         let full = header()
-        precondition(used(full) == ConfigScriptSnapshot.byteLimit && UInt16(truncatingIfNeeded: full >> 16) == Self
-            .totalRows)
+        precondition(
+            used(full) == ConfigScriptSnapshot.byteLimit && UInt16(truncatingIfNeeded: full >> 16) == Self
+                .totalRows
+        )
         precondition(UInt8(truncatingIfNeeded: full >> 8) & UInt8(OMNI_CONFIG_SECTION_TRUNCATED) == 0)
     }
 

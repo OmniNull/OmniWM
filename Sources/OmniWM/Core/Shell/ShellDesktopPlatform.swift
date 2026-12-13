@@ -81,8 +81,11 @@ struct ShellDesktopPlatform {
             return { panel.cancel(nil) }
         }, open: { url, completion in
             let receive: @Sendable (NSRunningApplication?, (any Error)?) -> Void = { application, error in
-                completion(error
-                    .map { String($0.localizedDescription.prefix(1024)) } ?? (application == nil ? "open_failed" : nil))
+                completion(
+                    error
+                        .map { String($0.localizedDescription.prefix(1024)) } ??
+                        (application == nil ? "open_failed" : nil)
+                )
             }
             NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: receive)
         }, reveal: { url in

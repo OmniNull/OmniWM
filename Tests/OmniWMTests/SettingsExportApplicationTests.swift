@@ -54,6 +54,31 @@ final class SettingsExportApplicationTests: XCTestCase {
         }
     }
 
+    func testTabRailModePersistsAndImportsEveryMode() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
+            runtimeState: RuntimeStateStore(directory: directory, deferSaves: false)
+        )
+        XCTAssertEqual(settings.tabRailMode, .reserved)
+
+        settings.tabRailMode = .overlay
+
+        let saved = try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
+        XCTAssertEqual(saved.tabRailMode, .overlay)
+        XCTAssertEqual(settings.toExport().tabRailMode, .overlay)
+
+        for mode in TabRailMode.allCases {
+            var values = saved
+            values.tabRailMode = mode
+            settings.applyExport(values)
+
+            XCTAssertEqual(settings.tabRailMode, mode)
+            XCTAssertEqual(settings.toExport().tabRailMode, mode)
+        }
+    }
+
     func testCallbacksObserveTheirExistingApplicationPhases() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

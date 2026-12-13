@@ -83,9 +83,11 @@ final class ShellRoomProfileTests: XCTestCase {
 
     func testRoomUsesMergedRootSettingsAndDisplaySelectorInOverrideEquality() throws {
         let (initial, _) = try load()
-        try Data("return { profiles = { default = { widgets = { root = { layout = \"left\", barSize = 0.7 } } } } }\n"
-            .utf8)
-            .write(to: root.appendingPathComponent("shell.luau"))
+        try Data(
+            "return { profiles = { default = { widgets = { root = { layout = \"left\", barSize = 0.7 } } } } }\n"
+                .utf8
+        )
+        .write(to: root.appendingPathComponent("shell.luau"))
         var problems: [String] = []
         let overridden = try XCTUnwrap(ShellConfig.load(shellDirectory: root, problems: &problems))
         XCTAssertEqual(problems, [])

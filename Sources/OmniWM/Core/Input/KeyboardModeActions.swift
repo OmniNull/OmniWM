@@ -6,22 +6,12 @@ import OmniWMAutomation
 import OmniWMIPC
 
 extension IPCKeyboardModeCommand {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .togglePause: LocalizedStringResource(
-                "command.keyboardMode.togglePause", defaultValue: "Pause or Resume Shortcuts", table: "Commands",
-                bundle: .omniWM
-            )
-        case .beginPrefix: LocalizedStringResource(
-                "command.keyboardMode.beginPrefix", defaultValue: "Begin Prefix", table: "Commands", bundle: .omniWM
-            )
-        case .toggleWindowMode: LocalizedStringResource(
-                "command.keyboardMode.toggleWindowMode", defaultValue: "Enter or Leave Window Mode", table: "Commands",
-                bundle: .omniWM
-            )
-        case .exit: LocalizedStringResource(
-                "command.keyboardMode.exit", defaultValue: "Leave Keyboard Mode", table: "Commands", bundle: .omniWM
-            )
+        case .togglePause: "Pause or Resume Shortcuts"
+        case .beginPrefix: "Begin Prefix"
+        case .toggleWindowMode: "Enter or Leave Window Mode"
+        case .exit: "Leave Keyboard Mode"
         }
     }
 

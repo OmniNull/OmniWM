@@ -110,8 +110,10 @@ final class DiagnosticsIssueAggregatorTests: XCTestCase {
 
         try await reloaded(controller) { controller.startConfigScript(at: scriptURL) }
         let loadError = try XCTUnwrap(settings.configScriptLoadError)
-        let issue = try XCTUnwrap(controller.diagnosticsIssues
-            .first { $0.kind == .configScriptFailed(message: loadError) })
+        let issue = try XCTUnwrap(
+            controller.diagnosticsIssues
+                .first { $0.kind == .configScriptFailed(message: loadError) }
+        )
         XCTAssertEqual(issue.configFileURL, scriptURL)
 
         try await reloaded(controller) { try Data().write(to: scriptURL, options: .atomic) }

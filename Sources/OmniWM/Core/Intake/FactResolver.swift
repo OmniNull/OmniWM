@@ -150,13 +150,13 @@ final class FactResolver {
             return true
         }
         if request.pid == getpid() {
-            completeActivationFactRequest(request, focusedWindow: Self.readFocusedWindowFact(pid: request.pid))
+            completeActivationFactRequest(request, focusedWindow: Self.readActivationFocus(request))
             return true
         }
         nonisolated(unsafe) let thread = AppAXContextRegistry.contexts[request.pid]?.axThread ?? sharedResolverThread()
         Task { @MainActor in
             let focusedWindow = (try? await thread.runInLoop { _ in
-                Self.readFocusedWindowFact(pid: request.pid)
+                Self.readActivationFocus(request)
             }) ?? nil
             completeActivationFactRequest(request, focusedWindow: focusedWindow)
         }
@@ -233,6 +233,18 @@ final class FactResolver {
         thread.start()
         resolverThread = thread
         return thread
+    }
+
+    private nonisolated static func readActivationFocus(_ request: ActivationFactRequest) -> FocusedWindowFact? {
+        let pid = request.pid
+        guard let activation = FocusPipelineTrace.activation(
+            source: request.source, origin: request.origin, observationGeneration: request.observationGeneration
+        ) else { return readFocusedWindowFact(pid: pid) }
+        return FocusPipelineTrace.measureFactRead(
+            activation: activation, pid: pid, requestedAtSequence: request.requestedAtSeq
+        ) {
+            readFocusedWindowFact(pid: pid)
+        }
     }
 
     private nonisolated static func readFocusedWindowFact(pid: pid_t) -> FocusedWindowFact? {

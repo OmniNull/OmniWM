@@ -14,11 +14,11 @@ enum DiagnosticsActionStatus: Equatable {
 func diagnosticsRecordingStartStatus(for outcome: TraceCaptureOutcome) -> DiagnosticsActionStatus {
     switch outcome {
     case .started:
-        .success(String(localized: "Recording started"))
+        .success("Recording started")
     case .noChange:
-        .failure(String(localized: "A recording is already running"))
+        .failure("A recording is already running")
     case .stopped:
-        .failure(String(localized: "Unexpected recording state"))
+        .failure("Unexpected recording state")
     case let .writeFailed(reason):
         .failure(reason)
     }
@@ -26,26 +26,28 @@ func diagnosticsRecordingStartStatus(for outcome: TraceCaptureOutcome) -> Diagno
 
 func privateAPIProbePresentationStatus(for report: PrivateAPIProbeReport) -> DiagnosticsActionStatus {
     let failures = report.selfTests.filter { $0.outcome == .failed }.count
-    let checks = String(localized: "\(report.selfTests.count) checks, \(failures) failures")
+    let checks = "\(report.selfTests.count) checks, \(failures) failures"
     guard let foreign = report.foreign else {
-        return .failure(failures == 0
-            ? String(localized: "Inconclusive: \(checks) · no unmanaged foreign window probed")
-            : String(localized: "\(checks) · no unmanaged foreign window probed"))
+        return .failure(
+            failures == 0
+                ? "Inconclusive: \(checks) · no unmanaged foreign window probed"
+                : "\(checks) · no unmanaged foreign window probed"
+        )
     }
-    let moved = foreign.skylightMoved ? String(localized: "yes") : String(localized: "no")
-    let restored = foreign.restored ? String(localized: "yes") : String(localized: "no")
-    let foreignResult = String(localized: "foreign transaction move=\(moved), restored=\(restored)")
+    let moved = foreign.skylightMoved ? "yes" : "no"
+    let restored = foreign.restored ? "yes" : "no"
+    let foreignResult = "foreign transaction move=\(moved), restored=\(restored)"
     guard failures == 0 else {
-        return .failure(String(localized: "\(checks) · \(foreignResult)"))
+        return .failure("\(checks) · \(foreignResult)")
     }
     switch foreign.outcome {
     case .works where foreign.skylightMoved && foreign.restored:
-        return .success(String(localized: "\(checks) · \(foreignResult)"))
+        return .success("\(checks) · \(foreignResult)")
     case .inconclusive:
-        return .failure(String(localized: "Inconclusive: \(checks) · \(foreignResult)"))
+        return .failure("Inconclusive: \(checks) · \(foreignResult)")
     case .works,
          .failed:
-        return .failure(String(localized: "\(checks) · \(foreignResult)"))
+        return .failure("\(checks) · \(foreignResult)")
     }
 }
 
@@ -130,7 +132,7 @@ struct DiagnosticsSettingsTab: View {
             .disabled(isPrivateAPIProbeRunning)
             DiagnosticsStatusLabel(status: probeStatus)
             SettingsCaption(
-                localized: "On-demand check of every private window-server API on this Mac, confirming each actually works. It briefly nudges one unmanaged open window a few pixels and restores its verified starting position, so you may see a window jump for an instant. The full result is written into the Private API Capability section of your next diagnostics report."
+                "On-demand check of every private window-server API on this Mac, confirming each actually works. It briefly nudges one unmanaged open window a few pixels and restores its verified starting position, so you may see a window jump for an instant. The full result is written into the Private API Capability section of your next diagnostics report."
             )
         }
         .id("Private-API Capability")
@@ -151,8 +153,8 @@ struct DiagnosticsSettingsTab: View {
                         .controlSize(.small)
                     Text(
                         controller.traceCaptureStatus.profile == .problem
-                            ? String(localized: "Starting diagnostics…")
-                            : String(localized: "A performance capture is starting.")
+                            ? "Starting diagnostics…"
+                            : "A performance capture is starting."
                     )
                 }
             case .recording:
@@ -175,7 +177,7 @@ struct DiagnosticsSettingsTab: View {
             }
             DiagnosticsStatusLabel(status: traceStatus)
             SettingsCaption(
-                localized: "Start recording, reproduce one problem, then stop and attach the saved trace log. The app and window evidence is captured automatically. This detailed recording changes runtime work and must not be used for energy comparisons."
+                "Start recording, reproduce one problem, then stop and attach the saved trace log. The app and window evidence is captured automatically. This detailed recording changes runtime work and must not be used for energy comparisons."
             )
         }
         .id("Record a Problem")
@@ -196,8 +198,8 @@ struct DiagnosticsSettingsTab: View {
                         .controlSize(.small)
                     Text(
                         controller.traceCaptureStatus.profile == .performance
-                            ? String(localized: "Starting performance capture…")
-                            : String(localized: "A detailed problem recording is starting.")
+                            ? "Starting performance capture…"
+                            : "A detailed problem recording is starting."
                     )
                 }
             case .recording:
@@ -219,7 +221,7 @@ struct DiagnosticsSettingsTab: View {
                 }
             }
             SettingsCaption(
-                localized: "Records aggregate operation counts, CPU energy, CPU time, wakeups and memory with one final write. It does not enable detailed event traces. Use Instruments or powermetrics separately to measure WindowServer and GPU energy."
+                "Records aggregate operation counts, CPU energy, CPU time, wakeups and memory with one final write. It does not enable detailed event traces. Use Instruments or powermetrics separately to measure WindowServer and GPU energy."
             )
         }
         .id("Measure Performance")
@@ -248,11 +250,11 @@ struct DiagnosticsSettingsTab: View {
             case .stopped:
                 break
             case let .writeFailed(reason):
-                traceStatus = .failure(String(localized: "Failed to write the recording: \(reason)"))
+                traceStatus = .failure("Failed to write the recording: \(reason)")
             case .noChange:
-                traceStatus = .failure(String(localized: "No recording is running"))
+                traceStatus = .failure("No recording is running")
             case .started:
-                traceStatus = .failure(String(localized: "Unexpected recording state"))
+                traceStatus = .failure("Unexpected recording state")
             }
         }
     }
@@ -276,11 +278,11 @@ struct DiagnosticsSettingsTab: View {
             case .stopped:
                 break
             case let .writeFailed(reason):
-                traceStatus = .failure(String(localized: "Failed to write the performance capture: \(reason)"))
+                traceStatus = .failure("Failed to write the performance capture: \(reason)")
             case .noChange:
-                traceStatus = .failure(String(localized: "No performance capture is running"))
+                traceStatus = .failure("No performance capture is running")
             case .started:
-                traceStatus = .failure(String(localized: "Unexpected capture state"))
+                traceStatus = .failure("Unexpected capture state")
             }
         }
     }

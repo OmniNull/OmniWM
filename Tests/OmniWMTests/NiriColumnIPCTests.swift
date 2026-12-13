@@ -171,8 +171,10 @@ final class NiriColumnIPCTests: XCTestCase {
         )
         let omitted = fixture.router.windowsResult(IPCQueryRequest(name: .windows, fields: ["window-id"]))
         XCTAssertTrue(omitted.windows.allSatisfy { $0.columnIndex == nil })
-        XCTAssertFalse(String(decoding: try IPCWire.makeEncoder().encode(omitted), as: UTF8.self)
-            .contains("columnIndex"))
+        XCTAssertFalse(
+            String(decoding: try IPCWire.makeEncoder().encode(omitted), as: UTF8.self)
+                .contains("columnIndex")
+        )
 
         let workspaces = fixture.router.workspacesResult(
             IPCQueryRequest(name: .workspaces, fields: ["raw-name", "columns"])
@@ -180,8 +182,10 @@ final class NiriColumnIPCTests: XCTestCase {
         let columns = try XCTUnwrap(workspaces.first { $0.rawName == "86" }?.columns)
         XCTAssertEqual(columns.map(\.index), [1, 2, 3])
         XCTAssertEqual(columns.map(\.viewport), [.intersecting, .intersecting, .after])
-        XCTAssertTrue(String(decoding: try IPCWire.makeEncoder().encode(columns[0]), as: UTF8.self)
-            .contains("\"viewport\":\"intersecting\""))
+        XCTAssertTrue(
+            String(decoding: try IPCWire.makeEncoder().encode(columns[0]), as: UTF8.self)
+                .contains("\"viewport\":\"intersecting\"")
+        )
         XCTAssertNil(fixture.router.workspacesResult(
             IPCQueryRequest(name: .workspaces, fields: ["raw-name"])
         ).workspaces.first?.columns)
@@ -258,6 +262,89 @@ final class NiriColumnIPCTests: XCTestCase {
         await bridge.shutdown()
     }
 
+    func testFullscreenCommandEmitsWindowsChangedInNiriWithBarDisabled() async throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        controller.settings.workspaceBar.enabled = false
+
+        let bridge = IPCApplicationBridge(
+            controller: controller,
+            appVersion: "0.0.0-test",
+            sessionToken: "session",
+            authorizationToken: "token"
+        )
+        let windowEvents = await bridge.stream(for: .windowsChanged)
+        controller.ipcApplicationBridge = bridge
+        controller.hasStartedServices = true
+        controller.surfaceReconciler.reconcileNow()
+        _ = try await nextEvent(in: windowEvents)
+
+        let token = fixture.windows[0].token
+        manager.withNiriViewportState(for: fixture.workspaceId) { state in
+            state.activeColumnIndex = 0
+            state.selectedNodeId = fixture.windows[0].id
+        }
+
+        XCTAssertEqual(controller.commandHandler.perform(.managed, controller: controller), .executed)
+        try await awaitWindowsEvent(in: windowEvents, reportingFullscreen: true, for: token)
+
+        XCTAssertEqual(controller.commandHandler.perform(.managed, controller: controller), .executed)
+        try await awaitWindowsEvent(in: windowEvents, reportingFullscreen: false, for: token)
+
+        await bridge.shutdown()
+    }
+
+    func testFullscreenCommandEmitsWindowsChangedInDwindleWithBarDisabled() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "DwindleFullscreenIPCTests")
+        let manager = controller.workspaceManager
+        controller.settings.workspaceBar.enabled = false
+        controller.settings.workspaces.configurations = [
+            WorkspaceConfiguration(name: "86", layoutType: .dwindle)
+        ]
+        manager.applyMonitorConfigurationChange([
+            Monitor(
+                id: .init(displayId: 1), displayId: 1, frame: screen, visibleFrame: screen,
+                hasNotch: false, name: "DwindleColumns"
+            )
+        ])
+        let workspaceId = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+            named: "86", layoutType: .dwindle, controller: controller
+        ))
+        _ = manager.focusWorkspace(named: "86")
+
+        let token = WindowToken(pid: 890_787, windowId: 787_001)
+        _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
+        let dwindle = DwindleLayoutEngine()
+        dwindle.animationClock = controller.animationClock
+        controller.dwindleEngine = dwindle
+        manager.withEngineMutationScope {
+            let leaf = dwindle.addWindow(token: token, to: workspaceId, activeWindowFrame: nil)
+            dwindle.setSelectedNode(leaf, in: workspaceId)
+        }
+        controller.layoutRefreshController.resetState()
+
+        let bridge = IPCApplicationBridge(
+            controller: controller,
+            appVersion: "0.0.0-test",
+            sessionToken: "session",
+            authorizationToken: "token"
+        )
+        let windowEvents = await bridge.stream(for: .windowsChanged)
+        controller.ipcApplicationBridge = bridge
+        controller.hasStartedServices = true
+        controller.surfaceReconciler.reconcileNow()
+        _ = try await nextEvent(in: windowEvents)
+
+        XCTAssertEqual(controller.commandHandler.perform(.managed, controller: controller), .executed)
+        try await awaitWindowsEvent(in: windowEvents, reportingFullscreen: true, for: token)
+
+        XCTAssertEqual(controller.commandHandler.perform(.managed, controller: controller), .executed)
+        try await awaitWindowsEvent(in: windowEvents, reportingFullscreen: false, for: token)
+
+        await bridge.shutdown()
+    }
+
     private struct RelationFixture {
         let engine: NiriLayoutEngine
         let workspaceId: WorkspaceDescriptor.ID
@@ -305,6 +392,24 @@ final class NiriColumnIPCTests: XCTestCase {
             return layout.hiddenHandles[token] == nil && tokenFrame.intersection(frame).width > 1
         }
         XCTAssertEqual(shown, expected.map { $0 == .intersecting }, line: line)
+    }
+
+    private func awaitWindowsEvent(
+        in events: AsyncStream<IPCEventEnvelope>,
+        reportingFullscreen expected: Bool,
+        for token: WindowToken
+    ) async throws {
+        _ = try await nextEvent(in: events) { event in
+            try self.isFullscreen(of: token, in: event) == expected
+        }
+    }
+
+    private func isFullscreen(of token: WindowToken, in event: IPCEventEnvelope) throws -> Bool? {
+        guard case let .windows(result) = event.result.payload else {
+            XCTFail("unexpected payload \(event.result.payload)")
+            return nil
+        }
+        return try XCTUnwrap(result.windows.first { $0.windowId == token.windowId }).isFullscreen
     }
 
     private func columnIndex(of token: WindowToken, in event: IPCEventEnvelope?) throws -> Int? {

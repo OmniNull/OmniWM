@@ -126,7 +126,8 @@ final class ShellLakeProfileTests: XCTestCase {
                     $0.count,
                     25_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }, OMNI_OK, String(decoding: error.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
         }
@@ -155,8 +156,10 @@ final class ShellLakeProfileTests: XCTestCase {
             XCTAssertEqual(handles.count, 2)
             fixture.invoke(secondary.action)
             try fixture.render()
-            XCTAssertEqual(Set(fixture.nodes.filter { $0.action != 0 && ($0.width == 80 || $0.width == primary.width) }
-                    .map(\.key)), Set([primary.key, secondary.key]))
+            XCTAssertEqual(Set(
+                fixture.nodes.filter { $0.action != 0 && ($0.width == 80 || $0.width == primary.width) }
+                    .map(\.key)
+            ), Set([primary.key, secondary.key]))
             XCTAssertTrue(handles.allSatisfy { fixture.layout.core.contains($0) })
             XCTAssertFalse((0 ..< fixture.layout.patches.count).contains { index in
                 if case let .remove(handle) = fixture.layout.patches.op(at: index) { return handles.contains(handle) }
@@ -404,8 +407,10 @@ final class ShellLakeProfileTests: XCTestCase {
         XCTAssertEqual(disabled.secondary_action, 0)
         XCTAssertEqual(disabled.gesture_action, 0)
         XCTAssertEqual(disabled.gesture_track, 0)
-        XCTAssertTrue(fixture.nodes
-            .contains { fixture.text.string($0.help) == "Add and customize island widgets" && $0.action != 0 })
+        XCTAssertTrue(
+            fixture.nodes
+                .contains { fixture.text.string($0.help) == "Add and customize island widgets" && $0.action != 0 }
+        )
     }
 
     func testOrdinaryBarPlacementDoesNotAcquireIslandInput() throws {

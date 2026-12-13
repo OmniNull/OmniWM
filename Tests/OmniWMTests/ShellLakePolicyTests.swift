@@ -185,7 +185,8 @@ final class ShellLakePolicyTests: XCTestCase {
                     $0.count,
                     200_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }, OMNI_OK, message)
         }
@@ -243,8 +244,10 @@ final class ShellLakePolicyTests: XCTestCase {
         let fixture = try Fixture(count: 12)
         fixture.set(
             "vars",
-            .object(Dictionary(uniqueKeysWithValues: (0 ..< 12)
-                    .map { (String(UnicodeScalar(97 + $0)!), .text("done")) }))
+            .object(Dictionary(
+                uniqueKeysWithValues: (0 ..< 12)
+                    .map { (String(UnicodeScalar(97 + $0)!), .text("done")) }
+            ))
         )
         var count = 0
         for _ in 0 ..< 12 {

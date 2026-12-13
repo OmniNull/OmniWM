@@ -357,58 +357,58 @@ struct AppRuleSidebarRow: View {
     @ViewBuilder private var badges: some View {
         switch rule.effectiveLayoutAction {
         case .float:
-            RuleBadge(text: String(localized: "Float"), color: .blue, accessibilityLabel: String(localized: "Floating"))
+            RuleBadge(text: "Float", color: .blue, accessibilityLabel: "Floating")
         case .tile:
-            RuleBadge(text: String(localized: "Tile"), color: .teal, accessibilityLabel: String(localized: "Tiled"))
+            RuleBadge(text: "Tile", color: .teal, accessibilityLabel: "Tiled")
         case .auto:
             EmptyView()
         }
         if let workspace = rule.assignToWorkspace {
             RuleBadge(
-                text: String(localized: "WS"),
+                text: "WS",
                 color: .green,
-                accessibilityLabel: String(localized: "Assigned to workspace \(workspace)")
+                accessibilityLabel: "Assigned to workspace \(workspace)"
             )
         }
         if let slot = rule.validScratchpad {
             RuleBadge(
-                text: String(localized: "SP \(slot.rawValue)"),
+                text: "SP \(slot.rawValue)",
                 color: .mint,
-                accessibilityLabel: String(localized: "Joins scratchpad \(slot.rawValue)")
+                accessibilityLabel: "Joins scratchpad \(slot.rawValue)"
             )
         } else if rule.scratchpad != nil {
             RuleBadge(
-                text: String(localized: "Scratchpad invalid"),
+                text: "Scratchpad invalid",
                 color: .red,
-                accessibilityLabel: String(localized: "Invalid scratchpad")
+                accessibilityLabel: "Invalid scratchpad"
             )
         }
         if let width = rule.validInitialContainerPrimarySpan {
             let percent = AppRulePrimarySpanPercent.displayText(for: width)
             RuleBadge(
-                text: String(localized: "Primary \(percent)%"),
+                text: "Primary \(percent)%",
                 color: .indigo,
-                accessibilityLabel: String(localized: "Initial Niri container primary span \(percent) percent")
+                accessibilityLabel: "Initial Niri container primary span \(percent) percent"
             )
         } else if rule.initialContainerPrimarySpan != nil {
             RuleBadge(
-                text: String(localized: "Primary invalid"),
+                text: "Primary invalid",
                 color: .red,
-                accessibilityLabel: String(localized: "Invalid initial Niri container primary span")
+                accessibilityLabel: "Invalid initial Niri container primary span"
             )
         }
         if rule.minWidth != nil || rule.minHeight != nil {
             RuleBadge(
-                text: String(localized: "Size"),
+                text: "Size",
                 color: .orange,
-                accessibilityLabel: String(localized: "Minimum size set")
+                accessibilityLabel: "Minimum size set"
             )
         }
         if rule.hasAdvancedMatchers {
             RuleBadge(
-                text: String(localized: "Advanced"),
+                text: "Advanced",
                 color: .purple,
-                accessibilityLabel: String(localized: "Advanced matchers")
+                accessibilityLabel: "Advanced matchers"
             )
         }
     }

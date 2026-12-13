@@ -30,6 +30,7 @@ extension SettingsStore {
             dwindle: dwindle.export(),
             monitorDwindleSettings: dwindle.monitorOverrides,
             monitorGapSettings: gaps.monitorOverrides.filter(\.hasOverrides),
+            monitorBorderSettings: borders.monitorOverrides,
             preventSleepEnabled: preventSleepEnabled,
             updateChecksEnabled: updateChecksEnabled,
             ipcEnabled: ipcEnabled,
@@ -42,17 +43,21 @@ extension SettingsStore {
             slideWorkspaceSwitches: slideWorkspaceSwitches,
             pausePalettePasteDuringSecureInput: pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: showSecureInputExplanation,
-            language: language,
             launcher: launcher,
             commandPalette: commandPalette.export(),
             clipboard: clipboard.export(),
             quakeTerminal: quakeTerminal.export(),
             appTheming: appTheming.export(),
-            tabRailAppIcons: tabRailAppIcons,
             shellPermissions: shellPermissions.export()
         )
         workspaces.exportBehavior(into: &export)
+        exportAppearance(into: &export)
         return export
+    }
+
+    private func exportAppearance(into export: inout SettingsExport) {
+        export.tabRailAppIcons = tabRailAppIcons
+        export.tabRailMode = tabRailMode
     }
 
     func applyServiceSettings(_ export: SettingsExport) {
@@ -68,7 +73,6 @@ extension SettingsStore {
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
         pausePalettePasteDuringSecureInput = export.pausePalettePasteDuringSecureInput
         showSecureInputExplanation = export.showSecureInputExplanation
-        language = export.language
         clipboard.apply(export.clipboard)
         launcher = export.launcher
         commandPalette.apply(export.commandPalette)
@@ -76,6 +80,7 @@ extension SettingsStore {
         quakeTerminal.apply(export.quakeTerminal, baseline: SettingsStore.defaultExport.quakeTerminal)
 
         tabRailAppIcons = export.tabRailAppIcons
+        tabRailMode = export.tabRailMode
         shellPermissions.apply(export.shellPermissions)
         appTheming.apply(export.appTheming)
     }

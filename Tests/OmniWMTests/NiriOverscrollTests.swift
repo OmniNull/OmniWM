@@ -27,6 +27,7 @@ final class NiriOverscrollTests: XCTestCase {
                     )
                     for projected in [-10_000.0, 10_000.0] {
                         var state = ViewportState()
+                        state.activeColumnIndex = projected < 0 ? 0 : columns.count - 1
                         state.endGesture(
                             currentOffset: 0, projectedOffset: projected, columns: columns, geometry: geometry,
                             motion: .disabled, snapToColumn: snap
@@ -52,6 +53,7 @@ final class NiriOverscrollTests: XCTestCase {
                 let columns = columns(Array(repeating: 100, count: count), orientation: .horizontal)
                 for projected in [-10_000.0, 10_000.0] {
                     var state = ViewportState()
+                    state.activeColumnIndex = projected < 0 ? 0 : columns.count - 1
                     state.endGesture(
                         currentOffset: 0, projectedOffset: projected, columns: columns,
                         geometry: NiriViewportGeometry(
@@ -62,6 +64,56 @@ final class NiriOverscrollTests: XCTestCase {
                     )
                     XCTAssertEqual(state.viewOffset, projected < 0 ? -285 : 85)
                 }
+            }
+        }
+    }
+
+    func testSnapFlickOnlyReachesDistantOverscrollBoundaryAfterDraggingAcrossColumns() {
+        let columnSpan: CGFloat = 510
+        let gap: CGFloat = 10
+        let pitch = columnSpan + gap
+        let viewportSpan = 3 * pitch - gap
+        let visibleFraction: CGFloat = 0.05
+        let strip = columns(Array(repeating: columnSpan, count: 5), orientation: .horizontal)
+        let geometry = NiriViewportGeometry(
+            gap: gap, viewportSpan: viewportSpan, orientation: .horizontal,
+            edgeOverscroll: .enabled(visibleFraction: visibleFraction)
+        )
+        let initialColumn = strip.count / 2
+        let initialColumnPosition = CGFloat(initialColumn) * pitch
+        let initialOffset = -pitch
+        let initialViewStart = initialColumnPosition + initialOffset
+        let visibleEdge = columnSpan * visibleFraction + gap
+        let contentSpan = CGFloat(strip.count) * pitch - gap
+        let shortTravel: CGFloat = 60
+        let cases: [(direction: Int, boundary: CGFloat)] = [
+            (-1, visibleEdge - viewportSpan),
+            (1, contentSpan - visibleEdge)
+        ]
+
+        for (direction, boundary) in cases {
+            let directionSign = CGFloat(direction)
+            let distantProjection = boundary + directionSign * pitch - initialColumnPosition
+            let adjacentColumn = initialColumn + direction
+            let edgeColumn = direction < 0 ? strip.startIndex : strip.index(before: strip.endIndex)
+            let travelToEdge = CGFloat(abs(edgeColumn - initialColumn)) * pitch + shortTravel
+            let expectations = [
+                (travel: shortTravel, column: adjacentColumn, viewStart: initialViewStart + directionSign * gap),
+                (travel: travelToEdge, column: edgeColumn, viewStart: boundary)
+            ]
+            for (travel, expectedColumn, expectedViewStart) in expectations {
+                var state = ViewportState()
+                state.activeColumnIndex = initialColumn
+                state.viewOffset = initialOffset
+                state.endGesture(
+                    currentOffset: Double(initialOffset + directionSign * travel),
+                    projectedOffset: Double(distantProjection),
+                    columns: strip, geometry: geometry, motion: .disabled
+                )
+
+                XCTAssertEqual(state.activeColumnIndex, expectedColumn)
+                let viewStart = state.columnX(at: state.activeColumnIndex, columns: strip, gap: gap) + state.viewOffset
+                XCTAssertEqual(viewStart, expectedViewStart)
             }
         }
     }

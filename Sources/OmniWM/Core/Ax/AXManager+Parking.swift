@@ -40,6 +40,10 @@ extension AXManager {
         lastAppliedFrame(for: windowId) ?? parkTargetFrame(for: windowId)
     }
 
+    func hasKnownFrame(for windowId: Int) -> Bool {
+        lastAppliedFrame(for: windowId) != nil || parkLedger.hasParkTarget(for: windowId)
+    }
+
     func processParkFrameApplyResults(_ results: [AXFrameApplyResult]) -> [AXFrameApplicationRequest] {
         parkLedger
             .processParkFrameApplyResults(results)

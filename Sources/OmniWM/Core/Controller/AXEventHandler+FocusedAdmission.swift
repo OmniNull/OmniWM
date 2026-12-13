@@ -33,7 +33,7 @@ extension AXEventHandler {
         facts: ActivationFacts,
         requestDisposition: ActivationRequestDisposition,
         appFullscreen: Bool,
-        allowsSelectedParentBorderContinuity: Bool
+        verifiesSelectedParent: Bool
     )
         -> FocusedAdmissionAttempt
     {
@@ -46,7 +46,7 @@ extension AXEventHandler {
         }
 
         let windowInfo = resolveWindowInfo(windowId)
-        let verifiedManagedParentToken = allowsSelectedParentBorderContinuity
+        let verifiedManagedParentToken = verifiesSelectedParent
             ? verifiedSelectedManagedParentToken(for: token, childWindowInfo: windowInfo)
             : nil
         let createPlacementContext = retainedCreatePlacementContext(
@@ -131,9 +131,11 @@ extension AXEventHandler {
         case let .alreadyTracked(trackedToken):
             noteManagedWindowSubscriptionIdentityChanged()
             discardCreatePlacementContext(windowId: windowId)
-            return .finished(controller.workspaceManager.entry(for: trackedToken) == nil
-                ? .rejected(verifiedManagedParentToken: verifiedManagedParentToken)
-                : .handled)
+            return .finished(
+                controller.workspaceManager.entry(for: trackedToken) == nil
+                    ? .rejected(verifiedManagedParentToken: verifiedManagedParentToken)
+                    : .handled
+            )
         case .identityRebindPending:
             return .finished(.handled)
         case let .pending(pendingToken, pendingAXRef, reason):
@@ -293,7 +295,8 @@ extension AXEventHandler {
             origin: activation.origin,
             activeRequestId: activation.request.requestId,
             bindCurrentPidRequest: bindCurrentPidRequest,
-            callbackGeneration: activation.callbackGeneration
+            callbackGeneration: activation.callbackGeneration,
+            observationGeneration: activation.observationGeneration
         )
         return true
     }
@@ -322,7 +325,8 @@ extension AXEventHandler {
                 origin: activation.origin,
                 activeRequestId: nil,
                 bindCurrentPidRequest: false,
-                callbackGeneration: activation.callbackGeneration
+                callbackGeneration: activation.callbackGeneration,
+                observationGeneration: activation.observationGeneration
             )
             return
         }

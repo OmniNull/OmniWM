@@ -138,8 +138,10 @@ final class ShellShapeTrackSceneTests: XCTestCase {
         XCTAssertEqual(reopened.plan?.begin, fixture.clock.time)
         ShellLayerScene.engineQueue.sync {
             XCTAssertTrue(fixture.scene.shapeTracks.retired.isEmpty)
-            XCTAssertTrue(fixture.scene.glassBodies[reopened.body]?.lockstepLayers(reopened.base.target.slot)
-                .first === native)
+            XCTAssertTrue(
+                fixture.scene.glassBodies[reopened.body]?.lockstepLayers(reopened.base.target.slot)
+                    .first === native
+            )
             fixture.scene.completeShapeTrack(old.key, generation: old.value.generation)
             XCTAssertNotNil(fixture.scene.glassShapes[reopened.base.target.slot])
         }

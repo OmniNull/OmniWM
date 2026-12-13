@@ -74,11 +74,18 @@ final class ShellWidgetSourceLoaderTests: XCTestCase {
             Set(source.modules.map(\.path) + ["look/widgets/lake/init.luau"])
         )
         let watched = Set(ShellWidgetSourceLoader.packageDirectories(captured).map(\.standardizedFileURL))
-        XCTAssertTrue(watched
-            .contains(shell.appendingPathComponent("look/widgets/lake/nested", isDirectory: true).standardizedFileURL))
+        XCTAssertTrue(
+            watched
+                .contains(
+                    shell.appendingPathComponent("look/widgets/lake/nested", isDirectory: true)
+                        .standardizedFileURL
+                )
+        )
         XCTAssertTrue(watched.contains(shell.appendingPathComponent("lib", isDirectory: true).standardizedFileURL))
-        XCTAssertTrue(watched
-            .contains(shell.appendingPathComponent("default/lib/lake", isDirectory: true).standardizedFileURL))
+        XCTAssertTrue(
+            watched
+                .contains(shell.appendingPathComponent("default/lib/lake", isDirectory: true).standardizedFileURL)
+        )
     }
 
     func testSymlinkedConfigurationKeepsVirtualPathsLibraryPrecedenceAndComponentModules() throws {

@@ -42,11 +42,11 @@ struct ConfigScriptSnapshotPool {
     private var scratch = ConfigScriptReadScratch()
 
     mutating func prepareMonitorFrames(for controller: WMController) {
-        let projections = controller.workspaceManager.projections
-        let monitors = projections.sortedMonitors()
+        let manager = controller.workspaceManager
+        let monitors = manager.projections.sortedMonitors()
         scratch.monitorFrames.prepare(
             for: controller,
-            monitorRevision: projections.monitorRevision,
+            monitorRevision: manager.monitorRevision,
             count: monitors.count
         )
         for index in 0 ..< min(monitors.count, ConfigScriptSnapshot.rowLimit) {
@@ -236,9 +236,10 @@ extension WMController {
         frames: inout ConfigScriptMonitorFrames
     ) {
         output.start(.monitors, framed: framed, detailed: details != nil)
-        let projections = workspaceManager.projections
-        let monitors = projections.sortedMonitors()
-        if framed { frames.prepare(for: self, monitorRevision: projections.monitorRevision, count: monitors.count) }
+        let monitors = workspaceManager.projections.sortedMonitors()
+        if framed {
+            frames.prepare(for: self, monitorRevision: workspaceManager.monitorRevision, count: monitors.count)
+        }
         for (index, monitor) in monitors.enumerated() {
             let stored = output.row { row in
                 guard row.string(monitor.id.scriptIdentifier), row.string(monitor.name) else { return false }
@@ -254,7 +255,7 @@ extension WMController {
         finishScriptList(&output)
     }
 
-    private func finishScriptList(_ output: inout ConfigScriptSnapshotWriter) {
+    func finishScriptList(_ output: inout ConfigScriptSnapshotWriter) {
         output.finish()
         #if OMNIWM_CONFIG_CALLBACK_TRACE
             ConfigScriptSnapshot.capturedLists += 1
@@ -382,6 +383,7 @@ extension WMController {
             appendScriptShell(workspaceBarManager.shellHost?.widgetReport ?? .empty, to: &output)
             finishScriptList(&output)
         }
+        appendScriptInactiveDimming(reads: reads, to: &output)
     }
 
     private func appendScriptPlacement(

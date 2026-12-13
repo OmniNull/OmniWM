@@ -67,6 +67,8 @@ struct ShellComponentInstance: Equatable, Sendable {
 }
 
 struct ShellComponentOption: Equatable, Sendable {
+    static let listLimit = 256
+
     enum Kind: String, Sendable {
         case boolean
         case number
@@ -97,7 +99,7 @@ struct ShellComponentOption: Equatable, Sendable {
         case let (.string, .string(string)): string.count <= maxLength
         case let (.choice, .string(string)): choices.contains(string)
         case let (.strings, .strings(strings)):
-            strings.count <= 256 && strings.allSatisfy { $0.count <= maxLength }
+            strings.count <= Self.listLimit && strings.allSatisfy { $0.count <= maxLength }
         default: false
         }
     }
@@ -114,7 +116,15 @@ struct ShellComponentDescriptor: Equatable, Sendable {
     let providerCommand: [String]?
     let folder: URL
     let principal: ShellWidgetPrincipal
+    var consent: ShellConsentIdentity?
+    var networkSubject: ShellNetworkSubject?
+    var providerApprovalKey: ShellProviderApproval.Key?
+    var providerLaunchGeneration: ShellProviderLaunchGate.Generation?
     var window: ShellAppWindowDeclaration?
+
+    var effectiveNetworkSubject: ShellNetworkSubject {
+        networkSubject ?? .saved(principal)
+    }
 
     init(
         widget: String, title: String, icon: String, views: [String], uses: [String],
@@ -131,7 +141,19 @@ struct ShellComponentDescriptor: Equatable, Sendable {
         self.providerCommand = providerCommand
         self.folder = folder
         self.window = window
-        principal = ShellWidgetPrincipal(role: .component, name: widget, folder: folder)
+        let principal = ShellWidgetPrincipal(role: .component, name: widget, folder: folder)
+        self.principal = principal
+        providerApprovalKey = providerCommand.map { .init(principal: principal, command: $0) }
+    }
+
+    mutating func bindProviderApproval(
+        subject: ShellNetworkSubject, receipt: ShellStyleInstaller.Receipt?, package: URL?
+    ) {
+        guard let providerCommand else { return }
+        providerApprovalKey = .init(
+            subject: subject, command: providerCommand, version: receipt?.version, payload: receipt?.payload
+        )
+        providerLaunchGeneration = package.map { ShellProviderLaunchGate.generation(for: $0) }
     }
 
     func validate(_ instance: ShellComponentInstance) throws -> ShellComponentInstance {
@@ -268,10 +290,8 @@ enum ShellComponentCatalog {
             writer.key("providerDeclared")
             writer.bool(declared)
             writer.key("provider")
-            writer.bool(declared && descriptor.flatMap { descriptor in
-                descriptor.providerCommand.flatMap {
-                    permissions.approvedDigest(for: descriptor.principal, command: $0)
-                }
+            writer.bool(declared && descriptor?.providerApprovalKey.flatMap {
+                permissions.approvedDigest(for: $0)
             } != nil)
             writer.key("options")
             writer.map(instance.options.count)

@@ -71,6 +71,23 @@ final class ShellWeatherTests: XCTestCase {
         XCTAssertNil(weather.sunrise)
     }
 
+    func testRainProbabilitiesOutsideThePercentRangeAreClamped() throws {
+        let report = Data("""
+        {"current":{"temperature_2m":5,"is_day":1,"weather_code":0},
+         "hourly":{"time":[1791464400,1791468000],"temperature_2m":[5,6],"weather_code":[0,0],"is_day":[1,1],
+                   "precipitation_probability":[-5,1e300]},
+         "daily":{"time":[1791414000],"temperature_2m_max":[9],"temperature_2m_min":[2],
+                  "precipitation_probability_max":[1e300],"weather_code":[3]}}
+        """.utf8)
+        let range = ShellWeather.rainProbabilityRange
+
+        let weather = try ShellWeatherClient.weather(from: report, fahrenheit: false)
+
+        XCTAssertEqual(weather.rain, range.upperBound)
+        XCTAssertEqual(weather.hours.map(\.rain), [range.lowerBound, range.upperBound])
+        XCTAssertEqual(weather.days.map(\.rain), [range.upperBound])
+    }
+
     func testConfigReadsCityOrCoordinates() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -226,13 +243,13 @@ final class ShellWeatherTests: XCTestCase {
         XCTAssertTrue(strings.contains("2 PM"))
         XCTAssertTrue(strings.contains("Wed"))
         XCTAssertTrue(strings.contains(ShellFormatter.string(kind: OMNI_FORMAT_PERCENT, 0.4, digits: 0)))
-        XCTAssertFalse(strings.contains(ShellLocalizer.string("Last update failed", [])))
+        XCTAssertFalse(strings.contains("Last update failed"))
 
         weather.stale = true
         widget.set("weather") { weather.write(into: &$0) }
         _ = widget.renderPopout()
         strings = widget.strings(OMNI_VIEW_POPOUT)
-        XCTAssertTrue(strings.contains(ShellLocalizer.string("Last update failed", [])))
+        XCTAssertTrue(strings.contains("Last update failed"))
     }
 }
 

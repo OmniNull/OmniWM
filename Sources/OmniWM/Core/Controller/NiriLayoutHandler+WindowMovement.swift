@@ -81,13 +81,18 @@ extension NiriLayoutHandler {
         let motion = ctx.orientation == .vertical && movesAcrossContainers
             ? MotionSnapshot.disabled
             : ctx.motion
-        guard ctx.engine.moveWindow(
+        switch ctx.engine.moveWindow(
             ctx.windowNode,
             direction: direction,
             context: ctx.interactionContext(motion: motion),
             state: &state,
             allowEdgeWrap: allowEdgeWrap
-        ) else {
+        ) {
+        case .changed:
+            break
+        case let .lacksRoom(neighbor):
+            return swapColumn(withColumnAt: neighbor, in: ctx, state: &state)
+        case .unchanged:
             return nil
         }
 

@@ -33,8 +33,10 @@ final class HostedChildNavigationTests: XCTestCase {
 
             try assertParentSelected(fixture)
             XCTAssertEqual(manager.pendingFocusedToken, fixture.utility.token)
-            let window = try XCTUnwrap(fixture.base.management.manager
-                .windows[fixture.utility.token] as? HostedManagementWindow)
+            let window = try XCTUnwrap(
+                fixture.base.management.manager
+                    .windows[fixture.utility.token] as? HostedManagementWindow
+            )
             XCTAssertTrue(window.operations.contains(.focus))
             XCTAssertTrue(window.isVisible)
             XCTAssertTrue(try XCTUnwrap(fixture.base.management.manager.windows[fixture.parent.token]).isVisible)
@@ -62,10 +64,14 @@ final class HostedChildNavigationTests: XCTestCase {
         _ = try await prepareLayout(fixture)
         let controller = fixture.base.controller
         let manager = fixture.base.world
-        let parent = try XCTUnwrap(fixture.base.management.manager
-            .windows[fixture.parent.token] as? HostedManagementWindow)
-        let utility = try XCTUnwrap(fixture.base.management.manager
-            .windows[fixture.utility.token] as? HostedManagementWindow)
+        let parent = try XCTUnwrap(
+            fixture.base.management.manager
+                .windows[fixture.parent.token] as? HostedManagementWindow
+        )
+        let utility = try XCTUnwrap(
+            fixture.base.management.manager
+                .windows[fixture.utility.token] as? HostedManagementWindow
+        )
         let utilityHandle = try XCTUnwrap(manager.handle(for: fixture.utility.token))
         parent.miniaturize(nil)
         XCTAssertTrue(parent.isMiniaturized)

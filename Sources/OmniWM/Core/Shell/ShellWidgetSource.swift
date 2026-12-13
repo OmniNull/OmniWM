@@ -18,13 +18,18 @@ struct ShellWidgetSource: Sendable {
     var componentDescriptors: [ShellComponentDescriptor] = []
     var assetPackages: [String: URL] = [:]
     var fontFolders: [URL] = []
-    var strings = ShellStrings.empty
     var profile = ShellDefaults.profile
     var network: [String] = []
     var principal: ShellWidgetPrincipal?
+    var consent: ShellConsentIdentity?
+    var networkSubject: ShellNetworkSubject?
     var purpose: String?
 
+    var effectiveNetworkSubject: ShellNetworkSubject? {
+        networkSubject ?? principal.map(ShellNetworkSubject.saved)
+    }
+
     var declaredHosts: Set<String> {
-        Set(network.map(ShellHTTPPolicy.canonicalHost))
+        ShellHTTPPolicy.declaredHosts(network)
     }
 }

@@ -62,6 +62,8 @@ extension WMController {
             scratchpad: evaluation.decision.admissionHints.scratchpad,
             minWidth: evaluation.decision.ruleEffects.minWidth,
             minHeight: evaluation.decision.ruleEffects.minHeight,
+            borderPlacement: evaluation.decision.ruleEffects.borderPlacement,
+            exemptFromInactiveDimming: evaluation.decision.ruleEffects.exemptFromInactiveDimming,
             initialNiriContainerPrimarySpan: evaluation.decision.admissionHints.initialNiriContainerPrimarySpan,
             ruleProvenance: evaluation.decision.ruleProvenance,
             heuristicReasons: evaluation.decision.heuristicReasons,

@@ -110,6 +110,23 @@ extension HotkeyCenter {
         carbonRegistrations.retireHeldBindings()
     }
 
+    func retireHeldBindings(bindingIDs: Set<String>, namedModeIDs: Set<Int>) {
+        let bindings = configuration.bindings.filter { bindingIDs.contains($0.id) }
+        heldTapKeys.retire { binding, command, source, _ in
+            switch source {
+            case let .named(id):
+                return namedModeIDs.contains(id)
+            case .sided:
+                return bindings.contains { $0.binding.chordBinding == binding && $0.command == command }
+            case .legacyMode:
+                return bindings.contains { $0.modeKey == binding && $0.command == command }
+            }
+        }
+        carbonRegistrations.retireHeldBindings { registration in
+            bindings.contains { $0.binding.chordBinding == registration.binding && $0.command == registration.command }
+        }
+    }
+
     func retireRemovedSidedHolds() {
         heldTapKeys.retire { binding, command, source, onRelease in
             guard case .sided = source else { return false }

@@ -97,7 +97,7 @@ final class WorkspaceBarRenamePanel {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.isMovable = false
-        panel.title = String(localized: "Rename Workspace")
+        panel.title = "Rename Workspace"
         let hostingView = NSHostingView(rootView: AnyView(EmptyView()))
         hostingView.sizingOptions = []
         panel.contentView = hostingView

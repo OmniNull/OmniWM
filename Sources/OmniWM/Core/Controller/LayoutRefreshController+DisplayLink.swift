@@ -60,6 +60,9 @@ extension LayoutRefreshController {
     }
 
     func cleanupForMonitorDisconnect(displayId: CGDirectDisplayID, migrateAnimations: Bool) {
+        if controller?.mouseEventHandler.state.modifierMouseResize?.monitorId.displayId == displayId {
+            controller?.mouseEventHandler.cancelModifierMouseResize(settles: false)
+        }
         workspaceSwipe.cancelFlights(onDisplay: displayId, reason: "display-disconnected")
         if let workspaceId = niriHandler.scrollAnimationByDisplay[displayId] {
             niriHandler.terminateViewportGesture(
@@ -305,6 +308,9 @@ extension LayoutRefreshController {
     }
 
     func resetDisplayLinkAndAnimationState() {
+        if layoutState.modifierResizeDisplayId != nil {
+            controller?.mouseEventHandler.cancelModifierMouseResize(settles: false)
+        }
         let niriWorkspaceIds = Set(niriHandler.scrollAnimationByDisplay.values)
         let removedDwindleState = dwindleHandler.removeAllAnimationState()
         for workspaceId in niriWorkspaceIds {
@@ -329,7 +335,8 @@ extension LayoutRefreshController {
         for displayId: CGDirectDisplayID,
         reason: DisplayLinkStopReason = .idle
     ) {
-        if niriHandler.scrollAnimationByDisplay[displayId] == nil,
+        if layoutState.modifierResizeDisplayId != displayId,
+           niriHandler.scrollAnimationByDisplay[displayId] == nil,
            !workspaceSwipe.hasDisplayWork(displayId),
            dwindleHandler.dwindleAnimationByDisplay[displayId] == nil,
            layoutState.closingAnimationsByDisplay[displayId].map({ $0.isEmpty }) ?? true
@@ -361,10 +368,31 @@ extension LayoutRefreshController {
     }
 
     private func hasDisplayLinkWork(for displayId: CGDirectDisplayID) -> Bool {
+        layoutState.modifierResizeDisplayId == displayId || hasDisplayAnimationWork(for: displayId)
+    }
+
+    private func hasDisplayAnimationWork(for displayId: CGDirectDisplayID) -> Bool {
         workspaceSwipe.hasDisplayWork(displayId)
             || niriHandler.scrollAnimationByDisplay[displayId] != nil
             || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
             || !(layoutState.closingAnimationsByDisplay[displayId]?.isEmpty ?? true)
+    }
+
+    func startModifierResizeDisplayLink(on displayId: CGDirectDisplayID) -> Bool {
+        if displayLinkActivationForTests?(displayId) == true || layoutState.displayLinksByDisplay[displayId] != nil {
+            layoutState.modifierResizeDisplayId = displayId
+            return true
+        }
+        guard let displayLink = getOrCreateDisplayLink(for: displayId) else { return false }
+        layoutState.modifierResizeDisplayId = displayId
+        displayLink.add(to: .main, forMode: .common)
+        return true
+    }
+
+    func stopModifierResizeDisplayLink(on displayId: CGDirectDisplayID) {
+        guard layoutState.modifierResizeDisplayId == displayId else { return }
+        layoutState.modifierResizeDisplayId = nil
+        stopDisplayLinkIfIdle(for: displayId)
     }
 
     private func scheduleTrailingParkAudits(displayId: CGDirectDisplayID) {
@@ -395,6 +423,16 @@ extension LayoutRefreshController {
         var dwindleEndTime: CFTimeInterval = 0
         var closingEndTime: CFTimeInterval = 0
         var surfaceEndTime: CFTimeInterval = 0
+
+        if layoutState.modifierResizeDisplayId == displayId {
+            controller?.mouseEventHandler.tickModifierMouseResize(on: displayId)
+            if !hasDisplayAnimationWork(for: displayId) {
+                let endTime = traceActive ? CACurrentMediaTime() : 0
+                return DisplayAnimationPhaseTiming(
+                    scrollEndTime: endTime, dwindleEndTime: endTime, closingEndTime: endTime, surfaceEndTime: endTime
+                )
+            }
+        }
 
         SkyLight.shared.withTransactionScope {
             workspaceSwipe.tick(displayId: displayId, timestamp: displayLink.targetTimestamp)

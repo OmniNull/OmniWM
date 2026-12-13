@@ -107,7 +107,7 @@ local function batteryChip(ctx, m, mode)
             size = (style.vertical and tokens.label.small or tokens.label.large) * scale,
             weight = "medium", color = tint, reserve = not style.vertical and m.reserve or nil }
     end
-    return surface.pill(style, items, { help = omniwm.l10n("Battery"), hover = mode and status.hover or nil })
+    return surface.pill(style, items, { help = "Battery", hover = mode and status.hover or nil })
 end
 
 local function iconPill(ctx, name, symbol)
@@ -281,10 +281,10 @@ return require("./skin")({
                 surface.icon("search", { size = tokens.icon.small, color = "accentContainerForeground" }) },
             ui.input(input) }
         if m.query ~= "" then
-            content[#content + 1] = paletteControl("close", "palette clear", omniwm.l10n("Clear"))
+            content[#content + 1] = paletteControl("close", "palette clear", "Clear")
         end
         if m.browseModes then
-            content[#content + 1] = paletteControl("more_horiz", "palette menu modes", omniwm.l10n("Browse modes"))
+            content[#content + 1] = paletteControl("more_horiz", "palette menu modes", "Browse modes")
         end
         return ui.row(content)
     end,
@@ -345,7 +345,7 @@ return require("./skin")({
             local body = props[1]
             props[1] = ui.column{ w = body.w, h = body.h, gap = tokens.spacing.small, center = true,
                 surface.icon("hourglass_top", { size = tokens.icon.medium, color = "secondaryAccent" }),
-                paletteText{ text = omniwm.l10n("Loading preview…"), size = 12, color = "secondaryForeground",
+                paletteText{ text = "Loading preview…", size = 12, color = "secondaryForeground",
                     maxWidth = body.w, lines = 2 } }
         end
         return ui.column(props)
@@ -409,7 +409,7 @@ return require("./skin")({
             items[#items + 1] = statsMeter(ctx, entry, m.variant)
         end
         return surface.pill(style, items, { gap = tokens.spacing.medium * style.height / 60, hover = status.hover,
-            help = omniwm.l10n("Performance") })
+            help = "Performance" })
     end,
     statsPanel = function(ctx)
         return status.pane(performance, ctx)
@@ -580,14 +580,14 @@ return require("./skin")({
                 rows[#rows + 1] = calendarAgenda(event, index == 1)
             end
             if #m.agenda == 0 then
-                rows[#rows + 1] = ui.text{ text = omniwm.l10n("No upcoming events"), font = "Google Sans Flex",
+                rows[#rows + 1] = ui.text{ text = "No upcoming events", font = "Google Sans Flex",
                     size = tokens.body.small, color = "secondaryForeground" }
             end
         elseif m.action and m.month then
             rows[#rows + 1] = calendarButton(m.action.text, m.action.command)
         end
         if m.month then
-            rows[#rows + 1] = calendarButton(omniwm.l10n("Open Calendar"), m.open)
+            rows[#rows + 1] = calendarButton("Open Calendar", m.open)
         end
         return status.panel(dash.calendarWidth + 2 * tokens.padding.large, rows)
     end,
@@ -659,7 +659,7 @@ return require("./skin")({
             return false
         end
         if not m.host then
-            return ui.text{ text = omniwm.l10n("Loading…"), font = "Google Sans Flex", size = tokens.body.small }
+            return ui.text{ text = "Loading…", font = "Google Sans Flex", size = tokens.body.small }
         end
         local host = m.host
         local inner = width - tokens.padding.medium * 2

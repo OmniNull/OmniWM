@@ -40,8 +40,10 @@ package struct IPCCommandForm: Sendable {
         .init(.focus(.column), arguments: [.columnIndex], layoutCompatibility: .niri),
         .init(.focus(.columnFirst), words: ["focus-column", "first"], layoutCompatibility: .niri),
         .init(.focus(.columnLast), words: ["focus-column", "last"], layoutCompatibility: .niri),
-        .init(.focus(.centerColumn), layoutCompatibility: .niri),
         .init(.focus(.centerVisibleColumns), layoutCompatibility: .niri),
+        .init(.focus(.alignColumnLeft), words: ["align-column", "left"], layoutCompatibility: .niri),
+        .init(.focus(.alignColumnCenter), words: ["align-column", "center"], layoutCompatibility: .niri),
+        .init(.focus(.alignColumnRight), words: ["align-column", "right"], layoutCompatibility: .niri),
         .init(.windowMovement(.spatial), arguments: [.direction]),
         .init(.windowMovement(.down)),
         .init(.windowMovement(.up)),
@@ -135,6 +137,18 @@ package struct IPCCommandForm: Sendable {
         .init(.presentation(.quakeTerminal)),
         .init(.workspaceLayout(.toggle)),
         .init(.workspaceLayout(.set), arguments: [.layout]),
+        .init(.inactiveDimming(.toggle)),
+        .init(.inactiveDimming(.set), arguments: [.switchState]),
+        .init(
+            .inactiveDimming(.setDirection),
+            words: ["set-inactive-dimming", "direction"],
+            arguments: [.dimmingDirection]
+        ),
+        .init(
+            .inactiveDimming(.setStrength),
+            words: ["set-inactive-dimming", "strength"],
+            arguments: [.dimmingStrength]
+        ),
         .init(.fullscreen(.managed)),
         .init(.fullscreen(.native)),
         .init(.presentation(.overview)),

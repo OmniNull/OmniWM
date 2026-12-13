@@ -62,9 +62,15 @@ enum CLIRuleParser {
             }
             index += 1
 
-            if flag == "--assign-to-workspace-for-all-windows" {
+            switch flag {
+            case "--assign-to-workspace-for-all-windows":
                 parsed.assignToWorkspaceForAllWindows = true
                 continue
+            case "--exempt-from-inactive-dimming":
+                parsed.exemptFromInactiveDimming = true
+                continue
+            default:
+                break
             }
             guard index < arguments.count, !arguments[index].hasPrefix("--") else {
                 throw CLIParseError.usage(CLIParser.usageText)
@@ -103,6 +109,7 @@ enum CLIRuleParser {
 
 private struct CLIRuleDefinitionArguments {
     var assignToWorkspaceForAllWindows: Bool?
+    var exemptFromInactiveDimming: Bool?
 
     private var bundleId: String?
     private var appNameSubstring: String?
@@ -115,6 +122,7 @@ private struct CLIRuleDefinitionArguments {
     private var initialContainerPrimarySpan: Double?
     private var minWidth: Double?
     private var minHeight: Double?
+    private var borderPlacement: IPCRuleBorderPlacement?
     private var scratchpad: Int?
 
     mutating func set(flag: String, value: String) throws {
@@ -144,6 +152,11 @@ private struct CLIRuleDefinitionArguments {
             minWidth = try CLIArgumentParser.parsePositiveDouble(value)
         case "--min-height":
             minHeight = try CLIArgumentParser.parsePositiveDouble(value)
+        case "--border-placement":
+            guard let parsedPlacement = IPCRuleBorderPlacement(rawValue: value) else {
+                throw CLIParseError.usage(CLIParser.usageText)
+            }
+            borderPlacement = parsedPlacement
         case "--scratchpad":
             scratchpad = try CLIArgumentParser.parseScratchpadIndex(value)
         default:
@@ -165,6 +178,8 @@ private struct CLIRuleDefinitionArguments {
             initialContainerPrimarySpan: initialContainerPrimarySpan,
             minWidth: minWidth,
             minHeight: minHeight,
+            borderPlacement: borderPlacement,
+            exemptFromInactiveDimming: exemptFromInactiveDimming,
             scratchpad: scratchpad
         )
 

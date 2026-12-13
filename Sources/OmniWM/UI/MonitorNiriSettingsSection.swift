@@ -56,14 +56,14 @@ struct MonitorNiriSettingsSection: View {
                     leaf: "visibleContainerCount",
                     "fitToVisibleContainerCount"
                 ),
-                label: String(localized: "Visible Containers"),
+                label: "Visible Containers",
                 value: ms?.visibleContainerCount == nil && ms?.fitToVisibleContainerCount == nil
                     ? nil
                     : resolved.fitsVisibleContainerCount ? Double(resolved.visibleContainerCount) : 0,
                 globalValue: settings.niri.fitToVisibleContainerCount ? Double(settings.niri.visibleContainerCount) : 0,
                 range: 0 ... 5,
                 step: 1,
-                formatter: { $0 > 0 ? "\(Int($0))" : String(localized: "Off") },
+                formatter: { $0 > 0 ? "\(Int($0))" : "Off" },
                 onChange: { newValue in
                     updateSetting {
                         $0.fitToVisibleContainerCount = newValue > 0
@@ -89,7 +89,7 @@ struct MonitorNiriSettingsSection: View {
 
             OverridableToggle(
                 field: .init(.monitorNiriOverrides, row: row, leaf: "infiniteLoop"),
-                label: String(localized: "Infinite Loop Navigation"),
+                label: "Infinite Loop Navigation",
                 value: ms?.infiniteLoop,
                 globalValue: settings.niri.infiniteLoop,
                 onChange: { newValue in updateSetting { $0.infiniteLoop = newValue } },
@@ -98,7 +98,7 @@ struct MonitorNiriSettingsSection: View {
 
             OverridablePicker(
                 field: .init(.monitorNiriOverrides, row: row, leaf: "centerFocusedColumn"),
-                label: String(localized: "Center Focused Column"),
+                label: "Center Focused Column",
                 value: ms?.centerFocusedColumn,
                 globalValue: settings.niri.centerFocusedColumn,
                 options: CenterFocusedColumn.allCases,
@@ -109,7 +109,7 @@ struct MonitorNiriSettingsSection: View {
 
             OverridableToggle(
                 field: .init(.monitorNiriOverrides, row: row, leaf: "alwaysCenterSingleColumn"),
-                label: String(localized: "Always Center Single Column"),
+                label: "Always Center Single Column",
                 value: ms?.alwaysCenterSingleColumn,
                 globalValue: settings.niri.alwaysCenterSingleColumn,
                 onChange: { newValue in updateSetting { $0.alwaysCenterSingleColumn = newValue } },
@@ -118,7 +118,7 @@ struct MonitorNiriSettingsSection: View {
 
             OverridableToggle(
                 field: .init(.monitorNiriOverrides, row: row, leaf: "allowOverscroll"),
-                label: String(localized: "Allow Overscroll"),
+                label: "Allow Overscroll",
                 value: ms?.allowOverscroll,
                 globalValue: settings.niri.allowOverscroll,
                 onChange: { newValue in updateSetting { $0.allowOverscroll = newValue } },
@@ -127,7 +127,7 @@ struct MonitorNiriSettingsSection: View {
 
             OverridableSlider(
                 field: .init(.monitorNiriOverrides, row: row, leaf: "overscrollVisibleStripPercent"),
-                label: String(localized: "Overscroll Visible Strip"),
+                label: "Overscroll Visible Strip",
                 value: ms?.overscrollVisibleStripPercent.map(Double.init),
                 globalValue: Double(settings.niri.overscrollVisibleStripPercent),
                 range: 1 ... 100,
@@ -136,11 +136,13 @@ struct MonitorNiriSettingsSection: View {
                 onChange: { newValue in updateSetting { $0.overscrollVisibleStripPercent = Int(newValue) } },
                 onReset: { updateSetting { $0.overscrollVisibleStripPercent = nil } }
             )
-            .disabled(!(ms?.allowOverscroll ?? settings.niri.allowOverscroll) &&
-                (monitor.monitor != nil || ms?.overscrollVisibleStripPercent == nil))
+            .disabled(
+                !(ms?.allowOverscroll ?? settings.niri.allowOverscroll) &&
+                    (monitor.monitor != nil || ms?.overscrollVisibleStripPercent == nil)
+            )
 
             SingleWindowFitControls(
-                label: String(localized: "Single Window"),
+                label: "Single Window",
                 field: .monitorNiriOverrides,
                 row: row,
                 fit: ms?.singleWindowFit ?? settings.niri.singleWindowFit,
@@ -152,7 +154,7 @@ struct MonitorNiriSettingsSection: View {
 
             OverridableSlider(
                 field: .init(.monitorNiriOverrides, row: row, leaf: "edgePeekPercent"),
-                label: String(localized: "Peripheral Vision"),
+                label: "Peripheral Vision",
                 value: ms?.edgePeekPercent,
                 globalValue: settings.niri.edgePeekPercent,
                 range: 0 ... 10,
@@ -163,7 +165,7 @@ struct MonitorNiriSettingsSection: View {
             )
 
             SettingsCaption(
-                localized: "Keeps part of the next window in view at each strip edge that has more windows. Columns and resizes leave room for it unless a window needs more space. A share of the display’s width for horizontal strips or height for vertical strips; at 0%, peeking is off."
+                "Keeps part of the next window in view at each strip edge that has more windows. Columns and resizes leave room for it unless a window needs more space. A share of the display’s width for horizontal strips or height for vertical strips; at 0%, peeking is off."
             )
         }
         .id("Niri Layout")

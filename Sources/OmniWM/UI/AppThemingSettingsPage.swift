@@ -46,11 +46,11 @@ struct AppThemingSettingsPage: View {
                 }
                 .settingsField(.appThemingTerminalColors)
                 SettingsCaption(
-                    localized: "Follow Palette takes terminal colors from a wallpaper palette’s accents, so the terminal matches the wallpaper, though red and green may not look red and green in diffs. Standard Hues keeps familiar red, green, yellow, blue, magenta and cyan for ls and git, tinted toward the accent. A theme with its own terminal hues keeps them with Follow Palette."
+                    "Follow Palette takes terminal colors from a wallpaper palette’s accents, so the terminal matches the wallpaper, though red and green may not look red and green in diffs. Standard Hues keeps familiar red, green, yellow, blue, magenta and cyan for ls and git, tinted toward the accent. A theme with its own terminal hues keeps them with Follow Palette."
                 )
                 HStack {
                     SettingsCaption(
-                        localized: "Apps update the moment OmniWM’s palette or macOS light and dark changes."
+                        "Apps update the moment OmniWM’s palette or macOS light and dark changes."
                     )
                     Spacer()
                     if service?.isRunning == true { ProgressView().controlSize(.small) }
@@ -68,7 +68,7 @@ struct AppThemingSettingsPage: View {
                 Text("Apps")
             } footer: {
                 SettingsCaption(
-                    localized: "Nothing is on until you turn it on. OmniWM only writes the files listed here, and asks before it changes an app’s own settings file."
+                    "Nothing is on until you turn it on. OmniWM only writes the files listed here, and asks before it changes an app’s own settings file."
                 )
             }
             AppThemingCustomSection(
@@ -166,7 +166,7 @@ struct AppThemingSettingsPage: View {
             ghosttyStatus
         case .kitty:
             SettingsCaption(
-                localized: "kitty 0.38 or newer loads these files by itself and switches them with macOS light and dark."
+                "kitty 0.38 or newer loads these files by itself and switches them with macOS light and dark."
             )
         case .neovim:
             neovimActivation
@@ -186,7 +186,7 @@ struct AppThemingSettingsPage: View {
                 Spacer()
                 Button("Add to Ghostty Config…") { reviewGhosttySelection() }
             }
-            SettingsCaption(localized: "Ghostty uses these themes once its config selects them.")
+            SettingsCaption("Ghostty uses these themes once its config selects them.")
         case let .overridden(path):
             HStack(alignment: .firstTextBaseline) {
                 Label {
@@ -215,11 +215,9 @@ struct AppThemingSettingsPage: View {
 
     private func reloadDescription(_ app: AppThemeBuiltIn) -> String {
         switch app {
-        case .ghostty: String(localized: "Light and dark themes · reloads Ghostty 1.2 or newer with SIGUSR2")
-        case .kitty: String(localized: "Automatic light and dark themes · reloads kitty with SIGUSR1")
-        case .neovim: String(
-                localized: "A base16 module for the current appearance · reloads Neovim with SIGUSR1"
-            )
+        case .ghostty: "Light and dark themes · reloads Ghostty 1.2 or newer with SIGUSR2"
+        case .kitty: "Automatic light and dark themes · reloads kitty with SIGUSR1"
+        case .neovim: "A base16 module for the current appearance · reloads Neovim with SIGUSR1"
         }
     }
 
@@ -256,7 +254,7 @@ struct AppThemingSettingsPage: View {
                 }
             }
             SettingsCaption(
-                localized: "Add the base16-nvim plugin to your plugin list and the setup line to your init.lua. OmniWM never edits your Neovim config; it signals running Neovim instances to reload the module."
+                "Add the base16-nvim plugin to your plugin list and the setup line to your init.lua. OmniWM never edits your Neovim config; it signals running Neovim instances to reload the module."
             )
             Link("App Theming guide", destination: AppThemeNeovim.guideURL)
                 .font(.caption)
@@ -282,11 +280,9 @@ extension AppThemingSettingsPage {
                     return
                 }
                 review = AppThemingReview(
-                    title: String(localized: "Turn On \(app.name)"),
-                    message: String(
-                        localized: "OmniWM will change these existing files and keep them updated when the palette changes."
-                    ),
-                    confirmTitle: String(localized: "Back Up and Turn On"),
+                    title: "Turn On \(app.name)",
+                    message: "OmniWM will change these existing files and keep them updated when the palette changes.",
+                    confirmTitle: "Back Up and Turn On",
                     changes: changes
                 ) { [controller] in controller.turnOnAppTheme(app, approving: changes) }
             } catch {
@@ -300,11 +296,9 @@ extension AppThemingSettingsPage {
             do {
                 let changes = try result.get()
                 review = AppThemingReview(
-                    title: String(localized: "Replace Changed Files"),
-                    message: String(
-                        localized: "These files have changes OmniWM didn’t make. Replacing them keeps a backup of each."
-                    ),
-                    confirmTitle: String(localized: "Back Up and Replace"),
+                    title: "Replace Changed Files",
+                    message: "These files have changes OmniWM didn’t make. Replacing them keeps a backup of each.",
+                    confirmTitle: "Back Up and Replace",
                     changes: changes
                 ) { [service] in service?.confirm(changes, reloading: target.id) }
             } catch {
@@ -331,11 +325,9 @@ extension AppThemingSettingsPage {
                     return
                 }
                 review = AppThemingReview(
-                    title: String(localized: "Select the OmniWM Themes in Ghostty"),
-                    message: String(
-                        localized: "Ghostty reads each of these files in turn, and the last theme line wins. OmniWM will select its themes and comment out every other theme line."
-                    ),
-                    confirmTitle: String(localized: "Back Up and Change"),
+                    title: "Select the OmniWM Themes in Ghostty",
+                    message: "Ghostty reads each of these files in turn, and the last theme line wins. OmniWM will select its themes and comment out every other theme line.",
+                    confirmTitle: "Back Up and Change",
                     changes: changes
                 ) { [service] in service?.applyGhosttySelection(changes) }
             } catch {

@@ -116,7 +116,8 @@ final class NiriPictureTabRailTests: XCTestCase {
         picture.surface = PictureSurface(windowId: pictureWindowId)
         let info = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
         let command = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
-            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor
+            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+            mode: controller.settings.tabRailModeUntracked
         ).first)
         for frame in [info.tileFrame, command.tileFrame] { XCTAssertEqual(frame, liveFrame) }
         for frame in [info.visibleTileFrame, command.visibleTileFrame] {
@@ -186,12 +187,77 @@ final class NiriPictureTabRailTests: XCTestCase {
         }
     }
 
+    func testOverlayRailStartsAtTheWindowNotTheGapOnAVerticalMonitor() throws {
+        let fixture = try railFixture()
+        let controller = fixture.controller
+        let monitor = controller.layoutRefreshController.buildMonitorSnapshot(
+            for: fixture.monitor, orientation: controller.settings.monitors.effectiveOrientation(for: fixture.monitor)
+        )
+        let active = try XCTUnwrap(fixture.engine.projectedActiveWindow(
+            in: fixture.column, workspaceId: fixture.workspaceId
+        ))
+        let gap: CGFloat = 16
+        let style = TabRailStyle.compact
+        let tabCount = fixture.column.windowNodes.count
+        for mode in [TabRailMode.reserved, .overlay] {
+            controller.setTabRailMode(mode)
+            layout(
+                fixture.engine, workspaceId: fixture.workspaceId,
+                state: controller.workspaceManager.niriViewportState(for: fixture.workspaceId), gap: gap
+            )
+            let column = try XCTUnwrap(fixture.column.frame)
+            let window = try XCTUnwrap(active.frame)
+            let info = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
+            let command = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
+                engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+                mode: controller.settings.tabRailModeUntracked
+            ).first)
+            for tile in [info.tileFrame, command.tileFrame] {
+                let rail = TabRailPlacement.frame(for: tile, tabCount: tabCount, style: style)
+                let bar = CGRect(
+                    x: rail.maxX - style.reservedWidth, y: rail.minY, width: style.reservedWidth, height: rail.height
+                )
+                switch mode {
+                case .overlay:
+                    XCTAssertEqual(window.minX, column.minX + gap)
+                    XCTAssertEqual(bar.minX, window.minX)
+                    XCTAssertEqual(bar.maxX, window.minX + TabRailMetrics.trackWidth)
+                default:
+                    XCTAssertEqual(bar.minX, column.minX)
+                    XCTAssertLessThanOrEqual(bar.maxX, window.minX)
+                }
+            }
+        }
+
+        let presented = try XCTUnwrap(active.renderedFrame).offsetBy(dx: -gap / 2, dy: 0)
+        active.renderedFrame = presented
+        let movingInfo = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
+        let movingCommand = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
+            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+            mode: controller.settings.tabRailModeUntracked
+        ).first)
+        XCTAssertEqual(movingInfo.tileFrame.minX, presented.minX)
+        XCTAssertEqual(movingCommand.tileFrame.minX, presented.minX)
+
+        let columnFrame = try XCTUnwrap(fixture.column.renderedFrame ?? fixture.column.frame)
+        let entering = presented.offsetBy(dx: columnFrame.minX - style.reservedWidth - presented.minX, dy: 0)
+        active.renderedFrame = entering
+        let enteringInfo = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
+        let enteringCommand = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
+            engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+            mode: controller.settings.tabRailModeUntracked
+        ).first)
+        XCTAssertEqual(enteringInfo.tileFrame.minX, entering.minX)
+        XCTAssertEqual(enteringCommand.tileFrame.minX, entering.minX)
+    }
+
     private func layout(
         _ engine: NiriLayoutEngine,
         workspaceId: WorkspaceDescriptor.ID,
         state: ViewportState,
         recordsPresentationGeometry: Bool = false,
-        excludedTokens: Set<WindowToken> = []
+        excludedTokens: Set<WindowToken> = [],
+        gap: CGFloat = 0
     ) {
         var result = LayoutResult(frames: [:], hiddenHandles: [:])
         let monitor = HiddenPlacementMonitorContext(id: .init(displayId: 1), frame: display, visibleFrame: display)
@@ -199,7 +265,7 @@ final class NiriPictureTabRailTests: XCTestCase {
             result: &result, state: state, workspaceId: workspaceId,
             geometry: NiriLayoutGeometry(
                 workingArea: WorkingAreaContext(workingFrame: display, viewFrame: display, scale: 1),
-                gaps: LayoutGaps(horizontal: 0, vertical: 0), orientation: .vertical
+                gaps: LayoutGaps(horizontal: gap, vertical: gap), orientation: .vertical
             ),
             animationTime: 0, hiddenPlacementMonitor: monitor, hiddenPlacementMonitors: [monitor],
             isSettled: true, excludedTokens: excludedTokens,
@@ -208,14 +274,45 @@ final class NiriPictureTabRailTests: XCTestCase {
         )
     }
 
-    private func railFixture() throws -> RailFixture {
+    func testHorizontalRailsUseTheActivePictureOnlyWithSharedEdgePreviewsEnabled() throws {
+        let fixture = try railFixture(orientation: .horizontal)
+        let controller = fixture.controller
+        defer { controller.niriEdgePictures.reset() }
+        let monitor = controller.layoutRefreshController.buildMonitorSnapshot(
+            for: fixture.monitor,
+            orientation: .horizontal
+        )
+        let active = try XCTUnwrap(fixture.engine.projectedActiveWindow(
+            in: fixture.column, workspaceId: fixture.workspaceId
+        ))
+        let inactive = try XCTUnwrap(fixture.column.windowNodes.first { $0.token != active.token })
+        let geometry = try XCTUnwrap(NiriEdgePictureGeometry(frame: display, displayFrame: display))
+        let picture = NiriEdgePictures.Picture(workspaceId: fixture.workspaceId, monitor: monitor, geometry: geometry)
+        let pictureWindowId = UInt32(max(firstToken.windowId, secondToken.windowId) + 1)
+        picture.surface = PictureSurface(windowId: pictureWindowId)
+        for (token, enabled) in [(active.token, false), (inactive.token, true), (active.token, true)] {
+            controller.settings.niri.showSharedEdgePreviews = enabled
+            controller.niriEdgePictures.pictures = [token: picture]
+            let expected = enabled && token == active.token ? Int(pictureWindowId) : nil
+            let scene = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first)
+            let command = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
+                engine: fixture.engine, workspaceId: fixture.workspaceId, monitor: monitor,
+                mode: controller.settings.tabRailModeUntracked, showsSharedEdgePreviews: enabled
+            ).first)
+            XCTAssertEqual(scene.orderingWindowId, expected)
+            XCTAssertEqual(command.orderingWindowId, expected)
+        }
+    }
+
+    private func railFixture(orientation: Monitor.Orientation = .vertical) throws -> RailFixture {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMNiriPictureTabRailTests")
         let monitor = Monitor(
             id: .init(displayId: 20_012), displayId: 20_012, frame: display, visibleFrame: display,
             hasNotch: false, name: "Pictured Rail"
         )
         controller.settings.monitors.updateOrientationSettings(
-            .init(monitorName: monitor.name, monitorDisplayId: monitor.displayId, orientation: .vertical), for: monitor
+            .init(monitorName: monitor.name, monitorDisplayId: monitor.displayId, orientation: orientation),
+            for: monitor
         )
         controller.workspaceManager.applyMonitorConfigurationChange([monitor])
         controller.enableNiriLayout()

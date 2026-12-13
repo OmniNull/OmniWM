@@ -6,8 +6,9 @@ import CoreGraphics
 @MainActor
 extension AXEventHandler {
     func updateFloatingWindowGeometryAndMonitorMembership(
-        entry: WindowState,
-        frame: CGRect
+        entry: borrowing WindowState,
+        frame: CGRect,
+        sampledDisplay: ScreenCoordinateSpace.DisplayGeometry? = nil
     ) {
         guard let controller else { return }
         let token = entry.token
@@ -28,6 +29,13 @@ extension AXEventHandler {
               )
         else {
             return
+        }
+
+        if let sampledDisplay {
+            let committedFrame = sampledDisplay.id == targetMonitor.id
+                ? targetMonitor.frame
+                : controller.workspaceManager.monitor(byId: sampledDisplay.id)?.frame
+            guard committedFrame == sampledDisplay.frame else { return }
         }
 
         controller.workspaceManager.updateFloatingGeometry(

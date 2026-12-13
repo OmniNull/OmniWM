@@ -62,6 +62,68 @@ final class NiriPicturePrewarmingTests: XCTestCase {
         XCTAssertTrue(presenter.readyTokens.isEmpty)
     }
 
+    func testStillReadinessRequiresItsOwnDisplayAndScale() throws {
+        let log = CaptureLog()
+        let presenter = presenter(log)
+        let settled = plan(warm: [token: display.size])
+        presenter.reconcile(settled)
+
+        XCTAssertFalse(presenter.hasReadyStill(token, in: workspaceId, on: settled.monitor))
+        try XCTUnwrap(log.completions.first)(image())
+
+        XCTAssertTrue(presenter.hasReadyStill(token, in: workspaceId, on: settled.monitor))
+        let differentScale = plan(scale: settled.monitor.scale * 2)
+        XCTAssertFalse(presenter.hasReadyStill(token, in: workspaceId, on: differentScale.monitor))
+        presenter.reconcile(settled)
+        XCTAssertEqual(log.tokens, [token])
+    }
+
+    func testSettledPrewarmUsesAVerifiedSizeWithoutWaitingForAFrameCallback() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMNiriPicturePrewarmingTests")
+        let ledger = controller.axManager.frameLedger
+        let window = WindowAdmissionTestSupport.axRef(for: token)
+        let request = try XCTUnwrap(WindowAdmissionTestSupport.frameRequest(
+            ledger, pid: token.pid, window: window, frame: display
+        ))
+        _ = ledger.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: request)])
+        XCTAssertEqual(ledger.trustedVerifiedSize(for: token.windowId), display.size)
+
+        let log = CaptureLog()
+        let presenter = presenter(log)
+        var settled = plan(warm: [token: display.size])
+        settled.diff.frameChanges = [.init(token: token, frame: display, forceApply: false)]
+
+        presenter.reconcile(settled, checkingSizesWith: controller.axManager)
+
+        XCTAssertEqual(log.tokens, [token])
+        XCTAssertNil(presenter.pendingCaptures[token])
+    }
+
+    func testParkedPortraitCanRecoverWhenItsSpeculativeStillFailed() throws {
+        let log = CaptureLog()
+        let surface = Surface()
+        var retry: (@MainActor () -> Void)?
+        let presenter = NiriEdgePictures(
+            capture: log.capture,
+            scheduleStillRetry: { _, action in
+                retry = action
+                return Task {}
+            },
+            makeSurface: { surface }, activate: { _, _ in }
+        )
+        let warm = [token: display.size]
+        presenter.reconcile(plan(warm: warm))
+        try XCTUnwrap(log.completions.first)(nil)
+        XCTAssertNil(retry)
+
+        presenter.reconcile(plan(warm: warm, pictured: true))
+        try XCTUnwrap(retry)()
+        let still = try image()
+        try XCTUnwrap(log.completions.dropFirst().first)(still)
+        XCTAssertTrue(surface.image === still)
+        XCTAssertNil(presenter.pictures[token]?.captureRetry)
+    }
+
     func testPrewarmedImageMountsImmediatelyAndOneMotionRefreshReplacesIt() throws {
         let log = CaptureLog()
         let surface = Surface()
@@ -275,6 +337,62 @@ final class NiriPicturePrewarmingTests: XCTestCase {
         }
     }
 
+    func testTurningSharedEdgePreviewsOffDestroysTheirSpareSurfaces() {
+        let factory = SurfaceFactory()
+        let presenter = presenter(factory)
+        let warm = [token: display.size, WindowToken(pid: token.pid, windowId: token.windowId + 1): display.size]
+        presenter.reconcile(sharedEdgePlan(warm: warm, previews: true))
+        XCTAssertEqual(presenter.spareSurfaces.count, warm.count)
+        presenter.reconcile(sharedEdgePlan(warm: warm, previews: false))
+        XCTAssertTrue(presenter.spareSurfaces.isEmpty)
+        XCTAssertEqual(factory.made.filter(\.destroyed).count, warm.count)
+    }
+
+    func testTurningSharedEdgePreviewsOffKeepsSparesAPortraitWorkspaceStillWarms() {
+        let factory = SurfaceFactory()
+        let presenter = presenter(factory)
+        let portraitWarm = [WindowToken(pid: token.pid, windowId: token.windowId + 1): display.size]
+        let landscapeWarm = [token: display.size]
+        presenter.reconcile(plan(warm: portraitWarm, workspace: WorkspaceDescriptor.ID()))
+        presenter.reconcile(sharedEdgePlan(warm: landscapeWarm, previews: true))
+        XCTAssertEqual(presenter.spareSurfaces.count, portraitWarm.count + landscapeWarm.count)
+        presenter.reconcile(sharedEdgePlan(warm: landscapeWarm, previews: false))
+        XCTAssertEqual(presenter.spareSurfaces.count, portraitWarm.count)
+        XCTAssertEqual(factory.made.filter(\.destroyed).count, landscapeWarm.count)
+    }
+
+    func testLeavingAWorkspaceDestroysItsSpareSurfaces() {
+        let factory = SurfaceFactory()
+        let presenter = presenter(factory)
+        let warm = [token: display.size]
+        presenter.reconcile(sharedEdgePlan(warm: warm, previews: true))
+        XCTAssertEqual(presenter.spareSurfaces.count, warm.count)
+        presenter.retainWorkspaces([])
+        XCTAssertTrue(presenter.spareSurfaces.isEmpty)
+        XCTAssertEqual(factory.made.filter(\.destroyed).count, warm.count)
+    }
+
+    @MainActor
+    private final class SurfaceFactory {
+        var made: [Surface] = []
+
+        func make() -> any NiriEdgePictureSurface {
+            let surface = Surface()
+            made.append(surface)
+            return surface
+        }
+    }
+
+    private func presenter(_ factory: SurfaceFactory) -> NiriEdgePictures {
+        NiriEdgePictures(capture: CaptureLog().capture, makeSurface: factory.make, activate: { _, _ in })
+    }
+
+    private func sharedEdgePlan(warm: [WindowToken: CGSize], previews: Bool) -> WorkspaceLayoutPlan {
+        var plan = plan(warm: warm, orientation: .horizontal)
+        plan.diff.showsSharedEdgePreviews = previews
+        return plan
+    }
+
     private func presenter(_ log: CaptureLog, surface: Surface = Surface()) -> NiriEdgePictures {
         NiriEdgePictures(capture: log.capture, makeSurface: { surface }, activate: { _, _ in })
     }
@@ -289,7 +407,8 @@ final class NiriPicturePrewarmingTests: XCTestCase {
         motion: [WindowToken: CGSize] = [:],
         pictured: Bool = false,
         orientation: Monitor.Orientation = .vertical,
-        workspace: WorkspaceDescriptor.ID? = nil
+        workspace: WorkspaceDescriptor.ID? = nil,
+        scale: CGFloat = 1
     ) -> WorkspaceLayoutPlan {
         let workspaceId = workspace ?? self.workspaceId
         var diff = WorkspaceLayoutDiff()
@@ -301,7 +420,7 @@ final class NiriPicturePrewarmingTests: XCTestCase {
             workspaceId: workspaceId,
             monitor: LayoutMonitorSnapshot(
                 monitorId: .init(displayId: 1), displayId: 1, frame: display, visibleFrame: display,
-                workingFrame: display, fullscreenLayoutFrame: display, scale: 1, orientation: orientation
+                workingFrame: display, fullscreenLayoutFrame: display, scale: scale, orientation: orientation
             ),
             sessionPatch: WorkspaceSessionPatch(workspaceId: workspaceId), diff: diff,
             isAnimationTick: !settled

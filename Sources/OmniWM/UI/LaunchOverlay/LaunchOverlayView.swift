@@ -27,11 +27,11 @@ struct LaunchTextChoreography {
         }
     }
 
-    static let prefix = String(localized: "Do what you love")
+    static let prefix = "Do what you love"
     static let words = [
-        String(localized: "easier."),
-        String(localized: "faster."),
-        String(localized: "better.")
+        "easier.",
+        "faster.",
+        "better."
     ]
     static let totalDuration: CFTimeInterval = 1.9
     static let backdropEntryWindow: ClosedRange<CFTimeInterval> = 0.00 ... 0.20
@@ -144,8 +144,10 @@ struct LaunchOverlayLayout {
     private static func textMetrics(fontSize: CGFloat) -> TextMetrics {
         let prefixFont = NSFont.systemFont(ofSize: fontSize, weight: .regular)
         let wordFont = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
-        let prefixWidth = ceil((LaunchTextChoreography.prefix as NSString).size(withAttributes: [.font: prefixFont])
-            .width)
+        let prefixWidth = ceil(
+            (LaunchTextChoreography.prefix as NSString).size(withAttributes: [.font: prefixFont])
+                .width
+        )
         let wordWidth = ceil(
             LaunchTextChoreography.words
                 .map { ($0 as NSString).size(withAttributes: [.font: wordFont]).width }

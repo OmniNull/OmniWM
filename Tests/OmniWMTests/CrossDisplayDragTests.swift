@@ -1442,7 +1442,7 @@ final class CrossDisplayDragTests: XCTestCase {
         _ fixture: Fixture
     ) throws {
         XCTAssertTrue(fixture.controller.commitWorkspaceBarDrop(
-            .niriStack(workspaceId, target: target, position: .after),
+            .niriStack(workspaceId, target: target, position: .before),
             source: .init(tokens: [token], workspaceId: workspaceId, isFloating: false)
         ))
         XCTAssertTrue(try XCTUnwrap(fixture.niri.findColumn(

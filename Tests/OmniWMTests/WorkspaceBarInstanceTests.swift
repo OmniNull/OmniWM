@@ -2,8 +2,10 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Observation
 @testable import OmniWM
 import SwiftUI
+import Synchronization
 import XCTest
 
 @MainActor
@@ -46,6 +48,33 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         instance.updateSnapshot(changed)
         XCTAssertEqual(instance.measuredLength(for: changed, slice: .all), 120)
         XCTAssertEqual(fixture.measurementView.measurementCount, 2)
+        XCTAssertEqual(instance.model.snapshot, changed)
+    }
+
+    func testSnapshotObservationFiresOnlyForChangedInput() {
+        let fixture = makeFixture()
+        let instance = fixture.instance
+        let snapshot = instance.model.snapshot
+        let changes = Mutex(0)
+        defer { instance.primary.panel.close() }
+
+        withObservationTracking {
+            _ = instance.model.snapshot
+        } onChange: {
+            changes.withLock { $0 += 1 }
+        }
+
+        instance.updateSnapshot(snapshot)
+        XCTAssertEqual(changes.withLock { $0 }, 0)
+
+        let changed = WorkspaceBarSnapshot(
+            projection: snapshot.projection,
+            backgroundOpacity: snapshot.backgroundOpacity,
+            barHeight: snapshot.barHeight,
+            secureInputActive: !snapshot.secureInputActive
+        )
+        instance.updateSnapshot(changed)
+        XCTAssertEqual(changes.withLock { $0 }, 1)
         XCTAssertEqual(instance.model.snapshot, changed)
     }
 

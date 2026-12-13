@@ -66,13 +66,13 @@ struct WorkspaceBarIconOverridesSection: View {
 
     var body: some View {
         Section("App Icon Overrides — All Monitors") {
-            SettingsCaption(localized: "Shared by all styles")
+            SettingsCaption("Shared by all styles")
             SettingsCaption(
-                localized: "Choose an icon packaged inside an app, or select an image file. Runtime-generated Dock icons may not be available. Other OmniWM surfaces keep the standard icon."
+                "Choose an icon packaged inside an app, or select an image file. Runtime-generated Dock icons may not be available. Other OmniWM surfaces keep the standard icon."
             )
 
             if candidates.isEmpty {
-                SettingsCaption(localized: "No managed apps with bundle IDs are currently available.")
+                SettingsCaption("No managed apps with bundle IDs are currently available.")
             } else {
                 ForEach(candidates) { candidate in
                     WorkspaceBarIconOverrideRow(
@@ -245,7 +245,7 @@ private struct WorkspaceBarIconOverrideRow: View {
             Spacer()
 
             HStack(spacing: 6) {
-                Button(hasOverride ? String(localized: "Replace…") : String(localized: "Choose…"), action: choose)
+                Button(hasOverride ? "Replace…" : "Choose…", action: choose)
                 if hasOverride {
                     Button("Remove", action: remove)
                 }

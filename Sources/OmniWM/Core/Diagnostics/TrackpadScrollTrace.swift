@@ -68,7 +68,8 @@ enum TrackpadScrollTrace {
         case termination(reason: String, required: Int, fingers: Int, held: Double)
         case workspacePresentation(
             renderer: String, action: String, progress: Double, velocity: Double? = nil,
-            projectedProgress: Double? = nil, target: Double? = nil, allowFlick: Bool? = nil
+            projectedProgress: Double? = nil, target: Double? = nil, allowFlick: Bool? = nil,
+            flightSerial: Int? = nil
         )
         case workspaceFallback(cumulative: Double, velocity: Double, allowFlick: Bool, fired: Bool)
         case workspaceHandoff(windowId: UInt32, incoming: Bool, coverage: Double, expected: CGRect, observed: CGRect)
@@ -100,10 +101,20 @@ enum TrackpadScrollTrace {
             "recognition mode=\(mode) x=\(x) y=\(y) dx=\(dx) dy=\(dy) interval=\(interval)"
         case let .termination(reason, required, fingers, held):
             "termination reason=\(reason) required=\(required) fingers=\(fingers) held=\(held)"
-        case let .workspacePresentation(renderer, action, progress, velocity, projected, target, allowFlick):
+        case let .workspacePresentation(
+            renderer,
+            action,
+            progress,
+            velocity,
+            projected,
+            target,
+            allowFlick,
+            flightSerial
+        ):
             "workspace-presentation renderer=\(renderer) action=\(action) progress=\(progress)"
                 + " velocity=\(decimal(velocity)) projected=\(decimal(projected)) target=\(decimal(target))"
                 + " allowFlick=\(allowFlick.map(String.init) ?? "none")"
+                + (flightSerial.map { " flight_serial=\($0)" } ?? "")
         case let .workspaceHandoff(windowId, incoming, coverage, expected, observed):
             "workspace-handoff win=\(windowId) side=\(incoming ? "incoming" : "outgoing")"
                 + " coverage=\(decimal(coverage)) expected=\(expected) observed=\(observed)"

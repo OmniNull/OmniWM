@@ -50,6 +50,14 @@ enum Screen {
         ))
     }
 
+    static func windowServerFrame(_ number: Int) -> CGRect? {
+        guard let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]],
+              let bounds = list.first?[kCGWindowBounds as String] as? NSDictionary,
+              let quartz = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+        else { return nil }
+        return CGRect(x: quartz.minX, y: mainBounds().height - quartz.maxY, width: quartz.width, height: quartz.height)
+    }
+
     static func displays() -> [[String: Any]] {
         var count: UInt32 = 0
         CGGetActiveDisplayList(0, nil, &count)

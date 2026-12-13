@@ -71,8 +71,10 @@ final class ShellComponentAssetTests: XCTestCase {
             XCTAssertThrowsError(try ShellAsset(reference, packages: packages), reference)
         }
         let library = ShellShaderLibrary()
-        XCTAssertNotNil(library
-            .program(source: "@omni-asset:stock/../secret.metal", directories: [], packages: packages).failure)
+        XCTAssertNotNil(
+            library
+                .program(source: "@omni-asset:stock/../secret.metal", directories: [], packages: packages).failure
+        )
     }
 
     func testImagePreparationUsesPackageIdentityAndRejectsSymlinkEscape() async throws {

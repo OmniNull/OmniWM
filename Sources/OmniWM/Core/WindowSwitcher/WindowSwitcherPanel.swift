@@ -73,7 +73,7 @@ final class WindowSwitcherPanel: NSPanel {
             self, selector: #selector(didScroll), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView
         )
-        setAccessibilityLabel(String(localized: "Window Switcher"))
+        setAccessibilityLabel("Window Switcher")
     }
 
     override var canBecomeKey: Bool {
@@ -204,17 +204,19 @@ final class WindowSwitcherPanel: NSPanel {
 
     private func layoutFooter(content: Content, selectedIndex: Int, width: CGFloat) {
         let scopeTitle = switch content.scope {
-        case .activeWorkspace: String(localized: "Active Workspace")
-        case .visibleWorkspaces: String(localized: "Visible Workspaces")
-        case .allWorkspaces: String(localized: "All Workspaces")
+        case .activeWorkspace: "Active Workspace"
+        case .visibleWorkspaces: "Visible Workspaces"
+        case .allWorkspaces: "All Workspaces"
         }
         let scopeButton = NSButton(title: scopeTitle, target: self, action: #selector(cycleScope))
         scopeButton.bezelStyle = .rounded
-        scopeButton.toolTip = String(localized: "Press S to change workspace scope")
+        scopeButton.toolTip = "Press S to change workspace scope"
         effectView.addSubview(scopeButton)
-        let count = NSTextField(labelWithString: content.items.isEmpty
-            ? String(localized: "No windows in this workspace")
-            : String(localized: "\(selectedIndex + 1) of \(content.items.count)"))
+        let count = NSTextField(
+            labelWithString: content.items.isEmpty
+                ? "No windows in this workspace"
+                : "\(selectedIndex + 1) of \(content.items.count)"
+        )
         count.alignment = .right
         count.font = .systemFont(ofSize: 11)
         count.textColor = .secondaryLabelColor
@@ -226,7 +228,7 @@ final class WindowSwitcherPanel: NSPanel {
     }
 
     private func layoutEmptyState(size: CGSize) {
-        let message = NSTextField(wrappingLabelWithString: String(localized: "No windows in this workspace"))
+        let message = NSTextField(wrappingLabelWithString: "No windows in this workspace")
         message.alignment = .center
         message.textColor = .secondaryLabelColor
         message.frame = CGRect(x: 16, y: size.height / 2 - 20, width: size.width - 32, height: 40)

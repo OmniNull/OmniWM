@@ -140,7 +140,7 @@ final class ShellStyleManifestTests: XCTestCase {
         XCTAssertEqual(ShellConfig.load(shellDirectory: shell)?.profile, profile)
     }
 
-    func testEveryRepositoryStyleShipsAManifestAndTablesTheAppCanRead() throws {
+    func testEveryRepositoryStyleShipsAReadableManifest() throws {
         let names = try ShellStyleFixture.names()
         XCTAssertFalse(names.isEmpty)
         for style in names {
@@ -149,28 +149,12 @@ final class ShellStyleManifestTests: XCTestCase {
             XCTAssertEqual(manifest.name, style)
             let declared = try ShellLuauFixture.table(at: source.appendingPathComponent("shell.luau"))
             XCTAssertEqual(manifest.barEffect != nil, declared["barShader"] != nil, style)
-            let tables = (try? FileManager.default.contentsOfDirectory(
-                at: source.appendingPathComponent(ShellStrings.folder), includingPropertiesForKeys: nil
-            )) ?? []
-            for table in tables {
-                let strings = try ShellStrings.load(
-                    [source],
-                    localization: table.deletingPathExtension().lastPathComponent
-                )
-                XCTAssertFalse(strings.table.isEmpty, table.path)
-            }
         }
     }
 
     @MainActor
     func testStyleCardsShowTheManifestTitleAndSummaryInEnglish() async throws {
         try write(required)
-        let strings = folder.appendingPathComponent(ShellStrings.folder, isDirectory: true)
-        try FileManager.default.createDirectory(at: strings, withIntermediateDirectories: true)
-        try "return { [\"\(title)\"] = \"Sonde\", [\"\(summary)\"] = \"Ein Probestil.\" }".write(
-            to: strings.appendingPathComponent("\(ShellStrings.appLocalization).luau"), atomically: true,
-            encoding: .utf8
-        )
         let plain = "handmade"
         try FileManager.default.createDirectory(
             at: shell.appendingPathComponent(plain),

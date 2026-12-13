@@ -158,7 +158,7 @@ private final class HostedFocusFixture {
                 },
                 raiseWindow: { _ in recorder.operations.append(.externalRaise) },
                 orderWindow: { _ in recorder.operations.append(.externalOrder) },
-                hasOverlappingWindowsAbove: { windowId, candidates in
+                hasOverlappingWindowsAbove: { windowId, candidates, _ in
                     recorder.coverageQueries.append((windowId, candidates))
                     return recorder.covered
                 }

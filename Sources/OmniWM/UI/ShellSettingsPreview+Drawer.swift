@@ -34,7 +34,7 @@ extension ShellSettingsPreview {
         var inputs: [ShellWidgetSourceLoader.Input] = []
         for (name, source) in zip(request.names, request.sources) {
             guard let source else {
-                panels[name] = .failed(String(localized: "\(ShellBarLayout.title(of: name)) is not installed."))
+                panels[name] = .failed("\(ShellBarLayout.title(of: name)) is not installed.")
                 continue
             }
             inputs.append(ShellWidgetSourceLoader.Input(
@@ -49,7 +49,7 @@ extension ShellSettingsPreview {
     static func drawerImage(_ id: String, request: Request, renderBudget: UInt64) async throws -> CGImage {
         let config = request.config
         guard let drawer = config.drawers.first(where: { $0.id == id }) else {
-            throw ShellScriptFailure(kind: .runtime, message: String(localized: "This drawer no longer exists."))
+            throw ShellScriptFailure(kind: .runtime, message: "This drawer no longer exists.")
         }
         var seen: Set<String> = []
         let inputs = drawer.widgets.filter { seen.insert($0).inserted }.compactMap { input($0, config: config) }
@@ -68,7 +68,7 @@ extension ShellSettingsPreview {
         }
         try Task.checkCancellation()
         guard !images.isEmpty else {
-            throw ShellScriptFailure(kind: .runtime, message: String(localized: "This drawer has nothing to show."))
+            throw ShellScriptFailure(kind: .runtime, message: "This drawer has nothing to show.")
         }
         return try compose(images, chrome: drawer.chrome, request: request)
     }

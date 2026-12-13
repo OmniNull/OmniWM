@@ -22,6 +22,8 @@ struct WindowDecisionDebugSnapshot: Equatable, Sendable {
     let scratchpad: ScratchpadIndex?
     let minWidth: Double?
     let minHeight: Double?
+    let borderPlacement: BorderPlacement?
+    let exemptFromInactiveDimming: Bool
     let initialNiriContainerPrimarySpan: Double?
     let ruleProvenance: WindowRuleProvenance
     let heuristicReasons: [AXWindowHeuristicReason]
@@ -72,6 +74,10 @@ struct WindowDecisionDebugSnapshot: Equatable, Sendable {
             "minWidthRuleId=\(ruleIdDescription(ruleProvenance.minWidth))",
             "minHeight=\(stringValue(minHeight))",
             "minHeightRuleId=\(ruleIdDescription(ruleProvenance.minHeight))",
+            "borderPlacement=\(borderPlacement?.rawValue ?? "nil")",
+            "borderPlacementRuleId=\(ruleIdDescription(ruleProvenance.borderPlacement))",
+            "exemptFromInactiveDimming=\(exemptFromInactiveDimming)",
+            "exemptFromInactiveDimmingRuleId=\(ruleIdDescription(ruleProvenance.exemptFromInactiveDimming))",
             "initialNiriContainerPrimarySpan=\(stringValue(initialNiriContainerPrimarySpan))",
             "initialNiriContainerPrimarySpanRuleId=\(ruleIdDescription(ruleProvenance.initialContainerPrimarySpan))",
             "heuristicReasons=\(heuristicReasons.map(\.rawValue).joined(separator: ","))",

@@ -162,10 +162,12 @@ struct ShellDesktopEditorPage: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity).frame(height: 52)
                 }
-                Text(editor.monitor == nil
-                    ? String(localized: "Sample data and schematic geometry. Your desktop uses live information.")
-                    : String(localized: "Sample data at this display’s bar geometry."))
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(
+                    editor.monitor == nil
+                        ? "Sample data and schematic geometry. Your desktop uses live information."
+                        : "Sample data at this display’s bar geometry."
+                )
+                .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 20)

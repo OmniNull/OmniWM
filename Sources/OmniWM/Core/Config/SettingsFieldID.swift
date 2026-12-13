@@ -3,10 +3,10 @@
 
 enum SettingsFieldID: String, CaseIterable {
     case appRules, appTheming, appearance, borders, clipboard, commandPalette, dwindle, focus, gaps, general, gestures
-    case hiddenBar, hotkeys, island, keyboardModes, launcher, monitorBarOverrides, monitorDwindleOverrides
-    case monitorGapOverrides, monitorNiriOverrides, monitorOrientationOverrides, monitors, mouseWarp, niri, overview
-    case quakeTerminal, routing, scratchpads, shellPermissions, statusBar, statusMenu, windowSwitcher, workspaceBar
-    case workspaces
+    case hiddenBar, hotkeys, island, keyboardModes, launcher, monitorBarOverrides, monitorBorderOverrides
+    case monitorDwindleOverrides, monitorGapOverrides, monitorNiriOverrides, monitorOrientationOverrides, monitors
+    case mouseWarp, niri, overview, quakeTerminal, routing, scratchpads, shellPermissions, statusBar, statusMenu
+    case windowSwitcher, workspaceBar, workspaces
     case appThemingCustom = "appTheming.custom"
     case appThemingGhostty = "appTheming.ghostty"
     case appThemingGhosttyEnabled = "appTheming.ghostty.enabled"
@@ -16,6 +16,8 @@ enum SettingsFieldID: String, CaseIterable {
     case appThemingNeovimEnabled = "appTheming.neovim.enabled"
     case appThemingTerminalColors = "appTheming.terminalColors"
     case appearanceTabRailAppIcons = "appearance.tabRailAppIcons"
+    case appearanceTabRailMode = "appearance.tabRailMode"
+    case bordersAboveWindows = "borders.aboveWindows"
     case bordersColor = "borders.color"
     case bordersDarkColor = "borders.darkColor"
     case bordersEnabled = "borders.enabled"
@@ -35,6 +37,10 @@ enum SettingsFieldID: String, CaseIterable {
     case bordersGradientEnabled = "borders.gradient.enabled"
     case bordersGradientEnd = "borders.gradient.end"
     case bordersGradientStart = "borders.gradient.start"
+    case bordersInactiveWindowDimming = "borders.inactiveWindowDimming"
+    case bordersInactiveWindowDimmingDirection = "borders.inactiveWindowDimming.direction"
+    case bordersInactiveWindowDimmingEnabled = "borders.inactiveWindowDimming.enabled"
+    case bordersInactiveWindowDimmingStrength = "borders.inactiveWindowDimming.strength"
     case bordersWidth = "borders.width"
     case clipboardHistoryEnabled = "clipboard.historyEnabled"
     case clipboardIgnoredTypes = "clipboard.ignoredTypes"
@@ -79,7 +85,6 @@ enum SettingsFieldID: String, CaseIterable {
     case generalHotkeysEnabled = "general.hotkeysEnabled"
     case generalHyperKeyModifiers = "general.hyperKeyModifiers"
     case generalIpcEnabled = "general.ipcEnabled"
-    case generalLanguage = "general.language"
     case generalPausePalettePasteDuringSecureInput = "general.pausePalettePasteDuringSecureInput"
     case generalPreventSleepEnabled = "general.preventSleepEnabled"
     case generalRestoreReopenedAppWindows = "general.restoreReopenedAppWindows"
@@ -92,6 +97,7 @@ enum SettingsFieldID: String, CaseIterable {
     case gesturesDwindleGroupDragAcrossDisplays = "gestures.dwindleGroupDragAcrossDisplays"
     case gesturesFingerCount = "gestures.fingerCount"
     case gesturesInvertDirection = "gestures.invertDirection"
+    case gesturesMouseResizeModifier = "gestures.mouseResizeModifier"
     case gesturesMouseWheelSensitivity = "gestures.mouseWheelSensitivity"
     case gesturesOverviewGestureEnabled = "gestures.overviewGestureEnabled"
     case gesturesOverviewGestureFingerCount = "gestures.overviewGestureFingerCount"
@@ -143,6 +149,7 @@ enum SettingsFieldID: String, CaseIterable {
     case niriMoveWindowStacksIntoColumn = "niri.moveWindowStacksIntoColumn"
     case niriOverscrollVisibleStripPercent = "niri.overscrollVisibleStripPercent"
     case niriResizeStepPercent = "niri.resizeStepPercent"
+    case niriShowSharedEdgePreviews = "niri.showSharedEdgePreviews"
     case niriShrinkToFit = "niri.shrinkToFit"
     case niriSingleWindowFit = "niri.singleWindowFit"
     case niriVisibleContainerCount = "niri.visibleContainerCount"
@@ -186,6 +193,7 @@ enum SettingsFieldID: String, CaseIterable {
     case routingArrangements = "routing.arrangements"
     case routingMode = "routing.mode"
     case scratchpadsLabels = "scratchpads.labels"
+    case shellPermissionsLinks = "shellPermissions.links"
     case shellPermissionsPrograms = "shellPermissions.programs"
     case shellPermissionsServices = "shellPermissions.services"
     case shellPermissionsServicesLyrics = "shellPermissions.services.lyrics"

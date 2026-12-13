@@ -73,6 +73,7 @@ extension AXManager {
         guard !positionsAllowedToWrite([position], allowInactive: true).isEmpty else { return }
         clearSkyLightLivePosition(for: target.windowId)
         parkLedger.markParkPending(target)
+        borderBoundsObservation.windowChanged(target.windowId)
         let submission = applyPosition(position)
         if submission == .submitted {
             recordSkyLightMove(windowId: target.windowId, origin: target.frame.origin)

@@ -146,8 +146,10 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         _ = session.admit(pid: 921, windowId: 521, title: "Alpha", to: session.second)
         session.manager.flushPersistedWindowRestoreCatalogNow()
 
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings
+                .loadPersistedWindowRestoreCatalog()
+        )
         let relaunched = fixture.admit(pid: 922, windowId: 523, title: "Launch", to: fixture.first)
         XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
         fixture.manager.setWorkspace(for: relaunched, to: fixture.third)
@@ -255,8 +257,10 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         session.clock.now += PersistedRestoreCatalogStore.relaunchClaimPeriod + Self.boundaryStep
         XCTAssertTrue(session.manager.persistedRestoreCatalogStore.claimableDepartedEntries.isEmpty)
 
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings
+                .loadPersistedWindowRestoreCatalog()
+        )
         let relaunched = fixture.admit(pid: 911, windowId: 511, title: "T3 Code (Nightly)", to: fixture.first)
 
         XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
@@ -333,8 +337,10 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         _ = session.admit(pid: 931, windowId: 531, title: "Alpha", to: session.second)
         session.manager.flushPersistedWindowRestoreCatalogNow()
 
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings
+                .loadPersistedWindowRestoreCatalog()
+        )
         let unsaved = fixture.admit(pid: 931, windowId: 532, title: "Launch", to: fixture.first)
         let saved = fixture.admit(pid: 931, windowId: 531, title: "Alpha", to: fixture.first)
 

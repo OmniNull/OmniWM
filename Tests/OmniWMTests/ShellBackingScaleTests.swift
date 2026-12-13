@@ -152,11 +152,13 @@ final class ShellBackingScaleTests: XCTestCase {
         let iconBitmap = try XCTUnwrap(surface.iconImages.values.first)
         XCTAssertEqual(iconBitmap.width, expectedIcon.width)
         XCTAssertEqual(iconBitmap.height, expectedIcon.height)
-        let configured = try XCTUnwrap(NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(
-                pointSize: CGFloat(ShellTextStyle.symbolSize(for: 0)),
-                weight: ShellTextStyle.symbolWeight(for: 0)
-            )))
+        let configured = try XCTUnwrap(
+            NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(
+                    pointSize: CGFloat(ShellTextStyle.symbolSize(for: 0)),
+                    weight: ShellTextStyle.symbolWeight(for: 0)
+                ))
+        )
         var symbolDemand = CGRect(
             origin: .zero,
             size: CGSize(width: configured.size.width * nextScale, height: configured.size.height * nextScale)

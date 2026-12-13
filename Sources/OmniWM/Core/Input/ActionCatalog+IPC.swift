@@ -19,6 +19,7 @@ extension ActionCatalog {
         case .rescueOffscreenWindows: .rescueOffscreenWindows
         case let .fullscreen(command): .fullscreen(command)
         case let .presentation(command): .presentation(command)
+        case let .inactiveDimming(command): .inactiveDimming(command.name)
         case let .media(command): .media(command)
         case let .keyboardMode(command): .keyboardMode(command)
         case .configFunction,
@@ -29,6 +30,7 @@ extension ActionCatalog {
              .openApp,
              .windowMark,
              .openWelcome,
+             .openCommunity,
              .renameWorkspace,
              .paletteShortcut,
              .overviewShortcut:

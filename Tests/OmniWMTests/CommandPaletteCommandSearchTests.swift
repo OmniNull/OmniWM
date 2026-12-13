@@ -78,14 +78,22 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         controller.settings.updateBinding(for: "openCommandPalette", newBinding: binding)
         let items = CommandPaletteSearch.buildCommandItems(from: controller)
 
-        XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "adjacent monitor")
-            .contains { $0.id == "moveWindowToMonitor.left" })
-        XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "container and column")
-            .contains { $0.id == "moveColumnToFirst" })
-        XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "dwindle")
-            .contains { $0.id == "moveColumn.up" })
-        XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: binding.humanReadableString)
-            .contains { $0.id == "openCommandPalette" })
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: "adjacent monitor")
+                .contains { $0.id == "moveWindowToMonitor.left" }
+        )
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: "container and column")
+                .contains { $0.id == "moveColumnToFirst" }
+        )
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: "dwindle")
+                .contains { $0.id == "moveColumn.up" }
+        )
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: binding.humanReadableString)
+                .contains { $0.id == "openCommandPalette" }
+        )
         XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "not-a-real-command-phrase").isEmpty)
     }
 
@@ -103,17 +111,21 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         )
     }
 
-    func testSearchMatchesLocalizedTitleAndCanonicalEnglishTitle() {
-        let translated = item(id: "translated", title: "Focus Left", localizedTitle: "Фокус налево")
+    func testSearchFoldsCaseInNonASCIITitles() {
+        let title = "Фокус налево"
+        let unicode = item(id: "unicode", title: title)
 
-        XCTAssertEqual(CommandPaletteSearch.filterCommandItems([translated], query: "фокус").map(\.id), ["translated"])
-        XCTAssertEqual(CommandPaletteSearch.filterCommandItems([translated], query: "focus").map(\.id), ["translated"])
+        XCTAssertEqual(
+            CommandPaletteSearch.filterCommandItems([unicode], query: title.lowercased()).map(\.id), ["unicode"]
+        )
+        XCTAssertEqual(
+            CommandPaletteSearch.filterCommandItems([unicode], query: title.uppercased()).map(\.id), ["unicode"]
+        )
     }
 
     private func item(
         id: String,
         title: String,
-        localizedTitle: String? = nil,
         category: HotkeyCategory = .workspace,
         keywords: [String] = [],
         shortcutSearchTerms: [String] = []
@@ -123,7 +135,6 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
                 id: id,
                 command: .openCommandPalette,
                 title: title,
-                localizedTitle: localizedTitle ?? title,
                 keywords: keywords,
                 category: category,
                 visibility: .normal,

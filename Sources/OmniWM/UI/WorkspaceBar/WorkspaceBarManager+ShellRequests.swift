@@ -30,21 +30,25 @@ extension WorkspaceBarManager {
         }
     }
 
-    private func performBarClick(_ click: ShellBarClick, monitor: Monitor.ID, controller: WMController) -> Bool {
+    private func performBarClick(
+        _ click: ShellBarClick, monitor: Monitor.ID, controller: WMController
+    ) -> ExternalCommandResult? {
         switch click {
         case let .focusWindow(token):
-            guard let handle = controller.workspaceManager.handle(for: token) else { return false }
+            guard let handle = controller.workspaceManager.handle(for: token) else { return nil }
             controller.focusWindowFromBar(handle: handle)
         case let .focusWorkspace(rawName):
-            guard let workspaceId = controller.workspaceManager.workspaceId(named: rawName) else { return false }
+            guard let workspaceId = controller.workspaceManager.workspaceId(named: rawName) else { return nil }
             controller.focusWorkspaceFromBar(id: workspaceId)
         case let .toggleScratchpad(index):
-            controller.activateScratchpadFromBar(index: index, on: monitor)
+            return controller.activateScratchpadFromBar(index: index, on: monitor)
         }
-        return true
+        return .executed
     }
 
-    func performShellRequest(_ request: ShellRequest, origin: ShellCommandOrigin) {
+    func performShellRequest(
+        _ request: ShellRequest, origin: ShellCommandOrigin, useOriginMonitor: Bool = false
+    ) {
         guard let controller else { return }
         let route: @MainActor @Sendable (IPCCommandRouter) -> ExternalCommandResult
         switch request {
@@ -66,23 +70,41 @@ extension WorkspaceBarManager {
                 showHiddenBarMenu(key, origin: origin)
             }
             return
-        case let .command(command): route = { $0.handle(command) }
+        case let .command(command):
+            let monitor = useOriginMonitor ? origin.monitor : nil
+            route = { $0.handle(command, originatingMonitor: monitor) }
         case let .window(window): route = { $0.handle(window) }
         }
         if let click = Self.barClick(for: request, sessionToken: shellSessionToken),
-           performBarClick(click, monitor: origin.monitor, controller: controller)
+           let result = performBarClick(click, monitor: origin.monitor, controller: controller)
         {
+            if result != .executed, result != .noChange, let command = origin.command {
+                origin.report?("\"\(command)\" failed: \(result)")
+            }
             return
         }
+        submitShellRequest(route, origin: origin, controller: controller)
+    }
+
+    private func submitShellRequest(
+        _ route: @escaping @MainActor @Sendable (IPCCommandRouter) -> ExternalCommandResult,
+        origin: ShellCommandOrigin, controller: WMController
+    ) {
+        let isCurrent = origin.isCurrent
         let sessionToken = shellSessionToken
         let perform: @MainActor @Sendable (WMController) -> ExternalCommandResult = { controller in
-            route(IPCCommandRouter(controller: controller, sessionToken: sessionToken))
+            guard isCurrent?() != false else { return .notFound }
+            return route(IPCCommandRouter(controller: controller, sessionToken: sessionToken))
         }
         let widget = origin.widget
         let command = origin.command
+        let reportFailure = origin.report
         let report: @MainActor @Sendable (ExternalCommandResult) -> Void = { [weak self] result in
-            guard let widget, let command, result != .executed, result != .noChange else { return }
-            self?.shellHost?.logCommandFailure("\"\(command)\" failed: \(result)", widget: widget)
+            guard let command, result != .executed, result != .noChange else { return }
+            let reason = isCurrent?() == false ? "source_surface_unavailable" : String(describing: result)
+            let message = "\"\(command)\" failed: \(reason)"
+            if let reportFailure { reportFailure(message) }
+            else if let widget { self?.shellHost?.logCommandFailure(message, widget: widget) }
         }
         if !EventIntake.post(.ipcCommand(IPCCommandIntake(perform: perform, completion: report))) {
             report(perform(controller))

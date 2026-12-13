@@ -124,7 +124,9 @@ final class ConfigScriptHostTests: XCTestCase {
             let request = try XCTUnwrap(IPCCommandRequest(commandWords: words), descriptor.sortKey)
             XCTAssertEqual(request.name, descriptor.name, descriptor.sortKey)
             let command = try XCTUnwrap(HotkeyCommand(direct: request.command), descriptor.sortKey)
-            let parameters = words.dropFirst().map(\.debugDescription).joined(separator: ", ")
+            let literals = descriptor.commandWords.dropFirst().map(\.debugDescription)
+                + zip(descriptor.arguments, arguments).map { $0.acceptsConfigNumber ? $1 : $1.debugDescription }
+            let parameters = literals.joined(separator: ", ")
             return ("omniwm.keymap.set('\(chord)', omniwm.cmd.\(member)(\(parameters)))", command)
         }
         let result = try await evaluate(cases.map(\.0).joined(separator: "\n"))

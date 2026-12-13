@@ -205,11 +205,9 @@ extension WMController {
         Task { @MainActor in
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = String(localized: "Enable “Displays have separate Spaces”")
-            alert.informativeText = String(localized:
-                "OmniWM requires the macOS setting “Displays have separate Spaces.” Turn it on in System Settings > Desktop & Dock > Mission Control, then log out and back in. Window management stays paused until it is enabled."
-            )
-            alert.addButton(withTitle: String(localized: "OK"))
+            alert.messageText = "Enable “Displays have separate Spaces”"
+            alert.informativeText = "OmniWM requires the macOS setting “Displays have separate Spaces.” Turn it on in System Settings > Desktop & Dock > Mission Control, then log out and back in. Window management stays paused until it is enabled."
+            alert.addButton(withTitle: "OK")
             _ = alert.runModal()
         }
     }
@@ -220,7 +218,8 @@ extension WMController {
             fileURL: fileURL,
             settings: settings,
             loader: configScriptLoader,
-            wmController: self
+            wmController: self,
+            recipeStore: flexRecipeStore
         ) { [weak self] resolution in
             guard let self else { return }
             updateHotkeyBindings(settings.hotkeyBindings, scriptResolution: resolution)
@@ -258,8 +257,10 @@ extension WMController {
             enabledBindings,
             systemHyperTrigger: settings.systemHyperTrigger,
             namedModes: resolved?.namedModes,
-            force: force
+            force: force,
+            preservingRegistrations: resolved?.preservingRegistrations == true
         )
+        keyboardModeIndicator.commandLabels = resolved?.commandLabels ?? [:]
         mouseEventHandler.syncTapFilterSnapshot()
         if scriptResolution == nil {
             configScript?.publishDiagnostics(overrides: resolved?.overrides)

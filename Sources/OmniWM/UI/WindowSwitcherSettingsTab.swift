@@ -16,12 +16,12 @@ struct WindowSwitcherSettingsTab: View {
                         controller.updateWindowSwitcherSettings()
                     }
                 SettingsCaption(
-                    localized: "Hold Command or Option and press Tab to cycle windows. Shift reverses, release selects, and Escape cancels."
+                    "Hold Command or Option and press Tab to cycle windows. Shift reverses, release selects, and Escape cancels."
                 )
                 if settings.windowSwitcher.enabled {
                     shortcutControls
                     SettingsCaption(
-                        localized: "Each shortcut opens its assigned workspace scope. Last Used Scope remembers your choice."
+                        "Each shortcut opens its assigned workspace scope. Last Used Scope remembers your choice."
                     )
                     Picker("Window Order", selection: Bindable(settings.windowSwitcher).order) {
                         Text("Omni Layout").tag(WindowSwitcherOrder.omniLayout)
@@ -31,7 +31,7 @@ struct WindowSwitcherSettingsTab: View {
                     Toggle("Show Switcher Footer", isOn: Bindable(settings.windowSwitcher).showFooter)
                         .settingsField(.windowSwitcherShowFooter)
                     SettingsCaption(
-                        localized: "The footer shows the scope button and window count. S changes scope; W closes the selected window."
+                        "The footer shows the scope button and window count. S changes scope; W closes the selected window."
                     )
                 }
                 if settings.windowSwitcher.enabled, controller.hotkeysEnabled,
@@ -39,11 +39,11 @@ struct WindowSwitcherSettingsTab: View {
                    !controller.windowSwitcherInputAvailable
                 {
                     SettingsCaption(
-                        localized: "The window switcher could not capture keyboard input. Check Input Monitoring permission and restart OmniWM."
+                        "The window switcher could not capture keyboard input. Check Input Monitoring permission and restart OmniWM."
                     )
                 }
                 SettingsCaption(
-                    localized: "Previews require Screen Recording permission. Disable matching shortcuts in AltTab."
+                    "Previews require Screen Recording permission. Disable matching shortcuts in AltTab."
                 )
             }
         }
@@ -73,7 +73,7 @@ struct WindowSwitcherSettingsTab: View {
     }
 
     private func shortcutPicker(
-        _ title: LocalizedStringKey,
+        _ title: String,
         selection: Binding<WindowSwitcherShortcutScope>
     ) -> some View {
         Picker(title, selection: selection) {

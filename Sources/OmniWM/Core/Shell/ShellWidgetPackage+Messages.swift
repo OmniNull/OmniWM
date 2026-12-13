@@ -269,7 +269,9 @@ extension ShellWidgetPackage {
         let bytes = event.bytes
         let trace = traceContext(key, view: view.traceLabel, continuing: ShellFrameTrace.current)
         ShellFrameTrace.shared.record(.handlerStart, context: trace)
-        let status = invokeHandler(action, view: view, instance: instance, event: event, bytes: bytes)
+        let status = invokeHandler(
+            action, key: ShellTreeKey(instance: key, view: view), instance: instance, event: event, bytes: bytes
+        )
         ShellFrameTrace.shared.record(.handlerEnd, context: trace)
         failed = status != OMNI_OK
         if status == OMNI_ERR_COMPONENT {
@@ -277,7 +279,7 @@ extension ShellWidgetPackage {
         } else if status != OMNI_OK, status != OMNI_ERR_STALE_ACTION {
             fail(status)
         }
-        flushMessages(key, instance)
+        flushMessages(key, instance, view: view, surfaceID: event.sourceID)
         await ShellFrameTrace.$context.withValue(trace) {
             await renderVisible(key, instance)
             if hasComponents {
@@ -290,27 +292,29 @@ extension ShellWidgetPackage {
 
     private func invokeHandler(
         _ action: UInt32,
-        view: ShellWidgetView,
+        key: ShellTreeKey,
         instance: OpaquePointer,
         event: borrowing ShellEvent,
         bytes: [UInt8]
     ) -> omni_status {
         let sourceID = event.sourceID
+        let clicked = event.mouseClick
         let grantsFlexCommand = event.grantsFlexCommand && event.invocationID != nil
         return bytes.withUnsafeBufferPointer { bytes in
             if grantsFlexCommand {
-                return invokeFlexClick(action, view: view, instance: instance, sourceID: sourceID, bytes: bytes)
+                return invokeFlexClick(action, instance: instance, key: key, event: event, bytes: bytes)
             }
             return omni_instance_invoke(
                 instance,
-                view.wire,
+                key.view.wire,
                 action,
                 sourceID,
                 bytes.baseAddress,
                 bytes.count,
                 Self.handlerBudget,
                 &errorBuffer,
-                errorBuffer.count
+                errorBuffer.count,
+                clicked
             )
         }
     }

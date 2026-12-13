@@ -241,8 +241,10 @@ final class ShellImageConversionTests: XCTestCase {
             var terminal: ShellServiceCompletion?
             for update in ledger.takeBatch() {
                 if update.isProgress {
-                    let progress = try XCTUnwrap(try ShellServiceValue.decode(update.payload).fields?["progress"]?
-                        .fields)
+                    let progress = try XCTUnwrap(
+                        try ShellServiceValue.decode(update.payload).fields?["progress"]?
+                            .fields
+                    )
                     XCTAssertEqual(progress["total"]?.number, Double(images.count))
                     let completed = try XCTUnwrap(progress["completed"]?.number)
                     XCTAssertTrue((0 ... Double(images.count)).contains(completed))

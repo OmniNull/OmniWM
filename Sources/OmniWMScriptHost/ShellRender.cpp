@@ -4385,7 +4385,7 @@ int runRequest(lua_State *L) {
 int invokeFlexCommand(lua_State *L) {
     auto *instance = scriptInstance(L);
     if (!instance || !instance->handling || !instance->flexCommandSink || isServiceCall(instance->vm)) {
-        luaL_error(L, "omniwm.invokeFlexCommand requires a mouse click on a bar, popout or drawer");
+        luaL_error(L, "omniwm.invokeFlexCommand requires a mouse click on an OmniShell surface that allows Flex commands");
     }
     if (lua_gettop(L) != 1 || lua_type(L, 1) != LUA_TSTRING) {
         luaL_error(L, "omniwm.invokeFlexCommand expects one command name");
@@ -4606,35 +4606,6 @@ int assetReference(lua_State *L) {
     }
     std::string qualified = "@omni-asset:" + requester.substr(start, end - start) + "/" + path.substr(prefix.size());
     lua_pushlstring(L, qualified.data(), qualified.size());
-    return 1;
-}
-
-int localizeMessage(lua_State *L) {
-    auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
-    size_t keyLength = 0;
-    const char *key = luaL_checklstring(L, 1, &keyLength);
-    if (vm->localizer == nullptr) {
-        lua_settop(L, 1);
-        return 1;
-    }
-    constexpr int maximumArguments = 8;
-    omni_l10n_arg arguments[maximumArguments];
-    int count = std::min(lua_gettop(L) - 1, maximumArguments);
-    luaL_checkstack(L, count, "l10n");
-    for (int i = 0; i < count; i++) {
-        int index = i + 2;
-        omni_l10n_arg &argument = arguments[i];
-        argument = omni_l10n_arg{};
-        if (lua_type(L, index) == LUA_TNUMBER) {
-            argument.number = lua_tonumber(L, index);
-        } else {
-            argument.kind = 1;
-            argument.text = luaL_tolstring(L, index, &argument.length);
-        }
-    }
-    char buffer[1024];
-    size_t length = vm->localizer(vm->localizerContext, key, keyLength, arguments, static_cast<size_t>(count), buffer, sizeof buffer);
-    lua_pushlstring(L, buffer, std::min(length, sizeof buffer));
     return 1;
 }
 
@@ -5331,7 +5302,7 @@ omni_status omni_instance_resolve_anchor(omni_instance *instance, omni_view view
 
 static omni_status invokeInstance(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
     const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
-    const omni_flex_command_sink *sink) noexcept {
+    const omni_flex_command_sink *sink, bool clicked) noexcept {
     omni_vm *vm = instance->vm;
     if (vm->inCall) {
         return OMNI_ERR_REENTRANT;
@@ -5367,7 +5338,10 @@ static omni_status invokeInstance(omni_instance *instance, omni_view view, uint3
             omni_owner_token token = scriptOwner(L);
             captureCount(vm, &omni_capture_stats::input_handlers);
             instance->flexCommandSink = sink;
+            const bool grantClick = clicked && source != 0;
+            if (grantClick) { vm->clickGrant = token; }
             int result = lua_pcall(L, arguments, 0, 0);
+            if (grantClick) { vm->clickGrant.generation = 0; }
             instance->flexCommandSink = nullptr;
             status = finish(vm, L, result, error, error_capacity);
             instance->handling = false;
@@ -5382,6 +5356,7 @@ static omni_status invokeInstance(omni_instance *instance, omni_view view, uint3
         lua_settop(L, 0);
         return enforceBudget(vm, status, error, error_capacity);
     } catch (...) {
+        vm->clickGrant.generation = 0;
         instance->flexCommandSink = nullptr;
         instance->handling = false;
         lua_settop(L, 0);
@@ -5391,17 +5366,18 @@ static omni_status invokeInstance(omni_instance *instance, omni_view view, uint3
 }
 
 omni_status omni_instance_invoke(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
-    const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) noexcept {
-    return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, nullptr);
+    const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity, bool clicked) noexcept {
+    return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, nullptr, clicked);
 }
 
 omni_status omni_instance_invoke_click(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
     const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
-    const omni_flex_command_sink *sink) noexcept {
-    if (source == 0 || (view != OMNI_VIEW_BAR && view != OMNI_VIEW_POPOUT) || !sink || !sink->stage) {
+    const omni_flex_command_sink *sink, bool clicked) noexcept {
+    if (source == 0 || (view != OMNI_VIEW_BAR && view != OMNI_VIEW_POPOUT && view != OMNI_VIEW_WINDOW)
+        || !sink || !sink->stage) {
         return OMNI_ERR_INTERNAL;
     }
-    return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, sink);
+    return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, sink, clicked);
 }
 
 omni_status omni_instance_trigger(omni_instance *instance, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) noexcept {

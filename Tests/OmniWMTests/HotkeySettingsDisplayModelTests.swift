@@ -114,7 +114,7 @@ final class HotkeySettingsDisplayModelTests: XCTestCase {
         else {
             return XCTFail("Expected Replace for a chord shared by two mark actions")
         }
-        XCTAssertEqual(alert.conflictingCommands, [setMark.command.localizedDisplayName])
+        XCTAssertEqual(alert.conflictingCommands, [setMark.command.displayName])
         HotkeyBindingEditor.applyConflictResolution(alert, settings: settings)
 
         let saved = Dictionary(uniqueKeysWithValues: settings.hotkeyBindings.map { ($0.id, $0.binding) })

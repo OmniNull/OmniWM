@@ -98,9 +98,9 @@ struct ConfigScriptLaunchJobs {
         running.values.contains { $0.generation == generation && $0.callback?.reference == reference }
     }
 
-    mutating func retire() {
+    mutating func retire(generation: UInt64? = nil) {
         guard !running.isEmpty else { return }
-        for id in Array(running.keys) {
+        for id in Array(running.keys) where generation == nil || running[id]?.generation == generation {
             running[id]?.task?.cancel()
             running[id]?.callback = nil
             prune(id)
@@ -160,20 +160,23 @@ extension ConfigScriptController {
         _ request: borrowing ConfigScriptLaunchCapture, origin: ConfigScriptLaunchOrigin,
         from queue: ConfigScriptCallbackQueue, target: ConfigScriptTarget, controller: WMController
     ) throws(ConfigScriptDispatchRefusal) {
-        guard target.sessionID == controller.scriptSession.identity, callbackQueue === queue else {
+        guard target.sessionID == controller.scriptSession.identity, accepts(queue) else {
             throw ConfigScriptDispatchRefusal(reason: "the callback belongs to an earlier session")
         }
         if let refusal = controller.automationRefusal {
-            throw ConfigScriptDispatchRefusal(reason: refusal == .ignoredOverview
-                ? "Overview is open" : "automation is disabled")
+            throw ConfigScriptDispatchRefusal(
+                reason: refusal == .ignoredOverview
+                    ? "Overview is open" : "automation is disabled"
+            )
         }
         guard activeLaunchCount < ConfigScriptLaunchJobs.limit else {
             throw ConfigScriptDispatchRefusal(
                 reason: "the capture limit of \(ConfigScriptLaunchJobs.limit) jobs is reached"
             )
         }
+        let generation = queue.ruleApplyGeneration
         let id = launchJobs.reserve(
-            generation: queue.ruleApplyGeneration,
+            generation: generation,
             callback: ConfigScriptLaunchCallback(reference: request.reference, reads: request.reads, origin: origin)
         )
         let expiry = launchExpiry?()
@@ -185,7 +188,7 @@ extension ConfigScriptController {
                     Task { @MainActor in self?.launchJobs.cancellationRequested(id) }
                 },
                 onResult: { [weak self] result in
-                    Task { @MainActor in self?.completeLaunch(id, with: result) }
+                    Task { @MainActor in self?.completeLaunch(id, generation: generation, with: result) }
                 }
             )
             self?.launchJobs.reaped(id, emitted: emitted)
@@ -193,7 +196,7 @@ extension ConfigScriptController {
         launchJobs.attach(task, to: id)
     }
 
-    private func completeLaunch(_ id: UInt64, with result: consuming LauncherCaptureResult) {
+    private func completeLaunch(_ id: UInt64, generation: UInt64, with result: consuming LauncherCaptureResult) {
         #if OMNIWM_SCRIPT_ARC_AUDIT
             let measured = auditNextLaunchDelivery
             auditNextLaunchDelivery = false
@@ -201,12 +204,13 @@ extension ConfigScriptController {
             defer {
                 if measured {
                     script_arc_end()
-                    let worker = callbackQueue!.worker!
-                    script_arc_follow(unsafeBitCast(worker, to: UnsafeRawPointer.self), false)
+                    if let worker = acceptedQueue(generation: generation)?.worker {
+                        script_arc_follow(unsafeBitCast(worker, to: UnsafeRawPointer.self), false)
+                    }
                 }
             }
         #endif
-        let queue = callbackQueue
+        let queue = acceptedQueue(generation: generation)
         guard let callback = launchJobs.handoff(id, generation: queue?.ruleApplyGeneration), let queue else {
             launchJobs.delivered(id)
             return

@@ -123,6 +123,10 @@ extension WindowModel {
             model.containsEntry(where: predicate)
         }
 
+        func forEachEntry<Visitor>(_ visitor: inout Visitor, _ visit: (inout Visitor, borrowing WindowState) -> Void) {
+            model.forEachEntry(&visitor, visit)
+        }
+
         func reconcileWindowSnapshots() -> [ReconcileWindowSnapshot] {
             model.reconcileWindowSnapshots()
         }
@@ -210,6 +214,21 @@ extension WindowModel {
 }
 
 extension WindowModel {
+    static func visitEntries<Visitor>(
+        _ entries: inout [WindowToken: WindowState],
+        _ visitor: inout Visitor,
+        _ visit: (inout Visitor, borrowing WindowState) -> Void
+    ) {
+        func visitEntry(_ entry: inout WindowState) {
+            visit(&visitor, entry)
+        }
+        var index = entries.startIndex
+        while index != entries.endIndex {
+            visitEntry(&entries.values[index])
+            entries.formIndex(after: &index)
+        }
+    }
+
     static func scanStandardWindowTokens(
         _ entries: inout [WindowToken: WindowState], into tokens: inout [WindowToken]
     ) {

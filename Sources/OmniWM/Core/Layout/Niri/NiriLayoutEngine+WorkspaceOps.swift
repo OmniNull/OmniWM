@@ -159,6 +159,7 @@ extension NiriLayoutEngine {
             fullSpanViewportRestoreCount -= 1
         }
         excludedTokensByWorkspace.removeValue(forKey: workspaceId)
+        widthPresetRecheckWorkspaces.remove(workspaceId)
         if !initialPlacements.isEmpty {
             initialPlacements = initialPlacements.filter { $0.value.workspaceId != workspaceId }
         }

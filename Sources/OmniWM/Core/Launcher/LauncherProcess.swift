@@ -153,7 +153,7 @@ enum LauncherProcess {
             let queue = DispatchQueue(label: "com.omniwm.launcher.process", qos: .userInitiated)
             descriptor = pipe.fileHandleForReading.fileDescriptor
             guard LauncherProcess.makeNonblocking(descriptor) else {
-                throw LauncherFailure(String(localized: "The command output pipe could not be configured."))
+                throw LauncherFailure("The command output pipe could not be configured.")
             }
             self.pipe = pipe
             self.queue = queue
@@ -225,7 +225,7 @@ enum LauncherProcess {
                 } else {
                     state
                         .withLock {
-                            $0.failure = LauncherFailure(String(localized: "The command output could not be read."))
+                            $0.failure = LauncherFailure("The command output could not be read.")
                         }
                     return
                 }
@@ -238,12 +238,12 @@ enum LauncherProcess {
                 .withLock {
                     $0
                         .failure =
-                        LauncherFailure(String(localized: "The shell did not finish loading its environment in time."))
+                        LauncherFailure("The shell did not finish loading its environment in time.")
                 }
             if !LauncherProcess.killDirectChild(process.processIdentifier) {
                 state
                     .withLock {
-                        $0.failure = LauncherFailure(String(localized: "The timed-out shell could not be stopped."))
+                        $0.failure = LauncherFailure("The timed-out shell could not be stopped.")
                     }
             }
         }
@@ -296,7 +296,7 @@ struct LauncherEnvironment: Sendable {
         )
         let prefix = Data((marker + "\0").utf8)
         guard result.status == 0, !result.truncated, let range = result.output.range(of: prefix) else {
-            throw LauncherFailure(String(localized: "The selected shell could not provide its environment."))
+            throw LauncherFailure("The selected shell could not provide its environment.")
         }
         var values: [String: String] = [:]
         for item in result.output[range.upperBound...].split(separator: 0) {
@@ -305,7 +305,7 @@ struct LauncherEnvironment: Sendable {
             values[key] = String(decoding: item[item.index(after: separator)...], as: UTF8.self)
         }
         guard let path = values["PATH"], !path.isEmpty else {
-            throw LauncherFailure(String(localized: "The selected shell did not provide PATH."))
+            throw LauncherFailure("The selected shell did not provide PATH.")
         }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var seen: Set<String> = []

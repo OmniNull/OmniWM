@@ -98,8 +98,10 @@ final class ShellP3RecipeTests: XCTestCase {
 
     func testMorphImpulseBoundsAndRecordCountAreStrict() {
         let valid = "0,0.7,1,0.4,0.3,80,-1,2,0"
-        XCTAssertNotNil(ShellMorphRecipe(morph + "|impulses:" + Array(repeating: valid, count: 8)
-                .joined(separator: ";")))
+        XCTAssertNotNil(ShellMorphRecipe(
+            morph + "|impulses:" + Array(repeating: valid, count: 8)
+                .joined(separator: ";")
+        ))
         XCTAssertNil(ShellMorphRecipe(morph + "|impulses:" + Array(repeating: valid, count: 9).joined(separator: ";")))
         for fields in [
             "", "2,0,1,0.4,0.3,0,0,0,0", "0,1.51,1,0.4,0.3,0,0,0,0", "1,30.1,1,0.4,0.3,0,0,0,0",

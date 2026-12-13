@@ -29,7 +29,7 @@ extension SettingsExport {
         var edgeReveal = true
         var autoHideRevealDelayMilliseconds: Double = 0
         var autoHideHideDelayMilliseconds: Double = 0
-        var revealModifier: WorkspaceBarRevealModifier
+        var revealModifier: ModifierChord
         var revealHoldMilliseconds: Double
         var hideInNativeFullscreen: Bool
         var height: Double
@@ -83,7 +83,7 @@ extension SettingsExport.WorkspaceBar {
             .autoHideHideDelayMilliseconds,
             or: defaults.autoHideHideDelayMilliseconds
         )
-        revealModifier = try container.decode(WorkspaceBarRevealModifier.self, forKey: .revealModifier)
+        revealModifier = try container.decode(ModifierChord.self, forKey: .revealModifier)
         revealHoldMilliseconds = try container.decode(Double.self, forKey: .revealHoldMilliseconds)
         hideInNativeFullscreen = try container.decode(Bool.self, forKey: .hideInNativeFullscreen)
         height = try container.decode(Double.self, forKey: .height)

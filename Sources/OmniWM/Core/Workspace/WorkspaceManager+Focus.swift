@@ -7,6 +7,7 @@ enum SessionSurfaceInvalidationScope: Equatable, Sendable {
     case full
     case border
     case layoutEdge
+    case bars
 }
 
 extension WorkspaceManager {
@@ -84,19 +85,11 @@ extension WorkspaceManager {
         pid: pid_t? = nil,
         windowId: Int? = nil,
         verifiedManagedParentToken: WindowToken? = nil,
+        modalParentToken: WindowToken? = nil,
         preservePendingManagedFocus: Bool = false
     ) -> Bool {
         let exactToken: WindowToken? = if let pid, let windowId {
             WindowToken(pid: pid, windowId: windowId)
-        } else {
-            nil
-        }
-        let verifiedParent: WindowToken? = if let verifiedManagedParentToken,
-                                              verifiedManagedParentToken != exactToken,
-                                              verifiedManagedParentToken == selectedManagedToken,
-                                              entry(for: verifiedManagedParentToken) != nil
-        {
-            verifiedManagedParentToken
         } else {
             nil
         }
@@ -105,7 +98,8 @@ extension WorkspaceManager {
                 owner: .external(
                     pid: pid,
                     windowId: windowId,
-                    verifiedManagedParentToken: verifiedParent
+                    verifiedManagedParentToken: selectedParent(verifiedManagedParentToken, of: exactToken),
+                    modalParentToken: selectedParent(modalParentToken, of: exactToken)
                 ),
                 preservePendingManagedFocus: preservePendingManagedFocus,
                 source: .workspaceManager
@@ -115,6 +109,11 @@ extension WorkspaceManager {
             notifySessionStateChanged(surfaceScope: .border)
         }
         return changed
+    }
+
+    private func selectedParent(_ parent: WindowToken?, of child: WindowToken?) -> WindowToken? {
+        guard let parent, parent != child, parent == selectedManagedToken, entry(for: parent) != nil else { return nil }
+        return parent
     }
 
     @discardableResult

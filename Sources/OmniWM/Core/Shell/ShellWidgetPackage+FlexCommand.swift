@@ -27,21 +27,22 @@ private struct ShellWidgetFlexCommandStage {
 extension ShellWidgetPackage {
     func invokeFlexClick(
         _ action: UInt32,
-        view: ShellWidgetView,
         instance: OpaquePointer,
-        sourceID: UInt64,
+        key: ShellTreeKey,
+        event: borrowing ShellEvent,
         bytes: UnsafeBufferPointer<UInt8>
     ) -> omni_status {
         var stage = ShellWidgetFlexCommandStage(package: .passUnretained(self))
         let status = withUnsafeMutablePointer(to: &stage) { stage in
             var sink = omni_flex_command_sink(context: stage, stage: ShellWidgetFlexCommandStage.stage)
             return omni_instance_invoke_click(
-                instance, view.wire, action, sourceID, bytes.baseAddress, bytes.count, Self.handlerBudget,
-                &errorBuffer, errorBuffer.count, &sink
+                instance, key.view.wire, action, event.sourceID, bytes.baseAddress, bytes.count, Self.handlerBudget,
+                &errorBuffer, errorBuffer.count, &sink, event.mouseClick
             )
         }
         if status == OMNI_OK, let command = stage.command.take() {
-            outbox.stageFlexCommand(command, name: name, generation: generation)
+            let source = ShellWidgetCommandSource(instance: key.instance, view: key.view, surfaceID: event.sourceID)
+            outbox.stageFlexCommand(command, source: source, name: name, generation: generation)
         }
         return status
     }

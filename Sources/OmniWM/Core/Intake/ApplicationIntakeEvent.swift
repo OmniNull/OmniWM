@@ -84,10 +84,12 @@ extension EventIntake {
         event.withScriptIdentity(registration: activeApplicationRegistration, bundleId: bundleId, name: name)
     }
 
-    func updateScriptApplicationDemand(_ demand: UInt8) {
+    @discardableResult
+    func updateScriptApplicationDemand(_ demand: UInt8) -> UInt64 {
         let registration = scriptApplicationRegistration.load(ordering: .relaxed)
         let stride = UInt64(1) << UInt8.bitWidth
         let next = ((registration & ~(stride - 1)) &+ stride) | UInt64(demand)
         scriptApplicationRegistration.store(next, ordering: .releasing)
+        return next
     }
 }

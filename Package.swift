@@ -9,7 +9,6 @@ let liveChecks = ProcessInfo.processInfo.environment["OMNIWM_LIVE_CHECKS"] != ni
 
 let package = Package(
     name: "OmniWM",
-    defaultLocalization: "en",
     platforms: [
         .macOS(.v26)
     ],
@@ -22,7 +21,7 @@ let package = Package(
             name: "omniwmctl",
             targets: ["OmniWMCtl"]
         ),
-        .executable(name: "omniwm-metadata", targets: ["OmniWMMetadataTool"]),
+        .executable(name: "omniwm-catalog", targets: ["OmniWMCatalogTool"]),
         .library(
             name: "OmniWMNowPlaying",
             type: .dynamic,
@@ -126,10 +125,21 @@ let package = Package(
             name: "OmniWMMetadata",
             dependencies: ["OmniWMScriptHost"]
         ),
+        .target(
+            name: "OmniWMCatalog",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
+        ),
         .executableTarget(
-            name: "OmniWMMetadataTool",
-            dependencies: ["OmniWMMetadata"],
-            path: "Scripts/OmniWMMetadataTool"
+            name: "OmniWMCatalogTool",
+            dependencies: ["OmniWMCatalog", "OmniWMMetadata"],
+            path: "Scripts/OmniWMCatalogTool",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
         ),
         .target(
             name: "OmniWMMaterialColor",
@@ -155,6 +165,7 @@ let package = Package(
                 "OmniWMAutomation",
                 "OmniWMIPC",
                 "OmniWMAudioTap",
+                "OmniWMCatalog",
                 "OmniWMLayerCorners",
                 "OmniWMLauncherSPI",
                 "OmniWMWiFiSPI",
@@ -178,7 +189,7 @@ let package = Package(
                 "ScriptARCOneShotModeWorkload.swift", "ScriptARCWidgetFlexWorkload.swift",
                 "ScriptARCAppEvents.swift", "ScriptARCWindowGeometry.swift", "ScriptARCShortcutYield.swift",
                 "ScriptARCCalibration.swift", "ScriptARCLaunchCapture.swift", "ScriptARCBatchWorkload.swift",
-                "ScriptARCPlacementAdmission.swift", "ScriptARCGesturePreviews.swift"
+                "ScriptARCPlacementAdmission.swift", "ScriptARCGesturePreviews.swift", "ScriptARCProviderApproval.swift"
             ] : [],
             resources: [
                 .process("Resources"),
@@ -235,7 +246,7 @@ let package = Package(
         .testTarget(
             name: "OmniWMTests",
             dependencies: [
-                "OmniWM", "OmniWMAudioTap", "OmniWMAutomation", "OmniWMCtl", "OmniWMLayerCorners",
+                "OmniWM", "OmniWMAudioTap", "OmniWMAutomation", "OmniWMCatalog", "OmniWMCtl", "OmniWMLayerCorners",
                 "OmniWMMaterialColor",
                 "OmniWMScriptHost",
                 "OmniWMShellCore", "LauncherCaptureFixture"
@@ -248,6 +259,14 @@ let package = Package(
                 .swiftLanguageMode(.v6),
                 .treatAllWarnings(as: .error)
             ] + (liveChecks ? [.define("OMNIWM_LIVE_CHECKS")] : [])
+        ),
+        .testTarget(
+            name: "OmniWMCatalogTests",
+            dependencies: ["OmniWM", "OmniWMCatalog", "OmniWMCatalogTool"],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
         )
     ],
     cxxLanguageStandard: .cxx17

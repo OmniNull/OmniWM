@@ -144,13 +144,15 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 
 | Command | Arguments | Layout | Description |
 |---------|-----------|--------|-------------|
-| `command center-column` | — | niri | Center the focused Niri column without changing focus |
+| `command align-column left` | — | niri | Move the focused Niri column to the left edge of the viewport, or the bottom of a vertical strip, without changing focus |
+| `command align-column center` | — | niri | Center the focused Niri column without changing focus |
+| `command align-column right` | — | niri | Move the focused Niri column to the right edge of the viewport, or the top of a vertical strip, without changing focus |
 | `command center-visible-columns` | — | niri | Center the current block of fully visible Niri columns in the viewport |
 | `command move-column` | `<left\|right\|up\|down>` | shared left/right; dwindle up/down | Move a Niri column horizontally or swap a complete Dwindle tile/group without monitor fallback |
 | `command move-column-to-first` | — | niri | Move the focused Niri column to the first position |
 | `command move-column-to-last` | — | niri | Move the focused Niri column to the last position |
 | `command move-column-to-index` | `<number>` | niri | Move the focused Niri column to a one-based index |
-| `command move-column-to-workspace` | `<number>` | niri | Move the focused Niri column to a Niri workspace by workspace ID |
+| `command move-column-to-workspace` | `<number>` | niri | Move the focused column to a Niri workspace by workspace number |
 | `command move-column-to-workspace up` | — | niri | Move focused column to the adjacent workspace above |
 | `command move-column-to-workspace down` | — | niri | Move focused column to the adjacent workspace below |
 | `command toggle-column-tabbed` | — | niri | Toggle tabbed mode for the focused column |
@@ -167,6 +169,8 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command set-visible-containers` | `<number>` | shared | Set how many Niri columns fit on screen, from 1 to 5, or `0` for Off, as the Visible Containers setting does |
 
 `<size-change>` accepts fixed pixels (`100`), proportions (`50%`), fixed deltas (`+10`), or proportional deltas (`-10%`).
+
+`command align-column` moves the viewport once and leaves focus, widths and settings alone. It works with **Center Focused Column** set to **Always**, and the next focus move follows that setting. Left and right use the effective working-area gaps and make room for edge peeks when enabled. The viewport can stop at a strip end. A fullscreen or oversized column uses its usual fit behavior. Left and right leave a lone window using **Fill** or **Custom** fit, or a strip centered by **Always Center Single Column**, in place. Use `command align-column center` in place of `command center-column`.
 
 ### Dwindle Operations
 
@@ -192,6 +196,8 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command set-workspace-layout` | `<default\|niri\|dwindle>` | shared | Set the workspace layout explicitly |
 | `command toggle-fullscreen` | — | shared | Toggle OmniWM-managed fullscreen |
 | `command toggle-native-fullscreen` | — | shared | Toggle native macOS fullscreen |
+
+See [cycling widths](/features/macos-fusion/#resizing) for how `cycle-size` and `cycle-window-primary-span` handle Niri size presets.
 
 ### Window Management
 
@@ -220,6 +226,10 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command toggle-quake-terminal` | — | shared | Toggle the configured Quake terminal |
 | `command toggle-overview` | — | shared | Open Overview when it is closed, or dismiss it onto the current selection when it is open |
 | `command toggle-system-stats` | — | shared | Toggle the system stats popup when a workspace-bar System Stats button is available |
+| `command toggle-inactive-dimming` | — | shared | **Unreleased.** Turn [Dim Inactive Windows](/features/dim-inactive-windows/) on or off and save the setting |
+| `command set-inactive-dimming` | `<on\|off>` | shared | **Unreleased.** Turn Dim Inactive Windows on or off and save the setting |
+| `command set-inactive-dimming direction` | `<dark\|light>` | shared | **Unreleased.** Dim inactive windows toward dark or light and save the setting |
+| `command set-inactive-dimming strength` | `<0-1>` | shared | **Unreleased.** Set how far inactive windows move, from `0` to `1` (`0.05` is 5%), and save the setting |
 
 For example, run `omniwmctl command hidden-bar panel` to show or dismiss the Hidden Bar panel.
 

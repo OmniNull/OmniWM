@@ -179,7 +179,8 @@ extension LayoutRefreshController {
 
     func cachedLayoutConstraints(
         for token: WindowToken,
-        bounds: (workArea: CGSize, cappedAxes: MonitorNeighborAxes)
+        bounds: (workArea: CGSize, cappedAxes: MonitorNeighborAxes),
+        includesObservedMinimumWidth: Bool = true
     ) -> WindowSizeConstraints {
         guard let controller, let entry = controller.workspaceManager.entry(for: token) else { return .unconstrained }
         var constraints = if let metadata = entry.target.hostedMetadata {
@@ -188,7 +189,10 @@ extension LayoutRefreshController {
             controller.workspaceManager.cachedConstraints(for: token, maxAge: .greatestFiniteMagnitude)
                 ?? .unconstrained
         }
-        _ = mergeObservedAndRuleConstraints(&constraints, entry: entry, controller: controller)
+        _ = mergeObservedAndRuleConstraints(
+            &constraints, entry: entry, controller: controller,
+            includesObservedMinimumWidth: includesObservedMinimumWidth
+        )
         return Self.overflowCappedConstraints(
             constraints,
             layoutReason: entry.layoutReason,
@@ -200,7 +204,8 @@ extension LayoutRefreshController {
     private func mergeObservedAndRuleConstraints(
         _ mergedConstraints: inout WindowSizeConstraints,
         entry: borrowing WindowState,
-        controller: WMController
+        controller: WMController,
+        includesObservedMinimumWidth: Bool = true
     ) -> ObservedPackingHints {
         if let minW = entry.ruleEffects.minWidth {
             mergedConstraints.minSize.width = max(mergedConstraints.minSize.width, minW)
@@ -210,7 +215,9 @@ extension LayoutRefreshController {
         }
         let evidence = controller.workspaceManager.observedSizeEvidence(for: entry.token)
         if let observedMin = evidence?.minSize {
-            mergedConstraints.minSize.width = max(mergedConstraints.minSize.width, observedMin.width)
+            if includesObservedMinimumWidth {
+                mergedConstraints.minSize.width = max(mergedConstraints.minSize.width, observedMin.width)
+            }
             mergedConstraints.minSize.height = max(mergedConstraints.minSize.height, observedMin.height)
         }
         mergedConstraints = mergedConstraints.normalized()

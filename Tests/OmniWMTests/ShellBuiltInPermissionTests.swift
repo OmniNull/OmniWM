@@ -289,9 +289,9 @@ final class ShellBuiltInPermissionTests: XCTestCase {
             widget.set("weather") { ShellWeather.unavailable(access).write(into: &$0) }
             widget.render(ShellBarData())
             let expected = access == .off ? "Turned off in Settings" : "Blocked by your organization"
-            XCTAssertTrue(widget.strings().contains(ShellLocalizer.string(expected, [])))
+            XCTAssertTrue(widget.strings().contains(expected))
             _ = widget.renderPopout()
-            XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(expected, [])))
+            XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(expected))
         }
     }
 
@@ -306,8 +306,8 @@ final class ShellBuiltInPermissionTests: XCTestCase {
             _ = widget.renderPopout()
             let strings = widget.strings(OMNI_VIEW_POPOUT)
             let expected = access == .off ? "Turned off in Settings" : "Blocked by your organization"
-            XCTAssertTrue(strings.contains(ShellLocalizer.string(expected, [])))
-            XCTAssertFalse(strings.contains(ShellLocalizer.string("No lyrics found", [])))
+            XCTAssertTrue(strings.contains(expected))
+            XCTAssertFalse(strings.contains("No lyrics found"))
         }
     }
 }

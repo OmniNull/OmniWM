@@ -141,15 +141,15 @@ local function content(ctx, g, slot, name: string)
         key = "bar-" .. name .. "-icon", decorative = true, w = size, h = size, dx = pivot - shift / 2, dy = pivot,
         scale = 1 + 0.14 * a, opacity = if logo then 1 else 0.65 + 0.35 * math.max(a, sel), animate = touch,
     }, bu)
-    local help = if name == "stats" then omniwm.l10n("Show system stats") else nil
+    local help = if name == "stats" then "Show system stats" else nil
     if logo then
         local locked = ctx.data.bar.style.secureInput
         icon[1] = ui.symbol({
             name = if locked then "omniwm.lock" else "omniwm", size = 15 * bu, w = 15 * bu, h = 15 * bu,
             color = "#B66545FF",
         })
-        help = if locked then omniwm.l10n("Secure Input is on: Option shortcuts are paused")
-            else omniwm.l10n("Window manager controls")
+        help = if locked then "Secure Input is on: Option shortcuts are paused"
+            else "Window manager controls"
     else
         local passes = pencil.icon(name, size / 2 - pivot, size / 2 - pivot, bu, a, fr)
         append(icon, pencil.draw(size, size, passes, palette.alpha(if sel == 1 then "mint" else "ink", 1)))
@@ -165,7 +165,7 @@ local function content(ctx, g, slot, name: string)
         ui.stack(icon),
         if shift > 0 then ui.symbol({
             key = "bar-omniwm-layout", name = symbol, size = mark.size * bu, w = mark.size * bu, h = mark.size * bu,
-            dx = (widths.omniwm + mark.gap) * bu / 2, color = palette.alpha("ink", 1), help = omniwm.l10n(layoutName),
+            dx = (widths.omniwm + mark.gap) * bu / 2, color = palette.alpha("ink", 1), help = layoutName,
         }) else nil,
     }), if mode then chip(ctx, g, slot, mode, shift) else nil }
 end

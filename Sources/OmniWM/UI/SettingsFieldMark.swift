@@ -95,7 +95,7 @@ private struct SettingsSourceButton: View {
     }
 
     private func label(_ site: SettingsCodeSite) -> String {
-        String(localized: "Code · \(file.lastPathComponent):\(site.line)")
+        "Code · \(file.lastPathComponent):\(site.line)"
     }
 
     private func open(_ site: SettingsCodeSite) {

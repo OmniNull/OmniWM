@@ -28,6 +28,7 @@ extension WorkspaceBarManager {
     }
 
     func commandPaletteSource(bundled: Bool = false) -> ShellCommandPaletteSource? {
+        guard !shellConfiguration.packageAdmissionHeld else { return nil }
         let resources = commandPaletteResources ?? makeCommandPaletteResources()
         let config = commandPaletteConfig
         if shellHost == nil { updateShellTheme(config) }
@@ -41,6 +42,10 @@ extension WorkspaceBarManager {
             permissions: shellPermissions,
             bundled: bundled
         )
+    }
+
+    func shellAppResources() -> ShellResources {
+        shellHost?.resources ?? commandPaletteResources ?? makeCommandPaletteResources()
     }
 
     func refreshCommandPaletteAppearance(ifThemeChanged: Bool = false) {

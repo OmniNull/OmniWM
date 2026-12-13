@@ -99,8 +99,8 @@ extension CommandPaletteController {
             showLauncherState(
                 &data,
                 loading: loading,
-                text: loading ? String(localized: "Loading applications…")
-                    : String(localized: "No launcher results found")
+                text: loading ? "Loading applications…"
+                    : "No launcher results found"
             )
             return
         }
@@ -143,7 +143,7 @@ extension CommandPaletteController {
             showLauncherState(
                 &data,
                 loading: loading,
-                text: loading ? String(localized: "Loading files…") : String(localized: "No files found")
+                text: loading ? "Loading files…" : "No files found"
             )
             return
         }
@@ -164,8 +164,8 @@ extension CommandPaletteController {
             showLauncherState(
                 &data,
                 loading: catalog.isLoading,
-                text: catalog.isLoading ? String(localized: "Loading CLI tools…")
-                    : catalog.failure ?? String(localized: "No launcher results found")
+                text: catalog.isLoading ? "Loading CLI tools…"
+                    : catalog.failure ?? "No launcher results found"
             )
             return
         }
@@ -310,7 +310,7 @@ extension CommandPaletteController {
                 kind: .file,
                 title: item.displayName,
                 subtitle: item.modifiedAt.map {
-                    String(localized: "Modified \($0.formatted(date: .abbreviated, time: .omitted))")
+                    "Modified \($0.formatted(date: .abbreviated, time: .omitted))"
                 } ?? item.kind ?? "",
                 symbol: item.isDirectory ? "folder.fill" : "doc.fill"
             )
@@ -444,19 +444,19 @@ extension CommandPaletteController {
         )
     }
 
-    private static let shellSavedTitle = String(localized: "Saved")
-    private static let shellGridTitle = String(localized: "Grid")
-    private static let shellListTitle = String(localized: "List")
+    private static let shellSavedTitle = "Saved"
+    private static let shellGridTitle = "Grid"
+    private static let shellListTitle = "List"
     private static let shellCLIBadge = ShellCommandPaletteData.Badge(
-        text: String(localized: "CLI"), tone: .neutral, symbol: nil
+        text: "CLI", tone: .neutral, symbol: nil
     )
     private static let shellFilterTitles = Dictionary(uniqueKeysWithValues: LauncherFilter.allCases.map {
-        ($0, $0 == .cli ? String(localized: "CLI Tools") : $0.title)
+        ($0, $0 == .cli ? "CLI Tools" : $0.title)
     })
     private static let shellAddAction = ShellCommandPaletteData.Action(
-        id: shellLauncherAddTarget, title: String(localized: "Add…"), symbol: "plus", shortcut: ""
+        id: shellLauncherAddTarget, title: "Add…", symbol: "plus", shortcut: ""
     )
     private static let shellAddEntryAction = ShellCommandPaletteData.Action(
-        id: "launcher add", title: String(localized: "Add Entry…"), symbol: "plus", shortcut: ""
+        id: "launcher add", title: "Add Entry…", symbol: "plus", shortcut: ""
     )
 }

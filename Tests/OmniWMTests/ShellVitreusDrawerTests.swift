@@ -33,8 +33,7 @@ final class ShellVitreusDrawerTests: XCTestCase {
         let modules = source.modules.map { module -> ShellWidgetSource.Module in
             module.path.hasSuffix("lib/vitreus/drawer.luau") ? .init(
                 path: module.path,
-                source:
-                "local testClock=require('./test-clock') local os={clock=function() return testClock.now end,date=os.date}\n"
+                source: "local testClock=require('./test-clock') local os={clock=function() return testClock.now end,date=os.date}\n"
                     + module.source
             ) : module
         } + [.init(path: "vitreus/lib/vitreus/test-clock.luau", source: "return {now=0}")]
@@ -397,8 +396,10 @@ extension ShellVitreusDrawerTests {
         event.text = "Something else"
         fixture.widget.invoke(restored.content.action, event: event)
         show(fixture)
-        XCTAssertEqual(fixture.widget.text.string(try XCTUnwrap(fixture.widget.tree().first { $0.kind == .input })
-                .content.text), "Something else")
+        XCTAssertEqual(fixture.widget.text.string(
+            try XCTUnwrap(fixture.widget.tree().first { $0.kind == .input })
+                .content.text
+        ), "Something else")
     }
 
     func testNativeDripAt84MillisecondsMatchesSamplerAndOpenCalendarHasPixels() throws {
@@ -502,8 +503,9 @@ extension ShellVitreusDrawerTests {
             bitsPerPixel: 32,
             bytesPerRow: 3200,
             space: space,
-            bitmapInfo: CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:
-                CGImageAlphaInfo.premultipliedFirst.rawValue)),
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(
+                rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
+            )),
             provider: provider,
             decode: nil,
             shouldInterpolate: false,

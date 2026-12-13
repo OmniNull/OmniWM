@@ -16,8 +16,10 @@ public enum IPCFocusCommandName: String, CaseIterable, Hashable, Sendable {
     case column = "focus-column"
     case columnFirst = "focus-column-first"
     case columnLast = "focus-column-last"
-    case centerColumn = "center-column"
     case centerVisibleColumns = "center-visible-columns"
+    case alignColumnLeft = "align-column-left"
+    case alignColumnCenter = "align-column-center"
+    case alignColumnRight = "align-column-right"
 }
 
 public enum IPCFocusCommand: Equatable, Sendable {
@@ -35,8 +37,10 @@ public enum IPCFocusCommand: Equatable, Sendable {
     case column(columnIndex: Int)
     case columnFirst
     case columnLast
-    case centerColumn
     case centerVisibleColumns
+    case alignColumnLeft
+    case alignColumnCenter
+    case alignColumnRight
 
     public var name: IPCFocusCommandName {
         switch self {
@@ -68,10 +72,14 @@ public enum IPCFocusCommand: Equatable, Sendable {
             .columnFirst
         case .columnLast:
             .columnLast
-        case .centerColumn:
-            .centerColumn
         case .centerVisibleColumns:
             .centerVisibleColumns
+        case .alignColumnLeft:
+            .alignColumnLeft
+        case .alignColumnCenter:
+            .alignColumnCenter
+        case .alignColumnRight:
+            .alignColumnRight
         }
     }
 
@@ -107,10 +115,14 @@ public enum IPCFocusCommand: Equatable, Sendable {
             self = try arguments.requireNoArguments(.columnFirst)
         case .columnLast:
             self = try arguments.requireNoArguments(.columnLast)
-        case .centerColumn:
-            self = try arguments.requireNoArguments(.centerColumn)
         case .centerVisibleColumns:
             self = try arguments.requireNoArguments(.centerVisibleColumns)
+        case .alignColumnLeft:
+            self = try arguments.requireNoArguments(.alignColumnLeft)
+        case .alignColumnCenter:
+            self = try arguments.requireNoArguments(.alignColumnCenter)
+        case .alignColumnRight:
+            self = try arguments.requireNoArguments(.alignColumnRight)
         }
     }
 }

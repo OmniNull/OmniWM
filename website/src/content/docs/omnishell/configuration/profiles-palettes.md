@@ -31,9 +31,15 @@ Each optional style describes its appearance, controls and credits in its [READM
 
 ## Installing styles
 
-Open **Settings > Styles & Widgets > Get Styles** to install, update or remove a style, then choose **Use Style**. Installing leaves your current style selected. Installed styles need the Luau profile and manifest described below.
+Open **Community** from the OmniWM status menu, or with the **Community** button in **Settings > Styles & Widgets**, to install, update or remove a style, then choose **Use Style**. Installing leaves your current style selected. Installed styles need the Luau profile and manifest described below.
 
 For another public repository, choose **Add from GitHub…**, paste its main-page URL (`https://github.com/owner/repository`), and choose **Load**. Only install styles from authors you trust: a style runs code in OmniWM. Each browse uses one snapshot of the repository's default branch. Official styles use your app's release tag; development builds can use the checkout.
+
+A package that carries a program shows **Contains a program** in its row and details, and the Install, Update and Replace sheets name each program. A program runs with your full user rights, outside OmniShell's sandbox; processes it starts, and their effects, can outlast an update or removal; network and link permissions don't limit it. If GitHub couldn't list a whole repository, or is limiting requests, its styles show **Programs not checked**, and the sheet checks the downloaded files instead. Official styles never carry programs.
+
+:::note[Unreleased]
+When building from `main`, the checkout's style catalog includes [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty). It places the workspace bar over the app menus using [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons).
+:::
 
 Other GitHub repositories with installed styles appear under **Added from GitHub**. Browsing alone does not save one; removing its last installed style removes its link.
 
@@ -41,9 +47,9 @@ Other GitHub repositories with installed styles appear under **Added from GitHub
 
 ## Writing a style
 
-Put `style.luau` at the root of a single-style repository, or use `styles/<name>/style.luau` for each style in a collection. The gallery reads the manifest without running style code. It uses the same literal-table reader as `strings/<locale>.luau`, `widgets/<name>/settings.luau` and `component.manifest.luau`. These files return data directly: strings, numbers, booleans and tables. Keep calculations and `require` calls in executable files such as `component.luau`. Profile and theme files may also use calculations and local helpers.
+Put `style.luau` at the root of a single-style repository, or use `styles/<name>/style.luau` for each style in a collection. The gallery reads the manifest without running style code. It uses the same literal-table reader as `widgets/<name>/settings.luau` and `component.manifest.luau`. These files return data directly: strings, numbers, booleans and tables. Keep calculations and `require` calls in executable files such as `component.luau`. Profile and theme files may also use calculations and local helpers.
 
-A style's `style.luau` gives, in English, its title, summary, version (such as `1.0.0`) and the style API it was written for. OmniWM keeps Default when a style was written for another API or a newer OmniWM. Its `strings/<locale>.luau` files translate the text its widgets and options show; a missing translation falls back to the language, then English, then OmniWM's own strings.
+A style's `style.luau` gives, in English, its title, summary, version (such as `1.0.0`) and the style API it was written for. OmniWM keeps Default when a style was written for another API or a newer OmniWM.
 
 ## Profile settings
 

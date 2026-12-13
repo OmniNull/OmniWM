@@ -314,7 +314,8 @@ extension ShellWidgetSurface {
             finishPress(at: point, event: event, cancelled: false)
             return
         }
-        let target = element(at: point) { event.acts(on: $0) }
+        let visible = visibleBounds?.contains(point) != false
+        let target = visible ? element(at: point) { event.acts(on: $0) } : .none
         let capture = pressCapture
         let inside = capture.map { layout.core.contains($0.handle) && pressContains($0.handle, point) } ?? false
         let wasPressed = pressed
@@ -324,6 +325,7 @@ extension ShellWidgetSurface {
         let local = layoutPoint(point, in: target, presentation: presentation)
         var event = event
         event.grantsFlexCommand = nativeMouse && allowsFlexCommands
+        event.mouseClick = nativeMouse
         event.x = Double(local.x)
         event.y = Double(local.y)
         onAction?(ShellClick(
@@ -337,6 +339,7 @@ extension ShellWidgetSurface {
     }
 
     private func pressContains(_ handle: ElementHandle, _ point: CGPoint) -> Bool {
+        guard visibleBounds?.contains(point) != false else { return false }
         let presentation = presentation
         let local = layoutPoint(point, in: handle, presentation: presentation)
         return CGRect(presentedFrame(of: handle, in: presentation)).contains(point)
@@ -396,9 +399,11 @@ extension ShellWidgetSurface {
         guard target != previewed || frame != previewFrame else { return }
         previewed = target
         previewFrame = frame
-        onPreview?(target.slot >= 0
-            ? ShellPreviewEvent(target: layout.core.content(of: target).target, anchor: anchor(of: target))
-            : ShellPreviewEvent(target: 0, anchor: nil))
+        onPreview?(
+            target.slot >= 0
+                ? ShellPreviewEvent(target: layout.core.content(of: target).target, anchor: anchor(of: target))
+                : ShellPreviewEvent(target: 0, anchor: nil)
+        )
     }
 
     private func updateTooltip(at point: CGPoint?) {

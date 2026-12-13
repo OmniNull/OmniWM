@@ -36,11 +36,15 @@ final class WindowIdQueryFieldTests: XCTestCase {
 
         let defaultWindow = try XCTUnwrap(router.windowsResult(IPCQueryRequest(name: .windows)).windows.first)
         XCTAssertEqual(defaultWindow.windowId, 880_132)
-        XCTAssertTrue(String(decoding: try IPCWire.makeEncoder().encode(defaultWindow), as: UTF8.self)
-            .contains("\"windowId\":880132"))
+        XCTAssertTrue(
+            String(decoding: try IPCWire.makeEncoder().encode(defaultWindow), as: UTF8.self)
+                .contains("\"windowId\":880132")
+        )
 
-        let pidOnly = try XCTUnwrap(router.windowsResult(IPCQueryRequest(name: .windows, fields: ["pid"])).windows
-            .first)
+        let pidOnly = try XCTUnwrap(
+            router.windowsResult(IPCQueryRequest(name: .windows, fields: ["pid"])).windows
+                .first
+        )
         XCTAssertNil(pidOnly.windowId)
         XCTAssertEqual(pidOnly.pid, 880_140)
 

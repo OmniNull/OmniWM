@@ -121,10 +121,14 @@ extension ShellGlassSceneTests {
             XCTAssertNotEqual(retarget.initialVelocity, 0)
             CATransaction.commit()
             let after = try renderer.render(paused: retarget.beginTime)
-            let beforeEdge = try XCTUnwrap((8 ... 55)
-                .max { before[(48 * 96 + $0) * 4 + 2] < before[(48 * 96 + $1) * 4 + 2] })
-            let afterEdge = try XCTUnwrap((8 ... 55)
-                .max { after[(48 * 96 + $0) * 4 + 2] < after[(48 * 96 + $1) * 4 + 2] })
+            let beforeEdge = try XCTUnwrap(
+                (8 ... 55)
+                    .max { before[(48 * 96 + $0) * 4 + 2] < before[(48 * 96 + $1) * 4 + 2] }
+            )
+            let afterEdge = try XCTUnwrap(
+                (8 ... 55)
+                    .max { after[(48 * 96 + $0) * 4 + 2] < after[(48 * 96 + $1) * 4 + 2] }
+            )
             XCTAssertEqual(afterEdge, beforeEdge)
             try Self.save(after, width: 96, name: "retarget-start.png")
         }

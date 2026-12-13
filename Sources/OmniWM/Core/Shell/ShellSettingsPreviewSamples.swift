@@ -138,8 +138,10 @@ enum ShellSettingsPreviewSamples {
                 "days": .number(31),
                 "offset": .number(3),
                 "today": .number(13),
-                "weekdays": .array(["M", "T", "W", "T", "F", "S", "S"]
-                    .map(ShellServiceValue.text)),
+                "weekdays": .array(
+                    ["M", "T", "W", "T", "F", "S", "S"]
+                        .map(ShellServiceValue.text)
+                ),
                 "marked": .array([.number(13)])
             ])
         ])

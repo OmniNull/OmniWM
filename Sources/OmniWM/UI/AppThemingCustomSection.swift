@@ -23,7 +23,7 @@ struct AppThemingCustomSection: View {
             Text("Custom Templates")
         } footer: {
             SettingsCaption(
-                localized: "A custom template writes one file inside ~/.config or ~/Library/Application Support, rendered for the current macOS appearance."
+                "A custom template writes one file inside ~/.config or ~/Library/Application Support, rendered for the current macOS appearance."
             )
         }
     }
@@ -63,9 +63,9 @@ struct AppThemingCustomSection: View {
 
     private func reloadText(_ custom: SettingsExport.AppTheming.Custom) -> String {
         switch custom.reload {
-        case .none: String(localized: "Writes the file only")
-        case .ghostty: String(localized: "Then reloads Ghostty")
-        case .kitty: String(localized: "Then reloads kitty")
+        case .none: "Writes the file only"
+        case .ghostty: "Then reloads Ghostty"
+        case .kitty: "Then reloads kitty"
         }
     }
 

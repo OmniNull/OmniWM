@@ -108,7 +108,9 @@ final class ConfigScriptNativePressTests: XCTestCase {
         }
         XCTAssertEqual(matches, paths.count * inputs.count)
         XCTAssertEqual(omni_config_vm_entry_count() - afterLoad, 0)
-        print("Config Luau entries during load=\(afterLoad - beforeLoad), matched presses=\(matches), "
-            + "entries during presses=\(omni_config_vm_entry_count() - afterLoad)")
+        print(
+            "Config Luau entries during load=\(afterLoad - beforeLoad), matched presses=\(matches), "
+                + "entries during presses=\(omni_config_vm_entry_count() - afterLoad)"
+        )
     }
 }

@@ -47,7 +47,7 @@ struct HiddenBarSettingsTab: View {
                 let style = controller.workspaceBarManager.shellConfiguration.styleTitle(override.profile)
                 Section {
                     Label(
-                        String(localized: "Settings are saved for the “\(style)” style."),
+                        "Settings are saved for the “\(style)” style.",
                         systemImage: "paintbrush"
                     )
                     .foregroundStyle(.secondary)
@@ -75,11 +75,11 @@ struct HiddenBarSettingsTab: View {
 
                 if controller.isHiddenBarHidingAvailable {
                     SettingsCaption(
-                        localized: "Hides the selected menu-bar items while enabled. Click an icon in the hidden icons bar to reveal it temporarily."
+                        "Hides the selected menu-bar items while enabled. Click an icon in the hidden icons bar to reveal it temporarily."
                     )
                 } else {
                     SettingsCaption(
-                        localized: "Hidden Bar requires macOS 27 or later and Full Disk Access. After turning on OmniWM in Full Disk Access, quit and reopen OmniWM."
+                        "Hidden Bar requires macOS 27 or later and Full Disk Access. After turning on OmniWM in Full Disk Access, quit and reopen OmniWM."
                     )
                     Button("Open Full Disk Access Settings", action: HiddenBarSettingsEdits.openFullDiskAccessSettings)
                         .id("Open Full Disk Access Settings")
@@ -107,7 +107,7 @@ struct HiddenBarSettingsTab: View {
     private var appsSection: some View {
         Section("Apps to Hide") {
             if rows.isEmpty {
-                SettingsCaption(localized: "No menu-bar apps detected.")
+                SettingsCaption("No menu-bar apps detected.")
             } else {
                 ForEach(rows) { row in
                     Toggle(isOn: binding(for: row.bundleID)) {
@@ -134,18 +134,18 @@ struct HiddenBarSettingsTab: View {
     private var panelSection: some View {
         Section("Hidden Icons Bar") {
             SettingsCaption(
-                localized: "Right-click or Option-click the OmniWM menu-bar icon to show the hidden icons below the workspace bar. Click an icon to open its menu."
+                "Right-click or Option-click the OmniWM menu-bar icon to show the hidden icons below the workspace bar. Click an icon to open its menu."
             )
             SettingsSliderRow(
-                label: String(localized: "Rehide Delay"),
+                label: "Rehide Delay",
                 value: rehideIntervalBinding,
                 range: 2 ... 30,
                 step: 1,
-                valueText: String(localized: "\(Int(settings.hiddenBar.resolvedRehideIntervalSeconds)) s")
+                valueText: "\(Int(settings.hiddenBar.resolvedRehideIntervalSeconds)) s"
             )
             .id("Rehide Delay")
             SettingsCaption(
-                localized: "How long a clicked icon stays revealed. The countdown pauses while its menu is open."
+                "How long a clicked icon stays revealed. The countdown pauses while its menu is open."
             )
         }
         .id("Hidden Icons Bar")

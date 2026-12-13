@@ -59,7 +59,7 @@ struct LayoutVisibilityApplication {
     }
 
     private func applyHiddenEntries() {
-        guard plan.isAnimationTick, plan.monitor.orientation == .vertical else {
+        guard plan.isAnimationTick, plan.monitor.orientation == .vertical || diff.showsSharedEdgePreviews else {
             refreshController.applyLayoutTransientHides(
                 hiddenEntries, monitor: monitor, isAnimationTick: plan.isAnimationTick,
                 preserveWorkspaceInactive: !plan.isActiveWorkspace,
@@ -70,7 +70,7 @@ struct LayoutVisibilityApplication {
         var nativeParkEntries: [(entry: WindowState, side: HideSide)] = []
         var deferredParkEntries: [(entry: WindowState, side: HideSide)] = []
         for hidden in hiddenEntries {
-            if hidden.side == AxisHideEdge.minimum.encodedHideSide,
+            if diff.showsSharedEdgePreviews || hidden.side == AxisHideEdge.minimum.encodedHideSide,
                diff.edgeHiddenFrames[hidden.entry.token] != nil
                || controller.axManager.pendingParkFrameRequest(for: hidden.entry.windowId)?.pid == hidden.entry.pid
             {
@@ -286,7 +286,10 @@ extension LayoutVisibilityApplication {
             }
             if let transactionId = pendingRevealTransactionIdsByToken[change.token] {
                 revealFrameUpdates.append((
-                    target: AXFrameApplicationTarget(pid: entry.pid, window: axRef, frame: change.frame),
+                    target: AXFrameApplicationTarget(
+                        pid: entry.pid, window: axRef, frame: change.frame,
+                        widthPresetGeneration: change.widthPresetGeneration
+                    ),
                     transactionId: transactionId
                 ))
             } else {
@@ -335,7 +338,9 @@ extension LayoutVisibilityApplication {
             pid: entry.pid,
             window: axRef,
             frame: change.frame,
-            components: change.components
+            components: change.components,
+            allowsPostConfirmationReversion: change.allowsPostConfirmationReversion,
+            widthPresetGeneration: change.widthPresetGeneration
         )
         if change.allowsTerminalRecovery {
             terminalRecoveryFrameUpdates.append(frameUpdate)

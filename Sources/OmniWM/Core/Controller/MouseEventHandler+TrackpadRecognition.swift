@@ -78,7 +78,9 @@ extension MouseEventHandler {
             state.lockedGestureContext?.contactSession = snapshot.contactSession
             return
         }
-        processActiveGestureFrame(average: averageTouchPosition, timestamp: snapshot.timestamp)
+        processActiveGestureFrame(
+            average: averageTouchPosition, at: snapshot.timestamp, pendingFourth: snapshot.hasPendingFourthContact
+        )
     }
 
     private func handleGestureFingerCountMismatch(
@@ -265,11 +267,14 @@ extension MouseEventHandler {
             workspaceAxis: workspaceAxis,
             overviewAction: fingerCount == config.overviewFingerCount ? config.overviewAction : nil,
             windowGestureTarget: target,
+            waitsForFourthContact: target != nil && fingerCount == 3 && TrackpadGestureIntent.hasCandidateMode(
+                config, fingerCount: 4, columnContextAvailable: supportsColumnScroll, windowContextAvailable: true
+            ),
             startLocation: location
         )
     }
 
-    private func processActiveGestureFrame(average: CGPoint, timestamp: TimeInterval) {
+    private func processActiveGestureFrame(average: CGPoint, at timestamp: TimeInterval, pendingFourth: Bool) {
         guard let controller else { return }
         guard let lockedContext = state.lockedGestureContext else {
             assertionFailure("Active gesture missing locked context")
@@ -302,7 +307,9 @@ extension MouseEventHandler {
             let distanceSquared = metrics.cumulativeX * metrics.cumulativeX
                 + metrics.cumulativeY * metrics.cumulativeY
             let threshold = TrackpadGestureIntent.recognitionThreshold
-            guard distanceSquared >= threshold * threshold else {
+            guard distanceSquared >= threshold * threshold,
+                  !pendingFourth || !lockedContext.waitsForFourthContact
+            else {
                 rememberGestureSample(average, at: timestamp)
                 return
             }

@@ -75,8 +75,8 @@ extension ShellProvider {
 
     func launchDeclaration(_ configuration: ShellProviderConfiguration) throws -> LaunchDeclaration {
         let declaration = try resolveDeclaration(configuration)
-        let approval = try executableApproval(configuration, executable: declaration.executable)
-        guard configuration.principal == approval.principal, configuration.sha256 == approval.sha256,
+        let approval = try executableApproval(configuration, declaration: declaration)
+        guard configuration.approvalKey == approval.key, configuration.sha256 == approval.sha256,
               permissions.decide(approval) == .allowed
         else {
             reportApproval(approval)
@@ -86,16 +86,25 @@ extension ShellProvider {
     }
 
     func executableApproval(
-        _ configuration: ShellProviderConfiguration,
-        executable: URL
+        _ configuration: ShellProviderConfiguration, declaration: LaunchDeclaration
     ) throws -> ShellProviderApproval {
-        let bytes = try Data(contentsOf: executable)
+        let key: ShellProviderApproval.Key
+        if declaration.folder.path == configuration.folder.path {
+            key = configuration.approvalKey
+        } else {
+            guard configuration.launchGeneration == nil, configuration.approvalKey.version == nil,
+                  configuration.approvalKey.payload == nil,
+                  case let .saved(principal) = configuration.approvalKey.subject,
+                  principal.source == configuration.folder.path
+            else { throw failure("The program’s component folder changed") }
+            let replacement = ShellWidgetPrincipal(
+                role: principal.role, name: principal.name, source: declaration.folder.path
+            )
+            key = .init(principal: replacement, command: configuration.command)
+        }
+        let bytes = try Data(contentsOf: declaration.executable)
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        let principal = ShellWidgetPrincipal(
-            role: configuration.principal.role, name: configuration.principal.name,
-            folder: configuration.folder
-        )
-        return ShellProviderApproval(principal: principal, command: configuration.command, sha256: digest)
+        return ShellProviderApproval(key: key, sha256: digest, launchGeneration: configuration.launchGeneration)
     }
 
     func resolveDeclaration(_ configuration: ShellProviderConfiguration) throws -> LaunchDeclaration {
@@ -107,7 +116,7 @@ extension ShellProvider {
               configuration.options.count <= 256 * 1024,
               let options = String(data: configuration.options, encoding: .utf8)
         else { throw failure("Invalid provider declaration or options") }
-        let folder = configuration.folder.resolvingSymlinksInPath().standardizedFileURL
+        let folder = configuration.watchedFolder.resolvingSymlinksInPath().standardizedFileURL
         let url = folder.appendingPathComponent(executable).resolvingSymlinksInPath().standardizedFileURL
         guard url.path.hasPrefix(folder.path + "/"), FileManager.default.isExecutableFile(atPath: url.path) else {
             throw failure("Provider executable must be an executable file inside its component folder")

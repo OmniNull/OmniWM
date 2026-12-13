@@ -37,6 +37,20 @@ struct NiriGestureSnapPlan {
             centerOnOverflow = centerMode == .onOverflow
         }
 
+        func centeredViewPosition(containerPosition: Double, column: NiriContainer) -> Double {
+            let mode = column.effectiveSizingMode
+            guard !mode.isFullscreen else { return containerPosition }
+
+            let containerSpan = Double(column[keyPath: sizeKeyPath])
+            let area = areas.area(for: mode)
+            let areaSpan = Double(areas.span(of: area))
+            let leadingStrut = Double(areas.origin(of: area))
+            if areaSpan <= containerSpan {
+                return containerPosition - leadingStrut
+            }
+            return containerPosition - (areaSpan - containerSpan) / 2.0 - leadingStrut
+        }
+
         func snapPair(
             containerPosition: Double,
             column: NiriContainer,
@@ -85,24 +99,10 @@ struct NiriGestureSnapPlan {
 
     mutating func appendCenteredPoints(in columns: [NiriContainer]) {
         var containerPosition = 0.0
-        for (idx, col) in columns.enumerated() {
-            let containerSpan = Double(col[keyPath: geometry.sizeKeyPath])
-            let mode = col.effectiveSizingMode
-            let area = geometry.areas.area(for: mode)
-            let areaSpan = Double(geometry.areas.span(of: area))
-            let leadingStrut = Double(geometry.areas.origin(of: area))
-
-            let viewPos: Double
-            if mode.isFullscreen {
-                viewPos = containerPosition
-            } else if areaSpan <= containerSpan {
-                viewPos = containerPosition - leadingStrut
-            } else {
-                viewPos = containerPosition - (areaSpan - containerSpan) / 2.0 - leadingStrut
-            }
-            appendPoint(viewPos, columnIndex: idx)
-
-            containerPosition += containerSpan + geometry.gaps
+        for (index, column) in columns.enumerated() {
+            let viewPos = geometry.centeredViewPosition(containerPosition: containerPosition, column: column)
+            appendPoint(viewPos, columnIndex: index)
+            containerPosition += Double(column[keyPath: geometry.sizeKeyPath]) + geometry.gaps
         }
     }
 

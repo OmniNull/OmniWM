@@ -17,10 +17,10 @@ enum LauncherEntryRemovalPrompt {
 
     static func makeAlert(entry: LauncherEntry, clearsShortcut: Bool) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = String(localized: "Remove “\(entry.name)”?")
+        alert.messageText = "Remove “\(entry.name)”?"
         alert.informativeText = informativeText(clearsShortcut: clearsShortcut)
-        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
-        let remove = alert.addButton(withTitle: String(localized: "Remove"))
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        let remove = alert.addButton(withTitle: "Remove")
         remove.hasDestructiveAction = true
         remove.keyEquivalent = ""
         alert.window.defaultButtonCell = nil
@@ -29,9 +29,7 @@ enum LauncherEntryRemovalPrompt {
 
     private static func informativeText(clearsShortcut: Bool) -> String {
         clearsShortcut
-            ? String(
-                localized: "This removes the saved launcher entry and clears its keyboard shortcut. Your apps and script files stay on disk."
-            )
-            : String(localized: "This removes the saved launcher entry. Your apps and script files stay on disk.")
+            ? "This removes the saved launcher entry and clears its keyboard shortcut. Your apps and script files stay on disk."
+            : "This removes the saved launcher entry. Your apps and script files stay on disk."
     }
 }

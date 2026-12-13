@@ -22,7 +22,7 @@ extension StateReducer {
             focus.nativeFocusOwner = .none
         case let .external(identity) where identity.exactToken == token:
             focus.nativeFocusOwner = .external(identity.downgradingToPIDOnly())
-        case let .external(identity) where identity.verifiedManagedParentToken == token:
+        case let .external(identity) where identity.parentToken == token:
             focus.nativeFocusOwner = .external(identity.clearingVerifiedManagedParent())
         default:
             break

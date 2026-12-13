@@ -8,14 +8,18 @@ import SwiftUI
 final class ShellPermissionPromptPanel {
     private let panel: NSPanel
     private let registry: OwnedWindowRegistry
+    private let endInteraction: (() -> Void)?
     private var closed = false
 
     static func present(
         _ request: ShellPermissionPrompts.Request,
         title: String,
+        allowInteraction: ((NSPanel) -> (() -> Void)?)? = nil,
         answer: @escaping @MainActor (Bool) -> Void
     ) -> @MainActor () -> Void {
-        let prompt = ShellPermissionPromptPanel(request: request, title: title, registry: .shared, answer: answer)
+        let prompt = ShellPermissionPromptPanel(
+            request: request, title: title, registry: .shared, allowInteraction: allowInteraction, answer: answer
+        )
         return { prompt.close() }
     }
 
@@ -23,10 +27,15 @@ final class ShellPermissionPromptPanel {
         request: ShellPermissionPrompts.Request,
         title: String,
         registry: OwnedWindowRegistry,
+        allowInteraction: ((NSPanel) -> (() -> Void)?)?,
         answer: @escaping @MainActor (Bool) -> Void
     ) {
-        panel = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = NSPanel(
+            contentRect: .zero, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false
+        )
+        self.panel = panel
         self.registry = registry
+        endInteraction = allowInteraction?(panel)
         let availableHeight = (panel.screen ?? NSScreen.main).map {
             panel.contentRect(forFrameRect: $0.visibleFrame).height
         } ?? 600
@@ -56,6 +65,7 @@ final class ShellPermissionPromptPanel {
     private func close() {
         guard !closed else { return }
         closed = true
+        endInteraction?()
         registry.windowWillClose(panel)
         panel.close()
     }
@@ -76,7 +86,7 @@ struct ShellPermissionPromptView: View {
                 }
             }
             SettingsCaption(
-                localized: "OmniWM remembers your choice. You can change it in Settings › Network & Permissions."
+                "OmniWM remembers your choice. You can change it in Settings › Network & Permissions."
             )
             HStack {
                 Spacer()
@@ -120,24 +130,26 @@ struct ShellPermissionPromptView: View {
         switch request {
         case .network: "network"
         case .program: "terminal"
+        case .link: "link"
         }
     }
 
     private var title: String {
         switch request {
-        case .network: String(localized: "Allow “\(name)” to connect to the internet?")
-        case .program: String(localized: "Allow “\(name)” to run a program?")
+        case .network: "Allow “\(name)” to connect to the internet?"
+        case .program: "Allow “\(name)” to run a program?"
+        case .link: "Allow “\(name)” to open links without a click?"
         }
     }
 
     private var message: String {
         switch request {
         case .network:
-            String(localized: "This widget asks to send requests to the servers below.")
+            "This widget asks to send requests to the servers below."
         case let .program(approval):
-            String(
-                localized: "“\(name)” runs “\(approval.command.joined(separator: " "))” as you, with full access to your files and network. Only allow programs you trust."
-            )
+            "“\(name)” runs “\(approval.command.joined(separator: " "))” as you, with full access to your files and network. Only allow programs you trust."
+        case .link:
+            "It tried to open a web page or another app’s link on its own. Links it opens when you click it always work."
         }
     }
 

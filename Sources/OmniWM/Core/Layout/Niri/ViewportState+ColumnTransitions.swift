@@ -18,6 +18,7 @@ extension ViewportState {
         viewFrame: CGRect? = nil
     ) {
         preservesGestureOffset = false
+        explicitlyAlignedNodeId = nil
         guard !columns.isEmpty else { return }
         let clampedIndex = newIndex.clamped(to: 0 ... (columns.count - 1))
 
@@ -74,7 +75,7 @@ extension ViewportState {
         if abs(toDiff) < pixel {
             rebaseOffset(by: toDiff)
             activatePrevColumnOnRemoval = nil
-            viewOffsetToRestore = nil
+            fullscreenViewportRestore = nil
             return
         }
 
@@ -85,7 +86,7 @@ extension ViewportState {
         }
 
         activatePrevColumnOnRemoval = nil
-        viewOffsetToRestore = nil
+        fullscreenViewportRestore = nil
     }
 
     mutating func ensureContainerVisible(
@@ -102,6 +103,7 @@ extension ViewportState {
         viewFrame: CGRect? = nil
     ) {
         preservesGestureOffset = false
+        explicitlyAlignedNodeId = nil
         guard !containers.isEmpty, containerIndex >= 0, containerIndex < containers.count else { return }
 
         let sizeKeyPath = context.orientation.settledSpanKeyPath
@@ -165,8 +167,10 @@ extension ViewportState {
             sizeKeyPath: orientation.renderedSpanKeyPath
         )
         rebaseOffset(by: oldActivePosition - newActivePosition)
+        if activeColumnIndex != targetIndex {
+            fullscreenViewportRestore = nil
+        }
         activeColumnIndex = targetIndex
         activatePrevColumnOnRemoval = nil
-        viewOffsetToRestore = nil
     }
 }

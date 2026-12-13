@@ -35,7 +35,8 @@ extension AXEventHandler {
         origin: ActivationCallOrigin = .external,
         activeRequestId: UInt64? = nil,
         bindCurrentPidRequest: Bool = true,
-        callbackGeneration: UInt64? = nil
+        callbackGeneration: UInt64? = nil,
+        observationGeneration: UInt64? = nil
     ) {
         guard let controller else { return }
         let request = ManagedActivationRequest(
@@ -57,6 +58,11 @@ extension AXEventHandler {
         guard applyManagedActivationFocus(
             observation,
             controller: controller,
+            trace: FocusPipelineTrace.activation(
+                source: source,
+                origin: origin,
+                observationGeneration: observationGeneration
+            ),
             confirmedRequest: &confirmedManagedRequest
         ) else { return }
 
@@ -144,6 +150,7 @@ extension AXEventHandler {
     private func applyManagedActivationFocus(
         _ observation: ManagedActivationObservation,
         controller: WMController,
+        trace: FocusPipelineTrace.Activation?,
         confirmedRequest: inout ManagedFocusRequest?
     ) -> Bool {
         let entry = observation.entry
@@ -151,7 +158,8 @@ extension AXEventHandler {
             _ = controller.workspaceManager.setManagedFocus(
                 entry.token,
                 in: entry.workspaceId,
-                onMonitor: observation.monitorId
+                onMonitor: observation.monitorId,
+                trace: trace
             )
             return true
         }
@@ -176,7 +184,8 @@ extension AXEventHandler {
             in: entry.workspaceId,
             onMonitor: observation.monitorId,
             activateWorkspaceOnMonitor: observation.shouldActivateWorkspace,
-            requestId: confirmationRequestId
+            requestId: confirmationRequestId,
+            trace: trace
         )
         confirmedRequest = confirmManagedActivationRequest(observation, controller: controller)
         recordNiriCreateFocusTrace(
@@ -216,7 +225,7 @@ extension AXEventHandler {
         switch observation.focusObservation {
         case let .echoOf(intent),
              let .lateEcho(intent):
-            guard controller.shouldRaiseManagedFocus(origin: intent.origin, entry: observation.entry) else { return }
+            guard controller.shouldRaiseManagedFocus(intent.origin, entry: observation.entry) else { return }
         case .external:
             break
         }
@@ -256,15 +265,16 @@ extension AXEventHandler {
         else { return nil }
         let preferredFrame = node.renderedFrame ?? node.frame
         var state = controller.workspaceManager.niriViewportState(for: wsId)
-        let preservesPointerViewport = switch observation.focusObservation {
+        let preservesEchoViewport = switch observation.focusObservation {
         case let .echoOf(intent),
              let .lateEcho(intent):
             intent.origin.preservesViewportOnActivation
+                || (state.hasExplicitAlignment && state.selectedNodeId == node.id)
         case .external: false
         }
         let animationDriver = controller.workspaceManager.animationDriver
         let preserveViewport = animationDriver.hasUserMotion(in: wsId)
-            || preservesPointerViewport
+            || preservesEchoViewport
             || preservesAppTerminationRecoveryViewport(for: entry.token)
         let clickFocusWithoutScrolling = controller.settings.focus.clickFocusWithoutScrolling
             && hasRecentMouseFocusIntent(for: entry.token)

@@ -77,11 +77,13 @@ import XCTest
                     }
                 }
                 for (name, values) in zip(["load", "reload", "same"], samples) {
-                    print("CONFIG_PERF bindings=\(count) phase=\(name) n=\(values.count)"
-                        + " worker_cpu_ns=\(distribution(values.map(\.workerCPU)))"
-                        + " main_cpu_ns=\(distribution(values.map(\.mainCPU)))"
-                        + " wall_ns=\(distribution(values.map(\.wall)))"
-                        + " heap_peak_bytes=\(try XCTUnwrap(values.map(\.heapPeak).max())) live_vms=0")
+                    print(
+                        "CONFIG_PERF bindings=\(count) phase=\(name) n=\(values.count)"
+                            + " worker_cpu_ns=\(distribution(values.map(\.workerCPU)))"
+                            + " main_cpu_ns=\(distribution(values.map(\.mainCPU)))"
+                            + " wall_ns=\(distribution(values.map(\.wall)))"
+                            + " heap_peak_bytes=\(try XCTUnwrap(values.map(\.heapPeak).max())) live_vms=0"
+                    )
                 }
             }
         }
@@ -189,12 +191,14 @@ import XCTest
                 }
             }
             for (change, values) in zip(changes, samples) {
-                print("CONFIG_GRAPH bindings=\(count) modules=\(moduleCount) phase=\(change.name) n=\(values.count)"
-                    + " worker_cpu_ns=\(distribution(values.map(\.workerCPU))) main_cpu_ns=\(distribution(values.map(\.mainCPU)))"
-                    + " wall_ns=\(distribution(values.map(\.wall))) heap_peak_bytes=\(try XCTUnwrap(values.map(\.heapPeak).max()))"
-                    + " module_reads=\(moduleCount) module_executions=\(moduleCount)"
-                    + " key_publications=\(change.publishesKeys ? 1 : 0) rebuilds=\(change.rebuildsRules ? 1 : 0)"
-                    + " rescan_requests=\(change.rebuildsRules ? 1 : 0) live_vms=0")
+                print(
+                    "CONFIG_GRAPH bindings=\(count) modules=\(moduleCount) phase=\(change.name) n=\(values.count)"
+                        + " worker_cpu_ns=\(distribution(values.map(\.workerCPU))) main_cpu_ns=\(distribution(values.map(\.mainCPU)))"
+                        + " wall_ns=\(distribution(values.map(\.wall))) heap_peak_bytes=\(try XCTUnwrap(values.map(\.heapPeak).max()))"
+                        + " module_reads=\(moduleCount) module_executions=\(moduleCount)"
+                        + " key_publications=\(change.publishesKeys ? 1 : 0) rebuilds=\(change.rebuildsRules ? 1 : 0)"
+                        + " rescan_requests=\(change.rebuildsRules ? 1 : 0) live_vms=0"
+                )
             }
         }
 

@@ -40,7 +40,8 @@ extension WorkspaceSwipePresentation {
     func makePreparation(
         monitorId: Monitor.ID, chainedSource: Workspace? = nil, liveFrames: Bool = true
     ) -> Preparation? {
-        guard let controller, let monitor = controller.workspaceManager.monitor(byId: monitorId),
+        guard let refreshController, let controller = refreshController.controller,
+              let monitor = controller.workspaceManager.monitor(byId: monitorId),
               let current = chainedSource.flatMap({ controller.workspaceManager.descriptor(for: $0.id) })
               ?? controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId),
               let source = chainedSource
@@ -55,7 +56,7 @@ extension WorkspaceSwipePresentation {
             .flatMap { makeWorkspace($0.id, monitor: monitor, active: false) }
         return Preparation(
             monitor: monitor,
-            frame: monitor.visibleFrame,
+            frame: controller.workspaceSwipeFrame(for: monitor, scale: refreshController.backingScale(for: monitor)),
             source: source,
             previous: previous,
             next: next
@@ -63,10 +64,12 @@ extension WorkspaceSwipePresentation {
     }
 
     func currentPreparation() -> Preparation? {
-        guard let preparation,
-              let monitor = controller?.workspaceManager.monitor(byId: preparation.monitor.id),
+        guard let preparation, let refreshController, let controller = refreshController.controller,
+              let monitor = controller.workspaceManager.monitor(byId: preparation.monitor.id),
               monitor.frame == preparation.monitor.frame,
-              monitor.visibleFrame == preparation.monitor.visibleFrame
+              monitor.visibleFrame == preparation.monitor.visibleFrame,
+              controller.workspaceSwipeFrame(for: monitor, scale: refreshController.backingScale(for: monitor))
+              == preparation.frame
         else { return nil }
         return Preparation(
             monitor: monitor, frame: preparation.frame, source: preparation.source,
@@ -144,5 +147,31 @@ extension WorkspaceSwipePresentation {
             return true
         }
         return isCurrent(flight.preparation.source) && isCurrent(flight.destination)
+    }
+}
+
+extension WMController {
+    func workspaceSwipeFrame(for monitor: borrowing Monitor, scale: CGFloat) -> CGRect {
+        let revision = settings.layoutConfigurationRevision
+        let cachedFrame = Self.cachedSwipeLayoutFrame(
+            &cachedMonitorLayout, monitor: monitor, scale: scale, revision: revision
+        )
+        let layoutFrame = cachedFrame ?? layoutFrames(for: monitor, scale: scale).fullscreenLayoutFrame
+        let visibleFrame = monitor.visibleFrame
+        let slideFrame = visibleFrame.intersection(layoutFrame)
+        return slideFrame.isEmpty ? visibleFrame : slideFrame
+    }
+
+    private static func cachedSwipeLayoutFrame(
+        _ layout: inout MonitorLayoutCacheEntry?, monitor: borrowing Monitor, scale: CGFloat, revision: UInt64
+    ) -> CGRect? {
+        switch layout {
+        case let .some(layout):
+            guard layout.key.scale == scale, layout.key.revision == revision, layout.key.monitor == monitor
+            else { return nil }
+            return layout.value.fullscreenLayoutFrame
+        case .none:
+            return nil
+        }
     }
 }

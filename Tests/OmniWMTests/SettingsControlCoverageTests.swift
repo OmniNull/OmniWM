@@ -63,8 +63,10 @@ final class SettingsControlCoverageTests: XCTestCase {
     func testEverySettingsFieldHasAMarkedControlOrADocumentedOwner() throws {
         let model = try SettingsSchemaRecorder.inventory()
         let leaves = model.paths()
-        let cases = Dictionary(uniqueKeysWithValues: SettingsFieldID.allCases
-            .map { (String(describing: $0), $0.rawValue) })
+        let cases = Dictionary(
+            uniqueKeysWithValues: SettingsFieldID.allCases
+                .map { (String(describing: $0), $0.rawValue) }
+        )
         let references = #"\.settingsField\s*\([^)]*\)|\bfield:\s*\.init\([^)]*\)|\bfield:\s*\.\w+|SettingsFieldID\.\w+"#
         let markUses = try NSRegularExpression(pattern: references)
         let identifiers = try NSRegularExpression(pattern: #"\.(\w+)"#)
@@ -102,8 +104,10 @@ final class SettingsControlCoverageTests: XCTestCase {
 
     func testListEditorsNameFieldsFromTheirDecodedRow() throws {
         let lists = try SettingsSchemaRecorder.inventory().recordLists()
-        let ids = Dictionary(uniqueKeysWithValues: SettingsFieldID.allCases
-            .map { (String(describing: $0), $0.rawValue) })
+        let ids = Dictionary(
+            uniqueKeysWithValues: SettingsFieldID.allCases
+                .map { (String(describing: $0), $0.rawValue) }
+        )
         let files = try uiFiles()
         let sharedFit = try capture(
             #"SingleWindowFitControls\(\s*label:[^\n]*,\s*field:\s*\.(\w+)"#,
@@ -150,6 +154,7 @@ final class SettingsControlCoverageTests: XCTestCase {
         if member == "id" { return "The native row identifier is assigned on creation." }
         switch id {
         case .monitorBarOverrides,
+             .monitorBorderOverrides,
              .monitorDwindleOverrides,
              .monitorGapOverrides,
              .monitorNiriOverrides,
@@ -159,6 +164,7 @@ final class SettingsControlCoverageTests: XCTestCase {
         case .workspaces where member == "name": return "The workspace ID is displayed as read-only."
         case .monitorsRanking: return "Monitor Roles reorders complete display identities and marks the ranking."
         case .shellPermissionsPrograms: return "Allow, Deny, and Reset replace the complete program approval and mark the row."
+        case .shellPermissionsLinks: return "Allow, Revoke, and Reset replace the complete link decision and mark the row."
         case .shellPermissionsWidgets where ["role", "name", "source"].contains(member): return "These fields identify the requesting widget."
         default: break
         }

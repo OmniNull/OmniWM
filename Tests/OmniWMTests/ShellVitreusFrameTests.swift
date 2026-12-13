@@ -108,8 +108,10 @@ extension ShellVitreusFrameTests {
         for edge in ["left", "right", "ftop", "fbottom"] {
             let fixture = try fixture(edge)
             let handle = try VitreusFixture.element(fixture.widget, key: "frame")
-            let shape = try XCTUnwrap(ShellLayerScene.engineQueue
-                .sync { fixture.widget.surface.scene.glassShapes[handle.slot] })
+            let shape = try XCTUnwrap(
+                ShellLayerScene.engineQueue
+                    .sync { fixture.widget.surface.scene.glassShapes[handle.slot] }
+            )
             XCTAssertEqual(shape.kind, 2)
             let hole = shape.rect.insetBy(dx: shape.thickness, dy: shape.thickness)
             XCTAssertEqual(
@@ -247,8 +249,10 @@ extension ShellVitreusFrameTests {
         fixture.bar.barEnabled = false
         show(fixture)
         let handle = try VitreusFixture.element(fixture.widget, key: "frame")
-        let shape = try XCTUnwrap(ShellLayerScene.engineQueue
-            .sync { fixture.widget.surface.scene.glassShapes[handle.slot] })
+        let shape = try XCTUnwrap(
+            ShellLayerScene.engineQueue
+                .sync { fixture.widget.surface.scene.glassShapes[handle.slot] }
+        )
         let hole = shape.rect.insetBy(dx: shape.thickness, dy: shape.thickness)
         XCTAssertEqual(hole.minX, 10.8, accuracy: CGFloat.floatRounding(operations: 2, at: shape.thickness))
         XCTAssertEqual(hole.minY, 10.8, accuracy: CGFloat.floatRounding(operations: 2, at: shape.thickness))

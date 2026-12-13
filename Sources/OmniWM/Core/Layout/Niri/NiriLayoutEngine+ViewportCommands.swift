@@ -5,7 +5,9 @@ import AppKit
 
 extension NiriLayoutEngine {
     @discardableResult
-    func centerColumn(context: NiriInteractionContext, state: inout ViewportState) -> Bool {
+    func alignColumn(
+        _ alignment: ColumnAlignment, context: NiriInteractionContext, state: inout ViewportState
+    ) -> Bool {
         assertSanctionedMutation()
         resolvePrimaryContainerSpans(
             in: context.workspaceId,
@@ -19,20 +21,32 @@ extension NiriLayoutEngine {
             state: &state,
             context: context
         ) { columns, projectedState in
+            guard alignment == .center
+                || singleWindowLayoutContext(in: context.workspaceId) == nil
+                && !centresWholeStrip(columns, context: context)
+            else { return false }
             let singleOrigin = singleWindowGestureOrigin(context: context)
             projectedState.rebaseOffset(by: singleOrigin)
             defer { projectedState.rebaseOffset(by: -singleOrigin) }
             let activeIndex = projectedState.activeColumnIndex.clamped(to: 0 ... columns.count - 1)
             projectedState.activeColumnIndex = activeIndex
             cancelInteractiveResize(for: columns[activeIndex], in: context.workspaceId)
-            let targetOffset = projectedState.computeCenteredOffset(
+            let targetOffset = projectedState.computeAlignedOffset(
+                alignment,
                 containerIndex: activeIndex,
                 containers: columns,
                 context: context,
                 viewFrame: viewFrame,
-                scale: scale
+                scale: scale,
+                edgePeeks: alignment == .center ? nil : edgePeekSpans(in: context.workspaceId)
             )
             projectedState.preservesGestureOffset = false
+            if targetOffset != projectedState.viewOffset {
+                projectedState.fullscreenViewportRestore = nil
+            }
+            projectedState.explicitlyAlignedNodeId = alignment != .center
+                && effectiveSettings(in: context.workspaceId).centerFocusedColumn == .always
+                ? projectedState.selectedNodeId : nil
             projectedState.animateToOffset(
                 targetOffset,
                 motion: context.motion,
@@ -75,6 +89,9 @@ extension NiriLayoutEngine {
             ) else { return false }
             cancelInteractiveResize(for: columns[activeIndex], in: context.workspaceId)
 
+            if targetOffset != projectedState.viewOffset {
+                projectedState.fullscreenViewportRestore = nil
+            }
             projectedState.animateToOffset(targetOffset, motion: context.motion, scale: scale)
             projectedState.ensureContainerVisible(
                 containerIndex: activeIndex,
@@ -116,7 +133,8 @@ extension NiriLayoutEngine {
             return target
         }
         guard state.preservesGestureOffset else { return nil }
-        return state.computeCenteredOffset(
+        return state.computeAlignedOffset(
+            .center,
             containerIndex: state.activeColumnIndex,
             containers: columns,
             context: context,

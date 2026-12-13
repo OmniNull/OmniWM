@@ -311,8 +311,10 @@ extension ShellVitreusBarTests {
         let morph = try XCTUnwrap(widget.surface.morph(paint.morph))
         XCTAssertEqual(morph.anchor, CGPoint(x: 0.5, y: 0))
         XCTAssertEqual(morph.stops.map(\.height), [0, 1])
-        let entry = try XCTUnwrap(ShellLayerScene.engineQueue
-            .sync { widget.surface.scene.shapeTracks.entries[tab.slot] })
+        let entry = try XCTUnwrap(
+            ShellLayerScene.engineQueue
+                .sync { widget.surface.scene.shapeTracks.entries[tab.slot] }
+        )
         let longest = entry.animations.map(\.animation.duration).max() ?? 0
         if animations {
             let plan = try XCTUnwrap(entry.plan)
@@ -425,7 +427,7 @@ extension ShellVitreusBarTests {
             let zone = layout.core.content(of: try VitreusFixture.element(widget, key: "bar-omniwm"))
             XCTAssertEqual(widget.text.string(zone.secondaryAction), ShellRequest.statusMenuCommand)
             let help = locked ? "Secure Input is on: Option shortcuts are paused" : "Window manager controls"
-            XCTAssertEqual(widget.text.string(zone.help), ShellLocalizer.string(help, []))
+            XCTAssertEqual(widget.text.string(zone.help), help)
         }
         XCTAssertTrue(pieceTimers(widget).isEmpty)
         try pieceHover(widget, "bar-omniwm", .began)

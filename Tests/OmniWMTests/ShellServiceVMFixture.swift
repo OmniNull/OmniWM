@@ -12,6 +12,7 @@ final class ShellServiceVMFixture {
         let id: UInt64
         let cancelled: Bool
         let bytes: [UInt8]
+        let clicked: Bool
     }
 
     let vm: OpaquePointer
@@ -72,7 +73,8 @@ final class ShellServiceVMFixture {
             requests.append(DrainedServiceRequest(
                 kind: request.kind, owner: request.owner, id: request.id, cancelled: request.cancelled,
                 bytes: request.value
-                    .map { Array(UnsafeBufferPointer(start: $0, count: request.value_length)) } ?? []
+                    .map { Array(UnsafeBufferPointer(start: $0, count: request.value_length)) } ?? [],
+                clicked: request.clicked
             ))
         }
         return requests
@@ -123,5 +125,36 @@ final class ShellServiceVMFixture {
         XCTAssertEqual(omni_instance_render(
             try instance(), OMNI_VIEW_BAR, ShellWidgetPackage.renderBudget, &stats, &error, error.count
         ), OMNI_OK, message)
+    }
+
+    func invokeBar(
+        clicked: Bool, hasSurface: Bool = true, flex: Bool = false, expected: omni_status = OMNI_OK
+    ) throws {
+        try render()
+        let instance = try instance()
+        var length = 0
+        let output = try XCTUnwrap(omni_instance_output(instance, OMNI_VIEW_BAR, &length))
+        let nodeOffset = MemoryLayout<omni_wire_header>.stride
+        let bytes = UnsafeRawBufferPointer(start: output, count: length)
+        let root = try XCTUnwrap(
+            length >= nodeOffset + MemoryLayout<omni_wire_node>.stride
+                ? bytes.loadUnaligned(fromByteOffset: nodeOffset, as: omni_wire_node.self) : nil
+        )
+        XCTAssertNotEqual(root.action & OMNI_ACTION_HANDLER, 0)
+        let source = hasSurface ? UInt64(omni_instance_display_id(instance)) + 1 : 0
+        let status: omni_status
+        if flex {
+            var sink = omni_flex_command_sink(context: nil, stage: { _, _, _ in OMNI_FLEX_COMMAND_STAGED })
+            status = omni_instance_invoke_click(
+                instance, OMNI_VIEW_BAR, root.action, source, nil, 0, ShellWidgetPackage.handlerBudget,
+                &error, error.count, &sink, clicked
+            )
+        } else {
+            status = omni_instance_invoke(
+                instance, OMNI_VIEW_BAR, root.action, source, nil, 0, ShellWidgetPackage.handlerBudget,
+                &error, error.count, clicked
+            )
+        }
+        XCTAssertEqual(status, expected, message)
     }
 }

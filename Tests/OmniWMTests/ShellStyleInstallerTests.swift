@@ -42,8 +42,10 @@ final class ShellStyleInstallerTests: XCTestCase {
             XCTAssertEqual(receipt.files, Dictionary(uniqueKeysWithValues: files.map {
                 ($0.path, SHA256.hash(data: $0.data).map { String(format: "%02x", $0) }.joined())
             }))
-            XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: target.path)
-                .contains(ShellStyleRepository.previewsFolder))
+            XCTAssertFalse(
+                try FileManager.default.contentsOfDirectory(atPath: target.path)
+                    .contains(ShellStyleRepository.previewsFolder)
+            )
         }
         XCTAssertTrue(entries(in: shell).allSatisfy { !$0.hasPrefix(".install-") })
         XCTAssertTrue(entries(in: shell).allSatisfy { !$0.hasPrefix(ShellStyleInstaller.backupsFolder) })
@@ -85,6 +87,9 @@ final class ShellStyleInstallerTests: XCTestCase {
         func file(_ path: String) -> ShellStyleFile {
             ShellStyleFile(path: path, data: Data(), executable: false)
         }
+        XCTAssertNoThrow(try ShellStyleInstaller.validate(ShellStylePayload(
+            name: "probe", source: repository.source, files: [manifest, file("lib/ı.luau"), file("lib/i.luau")]
+        )))
         let cases: [(String, [ShellStyleFile])] = [
             ("parent", [manifest, file("../escape.luau")]),
             ("absolute", [manifest, file("/etc/escape.luau")]),
@@ -93,6 +98,9 @@ final class ShellStyleInstallerTests: XCTestCase {
             ("receipt", [manifest, file(ShellStyleInstaller.receiptName)]),
             ("backslash", [manifest, file("widgets\\init.luau")]),
             ("case duplicate", [manifest, file("lib/Look.luau"), file("lib/look.luau")]),
+            ("sharp s", [manifest, file("lib/straße.luau"), file("lib/strasse.luau")]),
+            ("final sigma", [manifest, file("lib/aς.luau"), file("lib/aσ.luau")]),
+            ("ligature", [manifest, file("lib/ﬁle.luau"), file("lib/file.luau")]),
             ("file and folder", [manifest, file("lib"), file("lib/look.luau")]),
             ("no manifest", [file("shell.luau")])
         ]
@@ -105,7 +113,7 @@ final class ShellStyleInstallerTests: XCTestCase {
                 label
             )
         }
-        for name in ["", ".hidden", ShellDefaults.profile, ShellStrings.folder, "a/b"] {
+        for name in ["", ".hidden", ShellDefaults.profile, "strings", "a/b"] {
             XCTAssertThrowsError(
                 try ShellStyleInstaller.validate(ShellStylePayload(
                     name: name,
@@ -128,8 +136,10 @@ final class ShellStyleInstallerTests: XCTestCase {
             ShellStyleRepository.checkout(executable: built)?.folder.standardizedFileURL,
             styles.standardizedFileURL
         )
-        XCTAssertNil(ShellStyleRepository
-            .checkout(executable: checkout.appendingPathComponent("OmniWM.app/Contents/MacOS/OmniWM")))
+        XCTAssertNil(
+            ShellStyleRepository
+                .checkout(executable: checkout.appendingPathComponent("OmniWM.app/Contents/MacOS/OmniWM"))
+        )
         XCTAssertNil(ShellStyleRepository.checkout(executable: root.appendingPathComponent(".build/release/OmniWM")))
         XCTAssertNil(ShellStyleRepository.checkout(executable: nil))
     }
@@ -151,6 +161,36 @@ final class ShellStyleInstallerTests: XCTestCase {
             withDestinationURL: style.appendingPathComponent("shell.luau")
         )
         XCTAssertThrowsError(try probe.files(of: "probe"))
+    }
+
+    func testCheckoutIntakeKeepsTheExecutableBitAndRefusesSetuidAndSetgidFiles() throws {
+        let styles = root.appendingPathComponent("styles", isDirectory: true)
+        let style = styles.appendingPathComponent("probe", isDirectory: true)
+        try FileManager.default.createDirectory(at: style, withIntermediateDirectories: true)
+        try probeManifest().data.write(to: style.appendingPathComponent(ShellStyleManifest.fileName))
+        let tool = style.appendingPathComponent("tool")
+        try Data("tool".utf8).write(to: tool)
+        let probe = ShellStyleRepository(folder: styles)
+        let executable = S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH
+        XCTAssertEqual(chmod(tool.path, executable), 0)
+        XCTAssertEqual(try probe.files(of: "probe").first { $0.path == "tool" }?.executable, true)
+        for bit in [S_ISUID, S_ISGID] {
+            XCTAssertEqual(chmod(tool.path, executable | bit), 0)
+            XCTAssertThrowsError(try probe.files(of: "probe"))
+        }
+    }
+
+    func testTheInstallerRefusesAnUndeclaredProgramAndKeepsADeclaredOneExecutable() throws {
+        let listing = try XCTUnwrap(repository.styles().first)
+        let files = try repository.files(of: listing.name)
+        let undeclared = ShellStyleFile(path: "tool", data: Data("tool".utf8), executable: true)
+        XCTAssertThrowsError(try install(listing, files: files + [undeclared]))
+        XCTAssertEqual(entries(in: shell), [])
+        try install(listing, files: files + ShellGitHubStyleBrowseFixture.programFiles)
+        let helper = shell.appendingPathComponent(
+            "\(listing.name)/\(ShellGitHubStyleBrowseFixture.helperFolder)/\(ShellGitHubStyleBrowseFixture.helper)"
+        )
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: helper.path))
     }
 
     func testABackupsFileStopsAReplacementBeforeAnythingIsPublished() throws {

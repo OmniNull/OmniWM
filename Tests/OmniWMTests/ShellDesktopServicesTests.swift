@@ -259,8 +259,10 @@ final class ShellDesktopServicesTests: XCTestCase {
         ))
         await completed.wait()
         XCTAssertEqual(platform.opens.count, 1)
-        XCTAssertNotNil(try ShellServiceValue.decode(XCTUnwrap(ledger.takeBatch().first).payload).fields?["error"]?
-            .string)
+        XCTAssertNotNil(
+            try ShellServiceValue.decode(XCTUnwrap(ledger.takeBatch().first).payload).fields?["error"]?
+                .string
+        )
     }
 
     func testReservationRejectionAndInvalidFileURLNeverPresentOrOpen() async throws {
@@ -310,5 +312,108 @@ final class ShellDesktopServicesTests: XCTestCase {
         XCTAssertEqual(platform.reveals.count, 1)
         let reveal = try XCTUnwrap(ledger.takeBatch().first)
         XCTAssertEqual(try ShellServiceValue.decode(reveal.payload).fields?["error"]?.string, "reveal_failed")
+    }
+}
+
+@MainActor
+extension ShellDesktopServicesTests {
+    @MainActor
+    private final class LinkAccess {
+        var allowed = false
+        var asked: [ShellConsentIdentity] = []
+
+        func decide(_ consent: ShellConsentIdentity) -> Bool {
+            asked.append(consent)
+            return allowed
+        }
+    }
+
+    private func linkConsent(thirdParty: Bool) -> ShellConsentIdentity {
+        ShellConsentIdentity(
+            role: .component, name: "links", key: "origin:7/widget/widgets/links", thirdParty: thirdParty, stable: true
+        )
+    }
+
+    private func linkError(_ ledger: ShellServiceLedger) throws -> String? {
+        try ShellServiceValue.decode(XCTUnwrap(ledger.takeBatch().first).payload).fields?["error"]?.string
+    }
+
+    func testAThirdPartyLinkWithoutAClickNeedsAnAllowForURLsAndURLResources() async throws {
+        let (store, root) = try await store()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let platform = Platform()
+        let desktop = ShellDesktopServices(resources: store, platform: platform.value)
+        let access = LinkAccess()
+        desktop.linkAccess = access.decide
+        let link = try XCTUnwrap(URL(string: "https://example.com/page"))
+        let consent = linkConsent(thirdParty: true)
+        let ledger = ShellServiceLedger(generation: owner.generation)
+
+        XCTAssertTrue(desktop.perform(
+            ShellDesktopRequest(id: id(1), action: .openURL(link)), ledger: ledger, bridge: bridge(store),
+            consent: consent
+        ))
+        XCTAssertEqual(try linkError(ledger), "url_needs_click")
+
+        let descriptor = ShellResourceDescriptor(id: ShellResourceID(), name: "page", kind: "url", uti: "public.url")
+        try store.catalog.admit([descriptor], owner: owner)
+        try await store.materialize([.url(link)], ids: [descriptor.id], owner: owner)
+        let completed = Signal()
+        _ = ledger.finishBatch()
+        ledger.attachWake { completed.fire() }
+        XCTAssertTrue(desktop.perform(
+            ShellDesktopRequest(id: id(2), action: .open(descriptor.id)), ledger: ledger, bridge: bridge(store),
+            consent: consent
+        ))
+        await completed.wait()
+        XCTAssertEqual(try linkError(ledger), "url_needs_click")
+        XCTAssertTrue(platform.opens.isEmpty)
+        XCTAssertEqual(access.asked, [consent, consent])
+    }
+
+    func testAClickOrARememberedAllowOpensAThirdPartyLink() async throws {
+        let (store, root) = try await store()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let platform = Platform()
+        let desktop = ShellDesktopServices(resources: store, platform: platform.value)
+        let access = LinkAccess()
+        desktop.linkAccess = access.decide
+        let link = try XCTUnwrap(URL(string: "https://example.com/page"))
+        let ledger = ShellServiceLedger(generation: owner.generation)
+
+        XCTAssertTrue(desktop.perform(
+            ShellDesktopRequest(id: id(1), action: .openURL(link)), ledger: ledger, bridge: bridge(store),
+            clicked: true, consent: linkConsent(thirdParty: true)
+        ))
+        XCTAssertEqual(platform.opens, [link])
+        XCTAssertTrue(access.asked.isEmpty)
+
+        access.allowed = true
+        XCTAssertTrue(desktop.perform(
+            ShellDesktopRequest(id: id(2), action: .openURL(link)), ledger: ledger, bridge: bridge(store),
+            consent: linkConsent(thirdParty: true)
+        ))
+        XCTAssertEqual(platform.opens, [link, link])
+        XCTAssertEqual(access.asked, [linkConsent(thirdParty: true)])
+    }
+
+    func testOfficialAndOwnWidgetsOpenLinksWithoutAClick() async throws {
+        let (store, root) = try await store()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let platform = Platform()
+        let desktop = ShellDesktopServices(resources: store, platform: platform.value)
+        let access = LinkAccess()
+        desktop.linkAccess = access.decide
+        let link = try XCTUnwrap(URL(string: "https://example.com/page"))
+        let ledger = ShellServiceLedger(generation: owner.generation)
+
+        for (request, consent) in [(UInt64(1), linkConsent(thirdParty: false)), (2, nil)] {
+            XCTAssertTrue(desktop.perform(
+                ShellDesktopRequest(id: id(request), action: .openURL(link)), ledger: ledger, bridge: bridge(store),
+                consent: consent
+            ))
+        }
+        XCTAssertEqual(platform.opens, [link, link])
+        XCTAssertTrue(access.asked.isEmpty)
     }
 }

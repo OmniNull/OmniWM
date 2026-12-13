@@ -107,8 +107,10 @@ final class ConfigScriptCallbackQueueTests: XCTestCase {
         }
         XCTAssertEqual(fixture.press(action), .windowActionFailed)
         let declarationLine = try XCTUnwrap(body.firstIndex { $0.contains("omniwm.command") }) + 1
-        XCTAssertTrue(try XCTUnwrap(fixture.script.diagnostic)
-            .contains("init.luau:\(declarationLine): Callback queue is full"))
+        XCTAssertTrue(
+            try XCTUnwrap(fixture.script.diagnostic)
+                .contains("init.luau:\(declarationLine): Callback queue is full")
+        )
         await fixture.script.callbackQueue?.waitUntilParked()
         fixture.apply(ConfigScriptLoad(versions: [:], result: .success(nil)))
         XCTAssertEqual(fixture.press(action), .notFound)

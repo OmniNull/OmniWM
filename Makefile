@@ -1,4 +1,4 @@
-.PHONY: setup setup-tools doctor format format-check lint lint-fix build localization-check localization-sync run dev-install use-dev use-release test-dev-tools test-shards energy-profile arc-audit script-arc-audit test-skylight-live release-check verify check check-tool-versions check-swiftformat-version check-swiftlint-version check-pins luau-check hooks
+.PHONY: setup setup-tools doctor format format-check lint lint-fix build run dev-install use-dev use-release test-dev-tools test-shards energy-profile arc-audit script-arc-audit test-skylight-live release-check verify check check-tool-versions check-swiftformat-version check-swiftlint-version check-pins luau-check hooks
 
 include Scripts/dev-tools.env
 
@@ -61,12 +61,6 @@ build:
 	./Scripts/ghostty-preflight.sh verify
 	$(SWIFT_WITH_GHOSTTY) "$(SWIFT)" build --arch arm64
 
-localization-check: build
-	python3 Scripts/localization.py check
-
-localization-sync: build
-	python3 Scripts/localization.py sync
-
 run: dev-install
 
 dev-install:
@@ -97,8 +91,8 @@ script-arc-audit:
 test-skylight-live:
 	OMNIWM_LIVE_CHECKS=1 "$(SWIFT)" test --filter SkyLightNativeSpaceInventoryLiveTests/testLiveTransactionMoveIsObservedThroughWindowServerBounds
 
-release-check: localization-check luau-check
+release-check: luau-check
 
-verify: format-check lint localization-check
+verify: format-check lint build
 
 check: verify

@@ -7,6 +7,7 @@ import Darwin
 final class ConfigScriptEventInput {
     let apps: AppInfoCache
     var session: ConfigScriptSessionToken
+    weak var sharedHost: ConfigScriptEventObservers?
 
     func cachedBundleID(for pid: pid_t) -> String? {
         apps.cachedBundleId(for: pid)

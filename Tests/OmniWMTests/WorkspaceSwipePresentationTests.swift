@@ -8,6 +8,85 @@ import XCTest
 
 @MainActor
 final class WorkspaceSwipePresentationTests: XCTestCase {
+    func testSwipeAndKeyboardSlideExcludeOuterGapsOnlyWhenFullscreenDoes() throws {
+        let (controller, swipe, monitor, source) = try fixture()
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let outer = Struts(
+            left: Self.sourceFrame.minX, right: Self.sourceFrame.minX,
+            top: Self.sourceFrame.minY, bottom: Self.sourceFrame.minY
+        )
+        let gaps = controller.settings.gaps
+        gaps.outerGapLeft = Double(outer.left)
+        gaps.outerGapRight = Double(outer.right)
+        gaps.outerGapTop = Double(outer.top)
+        gaps.outerGapBottom = Double(outer.bottom)
+        gaps.fullscreenUsesOuterGaps = false
+        XCTAssertEqual(swipe.makePreparation(monitorId: monitor.id)?.frame, monitor.visibleFrame)
+
+        gaps.fullscreenUsesOuterGaps = true
+        let expected = computeWorkingArea(
+            parentArea: monitor.visibleFrame, scale: controller.backingScaleFactor(for: monitor), struts: outer
+        )
+        let contactTime: TimeInterval = 1
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: contactTime)
+        XCTAssertTrue(swipe.begin(
+            axis: .horizontal, cumulative: Double(TrackpadGestureIntent.recognitionThreshold), timestamp: contactTime
+        ))
+        XCTAssertEqual(swipe.flight?.preparation.frame, expected)
+        swipe.cancel(reason: "test-switch-to-keyboard")
+
+        let next = try XCTUnwrap(controller.workspaceManager.nextWorkspaceInOrder(
+            on: monitor.id, from: source, wrapAround: true
+        ))
+        XCTAssertTrue(swipe.animateSwitch(to: next.id, on: monitor.id, isNext: true))
+        XCTAssertEqual(swipe.flights[monitor.id]?.preparation.frame, expected)
+    }
+
+    func testSlideFrameExcludesSideAndBottomBarReservations() throws {
+        let (controller, swipe, monitor, _) = try fixture()
+        let bar = controller.settings.workspaceBar
+        bar.enabled = true
+        bar.reserveLayoutSpace = true
+        bar.revealModifier = .off
+        let thickness = CGFloat(bar.height)
+        let scale = controller.backingScaleFactor(for: monitor)
+        let cases: [(WorkspaceBarPosition, Struts)] = [
+            (.left, .init(left: thickness)),
+            (.right, .init(right: thickness)),
+            (.bottom, .init(bottom: thickness))
+        ]
+        for (position, reservation) in cases {
+            bar.position = position
+            let expected = computeWorkingArea(parentArea: monitor.visibleFrame, scale: scale, struts: reservation)
+            XCTAssertEqual(swipe.makePreparation(monitorId: monitor.id)?.frame, expected, position.rawValue)
+        }
+    }
+
+    func testSlideFrameCountsTheMenuBarInsetOnce() throws {
+        let menuBarInset = Self.sourceFrame.minY
+        let (controller, swipe, monitor, _) = try fixture(menuBarInset: menuBarInset)
+        let outerTop = menuBarInset + Self.sourceFrame.minY
+        controller.settings.gaps.outerGapTop = Double(outerTop)
+        controller.settings.gaps.fullscreenUsesOuterGaps = true
+        let remainingTop = normalizedTopStrut(top: outerTop, menuBarInset: menuBarInset, reservedTopInset: 0)
+        let expected = computeWorkingArea(
+            parentArea: monitor.visibleFrame, scale: controller.backingScaleFactor(for: monitor),
+            struts: .init(top: remainingTop)
+        )
+
+        XCTAssertEqual(swipe.makePreparation(monitorId: monitor.id)?.frame, expected)
+    }
+
+    func testSlideFrameUsesVisibleFrameWhenTheCropIsEmpty() throws {
+        let (controller, swipe, monitor, _) = try fixture()
+        controller.settings.gaps.outerGapLeft = Double(monitor.visibleFrame.width)
+        controller.settings.gaps.fullscreenUsesOuterGaps = true
+        let crop = monitor.visibleFrame.intersection(controller.fullscreenLayoutFrame(for: monitor))
+        XCTAssertTrue(crop.isEmpty)
+
+        XCTAssertEqual(swipe.makePreparation(monitorId: monitor.id)?.frame, monitor.visibleFrame)
+    }
+
     func testPreparedDynamicDestinationSurvivesRefreshUntilContactEnds() throws {
         let (controller, swipe, monitor, _) = try fixture()
         let manager = controller.workspaceManager
@@ -537,6 +616,43 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         swipe.didSubmitPlacement(chained)
         swipe.tick(displayId: monitor.displayId, timestamp: 2 * duration)
         XCTAssertFalse(swipe.hasPresentation)
+    }
+
+    func testKeyboardSwitchDuringSlideReusesTheOverlayOnlyWhenTheCropMatches() throws {
+        for changesCrop in [false, true] {
+            let (controller, swipe, monitor, source) = try fixture()
+            defer { swipe.cancelAll(reason: "test-complete") }
+            let manager = controller.workspaceManager
+            controller.settings.slideWorkspaceSwitches = true
+            controller.settings.gaps.fullscreenUsesOuterGaps = true
+            let thirdName = "3"
+            let third = try XCTUnwrap(manager.workspaceId(for: thirdName, createIfMissing: true))
+            manager.assignWorkspaceToMonitor(third, monitorId: monitor.id)
+            let second = try XCTUnwrap(manager.nextWorkspaceInOrder(on: monitor.id, from: source, wrapAround: false))
+            XCTAssertTrue(swipe.animateSwitch(to: second.id, on: monitor.id, isNext: true))
+            let first = try XCTUnwrap(swipe.flights[monitor.id])
+            let preview = swipe.previewSurface(controller, for: monitor.id)
+            XCTAssertTrue(first.committing)
+            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, second.id)
+
+            if changesCrop { controller.settings.gaps.outerGapTop = Double(Self.sourceFrame.minY) }
+            let crop = controller.workspaceSwipeFrame(for: monitor, scale: controller.backingScaleFactor(for: monitor))
+            XCTAssertEqual(first.preparation.frame != crop, changesCrop)
+            XCTAssertTrue(swipe.flights[monitor.id] === first)
+            XCTAssertTrue(preview.isVisible)
+            XCTAssertTrue(controller.workspaceNavigationHandler.switchWorkspace(rawWorkspaceID: thirdName))
+            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, third)
+
+            if changesCrop {
+                XCTAssertNil(swipe.flights[monitor.id])
+                XCTAssertFalse(preview.isVisible)
+            } else {
+                let chained = try XCTUnwrap(swipe.flights[monitor.id])
+                XCTAssertEqual(chained.preparation.source.id, second.id)
+                XCTAssertEqual(chained.destination.id, third)
+                XCTAssertTrue(preview.isVisible)
+            }
+        }
     }
 
     func testKeyboardSwitchDoesNothingWithAnimationsOff() throws {
@@ -1412,6 +1528,38 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.stopPreparing()
     }
 
+    func testSingleFingerReleaseDoesNotStartOrRestartWorkspacePreviewCapture() async throws {
+        let fixture = try previewFixture()
+        let controller = fixture.controller
+        controller.settings.gestures.workspaceSwipeEnabled = true
+        controller.hasStartedServices = true
+        let location = fixture.monitor.frame.center
+        let touch = MouseEventHandler.GestureTouchSample(phase: .began, normalizedPosition: CGPoint(x: 0.5, y: 0.5))
+
+        func tap(began: TimeInterval, ended: TimeInterval) {
+            controller.mouseEventHandler.receiveTapGestureEvent(.init(
+                location: location, phaseRawValue: NSEvent.Phase.began.rawValue, timestamp: began, touches: [touch]
+            ))
+            controller.mouseEventHandler.receiveTapGestureEvent(.init(
+                location: location, phaseRawValue: NSEvent.Phase.ended.rawValue, timestamp: ended, touches: []
+            ))
+        }
+
+        tap(began: 1, ended: 1.2)
+        XCTAssertFalse(fixture.capture.hasPendingFirstFrames)
+
+        fixture.swipe.warmPreviews()
+        try await fixture.driver.waitForStarts(1)
+        let stream = fixture.driver.streams[0]
+        tap(began: 2, ended: 2.2)
+        stream.completeStart()
+        try await publishWorkspaceSwipeTestFrame(through: stream, into: fixture.capture)
+        try await fixture.driver.waitForStops(1)
+
+        XCTAssertEqual(fixture.driver.streams.count, 1)
+        XCTAssertNotNil(fixture.capture.preview(for: fixture.handle))
+    }
+
     func testContactWithCachedPreviewsStartsNoWindowCapture() async throws {
         let fixture = try previewFixture()
         try await cachePreviewThroughContact(fixture)
@@ -1670,6 +1818,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     private func fixture(
         previewSurface: WorkspaceSwipePreview? = nil,
         bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil,
+        menuBarInset: CGFloat = 0,
         mediaTimeProvider: @escaping () -> TimeInterval = { 1.4 }
     ) throws -> (WMController, WorkspaceSwipePresentation, Monitor, WorkspaceDescriptor.ID) {
         let settings = makeSettings()
@@ -1679,7 +1828,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         ))
         controller.motionPolicy.animationsEnabled = true
         controller.layoutRefreshController.displayLinkActivationForTests = { _ in true }
-        let monitor = makeMonitor(1, x: 0, y: 0)
+        let monitor = makeMonitor(1, x: 0, y: 0, menuBarInset: menuBarInset)
         controller.workspaceManager.applyMonitorConfigurationChange([monitor])
         let source = try XCTUnwrap(controller.workspaceManager.workspaceId(
             for: Self.swipeSourceName,
@@ -1707,13 +1856,15 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         return (controller, swipe, monitor, source)
     }
 
-    private func makeMonitor(_ id: UInt32, x: CGFloat, y: CGFloat) -> Monitor {
+    private func makeMonitor(_ id: UInt32, x: CGFloat, y: CGFloat, menuBarInset: CGFloat = 0) -> Monitor {
         let frame = CGRect(origin: CGPoint(x: x, y: y), size: Self.monitorSize)
+        var visibleFrame = frame
+        visibleFrame.size.height -= menuBarInset
         return Monitor(
             id: .init(displayId: id),
             displayId: id,
             frame: frame,
-            visibleFrame: frame,
+            visibleFrame: visibleFrame,
             hasNotch: false,
             name: "Swipe test"
         )

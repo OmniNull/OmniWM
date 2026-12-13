@@ -31,6 +31,21 @@ enum CLIStateRenderer {
         )
     }
 
+    static func formattedInactiveDimming(
+        _ payload: IPCInactiveDimmingQueryResult,
+        format: CLIOutputFormat
+    ) -> String {
+        CLITableRenderer.formatRows(
+            headers: ["ENABLED", "DIRECTION", "STRENGTH"],
+            rows: [[
+                String(payload.enabled),
+                payload.direction.rawValue,
+                String(payload.strength)
+            ]],
+            format: format
+        )
+    }
+
     static func formattedFocusedWindow(
         _ payload: IPCFocusedWindowQueryResult,
         format: CLIOutputFormat
@@ -208,7 +223,7 @@ enum CLIStateRenderer {
             ]
         }
 
-        return CLITableRenderer.formatRows(
+        let table = CLITableRenderer.formatRows(
             headers: [
                 "POS",
                 "ID",
@@ -224,6 +239,13 @@ enum CLIStateRenderer {
             rows: rows,
             format: format
         )
+        guard format != .tsv, let suppressions = payload.suppressedLayouts, !suppressions.isEmpty
+        else { return table }
+
+        let diagnostics = suppressions.map {
+            "Manual override \($0.manualOverride.rawValue) suppresses the rule layout for \($0.windowId)."
+        }
+        return table + "\n" + diagnostics.joined(separator: "\n")
     }
 
     private static func percentageDescription(_ proportion: Double?) -> String {

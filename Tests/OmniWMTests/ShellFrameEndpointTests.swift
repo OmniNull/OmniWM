@@ -156,8 +156,10 @@ final class ShellFrameEndpointTests: XCTestCase {
             scene.applyPaint(0, paint, preset: animation, animated: true)
             scene.applyFrame(0, CGRect(x: 0, y: 0, width: 100, height: 30), preset: animation, animated: true)
             let layer = try XCTUnwrap(scene.layers[0])
-            let transform = try XCTUnwrap((layer.animation(forKey: "transform") as? CAKeyframeAnimation)?.values?
-                .last as? NSValue).caTransform3DValue
+            let transform = try XCTUnwrap(
+                (layer.animation(forKey: "transform") as? CAKeyframeAnimation)?.values?
+                    .last as? NSValue
+            ).caTransform3DValue
             return (transform.m41, layer.transform.m41)
         }
         XCTAssertEqual(result.0, 10)

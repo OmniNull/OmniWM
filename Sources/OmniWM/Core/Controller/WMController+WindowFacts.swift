@@ -143,6 +143,27 @@ extension WMController {
         )
     }
 
+    func suppressedRuleLayout(for evaluation: borrowing WindowDecisionEvaluation) -> ManualWindowOverride? {
+        guard evaluation.decision.source == .manualOverride,
+              let manualOverride = evaluation.manualOverride,
+              let entry = workspaceManager.entry(for: evaluation.token),
+              entry.manualLayoutOverride == manualOverride,
+              entry.mode == evaluation.decision.trackedMode
+        else { return nil }
+        if let destination = evaluation.decision.admissionHints.scratchpad,
+           workspaceManager.scratchpadIndex(for: evaluation.token) == destination
+        {
+            return nil
+        }
+        let rule = windowRuleEngine.decision(
+            for: evaluation.facts, token: evaluation.token, appFullscreen: evaluation.appFullscreen
+        )
+        guard rule.layoutDecisionKind == .explicitLayout,
+              let ruleMode = rule.trackedMode, ruleMode != entry.mode
+        else { return nil }
+        return manualOverride
+    }
+
     private static func ownedWindowDispositionEvaluation(token: WindowToken) -> WindowDecisionEvaluation {
         WindowDecisionEvaluation(
             token: token,

@@ -287,11 +287,12 @@ actor IPCApplicationBridge {
                 appVersion: appVersion,
                 sessionToken: sessionToken
             )
-            let id = UUID().uuidString
+            let eventId = UUID()
+            let id = eventId.uuidString
             return IPCEventEnvelope.success(
                 id: id,
                 channel: channel,
-                result: IPCResult(channel: channel, queryRouter: queryRouter)
+                result: IPCResult(channel: channel, queryRouter: queryRouter, eventId: eventId)
             )
         }
     }

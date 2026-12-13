@@ -1,40 +1,41 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Foundation
-
 extension ShellWidgetHost {
-    func deliverDesktop(_ submissions: [ShellDesktopSubmission], package: ShellWidgetPackage) {
-        for submission in submissions {
-            let bridge = ShellDesktopResourceBridge(admit: { id, values in
-                try await package.admitResources(values, owner: id.owner, component: submission.component)
-            }, retireIDs: { owner, ids in
-                await package.retireResourceIDs(ids, owner: owner)
-            })
-            let source = submission.origin.flatMap { desktopSource(for: $0) }
-            let resolveAnchor: (@MainActor () async throws -> ShellDesktopAnchor)?
-            if let locator = submission.request.anchor, let origin = submission.origin {
-                resolveAnchor = { [weak self, weak package] in
-                    guard let self, let package else { throw ShellResourceFailure("source_surface_unavailable") }
-                    let resolution = try await package.resolveDesktopAnchor(
-                        locator,
-                        owner: submission.request.id.owner,
-                        origin: origin
-                    )
-                    guard let anchor = desktopAnchor(for: origin, resolution: resolution) else {
-                        throw ShellResourceFailure("anchor_unavailable")
-                    }
-                    return anchor
-                }
-            } else { resolveAnchor = nil }
-            desktopServices.perform(
-                submission.request,
-                ledger: package.services,
-                bridge: bridge,
-                source: source,
-                resolveAnchor: resolveAnchor,
-                registered: true
-            )
+    func deliverDesktop(_ submissions: borrowing [ShellDesktopSubmission], package: ShellWidgetPackage) {
+        guard !submissions.isEmpty else { return }
+        desktopServices.deliver(
+            submissions, package: package, requiresCurrentOrigin: false,
+            source: { desktopSource(for: $0) },
+            anchor: { [weak self] in self?.desktopAnchor(for: $0, resolution: $1) }
+        )
+    }
+
+    func deliverDesktop(
+        _ submissions: borrowing [ShellDesktopSubmission], for menu: ShellHiddenBarMenu,
+        package: ShellWidgetPackage
+    ) {
+        let surface: @MainActor (ShellDesktopOrigin) -> ShellWidgetSurface? = { [weak self, weak menu] origin in
+            guard let self, let menu, hiddenBarMenu === menu, menu.tracePackage === package,
+                  origin.widget == menu.popout.widget, origin.generation == package.generation,
+                  origin.key == ShellTreeKey(bar: menu.popout.key, view: .popout),
+                  menu.popout.surface.sourceID == origin.sourceID, menu.popout.surface.visible,
+                  menu.popout.panel.isVisible else { return nil }
+            return menu.popout.surface
         }
+        desktopServices.deliver(
+            submissions, package: package,
+            source: { origin in
+                guard let current = surface(origin) else { return nil }
+                return desktopSource(for: current) { surface(origin) != nil }
+            },
+            anchor: { surface($0)?.desktopAnchor($1) },
+            linkAccess: { [weak self, weak menu] consent in
+                guard let self, let menu, hiddenBarMenu === menu else { return false }
+                return ShellPermissionPrompts.allowsBackgroundLink(
+                    consent, permissions: permissions, prompts: desktopPrompts, from: package.services.generation
+                )
+            }
+        )
     }
 }

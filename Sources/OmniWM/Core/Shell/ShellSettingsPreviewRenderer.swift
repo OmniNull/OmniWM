@@ -44,7 +44,7 @@ actor ShellSettingsPreviewRenderer {
             let fonts = fontSets[source.fontFolders] ?? ShellFontLibrary.shared.fonts(in: source.fontFolders)
             fontSets[source.fontFolders] = fonts
             guard let vm = ShellVM.make(
-                memoryLimit: ShellWidgetPackage.memoryLimit, fonts: fonts, strings: source.strings
+                memoryLimit: ShellWidgetPackage.memoryLimit, fonts: fonts
             ) else {
                 throw ShellScriptFailure(kind: .memory, message: "The preview could not create a script VM.")
             }
@@ -89,7 +89,7 @@ actor ShellSettingsPreviewRenderer {
             try Task.checkCancellation()
             do {
                 let source = try ShellWidgetSourceLoader.build(input)
-                guard let vm = ShellVM.make(memoryLimit: ShellWidgetPackage.memoryLimit, strings: source.strings) else {
+                guard let vm = ShellVM.make(memoryLimit: ShellWidgetPackage.memoryLimit) else {
                     throw ShellScriptFailure(kind: .memory, message: "The preview could not create a script VM.")
                 }
                 defer { _ = omni_vm_destroy(vm) }

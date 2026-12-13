@@ -211,6 +211,8 @@ actor ShellWidgetPackage {
     var loadedChunk = ""
     var loadedMain = ""
     var componentDescriptors: [ShellComponentDescriptor] = []
+    var rootConsent: ShellConsentIdentity?
+    var rootNetworkSubject: ShellNetworkSubject?
     var rootPurpose: String?
     var hasComponents = false
     var reloadRequested = false
@@ -272,13 +274,15 @@ actor ShellWidgetPackage {
     func load(_ source: ShellWidgetSource, validateOnly: Bool = false) async -> ShellScriptFailure? {
         guard !closing else { return ShellScriptFailure(kind: .internalError, message: "package is closed") }
         let fonts = ShellFontLibrary.shared.fonts(in: source.fontFolders)
-        guard let vm = ShellVM.make(memoryLimit: Self.memoryLimit, fonts: fonts, strings: source.strings) else {
+        guard let vm = ShellVM.make(memoryLimit: Self.memoryLimit, fonts: fonts) else {
             return ShellScriptFailure(kind: .internalError, message: "the script VM could not be created")
         }
         let loaded = ShellScript(vm: vm)
         script = loaded
         storeProfile = source.profile
         httpDeclarations.update(source, components: [], permissions: permissions)
+        rootConsent = source.consent
+        rootNetworkSubject = source.effectiveNetworkSubject
         rootPurpose = source.purpose
         guard omni_vm_set_service_generation(vm, services.generation) == OMNI_OK else {
             script = nil

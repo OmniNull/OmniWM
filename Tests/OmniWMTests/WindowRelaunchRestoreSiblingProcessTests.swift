@@ -54,8 +54,10 @@ final class WindowRelaunchRestoreSiblingProcessTests: XCTestCase {
         _ = session.admit(pid: 942, windowId: 542, title: "Beta", to: session.third)
         session.manager.flushPersistedWindowRestoreCatalogNow()
 
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings
+                .loadPersistedWindowRestoreCatalog()
+        )
         let alpha = fixture.admit(pid: 951, windowId: 551, title: "Alpha", to: fixture.first)
         XCTAssertEqual(fixture.manager.workspace(for: alpha), fixture.second)
         fixture.controller.axEventHandler.handleAppTerminated(pid: alpha.pid)
@@ -71,8 +73,10 @@ final class WindowRelaunchRestoreSiblingProcessTests: XCTestCase {
         _ = session.admit(pid: 942, windowId: 542, title: "", to: session.third)
         session.manager.flushPersistedWindowRestoreCatalogNow()
 
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings
+                .loadPersistedWindowRestoreCatalog()
+        )
         let alpha = fixture.admit(pid: 951, windowId: 551, title: "Alpha", to: fixture.first)
         XCTAssertEqual(fixture.manager.workspace(for: alpha), fixture.second)
         fixture.controller.axEventHandler.handleAppTerminated(pid: alpha.pid)

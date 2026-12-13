@@ -101,10 +101,23 @@ final class ConfigScriptCallbackQueue {
         _ function: Int, in queue: inout ConfigScriptCallbackQueue?, controller: WMController
     ) -> ExternalCommandResult {
         guard let queue, let reads = queue.declarations[function]?.reads else { return .notFound }
-        guard queue.hasCapacity else { return .windowActionFailed }
-        queue.outstandingPresses += 1
-        _ = queue.append(Work(trigger: .function(function, queue.capture(reads: reads, controller: controller))))
-        queue.wake(controller)
+        return queue.enqueue(function, reads: reads, controller: controller)
+    }
+
+    static func enqueueResolved(
+        _ function: Int, reads: ConfigScriptReads, in queue: inout ConfigScriptCallbackQueue?, controller: WMController
+    ) -> ExternalCommandResult {
+        guard let queue, !queue.isRetired else { return .notFound }
+        return queue.enqueue(function, reads: reads, controller: controller)
+    }
+
+    private func enqueue(
+        _ function: Int, reads: ConfigScriptReads, controller: WMController
+    ) -> ExternalCommandResult {
+        guard hasCapacity else { return .windowActionFailed }
+        outstandingPresses += 1
+        _ = append(Work(trigger: .function(function, capture(reads: reads, controller: controller))))
+        wake(controller)
         return .executed
     }
 
@@ -145,7 +158,8 @@ final class ConfigScriptCallbackQueue {
         in queue: inout ConfigScriptCallbackQueue?, manager: WorkspaceManager, observer: ConfigScriptEventObservers
     ) {
         guard let queue else { return }
-        let confirmed = kind == .windowFullscreen ? observer.windowStates.confirmingFullscreen?.excludingSelf : nil
+        let confirmed = kind == .windowFullscreen ? observer.confirmingFullscreen(for: queue.ruleApplyGeneration)?
+            .excludingSelf : nil
         queue.enqueue(kind, consume event, manager: manager, input: observer.nativeInput, confirmed: confirmed)
     }
 

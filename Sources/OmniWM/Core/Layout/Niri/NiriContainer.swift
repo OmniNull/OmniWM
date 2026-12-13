@@ -6,17 +6,35 @@ import Foundation
 import QuartzCore
 
 class NiriContainer: NiriNode {
-    var displayMode: ColumnDisplay = .normal
+    struct WidthPresetRecheck {
+        let workspaceId: WorkspaceDescriptor.ID
+        let generation = WidthPresetGeneration.next()
+        var plannedWindows: Set<WindowToken> = []
+    }
 
-    private(set) var activeTileIdx: Int = 0
+    var displayMode: ColumnDisplay = .normal {
+        didSet { if oldValue != displayMode { widthPresetRecheck = nil } }
+    }
 
-    var width: ProportionalSize = .default
+    private(set) var activeTileIdx: Int = 0 {
+        didSet { if isTabbed, oldValue != activeTileIdx { widthPresetRecheck = nil } }
+    }
+
+    var width: ProportionalSize = .default {
+        didSet { if oldValue != width { widthPresetRecheck = nil } }
+    }
 
     var cachedWidth: CGFloat = 0
 
-    var presetWidthIdx: Int?
+    var presetWidthIdx: Int? {
+        didSet { if oldValue != presetWidthIdx { widthPresetRecheck = nil } }
+    }
 
-    var isFullWidth: Bool = false
+    var isFullWidth: Bool = false {
+        didSet { if isFullWidth { widthPresetRecheck = nil } }
+    }
+
+    final var widthPresetRecheck: WidthPresetRecheck?
 
     var savedWidth: ProportionalSize?
 
@@ -68,7 +86,7 @@ class NiriContainer: NiriNode {
     private var _cachedWindowNodes: [NiriWindow]?
 
     private(set) var axisSolveRevision: UInt64 = 0
-    var axisSolveMemo: (key: NiriAxisSolveKey, outputs: [NiriAxisSolver.Output])?
+    final var axisSolveMemo: NiriAxisSolveMemo?
 
     override init() {
         super.init()
@@ -77,6 +95,7 @@ class NiriContainer: NiriNode {
     override func invalidateChildrenCache() {
         axisSolveRevision &+= 1
         _cachedWindowNodes = nil
+        widthPresetRecheck = nil
         super.invalidateChildrenCache()
     }
 
@@ -96,12 +115,7 @@ class NiriContainer: NiriNode {
             return size
         }
         let bounds = orientation == .horizontal ? widthBounds(contentInset: contentInset) : heightBounds()
-        var result: CGFloat = switch spec {
-        case let .proportion(proportion):
-            (availableSpace - gaps) * proportion - gaps
-        case let .fixed(size):
-            size
-        }
+        var result = spec.rawPixels(availableSpan: availableSpace, gaps: gaps)
         let effectiveMaxConstraint = bounds.max.map { max($0, bounds.min) }
         let packedWindows = applyingPackingHints ? windowNodes : []
         func packedWithinMaximum(_ span: CGFloat) -> CGFloat {
@@ -249,19 +263,6 @@ class NiriContainer: NiriNode {
             availableSpan: workingAreaHeight,
             gaps: gaps
         )
-    }
-
-    func invalidateCachedPrimarySpan(orientation: Monitor.Orientation) {
-        switch orientation {
-        case .horizontal:
-            cachedWidth = 0
-            widthAnimation = nil
-            targetWidth = nil
-        case .vertical:
-            cachedHeight = 0
-            heightAnimation = nil
-            targetHeight = nil
-        }
     }
 
     override var size: CGFloat {
@@ -446,5 +447,53 @@ extension NiriContainer {
         }
         heightAnimation = nil
         targetHeight = nil
+    }
+}
+
+extension NiriContainer {
+    struct KeyboardTileSlot {
+        let position: CGFloat
+        let span: CGFloat
+        let nodeId: NodeId
+    }
+
+    @inline(__always)
+    final func cachedSecondarySlot(
+        for token: WindowToken,
+        at start: CGFloat,
+        configurationRevision: UInt64,
+        axis: NiriAxisLayout
+    ) -> KeyboardTileSlot? {
+        let key = NiriAxisSolveKey(
+            containerRevision: axisSolveRevision, configurationRevision: configurationRevision, axis: axis
+        )
+        func slot(in windows: borrowing [NiriWindow], outputs: borrowing [NiriAxisSolver.Output]) -> KeyboardTileSlot? {
+            let windows = windows.span
+            let spans = outputs.span
+            guard windows.count == spans.count else { return nil }
+
+            var position = start
+            for index in windows.indices {
+                let span = spans[index].value
+                if windows[index].token == token {
+                    guard windows[index].sizingMode == .normal, !windows[index].hasAnyAnimationRunning
+                    else { return nil }
+                    return KeyboardTileSlot(position: position, span: span, nodeId: windows[index].id)
+                }
+                position += span + key.gap
+            }
+            return nil
+        }
+        func project(_ windows: borrowing [NiriWindow]?, memo: borrowing NiriAxisSolveMemo?) -> KeyboardTileSlot? {
+            switch windows {
+            case let .some(windows):
+                switch memo {
+                case let .some(memo) where memo.key == key: slot(in: windows, outputs: memo.outputs)
+                default: nil
+                }
+            case .none: nil
+            }
+        }
+        return project(_cachedWindowNodes, memo: axisSolveMemo)
     }
 }

@@ -74,6 +74,8 @@ enum EventIntakeTrace {
         case .leftMouseDown: Identity(kind: "left-mouse-down")
         case .leftMouseUp: Identity(kind: "left-mouse-up")
         case .mouseDragged: Identity(kind: "mouse-drag")
+        case .modifierMouseResizeDragged: Identity(kind: "modifier-resize-drag")
+        case .modifierMouseResizeReleased: Identity(kind: "modifier-resize-up")
         case .mouseMoved: Identity(kind: "mouse-move")
         case .mouseScroll: Identity(kind: "mouse-scroll")
         case let .nativeFullscreenTransitionExpired(token, _):

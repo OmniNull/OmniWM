@@ -36,6 +36,7 @@ extension ViewportState {
 
     mutating func reset() {
         preservesGestureOffset = false
+        explicitlyAlignedNodeId = nil
         activeColumnIndex = 0
         jumpOffset(to: 0.0)
         selectedNodeId = nil
@@ -45,16 +46,11 @@ extension ViewportState {
         jumpOffset(to: viewOffset + delta)
     }
 
-    mutating func saveViewOffsetForFullscreen() {
-        viewOffsetToRestore = viewOffset
-    }
-
     mutating func animateViewOffsetRestore(_ offset: CGFloat, motion: MotionSnapshot) {
         if motion.animationsEnabled {
             springOffset(to: offset, config: motion.scaled(.niriHorizontalViewMovement))
         } else {
             jumpOffset(to: offset)
         }
-        viewOffsetToRestore = nil
     }
 }

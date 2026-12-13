@@ -74,8 +74,8 @@ local function networkPanel(ctx: Context, m)
     m = m or wifi.model(ctx)
     local width = tokens.bar.popout.network
     local inner = width - 2 * tokens.padding.large
-    local rows = { heading(wifiIcon(m), omniwm.l10n("Wi-Fi"),
-        m and m.connectionStatus or omniwm.l10n("Unavailable"), inner) }
+    local rows = { heading(wifiIcon(m), "Wi-Fi",
+        m and m.connectionStatus or "Unavailable", inner) }
     if m then
         if m.power and m.connected then
             rows[#rows + 1] = ui.text{ text = m.name, font = "Google Sans Flex", size = tokens.title.medium, weight = "medium",
@@ -87,15 +87,15 @@ local function networkPanel(ctx: Context, m)
     end
     local network = ctx.data.network
     if network then
-        rows[#rows + 1] = line(omniwm.l10n("Download"), ctx.format.bytes(network.down, "file") .. "/s", inner)
-        rows[#rows + 1] = line(omniwm.l10n("Upload"), ctx.format.bytes(network.up, "file") .. "/s", inner)
+        rows[#rows + 1] = line("Download", ctx.format.bytes(network.down, "file") .. "/s", inner)
+        rows[#rows + 1] = line("Upload", ctx.format.bytes(network.up, "file") .. "/s", inner)
     end
     if m then
         for _, entry in m.actions do
             rows[#rows + 1] = action(entry.text, entry.command, inner, entry.prompt)
         end
     else
-        rows[#rows + 1] = action(omniwm.l10n("Wi-Fi Settings…"), wifi.settings, inner)
+        rows[#rows + 1] = action("Wi-Fi Settings…", wifi.settings, inner)
     end
     return panel(width, rows)
 end
@@ -105,9 +105,9 @@ local function bluetoothPanel(ctx: Context, m)
     local width = tokens.bar.popout.network
     local inner = width - 2 * tokens.padding.large
     if not m then
-        return panel(width, { heading("bluetooth_disabled", omniwm.l10n("Bluetooth"), omniwm.l10n("Unavailable"), inner) })
+        return panel(width, { heading("bluetooth_disabled", "Bluetooth", "Unavailable", inner) })
     end
-    local rows = { heading(bluetoothStateIcon(m), omniwm.l10n("Bluetooth"), m.granted and m.help or nil, inner) }
+    local rows = { heading(bluetoothStateIcon(m), "Bluetooth", m.granted and m.help or nil, inner) }
     for _, device in m.devices do
         rows[#rows + 1] = ui.row{ key = device.id, w = inner, gap = tokens.spacing.medium, pad = tokens.padding.small,
             radius = tokens.rounding.large, fill = device.connected and "secondaryContainer" or nil,
@@ -133,7 +133,7 @@ local function batteryPanel(ctx: Context, m)
     local inner = width - 2 * tokens.padding.large
     if not m then
         return panel(width, {
-            heading("battery_unknown", omniwm.l10n("Battery"), omniwm.l10n("Unavailable"), inner),
+            heading("battery_unknown", "Battery", "Unavailable", inner),
         })
     end
     local rows = {
@@ -147,7 +147,7 @@ local function batteryPanel(ctx: Context, m)
     for _, detail in m.details do
         rows[#rows + 1] = line(detail.label, detail.value, inner, true)
     end
-    rows[#rows + 1] = action(omniwm.l10n("Battery Settings…"), m.settings, inner)
+    rows[#rows + 1] = action("Battery Settings…", m.settings, inner)
     return panel(width, rows)
 end
 
@@ -156,8 +156,8 @@ local function audioPanel(ctx: Context, m)
     local width = tokens.bar.popout.audio
     local inner = width - 2 * tokens.padding.large
     local rows = {}
-    rows[#rows + 1] = heading(icons.volume(m.level or 0, m.muted), omniwm.l10n("Volume"),
-        m.percent or omniwm.l10n("Unavailable"), inner)
+    rows[#rows + 1] = heading(icons.volume(m.level or 0, m.muted), "Volume",
+        m.percent or "Unavailable", inner)
     if m.volume then
         rows[#rows + 1] = ui.row{ w = inner, gap = tokens.spacing.small,
             surface.button(m.muted and "no_sound" or "volume_up", "tonal", { onClick = m.mute, glyph = tokens.icon.small }),
@@ -174,7 +174,7 @@ local function audioPanel(ctx: Context, m)
                 color = device.default and "secondaryContainerForeground" or "foreground" } }
     end
     if m.permission then
-        rows[#rows + 1] = action(omniwm.l10n("Allow System Audio Recording to set app volumes"), m.permission,
+        rows[#rows + 1] = action("Allow System Audio Recording to set app volumes", m.permission,
             inner, true)
     end
     for _, app in m.apps do
@@ -193,7 +193,7 @@ local function keyboardPanel(ctx: Context, m)
     m = m or inputSource.model(ctx)
     local width = tokens.bar.popout.keyboard
     local inner = width - 2 * tokens.padding.large
-    local rows = { heading("keyboard", omniwm.l10n("Input Sources"), m and m.name or omniwm.l10n("Unavailable"), inner) }
+    local rows = { heading("keyboard", "Input Sources", m and m.name or "Unavailable", inner) }
     for _, entry in m and m.sources or {} do
         rows[#rows + 1] = ui.row{ key = entry.id, w = inner, gap = tokens.spacing.medium, pad = tokens.padding.small,
             radius = tokens.rounding.large, fill = entry.selected and "secondaryContainer" or nil, hover = HOVER,
@@ -203,7 +203,7 @@ local function keyboardPanel(ctx: Context, m)
             ui.text{ text = entry.name, font = "Google Sans Flex", size = tokens.body.small, maxWidth = inner - 70,
                 color = entry.selected and "secondaryContainerForeground" or "foreground" } }
     end
-    rows[#rows + 1] = action(omniwm.l10n("Keyboard Settings…"), inputSource.settings, inner)
+    rows[#rows + 1] = action("Keyboard Settings…", inputSource.settings, inner)
     return panel(width, rows)
 end
 

@@ -16,6 +16,12 @@ struct OffsetTransition: Equatable {
     var kind: Kind?
 }
 
+struct NiriFullscreenViewportRestore: Equatable {
+    let token: WindowToken
+    let offset: CGFloat
+    let geometry: NiriSizingGeometry
+}
+
 struct ViewportState: Equatable {
     var activeColumnIndex: Int = 0
 
@@ -25,11 +31,19 @@ struct ViewportState: Equatable {
 
     var offsetTransition = OffsetTransition()
 
-    var selectedNodeId: NodeId?
+    var selectedNodeId: NodeId? {
+        didSet {
+            if fullscreenViewportRestore != nil, selectedNodeId != oldValue {
+                fullscreenViewportRestore = nil
+            }
+        }
+    }
 
     var clickFocusedNodeId: NodeId?
 
-    var viewOffsetToRestore: CGFloat?
+    var explicitlyAlignedNodeId: NodeId?
+
+    var fullscreenViewportRestore: NiriFullscreenViewportRestore?
 
     var activatePrevColumnOnRemoval: CGFloat?
 
@@ -37,6 +51,11 @@ struct ViewportState: Equatable {
 }
 
 extension ViewportState {
+    var hasExplicitAlignment: Bool {
+        guard let explicitlyAlignedNodeId else { return false }
+        return explicitlyAlignedNodeId == selectedNodeId
+    }
+
     var hasPendingOffsetAnimation: Bool {
         switch offsetTransition.kind {
         case .spring,

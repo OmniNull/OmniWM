@@ -5,18 +5,18 @@ local surface = require("../lib/surface")
 local tokens = require("../lib/tokens")
 
 local ACTIONS = {
-    { command = "session lock", icon = "lock", label = function() return omniwm.l10n("Lock") end },
-    { command = "session sleep", icon = "bedtime", label = function() return omniwm.l10n("Sleep") end },
-    { command = "session logout", icon = "logout", label = function() return omniwm.l10n("Log Out…") end },
-    { command = "session restart", icon = "restart_alt", label = function() return omniwm.l10n("Restart…") end },
-    { command = "session shutdown", icon = "power_settings_new", label = function() return omniwm.l10n("Shut Down…") end },
+    { command = "session lock", icon = "lock", label = "Lock" },
+    { command = "session sleep", icon = "bedtime", label = "Sleep" },
+    { command = "session logout", icon = "logout", label = "Log Out…" },
+    { command = "session restart", icon = "restart_alt", label = "Restart…" },
+    { command = "session shutdown", icon = "power_settings_new", label = "Shut Down…" },
 }
 
 function render(ctx: Context)
     local scale = ctx.data.bar.style.height / 60
     local size = (tokens.icon.small + tokens.padding.small * 2) * scale
     return ui.stack{ w = size, h = size, radius = size / 2, hover = "error/0.12", popout = true,
-        help = omniwm.l10n("Shut Down…"),
+        help = "Shut Down…",
         surface.icon("power_settings_new", { size = tokens.icon.small * scale, color = "error", weight = "bold" }) }
 end
 
@@ -28,7 +28,7 @@ function popout(ctx: Context)
         column[#column + 1] = ui.stack{ key = action.command, w = 80, h = 80, radius = tokens.rounding.extraLarge,
             fill = primary and "accent" or "secondaryContainer",
             hover = (primary and "accentForeground" or "secondaryContainerForeground") .. "/0.1",
-            onClick = action.command, help = action.label(),
+            onClick = action.command, help = action.label,
             enter = { opacity = 0, scale = 0.8, from = (index - 1) * 0.08, to = 0.6 + (index - 1) * 0.08,
                 curve = "fastSpatial" },
             surface.icon(action.icon, { size = tokens.icon.large,

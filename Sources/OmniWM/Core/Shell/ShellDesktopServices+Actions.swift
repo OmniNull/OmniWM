@@ -47,41 +47,39 @@ extension ShellDesktopServices {
         index: Int,
         source: ShellDesktopSource?
     ) {
-        let request = operation.request
-        guard preview == nil else {
+        guard let reservation = presentations.reserve(.preview) else {
             finish(operation, result: ShellDesktopResult(error: "quicklook_busy"))
             return
         }
+        operation.reservation = reservation
         guard !ids.isEmpty, ids.count <= 32, index > 0, index <= ids.count else {
             finish(operation, result: ShellDesktopResult(error: "invalid_preview"))
             return
         }
-        preview = request.id
         present(operation, ids: ids, source: source, anchor: nil, resolveAnchor: nil)
     }
 
     private func pick(_ operation: Operation, multiple: Bool, source: ShellDesktopSource?) {
         let request = operation.request
         let fence = operation.fence
-        guard picker == nil else {
+        guard let reservation = presentations.reserve(.picker) else {
             finish(operation, result: ShellDesktopResult(error: "picker_busy"))
             return
         }
+        operation.reservation = reservation
         guard let source, source.isCurrent() else {
             finish(operation, result: ShellDesktopResult(error: "source_surface_unavailable"))
             return
         }
-        picker = request.id
         do {
             let cancel = try platform.pick(multiple, source) { [self] result in
-                picked(operation, result: result)
+                picked(operation, result: result, source: source)
             }
-            if picker == request.id {
+            if operations[request.id] === operation, operation.reservation == reservation {
                 operation.cancelPresentation = cancel
                 if !fence.isActive { cancel() }
             }
         } catch {
-            picker = nil
             finish(operation, result: ShellDesktopResult(error: String(describing: error)))
         }
     }
@@ -99,8 +97,10 @@ extension ShellDesktopServices {
                 guard current(operation) else { throw ShellResourceFailure("cancelled") }
                 finish(
                     operation,
-                    result: ShellDesktopResult(error: platform
-                        .clipboardCopy(content) ? nil : "clipboard_copy_failed")
+                    result: ShellDesktopResult(
+                        error: platform
+                            .clipboardCopy(content) ? nil : "clipboard_copy_failed"
+                    )
                 )
             } catch { finish(operation, result: ShellDesktopResult(error: String(describing: error))) }
         }

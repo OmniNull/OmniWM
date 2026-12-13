@@ -151,7 +151,9 @@ enum StructuralMutationOutcome: Equatable {
     func focusSelectedWindowAndRequestRelayout(
         in workspaceId: WorkspaceDescriptor.ID,
         raisesWindow: Bool = true,
-        defersRetryRaise: Bool = false
+        defersRetryRaise: Bool = false,
+        queuesCoveredFocus: Bool = false,
+        checksLandingCoverage: Bool = false
     ) {
         guard let controller else { return }
         let viewportState = controller.workspaceManager.niriViewportState(for: workspaceId)
@@ -170,7 +172,9 @@ enum StructuralMutationOutcome: Equatable {
                 origin: primaryNavigation && !crossesFullscreen ? .primaryNavigation : .keyboardOrProgrammatic,
                 raisesWindow: raisesWindow,
                 defersRetryRaise: defersRetryRaise,
-                requiresWorkerRaise: crossesFullscreen
+                requiresWorkerRaise: crossesFullscreen,
+                queuesCoveredFocus: queuesCoveredFocus,
+                checksNiriLandingCoverage: checksLandingCoverage && !crossesFullscreen
             )
         }
         requestLayoutCommandRelayout(in: workspaceId)

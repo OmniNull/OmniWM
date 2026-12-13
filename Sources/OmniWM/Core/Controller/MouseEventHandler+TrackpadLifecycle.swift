@@ -279,10 +279,12 @@ extension MouseEventHandler {
         }
         defer {
             TrackpadScrollTrace.record(.workspaceFallback(
-                cumulative: Double((axis == .horizontal
+                cumulative: Double(
+                    (axis == .horizontal
                         ? state.gestureLastAverageX - state.gestureStartX
                         : state.gestureLastAverageY - state.gestureStartY)
-                    * GestureEventSnapshot.normalizedPositionToGestureUnits),
+                        * GestureEventSnapshot.normalizedPositionToGestureUnits
+                ),
                 velocity: state.workspaceSwipeTracker.velocity(), allowFlick: allowFlick,
                 fired: state.workspaceSwipeFired
             ))
@@ -358,18 +360,20 @@ extension MouseEventHandler {
                 scale: geometry.scale
             )
         }
-        completeTrackpadViewportGesture(selectedWindow, engine: engine, workspaceId: wsId, focus: shouldFocusSelection)
+        completeTrackpadViewportGesture(
+            selectedWindow, engine: engine, workspaceId: wsId, orientation: orientation, focus: shouldFocusSelection
+        )
     }
 
     private func completeTrackpadViewportGesture(
         _ selectedWindow: NiriWindow?, engine: NiriLayoutEngine, workspaceId wsId: WorkspaceDescriptor.ID,
-        focus shouldFocusSelection: Bool
+        orientation: Monitor.Orientation, focus shouldFocusSelection: Bool
     ) {
         guard let controller else { return }
         if let selectedWindow {
             rememberViewportFocusAnchor(selectedWindow, engine: engine, wsId: wsId)
             if shouldFocusSelection {
-                focusViewportSelectionAfterGesture(selectedWindow)
+                focusViewportSelectionAfterGesture(selectedWindow, in: wsId, orientation: orientation)
             }
         }
         if controller.workspaceManager.animationDriver.hasMotion(in: wsId) {
@@ -398,7 +402,7 @@ extension MouseEventHandler {
         guard let liveOffset = driver.liveViewOffset(in: wsId, semanticOffset: semanticOffset) else { return }
         controller.workspaceManager.withNiriViewportState(for: wsId) { vstate in
             vstate.jumpOffset(to: liveOffset)
-            vstate.viewOffsetToRestore = nil
+            vstate.fullscreenViewportRestore = nil
             vstate.activatePrevColumnOnRemoval = nil
         }
         if requestRelayout {

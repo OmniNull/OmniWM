@@ -179,13 +179,15 @@ final class ShellWidgetInspectorTests: XCTestCase {
     }
 
     private func inspector(editor: ShellDesktopEditor, widget: String, appearance: NSAppearance.Name) -> NSView {
-        NSHostingView(rootView: Form {
-            ShellDesktopWidgetInspector(editor: editor, widget: widget)
-        }
-        .formStyle(.grouped)
-        .environment(\.locale, Locale(identifier: "en"))
-        .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
-        .transaction { $0.animation = nil })
+        NSHostingView(
+            rootView: Form {
+                ShellDesktopWidgetInspector(editor: editor, widget: widget)
+            }
+            .formStyle(.grouped)
+            .environment(\.locale, Locale(identifier: "en"))
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            .transaction { $0.animation = nil }
+        )
     }
 
     private func editor(configuration: ShellConfigurationCoordinator, directory: URL) async -> ShellDesktopEditor {

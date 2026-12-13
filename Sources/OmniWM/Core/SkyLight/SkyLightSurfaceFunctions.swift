@@ -35,6 +35,9 @@ struct SkyLightSurfaceFunctions {
     typealias CaptureWindowListFunc = @convention(c) (
         Int32, UnsafeMutablePointer<UInt32>, UInt32, UInt32
     ) -> Unmanaged<CFArray>?
+    typealias SetWindowListBrightnessFunc = @convention(c) (
+        Int32, UnsafePointer<UInt32>, UnsafePointer<Float>, Int
+    ) -> CGError
 
     let newWindow: NewWindowFunc
     let releaseWindow: ReleaseWindowFunc
@@ -51,6 +54,7 @@ struct SkyLightSurfaceFunctions {
     let transactionSetWindowShape: TransactionSetWindowShapeFunc?
     let setWindowLayerContext: SetWindowLayerContextFunc?
     let captureWindowList: CaptureWindowListFunc?
+    let setWindowListBrightness: SetWindowListBrightnessFunc?
 
     init(resolver: inout SkyLightSymbolResolver) {
         newWindow = resolver.resolve("SLSNewWindow", as: NewWindowFunc.self)
@@ -83,5 +87,9 @@ struct SkyLightSurfaceFunctions {
             as: SetWindowLayerContextFunc.self
         )
         captureWindowList = resolver.resolveOptional("SLSHWCaptureWindowList", as: CaptureWindowListFunc.self)
+        setWindowListBrightness = resolver.resolveOptional(
+            "SLSSetWindowListBrightness",
+            as: SetWindowListBrightnessFunc.self
+        )
     }
 }

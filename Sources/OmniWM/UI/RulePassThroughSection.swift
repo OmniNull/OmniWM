@@ -34,7 +34,7 @@ struct RulePassThroughSection: View {
                 if isRecording {
                     HStack {
                         KeyRecorderView(
-                            accessibilityLabel: String(localized: "Recording a pass-through shortcut"),
+                            accessibilityLabel: "Recording a pass-through shortcut",
                             allowsBareKeys: true,
                             allowsMouseButtons: false,
                             isHyperActive: { controller.isHyperTriggerActive },
@@ -59,7 +59,7 @@ struct RulePassThroughSection: View {
                     .foregroundStyle(.orange)
             }
 
-            SettingsCaption(localized: "Send these shortcuts to the app when a matching window is focused.")
+            SettingsCaption("Send these shortcuts to the app when a matching window is focused.")
         }
     }
 

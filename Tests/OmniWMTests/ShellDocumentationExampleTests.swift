@@ -95,7 +95,8 @@ final class ShellDocumentationExampleTests: XCTestCase {
         ) -> [String] {
             XCTAssertEqual(event.bytes.withUnsafeBufferPointer {
                 omni_instance_invoke(
-                    instance, view, action, 0, $0.baseAddress, $0.count, 100_000_000, &error, error.count
+                    instance, view, action, 0, $0.baseAddress, $0.count, 100_000_000, &error, error.count,
+                    false
                 )
             }, OMNI_OK, message)
             defer { omni_instance_clear_messages(instance) }
@@ -236,8 +237,10 @@ final class ShellDocumentationExampleTests: XCTestCase {
         XCTAssertEqual(descriptor.options["label"]?.defaultValue, .string("Desk"))
         let fixture = try Fixture(
             root: examples.appendingPathComponent("tutorial-island/widgets/tutorial-root/init.luau"),
-            modules: ["profile/widgets/demo-clock/component.luau": examples
-                .appendingPathComponent("widgets/demo-clock/component.luau")]
+            modules: [
+                "profile/widgets/demo-clock/component.luau": examples
+                    .appendingPathComponent("widgets/demo-clock/component.luau")
+            ]
         )
         fixture.configure(resolution)
         fixture.set("clock", .text("9:41 AM"))

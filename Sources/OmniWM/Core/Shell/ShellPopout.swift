@@ -426,3 +426,9 @@ extension ShellPopout {
         NSWindow.Level(rawValue: max(anchor.level.rawValue + 1, NSWindow.Level.popUpMenu.rawValue))
     }
 }
+
+extension ShellPopout {
+    func allowInteraction(with window: NSWindow) -> () -> Void {
+        dismissal.allowInteraction(with: window)
+    }
+}

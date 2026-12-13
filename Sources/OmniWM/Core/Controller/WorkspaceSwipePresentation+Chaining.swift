@@ -12,12 +12,14 @@ extension WorkspaceSwipePresentation {
         from predecessor: Flight, into preparation: Preparation, toward destination: Workspace,
         using preview: WorkspaceSwipePreview
     ) -> Bool? {
-        guard preview.replace(
-            source: preparation.source.items,
-            destination: destination.items,
-            monitor: preparation.monitor,
-            workingFrame: preparation.frame
-        ) else {
+        guard predecessor.preparation.frame == preparation.frame,
+              preview.replace(
+                  source: preparation.source.items,
+                  destination: destination.items,
+                  monitor: preparation.monitor,
+                  workingFrame: preparation.frame
+              )
+        else {
             return fallBackWithoutAnimation(from: predecessor)
         }
         if !predecessor.committing { commit(predecessor) }

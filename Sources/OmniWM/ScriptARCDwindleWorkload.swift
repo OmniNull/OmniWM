@@ -41,8 +41,10 @@ func measureDwindleReads(in directory: URL) async throws {
     }
     _ = try await over.acceptTitleScript("omniwm.command('Inspect', function() end, {reads={'dwindle'}})")
     over.populateSnapshotLayout(.dwindle)
-    precondition(over.controller.workspaceManager.tiledEntries(in: over.controller.activeWorkspace()!.id)
-        .count == members)
+    precondition(
+        over.controller.workspaceManager.tiledEntries(in: over.controller.activeWorkspace()!.id)
+            .count == members
+    )
     over.snapshot(.dwindle, route: "warm/rows/dwindle/over-cap", report: false, expectedRows: 0)
     over.snapshot(.dwindle, route: "rows/dwindle/over-cap", report: true, expectedRows: 0)
     let header = over.script.callbackQueue!.capture(reads: .dwindle, controller: over.controller).snapshot!

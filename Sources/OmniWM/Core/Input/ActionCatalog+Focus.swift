@@ -122,22 +122,23 @@ extension ActionCatalog {
     }
 
     static func appendCenteringBindings(_ specs: inout [ActionSpec]) {
-        specs.append(contentsOf: [
-            action(
-                id: "centerColumn",
-                command: .focusNavigation(.centerColumn),
+        for alignment in ColumnAlignment.allCases {
+            specs.append(action(
+                id: "alignColumn.\(alignment.rawValue)",
+                command: .focusNavigation(.alignColumn(alignment)),
                 category: .layout,
                 binding: .unassigned,
-                visibility: .advanced
-            ),
-            action(
-                id: "centerVisibleColumns",
-                command: .focusNavigation(.centerVisibleColumns),
-                category: .layout,
-                binding: .unassigned,
-                visibility: .advanced
-            )
-        ])
+                visibility: .advanced,
+                keywords: alignment == .center ? [] : ["align", "edge"]
+            ))
+        }
+        specs.append(action(
+            id: "centerVisibleColumns",
+            command: .focusNavigation(.centerVisibleColumns),
+            category: .layout,
+            binding: .unassigned,
+            visibility: .advanced
+        ))
     }
 
     static func appendColumnIndexFocusBindings(_ specs: inout [ActionSpec]) {

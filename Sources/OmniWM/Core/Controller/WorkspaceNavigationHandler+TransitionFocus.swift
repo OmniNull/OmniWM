@@ -50,7 +50,9 @@ extension WorkspaceNavigationHandler {
         startScrollAnimation: Bool,
         affectedWorkspaces: Set<WorkspaceDescriptor.ID> = [],
         placementSubmitted: LayoutRefreshController.PostLayoutAction? = nil,
-        placementInvalidated: LayoutRefreshController.PostLayoutAction? = nil
+        placementInvalidated: LayoutRefreshController.PostLayoutAction? = nil,
+        tracePreview: WorkspacePostLayoutTrace.Preview? = nil,
+        keyboardFlight: ObjectIdentifier? = nil
     ) {
         guard let controller else { return }
         let handoff = resolveWorkspaceTransitionFocusHandoff(for: targetWorkspaceId)
@@ -70,21 +72,62 @@ extension WorkspaceNavigationHandler {
                 controller.layoutRefreshController.startScrollAnimation(for: targetWorkspaceId)
             }
         }
+        let invalidated: LayoutRefreshController.PostLayoutAction = { [weak controller] in
+            placementInvalidated?()
+            guard let controller,
+                  controller.intentLedger.newestFocusIntentId() == newestFocusIntentId,
+                  controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
+            else { return }
+            WorkspacePostLayoutTrace.recordFallback()
+            handoffAction()
+        }
+        let invalidatedAction = traceWorkspaceInvalidation(
+            consume invalidated, destination: targetWorkspaceId, target: handoff.focusToken,
+            preview: tracePreview, hasPlacementCallback: placementInvalidated != nil
+        )
+        let keyboardFocusTarget = RefreshPostLayoutAction.KeyboardFocusTarget(
+            workspaceId: targetWorkspaceId, token: handoff.focusToken, monitorId: monitor?.id,
+            flight: startScrollAnimation || placementSubmitted == nil ? nil : keyboardFlight,
+            focusIntent: newestFocusIntentId
+        )
         controller.layoutRefreshController.commitWorkspaceTransition(
             affectedWorkspaces: affectedWorkspaces,
             reason: .workspaceTransition,
-            postLayout: {
-                handoffAction()
-                placementSubmitted?()
-            },
-            postLayoutInvalidated: { [weak controller] in
-                placementInvalidated?()
-                guard let controller,
-                      controller.intentLedger.newestFocusIntentId() == newestFocusIntentId,
-                      controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
-                else { return }
-                handoffAction()
-            }
+            postLayout: workspacePlacementAction(
+                handoffAction,
+                placementSubmitted,
+                keyboardFocusTarget: keyboardFocusTarget
+            ),
+            postLayoutInvalidated: invalidatedAction,
+            keyboardFocusTarget: keyboardFocusTarget
         )
+    }
+
+    private func traceWorkspaceInvalidation(
+        _ action: consuming @escaping LayoutRefreshController.PostLayoutAction,
+        destination: WorkspaceDescriptor.ID, target: WindowToken?, preview: WorkspacePostLayoutTrace.Preview?,
+        hasPlacementCallback: Bool
+    ) -> LayoutRefreshController.PostLayoutAction {
+        let generation = FrameEffectTraceContext.captureSessionGeneration
+        guard generation != 0 else { return consume action }
+        return WorkspacePostLayoutTrace.observeInvalidation(
+            consume action,
+            transition: .init(
+                destination: destination, target: target, preview: preview, hasPlacementCallback: hasPlacementCallback
+            ),
+            generation: generation
+        )
+    }
+
+    private func workspacePlacementAction(
+        _ handoff: @escaping LayoutRefreshController.PostLayoutAction,
+        _ placementSubmitted: LayoutRefreshController.PostLayoutAction?,
+        keyboardFocusTarget: RefreshPostLayoutAction.KeyboardFocusTarget?
+    ) -> LayoutRefreshController.PostLayoutAction? {
+        if keyboardFocusTarget != nil { return placementSubmitted }
+        return {
+            handoff()
+            placementSubmitted?()
+        }
     }
 }

@@ -5,18 +5,14 @@ import SwiftUI
 
 struct ShellDesktopStyleStrip: View {
     let editor: ShellDesktopEditor
-    @State private var gallery: ShellStyleGallery?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Style").font(.headline)
                 Spacer()
-                if let source = ShellStyleGallery.source {
-                    Button { gallery = ShellStyleGallery(editor: editor, source: source) } label: {
-                        Label("Get Styles", systemImage: "square.and.arrow.down")
-                    }
-                    .sheet(item: $gallery) { ShellStyleGalleryView(gallery: $0) }
+                Button { editor.controller.openCommunityWindow() } label: {
+                    Label("Community", systemImage: "storefront")
                 }
             }
             .padding(.horizontal, 20)

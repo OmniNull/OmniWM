@@ -63,6 +63,7 @@ extension DwindleLayoutHandler {
             affectedWorkspaceIds: [workspaceId],
             postLayout: controller.focusWindowAfterLayout(token, in: workspaceId)
         )
+        controller.publishManagedFullscreenChange()
     }
 
     func cycleSize(forward: Bool) {
@@ -108,7 +109,7 @@ extension DwindleLayoutHandler {
     func enableDwindleLayout() {
         guard let controller else { return }
         let engine = DwindleLayoutEngine()
-        engine.tabRailWidth = controller.tabRailStyle.reservedWidth
+        engine.tabRailWidth = controller.tabRailReservedWidth
         engine.animationClock = controller.animationClock
         controller.dwindleEngine = engine
         controller.layoutRefreshController.requestRelayout(reason: .layoutConfigChanged)

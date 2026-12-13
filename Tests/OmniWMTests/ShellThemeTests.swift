@@ -24,9 +24,11 @@ final class ShellThemeTests: XCTestCase {
         }
         let header = UnsafeRawPointer(bytes).loadUnaligned(as: omni_wire_header.self)
         let nodes = (0 ..< Int(header.node_count)).map { index in
-            UnsafeRawPointer(bytes + MemoryLayout<omni_wire_header>.stride + index * MemoryLayout<omni_wire_node>
-                .stride)
-                .loadUnaligned(as: omni_wire_node.self)
+            UnsafeRawPointer(
+                bytes + MemoryLayout<omni_wire_header>.stride + index * MemoryLayout<omni_wire_node>
+                    .stride
+            )
+            .loadUnaligned(as: omni_wire_node.self)
         }
         return (status, nodes)
     }
@@ -139,14 +141,16 @@ final class ShellThemeTests: XCTestCase {
         var themes = [("native", ShellTheme.native)]
         for (profile, source) in sources {
             let name = source.deletingPathExtension().lastPathComponent
-            try Data("""
-            return {
-                profile = "\(profile)",
-                profiles = { \(profile) = { theme = "\(name)" } },
-            }
+            try Data(
+                """
+                return {
+                    profile = "\(profile)",
+                    profiles = { \(profile) = { theme = "\(name)" } },
+                }
 
-            """.utf8)
-                .write(to: root.appendingPathComponent("shell.luau"))
+                """.utf8
+            )
+            .write(to: root.appendingPathComponent("shell.luau"))
             let config = try XCTUnwrap(ShellConfig.load(shellDirectory: root), name)
             XCTAssertEqual(config.themeName, name)
             themes.append((name, config.theme))
@@ -241,14 +245,16 @@ final class ShellThemeTests: XCTestCase {
         XCTAssertEqual(try ShellStyleFixture.prepare(into: root), [])
         for (profile, source) in try ShellStyleFixture.themes() {
             let name = source.deletingPathExtension().lastPathComponent
-            try Data("""
-            return {
-                profile = "\(profile)",
-                profiles = { \(profile) = { theme = "\(name)" } },
-            }
+            try Data(
+                """
+                return {
+                    profile = "\(profile)",
+                    profiles = { \(profile) = { theme = "\(name)" } },
+                }
 
-            """.utf8)
-                .write(to: root.appendingPathComponent("shell.luau"))
+                """.utf8
+            )
+            .write(to: root.appendingPathComponent("shell.luau"))
             let config = try XCTUnwrap(ShellConfig.load(shellDirectory: root), name)
             XCTAssertEqual(config.themeName, name)
             XCTAssertNotEqual(
@@ -285,9 +291,11 @@ final class ShellThemeTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Data("return { profiles = { default = { leading = { \"menu\" }, trailing = { \"clock\", \"wm\" } } } }\n"
-            .utf8)
-            .write(to: root.appendingPathComponent("shell.luau"))
+        try Data(
+            "return { profiles = { default = { leading = { \"menu\" }, trailing = { \"clock\", \"wm\" } } } }\n"
+                .utf8
+        )
+        .write(to: root.appendingPathComponent("shell.luau"))
         let config = try XCTUnwrap(ShellConfig.load(shellDirectory: root))
         XCTAssertEqual(config.lane(of: "menu").lane, .leading)
         XCTAssertEqual(config.lane(of: "wm").rank, 1)

@@ -37,7 +37,7 @@ struct ShellWidgetLibrary: View {
                 || $0.summary.localizedCaseInsensitiveContains(query)
         }
         VStack(alignment: .leading, spacing: 12) {
-            Text(target == .island ? String(localized: "Add Island Widget") : String(localized: "Add Widget"))
+            Text(target == .island ? "Add Island Widget" : "Add Widget")
                 .font(.title2.bold())
             TextField("Search widgets", text: $query).textFieldStyle(.roundedBorder)
             ScrollView {
@@ -120,7 +120,7 @@ struct ShellWidgetLibrary: View {
         if let problem = entry.problem { return problem }
         guard case .drawer = target else { return nil }
         return switch panel {
-        case .missing: String(localized: "No panel")
+        case .missing: "No panel"
         case let .failed(problem): problem
         default: nil
         }

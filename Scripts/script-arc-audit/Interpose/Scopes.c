@@ -58,6 +58,8 @@ static struct {
 } placement;
 static _Atomic bool producing, skipping_seed, resumed;
 static _Atomic(const void *) worker;
+static _Atomic(const void *) excluded_worker;
+static _Atomic unsigned excluded_entries;
 static _Atomic(const void *) main_producer_task;
 static unsigned seed_entries, expected_seeds, wake_count;
 static bool followed;
@@ -141,7 +143,14 @@ void script_arc_vm_entry(void) {
     }
     const void *task = atomic_load(&worker);
     if (task) {
-        require(task == swift_task_getCurrent() && !pthread_main_np(), "VM entered outside the config worker");
+        const void *current_task = swift_task_getCurrent();
+        const void *excluded_task = atomic_load(&excluded_worker);
+        if (excluded_task && current_task == excluded_task) {
+            require(!pthread_main_np(), "other config worker entered on main");
+            atomic_fetch_add(&excluded_entries, 1);
+            return;
+        }
+        require(task == current_task && !pthread_main_np(), "VM entered outside the config worker");
         atomic_store(&resumed, true);
         if (atomic_load(&skipping_seed)) {
             seed_entries++;
@@ -179,13 +188,17 @@ void script_arc_record_wake(void (*resume)(void *), void *continuation) {
 
 void script_arc_install(void) { arc_audit_install_scoped(swift_scope); }
 
-void script_arc_begin(void) {
+static void reset_sample(void) {
     require(!atomic_load(&worker) && !atomic_load(&producing) && !atomic_load(&main_producer_task), "overlapping workloads");
     memset(samples, 0, sizeof(samples));
     seed_entries = expected_seeds = wake_count = 0;
     wake_retains = wake_releases = 0;
     followed = false;
     atomic_store(&resumed, false);
+}
+
+void script_arc_begin(void) {
+    reset_sample();
     atomic_store(&producing, true);
 }
 
@@ -199,6 +212,13 @@ void script_arc_follow(const void *task, bool has_seed) {
     atomic_store(&worker, task);
 }
 
+void script_arc_follow_one(const void *task, const void *excluded_task) {
+    require(excluded_task && task != excluded_task && !atomic_load(&excluded_worker), "invalid second config worker");
+    atomic_store(&excluded_entries, 0);
+    atomic_store(&excluded_worker, excluded_task);
+    script_arc_follow(task, false);
+}
+
 void script_arc_follow_main_task(const void *task) {
     require(pthread_main_np() && task && !atomic_load(&producing) && !atomic_load(&main_producer_task),
             "missing or overlapping producer task");
@@ -207,14 +227,16 @@ void script_arc_follow_main_task(const void *task) {
 
 void script_arc_follow_timer(void) {
     require(!pthread_main_np(), "timer clock ticked on main");
-    script_arc_begin();
-    script_arc_end();
+    reset_sample();
     script_arc_follow(swift_task_getCurrent(), false);
 }
 
 void script_arc_finish(void) {
     require(!park_observer, "worker did not park");
     atomic_store(&worker, NULL);
+    if (atomic_exchange(&excluded_worker, NULL)) {
+        require(atomic_load(&excluded_entries) == 1, "other config worker did not process one callback");
+    }
     atomic_store_explicit(&main_producer_task, NULL, memory_order_relaxed);
     require(seed_entries == expected_seeds && !atomic_load(&skipping_seed), "busy-worker seed never handed off to the measured key");
 }

@@ -207,8 +207,10 @@ final class AppThemingLifecycleTests: XCTestCase {
         let writer = try XCTUnwrap(manager.wallpaperPalette)
         XCTAssertNil(manager.shellHost)
         XCTAssertTrue(writer.isRechecking)
-        XCTAssertTrue(FileManager.default
-            .fileExists(atPath: shell.shellDirectory.appendingPathComponent("themes/wallpaper.luau").path))
+        XCTAssertTrue(
+            FileManager.default
+                .fileExists(atPath: shell.shellDirectory.appendingPathComponent("themes/wallpaper.luau").path)
+        )
         try await shell.refresh()
         let previous = try XCTUnwrap(sandbox.read(".config/kitty/dark-theme.auto.conf"))
         XCTAssertEqual(service.palette, AppThemePalette(theme: shell.config.theme))

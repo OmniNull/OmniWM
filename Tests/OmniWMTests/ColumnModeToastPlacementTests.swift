@@ -161,8 +161,10 @@ final class ColumnModeToastLifecycleTests: XCTestCase {
             motion: .disabled,
             source: source
         )
-        let panel = try XCTUnwrap(controller.ownedWindowRegistry.visibleWindows(kind: .columnModeToast)
-            .first as? NSPanel)
+        let panel = try XCTUnwrap(
+            controller.ownedWindowRegistry.visibleWindows(kind: .columnModeToast)
+                .first as? NSPanel
+        )
         XCTAssertTrue(panel.isVisible)
 
         controller.handleSessionStateChanged(surfaceScope: .full)

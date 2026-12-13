@@ -46,14 +46,11 @@ enum ShellWidgetSettingsModel {
         }
     }
 
-    static func title(_ value: String, locale: Locale = .current) -> String {
-        guard let title = titles[value] else { return ShellBarLayout.title(of: value) }
-        return String(localized: LocalizedStringResource(
-            title, locale: locale, bundle: .atURL(Bundle.module.bundleURL)
-        ))
+    static func title(_ value: String) -> String {
+        titles[value] ?? ShellBarLayout.title(of: value)
     }
 
-    private static let titles: [String: String.LocalizationValue] = [
+    private static let titles: [String: String] = [
         "icon_and_text": "Icon and Title",
         "icon_only": "Icon Only",
         "text_only": "Title Only",
@@ -108,28 +105,28 @@ enum ShellWidgetSettingsModel {
 
     static func description(_ widget: String) -> String {
         switch widget {
-        case "workspaces": String(localized: "Workspaces, app icons, and window navigation.")
-        case "active-window": String(localized: "The focused app and window title.")
-        case "clock": String(localized: "Local time and an optional date.")
-        case "world-clock": String(localized: "Time in the places you choose.")
+        case "workspaces": "Workspaces, app icons, and window navigation."
+        case "active-window": "The focused app and window title."
+        case "clock": "Local time and an optional date."
+        case "world-clock": "Time in the places you choose."
         case "stats",
-             "system-stats": String(localized: "CPU, memory, and system activity.")
-        case "volume": String(localized: "Volume, audio devices, and per-app levels.")
-        case "weather": String(localized: "Current weather and the forecast for your location.")
-        case "media": String(localized: "Now Playing and playback controls.")
-        case "calendar": String(localized: "Upcoming events and your calendar.")
-        case "privacy": String(localized: "Microphone and camera activity.")
-        case "control-center": String(localized: "Audio, media, calendar, weather, and system controls.")
+             "system-stats": "CPU, memory, and system activity."
+        case "volume": "Volume, audio devices, and per-app levels."
+        case "weather": "Current weather and the forecast for your location."
+        case "media": "Now Playing and playback controls."
+        case "calendar": "Upcoming events and your calendar."
+        case "privacy": "Microphone and camera activity."
+        case "control-center": "Audio, media, calendar, weather, and system controls."
         case "battery",
-             "battery-details": String(localized: "Battery charge and power information.")
-        case "launcher": String(localized: "Open the command palette.")
-        case "apple-menu": String(localized: "Native Apple menu commands.")
-        case "app-menu": String(localized: "Menus for the focused app.")
-        case "scratchpads": String(localized: "Your scratchpad windows.")
-        case "wifi-networks": String(localized: "Wi-Fi status and nearby networks you can join.")
+             "battery-details": "Battery charge and power information."
+        case "launcher": "Open the command palette."
+        case "apple-menu": "Native Apple menu commands."
+        case "app-menu": "Menus for the focused app."
+        case "scratchpads": "Your scratchpad windows."
+        case "wifi-networks": "Wi-Fi status and nearby networks you can join."
         case "hidden-bar",
-             "hidden-bar-menu": String(localized: "Show the menu-bar items you have hidden.")
-        default: String(localized: "A widget from the selected style or your shell folder.")
+             "hidden-bar-menu": "Show the menu-bar items you have hidden."
+        default: "A widget from the selected style or your shell folder."
         }
     }
 

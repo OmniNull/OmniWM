@@ -1,0 +1,74 @@
+---
+title: Publish to Community
+description: List an OmniShell style, widget, palette or app, or an OmniFlex recipe, in OmniWM's Community catalog.
+sidebar:
+  order: 6
+---
+
+**Community** lists packages from public GitHub repositories. No one reviews packages before they're listed. Community labels each one **Not reviewed** and shows what it can do before anyone installs it.
+
+## Publish a package
+
+1. Put the package in a public GitHub repository, with its manifest and a licence file.
+2. Add the repository topic `omniwm-package`.
+
+The catalog checks tagged repositories about every hour. A package that passes appears in Community after the next check. One that doesn't is listed in the catalog's `skipped` list with the reason. The reason also appears in the run summary of [OmniWM-Community's workflow](https://github.com/OmniNull/OmniWM-Community/actions).
+
+## Layout
+
+A repository holds either one package at its root or several in kind folders:
+
+| Kind | Root package | In a collection |
+| --- | --- | --- |
+| Style | `style.luau` | `styles/<name>/style.luau` |
+| Widget | `component.manifest.luau` | `widgets/<name>/component.manifest.luau` |
+| App | `component.manifest.luau` with a `window`, and `init.luau` | `apps/<id>/component.manifest.luau` |
+| Palette | `package.luau` and `palette.luau` | `palettes/<name>/package.luau` |
+| OmniFlex recipe | `package.luau` and `init.luau` | `flex/<name>/package.luau` |
+
+Manifests are literal Luau tables: plain values only, no code.
+- **Every package:** `version` and `license`.
+- **Styles** also need `format = 1`, `api = 1`, `name`, `title` and `summary`.
+- **Palettes and recipes** also need `format = 1`, `api` and `name`.
+- **Widgets and apps** can leave out `name`. At the root of a repository, they then use the repository's name.
+- **Names:** in a collection, the package's folder is its name, and a `name` must match it.
+- **Shown in Community:** `title`, `summary`, `description`, `author`, `tags`, `category` and `previews`.
+- **Compatibility:** `minOmniWM` and `api`.
+
+Widgets and apps add the same fields to their `component.manifest.luau`.
+
+## Categories
+
+| Kind | Categories |
+| --- | --- |
+| Style | Full Profile, Bar, Island |
+| Widget | System, Workspaces & Windows, Media, Network, Productivity, Utilities |
+| App | System, Media, Productivity, Utilities |
+| Palette | Light, Dark, Adaptive |
+| OmniFlex recipe | Shortcuts & Modes, Rules & Placement, Navigation & Focus, Layout & Sizing, Workspaces & Displays, Events & Automation, App Launching & Integrations |
+
+**Other** fits every kind. Use `tags` for everything else, such as colors, apps a widget works with, or the APIs it uses.
+
+## Versions
+
+- **Publishing a version.** Raise `version` (`1.2.3` form) and push. The first commit where the new version passes the checks is published. After that, the version never changes: later commits at the same version are ignored, and so is a lower version.
+- **A failing commit** doesn't use up its version. Fix the problem and push again.
+- **Installs and updates.** Community downloads the exact bytes that were checked, from a release in [OmniWM-Community](https://github.com/OmniNull/OmniWM-Community/releases). It never downloads from your repository's moving branch. Installed copies update only when the user chooses to update.
+
+## Checks
+
+- **Licence.** Community republishes your files, so `license` must be an [SPDX](https://spdx.org/licenses/) expression that allows redistribution:
+  - **Allowed identifiers:** every OSI-approved licence, plus CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0, Unlicense and 0BSD. Expressions can combine them with `AND`, `OR`, `+` and parentheses.
+  - **Not accepted:** custom `LicenseRef-` references and exceptions.
+- **Licence file.** Include it as `LICENSE`, `LICENSE.md`, `LICENSE.txt` or `COPYING` at the package's root. A package without one gets the repository's root licence file. A recipe can also carry its notice in `README.md`.
+- **Luau.** Every Luau file must compile. The check doesn't run your code.
+- **Limits:**
+  - at most 256 files;
+  - 32 MiB of files, and 48 MiB once packaged;
+  - 1 MiB for each Luau file.
+- **Recipes** carry only Luau files, `README.md`, a licence file and `previews/`.
+- **Programs.** A package that ships a program is listed with a **Contains a program** warning. Users are asked again for every version. Each program must be declared under `provider` and be a regular file in the package. Until an OmniWM release that runs package programs is public, packages with programs are skipped.
+
+## Reports and removals
+
+Users can choose **Report…** on any package in Community. Their report opens as an issue in [OmniWM-Community](https://github.com/OmniNull/OmniWM-Community/issues). A package, repository or owner that breaks the rules is added to the catalog's blocklist. Its listing then disappears, and Community warns everyone who installed it.

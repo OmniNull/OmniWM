@@ -18,6 +18,10 @@ struct ShellEditorDraft: Equatable, Identifiable {
             Key(widget: "island-root:" + root, option: option)
         }
 
+        static func options(_ widget: String) -> Key {
+            Key(widget: widget, option: "")
+        }
+
         var component: String? {
             widget.hasPrefix("island:") ? String(widget.dropFirst("island:".count)) : nil
         }
@@ -74,11 +78,32 @@ struct ShellEditorDraft: Equatable, Identifiable {
         let refresh: Double
     }
 
+    enum OptionOverride: Equatable {
+        case value(ShellComponentValue)
+        case unreadable
+    }
+
+    struct Options: Equatable {
+        var personal: [String: OptionOverride]
+        let inherited: [String: ShellComponentValue]
+
+        func value(_ key: String) -> ShellComponentValue? {
+            if case let .value(value)? = personal[key] { return value }
+            return inherited[key]
+        }
+
+        static func canonical(_ value: ShellComponentValue) -> ShellComponentValue {
+            guard case let .strings(lines) = value else { return value }
+            return .strings(lines.filter { !$0.isEmpty })
+        }
+    }
+
     enum Value: Equatable {
         case clocks([ShellWorldClockEntry])
         case weather(Weather)
         case text(String)
         case lines([String])
+        case options(Options)
 
         func matches(_ other: Value) -> Bool {
             switch (self, other) {
@@ -93,7 +118,8 @@ struct ShellEditorDraft: Equatable, Identifiable {
             case let .clocks(clocks): ShellWidgetSettingsModel.validClocks(clocks)
             case let .weather(weather): weather.valid
             case .text,
-                 .lines: true
+                 .lines,
+                 .options: true
             }
         }
     }
@@ -108,5 +134,23 @@ struct ShellEditorDraft: Equatable, Identifiable {
 
     var dirty: Bool {
         value != original
+    }
+
+    var optionChanges: [(key: String, value: ShellComponentValue?)] {
+        guard case let .options(staged) = value, case let .options(saved) = original else { return [] }
+        var changes: [(key: String, value: ShellComponentValue?)] = []
+        for key in Set(staged.personal.keys).union(saved.personal.keys).sorted()
+            where staged.personal[key] != saved.personal[key]
+        {
+            if case let .value(value)? = staged.personal[key] { changes.append((key, value)) }
+            else { changes.append((key, nil)) }
+        }
+        return changes
+    }
+
+    func accepts(_ options: [String: ShellComponentOption]) -> Bool {
+        optionChanges.allSatisfy { change in
+            change.value.map { options[change.key]?.accepts($0) == true } ?? true
+        }
     }
 }

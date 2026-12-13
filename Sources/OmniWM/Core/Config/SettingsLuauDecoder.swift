@@ -241,9 +241,10 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
             try next().decode(type)
         }
 
-        mutating func nestedContainer<Key: CodingKey>(keyedBy type: Key
-            .Type) throws -> KeyedDecodingContainer<Key>
-        {
+        mutating func nestedContainer<Key: CodingKey>(
+            keyedBy type: Key
+                .Type
+        ) throws -> KeyedDecodingContainer<Key> {
             try next().container(keyedBy: type)
         }
 

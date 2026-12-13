@@ -205,8 +205,10 @@ final class ShellIslandPlacementTests: XCTestCase {
             ShellBarKey(monitor: monitor.id, island: .active): active,
             ShellBarKey(monitor: monitor.id, island: .secondary): bar(9, height: 36, compact: true)
         ]
-        let data = try XCTUnwrap(host.islandPlacements([DesiredIslandSurface(monitor: monitor, fullscreen: false)])
-            .values.first)
+        let data = try XCTUnwrap(
+            host.islandPlacements([DesiredIslandSurface(monitor: monitor, fullscreen: false)])
+                .values.first
+        )
         XCTAssertEqual(data.workspaces, active.workspaces)
         XCTAssertEqual(data.scratchpads, active.scratchpads)
         XCTAssertFalse(data.scratchpads.contains(where: \.compact))

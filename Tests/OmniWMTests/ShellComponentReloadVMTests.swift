@@ -118,7 +118,7 @@ final class ShellComponentReloadVMTests: XCTestCase {
         }
 
         func invoke(_ action: UInt32) -> omni_status {
-            omni_instance_invoke(display, OMNI_VIEW_BAR, action, 0, nil, 0, 100_000_000, &error, error.count)
+            omni_instance_invoke(display, OMNI_VIEW_BAR, action, 0, nil, 0, 100_000_000, &error, error.count, false)
         }
     }
 

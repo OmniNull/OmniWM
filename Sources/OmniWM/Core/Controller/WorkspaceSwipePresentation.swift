@@ -149,7 +149,7 @@ final class WorkspaceSwipePresentation {
             return false
         }
         install(flight, after: predecessor)
-        controller.surfaceReconciler.reconcileNow()
+        controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: mediaTimeProvider())
         return true
     }
@@ -242,13 +242,16 @@ final class WorkspaceSwipePresentation {
     func stopPreparing(warm: Bool = false) {
         chainMonitorId = nil
         guard flight == nil else { return }
+        let wasPreparing = preparation != nil
         preparation = nil
-        for (monitorId, preview) in previews where flights[monitorId] == nil {
-            preview.stop()
+        if !warm || wasPreparing {
+            for (monitorId, preview) in previews where flights[monitorId] == nil {
+                preview.stop()
+            }
         }
         if warm {
             refreshController?.collectUnusedWorkspacesIfIdle()
-            warmPreviews()
+            if wasPreparing { warmPreviews() }
         }
     }
 }
@@ -292,7 +295,7 @@ extension WorkspaceSwipePresentation {
         flight.serial = latestSerial
         flights[monitor.id] = flight
         if tracksGesture { gestureFlight = flight }
-        trace(predecessor == nil ? "began" : "chained")
+        trace(predecessor == nil ? "began" : "chained", flightSerial: flight.serial)
     }
 
     func cancel(reason: String) {
@@ -320,7 +323,7 @@ extension WorkspaceSwipePresentation {
         controller?.axManager.workspaceFrameSettlements.removeAll { $0 === flight.settlement }
         if !keepingPreview { previews[monitorId]?.stop() }
         if preparation?.monitor.id == monitorId { preparation = nil }
-        trace(reason, progress: flight.progress)
+        trace(reason, progress: flight.progress, flightSerial: flight.serial)
         controller?.surfaceReconciler.noteWorldChanged()
         refreshController?.stopDisplayLinkIfIdle(for: flight.preparation.monitor.displayId)
         if settlingFocus, flight.serial == latestSerial, !flight.committing, reason != "chained",
@@ -357,8 +360,7 @@ extension WorkspaceSwipePresentation {
     func commit(_ flight: Flight) {
         let monitor = flight.preparation.monitor
         guard let controller, let refreshController,
-              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id
-              == flight.preparation.source.id
+              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == flight.preparation.source.id
         else {
             cancel(flight, reason: "superseded")
             return
@@ -379,7 +381,7 @@ extension WorkspaceSwipePresentation {
             cancel(flight, reason: "commit-failed")
             return
         }
-        trace(takesFocus ? "committed" : "committed-background", progress: flight.progress)
+        trace(takesFocus ? "committed" : "committed-background", progress: flight.progress, flightSerial: flight.serial)
         let placementSubmitted: LayoutRefreshController.PostLayoutAction = { [weak self, weak flight] in
             guard let self, let flight else { return }
             didSubmitPlacement(flight)
@@ -392,18 +394,49 @@ extension WorkspaceSwipePresentation {
             focusOwed = false
             controller.workspaceNavigationHandler.commitWorkspaceTransitionFocusHandoff(
                 targetWorkspaceId: flight.destination.id, monitor: monitor, startScrollAnimation: false,
-                placementSubmitted: placementSubmitted, placementInvalidated: placementInvalidated
+                placementSubmitted: placementSubmitted, placementInvalidated: placementInvalidated,
+                tracePreview: tracePreview(for: flight), keyboardFlight: flight.isKeyboard ? .init(flight) : nil
             )
         } else {
             focusOwed = flights.values.contains { $0.serial > flight.serial }
             refreshController.stopScrollAnimation(for: monitor.displayId)
             refreshController.commitWorkspaceTransition(
-                postLayout: placementSubmitted, postLayoutInvalidated: placementInvalidated
+                postLayout: placementSubmitted,
+                postLayoutInvalidated: backgroundInvalidation(consume placementInvalidated, for: flight)
             )
             if !focusOwed { keepFocusOffHiddenWorkspace(flight.preparation.source.id) }
         }
         flight.phase = .waitingForPlacement
         refreshController.stopDisplayLinkIfIdle(for: monitor.displayId)
+    }
+
+    func ownsKeyboardFocus(_ target: RefreshPostLayoutAction.KeyboardFocusTarget) -> Bool {
+        guard let flight = flights[target.monitorId], ObjectIdentifier(flight) == target.flight,
+              flight.isKeyboard, flight.committing
+        else { return false }
+        return flight.serial == latestSerial || latestGestureMonitorId == target.monitorId
+    }
+
+    private func tracePreview(for flight: Flight) -> WorkspacePostLayoutTrace.Preview? {
+        guard FrameEffectTraceContext.captureSessionGeneration != 0 else { return nil }
+        return .init(serial: flight.serial, route: flight.isKeyboard ? .keyboardPreview : .gesturePreview)
+    }
+
+    private func backgroundInvalidation(
+        _ action: consuming @escaping LayoutRefreshController.PostLayoutAction,
+        for flight: Flight
+    ) -> LayoutRefreshController.PostLayoutAction {
+        guard let preview = tracePreview(for: flight) else { return consume action }
+        return WorkspacePostLayoutTrace.observeInvalidation(
+            consume action,
+            transition: .init(
+                destination: flight.destination.id,
+                target: nil,
+                preview: preview,
+                hasPlacementCallback: true
+            ),
+            generation: FrameEffectTraceContext.captureSessionGeneration
+        )
     }
 
     private func keepFocusOffHiddenWorkspace(_ workspaceId: WorkspaceDescriptor.ID) {

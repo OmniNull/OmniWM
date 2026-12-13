@@ -5,8 +5,10 @@ import Foundation
 import OmniWMIPC
 
 extension WMController {
-    func renameActiveWorkspace() -> ExternalCommandResult {
-        guard let workspace = activeWorkspace(),
+    func renameActiveWorkspace(on monitorId: Monitor.ID? = nil) -> ExternalCommandResult {
+        let workspace = if let monitorId { workspaceManager.activeWorkspaceOrFirst(on: monitorId) }
+        else { activeWorkspace() }
+        guard let workspace,
               let configuration = settings.workspaces.configurations.first(where: { $0.name == workspace.name })
         else { return .notFound }
         if let monitorId = workspaceManager.monitorId(for: workspace.id),
@@ -70,8 +72,8 @@ extension WMController {
                     .init(
                         index: index,
                         name: settings.scratchpadLabel(for: rawValue)
-                            .map { String(localized: "Scratchpad \(rawValue) — \($0)") }
-                            ?? String(localized: "Scratchpad \(rawValue)")
+                            .map { "Scratchpad \(rawValue) — \($0)" }
+                            ?? "Scratchpad \(rawValue)"
                     )
                 }
             }
@@ -181,9 +183,13 @@ extension WMController {
                 )
             }
         }
-        let targetWorkspaceId = scratchpadTarget(on: barMonitorId)?.workspaceId
-        let togglesOff = workspaceManager.revealedScratchpadIndex() == index
-            && scratchpadEntries(in: index).allSatisfy { $0.workspaceId == targetWorkspaceId }
+        var togglesOff = false
+        if workspaceManager.revealedScratchpadIndex() == index {
+            let targetWorkspaceId = scratchpadTarget(on: barMonitorId)?.workspaceId
+            let entries = scratchpadEntries(in: index)
+            togglesOff = entries.allSatisfy { $0.workspaceId == targetWorkspaceId }
+                && !scratchpadToggleBringsForward(entries)
+        }
         return WorkspaceBarScratchpadMenuTarget(index: index, isVisible: togglesOff, members: members)
     }
 

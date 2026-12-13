@@ -264,16 +264,6 @@ typedef struct omni_wire_node {
 
 #define OMNI_CURVE_CUSTOM 255u
 
-typedef struct omni_l10n_arg {
-    uint8_t kind;
-    double number;
-    const char *text;
-    size_t length;
-} omni_l10n_arg;
-
-typedef size_t (*omni_localizer)(void *context, const char *key, size_t key_length, const omni_l10n_arg *args, size_t count, char *out, size_t capacity);
-typedef void (*omni_release)(void *context);
-
 #define OMNI_FORMAT_NUMBER 0u
 #define OMNI_FORMAT_PERCENT 1u
 #define OMNI_FORMAT_MEMORY 2u
@@ -311,6 +301,8 @@ typedef struct omni_config_span {
 typedef struct omni_config_word {
     omni_config_span text;
     uint64_t selector;
+    double number;
+    bool numeric;
 } omni_config_word;
 
 typedef uint32_t (*omni_settings_field)(void *context, uint32_t parent, omni_config_span key,
@@ -370,6 +362,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_READ_RULES (1u << 22)
 #define OMNI_CONFIG_READ_SHELL (1u << 23)
 #define OMNI_CONFIG_READ_MARKS (1u << 24)
+#define OMNI_CONFIG_READ_INACTIVE_DIMMING (1u << 25)
 
 #define OMNI_CONFIG_SECTION_TRUNCATED 1u
 #define OMNI_CONFIG_SECTION_FRAMES 2u
@@ -437,6 +430,9 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_SHELL_STATE_LOADED 1u
 #define OMNI_CONFIG_SHELL_STATE_FAILED 2u
 #define OMNI_CONFIG_SHELL_STATE_FALLBACK 3u
+#define OMNI_CONFIG_SECTION_INACTIVE_DIMMING 70u
+#define OMNI_CONFIG_DIMMING_ENABLED 1u
+#define OMNI_CONFIG_DIMMING_LIGHT 2u
 #define OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT 1u
 #define OMNI_CONFIG_RULE_ASSIGN_ALL 2u
 #define OMNI_CONFIG_RULE_INITIAL_SPAN 4u
@@ -445,6 +441,8 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_RULE_SCRATCHPAD 32u
 #define OMNI_CONFIG_RULE_VALID 64u
 #define OMNI_CONFIG_RULE_PASS_THROUGH 128u
+#define OMNI_CONFIG_RULE_EXEMPT_PRESENT 1u
+#define OMNI_CONFIG_RULE_EXEMPT 2u
 #define OMNI_CONFIG_DWINDLE_SPLIT 0u
 #define OMNI_CONFIG_DWINDLE_LEAF 1u
 #define OMNI_CONFIG_DWINDLE_HORIZONTAL 0u
@@ -530,6 +528,7 @@ typedef bool (*omni_read_module)(void *context, uint32_t requester, omni_config_
 
 omni_status omni_metadata_parse(omni_config_span source, void *context, omni_settings_table table,
     uint32_t *line, char *error, size_t capacity) OMNI_NOEXCEPT;
+omni_status omni_metadata_compile_luau(omni_config_span source, int *line, char *error, size_t capacity) OMNI_NOEXCEPT;
 
 omni_status omni_settings_evaluate(const char *filename, omni_config_span source, size_t heap_limit, uint64_t budget, bool shellNumbers,
     void *context, omni_settings_field field, omni_settings_formula formula, omni_settings_constructor constructor,
@@ -625,6 +624,7 @@ typedef bool (*omni_config_shell_control_callback)(void *context, const omni_con
 typedef struct omni_config_binding_options {
     omni_config_span mode_key;
     omni_config_span mode;
+    omni_config_span label;
     uint32_t reads;
     bool repeat_while_held;
     bool on_release;
@@ -750,7 +750,6 @@ omni_vm *omni_vm_create(size_t memory_limit_bytes, const char *data_keys, size_t
 omni_status omni_vm_destroy(omni_vm *vm) OMNI_NOEXCEPT;
 omni_status omni_vm_load(omni_vm *vm, const char *chunk_name, const char *source, size_t source_length, uint64_t budget_ns, char *error, size_t error_capacity) OMNI_NOEXCEPT;
 void omni_vm_collect(omni_vm *vm) OMNI_NOEXCEPT;
-void omni_vm_set_localizer(omni_vm *vm, omni_localizer localizer, void *context, omni_release release) OMNI_NOEXCEPT;
 void omni_vm_set_formatter(omni_vm *vm, omni_formatter formatter, void *context) OMNI_NOEXCEPT;
 void omni_vm_set_measurer(omni_vm *vm, omni_measurer measurer, void *context) OMNI_NOEXCEPT;
 typedef struct omni_font_family {
@@ -827,7 +826,7 @@ omni_status omni_instance_set_string(omni_instance *instance, const char *key, c
 omni_status omni_instance_set_value(omni_instance *instance, const char *key, const uint8_t *value, size_t length) OMNI_NOEXCEPT;
 bool omni_instance_needs_render(omni_instance *instance, omni_view view, uint64_t changed) OMNI_NOEXCEPT;
 omni_status omni_instance_render(omni_instance *instance, omni_view view, uint64_t budget_ns, omni_render_stats *stats, char *error, size_t error_capacity) OMNI_NOEXCEPT;
-omni_status omni_instance_invoke(omni_instance *instance, omni_view view, uint32_t action, uint64_t source, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) OMNI_NOEXCEPT;
+omni_status omni_instance_invoke(omni_instance *instance, omni_view view, uint32_t action, uint64_t source, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity, bool clicked) OMNI_NOEXCEPT;
 typedef enum omni_flex_command_staging_result {
     OMNI_FLEX_COMMAND_STAGED,
     OMNI_FLEX_COMMAND_DUPLICATE,
@@ -839,7 +838,7 @@ typedef struct omni_flex_command_sink {
 } omni_flex_command_sink;
 omni_status omni_instance_invoke_click(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
     const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
-    const omni_flex_command_sink *sink) OMNI_NOEXCEPT;
+    const omni_flex_command_sink *sink, bool clicked) OMNI_NOEXCEPT;
 omni_status omni_instance_trigger(omni_instance *instance, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) OMNI_NOEXCEPT;
 const uint8_t *omni_instance_output(const omni_instance *instance, omni_view view, size_t *size) OMNI_NOEXCEPT;
 void omni_instance_discard_output(omni_instance *instance, omni_view view) OMNI_NOEXCEPT;
@@ -949,6 +948,7 @@ typedef struct omni_service_request {
     uint64_t revision;
     double seconds;
     bool cancelled;
+    bool clicked;
     const char *owner_name;
     size_t owner_name_length;
     const uint8_t *value;
@@ -975,7 +975,8 @@ omni_service_stats omni_vm_service_stats(const omni_vm *vm) OMNI_NOEXCEPT;
 size_t omni_vm_message_count(const omni_vm *vm, omni_message_kind kind) OMNI_NOEXCEPT;
 const char *omni_vm_message(const omni_vm *vm, omni_message_kind kind, size_t index, size_t *length) OMNI_NOEXCEPT;
 void omni_vm_clear_messages(omni_vm *vm) OMNI_NOEXCEPT;
-bool omni_vm_message_origin(const omni_vm *vm, omni_message_kind kind, size_t index, omni_owner_token *owner, uint32_t *display_id) OMNI_NOEXCEPT;
+bool omni_vm_message_origin(const omni_vm *vm, omni_message_kind kind, size_t index, omni_owner_token *owner,
+    uint32_t *display_id, omni_view *view, uint64_t *surface) OMNI_NOEXCEPT;
 uint32_t omni_instance_display_id(const omni_instance *instance) OMNI_NOEXCEPT;
 #define OMNI_NO_DISPLAY UINT32_MAX
 

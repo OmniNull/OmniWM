@@ -55,9 +55,10 @@ struct MouseTrackpadSettingsTab: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             missionControlGestureProbe.refresh()
         }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             connectedMonitors = Monitor.current()
         }
     }
@@ -65,7 +66,7 @@ struct MouseTrackpadSettingsTab: View {
     private var macOSGestureSection: some View {
         Section("macOS Gestures") {
             SettingsCaption(
-                localized: "macOS can also respond to the same fingers. Turn off matching gestures in System Settings → Trackpad → More Gestures if both actions fire."
+                "macOS can also respond to the same fingers. Turn off matching gestures in System Settings → Trackpad → More Gestures if both actions fire."
             )
             if missionControlGestureProbe.status == .enabled {
                 Label(
@@ -84,6 +85,14 @@ struct MouseTrackpadSettingsTab: View {
 
     private var mouseMoveAndResizeSection: some View {
         Section("Mouse Move & Resize") {
+            Picker("Right-Drag Resize Modifier", selection: Bindable(settings.gestures).mouseResizeModifier) {
+                ForEach(ModifierChord.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
+            }
+            .id("Right-Drag Resize Modifier")
+            .settingsField(.gesturesMouseResizeModifier)
+
+            SettingsCaption("Hold this modifier and right-drag inside a tiled window to resize it.")
+
             Picker(
                 "Dwindle Group Across Displays",
                 selection: Bindable(settings.gestures).dwindleGroupDragAcrossDisplays
@@ -96,7 +105,7 @@ struct MouseTrackpadSettingsTab: View {
             .settingsField(.gesturesDwindleGroupDragAcrossDisplays)
 
             SettingsCaption(
-                localized: "Choose what dragging a Dwindle group by its title bar moves onto another display. A whole group moved into Niri becomes one tabbed column. Dragging an individual group tab moves only that tab."
+                "Choose what dragging a Dwindle group by its title bar moves onto another display. A whole group moved into Niri becomes one tabbed column. Dragging an individual group tab moves only that tab."
             )
         }
         .id("Mouse Move & Resize")
@@ -130,7 +139,7 @@ struct MouseTrackpadSettingsTab: View {
                 .disabled(!settings.focus.followsMouse)
 
             SettingsCaption(
-                localized: "Ignore partially offscreen Niri windows and disable hover navigation at screen edges. Click or use the keyboard to reveal them."
+                "Ignore partially offscreen Niri windows and disable hover navigation at screen edges. Click or use the keyboard to reveal them."
             )
 
             Picker("Focus Lock Modifier", selection: Bindable(settings.focus).lockModifier) {
@@ -143,7 +152,7 @@ struct MouseTrackpadSettingsTab: View {
             .disabled(!settings.focus.followsMouse)
 
             SettingsCaption(
-                localized: "Hold this modifier to move the cursor over other windows without changing focus."
+                "Hold this modifier to move the cursor over other windows without changing focus."
             )
         }
         .id("Focus Follows Mouse")
@@ -161,19 +170,17 @@ struct MouseTrackpadSettingsTab: View {
 
             SettingsSliderRow(
                 field: .init(.focusEdgeNavigationInterval),
-                label: String(localized: "Edge navigation interval"),
+                label: "Edge navigation interval",
                 value: Bindable(settings.focus).edgeNavigationInterval,
                 range: FocusSettings.edgeNavigationIntervalRange,
                 step: FocusSettings.edgeNavigationIntervalStep,
-                valueText: String(
-                    localized: "\(settings.focus.edgeNavigationInterval.formatted(.number.precision(.fractionLength(0 ... 2))))s"
-                )
+                valueText: "\(settings.focus.edgeNavigationInterval.formatted(.number.precision(.fractionLength(0 ... 2))))s"
             )
             .id("Edge navigation interval")
             .disabled(!focus.edgeNavigationEnabled || !focus.followsMouse || focus.followsMouseOnlyFullyVisible)
 
             SettingsCaption(
-                localized: "Hover at a Niri screen edge to move one column after this interval, then repeat while the pointer stays on the edge or preview. Move away to stop."
+                "Hover at a Niri screen edge to move one column after this interval, then repeat while the pointer stays on the edge or preview. Move away to stop."
             )
         }
     }

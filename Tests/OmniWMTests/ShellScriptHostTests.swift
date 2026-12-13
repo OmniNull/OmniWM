@@ -53,7 +53,8 @@ final class ShellScriptHostTests: XCTestCase {
                     bytes.count,
                     25_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }
         }
@@ -338,51 +339,52 @@ final class ShellScriptHostTests: XCTestCase {
         var interval = 0.0
         XCTAssertEqual(omni_vm_global_number(widget.vm, "interval", &interval), OMNI_OK)
         XCTAssertEqual(interval, 1)
-        widget.set("system") { writer in
-            ShellSystemData(
-                memoryUsed: 8 << 30,
-                memoryTotal: 16 << 30,
-                pressure: .warning,
-                diskUsed: 400_000_000_000,
-                diskTotal: 1_000_000_000_000,
-                uptime: 93784,
-                host: SystemStatsHostInfo(
-                    chip: "Apple M9",
-                    modelIdentifier: "Mac99,1",
-                    osVersion: "Version 27.2",
-                    hostname: "studio"
-                ),
-                displays: [ShellSystemDisplay(width: 5120, height: 2880, refresh: 120)]
-            ).write(into: &writer)
-        }
+        let uptime = (seconds: 93_784.0, label: "1d 2h 3m")
+        let display = ShellSystemDisplay(width: 5120, height: 2880, refresh: 120)
+        let system = ShellSystemData(
+            memoryUsed: 8 << 30,
+            memoryTotal: 16 << 30,
+            pressure: .warning,
+            diskUsed: 400_000_000_000,
+            diskTotal: 1_000_000_000_000,
+            uptime: uptime.seconds,
+            host: SystemStatsHostInfo(
+                chip: "Apple M9",
+                modelIdentifier: "Mac99,1",
+                osVersion: "Version 27.2",
+                hostname: "studio"
+            ),
+            displays: [display]
+        )
+        widget.set("system") { system.write(into: &$0) }
         widget.set("gpu") { $0.null() }
-        widget.set("cpu") { $0.number(42) }
+        let cpu = 42.0
+        widget.set("cpu") { $0.number(cpu) }
 
         let nodes = widget.renderPopout()
         let root = try XCTUnwrap(nodes.first)
         XCTAssertEqual(root.paint.material, UInt8(OMNI_MATERIAL_GLASS))
-        let l10n = { (key: String, arguments: [ShellLocalizer.Argument]) in ShellLocalizer.string(key, arguments) }
         let percent = { ShellFormatter.string(kind: OMNI_FORMAT_PERCENT, $0, digits: 0) }
         let memory = { (bytes: Double) in ShellFormatter.string(kind: OMNI_FORMAT_MEMORY, bytes, digits: 0) }
         let file = { (bytes: Double) in ShellFormatter.string(kind: OMNI_FORMAT_FILE, bytes, digits: 0) }
         XCTAssertEqual(nodes.filter { $0.kind == .label }.map { widget.text.string($0.content.text) }, [
-            "studio",
-            "Apple M9",
-            l10n("%lldd %lldh %lldm", [.number(1), .number(2), .number(3)]),
-            l10n("CPU", []), percent(0.42), l10n("Total processor", []),
-            l10n("GPU", []), "—", l10n("Unavailable", []),
-            l10n("Memory", []), percent(0.5),
-            "\(memory(Double(8 << 30))) / \(memory(Double(16 << 30))) · \(l10n("Warning", []))",
-            l10n("Disk", []), percent(0.4),
-            "\(file(400_000_000_000)) / \(file(1_000_000_000_000)) · "
-                + l10n("%@ free", [.text(file(600_000_000_000))]),
-            l10n("Network", []), l10n("Collecting data…", []),
-            l10n("Download", []), file(0) + "/s",
-            l10n("Upload", []), file(0) + "/s",
-            l10n("Total", []), "…",
-            "Mac99,1",
-            "Version 27.2",
-            l10n("%@ @ %lld Hz", [.text("5120×2880"), .number(120)])
+            system.host.hostname,
+            system.host.chip,
+            uptime.label,
+            "CPU", percent(cpu / 100), "Total processor",
+            "GPU", "—", "Unavailable",
+            "Memory", percent(Double(system.memoryUsed) / Double(system.memoryTotal)),
+            "\(memory(Double(system.memoryUsed))) / \(memory(Double(system.memoryTotal))) · Warning",
+            "Disk", percent(Double(system.diskUsed) / Double(system.diskTotal)),
+            "\(file(Double(system.diskUsed))) / \(file(Double(system.diskTotal))) · "
+                + "\(file(Double(system.diskTotal - system.diskUsed))) free",
+            "Network", "Collecting data…",
+            "Download", file(0) + "/s",
+            "Upload", file(0) + "/s",
+            "Total", "…",
+            system.host.modelIdentifier,
+            system.host.osVersion,
+            "\(display.width)×\(display.height) @ \(display.refresh) Hz"
         ])
         XCTAssertEqual(nodes.filter { $0.kind == .progress }.map(\.content.value), [420, 0, 500, 400])
     }

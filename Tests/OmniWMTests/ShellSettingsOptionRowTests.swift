@@ -8,12 +8,12 @@ import XCTest
 
 @MainActor
 final class ShellSettingsOptionRowTests: XCTestCase {
-    func testWorkspaceIndicatorChoiceTitlesRenderInChinese() throws {
+    func testWorkspaceIndicatorChoicesRenderTheirEnglishNames() throws {
         let schema = try XCTUnwrap(ShellRootSettings.load(
             "workspaces", directories: [try XCTUnwrap(ShellDefaults.bundled)]
         ))
         var option = try XCTUnwrap(schema.options["indicator"])
-        let titles = ["胶囊", "下划线", "圆点", "数字", "极简"]
+        let titles = ["Pills", "Underline", "Dots", "Numbers", "Minimal"]
         XCTAssertEqual(option.choices, ["pills", "underline", "dots", "numbers", "minimal"])
         for (choice, title) in zip(option.choices, titles) {
             option.defaultValue = .string(choice)
@@ -28,43 +28,37 @@ final class ShellSettingsOptionRowTests: XCTestCase {
         }
     }
 
-    func testOptionTitlesRenderInChineseFromTheAppAndTheStyleStrings() throws {
+    func testNativeRowsRenderTheAuthoredTitle() throws {
         let schema = try XCTUnwrap(ShellRootSettings.load(
             "workspaces", directories: [try XCTUnwrap(ShellDefaults.bundled)]
         ))
-        let lake = try ShellStrings.load([try ShellStyleFixture.source("lake")], localization: chinese.identifier)
-        let cases: [(ShellComponentOption, String)] = [
-            (.init(kind: .boolean, title: "Show date"), "显示日期"),
-            (try XCTUnwrap(schema.options["indicator"]), "工作空间指示器"),
-            (
-                .init(kind: .number, title: "Low battery threshold (%)", minimum: 1, maximum: 100),
-                "低电量阈值 (%)"
-            ),
-            (.init(kind: .number, title: "Hover delay"), "悬停延迟"),
-            (.init(kind: .string, title: "Initial label"), "初始标签"),
-            (.init(kind: .string, title: "Selected tab color"), "选中选项卡颜色"),
-            (.init(kind: .strings, title: "Component regions"), "组件区域")
+        let options: [(String, ShellComponentOption)] = [
+            ("showDate", .init(kind: .boolean, title: "Show date")),
+            ("indicator", try XCTUnwrap(schema.options["indicator"])),
+            ("threshold", .init(kind: .number, title: "Low battery threshold (%)", minimum: 1, maximum: 100)),
+            ("label", .init(kind: .string, title: "Initial label")),
+            ("selectedColor", .init(kind: .string, title: "Selected tab color")),
+            ("regions", .init(kind: .strings, title: "Component regions"))
         ]
-        for (option, title) in cases {
-            let key = option.title
-            var expected = option
-            expected.title = title
-            let actualPixels = try snapshot(option, key: key, strings: lake)
-            let expectedPixels = try snapshot(expected, key: key)
-            XCTAssertEqual(actualPixels, expectedPixels, key)
+        for (key, option) in options {
+            var renamed = option
+            renamed.title = "Custom \(option.title)"
+            XCTAssertNotEqual(try snapshot(option, key: key), try snapshot(renamed, key: key), key)
         }
     }
 
     private let chinese = Locale(identifier: "zh-Hans")
 
-    private func snapshot(_ option: ShellComponentOption, key: String, strings: ShellStrings = .empty) throws -> Data {
+    private func snapshot(_ option: ShellComponentOption, key: String) throws -> Data {
         _ = NSApplication.shared
-        let host = NSHostingView(rootView: Form {
-            ShellSettingsOptionRow(key: key, option: option, value: nil, strings: strings) { _ in }
-        }
-        .formStyle(.grouped)
-        .environment(\.locale, chinese)
-        .transaction { $0.animation = nil })
+        let host = NSHostingView(
+            rootView: Form {
+                ShellSettingsOptionRow(key: key, option: option, value: nil) { _ in }
+            }
+            .formStyle(.grouped)
+            .environment(\.locale, chinese)
+            .transaction { $0.animation = nil }
+        )
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 600, height: 180),
             styleMask: [.titled], backing: .buffered, defer: false

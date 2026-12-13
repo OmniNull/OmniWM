@@ -147,45 +147,57 @@ struct ShellLuauDocument {
         basedOn original: Self? = nil,
         writeFile: (@Sendable (Data, URL) throws -> Void)? = nil
     ) throws -> Bool {
+        guard let request = try prepareWrite(changes, in: shellDirectory, basedOn: original) else { return false }
+        try commit(request, writeFile: writeFile)
+        return true
+    }
+
+    static func prepareWrite(
+        _ changes: [([String], SettingsLuauValue?)], in shellDirectory: URL, basedOn original: Self? = nil
+    ) throws -> ShellLuauConfirmation? {
         let url = shellDirectory.appendingPathComponent("shell.luau")
-        let request: ShellLuauConfirmation
         if let approved {
             guard approved.url == url, approved.changes.elementsEqual(changes, by: ==) else {
                 throw SettingsLuauError(message: "The shell edit changed. Review the new values before saving.")
             }
-            request = approved
-        } else {
-            let target = try SettingsFileAccess.settingsTarget(for: url)
-            let version = ConfigScriptFileVersion(at: url)
-            var document: Self
-            if let original {
-                document = original
-            } else if case .unresolved(nil, Int(ENOENT)) = version {
-                document = try Self(Data("return {}\n".utf8), at: url)
-                document.files[url] = version
-            } else {
-                document = try load(at: url)
-            }
-            let patch = try document.prepare(changes)
-            guard patch.source != document.source else { return false }
-            request = ShellLuauConfirmation(
-                url: url,
-                message: patch.question ?? "",
-                target: target,
-                files: patch.dependencies,
-                changes: changes,
-                replacement: patch.source
-            )
-            if patch.question != nil { throw request }
+            return approved
         }
+        let target = try SettingsFileAccess.settingsTarget(for: url)
+        let version = ConfigScriptFileVersion(at: url)
+        var document: Self
+        if let original {
+            document = original
+        } else if case .unresolved(nil, Int(ENOENT)) = version {
+            document = try Self(Data("return {}\n".utf8), at: url)
+            document.files[url] = version
+        } else {
+            document = try load(at: url)
+        }
+        let patch = try document.prepare(changes)
+        guard patch.source != document.source else { return nil }
+        let request = ShellLuauConfirmation(
+            url: url,
+            message: patch.question ?? "",
+            target: target,
+            files: patch.dependencies,
+            changes: changes,
+            replacement: patch.source
+        )
+        if patch.question != nil { throw request }
+        return request
+    }
+
+    static func commit(
+        _ request: ShellLuauConfirmation,
+        writeFile: (@Sendable (Data, URL) throws -> Void)? = nil
+    ) throws {
         try request.checkCurrent()
-        try SettingsFileAccess.ensureDirectoryExists(at: shellDirectory)
+        try SettingsFileAccess.ensureDirectoryExists(at: request.url.deletingLastPathComponent())
         if let writeFile { try writeFile(request.replacement, request.target) }
-        else if request.files[url]?.targetFingerprint == nil { try SettingsFileAccess.createAtomically(
+        else if request.files[request.url]?.targetFingerprint == nil { try SettingsFileAccess.createAtomically(
             request.replacement,
             at: request.target
         ) } else { try SettingsFileAccess.writeAtomically(request.replacement, at: request.target) }
-        return true
     }
 }
 

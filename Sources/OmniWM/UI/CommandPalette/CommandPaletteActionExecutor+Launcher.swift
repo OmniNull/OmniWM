@@ -21,7 +21,7 @@ extension CommandPaletteActionExecutor {
         case let .launchEntry(controller, entry, query):
             if entry.kind == .application {
                 guard let url = ApplicationCatalogFilter.resolvedBundleURL(LauncherPaths.expanded(entry.path)) else {
-                    environment.presentCommandFailure(String(localized: "The saved application is unavailable."))
+                    environment.presentCommandFailure("The saved application is unavailable.")
                     return
                 }
                 perform(.openApplication(controller, LauncherApplicationResult(

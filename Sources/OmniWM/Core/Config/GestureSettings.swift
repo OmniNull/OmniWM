@@ -183,6 +183,13 @@ final class GestureSettings {
         didSet { notifyChange() }
     }
 
+    var mouseResizeModifier = GestureSettings.defaults.mouseResizeModifier ?? .off {
+        didSet {
+            guard oldValue != mouseResizeModifier else { return }
+            notifyChange()
+        }
+    }
+
     var workspaceSwipeAxisLockedToVertical: Bool {
         scrollEnabled && workspaceSwipeFingerCount.rawValue == fingerCount.rawValue
     }
@@ -213,6 +220,7 @@ final class GestureSettings {
             windowMoveSensitivity: windowMoveSensitivity,
             windowGestureSensitivity: windowResizeSensitivity,
             dwindleGroupDragAcrossDisplays: dwindleGroupDragAcrossDisplays,
+            mouseResizeModifier: mouseResizeModifier,
             mouseWheelSensitivity: mouseWheelSensitivity
         )
     }
@@ -247,6 +255,7 @@ final class GestureSettings {
         windowMoveSensitivity = gestures.windowMoveSensitivity ?? SettingsExport.Gestures.defaultMoveSensitivity
         windowResizeSensitivity = gestures.windowGestureSensitivity ?? SettingsExport.Gestures.defaultResizeSensitivity
         dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
+        mouseResizeModifier = gestures.mouseResizeModifier ?? .off
         isApplying = false
         if export() != previous {
             notifyChange()

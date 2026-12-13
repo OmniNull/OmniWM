@@ -11,14 +11,16 @@ import json
 import math
 import re
 import sys
+from itertools import groupby
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TESTS = Path("Tests/OmniWMTests")
+TEST_TARGETS = ("OmniWMTests", "OmniWMCatalogTests")
 SHARDS = 4
 SHELL_SUITES = {
-    "CLICompletionSelectorTests", "CLICompletionTemplateTests", "LauncherExecutionTests", "LauncherTerminalLiveTests",
-    "NuCompletionTests", "WorkspaceMoveIPCContractTests",
+    "OmniWMTests.CLICompletionSelectorTests", "OmniWMTests.CLICompletionTemplateTests",
+    "OmniWMTests.LauncherExecutionTests", "OmniWMTests.LauncherTerminalLiveTests",
+    "OmniWMTests.NuCompletionTests", "OmniWMTests.WorkspaceMoveIPCContractTests",
 }
 SECONDS = json.loads((ROOT / "Scripts/ci-suite-seconds.json").read_text())
 DEFAULT_SECONDS = 0.1
@@ -40,9 +42,9 @@ def needs_tests(path):
     return not ("/" not in path and path.endswith(".md"))
 
 
-def scan(root):
+def scan(root, target):
     files = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8", errors="ignore")
-             for path in (root / TESTS).glob("*.swift")}
+             for path in (root / "Tests" / target).glob("*.swift")}
     declared = {name: list(DECLARATION.finditer(text)) for name, text in files.items()}
     parents = {m[3]: m[4] for found in declared.values() for m in found if m[4] and m[2] != "extension"}
     return files, declared, parents
@@ -57,12 +59,15 @@ def is_case(name, parents):
 
 
 def test_cases(root=ROOT):
-    _, _, parents = scan(root)
-    return sorted(name for name in parents if is_case(name, parents))
+    cases = []
+    for target in TEST_TARGETS:
+        _, _, parents = scan(root, target)
+        cases.extend(f"{target}.{name}" for name in parents if is_case(name, parents))
+    return sorted(cases)
 
 
-def suites(changed, root=ROOT):
-    files, declared, parents = scan(root)
+def reached_suites(changed, root, target):
+    files, declared, parents = scan(root, target)
     types = {m[3] for found in declared.values() for m in found if m[2] != "extension"}
 
     def opaque(path):
@@ -92,13 +97,14 @@ def suites(changed, root=ROOT):
             if "private" not in match[1] and name not in shared:
                 shared.add(name)
                 pending += users.get(name, [])
-    cases = sorted(name for name in names if is_case(name, parents))
-    total = sum(is_case(name, parents) for name in parents)
-    return cases if len(cases) * 2 <= total else None
+    return [f"{target}.{name}" for name in names if is_case(name, parents)]
 
 
-def seconds(name):
-    return SECONDS.get(name, DEFAULT_SECONDS)
+def seconds(name, recorded=None):
+    suite = name.rsplit(".", 1)[-1]
+    if recorded is not None and suite in recorded:
+        return recorded[suite]
+    return SECONDS.get(suite, DEFAULT_SECONDS)
 
 
 def shard(names, count):
@@ -120,7 +126,9 @@ def group(name, flag, names, runs):
 
 
 def pattern(names):
-    return r"OmniWMTests\.(" + "|".join(names) + ")/"
+    groups = groupby(sorted(names), key=lambda name: name.rsplit(".", 1)[0])
+    return "|".join(re.escape(target) + r"\.(" + "|".join(name.rsplit(".", 1)[1] for name in suites) + ")/"
+                    for target, suites in groups)
 
 
 def full(root=ROOT):
@@ -130,8 +138,8 @@ def full(root=ROOT):
     return filtered + [group(f"shard {len(groups)}", "--skip", skipped, groups[-1])]
 
 
-def selected(names, root=ROOT):
-    budget = sum(map(seconds, test_cases(root))) / SHARDS
+def selected(names, cases):
+    budget = sum(map(seconds, cases)) / SHARDS
     count = max(1, min(SHARDS, math.ceil(sum(map(seconds, names)) / budget)))
     return [group(f"selected {index}", "--filter", members, members) for index, members in enumerate(shard(names, count), 1)]
 
@@ -143,11 +151,22 @@ def plan(paths, event, root=ROOT):
     app = [path for path in paths if needs_tests(path)]
     if not app:
         return []
-    if all(path.startswith(f"{TESTS}/") and path.endswith(".swift") for path in app):
-        names = suites(app, root)
-        if names:
-            return selected(names, root)
-    return full(root)
+    changed = {}
+    for path in app:
+        parts = Path(path).parts
+        if len(parts) != 3 or parts[0] != "Tests" or parts[1] not in TEST_TARGETS or not path.endswith(".swift"):
+            return full(root)
+        changed.setdefault(parts[1], []).append(path)
+    names = []
+    for target, files in changed.items():
+        suites = reached_suites(files, root, target)
+        if suites is None:
+            return full(root)
+        names.extend(suites)
+    cases = test_cases(root)
+    if not names or len(names) * 2 > len(cases):
+        return full(root)
+    return selected(names, cases)
 
 
 def measured_seconds(log):

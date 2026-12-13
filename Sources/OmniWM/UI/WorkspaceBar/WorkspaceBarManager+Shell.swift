@@ -49,6 +49,7 @@ extension WorkspaceBarManager {
     }
 
     func shellConfigurationSaved(_ config: ShellConfig) {
+        guard !shellConfiguration.packageAdmissionHeld else { return }
         if let shellHost {
             shellHost.applyConfig(config, problems: shellConfiguration.configProblems)
         } else {
@@ -146,6 +147,10 @@ extension WorkspaceBarManager {
         let host = makeShellHost(configDirectory: configDirectory)
         observeShellHost(host)
         shellHost = host
+        host.onSourceFilesChanged = { [weak self, weak settings] in
+            guard let settings else { return }
+            self?.refreshShellPermissionStyleReceipts(settings.shellPermissions)
+        }
         host.onBadgesDemandChange = { [weak self] in self?.setShellBadgeDemand($0) }
         host.onBarWindowLayoutDemandChange = { [weak self] demanded in
             guard let controller = self?.controller else { return }
@@ -169,8 +174,10 @@ extension WorkspaceBarManager {
         host.onPaletteChange = { [weak self] theme in
             self?.controller?.appThemePaletteDidChange(theme)
         }
+        host.desktopPrompts = shellPermissionPrompts
         shellPermissionPrompts?.observe(host)
         setShellLocked(controller?.isLockScreenActive == true)
+        host.setDisplaysAsleep(controller?.displaysAsleep == true)
         host.start()
         controller?.commandPaletteController.prewarmShell(from: self)
     }
@@ -180,6 +187,7 @@ extension WorkspaceBarManager {
             configDirectory: configDirectory,
             configurationCoordinator: shellConfiguration,
             resources: makeShellResources(),
+            desktopPresentations: shellDesktopPresentations,
             focusPolicyEngine: controller?.focusPolicyEngine,
             sessionToken: shellSessionToken,
             permissions: shellPermissions,
@@ -265,12 +273,10 @@ extension WorkspaceBarManager {
         Log.shell.notice("Replaced edited default shell files; kept \(backups.map(\.lastPathComponent))")
         Task { @MainActor in
             let alert = NSAlert()
-            alert.messageText = String(localized: "OmniWM updated its default shell files")
-            alert.informativeText = String(localized:
-                "Files you had edited in the shell’s default folder were replaced. Your versions are kept next to them with “.edited” in their names."
-            )
-            alert.addButton(withTitle: String(localized: "Show in Finder"))
-            alert.addButton(withTitle: String(localized: "OK"))
+            alert.messageText = "OmniWM updated its default shell files"
+            alert.informativeText = "Files you had edited in the shell’s default folder were replaced. Your versions are kept next to them with “.edited” in their names."
+            alert.addButton(withTitle: "Show in Finder")
+            alert.addButton(withTitle: "OK")
             if alert.runModal() == .alertFirstButtonReturn {
                 NSWorkspace.shared.activateFileViewerSelecting(backups)
             }
@@ -279,11 +285,10 @@ extension WorkspaceBarManager {
 
     func updateShellPermissions(_ settings: SettingsStore, reloadingManagedPolicy: Bool = false) {
         guard shellPermissions.update(
-            decisions: settings.shellPermissions.decisions,
+            decisions: settings.shellPermissions.effectiveDecisions,
             managed: reloadingManagedPolicy ? ShellManagedPolicy.current() : nil
         ) else { return }
-        shellHost?.permissionsChanged()
-        controller?.shellAppWindowManager.permissionsChanged()
+        refreshShellPermissionConsumers()
     }
 
     func shellPermissionTitle(of principal: ShellWidgetPrincipal) -> String? {

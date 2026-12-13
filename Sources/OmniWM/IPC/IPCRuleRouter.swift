@@ -131,15 +131,25 @@ final class IPCRuleRouter {
             reevaluationTargets = [.pid(pid_t(pid))]
         }
 
+        var suppressions: [IPCRuleLayoutSuppression] = []
         let outcome = await controller.reevaluateWindowRules(
             for: reevaluationTargets,
-            context: .explicitRuleApply
+            context: .explicitRuleApply,
+            didApply: { evaluation in
+                guard let override = controller.suppressedRuleLayout(for: evaluation) else { return }
+                suppressions.append(IPCRuleLayoutSuppression(
+                    windowId: IPCWindowOpaqueID.encode(token: evaluation.token, sessionToken: sessionToken),
+                    manualOverride: IPCManualWindowOverride(override: override)
+                ))
+            }
         )
         guard outcome.resolvedAnyTarget, outcome.evaluatedAnyWindow else {
             return .failure(.notFound)
         }
 
-        return .success(currentRulesResult())
+        let result = currentRulesResult()
+        guard !suppressions.isEmpty else { return .success(result) }
+        return .success(IPCRulesQueryResult(rules: result.rules, suppressedLayouts: suppressions))
     }
 
     private func currentRulesResult() -> IPCRulesQueryResult {

@@ -23,8 +23,10 @@ extension ConfigScriptEventObservers {
             let wasDwindle = (override == .defaultLayout ? defaultLayout : override) == .dwindle
             guard wasDwindle != (manager.activeLayoutKind(for: workspace.id) == .dwindle) else { continue }
             let dwindle = manager.dwindleEngine?.fullscreenTokens(in: workspace.id) ?? []
-            let niri = Set(manager.niriEngine?.root(for: workspace.id)?.allWindows
-                .compactMap { $0.isFullscreen ? $0.token : nil } ?? [])
+            let niri = Set(
+                manager.niriEngine?.root(for: workspace.id)?.allWindows
+                    .compactMap { $0.isFullscreen ? $0.token : nil } ?? []
+            )
             let oldTokens = wasDwindle ? dwindle : niri
             for token in dwindle.symmetricDifference(niri) where windowStates.priorFullscreen[token] == nil {
                 if manager.readConfigWindow(token, { $0.workspaceId == workspace.id && $0.mode == .tiling }) == true {
@@ -43,9 +45,9 @@ extension ConfigScriptEventObservers {
 
     func noteModeChange(_ token: WindowToken, was previous: TrackedWindowMode) {
         guard let manager = controller?.workspaceManager else { return }
-        let tracksMode = kinds.contains(.windowUpdateState)
+        let tracksMode = nativeDemand.contains(.windowUpdateState)
         if tracksMode, windowStates.priorModes[token] == nil { windowStates.priorModes[token] = previous }
-        if kinds.contains(.windowFullscreen), windowStates.priorFullscreen[token] == nil,
+        if nativeDemand.contains(.windowFullscreen), windowStates.priorFullscreen[token] == nil,
            let workspace = manager.workspace(for: token),
            managedFullscreen(token, workspaceId: workspace, manager: manager)
         {
@@ -78,7 +80,7 @@ extension ConfigScriptEventObservers {
         var fullscreen: [WindowToken: Bool] = [:]
         swap(&modes, &windowStates.priorModes)
         swap(&fullscreen, &windowStates.priorFullscreen)
-        if kinds.contains(.windowUpdateState) {
+        if nativeDemand.contains(.windowUpdateState) {
             for (token, previous) in modes {
                 guard let mode = manager.readConfigWindow(token, { $0.mode }), mode != previous else { continue }
                 if manager.scriptWindowModeObserver === self { manager.publishWindowState(

@@ -22,8 +22,10 @@ final class ShellPresenceTimingTests: XCTestCase {
             scene.setPresence(0, appear: appearance, exit: nil)
             scene.applyAppearance(0, to: layer, preset: nil, animated: true)
             let group = try XCTUnwrap(layer.animation(forKey: ShellLayerScene.appearanceKey) as? CAAnimationGroup)
-            let transform = try XCTUnwrap(group.animations?.compactMap { $0 as? CABasicAnimation }
-                .first { $0.keyPath == "transform" })
+            let transform = try XCTUnwrap(
+                group.animations?.compactMap { $0 as? CABasicAnimation }
+                    .first { $0.keyPath == "transform" }
+            )
             return (try XCTUnwrap(transform.fromValue as? NSValue).caTransform3DValue, layer.transform)
         }
         XCTAssertEqual(80 * state.0.m11 + 20 * state.0.m21 + state.0.m41, 80)
@@ -48,8 +50,10 @@ final class ShellPresenceTimingTests: XCTestCase {
             XCTAssertEqual(group.duration, 0.4 / speed)
             XCTAssertEqual(group.fillMode, .backwards)
             XCTAssertTrue(group.isRemovedOnCompletion)
-            let opacity = try XCTUnwrap(group.animations?.compactMap { $0 as? CABasicAnimation }
-                .first { $0.keyPath == "opacity" })
+            let opacity = try XCTUnwrap(
+                group.animations?.compactMap { $0 as? CABasicAnimation }
+                    .first { $0.keyPath == "opacity" }
+            )
             XCTAssertEqual((opacity.fromValue as? NSNumber)?.floatValue, 0)
             XCTAssertEqual((opacity.toValue as? NSNumber)?.floatValue, 0.75)
         }

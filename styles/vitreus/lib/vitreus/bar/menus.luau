@@ -26,7 +26,7 @@ end
 
 local function menu(ctx, name: string, size: number)
     if name == "apple" then
-        return omniwm.l10n("Apple Menu"),
+        return "Apple Menu",
             ui.symbol({ name = "applelogo", size = size, w = size, h = size, color = palette.roles.ink })
     end
     local app = ctx.data.menuApp

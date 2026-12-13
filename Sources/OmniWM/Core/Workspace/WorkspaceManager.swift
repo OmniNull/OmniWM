@@ -11,6 +11,7 @@ final class WorkspaceManager {
         didSet { rebuildMonitorIndexes() }
     }
 
+    private(set) var monitorRevision: UInt64 = 0
     private var _monitorsById: [Monitor.ID: Monitor] = [:]
     let workspaceCatalog = WorkspaceCatalog()
     let settings: SettingsStore
@@ -44,6 +45,7 @@ final class WorkspaceManager {
     var onSessionStateChanged: ((SessionSurfaceInvalidationScope) -> Void)?
     var onRuntimeInvalidation:
         ((WorkspaceDescriptor.ID?, InvalidationDomain, SessionSurfaceInvalidationScope) -> Void)?
+    var borderBoundsObservation = BorderBoundsObservation()
     var scriptWindowOpenObserver: ConfigScriptEventObservers?
     var scriptWindowCloseObserver: ConfigScriptEventObservers?
     var scriptGeometryObserver: ConfigScriptEventObservers?
@@ -190,13 +192,12 @@ final class WorkspaceManager {
         world.isSeqEpochCurrent(plannedSeq, domains: domains)
     }
 
-    func isSeqCurrent(
-        _ plannedSeq: UInt64,
-        for workspaceId: WorkspaceDescriptor.ID,
-        domains: InvalidationDomain
-    ) -> Bool {
-        guard workspaceCatalog.descriptor(for: workspaceId) != nil else { return false }
-        return world.isSeqCurrent(plannedSeq, for: workspaceId, domains: domains)
+    func isSeqCurrent(_ plannedSeq: UInt64, for id: WorkspaceDescriptor.ID, domains: InvalidationDomain) -> Bool {
+        workspaceCatalog.descriptor(for: id) != nil && world.isSeqCurrent(plannedSeq, for: id, domains: domains)
+    }
+
+    func workspaceInvalidationMarks(_ id: WorkspaceDescriptor.ID) -> InvalidationMarks {
+        world.invalidationMarks(for: id)
     }
 }
 
@@ -363,6 +364,7 @@ extension WorkspaceManager {
     }
 
     private func rebuildMonitorIndexes() {
+        monitorRevision &+= 1
         projections.invalidateMonitorProjections()
         _monitorsById = Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, $0) })
         invalidateWorkspaceProjectionCaches()

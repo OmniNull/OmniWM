@@ -45,8 +45,16 @@ extension KeyedDecodingContainer where Key == IPCCommandCodingKeys {
         case .scratchpadIndex:
             return try [.integer(decode(IPCScratchpadIndexArguments.self, forKey: .arguments).scratchpadIndex)]
         case .visibleContainerCount:
-            return try [.integer(decode(IPCVisibleContainerCountArguments.self, forKey: .arguments)
-                    .visibleContainerCount)]
+            return try [.integer(
+                decode(IPCVisibleContainerCountArguments.self, forKey: .arguments)
+                    .visibleContainerCount
+            )]
+        case .switchState:
+            return try [.switchState(decode(IPCSwitchStateArguments.self, forKey: .arguments).enabled)]
+        case .dimmingDirection:
+            return try [.dimmingDirection(decode(IPCDimmingDirectionArguments.self, forKey: .arguments).direction)]
+        case .dimmingStrength:
+            return try [.dimmingStrength(decode(IPCDimmingStrengthArguments.self, forKey: .arguments).strength)]
         case .switcherScope: throw IPCCommandRequestConstructionError.invalidArgumentType
         }
     }
@@ -106,6 +114,18 @@ struct IPCCommandArgumentWriter {
 
     mutating func encode(sizeChange value: IPCSizeChange) throws {
         try container.encode(IPCSizeChangeArguments(change: value), forKey: .arguments)
+    }
+
+    mutating func encode(enabled value: Bool) throws {
+        try container.encode(IPCSwitchStateArguments(enabled: value), forKey: .arguments)
+    }
+
+    mutating func encode(dimmingDirection value: IPCInactiveDimmingDirection) throws {
+        try container.encode(IPCDimmingDirectionArguments(direction: value), forKey: .arguments)
+    }
+
+    mutating func encode(strength value: Double) throws {
+        try container.encode(IPCDimmingStrengthArguments(strength: value), forKey: .arguments)
     }
 
     mutating func encode(resizeOperation value: IPCResizeOperation) throws {
@@ -202,4 +222,16 @@ private struct IPCSizeChangeArguments: Codable, Equatable, Sendable {
 
 private struct IPCVisibleContainerCountArguments: Codable, Equatable, Sendable {
     let visibleContainerCount: Int
+}
+
+private struct IPCSwitchStateArguments: Codable, Equatable, Sendable {
+    let enabled: Bool
+}
+
+private struct IPCDimmingDirectionArguments: Codable, Equatable, Sendable {
+    let direction: IPCInactiveDimmingDirection
+}
+
+private struct IPCDimmingStrengthArguments: Codable, Equatable, Sendable {
+    let strength: Double
 }

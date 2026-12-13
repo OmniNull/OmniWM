@@ -22,6 +22,15 @@ final class AnimationDriver {
         return false
     }
 
+    @inline(__always)
+    func hasInteractiveViewportMotion(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        switch motions[workspaceId] {
+        case .gesture,
+             .edgeScroll: true
+        default: false
+        }
+    }
+
     func hasEdgeScroll(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
         edgeScroll(in: workspaceId) != nil
     }

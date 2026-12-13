@@ -7,12 +7,10 @@ struct ShellSettingsOptionRow: View {
     let key: String
     let option: ShellComponentOption
     let value: ShellComponentValue?
-    var strings = ShellStrings.empty
     let write: (ShellComponentValue) -> Void
-    @Environment(\.locale) private var locale
 
     private var title: String {
-        strings.title(option.title, locale: locale)
+        option.title
     }
 
     private var resolved: ShellComponentValue? {
@@ -32,7 +30,7 @@ struct ShellSettingsOptionRow: View {
                 set: { write(.string($0)) }
             )) {
                 ForEach(option.choices, id: \.self) { choice in
-                    Text(strings[choice] ?? ShellWidgetSettingsModel.title(choice, locale: locale)).tag(choice)
+                    Text(ShellWidgetSettingsModel.title(choice)).tag(choice)
                 }
             }
         case .number:

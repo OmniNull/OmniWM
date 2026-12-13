@@ -45,51 +45,14 @@ extension AXEventHandler {
             handleAppActivation(pid: pid, source: .cgsFrontAppChanged)
 
         case let .orderChanged(windowId):
-            handleWindowOrderChanged(windowId: windowId)
+            noteHostedWindowRestack(windowId: windowId)
+            enqueueLifecycleQuery(windowId: windowId, kind: .orderChanged)
 
         case let .visibilityChanged(windowId, orderedIn):
             handleWindowVisibilityChanged(windowId: windowId, orderedIn: orderedIn)
 
         case let .titleChanged(windowId):
             handleWindowTitleChanged(windowId: windowId)
-        }
-    }
-
-    func handleWindowTitleChanged(windowId: UInt32, pid: pid_t? = nil) {
-        guard let controller else { return }
-        let token: WindowToken
-        let windowServerTitle: String?
-        if let axToken = pid.map({ WindowToken(pid: $0, windowId: Int(windowId)) }),
-           controller.workspaceManager.entry(for: axToken) != nil
-        {
-            token = axToken
-            windowServerTitle = nil
-        } else {
-            guard case let .exact(resolvedToken, windowInfo) = resolveWindowServerIdentity(windowId),
-                  controller.workspaceManager.entry(for: resolvedToken) != nil
-            else {
-                return
-            }
-            token = resolvedToken
-            windowServerTitle = windowInfo.title
-        }
-        AXWindowService.invalidateCachedTitle(windowId: windowId)
-        controller.requestWorkspaceBarRefresh()
-        if let title = windowServerTitle ?? windowTitleProvider(windowId) {
-            let changed = controller.workspaceManager.updateManagedReplacementTitle(title, for: token)
-            func publish(_ observer: ConfigScriptEventObservers) {
-                observer.titleChanged(title, for: token, metadataChanged: changed, controller: controller)
-            }
-            if let client = ConfigScriptEventObservers.borrowRegistration(&scriptWindowTitleObserver, publish) {
-                publish(client)
-            }
-        }
-        let appInfo = controller.appInfoCache.hasCachedInfo(for: token.pid)
-            ? controller.appInfoCache.info(for: token.pid) : nil
-        let bundleId = appInfo?.bundleId
-            ?? controller.workspaceManager.managedReplacementMetadata(for: token)?.bundleId
-        if controller.windowRuleEngine.needsTitleReevaluation(for: bundleId, appName: appInfo?.name) {
-            scheduleWindowRuleReevaluationIfNeeded(targets: [.window(token)])
         }
     }
 
@@ -107,15 +70,14 @@ extension AXEventHandler {
         refreshWindowSubscriptions()
     }
 
-    private func handleWindowOrderChanged(windowId: UInt32) {
-        noteHostedWindowRestack(windowId: windowId)
-        enqueueLifecycleQuery(windowId: windowId, kind: .orderChanged)
-    }
-
     private func handleWindowVisibilityChanged(windowId: UInt32, orderedIn: Bool) {
+        borderBoundsObservation.windowChanged(Int(windowId))
         guard let controller else { return }
         if orderedIn { noteHostedWindowRestack(windowId: windowId) }
         let entry = controller.workspaceManager.entry(forWindowId: Int(windowId))
+        if entry?.hiddenState?.workspaceInactive == true {
+            frameObservations.parkedWindowGeometryRevision &+= 1
+        }
         let cause: VisibilityQueryCause
         if orderedIn {
             var steamToken: WindowToken?

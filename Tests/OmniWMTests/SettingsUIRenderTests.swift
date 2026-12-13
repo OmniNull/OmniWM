@@ -169,7 +169,7 @@ import XCTest
                             section: section,
                             name: "settings-\(section.rawValue)-\(windowClass.suffix)",
                             requiredText: [
-                                String(localized: "Search settings"),
+                                "Search settings",
                                 section.subtitle,
                                 contentLabel(section)
                             ],
@@ -205,7 +205,7 @@ import XCTest
                         root, fixture: fixture, windowClass: windowClass, section: .network,
                         name: "settings-network-permissions-\(windowClass.suffix)",
                         requiredText: [SettingsSection.network.subtitle, "CI status", "api.github.com"],
-                        requiredObservations: [String(localized: "Widgets"), String(localized: "Not asked")]
+                        requiredObservations: ["Widgets", "Not asked"]
                     )
                     XCTAssertNil(fixture.controller.workspaceBarManager.shellHost)
                 }
@@ -231,7 +231,7 @@ import XCTest
                         ),
                         fixture: fixture, windowClass: windowClass,
                         name: "app-rules-populated-\(windowClass.suffix)",
-                        requiredText: [String(localized: "Add Rule"), "com.example.Chat"]
+                        requiredText: ["Add Rule", "com.example.Chat"]
                     )
                     let editorClass = WindowClass(size: CGSize(
                         width: windowClass.dark ? 510 : 790, height: windowClass.size.height - 100
@@ -244,7 +244,7 @@ import XCTest
                         ),
                         fixture: fixture, windowClass: editorClass,
                         name: "app-rule-editor-\(editorClass.suffix)",
-                        requiredText: [String(localized: "Save"), String(localized: "Revert"), "com.example.Editor"]
+                        requiredText: ["Save", "Revert", "com.example.Editor"]
                     )
                     XCTAssertEqual(fixture.settings.appRules.first, rule)
                     XCTAssertFalse(editorState.isDirty)
@@ -273,7 +273,7 @@ import XCTest
                     try await render(
                         root, fixture: fixture, windowClass: windowClass,
                         name: "settings-search-island-\(windowClass.suffix)",
-                        requiredText: [String(localized: "Island Widgets"), String(localized: "Island Appearance")]
+                        requiredText: ["Island Widgets", "Island Appearance"]
                     )
                     XCTAssertEqual(configuration.config, original)
                     XCTAssertEqual(navigation.section, .general)
@@ -312,10 +312,12 @@ import XCTest
                 ).environment(navigation)
                 try await render(
                     root, fixture: fixture, windowClass: windowClasses[1], name: "gesture-proposal-tab-round-trip",
-                    requiredText: [String(localized: "Cancel")],
+                    requiredText: ["Cancel"],
                     beforeCapture: { _ in
-                        let window = try XCTUnwrap(NSApp.windows
-                            .first { $0.isVisible && $0.title == "OmniWM Settings" })
+                        let window = try XCTUnwrap(
+                            NSApp.windows
+                                .first { $0.isVisible && $0.title == "OmniWM Settings" }
+                        )
                         navigation.selectTab("mouse")
                         await self.display(window, appearance: window.effectiveAppearance)
                         gestures.dwindleGroupDragAcrossDisplays = .window
@@ -350,8 +352,10 @@ import XCTest
                         @MainActor func scrollViews(in view: NSView) -> [NSScrollView] {
                             ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap { scrollViews(in: $0) }
                         }
-                        let window = try XCTUnwrap(NSApp.windows
-                            .first { $0.isVisible && $0.title == "OmniWM Settings" })
+                        let window = try XCTUnwrap(
+                            NSApp.windows
+                                .first { $0.isVisible && $0.title == "OmniWM Settings" }
+                        )
                         let content = try XCTUnwrap(window.contentView)
                         let scroll = try XCTUnwrap(scrollViews(in: content).first { view in
                             view.convert(view.bounds, to: content).minX >= 220
@@ -405,8 +409,7 @@ import XCTest
                         try await render(
                             root, fixture: fixture, windowClass: windowClass, name: name,
                             requiredText: [],
-                            requiredObservations: destination.tabs
-                                .map { String(localized: String.LocalizationValue($0)) },
+                            requiredObservations: destination.tabs,
                             beforeCapture: { _ in navigation.request(destination.route) }
                         )
                         XCTAssertEqual(navigation.route, destination.route, name)
@@ -435,13 +438,15 @@ import XCTest
             defer { NSApp.appearance = originalAppearance
                 _ = NSApp.setActivationPolicy(originalActivationPolicy)
             }
-            let hostingController = NSHostingController(rootView: content
-                .environment(\.locale, Locale(identifier: "en"))
-                .environment(\.colorScheme, windowClass.dark ? .dark : .light)
-                .transaction { $0.animation = nil })
+            let hostingController = NSHostingController(
+                rootView: content
+                    .environment(\.locale, Locale(identifier: "en"))
+                    .environment(\.colorScheme, windowClass.dark ? .dark : .light)
+                    .transaction { $0.animation = nil }
+            )
             let window = NSWindow(contentViewController: hostingController)
             window.styleMask = [.titled, .closable, .resizable]
-            window.title = String(localized: "OmniWM Settings")
+            window.title = "OmniWM Settings"
             window.animationBehavior = .none
             window.hasShadow = false
             window.setContentSize(windowClass.size)
@@ -638,32 +643,32 @@ import XCTest
 
         private func paneLabels(_ section: SettingsSection) -> [String] {
             switch section {
-            case .styles: [String(localized: "Bar"), String(localized: "Island"), String(localized: "Drawers")]
+            case .styles: ["Bar", "Island", "Drawers"]
             default: []
             }
         }
 
         private func contentLabel(_ section: SettingsSection) -> String {
             switch section {
-            case .general: String(localized: "App Language")
-            case .appearance: String(localized: "App Appearance")
-            case .appTheming: String(localized: "Apply Now")
-            case .styles: String(localized: "Bar Widgets")
-            case .menuBar: String(localized: "Show Workspace")
-            case .network: String(localized: "Built-in Services")
-            case .workspaces: String(localized: "Layout Algorithm")
-            case .layouts: String(localized: "Spacing")
-            case .monitors: String(localized: "Arrangement")
-            case .appRules: String(localized: "Add Rule")
-            case .overview: String(localized: "Enable Overview")
-            case .windowSwitcher: String(localized: "Enable Window Switcher")
-            case .hotkeys: String(localized: "System Hyper Trigger")
-            case .mouseTrackpad: String(localized: "Trackpad")
-            case .commandPalette: String(localized: "Enable Unified Search")
-            case .launcher: String(localized: "Saved Entries")
-            case .quakeTerminal: String(localized: "Enable Quake Terminal")
-            case .diagnostics: String(localized: "Health")
-            case .advanced: String(localized: "Reveal Settings File")
+            case .general: "Start at Login"
+            case .appearance: "App Appearance"
+            case .appTheming: "Apply Now"
+            case .styles: "Bar Widgets"
+            case .menuBar: "Show Workspace"
+            case .network: "Built-in Services"
+            case .workspaces: "Layout Algorithm"
+            case .layouts: "Spacing"
+            case .monitors: "Arrangement"
+            case .appRules: "Add Rule"
+            case .overview: "Enable Overview"
+            case .windowSwitcher: "Enable Window Switcher"
+            case .hotkeys: "System Hyper Trigger"
+            case .mouseTrackpad: "Trackpad"
+            case .commandPalette: "Enable Unified Search"
+            case .launcher: "Saved Entries"
+            case .quakeTerminal: "Enable Quake Terminal"
+            case .diagnostics: "Health"
+            case .advanced: "Reveal Settings File"
             }
         }
     }

@@ -9,7 +9,7 @@ extension NiriEdgePictures {
     func reconcileLiveStreams() {
         guard let prepareStream else { return }
         let suspended = isOverviewOpen() || isUnderMemoryPressure
-        for (token, picture) in pictures {
+        for (token, picture) in pictures where picture.orientation == .vertical {
             guard !suspended, isCaptureEligible(token) else {
                 picture.stream?.stop()
                 picture.stream = nil
@@ -102,6 +102,7 @@ extension NiriEdgePictures {
 
     func streamFailed(_ session: NiriPictureStreamSession, picture: Picture) {
         guard isCurrentStream(session, picture: picture) else { return }
+        ScreenCapturePermissionMonitor.shared.refresh()
         session.stop(failed: true)
     }
 

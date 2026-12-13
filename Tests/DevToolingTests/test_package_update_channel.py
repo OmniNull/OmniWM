@@ -22,7 +22,6 @@ class PackageUpdateChannelTests(unittest.TestCase):
         scripts.mkdir()
         shutil.copy2(SOURCE / "Scripts/package-app.sh", scripts / "package-app.sh")
         self.command(scripts / "ghostty-preflight.sh", 'printf "%s\\n" "$OMNIWM_TEST_ROOT/lib"\n')
-        (scripts / "localization.py").write_text("raise SystemExit(0)\n")
         tools = self.root / "tools"
         tools.mkdir()
         for name in ("make", "lipo", "spctl", "syspolicy_check", "xcrun"):

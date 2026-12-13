@@ -114,11 +114,20 @@ extension MouseEventHandler {
         return engine.projectedActiveWindow(in: columns[activeColumnIndex])
     }
 
-    func focusViewportSelectionAfterGesture(_ window: NiriWindow) {
+    func focusViewportSelectionAfterGesture(
+        _ window: NiriWindow, in workspaceId: WorkspaceDescriptor.ID, orientation: Monitor.Orientation
+    ) {
         guard let controller else { return }
         guard !controller.hasFrontmostOwnedWindow else { return }
         guard controller.workspaceManager.selectedManagedToken != window.token else { return }
-        controller.focusWindow(window.token, origin: .pointerHover)
+        let animatesViewport = controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
+        controller.focusWindow(
+            window.token,
+            origin: .pointerHover,
+            raisesWindow: !animatesViewport,
+            defersRetryRaise: animatesViewport,
+            gestureLandingOrientation: animatesViewport ? orientation : nil
+        )
     }
 
     func rememberViewportFocusAnchor(

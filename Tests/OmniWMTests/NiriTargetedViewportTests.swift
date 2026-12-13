@@ -206,16 +206,18 @@ final class NiriTargetedViewportTests: XCTestCase {
 
     func testMovingAnotherColumnDropsStaleRemovalRestoreMarkers() throws {
         var fixture = makeFixture()
-        fixture.state.activatePrevColumnOnRemoval = -123
-        fixture.state.viewOffsetToRestore = -456
+        fixture.state.activatePrevColumnOnRemoval = fixture.state.viewOffset
+        fixture.state.fullscreenViewportRestore = NiriFullscreenViewportRestore(
+            token: fixture.focusedToken, offset: fixture.state.viewOffset, geometry: fixture.context.sizingGeometry
+        )
 
         XCTAssertTrue(fixture.engine.moveColumnPreservingFocus(
-            fixture.columns[4], target: .first, focused: fixture.focusedColumn,
+            try XCTUnwrap(fixture.columns.last), target: .first, focused: fixture.focusedColumn,
             context: fixture.context, state: &fixture.state
         ))
 
         XCTAssertNil(fixture.state.activatePrevColumnOnRemoval)
-        XCTAssertNil(fixture.state.viewOffsetToRestore)
+        XCTAssertNil(fixture.state.fullscreenViewportRestore)
     }
 
     func testMovingAnotherColumnPastAProjectionExcludedColumnKeepsTheFocusedFrame() throws {

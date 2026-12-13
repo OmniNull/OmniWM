@@ -4,8 +4,8 @@
 import SwiftUI
 
 struct MonitorOverridePicker: View {
-    let title: LocalizedStringKey
-    let allDisplays: LocalizedStringKey
+    let title: String
+    let allDisplays: String
     let choices: [MonitorOverrideTarget]
     @Binding var selection: MonitorOverrideTarget.ID?
 
@@ -15,7 +15,7 @@ struct MonitorOverridePicker: View {
             Text(allDisplays).tag(nil as MonitorOverrideTarget.ID?)
             if !choices.isEmpty { Divider() }
             ForEach(choices) { choice in
-                Text(label(for: choice, labels: labels)).tag(Optional(choice.id))
+                Text(Self.label(for: choice, in: choices, labels: labels)).tag(Optional(choice.id))
             }
         }
         .onChange(of: choices.map(\.id)) { _, ids in
@@ -23,10 +23,14 @@ struct MonitorOverridePicker: View {
         }
     }
 
-    private func label(for choice: MonitorOverrideTarget, labels: [Monitor.ID: MonitorDisplayLabel]) -> String {
+    static func label(
+        for choice: MonitorOverrideTarget,
+        in choices: [MonitorOverrideTarget],
+        labels: [Monitor.ID: MonitorDisplayLabel]
+    ) -> String {
         if let monitor = choice.monitor {
             let name = labels[monitor.id]?.badgeText.map { "\(monitor.name) \($0)" } ?? monitor.name
-            return monitor.isMain ? String(localized: "\(name) (Main)") : name
+            return monitor.isMain ? "\(name) (Main)" : name
         }
         var name = choice.name
         if let identity = choice.savedIdentifier,
@@ -34,6 +38,6 @@ struct MonitorOverridePicker: View {
         {
             name += " · " + identity
         }
-        return String(localized: "\(name) (Disconnected)")
+        return "\(name) (Disconnected)"
     }
 }

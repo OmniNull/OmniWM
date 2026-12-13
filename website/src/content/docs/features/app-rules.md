@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-Open **App Rules** from OmniWM's status-bar menu to configure window-matching behavior. Rules can match by bundle ID, app-name substring, title substring or regex, and AX role/subrole. When several rules match a window, each setting (layout, destination (workspace or scratchpad), minimum width, minimum height, and initial container span) comes from the most specific matching rule that sets it; ties follow list order. A setting left on Automatic or turned off adds nothing, so it never erases another rule's value.
+Open **App Rules** from OmniWM's status-bar menu to configure window-matching behavior. Rules can match by bundle ID, app-name substring, title substring or regex, and AX role/subrole. When several rules match a window, each setting (layout, destination (workspace or scratchpad), minimum width, minimum height, initial container span, and border placement) comes from the most specific matching rule that sets it; ties follow list order. A setting left on Automatic, No Override, or turned off adds nothing, so it never erases another rule's value.
 
 ## Create a rule from a window
 
@@ -43,19 +43,28 @@ return {
 
 Use the target's actual bundle ID and AX values. This escape hatch does not admit a parented surface.
 
+:::note[Unreleased]
+When building from `main`, macOS retains focus control of modal dialogs from the Automator workflow runner, including Quick Actions that show a prompt.
+:::
+
 ### Wine and CrossOver programs
 
 Windows programs running under Wine or CrossOver often report buttonless `AXWindow` / `AXUnknown` windows, which
 OmniWM leaves unmanaged by default. A fullscreen game can also sit above the status-window level. To manage such a
 program's windows, add a precise rule that matches the program's app name:
 
-```toml
-[[appRules]]
-bundleId = ""
-appNameSubstring = "Aurora15Connector.exe"
-axRole = "AXWindow"
-axSubrole = "AXUnknown"
-layout = "float"
+```lua
+return {
+    appRules = {
+        {
+            bundleId = "",
+            appNameSubstring = "Aurora15Connector.exe",
+            axRole = "AXWindow",
+            axSubrole = "AXUnknown",
+            layout = "float",
+        },
+    },
+}
 ```
 
 Use `layout = "tile"` to tile the window instead. Wine processes usually have no bundle ID, so the rule matches the
@@ -74,12 +83,22 @@ the match.
   When admitting a window or promoting it from Float to Tile, OmniWM uses Float
   if the window has a usable frame and its `AXSize` is read-only or unsupported. A tiling request can wait for another
   read when writability is unknown.
-- **Assign to Workspace** — use a valid workspace assignment as the initial default whenever the matching app currently has no tracked windows. Additional windows open on the workspace active when creation began. Automatic rule reevaluation leaves managed windows in place, while explicit rule application can move them. Readmission, structural replacements, and unique persisted restore matches preserve their existing placement continuity. With **Restore Windows of Reopened Apps** on (Settings > Workspaces > Reopened Apps, off by default), a window reopened by a relaunched app returns to its saved workspace and Niri column width if its title matches or it is the only saved window of its kind, and no other running process of the app already has a window of that kind. While OmniWM keeps running, it can use the departure for two minutes after the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a reboot. This restore takes precedence over the workspace assignment, and the saved width over **App's Own Width** and **Keep Existing Window Sizes**. Enable **Apply to Every New Matching Window** to route later
+  A manual Tile/Float override wins over the rule's layout. Toggling a window's floating state, for example with
+  **Toggle Focused Window Floating** or `omniwmctl window toggle-floating <opaque-id>`, sets one, and
+  `omniwmctl query windows` shows it as `manualOverride`. `omniwmctl rule apply` keeps the override, with two
+  exceptions around scratchpad membership: a window that joins a scratchpad slot is floated and a `forceTile`
+  override becomes `forceFloat`; and when the winning rule assigns a workspace, a scratchpad member leaving its
+  slot can lose its override before the rules are re-evaluated. When an override wins over a conflicting layout,
+  `omniwmctl rule apply` identifies the window and override and continues applying the rule's other effects.
+  Toggling a window that has an override removes it, and the window takes its layout from the rules again.
+- **Assign to Workspace** — use a valid workspace assignment as the initial default whenever the matching app currently has no tracked windows. Additional windows open on the workspace active when creation began. Automatic rule reevaluation leaves managed windows in place, while explicit rule application can move them. Readmission, structural replacements, and unique persisted restore matches preserve their existing placement continuity. With **Restore Windows of Reopened Apps** on (Settings > Workspaces > Reopened Apps, off by default), a window reopened by a relaunched app returns to its saved workspace and Niri column width if its title matches or it is the only saved window of its kind, and no other running process of the app already has a window of that kind. While OmniWM keeps running, it can use the departure for two minutes after the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a reboot. This restore takes precedence over the workspace assignment, and the saved width over **App’s Own Size** and **Keep Existing Window Sizes**. Enable **Apply to Every New Matching Window** to route later
   matching windows to the same workspace when OmniWM starts managing them. Child windows eligible to inherit
   placement from a tracked parent still open on the parent's workspace.
 - **Assign to Scratchpad** — Add each matching window to a [scratchpad](/features/scratchpads/#joining-by-app-rule) slot, 1–10, when OmniWM starts managing it. The picker shows slot labels, but the rule stores the slot number. See [Rule destination](#rule-destination).
 - **Initial Container Primary Span (Niri)** — start matching resizable windows at 5–100% when they create or claim a new container; the container remains freely resizable afterward.
 - **Minimum Size** — prevent the layout engine from sizing windows below a threshold.
+- **Keep Matching Windows Bright** — **Unreleased** (available when building from `main`). Keep matching windows at full brightness while [Dim Inactive Windows](/features/dim-inactive-windows/) is on. Any matching rule with it turned on exempts the window.
+- **Border Placement** — draw the focus border above or just under matching windows instead of following **Settings > Appearance > Window Borders > Draw Border Above Windows**, which applies when no matching rule sets a placement. Below: the window's shadow can dim the border. Drawing below keeps the border from triggering Webex's floating mini window. Above: the settled border draws above the window's shadow; Webex may switch to its floating mini window while the meeting is focused.
 - **Pass Through Shortcuts** — Record global keyboard shortcuts that go to the app while a matching window has focus. For example, add Option+H to a terminal rule and save it. When several rules match, the app receives the shortcuts from all of them.
 
 :::note

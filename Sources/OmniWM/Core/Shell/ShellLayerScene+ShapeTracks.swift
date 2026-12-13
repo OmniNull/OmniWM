@@ -185,8 +185,10 @@ extension ShellLayerScene {
     }
 
     private func resolveShapeTriggers(animated: Bool) {
-        var remaining = Set(shapeTracks.entries.keys
-            .filter { shapeTracks.entries[$0]?.morph.trigger != nil && shapeTracks.entries[$0]?.carrier == nil })
+        var remaining = Set(
+            shapeTracks.entries.keys
+                .filter { shapeTracks.entries[$0]?.morph.trigger != nil && shapeTracks.entries[$0]?.carrier == nil }
+        )
         for _ in 0 ..< remaining.count {
             var resolved: [Int32] = []
             for slot in remaining {

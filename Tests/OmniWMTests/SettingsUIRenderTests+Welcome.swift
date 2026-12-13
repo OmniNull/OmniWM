@@ -26,17 +26,17 @@ import XCTest
                 let cases: [(step: WelcomeView.Step, text: [String])] = [
                     (
                         .system, [
-                            String(localized: "Check Your Mac"),
-                            String(localized: "Accessibility"),
-                            String(localized: "Input Monitoring"),
-                            String(localized: "Displays have separate Spaces"),
-                            String(localized: "Stage Manager"),
-                            String(localized: "Continue")
+                            "Check Your Mac",
+                            "Accessibility",
+                            "Input Monitoring",
+                            "Displays have separate Spaces",
+                            "Stage Manager",
+                            "Continue"
                         ]
                     ),
                     (
                         .tour, [
-                            String(localized: "Try OmniWM"),
+                            "Try OmniWM",
                             WelcomeFeature.quakeTerminal.title,
                             WelcomeFeature.barMenus.actionTitle,
                             HotkeySettingsDisplayModel.displayString(for: configuredTrigger)

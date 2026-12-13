@@ -47,7 +47,7 @@ extension ShellDesktopEditor {
     var islandStyleOptionKeys: [String] {
         let shown = Set(Self.islandFixedKeys)
         return islandRootOptions.filter { !shown.contains($0.key) }
-            .map { (key: $0.key, title: strings.title($0.value.title)) }
+            .map { (key: $0.key, title: $0.value.title) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
             .map(\.key)
     }

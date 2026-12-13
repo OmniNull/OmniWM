@@ -4,16 +4,10 @@
 import Foundation
 
 extension WindowMarkHotkeyAction {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .set: LocalizedStringResource(
-                "command.windowMark.set", defaultValue: "Set Mark on Focused Window", table: "Commands",
-                bundle: .omniWM
-            )
-        case .remove: LocalizedStringResource(
-                "command.windowMark.remove", defaultValue: "Remove Mark from Focused Window", table: "Commands",
-                bundle: .omniWM
-            )
+        case .set: "Set Mark on Focused Window"
+        case .remove: "Remove Mark from Focused Window"
         }
     }
 }

@@ -212,7 +212,7 @@ extension CommandPaletteController {
                 .map { item in
                     UnifiedSearchCandidate(
                         id: .command(item.id),
-                        title: item.spec.localizedTitle,
+                        title: item.spec.title,
                         otherFields: [item.spec.category.localizedDisplayName],
                         pickKey: .command(actionID: item.id)
                     )

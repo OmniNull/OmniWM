@@ -115,7 +115,7 @@ final class ShellHTTPPackageTests: XCTestCase {
         func consume(_ batch: [String: ShellWidgetDelivery]) {
             guard let delivery = batch["test"] else { return }
             XCTAssertNil(delivery.failure)
-            approvals += delivery.networkApprovals
+            approvals += delivery.serviceEffects?.network ?? []
             for command in delivery.requests { commands.append(command.text)
                 onCommand?(command)
             }
@@ -205,7 +205,7 @@ final class ShellHTTPPackageTests: XCTestCase {
         sink.onCommand = { command in
             XCTAssertEqual(command.text, "switch-workspace 2")
             XCTAssertNotEqual(command.owner?.owner, 0)
-            XCTAssertNil(command.bar)
+            XCTAssertNil(command.source)
             commands.fulfill()
         }
         let package = ShellWidgetPackage(

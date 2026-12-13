@@ -19,7 +19,7 @@ final class WorldStore {
     private(set) var spaceTopology = SpaceTopology()
     private(set) var niriEngine: NiriLayoutEngine?
     private(set) var dwindleEngine: DwindleLayoutEngine?
-    private var activeLayoutResolver: ((WorkspaceDescriptor.ID) -> ActiveLayoutKind)?
+    private(set) var activeLayoutResolver: ((WorkspaceDescriptor.ID) -> ActiveLayoutKind)?
     private(set) var epochMarks = InvalidationMarks()
     private var broadcastMarks = InvalidationMarks()
     private var workspaceMarks: [WorkspaceDescriptor.ID: InvalidationMarks] = [:]
@@ -416,6 +416,13 @@ extension WorldStore {
             event: currentCommitEvent
         )
         discardFullSpanViewportRestore(whenChangingFocusTo: focusSession)
+        if let previous = focus.selectedManagedToken,
+           previous != focusSession.selectedManagedToken,
+           let workspaceId = model.workspace(for: previous),
+           viewports[workspaceId]?.fullscreenViewportRestore?.token == previous
+        {
+            viewports[workspaceId]?.fullscreenViewportRestore = nil
+        }
         focus = focusSession
     }
 
@@ -432,16 +439,6 @@ extension WorldStore {
             event: currentCommitEvent
         )
         return result
-    }
-
-    func layoutTopology(for workspaceId: WorkspaceDescriptor.ID) -> LayoutTopology {
-        switch activeLayoutResolver?(workspaceId) {
-        case .dwindle:
-            return LayoutTopology(dwindleFullscreenTokens: dwindleEngine?.fullscreenTokens(in: workspaceId) ?? [])
-        case .niri,
-             nil:
-            return LayoutTopology(columns: niriEngine?.topologyColumns(in: workspaceId) ?? [])
-        }
     }
 
     func installActiveLayoutResolver(_ resolver: ((WorkspaceDescriptor.ID) -> ActiveLayoutKind)?) {

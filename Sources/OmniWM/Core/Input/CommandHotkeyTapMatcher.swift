@@ -126,6 +126,9 @@ enum CommandHotkeyTapMatcher {
                 guard rawFlags & mask.left != 0, rawFlags & mask.right == 0 else { return .left(mask.carbon) }
             case .right:
                 guard rawFlags & mask.right != 0, rawFlags & mask.left == 0 else { return .right(mask.carbon) }
+            case .both:
+                guard rawFlags & mask.left != 0 else { return .left(mask.carbon) }
+                guard rawFlags & mask.right != 0 else { return .right(mask.carbon) }
             }
         }
         return nil

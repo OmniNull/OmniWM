@@ -67,13 +67,17 @@ enum OmniWMProcess {
 }
 
 enum BenchSeed {
-    static let settings = """
-    return {
-        general = { ipcEnabled = true, slideWorkspaceSwitches = true },
-        workspaceBar = { showFloatingWindows = true },
+    static func settings(bordersEnabled: Bool) -> String {
+        let borders = bordersEnabled ? "" : "\n    borders = { enabled = false },"
+        return """
+        return {
+            general = { ipcEnabled = true, slideWorkspaceSwitches = true },
+            workspaceBar = { showFloatingWindows = true },\(borders)
+        }
+
+        """
     }
 
-    """
     static let unbundledVersion = "unknown"
 
     static func runtimeState() -> [String: Any] {
@@ -116,12 +120,12 @@ final class BenchOmniWM {
     let paths: BenchPaths
     private var application: NSRunningApplication?
 
-    init(products: URL, paths: BenchPaths) throws {
+    init(products: URL, paths: BenchPaths, settings: String) throws {
         self.paths = paths
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: paths.configDirectory, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.stateDirectory, withIntermediateDirectories: true)
-        try Data(BenchSeed.settings.utf8).write(to: paths.settings)
+        try Data(settings.utf8).write(to: paths.settings)
         try JSONSerialization.data(withJSONObject: BenchSeed.runtimeState(), options: [.sortedKeys])
             .write(to: paths.stateDirectory.appending(path: "runtime-state.json"))
         fileManager.createFile(atPath: paths.log.path, contents: nil)

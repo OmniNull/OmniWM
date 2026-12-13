@@ -258,8 +258,7 @@ extension LayoutRefreshController {
             kind: layout.kind,
             reason: layout.reason,
             affectedWorkspaceIds: layout.affectedWorkspaceIds,
-            additionalAffectedWorkspaceIds:
-            layout.additionalAffectedWorkspaceIds,
+            additionalAffectedWorkspaceIds: layout.additionalAffectedWorkspaceIds,
             workspaceMonitorRelocations: layout.workspaceMonitorRelocations,
             reconcilesWorkspaceMonitorState: layout.reconcilesWorkspaceMonitorState,
             suppressesWindowActivation: layout.suppressesWindowActivation

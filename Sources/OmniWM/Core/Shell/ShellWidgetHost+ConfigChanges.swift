@@ -7,8 +7,9 @@ import OmniWMIPC
 import OmniWMScriptHost
 
 extension ShellWidgetHost {
-    func reloadConfig() {
-        guard configurationWriter?.deferReloadIfWriting() != true else { return }
+    func reloadConfig(scansSources: Bool = true) {
+        guard !configurationCoordinator.packageAdmissionHeld,
+              configurationWriter?.deferReloadIfWriting() != true else { return }
         var problems: [String] = []
         var attempted = Set<URL>()
         let loaded = ShellConfig
@@ -17,10 +18,21 @@ extension ShellWidgetHost {
             failedConfigHelpers = attempted
             watchFiles()
         }
-        applyConfig(loaded ?? config, problems: problems)
+        applyConfig(loaded ?? config, problems: problems, scansSources: scansSources)
     }
 
-    func applyConfig(_ next: ShellConfig, problems: [String] = []) {
+    func resumeAfterNetworkUpdate() {
+        guard started else {
+            start()
+            return
+        }
+        reloadConfig(scansSources: false)
+        rescan(reloadConfiguration: false)
+        pruneApprovals()
+    }
+
+    func applyConfig(_ next: ShellConfig, problems: [String] = [], scansSources: Bool = true) {
+        guard !configurationCoordinator.packageAdmissionHeld else { return }
         let problemsChanged = configProblems != problems
         configProblems = problems
         guard next != config else {
@@ -41,7 +53,7 @@ extension ShellWidgetHost {
             appearanceDidChange()
         }
         updateConfiguredWidgets(next, from: previous)
-        updateConfiguredLayout(next, from: previous)
+        updateConfiguredLayout(next, from: previous, scansSources: scansSources)
         publishToggleNames()
     }
 
@@ -53,7 +65,9 @@ extension ShellWidgetHost {
         }
         if next.island?.root != previous.island?.root {
             for name in Set([previous.island?.root, next.island?.root].compactMap { $0 }) {
-                guard let state = widgets[name], !state.isBarComponent else { continue }
+                guard let state = widgets[name], !state.isBarComponent,
+                      FileManager.default.fileExists(atPath: state.sourceURL.path)
+                else { continue }
                 state.fingerprint = fingerprint(of: state.sourceURL)
                 load(state)
             }
@@ -64,6 +78,8 @@ extension ShellWidgetHost {
         feed?.setWeatherLocation(next.weather)
         for state in widgets.values where next.widgetSettings[state.name] != previous.widgetSettings[state.name] {
             state.mailbox?.yield(.settings(next.widgetSettings[state.name] ?? []))
+            guard state.isBarComponent else { continue }
+            if state.package != nil, state.loadingPackage == nil { syncComponents(of: state) } else { load(state) }
         }
         if next.widgetIntervals != previous.widgetIntervals {
             for state in widgets.values {
@@ -81,12 +97,12 @@ extension ShellWidgetHost {
         }
     }
 
-    private func updateConfiguredLayout(_ next: ShellConfig, from previous: ShellConfig) {
+    private func updateConfiguredLayout(_ next: ShellConfig, from previous: ShellConfig, scansSources: Bool) {
         let lanesChanged = next.leading != previous.leading || next.center != previous.center
             || next.trailing != previous.trailing || next.drawers != previous.drawers
         if lanesChanged || next.directories != previous.directories || next.island != previous.island {
             updateIslands(desiredIslands, level: islandLevel)
-            rescan(reloadConfiguration: false)
+            if scansSources { rescan(reloadConfiguration: false) }
             onLayoutChange()
         } else if next.priority != previous.priority {
             refreshSlots()

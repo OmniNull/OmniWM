@@ -63,7 +63,7 @@ OmniWMTests                        (test target)
 | `OmniWMNowPlaying` | Objective-C dynamic library the Now Playing adapter loads to read and control media | None |
 | `OmniWMLuau` | Vendored Luau VM and compiler (MIT) | None |
 | `OmniWMScriptHost` | C++ Luau shell host: VM containment, CPU and memory budgets, the `ui` prelude, rendering and the wire format | OmniWMLuau |
-| `OmniWMMetadata` | Reads literal Luau manifests, form schemas and translations | OmniWMScriptHost |
+| `OmniWMMetadata` | Reads literal Luau manifests, form schemas and palettes | OmniWMScriptHost |
 | `OmniWMMaterialColor` | C++ Material Color Utilities bridge for wallpaper palettes | None |
 | `OmniWMShellCore` | Noncopyable layout and diff core for shell widget trees | None |
 | `OmniWMCtl` | CLI tool (`omniwmctl`) | OmniWMAutomation, OmniWMIPC |
@@ -155,7 +155,7 @@ make build                   # Ghostty preflight + arm64 Debug build
 make run                     # Build, sign, install, and switch to OmniWM Dev
 make format                  # Rewrite formatting with SwiftFormat
 make lint                    # Run SwiftLint
-make verify                  # format-check + lint + localization + arm64 Debug build
+make verify                  # format-check + lint + arm64 Debug build
 make check                   # Alias for `make verify`
 swift test                   # Default suite; live/private integration and measurement tests are opt-in
 ./Scripts/package-app.sh release true   # Checks, build, sign, notarize
@@ -163,7 +163,7 @@ swift test                   # Default suite; live/private integration and measu
 
 `make build` first runs `Scripts/ghostty-preflight.sh`, which fails the build unless the GhosttyKit archive named in
 `Scripts/build-metadata.env` exists, is arm64-only, and matches the pinned SHA-256. `make format`/`make lint` pin exact
-tool versions (SwiftFormat 0.64.7, SwiftLint 0.65.1) and fail fast on any other version. SwiftFormat's `fileHeader`
+tool versions (SwiftFormat 0.64.8, SwiftLint 0.65.1) and fail fast on any other version. SwiftFormat's `fileHeader`
 rule also inserts and enforces the two-line SPDX/GPL-2.0-only header that every Swift source and test file under
 `Sources/` and `Tests/` must carry; `Package.swift` is the exception, because its `swift-tools-version` directive
 must stay on line one.
@@ -180,7 +180,7 @@ The three slowest glass renderer sweeps (composition, premultiplication and rim 
 
 `make test-skylight-live` runs the focused SkyLight transaction test.
 
-Documentation-only changes use the [website checks](/developers/website/) without an app build or Swift tests. App runtime changes also require the full serial suite, and concurrency changes require the parallel suite; see [Verification](/developers/contributing/#verification).
+Documentation-only changes use the [website checks](/developers/website/) without an app build or Swift tests. App runtime changes require the full serial suite. For concurrency changes also run `make test-shards`, which runs serial XCTest shards concurrently. See [Verification](/developers/contributing/#verification).
 
 Use `make run` for normal development launches. It installs `~/Applications/OmniWM Dev.app` and opens it through
 LaunchServices with the fixed `com.barut.OmniWM.dev` identity and separate settings, state, and permissions.
@@ -735,7 +735,7 @@ Managed origins merge with `keyboardOrProgrammatic > pointerHover > focusFollows
 
 Focus-follows-mouse has two effects. The generated default is `focus.raiseOnMouseFocus = false`; in that mode OmniWM omits `NSRunningApplication.activate`, `kAXRaiseAction`, and explicit SkyLight ordering. The private specific-window primitive still establishes keyboard routing through `_SLPSSetFrontProcessWithOptions`, so focus without raise is a best-effort ordering contract: macOS or the client may activate or reorder itself. With `raiseOnMouseFocus = true`, OmniWM uses the existing full-fronting sequence, except that a tiled target overlapped from the front by a visible managed floating window takes the focus-only path; `WMController.shouldRaiseManagedFocus` rechecks the live WindowServer order at each retry, same-app handoff, and retried system-modal confirmation. Both effects pass through the same hidden-app, lock-screen, and focus-policy gates.
 
-Focus-only switching between key windows inside one application requires a staged private handoff. OmniWM deactivates the source key window, schedules the target activation phase on the existing `DeadlineWheel` after a fixed 40 ms internal gap, and begins the normal 100 ms confirmation interval only after that phase runs. A handoff started by a confirmation retry retains retry-origin fact verification after activation, while the 40 ms phase itself does not consume retry budget. The gap is neither a pointer dwell preference nor a blocking sleep. If focus-follows-mouse is disabled or the pointer target becomes stale during the gap, OmniWM restores the source only while the handoff still owns focus; an external, modal, or lock-screen takeover is abandoned without restoration to avoid stealing focus. Cancellation retires the deadline and pending world request. Disabling focus-follows-mouse cancels only when the merged origin remains exactly `focusFollowsMouse`, while a stronger merged origin continues.
+Focus-only switching between key windows inside one application requires a staged private handoff. OmniWM deactivates the source key window, schedules target activation on the `DeadlineWheel` after 20 ms on `main`, and starts the normal 100 ms confirmation interval after that phase runs. A confirmation retry preserves its fact verification after activation. The handoff delay itself uses no retry budget. If focus-follows-mouse is disabled or the pointer target becomes stale during the gap, OmniWM restores the source only while the handoff still owns focus. An external, modal, or lock-screen takeover cancels the handoff without restoring focus. Cancellation retires the deadline and pending world request. Disabling focus-follows-mouse cancels only when the merged origin remains exactly `focusFollowsMouse`, while a stronger merged origin continues.
 
 `FocusPolicyEngine` (`Core/Reconcile/`) is a separate concern: time-bounded `FocusPolicyLease`s that suppress focus-follows-mouse during menus and app-switch transitions, scheduled on the same `DeadlineWheel`.
 

@@ -11,7 +11,7 @@ extension NiriLayoutEngine {
         context: NiriInteractionContext,
         state: inout ViewportState,
         allowEdgeWrap: Bool = true
-    ) -> Bool {
+    ) -> NiriStackResult {
         assertSanctionedMutation()
         resolvePrimaryContainerSpans(
             in: context.workspaceId,
@@ -30,8 +30,10 @@ extension NiriLayoutEngine {
             )
         }
 
-        guard let step = direction.secondaryStep(for: context.orientation) else { return false }
-        return moveWindowWithinContainer(node, step: step, in: context.workspaceId)
+        guard let step = direction.secondaryStep(for: context.orientation),
+              moveWindowWithinContainer(node, step: step, in: context.workspaceId)
+        else { return .unchanged }
+        return .changed
     }
 
     func moveWindowWithinContainer(

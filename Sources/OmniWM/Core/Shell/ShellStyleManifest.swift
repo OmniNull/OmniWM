@@ -9,7 +9,7 @@ struct ShellStyleManifest: Equatable, Sendable {
     static let api = 1
     private static let release = #"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z"#
     private static let keys: Set = [
-        "format", "name", "version", "api", "minOmniWM", "author", "license", "tags", "title", "summary",
+        "format", "name", "version", "api", "minOmniWM", "author", "license", "tags", "category", "title", "summary",
         "description", "previews", "barEffect"
     ]
 
@@ -164,7 +164,6 @@ struct ShellBarEffect: Equatable, Sendable {
 struct ShellStyle: Equatable, Sendable {
     let name: String
     var manifest: ShellStyleManifest?
-    var strings = ShellStrings.empty
     var receipt: ShellStyleInstaller.Receipt?
     var problem: String?
 
@@ -178,7 +177,6 @@ struct ShellStyle: Equatable, Sendable {
         do {
             style.receipt = try ShellStyleInstaller.receipt(in: folder)
             style.manifest = try ShellStyleManifest.load(in: folder)
-            style.strings = try ShellStrings.load(ShellConfig.directories(for: profile, in: shellDirectory))
         } catch {
             style.problem = error.localizedDescription
         }

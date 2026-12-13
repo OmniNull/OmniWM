@@ -19,7 +19,7 @@ struct ShellDrawerInspector: View {
         Group {
             if !editor.drawerEditable(drawer.id) {
                 Section {
-                    SettingsCaption(localized: "Rename this drawer in shell.luau to edit it here.")
+                    SettingsCaption("Rename this drawer in shell.luau to edit it here.")
                 }
             }
             Group {
@@ -72,11 +72,11 @@ struct ShellDrawerInspector: View {
                 let depth = editor.pending(editor.drawerTarget(drawer.id, key: "reach"), as: Double.self)
                     ?? Double(drawer.reach)
                 SettingsSliderRow(
-                    label: String(localized: "Hover Area Depth"),
+                    label: "Hover Area Depth",
                     value: Binding(get: { depth }, set: {
                         editor.setDrawer(drawer.id, key: "reach", value: $0, continuous: true)
                     }),
-                    range: 1 ... 100, step: 1, valueText: String(localized: "\(Int(depth)) pt")
+                    range: 1 ... 100, step: 1, valueText: "\(Int(depth)) pt"
                 )
                 Toggle("Limit Hover Area Length", isOn: Binding(
                     get: { drawer.width != nil },
@@ -84,12 +84,12 @@ struct ShellDrawerInspector: View {
                 ))
                 if let width = drawer.width {
                     SettingsNumberStepperRow(
-                        label: String(localized: "Length"),
+                        label: "Length",
                         value: Binding(get: { Double(width) }, set: {
                             guard $0.isFinite, $0 >= 1 else { return }
                             editor.setDrawer(drawer.id, key: "width", value: $0)
                         }),
-                        step: 20, valueText: String(localized: "\(Int(width)) pt")
+                        step: 20, valueText: "\(Int(width)) pt"
                     )
                 }
             }
@@ -110,12 +110,12 @@ struct ShellDrawerInspector: View {
             case .available:
                 EmptyView()
             case .previewing:
-                SettingsCaption(localized: "Shortcuts register while this style is active.")
+                SettingsCaption("Shortcuts register while this style is active.")
             case .spaces:
-                SettingsCaption(localized: "Drawer names with spaces can't have a shortcut.")
+                SettingsCaption("Drawer names with spaces can't have a shortcut.")
             case .needsHost:
                 SettingsCaption(
-                    localized: "Enable the Workspace Bar or Dynamic Island to load this drawer and register its shortcut."
+                    "Enable the Workspace Bar or Dynamic Island to load this drawer and register its shortcut."
                 )
             }
         }

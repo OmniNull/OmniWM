@@ -130,7 +130,9 @@ final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
     func stop() {
         stream.stopCapture { [self] error in
             withExtendedLifetime(self) {}
-            if error != nil { FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException") }
+            if let error, (error as? SCStreamError)?.code != .attemptToStopStreamState {
+                FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException")
+            }
         }
     }
 }

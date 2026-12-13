@@ -115,8 +115,10 @@ final class InitialOverviewLayoutTests: XCTestCase {
 
             XCTAssertEqual(plan.workspacePlans.map(\.workspaceId), [fixture.activeWorkspaceId])
             XCTAssertTrue(fixture.controller.niriEngine?.columns(in: fixture.inactiveWorkspaceId).isEmpty == true)
-            XCTAssertTrue(fixture.controller.dwindleEngine?.currentFrames(in: fixture.inactiveWorkspaceId)
-                .isEmpty == true)
+            XCTAssertTrue(
+                fixture.controller.dwindleEngine?.currentFrames(in: fixture.inactiveWorkspaceId)
+                    .isEmpty == true
+            )
         }
     }
 
@@ -241,8 +243,10 @@ final class InitialOverviewLayoutTests: XCTestCase {
         let inactiveCards = layout.allWindows.filter { $0.workspaceId == fixture.inactiveWorkspaceId }
         XCTAssertEqual(Set(inactiveCards.map { $0.handle.id }), Set(fixture.inactiveTokens))
         XCTAssertTrue(inactiveCards.allSatisfy { !$0.overviewFrame.isEmpty })
-        XCTAssertTrue(inactiveCards.filter(\.isDisplayed)
-            .allSatisfy { section.clipFrame(for: $0).intersects($0.overviewFrame) })
+        XCTAssertTrue(
+            inactiveCards.filter(\.isDisplayed)
+                .allSatisfy { section.clipFrame(for: $0).intersects($0.overviewFrame) }
+        )
         return snapshot
     }
 

@@ -137,7 +137,7 @@ final class ShellProviderPackageTests: XCTestCase {
         delivered.expectedFulfillmentCount = 2
         sink.onCommand = { command in
             XCTAssertNotEqual(command.owner?.owner, 0)
-            XCTAssertNil(command.bar)
+            XCTAssertNil(command.source)
             delivered.fulfill()
         }
         let package = ShellWidgetPackage(

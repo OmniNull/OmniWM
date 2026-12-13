@@ -22,6 +22,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     var closeGuards: [WindowToken: () -> Bool] = [:]
     var pendingSettingsWindow: PendingSettingsWindow?
     private(set) var isShuttingDown = false
+    private var preparedForOpening = false
     var makeWindow: @MainActor (ShellAppDefinition) -> NSWindow = ShellAppWindowManager.makeWindow
     var activateApplication: () -> Void = { NSApp.activate() }
     var focusWithoutRaising: (WindowToken) -> Void = { token in
@@ -33,6 +34,28 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
 
     init(controller: WMController) {
         self.controller = controller
+    }
+
+    func prepareForOpening() {
+        guard !preparedForOpening else { return }
+        preparedForOpening = true
+        ShellAppSnapshot.removeAll(apps: controller.shellAppCatalog.directory)
+        controller.workspaceBarManager.shellConfiguration.onAppPackageChange = { [weak self] id, held in
+            self?.packageChange(id, held: held)
+        }
+    }
+
+    func packageChange(_ id: String, held: Bool) {
+        for runtime in runtimes.values where runtime.definition.id == id {
+            runtime.networkApprovalAdmissionHeld = held
+        }
+        if !held { controller.shellAppCatalog.requestRefresh() }
+    }
+
+    func retireNetworkApprovals(_ delta: ShellNetworkHostDelta) {
+        for runtime in runtimes.values {
+            runtime.retireNetworkApprovals(delta)
+        }
     }
 
     @discardableResult

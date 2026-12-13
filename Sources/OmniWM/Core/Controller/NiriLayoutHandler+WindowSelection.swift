@@ -165,6 +165,17 @@ extension NiriLayoutHandler {
     ) -> (viewportNeedsRecalc: Bool, rememberedFocusToken: WindowToken?) {
         selectSurvivingWindow(pass: pass, state: &state, removal: removal, snapshot: snapshot)
 
+        if let restore = state.fullscreenViewportRestore, restore.geometry != pass.interactionContext.sizingGeometry {
+            state.fullscreenViewportRestore = nil
+        }
+
+        if let alignedNode = state.explicitlyAlignedNodeId,
+           alignedNode != state.selectedNodeId || removal.removedColumn || !removal.removalResult.removedTokens.isEmpty
+           || pass.engine.effectiveSettings(in: pass.wsId).centerFocusedColumn != .always
+        {
+            state.explicitlyAlignedNodeId = nil
+        }
+
         let usesSingleWindowFit = pass.engine.singleWindowLayoutContext(
             in: pass.wsId,
             excluding: snapshot.excludedTokens
@@ -228,10 +239,11 @@ extension NiriLayoutHandler {
 
     func resetViewportForSingleWindowFit(state: inout ViewportState) {
         state.preservesGestureOffset = false
+        state.explicitlyAlignedNodeId = nil
         state.activeColumnIndex = 0
         state.jumpOffset(to: 0)
         state.activatePrevColumnOnRemoval = nil
-        state.viewOffsetToRestore = nil
+        state.fullscreenViewportRestore = nil
     }
 
     private func selectSurvivingWindow(
@@ -322,6 +334,7 @@ extension NiriLayoutHandler {
             && controller?.settings.focus.clickFocusWithoutScrolling == true
         if !usesSingleWindowFit,
            !preservesGesture,
+           state.explicitlyAlignedNodeId == nil,
            !isGestureOrAnimation,
            !keepsClickedSelectionOffscreen,
            snapshot.isActiveWorkspace,

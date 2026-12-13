@@ -224,8 +224,10 @@ extension ScriptARCFixture {
                 let id = manager.workspaceId(for: name, createIfMissing: true)!
                 script_arc_end()
                 if subscribed { try await finishWorker(seed: false) }
-                precondition(manager.monitorIdShowingWorkspace(id) == nil && manager.monitorForWorkspace(id)?
-                    .id == monitor.id)
+                precondition(
+                    manager.monitorIdShowingWorkspace(id) == nil && manager.monitorForWorkspace(id)?
+                        .id == monitor.id
+                )
                 if report {
                     script_arc_report(
                         subscribed ? route + "+script" : route,

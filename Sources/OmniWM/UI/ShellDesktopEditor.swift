@@ -52,10 +52,6 @@ final class ShellDesktopEditor {
         }
     }
 
-    var strings: ShellStrings {
-        snapshot?.style.strings ?? .empty
-    }
-
     var displayChoices: [MonitorOverrideTarget] {
         MonitorOverrideTarget.choices(
             monitors: monitors,
@@ -178,7 +174,7 @@ final class ShellDesktopEditor {
         guard !hasUnsavedChanges else {
             pendingTransition = transition
             if !writes.failures.isEmpty {
-                problem = String(localized: "A change could not be saved. Retry or discard it first.")
+                problem = "A change could not be saved. Retry or discard it first."
             }
             return false
         }
@@ -205,7 +201,7 @@ final class ShellDesktopEditor {
                 writes.retry(target)
             }
             guard await saveDrafts(), await writes.drain() else {
-                problem = String(localized: "A change could not be saved. Retry or discard it first.")
+                problem = "A change could not be saved. Retry or discard it first."
                 if case .leave = transition { navigation?.cancelNavigation() }
                 if transition.selection { syncRoute() }
                 return
@@ -265,10 +261,14 @@ final class ShellDesktopEditor {
             }
             return true
         }
+        configuration.removalGuard = { [weak self] name in
+            await self?.release(style: name) ?? true
+        }
     }
 
     func detach() {
         if navigation?.leaveGuard != nil { navigation?.leaveGuard = nil }
+        configuration.removalGuard = nil
     }
 
     func openPermissions(_ role: ShellWidgetPrincipal.Role, _ name: String) {
@@ -277,7 +277,7 @@ final class ShellDesktopEditor {
 
     private func complete(_ transition: Transition) async -> Bool {
         guard await writes.drain() else {
-            problem = String(localized: "A change could not be saved. Retry or discard it first.")
+            problem = "A change could not be saved. Retry or discard it first."
             if case .leave = transition { navigation?.cancelNavigation() }
             if transition.selection { syncRoute() }
             return false
@@ -401,5 +401,13 @@ extension ShellDesktopEditor {
         case save
         case discard
         case cancel
+    }
+}
+
+extension ShellDesktopEditor {
+    func release(style name: String) async -> Bool {
+        guard selectedStyle == name else { return true }
+        let fallback = configuration.config.profile == name ? ShellDefaults.profile : configuration.config.profile
+        return await selectStyle(fallback)
     }
 }

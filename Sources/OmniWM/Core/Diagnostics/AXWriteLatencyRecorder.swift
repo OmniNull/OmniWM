@@ -40,6 +40,10 @@ enum FrameEffectTraceContext {
         activeCaptureGeneration.load(ordering: .acquiring) != 0
     }
 
+    nonisolated static var captureSessionGeneration: UInt64 {
+        activeCaptureGeneration.load(ordering: .acquiring)
+    }
+
     static func beginCapture(generation: UInt64) {
         nextIdentifier = 1
         currentOrigin = .none

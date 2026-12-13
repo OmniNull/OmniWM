@@ -17,6 +17,15 @@ final class FocusWithoutRaiseTests: XCTestCase {
         case order(UInt32)
     }
 
+    private final class ExpiryRecordingSink: EventIntakeSink {
+        var expired: [(intentId: IntentID, generation: UInt64)] = []
+
+        func handleIntakeEvent(_ stamped: StampedIntakeEvent) {
+            guard case let .intentExpired(intentId, generation) = stamped.event else { return }
+            expired.append((intentId, generation))
+        }
+    }
+
     private final class FocusRecorder {
         var operations: [FocusOperation] = []
         var deactivateSucceeds = true
@@ -241,8 +250,6 @@ final class FocusWithoutRaiseTests: XCTestCase {
             .awaitingSameAppActivation(sourceToken: sourceToken)
         )
         XCTAssertEqual(staged.retryCount, 0)
-        XCTAssertEqual(IntentLedger.sameAppActivationHandoffDeadline, .milliseconds(40))
-        XCTAssertEqual(IntentLedger.activationSettleDeadline, .milliseconds(100))
         XCTAssertNil(ledger.recordRetry(
             requestId: staged.requestId,
             source: .focusedWindowChanged,
@@ -258,6 +265,52 @@ final class FocusWithoutRaiseTests: XCTestCase {
         XCTAssertEqual(completed.retryCount, 0)
         XCTAssertEqual(ledger.managedFocusRetryRuntimeSnapshot().attempts, 0)
         XCTAssertEqual(ledger.managedFocusRetryRuntimeSnapshot().deadlineRearms, 0)
+    }
+
+    func testSameAppHandoffArmsItsOwnDeadlineThenTheSettleDeadline() throws {
+        let intake = EventIntake()
+        let sink = ExpiryRecordingSink()
+        intake.open(sink: sink)
+        defer { intake.close() }
+        let start = ContinuousClock().now
+        let resolution = ContinuousClock().minimumResolution
+        var now = start
+        let wheel = DeadlineWheel()
+        wheel.clock = { now }
+        wheel.sleepUntil = { _ in throw CancellationError() }
+        defer { wheel.stop() }
+        let ledger = IntentLedger()
+        ledger.deadlineWheel = wheel
+        let sourceToken = WindowToken(pid: 820_003, windowId: 820_301)
+        let request = ledger.beginManagedRequest(
+            token: WindowToken(pid: sourceToken.pid, windowId: 820_302),
+            workspaceId: WorkspaceDescriptor.ID(),
+            origin: .focusFollowsMouse
+        )
+        _ = try XCTUnwrap(ledger.beginSameAppActivationHandoff(
+            requestId: request.requestId,
+            sourceToken: sourceToken
+        ))
+
+        func expire(at instant: ContinuousClock.Instant) -> [(intentId: IntentID, generation: UInt64)] {
+            now = instant
+            wheel.tick()
+            intake.drainNow()
+            defer { sink.expired.removeAll() }
+            return sink.expired
+        }
+
+        let handoffDeadline = start + IntentLedger.sameAppActivationHandoffDeadline
+        XCTAssertTrue(expire(at: handoffDeadline - resolution).isEmpty)
+        let handoffExpiry = expire(at: handoffDeadline)
+        XCTAssertEqual(handoffExpiry.map(\.intentId), [request.requestId])
+        let generation = try XCTUnwrap(handoffExpiry.first?.generation)
+        XCTAssertTrue(wheel.consumeExpiration(intentId: request.requestId, generation: generation))
+
+        _ = try XCTUnwrap(ledger.completeSameAppActivationHandoff(requestId: request.requestId))
+        let settleDeadline = handoffDeadline + IntentLedger.activationSettleDeadline
+        XCTAssertTrue(expire(at: settleDeadline - resolution).isEmpty)
+        XCTAssertEqual(expire(at: settleDeadline).map(\.intentId), [request.requestId])
     }
 
     func testStrongerOriginPromotesSameAppHandoffToConfirmationPhase() throws {
@@ -1801,7 +1854,7 @@ final class FocusWithoutRaiseTests: XCTestCase {
                 },
                 raiseWindow: { _ in recorder.operations.append(.raise) },
                 orderWindow: { recorder.operations.append(.order($0)) },
-                hasOverlappingWindowsAbove: { windowId, candidates in
+                hasOverlappingWindowsAbove: { windowId, candidates, _ in
                     recorder.coverageQueries.append((windowId, candidates))
                     return recorder.coverage
                 },

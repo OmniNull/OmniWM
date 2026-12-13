@@ -32,7 +32,7 @@ struct FixtureEvent: Codable, Sendable {
 }
 
 enum Observation: Sendable {
-    case focus(IPCFocusedWindowSnapshot?)
+    case focus(IPCFocusedWindowSnapshot?, eventId: String)
     case activeWorkspace(IPCActiveWorkspaceQueryResult)
     case windowsChanged
     case response(id: String, ok: Bool)
@@ -81,8 +81,11 @@ final class EventHub: Sendable {
         }
     }
 
-    func startIPCReader(fileDescriptor: Int32) {
+    @discardableResult
+    func startIPCReader(fileDescriptor: Int32) -> DispatchSemaphore {
+        let finished = DispatchSemaphore(value: 0)
         Thread.detachNewThread { [self] in
+            defer { finished.signal() }
             var reader = LineReader(fileDescriptor: fileDescriptor)
             while let line = try? reader.next() {
                 let arrivedAt = uptimeNs()
@@ -94,6 +97,7 @@ final class EventHub: Sendable {
                 }
             }
         }
+        return finished
     }
 
     func startFixtureReader(fileDescriptor: Int32) {
@@ -111,7 +115,7 @@ final class EventHub: Sendable {
     private static func observation(_ event: IPCEventEnvelope) -> Observation {
         switch event.result.payload {
         case let .focusedWindow(result):
-            .focus(result.window)
+            .focus(result.window, eventId: event.id)
         case let .activeWorkspace(result):
             .activeWorkspace(result)
         default:

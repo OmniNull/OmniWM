@@ -151,8 +151,10 @@ extension ShellResourceStore {
                 source = .file(url)
             case let .owned(relative):
                 guard relative == token.string else { throw ShellResourceFailure("invalid resource backing token") }
-                source = .file(namespaceDirectory(namespace).appendingPathComponent(relative, isDirectory: true)
-                    .appendingPathComponent("payload"))
+                source = .file(
+                    namespaceDirectory(namespace).appendingPathComponent(relative, isDirectory: true)
+                        .appendingPathComponent("payload")
+                )
             case let .text(text): source = .text(text)
             case let .url(url): source = .url(url)
             }
@@ -178,8 +180,10 @@ extension ShellResourceStore {
 
     func loadManifest(_ namespace: ShellStoreNamespace) throws -> [String: SavedResource] {
         do {
-            let file = try FileHandle(forReadingFrom: namespaceDirectory(namespace)
-                .appendingPathComponent("manifest.json"))
+            let file = try FileHandle(
+                forReadingFrom: namespaceDirectory(namespace)
+                    .appendingPathComponent("manifest.json")
+            )
             defer { try? file.close() }
             let data = try file.read(upToCount: Self.manifestLimit + 1) ?? Data()
             guard data.count <= Self.manifestLimit

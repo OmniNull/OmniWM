@@ -61,14 +61,14 @@ struct MonitorSettingsTab: View {
     private var routingNeighborPreview: [(direction: String, name: String)] {
         guard let monitor = selectedConnectedMonitor else { return [] }
         let directions: [(String, Direction)] = [
-            (String(localized: "Left"), .left),
-            (String(localized: "Right"), .right),
-            (String(localized: "Up"), .up),
-            (String(localized: "Down"), .down)
+            ("Left", .left),
+            ("Right", .right),
+            ("Up", .up),
+            ("Down", .down)
         ]
         return directions.map { label, direction in
             let neighbor = routingNeighbor(of: monitor, direction)
-            let name = neighbor.flatMap { displayLabels[$0.id]?.name } ?? neighbor?.name ?? String(localized: "None")
+            let name = neighbor.flatMap { displayLabels[$0.id]?.name } ?? neighbor?.name ?? "None"
             return (label, name)
         }
     }
@@ -118,9 +118,10 @@ struct MonitorSettingsTab: View {
             guard pending else { return }
             presentRequestedMonitorSetupIfNeeded()
         }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             refreshConnectedMonitors()
         }
         .sheet(isPresented: $isMonitorSetupPresented) {
@@ -152,7 +153,7 @@ struct MonitorSettingsTab: View {
                     onSelect: { selectedMonitor = $0 }
                 )
                 SettingsCaption(
-                    localized: "This is the technical macOS map used for actual window placement. For multiple displays, the setup guide shows how to arrange them as a corner-to-corner staircase."
+                    "This is the technical macOS map used for actual window placement. For multiple displays, the setup guide shows how to arrange them as a corner-to-corner staircase."
                 )
             }
         }
@@ -173,8 +174,8 @@ struct MonitorSettingsTab: View {
                 if routingTiles.isEmpty {
                     Text(
                         connectedMonitors.isEmpty ?
-                            String(localized: "No monitors detected.") :
-                            String(localized: "Custom routing does not match the connected monitors.")
+                            "No monitors detected." :
+                            "Custom routing does not match the connected monitors."
                     )
                     .foregroundStyle(.secondary)
                 } else {
@@ -203,15 +204,15 @@ struct MonitorSettingsTab: View {
                     switch layout.source {
                     case .exact:
                         SettingsCaption(
-                            localized: "This arrangement is saved for the connected displays. Changes update only this arrangement."
+                            "This arrangement is saved for the connected displays. Changes update only this arrangement."
                         )
                     case .inherited:
                         SettingsCaption(
-                            localized: "Using an arrangement saved with additional displays. Editing or resetting saves a separate arrangement for the displays connected now."
+                            "Using an arrangement saved with additional displays. Editing or resetting saves a separate arrangement for the displays connected now."
                         )
                     case .macOS:
                         SettingsCaption(
-                            localized: "No valid saved arrangement covers the connected displays. The macOS arrangement is shown without changing your saved arrangements. Dragging a monitor or using the arrow controls saves an arrangement for these displays."
+                            "No valid saved arrangement covers the connected displays. The macOS arrangement is shown without changing your saved arrangements. Dragging a monitor or using the arrow controls saves an arrangement for these displays."
                         )
                     }
                 }
@@ -221,11 +222,11 @@ struct MonitorSettingsTab: View {
                     .settingsField(.routingArrangements, row: row, leaf: "monitors")
 
                 SettingsCaption(
-                    localized: "Make this look like your real desk. Displays in the same row or column can exchange focus, windows, and the pointer. OmniWM remembers an arrangement for each set of connected displays. This does not change where macOS places windows."
+                    "Make this look like your real desk. Displays in the same row or column can exchange focus, windows, and the pointer. OmniWM remembers an arrangement for each set of connected displays. This does not change where macOS places windows."
                 )
             } else {
                 SettingsCaption(
-                    localized: "Routing currently follows the technical macOS map. Run the setup guide to create a separate map that matches your desk."
+                    "Routing currently follows the technical macOS map. Run the setup guide to create a separate map that matches your desk."
                 )
             }
         }
@@ -254,7 +255,7 @@ struct MonitorSettingsTab: View {
             Toggle(isOn: Bindable(settings.pointer).enabled) {
                 HStack(spacing: 8) {
                     Text("Mouse Warp")
-                    MonitorBadge(text: String(localized: "Recommended"))
+                    MonitorBadge(text: "Recommended")
                 }
             }
             .settingsField(.mouseWarpEnabled)
@@ -280,7 +281,7 @@ struct MonitorSettingsTab: View {
             .settingsField(.mouseWarpMargin)
 
             SettingsCaption(
-                localized: "Mouse Warp moves the pointer across matching display edges using the OmniWM routing arrangement. It is recommended when the macOS displays touch only at their corners."
+                "Mouse Warp moves the pointer across matching display edges using the OmniWM routing arrangement. It is recommended when the macOS displays touch only at their corners."
             )
         }
         .id("Cross-Monitor Behavior")
@@ -395,7 +396,7 @@ private struct MonitorBadgeRow: View {
             }
 
             if isMain {
-                MonitorBadge(text: String(localized: "Main"))
+                MonitorBadge(text: "Main")
             }
         }
     }
@@ -479,7 +480,7 @@ private struct SelectedMonitorDetails: View {
             .settingsField(.monitorOrientationOverrides, index: rowIndex, leaf: "orientation")
         }
 
-        SettingsCaption(localized: "Vertical monitors scroll windows top-to-bottom instead of left-to-right.")
+        SettingsCaption("Vertical monitors scroll windows top-to-bottom instead of left-to-right.")
 
         if let conflict = gestureConflict {
             Label(conflict.localizedDescription, systemImage: "exclamationmark.triangle.fill")

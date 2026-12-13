@@ -179,7 +179,11 @@ extension NiriLayoutHandler {
                 plannedSeq: controller.workspaceManager.worldSeq
             )
         )
-        controller.niriLayoutHandler.focusSelectedWindowAndRequestRelayout(in: wsId)
+        let isPrimaryNavigation = engine.column(of: currentNode) !== engine.column(of: newNode)
+        focusSelectedWindowAndRequestRelayout(
+            in: wsId, raisesWindow: !isPrimaryNavigation, defersRetryRaise: isPrimaryNavigation,
+            queuesCoveredFocus: isPrimaryNavigation, checksLandingCoverage: isPrimaryNavigation
+        )
     }
 
     private func navigationSelection(

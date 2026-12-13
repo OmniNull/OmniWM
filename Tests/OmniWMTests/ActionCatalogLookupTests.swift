@@ -100,28 +100,6 @@ final class ActionCatalogLookupTests: XCTestCase {
         XCTAssertTrue(expelTerms.contains("expel"))
     }
 
-    func testCanonicalSourceTitleIgnoresTranslatedCatalogValue() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let localizationDirectory = directory.appendingPathComponent("fr.lproj")
-        try FileManager.default.createDirectory(at: localizationDirectory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try "\"command.focus.left\" = \"Focaliser gauche\";".write(
-            to: localizationDirectory.appendingPathComponent("Commands.strings"),
-            atomically: true,
-            encoding: .utf8
-        )
-        let resource = LocalizedStringResource(
-            "command.focus.left",
-            defaultValue: "Focus Left",
-            table: "Commands",
-            locale: Locale(identifier: "fr"),
-            bundle: .atURL(directory)
-        )
-
-        XCTAssertEqual(String(localized: resource), "Focaliser gauche")
-        XCTAssertEqual(ActionCatalog.canonicalSourceTitle(for: resource), "Focus Left")
-    }
-
     func testSearchNormalizationHandlesNativeCaseAndCombiningMarks() {
         XCTAssertEqual(ActionCatalog.normalizedSearchTerm("İşle"), ActionCatalog.normalizedSearchTerm("işle"))
         XCTAssertEqual(ActionCatalog.normalizedSearchTerm("cafe\u{301}"), ActionCatalog.normalizedSearchTerm("café"))

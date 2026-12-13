@@ -122,8 +122,10 @@ final class WindowCloseFocusRecoveryTests: XCTestCase {
             XCTAssertTrue(handler.hasPendingManagedReplacementDestroy(fixture.closingToken))
             XCTAssertTrue(controller.workspaceManager.handle(for: fixture.closingToken) === handle)
             XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.closingToken)
-            XCTAssertTrue(fixture.engine.findNode(for: fixture.closingToken, in: fixture.localWorkspaceId)
-                === fixture.closingNode)
+            XCTAssertTrue(
+                fixture.engine.findNode(for: fixture.closingToken, in: fixture.localWorkspaceId)
+                    === fixture.closingNode
+            )
             XCTAssertEqual(controller.axManager.lastAppliedFrame(for: fixture.closingToken.windowId), frame)
         }
     }
@@ -287,8 +289,10 @@ final class WindowCloseFocusRecoveryTests: XCTestCase {
         XCTAssertNil(controller.workspaceManager.entry(for: fixture.closingToken))
         XCTAssertNil(handler.admissionRetryStateByWindowId[windowId])
         XCTAssertTrue(controller.workspaceManager.handle(for: replacementToken) === handle)
-        XCTAssertTrue(fixture.engine.findNode(for: replacementToken, in: fixture.localWorkspaceId)
-            === fixture.closingNode)
+        XCTAssertTrue(
+            fixture.engine.findNode(for: replacementToken, in: fixture.localWorkspaceId)
+                === fixture.closingNode
+        )
         XCTAssertNil(controller.axManager.lastAppliedFrame(for: fixture.closingToken.windowId))
         XCTAssertEqual(controller.axManager.lastAppliedFrame(for: replacementToken.windowId), frame)
         XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, replacementToken)

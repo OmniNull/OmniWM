@@ -22,6 +22,12 @@ enum CenterFocusedColumn: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+enum ColumnAlignment: String, CaseIterable {
+    case left
+    case center
+    case right
+}
+
 struct WorkingAreaContext {
     var workingFrame: CGRect
     var singleWindowFrame: CGRect

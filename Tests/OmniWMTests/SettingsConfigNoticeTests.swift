@@ -294,8 +294,10 @@ final class SettingsConfigNoticeTests: XCTestCase {
         XCTAssertEqual(fixture.script.effectiveBindings, previous)
         let relocated = try XCTUnwrap(fixture.notices.issue)
         XCTAssertNotEqual(relocated, original)
-        XCTAssertTrue(relocated.message
-            .contains("\(ConfigScriptController.fileName):\(shifted.count - bindings.count + 1)"))
+        XCTAssertTrue(
+            relocated.message
+                .contains("\(ConfigScriptController.fileName):\(shifted.count - bindings.count + 1)")
+        )
         XCTAssertTrue(try fixture.panel().isVisible)
 
         let callback = "Callback failed"

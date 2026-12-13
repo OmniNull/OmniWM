@@ -279,12 +279,14 @@ final class ShellCaptureVMTests: XCTestCase {
         let action = try fixture.action(display)
         XCTAssertEqual(omni_instance_invoke(
             display, OMNI_VIEW_BAR, action, 1, nil, 0,
-            200_000_000, &fixture.error, fixture.error.count
+            200_000_000, &fixture.error, fixture.error.count,
+            false
         ), OMNI_OK, fixture.message)
         fixture.render(display, expected: OMNI_ERR_RUNTIME)
         XCTAssertEqual(omni_instance_invoke(
             display, OMNI_VIEW_BAR, 0, 1, nil, 0,
-            200_000_000, &fixture.error, fixture.error.count
+            200_000_000, &fixture.error, fixture.error.count,
+            false
         ), OMNI_ERR_STALE_ACTION)
         let end = fixture.end()
         XCTAssertEqual(end.tree_encodes, 1)

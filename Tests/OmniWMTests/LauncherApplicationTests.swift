@@ -26,8 +26,10 @@ final class LauncherApplicationTests: XCTestCase {
             service.onCatalogChanged = { first.fulfill() }
             service.refreshIfNeeded(refreshMetadata: true, extraFolders: [applications.path])
             await fulfillment(of: [first], timeout: failureBound)
-            let result = try XCTUnwrap(service.browse(chip: nil).flatMap(\.items)
-                .first { $0.bundleIdentifier == identifier })
+            let result = try XCTUnwrap(
+                service.browse(chip: nil).flatMap(\.items)
+                    .first { $0.bundleIdentifier == identifier }
+            )
             XCTAssertEqual(result.id, installed.path)
             XCTAssertEqual(result.bundleURL.path, installed.path)
 
@@ -44,22 +46,28 @@ final class LauncherApplicationTests: XCTestCase {
             service.onCatalogChanged = { second.fulfill() }
             service.refreshIfNeeded(refreshMetadata: true, extraFolders: [applications.path])
             await fulfillment(of: [second], timeout: failureBound)
-            let aliasResult = try XCTUnwrap(service.browse(chip: nil).flatMap(\.items)
-                .first { $0.bundleIdentifier == identifier })
+            let aliasResult = try XCTUnwrap(
+                service.browse(chip: nil).flatMap(\.items)
+                    .first { $0.bundleIdentifier == identifier }
+            )
             XCTAssertEqual(aliasResult.id, alias.path)
             XCTAssertTrue(aliasResult.bundleURL.isFileURL)
             XCTAssertEqual(aliasResult.bundleURL.path, app.path)
 
             let linkedFolder = root.appendingPathComponent("Applications/Home Manager Apps")
             try FileManager.default.createSymbolicLink(at: linkedFolder, withDestinationURL: applications)
-            XCTAssertTrue(ApplicationCatalogFilter.scannedBundlePaths(home: root.path)
-                .contains(linkedFolder.appendingPathComponent(alias.lastPathComponent).path))
+            XCTAssertTrue(
+                ApplicationCatalogFilter.scannedBundlePaths(home: root.path)
+                    .contains(linkedFolder.appendingPathComponent(alias.lastPathComponent).path)
+            )
             let customRoot = root.appendingPathComponent("Custom Apps")
             try FileManager.default.createDirectory(at: customRoot, withIntermediateDirectories: true)
             let customApp = customRoot.appendingPathComponent("Custom.app")
             try FileManager.default.createSymbolicLink(at: customApp, withDestinationURL: app)
-            XCTAssertTrue(ApplicationCatalogFilter.scannedBundlePaths(home: root.path, extraFolders: [customRoot.path])
-                .contains(customApp.path))
+            XCTAssertTrue(
+                ApplicationCatalogFilter.scannedBundlePaths(home: root.path, extraFolders: [customRoot.path])
+                    .contains(customApp.path)
+            )
         }
     #endif
 
@@ -93,8 +101,10 @@ final class LauncherApplicationTests: XCTestCase {
         func testRealHomebrewCaskIsDiscoverable() throws {
             let app = "/Applications/Ghostty.app"
             XCTAssertNotNil(Bundle(path: app)?.bundleIdentifier)
-            XCTAssertTrue(ApplicationCatalogFilter
-                .scannedBundlePaths(home: FileManager.default.homeDirectoryForCurrentUser.path).contains(app))
+            XCTAssertTrue(
+                ApplicationCatalogFilter
+                    .scannedBundlePaths(home: FileManager.default.homeDirectoryForCurrentUser.path).contains(app)
+            )
         }
     #endif
 }

@@ -114,8 +114,10 @@ final class ShellWidgetOptionDeclarationTests: XCTestCase {
             #"\blocal\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:ctx\.)?(?:data\.settings|instance\.options)\b"#,
             in: source
         ) {
-            patterns.append(#"\b"# + NSRegularExpression.escapedPattern(for: alias)
-                + #"(?: or \{\}\))?\.([A-Za-z_][A-Za-z0-9_]*)"#)
+            patterns.append(
+                #"\b"# + NSRegularExpression.escapedPattern(for: alias)
+                    + #"(?: or \{\}\))?\.([A-Za-z_][A-Za-z0-9_]*)"#
+            )
         }
         var keys = try patterns.reduce(into: Set<String>()) { try $0.formUnion(captures($1, in: source)) }
         try keys.formUnion(literalAccessorReads(in: source, file: file))
@@ -148,8 +150,10 @@ final class ShellWidgetOptionDeclarationTests: XCTestCase {
         for file in files(in: layer.appendingPathComponent("lib")) {
             let reads = try libraryReads(in: file)
             guard !reads.isEmpty else { continue }
-            let path = String(file.resolvingSymlinksInPath().path
-                .dropFirst(layer.resolvingSymlinksInPath().path.count + 1))
+            let path = String(
+                file.resolvingSymlinksInPath().path
+                    .dropFirst(layer.resolvingSymlinksInPath().path.count + 1)
+            )
             guard let owners = Self.libraryOwners[path], !owners.isEmpty else {
                 missing.insert("Missing owner mapping for library \(path)")
                 continue

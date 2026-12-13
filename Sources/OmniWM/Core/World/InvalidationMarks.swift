@@ -11,6 +11,7 @@ struct InvalidationDomain: OptionSet {
     static let layout = InvalidationDomain(rawValue: 1 << 1)
     static let focus = InvalidationDomain(rawValue: 1 << 2)
     static let fullscreen = InvalidationDomain(rawValue: 1 << 3)
+    static let windowRole = InvalidationDomain(rawValue: 1 << 4)
 
     static let layoutCommit: InvalidationDomain = [.workspace, .layout, .fullscreen]
     static let focusCommit: InvalidationDomain = .focus

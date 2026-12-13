@@ -51,9 +51,13 @@ struct ShellComponentReloadPlan {
             widgets.insert(owner)
             modules.append(Module(path: path, source: nil))
         }
-        let previous = Dictionary(uniqueKeysWithValues: previousDescriptors.map { ($0.widget, $0.uses) })
+        let previous = Dictionary(uniqueKeysWithValues: previousDescriptors.map { ($0.widget, $0) })
         for descriptor in source.componentDescriptors {
-            if let uses = previous[descriptor.widget], Set(uses) != Set(descriptor.uses) {
+            if let loaded = previous[descriptor.widget],
+               loaded.consent != descriptor.consent || loaded.providerApprovalKey != descriptor.providerApprovalKey
+               || loaded.providerLaunchGeneration != descriptor.providerLaunchGeneration
+               || Set(loaded.uses) != Set(descriptor.uses)
+            {
                 widgets.insert(descriptor.widget)
             }
         }

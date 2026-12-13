@@ -14,8 +14,8 @@ enum LauncherShell: String, Codable, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .defaultShell: String(localized: "Default Shell")
-        case .system: String(localized: "System Login Shell")
+        case .defaultShell: "Default Shell"
+        case .system: "System Login Shell"
         case .nushell: "Nushell"
         case .fish: "fish"
         case .zsh: "zsh"
@@ -31,7 +31,7 @@ enum LauncherShell: String, Codable, CaseIterable, Sendable {
         let name = URL(fileURLWithPath: executable).lastPathComponent
         guard let kind = allCases.first(where: { $0 != .system && $0 != .defaultShell && $0.executableName == name })
         else {
-            throw LauncherFailure(String(localized: "Choose Nushell, fish, zsh, or Bash in Launcher settings."))
+            throw LauncherFailure("Choose Nushell, fish, zsh, or Bash in Launcher settings.")
         }
         return kind
     }
@@ -55,13 +55,13 @@ enum LauncherTerminal: String, Codable, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .defaultTerminal: String(localized: "Default Terminal")
-        case .builtIn: String(localized: "Built-in Quake Terminal")
+        case .defaultTerminal: "Default Terminal"
+        case .builtIn: "Built-in Quake Terminal"
         case .terminal: "Terminal"
         case .ghostty: "Ghostty"
         case .iterm: "iTerm2"
         case .kitty: "kitty"
-        case .background: String(localized: "Background")
+        case .background: "Background"
         }
     }
 
@@ -85,10 +85,10 @@ struct LauncherEntry: Codable, Equatable, Identifiable, Sendable {
 
         var title: String {
             switch self {
-            case .application: String(localized: "Application")
-            case .command: String(localized: "Command")
-            case .script: String(localized: "Script")
-            case .executable: String(localized: "CLI")
+            case .application: "Application"
+            case .command: "Command"
+            case .script: "Script"
+            case .executable: "CLI"
             }
         }
     }
@@ -201,7 +201,7 @@ enum LauncherPaths {
         if !executable.isEmpty {
             let path = expanded(executable)
             guard FileManager.default.isExecutableFile(atPath: path) else {
-                throw LauncherFailure(String(localized: "The selected shell is not executable: \(path)"))
+                throw LauncherFailure("The selected shell is not executable: \(path)")
             }
             let kind = try LauncherShell.kind(for: path)
             guard selection == .system || selection == .defaultShell || selection == kind else {
@@ -230,13 +230,13 @@ enum LauncherPaths {
             if FileManager.default.isExecutableFile(atPath: path) { return (selection, path) }
         }
         throw LauncherFailure(
-            String(localized: "\(selection.title) is not installed. Choose its executable in Launcher settings.")
+            "\(selection.title) is not installed. Choose its executable in Launcher settings."
         )
     }
 
     static func loginShell(_ path: String?) throws -> (kind: LauncherShell, path: String) {
         guard let path, FileManager.default.isExecutableFile(atPath: path) else {
-            throw LauncherFailure(String(localized: "The system login shell could not be found."))
+            throw LauncherFailure("The system login shell could not be found.")
         }
         guard let kind = try? LauncherShell.kind(for: path) else { return (.zsh, "/bin/zsh") }
         return (kind, path)

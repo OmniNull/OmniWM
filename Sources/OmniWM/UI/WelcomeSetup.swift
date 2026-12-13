@@ -14,19 +14,17 @@ enum WelcomeProfile: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .macOS: String(localized: "Mouse-first tiling")
-        case .tiling: String(localized: "Keyboard-first tiling")
-        case .scrolling: String(localized: "Scrolling columns")
+        case .macOS: "Mouse-first tiling"
+        case .tiling: "Keyboard-first tiling"
+        case .scrolling: "Scrolling columns"
         }
     }
 
     var detail: String {
         switch self {
-        case .macOS: String(localized: "Dwindle tiles with roomy gaps and click to focus.")
-        case .tiling: String(
-                localized: "Dwindle with keyboard controls familiar from AeroSpace, i3, yabai and Amethyst."
-            )
-        case .scrolling: String(localized: "Niri columns for users of niri, PaperWM or Paneru.")
+        case .macOS: "Dwindle tiles with roomy gaps and click to focus."
+        case .tiling: "Dwindle with keyboard controls familiar from AeroSpace, i3, yabai and Amethyst."
+        case .scrolling: "Niri columns for users of niri, PaperWM or Paneru."
         }
     }
 }
@@ -219,17 +217,19 @@ private struct WelcomeSetupUndo {
             }
         }
 
-        var blocked: [Int]
-        repeat {
-            blocked = globalIndices.filter { index in
-                restored[index] != currentTriggers[index] && globalIndices.contains { other in
-                    index != other && restored[index].conflicts(with: restored[other])
+        while true {
+            var blocked: [Int] = []
+            for index in globalIndices where restored[index] != currentTriggers[index] {
+                for other in globalIndices where other != index && restored[index].conflicts(with: restored[other]) {
+                    blocked.append(index)
+                    break
                 }
             }
+            guard !blocked.isEmpty else { break }
             for index in blocked {
                 restored[index] = currentTriggers[index]
             }
-        } while !blocked.isEmpty
+        }
 
         for index in globalIndices {
             current.hotkeyBindings[index].binding = restored[index]
@@ -237,10 +237,12 @@ private struct WelcomeSetupUndo {
     }
 
     private func restoreWorkspaceLayouts(in current: inout [WorkspaceConfiguration]) {
-        let reusedIDs = Set([before.workspaceConfigurations, after.workspaceConfigurations, current]
-            .flatMap { rows -> [UUID] in
-                Dictionary(grouping: rows, by: \.id).compactMap { id, group in group.count > 1 ? id : nil }
-            })
+        let reusedIDs = Set(
+            [before.workspaceConfigurations, after.workspaceConfigurations, current]
+                .flatMap { rows -> [UUID] in
+                    Dictionary(grouping: rows, by: \.id).compactMap { id, group in group.count > 1 ? id : nil }
+                }
+        )
         func layouts(_ rows: [WorkspaceConfiguration]) -> [WorkspaceKey: LayoutType] {
             Dictionary(rows.map { (key($0), $0.layoutType) }, uniquingKeysWith: { first, _ in first })
         }

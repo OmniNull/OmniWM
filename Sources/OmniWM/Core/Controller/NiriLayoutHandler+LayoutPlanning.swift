@@ -78,7 +78,7 @@ extension NiriLayoutHandler {
 
         let effectiveViewportState = viewportState ?? controller.workspaceManager.niriViewportState(for: wsId)
         let gap = controller.innerGap(for: monitor, scale: refreshInput.monitor.scale)
-        let pictures = edgePictureState(for: refreshInput)
+        let pictures = edgePictureState(for: refreshInput, controller: controller)
 
         return NiriWorkspaceSnapshot(
             workspaceId: wsId, monitor: refreshInput.monitor,
@@ -131,6 +131,7 @@ extension NiriLayoutHandler {
             recordsPresentationGeometry: true
         )
 
+        let controller = controller
         var diff = layoutDiff(
             windows: snapshot.windows, frames: frames, hiddenHandles: hiddenHandles,
             context: NiriLayoutDiffContext(
@@ -143,6 +144,7 @@ extension NiriLayoutHandler {
                 settledContext: isSettled ? (snapshot.monitor, snapshot.viewportState) : nil
             )
         )
+        diff.showsSharedEdgePreviews = snapshot.showsSharedEdgePreviews
         diff.edgeHiddenFrames = edgeHiddenFrames(engine: engine, snapshot: snapshot)
         if shouldPreparePictures(snapshot: snapshot, animationTime: sampledAnimationTime) {
             diff.picturePreparation = picturePreparation(
@@ -154,7 +156,9 @@ extension NiriLayoutHandler {
         enforceOnDemandFrameSizes(&diff, animated: sampledAnimationTime != nil || isInteractiveResize)
         if animationTime != nil {
             diff.tabRailGeometryCommands = niriTabRailGeometryCommands(
-                engine: engine, workspaceId: snapshot.workspaceId, monitor: snapshot.monitor
+                engine: engine, workspaceId: snapshot.workspaceId, monitor: snapshot.monitor,
+                mode: controller?.settings.tabRailModeUntracked ?? .reserved,
+                showsSharedEdgePreviews: snapshot.showsSharedEdgePreviews
             )
         }
 
@@ -193,6 +197,10 @@ extension NiriLayoutHandler {
         )
 
         let viewOriginBeforeInsertion = currentViewOrigin(pass: pass, state: state)
+        let centredRecheckColumnId = pass.engine.hasWidthPresetRechecks && pass.engine.widthPresetRecheckWorkspaces
+            .contains(pass.wsId)
+            ? pass.engine.selectedColumnAwaitingCentredWidthRecheck(context: pass.interactionContext, state: state)
+            : nil
 
         restoreInitialNiriPlacementsIfNeeded(pass: pass, ignoring: snapshot.quietArrivalTokens)
 
@@ -220,13 +228,16 @@ extension NiriLayoutHandler {
         )
 
         let projection = prepareRelayoutProjection(pass: pass, state: &state)
+        if let centredRecheckColumnId {
+            pass.engine.centreColumnAfterWidthRecheck(
+                centredRecheckColumnId,
+                context: pass.interactionContext,
+                state: &state
+            )
+        }
 
         var plan = computeLayoutPlan(
-            pass: pass,
-            state: state,
-            selection: selection,
-            arrival: arrival,
-            snapshot: snapshot,
+            pass: pass, state: state, selection: selection, arrival: arrival, snapshot: snapshot,
             firstProjection: consume projection
         )
         plan.niriRestorePlacements = pass.engine.persistedPlacements(in: pass.wsId)
@@ -297,10 +308,9 @@ extension NiriLayoutHandler {
         snapshot: NiriWorkspaceSnapshot,
         viewOriginBeforeInsertion: CGFloat?
     ) -> InsertionContext {
-        let currentSelection = state.selectedNodeId
         syncWindowsAndInstallConstraints(
             pass: pass,
-            selectedNodeId: currentSelection,
+            selectedNodeId: state.selectedNodeId,
             preferredFocusToken: snapshot.preferredFocusToken
         )
         let newTokens = pass.windowTokens.filter { !removal.existingHandleIds.contains($0) }
@@ -313,10 +323,9 @@ extension NiriLayoutHandler {
         resolvePrimaryContainerSpansIfNeeded(pass: pass)
 
         if !removal.wasEmptyBeforeSync, !visibleNewTokens.isEmpty {
-            let newTokenSet = Set(visibleNewTokens)
             let preexistingSurvivingTokens = Set(pass.windowTokens).intersection(removal.existingHandleIds)
             let newColumnData = insertedColumns(
-                in: columns, newTokens: newTokenSet, survivingTokens: preexistingSurvivingTokens,
+                in: columns, newTokens: Set(visibleNewTokens), survivingTokens: preexistingSurvivingTokens,
                 tabLocalTokens: &tabLocalTokens
             )
 

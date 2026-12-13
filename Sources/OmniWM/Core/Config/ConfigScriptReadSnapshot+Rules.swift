@@ -52,6 +52,7 @@ extension ConfigScriptSnapshotWriter {
         guard string(rule.id), count(position), string(rule.bundleId), string(rule.appNameSubstring),
               string(rule.titleSubstring), string(rule.titleRegex), string(rule.axRole), string(rule.axSubrole),
               string(rule.effectiveLayoutAction.rawValue), string(rule.assignToWorkspace),
+              string(rule.borderPlacement?.rawValue),
               writeRuleFlagsAndNumbers(rule, flags: flags), flag(UInt8(report.specificity)),
               string(report.invalidRegexMessage), flag(UInt8(report.validationMessages.count))
         else { return false }
@@ -79,7 +80,12 @@ extension ConfigScriptSnapshotWriter {
         for index in numbers.indices where numbers[index].1 != nil {
             flags |= numbers[index].0
         }
-        guard flag(flags) else { return false }
+        var exemption: UInt8 = 0
+        if let exempt = rule.exemptFromInactiveDimming {
+            exemption = UInt8(OMNI_CONFIG_RULE_EXEMPT_PRESENT)
+            if exempt { exemption |= UInt8(OMNI_CONFIG_RULE_EXEMPT) }
+        }
+        guard flag(flags), flag(exemption) else { return false }
         for index in numbers.indices {
             if let number = numbers[index].1, !detailValue(number.bitPattern) { return false }
         }

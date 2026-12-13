@@ -167,6 +167,22 @@ extension IPCJSONWriter {
         end(125)
     }
 
+    mutating func value(_ value: borrowing IPCInactiveDimmingDirection) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCInactiveDimmingQueryResult) throws {
+        begin(123)
+        var first = true
+        self.key("direction", &first)
+        try self.value(value.direction)
+        self.key("enabled", &first)
+        try self.value(value.enabled)
+        self.key("strength", &first)
+        try self.value(value.strength)
+        end(125)
+    }
+
     mutating func value(_ value: borrowing IPCResult.Payload) throws {
         switch value {
         case let .pong(payload):
@@ -215,6 +231,8 @@ extension IPCJSONWriter {
             try self.value(payload)
         case let .dwindleTree(payload):
             try self.value(payload)
+        case let .inactiveDimming(payload):
+            try self.value(payload)
         }
     }
 
@@ -229,34 +247,6 @@ extension IPCJSONWriter {
     }
 
     mutating func value(_ value: borrowing IPCResponseStatus) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCResponse) throws {
-        begin(123)
-        var first = true
-        if let fieldValue = value.code {
-            self.key("code", &first)
-            try self.value(fieldValue)
-        }
-        self.key("id", &first)
-        try self.value(value.id)
-        self.key("kind", &first)
-        try self.value(value.kind)
-        self.key("ok", &first)
-        try self.value(value.ok)
-        if let fieldValue = value.result {
-            self.key("result", &first)
-            try self.value(fieldValue)
-        }
-        self.key("status", &first)
-        try self.value(value.status)
-        self.key("version", &first)
-        try self.value(value.version)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCEventKind) throws {
         try self.value(value.rawValue)
     }
 }

@@ -11,6 +11,7 @@ struct MonitorLayoutCacheEntry {
     }
 
     let key: Key
+    let monitorRevision: UInt64
     let value: MonitorLayoutFrames
 }
 
@@ -23,6 +24,7 @@ struct InnerGapCacheEntry {
     }
 
     let key: Key
+    let monitorRevision: UInt64
     let value: CGFloat
 }
 

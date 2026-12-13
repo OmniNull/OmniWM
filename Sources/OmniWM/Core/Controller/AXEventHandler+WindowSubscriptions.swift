@@ -76,6 +76,19 @@ extension AXEventHandler {
         return ids.sorted()
     }
 
+    var currentWindowSubscriptionRevision: UInt64? {
+        lastSuccessfulWindowSubscriptionRevision == windowSubscriptionIdentityRevision
+            ? windowSubscriptionIdentityRevision : nil
+    }
+
+    func hasSuccessfulWindowSubscription(_ windowId: UInt32) -> Bool {
+        let ids = lastSuccessfulWindowSubscriptionIds.span
+        for index in ids.indices where ids[index] == windowId {
+            return true
+        }
+        return false
+    }
+
     func refreshWindowSubscriptions() {
         let desiredIds = desiredWindowSubscriptionIds()
         guard !desiredIds.isEmpty else { return }
@@ -86,6 +99,9 @@ extension AXEventHandler {
         }
         guard lastWindowSubscriptionFailureRevision != windowSubscriptionIdentityRevision else { return }
 
+        if lastSuccessfulWindowSubscriptionRevision == windowSubscriptionIdentityRevision {
+            beginWindowSubscriptionIdentityTransition()
+        }
         guard subscribeToWindows(desiredIds) else {
             lastWindowSubscriptionFailureRevision = windowSubscriptionIdentityRevision
             FallbackFiringRecorder.shared.note(.skylight, "windowSubscriptionFailed")
@@ -104,7 +120,7 @@ extension AXEventHandler {
     }
 
     private func noteWindowSubscriptionIdentityChanged() {
-        windowSubscriptionIdentityRevision &+= 1
+        beginWindowSubscriptionIdentityTransition()
         refreshWindowSubscriptions()
     }
 }

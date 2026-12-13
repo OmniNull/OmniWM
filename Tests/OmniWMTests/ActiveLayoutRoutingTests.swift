@@ -88,6 +88,24 @@ final class ActiveLayoutRoutingTests: XCTestCase {
         XCTAssertEqual(ordered.map(\.token), [secondToken, firstToken])
     }
 
+    func testEntryOrderingListsColumnMembersTopToBottom() throws {
+        let controller = makeController()
+        let workspaceId = try makeTransientWorkspace(named: "64", layoutType: .niri, controller: controller)
+        let bottomToken = addManagedWindow(pid: 954, windowId: 1, to: workspaceId, controller: controller)
+        let topToken = addManagedWindow(pid: 954, windowId: 2, to: workspaceId, controller: controller)
+        let entries = controller.workspaceManager.entries(in: workspaceId)
+        let topology = LayoutTopology(columns: [
+            LayoutTopology.Column(tiles: [
+                LayoutTopology.Tile(nodeId: NodeId(), token: bottomToken, isFullscreen: false),
+                LayoutTopology.Tile(nodeId: NodeId(), token: topToken, isFullscreen: false)
+            ])
+        ])
+
+        let ordered = WorkspaceEntryOrdering.orderedEntries(entries, topology: topology)
+
+        XCTAssertEqual(ordered.map(\.token), [topToken, bottomToken])
+    }
+
     func testEntryOrderingIgnoresStaleNiriColumnsForDwindleWorkspace() throws {
         let controller = makeController()
         controller.niriLayoutHandler.enableNiriLayout()
@@ -499,7 +517,8 @@ final class ActiveLayoutRoutingTests: XCTestCase {
         let renderedCommands = controller.niriLayoutHandler.niriTabRailGeometryCommands(
             engine: niriEngine,
             workspaceId: niriWorkspaceId,
-            monitor: controller.layoutRefreshController.buildMonitorSnapshot(for: monitor)
+            monitor: controller.layoutRefreshController.buildMonitorSnapshot(for: monitor),
+            mode: controller.settings.tabRailModeUntracked
         )
         XCTAssertEqual(renderedCommands.count, 1)
         XCTAssertEqual(renderedCommands.first?.tileFrame, staleNiriFrame)

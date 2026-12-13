@@ -10,7 +10,7 @@ extension ShellWidgetPackage {
         identity: ShellProviderIdentity,
         in script: ShellScript
     ) -> Bool {
-        guard providerInbox.binding(for: identity.owner)?.identity == identity else { return false }
+        guard providerInbox.latestIdentity(for: identity.owner) == identity else { return false }
         let status: omni_provider_status
         var exitCode: Int32 = 0
         var failure = ""
@@ -104,7 +104,7 @@ extension ShellWidgetPackage {
     ) {
         var owner = omni_owner_token()
         guard omni_instance_action_owner(instance, view.wire, action, &owner), owner.owner != 0,
-              let identity = providerInbox.binding(for: ShellServiceOwner(owner))?.identity,
+              let identity = providerInbox.latestIdentity(for: ShellServiceOwner(owner)),
               let snapshot = providerInbox.takeState(identity, now: DispatchTime.now().uptimeNanoseconds)
         else { return }
         _ = applyProviderSnapshot(snapshot, identity: identity, in: script)
@@ -121,7 +121,7 @@ extension ShellWidgetPackage {
             switch control {
             case let .event(name, value):
                 guard providerIsApproved(delivery.identity.owner),
-                      providerInbox.binding(for: delivery.identity.owner)?.identity == delivery.identity
+                      providerInbox.latestIdentity(for: delivery.identity.owner) == delivery.identity
                 else {
                     return changed
                 }
@@ -198,15 +198,18 @@ extension ShellWidgetPackage {
     }
 
     private func providerIsApproved(_ owner: ShellServiceOwner) -> Bool {
-        guard let binding = providerInbox.binding(for: owner), binding.status != .notApproved,
-              let configuration = binding.configuration, let digest = configuration.sha256,
-              let current = providerConfigurations[configuration.instance],
-              current.principal == configuration.principal, current.command == configuration.command,
-              current.sha256 == digest,
-              providerOwner(configuration.instance) == owner else { return false }
-        return permissions.decide(ShellProviderApproval(
-            principal: configuration.principal, command: configuration.command, sha256: digest
-        )) == .allowed
+        let approval = providerInbox.withApprovalConfiguration(for: owner) { configuration
+            -> (key: ShellProviderApproval.Key, digest: String)? in
+            guard let digest = configuration.sha256,
+                  let current = providerConfigurations[configuration.instance],
+                  current.approvalKey == configuration.approvalKey,
+                  current.launchGeneration == configuration.launchGeneration,
+                  current.sha256 == digest,
+                  providerOwner(configuration.instance) == owner else { return nil }
+            return (configuration.approvalKey, digest)
+        }
+        guard let approval else { return false }
+        return permissions.decide(approval.key, sha256: approval.digest) == .allowed
     }
 
     func deliverProviders(in script: ShellScript) async {

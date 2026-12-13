@@ -14,7 +14,7 @@ final class ShellWeatherAccessRenderTests: XCTestCase {
             widget.set("settings") { ShellServiceValue.object(["tab": .text("weather")]).write(to: &$0) }
             for access in [ShellServiceAccess.off, .blocked] {
                 try assertAccessReason(access, in: widget)
-                XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Unavailable", [])))
+                XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Unavailable"))
             }
         }
     }
@@ -32,7 +32,7 @@ final class ShellWeatherAccessRenderTests: XCTestCase {
             widget.set("weather") { ShellWeather.unavailable(.off).write(into: &$0) }
             widget.layoutPopout()
             let label = try XCTUnwrap(widget.surface.layout.core.elements {
-                widget.text.string($0.text) == ShellLocalizer.string("Weather", [])
+                widget.text.string($0.text) == "Weather"
             }.first)
             let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: label))
             let point = CGPoint(x: frame.midX, y: frame.midY)
@@ -44,7 +44,7 @@ final class ShellWeatherAccessRenderTests: XCTestCase {
             XCTAssertEqual(widget.invoke(action, view: OMNI_VIEW_POPOUT), [])
             for access in [ShellServiceAccess.off, .blocked] {
                 try assertAccessReason(access, in: widget)
-                XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Unavailable", [])))
+                XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Unavailable"))
             }
         }
     }
@@ -53,7 +53,7 @@ final class ShellWeatherAccessRenderTests: XCTestCase {
         widget.set("weather") { ShellWeather.unavailable(access).write(into: &$0) }
         _ = widget.renderPopout()
         let reason = access == .off ? "Turned off in Settings" : "Blocked by your organization"
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(reason, [])), access.rawValue)
+        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(reason), access.rawValue)
     }
 
     private func withWidget(

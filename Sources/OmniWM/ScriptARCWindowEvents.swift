@@ -388,8 +388,10 @@ extension ScriptARCFixture {
 
     private func restorePlacementNeighbor(in workspace: WorkspaceDescriptor.ID) async throws {
         try await function(binding("Control+Option+I"), route: "setup/index", busy: false, report: false)
-        precondition(controller.niriEngine!.columns(in: workspace).dropFirst().first?.windowNodes
-            .map(\.token) == [placementWindows[2]])
+        precondition(
+            controller.niriEngine!.columns(in: workspace).dropFirst().first?.windowNodes
+                .map(\.token) == [placementWindows[2]]
+        )
     }
 
     private func heldTabCaptures(in workspace: WorkspaceDescriptor.ID) {
@@ -433,8 +435,10 @@ extension ScriptARCFixture {
                 source.remove()
             }
         }
-        precondition(engine.columns(in: workspace).map { $0.windowNodes.map(\.token) }
-            == [[windows[0], windows[1]]] + windows.dropFirst(2).map { [$0] })
+        precondition(
+            engine.columns(in: workspace).map { $0.windowNodes.map(\.token) }
+                == [[windows[0], windows[1]]] + windows.dropFirst(2).map { [$0] }
+        )
     }
 
     @inline(never)

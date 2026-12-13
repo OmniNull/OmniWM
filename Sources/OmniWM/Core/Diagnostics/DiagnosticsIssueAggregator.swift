@@ -44,6 +44,10 @@ enum DiagnosticsIssueAggregator {
             scriptLoadError: controller.settings.configScriptLoadError
         ))
 
+        if let recipes = controller.configScript?.recipeAttention {
+            issues.append(DiagnosticsIssue(kind: recipes))
+        }
+
         return issues
     }
 }

@@ -7,16 +7,10 @@ import OmniWMAutomation
 import OmniWMIPC
 
 extension IPCFullscreenCommand {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .managed: LocalizedStringResource(
-                "command.fullscreen.toggle", defaultValue: "Toggle OmniWM Fullscreen", table: "Commands",
-                bundle: .omniWM
-            )
-        case .native: LocalizedStringResource(
-                "command.fullscreen.toggleNative", defaultValue: "Toggle Native Fullscreen", table: "Commands",
-                bundle: .omniWM
-            )
+        case .managed: "Toggle OmniWM Fullscreen"
+        case .native: "Toggle Native Fullscreen"
         }
     }
 

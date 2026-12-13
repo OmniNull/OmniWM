@@ -146,6 +146,24 @@ final class PanelDismissalMonitorTests: XCTestCase {
         XCTAssertEqual(dismissals, 1)
     }
 
+    func testPromptWindowIsExemptUntilItsOwnPresentationEnds() throws {
+        let menu = makePanel()
+        let prompt = makePanel(x: menu.frame.maxX)
+        let anchor = makePanel(x: prompt.frame.maxX)
+        let monitor = PanelDismissalMonitor()
+        var dismissals = 0
+        monitor.start(panels: [menu], isExemptWindow: { $0 === anchor }, onDismiss: { dismissals += 1 })
+        defer { monitor.stop() }
+        let end = monitor.allowInteraction(with: prompt)
+        _ = monitor.handleLocalEvent(try mouseEvent(in: prompt))
+        XCTAssertEqual(dismissals, 0)
+        end()
+        _ = monitor.handleLocalEvent(try mouseEvent(in: anchor))
+        XCTAssertEqual(dismissals, 0)
+        _ = monitor.handleLocalEvent(try mouseEvent(in: prompt))
+        XCTAssertEqual(dismissals, 1)
+    }
+
     func testPointerInsideEitherPanelStaysOpenAndOutsideDismisses() {
         let root = makePanel()
         let submenu = makePanel(x: 300)

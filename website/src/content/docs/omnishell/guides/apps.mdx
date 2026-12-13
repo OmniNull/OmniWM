@@ -21,6 +21,10 @@ Put each app in its own folder:
 
 The folder name is the app's ID. OmniWM notices new apps and edits on its own. Windows already open keep the version they started with.
 
+## Get apps from Community
+
+**Community** also lists apps. Installing one puts it in `~/.config/omniwm/apps/<id>/`; an ID that is already there, or `example`, is refused. Choose **Open** to start it. Its network permissions follow the package, as a widget's do: a host it newly declares or stops declaring asks again. An app can carry programs as a widget can; Community names them before you install or update it. Updating or removing an app stops its programs first and leaves its open windows on the version they opened with, images included. To list your own app, see [Publish to Community](/omnishell/guides/publish/).
+
 ## Declare the windows
 
 The `window` table in `component.manifest.luau` declares the main window. All four sizes are required, in content points. Its `view` defaults to `window`. This example also declares a confirmation sheet under `window.children`.
@@ -75,6 +79,12 @@ return {
 ```
 
 `ctx.instance.state` is shared by every window of one app instance, so a sheet can change what the main window shows. `ctx.state` belongs to one window. [`omniwm.windows.open` and `close`](/omnishell/reference/services/#app-windows) work from that app's UI handlers.
+
+## Run OmniWM actions from a window
+
+Call [`omniwm.run(command)`](/omnishell/reference/context-data/#actions) from a window's handler to run an OmniWM or OmniShell action. Actions that take a display use the window's screen. These actions also work when the workspace bar and island are off.
+
+A mouse click in the window can call [`omniwm.invokeFlexCommand(name)`](/omnishell/reference/services/#flex-commands) once to run a Flex command that enables `fromWidgets`. Keyboard activation and programmatic clicks leave Flex commands unavailable.
 
 ## Open it
 

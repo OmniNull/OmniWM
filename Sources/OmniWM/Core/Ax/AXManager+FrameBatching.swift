@@ -150,6 +150,7 @@ extension AXManager {
                 )
                 continue
             }
+            noteBorderFrameWrites(appFrames, pid: pid)
             context.setFramesBatch(appFrames) { [weak self] results in
                 self?.handleFrameApplyResults(results)
             }

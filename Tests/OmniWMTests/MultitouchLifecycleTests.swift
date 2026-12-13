@@ -788,8 +788,10 @@ final class MultitouchLifecycleTests: XCTestCase {
 
         XCTAssertTrue(formatted.contains("state=running"))
         XCTAssertTrue(formatted.contains("registeredDevices=1"))
-        XCTAssertTrue(formatted
-            .contains("lastEnumeration=Optional(OmniWM.MultitouchBinding.EnumerationOutcome.success(1))"))
+        XCTAssertTrue(
+            formatted
+                .contains("lastEnumeration=Optional(OmniWM.MultitouchBinding.EnumerationOutcome.success(1))")
+        )
         XCTAssertTrue(formatted.contains("lastAcceptedCallbackTimestamp=nil"))
         XCTAssertFalse(formatted.contains("101"))
         await shutdown(harness)

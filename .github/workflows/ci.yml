@@ -45,7 +45,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: build-cache
         with:
-          path: .build/localization
+          path: .build/ci
           key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-${{ github.sha }}
           restore-keys: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-
       - name: Date sources by their last commit
@@ -60,7 +60,7 @@ jobs:
         run: ./Scripts/ci-build-tests.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: .build/localization
+          path: .build/ci
           key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-${{ github.sha }}
   changes:
     name: Changes
@@ -186,7 +186,7 @@ jobs:
         if: needs.changes.outputs.tests == 'true'
         id: build-cache
         with:
-          path: .build/localization
+          path: .build/ci
           key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-${{ github.sha }}
           restore-keys: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-
       - name: Date sources by their last commit
@@ -207,14 +207,15 @@ jobs:
         env:
           CACHED_BUILD_KEY: ${{ steps.build-cache.outputs.cache-matched-key }}
         run: ./Scripts/ci-build-tests.sh
-      - name: Verify localization and build
-        run: |
-          ./Scripts/ghostty-preflight.sh verify
-          python3 Scripts/localization.py check
+      - name: Verify the GhosttyKit preflight
+        run: ./Scripts/ghostty-preflight.sh verify
+      - name: Build the app
+        if: needs.changes.outputs.tests != 'true'
+        run: make build
       - name: Archive the test runtime
         if: needs.changes.outputs.tests == 'true'
         run: |
-          scratch=.build/localization
+          scratch=.build/ci
           tar -cf "$RUNNER_TEMP/swift-tests.tar" \
             --exclude="$scratch/out/Intermediates.noindex" \
             --exclude="$scratch/out/ModuleCache.noindex" \
@@ -235,7 +236,7 @@ jobs:
           overwrite: true
       - name: Compile the live checks
         if: needs.changes.outputs.tests == 'true'
-        run: OMNIWM_LIVE_CHECKS=1 LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}" swift build --build-tests --build-system swiftbuild --arch arm64 --scratch-path .build/localization
+        run: OMNIWM_LIVE_CHECKS=1 ./Scripts/ci-build-tests.sh
   script-arc-audit:
     name: Script ARC audit
     needs: changes
@@ -294,7 +295,7 @@ jobs:
           PATTERN: ${{ matrix.pattern }}
         shell: bash
         run: |
-          swift test --skip-build --build-system swiftbuild --arch arm64 --scratch-path .build/localization "$FLAG" "$PATTERN" 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          swift test --skip-build --build-system swiftbuild --arch arm64 --scratch-path .build/ci "$FLAG" "$PATTERN" 2>&1 | tee "$RUNNER_TEMP/tests.log"
           if grep -q "No matching test cases were run" "$RUNNER_TEMP/tests.log"; then
             echo "::error::$FLAG $PATTERN ran no tests."
             exit 1

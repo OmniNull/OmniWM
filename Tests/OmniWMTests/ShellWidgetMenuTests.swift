@@ -49,45 +49,45 @@ final class ShellWidgetMenuTests: XCTestCase {
             for: "omniwm", layout: layout, vertical: false, permissions: true
         ), [
             .header("OmniWM"),
-            .action(String(localized: "Move Left"), .editShellWidget("omniwm", .earlier), isEnabled: false),
-            .action(String(localized: "Move Right"), .editShellWidget("omniwm", .later), isEnabled: true),
+            .action("Move Left", .editShellWidget("omniwm", .earlier), isEnabled: false),
+            .action("Move Right", .editShellWidget("omniwm", .later), isEnabled: true),
             .action(
-                String(localized: "Move to \(String(localized: "Center"))"),
+                "Move to \("Center")",
                 .editShellWidget("omniwm", .lane(.center))
             ),
             .action(
-                String(localized: "Move to \(String(localized: "Right"))"),
+                "Move to \("Right")",
                 .editShellWidget("omniwm", .lane(.trailing))
             ),
             .separator,
-            .action(String(localized: "Remove from Bar"), .editShellWidget("omniwm", .remove)),
+            .action("Remove from Bar", .editShellWidget("omniwm", .remove)),
             .separator,
-            .action(String(localized: "Bar Widgets…"), .openBarWidgetSettings),
-            .action(String(localized: "Network & Permissions…"), .openNetworkPermissions("omniwm"))
+            .action("Bar Widgets…", .openBarWidgetSettings),
+            .action("Network & Permissions…", .openNetworkPermissions("omniwm"))
         ])
         let vertical = WorkspaceBarManager.widgetMenuItems(
             for: "clock", layout: layout, vertical: true, permissions: false
         )
-        XCTAssertEqual(vertical.last, .action(String(localized: "Bar Widgets…"), .openBarWidgetSettings))
+        XCTAssertEqual(vertical.last, .action("Bar Widgets…", .openBarWidgetSettings))
         XCTAssertEqual(
             vertical[1],
-            .action(String(localized: "Move Up"), .editShellWidget("clock", .earlier), isEnabled: false)
+            .action("Move Up", .editShellWidget("clock", .earlier), isEnabled: false)
         )
         XCTAssertEqual(
             vertical[2],
-            .action(String(localized: "Move Down"), .editShellWidget("clock", .later), isEnabled: false)
+            .action("Move Down", .editShellWidget("clock", .later), isEnabled: false)
         )
         XCTAssertEqual(
             vertical[3],
             .action(
-                String(localized: "Move to \(String(localized: "Top"))"),
+                "Move to \("Top")",
                 .editShellWidget("clock", .lane(.leading))
             )
         )
         XCTAssertEqual(
             vertical[4],
             .action(
-                String(localized: "Move to \(String(localized: "Center"))"),
+                "Move to \("Center")",
                 .editShellWidget("clock", .lane(.center))
             )
         )

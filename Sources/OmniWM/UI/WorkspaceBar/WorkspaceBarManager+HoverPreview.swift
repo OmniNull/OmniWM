@@ -98,13 +98,19 @@ extension WorkspaceBarManager {
                     handle: $0.handle,
                     title: $0.title.isEmpty ? window.appName : $0.title,
                     appName: window.appName,
-                    icon: window.icon
+                    icon: window.icon,
+                    size: previewedWindowSize($0.handle.id)
                 )
             },
             attachment: placement.attachment,
             visibleFrame: placement.visibleFrame,
             level: placement.level
         )
+    }
+
+    private func previewedWindowSize(_ token: WindowToken) -> CGSize? {
+        guard let controller, let entry = controller.workspaceManager.entry(for: token) else { return nil }
+        return (controller.axManager.knownFrame(for: entry.windowId) ?? controller.liveFrame(for: entry))?.size
     }
 
     func hoverPlacement(for anchor: ShellAnchor, instance: WorkspaceBarInstance) -> HoverPlacement? {

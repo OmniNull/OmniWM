@@ -46,39 +46,39 @@ final class CommandPaletteActionExecutor {
         var message: String {
             switch self {
             case .targetUnavailable:
-                String(localized: "The original app is no longer available.")
+                "The original app is no longer available."
             case .scriptCommandUnavailable:
-                String(localized: "This script command is no longer available.")
+                "This script command is no longer available."
             case .renameNeedsConfiguredWorkspace:
-                String(localized: "Only configured workspaces can be renamed.")
+                "Only configured workspaces can be renamed."
             case .focusNotRestored:
-                String(localized: "The original app could not be focused.")
+                "The original app could not be focused."
             case .focusTimedOut:
-                String(localized: "Focus did not return to the original app in time.")
+                "Focus did not return to the original app in time."
             case .focusInterrupted:
-                String(localized: "Focus moved to another app.")
+                "Focus moved to another app."
             case let .execution(result):
                 switch result {
                 case .executed:
                     ""
                 case .ignoredDisabled:
-                    String(localized: "This feature is disabled.")
+                    "This feature is disabled."
                 case .ignoredOverview:
-                    String(localized: "The command is unavailable while Overview is open.")
+                    "The command is unavailable while Overview is open."
                 case .ignoredLayoutMismatch:
-                    String(localized: "The command is unavailable for the current layout.")
+                    "The command is unavailable for the current layout."
                 case .noChange:
-                    String(localized: "The command made no change.")
+                    "The command made no change."
                 case .staleWindowId,
                      .notFound:
-                    String(localized: "The target window is no longer available.")
+                    "The target window is no longer available."
                 case .attachedWindow:
                     "Attached windows stay floating and follow their parent."
                 case .workspaceAssignmentConflict,
                      .workspaceStateConflict,
                      .windowActionFailed,
                      .invalidArguments:
-                    String(localized: "The command could not be completed.")
+                    "The command could not be completed."
                 }
             }
         }

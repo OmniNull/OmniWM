@@ -43,7 +43,6 @@ extension LayoutRefreshController {
             applyCarriedWindowFrame(
                 change,
                 in: workspaceId,
-                isVertical: context.orientation == .vertical,
                 controller: controller
             )
             return
@@ -116,11 +115,11 @@ extension LayoutRefreshController {
     }
 
     private func applyCarriedWindowFrame(
-        _ change: LayoutFrameChange, in workspaceId: WorkspaceDescriptor.ID, isVertical: Bool, controller: WMController
+        _ change: LayoutFrameChange, in workspaceId: WorkspaceDescriptor.ID, controller: WMController
     ) {
         controller.withRuntimeFrameJobCancellationSuppressed {
             let enforced = controller.axManager.enforcedSizeFrameChange(change)
-            if isVertical { controller.niriEdgePictures.updatePendingCapture(for: enforced, in: workspaceId) }
+            controller.niriEdgePictures.updatePendingCapture(for: enforced, in: workspaceId)
             let prepared = diffExecutor.prepareFrameOnlyUpdates([enforced], controller: controller)
             LayoutDiffExecutor.applyFrameUpdates(prepared.frameUpdates, isAnimationTick: false, controller: controller)
             if !controller.shellAppWindowManager.windows.isEmpty {

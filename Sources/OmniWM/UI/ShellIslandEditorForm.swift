@@ -29,13 +29,13 @@ struct ShellIslandEditorForm: View {
                 styleAppearance
                 Section("Interaction") {
                     Text("Click the ribbon to expand or collapse it. Hover keeps the expanded ribbon open.")
-                    SettingsCaption(localized: "The style defines its interaction and motion.")
+                    SettingsCaption("The style defines its interaction and motion.")
                 }
                 ShellIslandPlacementInspector(editor: editor)
             case .styleDefined:
                 Section("Content") {
                     Text("This island’s content is defined by its style.")
-                    SettingsCaption(localized: "This style does not declare visual widget options.")
+                    SettingsCaption("This style does not declare visual widget options.")
                 }
                 styleAppearance
                 ShellIslandPlacementInspector(editor: editor)
@@ -63,7 +63,7 @@ struct ShellIslandEditorForm: View {
                 .settingsField(.islandEnabled)
                 if !editor.islandEnabled, editor.island != nil {
                     SettingsCaption(
-                        localized: "Configure your island before turning it on. The Workspace Bar has its own switch."
+                        "Configure your island before turning it on. The Workspace Bar has its own switch."
                     )
                 }
             }

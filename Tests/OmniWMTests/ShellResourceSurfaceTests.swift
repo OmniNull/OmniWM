@@ -36,9 +36,11 @@ final class ShellResourceSurfaceTests: XCTestCase {
         func finish(_ id: ShellServiceID?, error: String = "overloaded") {
             let (authority, continuation) = pending.removeFirst()
             continuation
-                .resume(returning: id
-                    .map { .success(ShellDropReservation(id: $0, authority: authority)) } ??
-                    .failure(ShellResourceFailure(error)))
+                .resume(
+                    returning: id
+                        .map { .success(ShellDropReservation(id: $0, authority: authority)) } ??
+                        .failure(ShellResourceFailure(error))
+                )
         }
     }
 

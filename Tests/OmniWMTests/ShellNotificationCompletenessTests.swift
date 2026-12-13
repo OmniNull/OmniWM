@@ -35,14 +35,18 @@ final class ShellNotificationCompletenessTests: XCTestCase {
             XCTAssertEqual(commands.contains("notifications dismiss \(source) \(id)"), supported, source)
             XCTAssertEqual(commands.contains("notifications open \(source)"), supported, source)
             XCTAssertEqual(
-                widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Reply", [])),
+                widget.strings(OMNI_VIEW_POPOUT).contains("Reply"),
                 supported,
                 source
             )
             if !supported {
-                XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-                    "Some notification sources cannot be cleared. Clear supported notifications individually.", []
-                )), source)
+                XCTAssertTrue(
+                    widget.strings(OMNI_VIEW_POPOUT)
+                        .contains(
+                            "Some notification sources cannot be cleared. Clear supported notifications individually."
+                        ),
+                    source
+                )
             }
         }
     }
@@ -68,11 +72,16 @@ final class ShellNotificationCompletenessTests: XCTestCase {
                 XCTAssertEqual(commands.contains("notifications dismiss \(source) \(id)"), flag, source)
                 XCTAssertEqual(commands.contains("notifications dismiss-all"), flag, source)
                 XCTAssertEqual(
-                    widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Reply", [])), flag, source
+                    widget.strings(OMNI_VIEW_POPOUT).contains("Reply"), flag, source
                 )
-                XCTAssertEqual(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-                    "Some notification sources cannot be cleared. Clear supported notifications individually.", []
-                )), !flag, source)
+                XCTAssertEqual(
+                    widget.strings(OMNI_VIEW_POPOUT)
+                        .contains(
+                            "Some notification sources cannot be cleared. Clear supported notifications individually."
+                        ),
+                    !flag,
+                    source
+                )
             }
         }
     }
@@ -101,10 +110,12 @@ final class ShellNotificationCompletenessTests: XCTestCase {
         let commands = widget.renderPopout().map { widget.text.string($0.content.action) }
         XCTAssertTrue(commands.contains("notifications dismiss \(bundle) \(id)"))
         XCTAssertFalse(commands.contains("notifications dismiss-all"))
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-            "Some notification details could not be read. Some sources cannot be cleared. Clear supported notifications individually.",
-            []
-        )))
+        XCTAssertTrue(
+            widget.strings(OMNI_VIEW_POPOUT)
+                .contains(
+                    "Some notification details could not be read. Some sources cannot be cleared. Clear supported notifications individually."
+                )
+        )
     }
 
     func testRequiredTableFailuresStillDisableDismissal() async throws {
@@ -334,9 +345,10 @@ final class ShellNotificationCompletenessTests: XCTestCase {
         let widget = try ShellRenderedWidget("notifications")
         widget.set("notifications") { value.write(into: &$0) }
         _ = widget.renderPopout()
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-            "Some notification details could not be read. Notifications can still be cleared.", []
-        )))
+        XCTAssertTrue(
+            widget.strings(OMNI_VIEW_POPOUT)
+                .contains("Some notification details could not be read. Notifications can still be cleared.")
+        )
         let controller = await controller(value)
         defer { controller.setListening(false) }
         XCTAssertTrue(controller.diagnosticsSummary.contains("membershipComplete=true metadataComplete=false"))
@@ -377,7 +389,7 @@ final class ShellNotificationCompletenessTests: XCTestCase {
             let widget = try ShellRenderedWidget("notifications")
             widget.set("notifications") { snapshot.write(into: &$0) }
             _ = widget.renderPopout()
-            XCTAssertEqual(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Reply", [])), showsReply)
+            XCTAssertEqual(widget.strings(OMNI_VIEW_POPOUT).contains("Reply"), showsReply)
         }
         let controller = await controller(value)
         defer { controller.setListening(false) }
@@ -400,9 +412,7 @@ final class ShellNotificationCompletenessTests: XCTestCase {
         widget.set("notifications") { value.write(into: &$0) }
         let tree = widget.renderPopout()
         XCTAssertFalse(tree.contains { widget.text.string($0.content.action) == "notifications dismiss-all" })
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-            "Another notification action is still in progress.", []
-        )))
+        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Another notification action is still in progress."))
     }
 
     func testMissingMemberStillDisablesDismissal() async throws {
@@ -421,9 +431,10 @@ final class ShellNotificationCompletenessTests: XCTestCase {
         let widget = try ShellRenderedWidget("notifications")
         widget.set("notifications") { value.write(into: &$0) }
         _ = widget.renderPopout()
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-            "Some notification data could not be read. The list is incomplete.", []
-        )))
+        XCTAssertTrue(
+            widget.strings(OMNI_VIEW_POPOUT)
+                .contains("Some notification data could not be read. The list is incomplete.")
+        )
     }
 
     private func assertDismissals(_ value: ShellNotificationsData) async throws {

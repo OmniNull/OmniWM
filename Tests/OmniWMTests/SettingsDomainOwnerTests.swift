@@ -114,8 +114,10 @@ final class SettingsDomainOwnerTests: XCTestCase {
         let saved = try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
         XCTAssertFalse(saved.focus.followsMouseOnlyFullyVisible)
         focus.followsMouseOnlyFullyVisible = true
-        XCTAssertTrue(try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
-            .focus.followsMouseOnlyFullyVisible)
+        XCTAssertTrue(
+            try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
+                .focus.followsMouseOnlyFullyVisible
+        )
     }
 
     func testClickFocusWithoutScrollingImportsAndPersistsEdits() throws {
@@ -132,8 +134,10 @@ final class SettingsDomainOwnerTests: XCTestCase {
         let saved = try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
         XCTAssertFalse(saved.focus.clickFocusWithoutScrolling)
         focus.clickFocusWithoutScrolling = true
-        XCTAssertTrue(try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
-            .focus.clickFocusWithoutScrolling)
+        XCTAssertTrue(
+            try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
+                .focus.clickFocusWithoutScrolling
+        )
     }
 
     private func makeSettings(directory: URL) -> SettingsStore {

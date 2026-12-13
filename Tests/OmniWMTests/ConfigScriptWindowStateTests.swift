@@ -104,8 +104,10 @@ final class ConfigScriptWindowStateTests: XCTestCase {
         let observer = ConfigScriptEventObservers(controller: controller, kinds: [.windowMinimize]) { _, payload in
             if let id = payload.id { ids.append(id) }
             if case let .minimized(state) = payload.edge {
-                XCTAssertTrue(fixture.family
-                    .allSatisfy { fixture.manager.withEntry($0) { $0.observedState.isMinimized } == state })
+                XCTAssertTrue(
+                    fixture.family
+                        .allSatisfy { fixture.manager.withEntry($0) { $0.observedState.isMinimized } == state }
+                )
             } else { XCTFail("Expected the committed minimize state") }
         }
         defer { observer.stop() }

@@ -10,7 +10,7 @@ extension ShellWidgetHost {
     }
 
     func syncComponents(of state: WidgetState) {
-        guard state.package != nil else { return }
+        guard state.package != nil, !configurationCoordinator.packageAdmissionHeld else { return }
         do {
             let source = try widgetSource(of: state)
             applyComponentSource(source, fingerprint: fingerprint(of: state.sourceURL), to: state)

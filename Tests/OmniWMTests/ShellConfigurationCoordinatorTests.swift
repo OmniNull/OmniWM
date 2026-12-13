@@ -312,9 +312,11 @@ final class ShellConfigurationCoordinatorTests: XCTestCase {
         let component = try XCTUnwrap(catalog.descriptors["world-clock"])
         try Data("return { options = { date = { type = \"number\", default = 5 } } }".utf8)
             .write(to: clock.folder.appendingPathComponent("settings.luau"))
-        try Data("return { options = { width = { type = \"number\", default = 100, min = 0, max = 200, step = 20 } } }"
-            .utf8)
-            .write(to: root.folder.appendingPathComponent("settings.luau"))
+        try Data(
+            "return { options = { width = { type = \"number\", default = 100, min = 0, max = 200, step = 20 } } }"
+                .utf8
+        )
+        .write(to: root.folder.appendingPathComponent("settings.luau"))
         try Data("return { views = {} }".utf8)
             .write(to: component.folder.appendingPathComponent("component.manifest.luau"))
 

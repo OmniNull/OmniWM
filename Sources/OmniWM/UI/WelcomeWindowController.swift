@@ -10,8 +10,8 @@ enum WelcomeReason {
 
     var primaryActionTitle: String {
         switch self {
-        case .firstRun: String(localized: "Get Started")
-        case .reopened: String(localized: "Done")
+        case .firstRun: "Get Started"
+        case .reopened: "Done"
         }
     }
 }
@@ -38,10 +38,10 @@ enum WelcomeFeature: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .barMenus: String(localized: "Bar Menus")
-        case .commandPalette: String(localized: "Command Palette")
-        case .quakeTerminal: String(localized: "Quake Terminal")
-        case .widgetPermissions: String(localized: "Widget Permissions")
+        case .barMenus: "Bar Menus"
+        case .commandPalette: "Command Palette"
+        case .quakeTerminal: "Quake Terminal"
+        case .widgetPermissions: "Widget Permissions"
         }
     }
 
@@ -56,10 +56,10 @@ enum WelcomeFeature: CaseIterable, Identifiable {
 
     var actionTitle: String {
         switch self {
-        case .barMenus: String(localized: "Read Guide")
-        case .commandPalette: String(localized: "Keyboard Shortcuts…")
-        case .quakeTerminal: String(localized: "Quake Terminal Settings…")
-        case .widgetPermissions: String(localized: "Network & Permissions…")
+        case .barMenus: "Read Guide"
+        case .commandPalette: "Keyboard Shortcuts…"
+        case .quakeTerminal: "Quake Terminal Settings…"
+        case .widgetPermissions: "Network & Permissions…"
         }
     }
 
@@ -100,37 +100,29 @@ enum WelcomeFeature: CaseIterable, Identifiable {
             return trigger.isUnassigned ? .unassigned(text) : .assigned(text)
         }
         let tryIt: String? = if case let .assigned(text) = shortcut {
-            String(localized: "Press \(text) to try it now.")
+            "Press \(text) to try it now."
         } else {
             nil
         }
         let detail = switch self {
         case .barMenus where !barEnabled:
-            String(localized: "Menu Anywhere opens the active app’s menus at the pointer.")
+            "Menu Anywhere opens the active app’s menus at the pointer."
         case .barMenus where tryIt == nil:
-            String(
-                localized: "The Apple button on the bar opens the Apple menu, and the app name opens that app's menus. Menu Anywhere opens them at the pointer."
-            )
+            "The Apple button on the bar opens the Apple menu, and the app name opens that app's menus. Menu Anywhere opens them at the pointer."
         case .barMenus:
-            String(
-                localized: "The Apple button on the bar opens the Apple menu, and the app name opens that app's menus. Menu Anywhere opens them at the pointer; try it in another app."
-            )
+            "The Apple button on the bar opens the Apple menu, and the app name opens that app's menus. Menu Anywhere opens them at the pointer; try it in another app."
         case .commandPalette:
             sentences(
-                String(localized: "Search windows, apps, files, the clipboard, app menus and OmniWM commands."),
+                "Search windows, apps, files, the clipboard, app menus and OmniWM commands.",
                 tryIt
             )
         case .quakeTerminal:
             sentences(
-                String(
-                    localized: "A terminal that drops down over any app, on any Space. Choose Ghostty, Kitty or foot."
-                ),
-                quakeEnabled ? tryIt : String(localized: "Turn it on in Quake Terminal Settings.")
+                "A terminal that drops down over any app, on any Space. Choose Ghostty, Kitty or foot.",
+                quakeEnabled ? tryIt : "Turn it on in Quake Terminal Settings."
             )
         case .widgetPermissions:
-            String(
-                localized: "Widgets ask the first time they contact a server, and programs ask before they run. Weather and Lyrics have their own switches."
-            )
+            "Widgets ask the first time they contact a server, and programs ask before they run. Weather and Lyrics have their own switches."
         }
         return WelcomeFeatureContent(shortcut: shortcut, detail: detail)
     }
@@ -173,7 +165,7 @@ final class WelcomeWindowController {
         }
         let styleMask: NSWindow.StyleMask = [.titled, .closable, .resizable]
         presenter.present(
-            title: String(localized: "Welcome to OmniWM"),
+            title: "Welcome to OmniWM",
             styleMask: styleMask,
             contentSize: WelcomeView.minimumSize,
             minSize: NSWindow.frameRect(
@@ -193,8 +185,7 @@ final class WelcomeWindowController {
                     reason: reason,
                     tourBindings: { [weak controller] in
                         guard settings.hotkeysEnabled else { return [] }
-                        return controller?.configScript?.resolveBindings(for: settings.hotkeyBindings).bindings
-                            ?? settings.hotkeyBindings
+                        return controller?.hotkeys.configuration.bindings ?? settings.hotkeyBindings
                     },
                     onOpenMonitorSetup: { [weak controller] in
                         guard let controller else { return }
@@ -259,9 +250,9 @@ struct WelcomeView: View {
 
     private var title: String {
         switch step {
-        case .system: String(localized: "Check Your Mac")
-        case .setup: String(localized: "Choose a starting setup")
-        case .tour: String(localized: "Try OmniWM")
+        case .system: "Check Your Mac"
+        case .setup: "Choose a starting setup"
+        case .tour: "Try OmniWM"
         }
     }
 
@@ -354,9 +345,10 @@ struct WelcomeView: View {
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .background(.background)
         .onChange(of: step) { headingFocused = true }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             displayCount = Monitor.current().count
         }
     }
@@ -391,12 +383,12 @@ struct WelcomeView: View {
 
     private func trySetupPrompt(_ bindings: [HotkeyBinding]) -> String? {
         if setup.preset.mouseFirst {
-            return String(localized: "Try dragging a tiled window by its title bar in another app.")
+            return "Try dragging a tiled window by its title bar in another app."
         }
         guard let trigger = bindings.first(where: { $0.command == .focus(.left) && !$0.binding.isUnassigned })?.binding
         else { return nil }
         let shortcut = HotkeySettingsDisplayModel.displayString(for: trigger)
-        return String(localized: "With tiled windows in front, press \(shortcut) to focus the window to the left.")
+        return "With tiled windows in front, press \(shortcut) to focus the window to the left."
     }
 
     private var setupForm: some View {

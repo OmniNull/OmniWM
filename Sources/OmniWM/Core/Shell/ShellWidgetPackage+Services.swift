@@ -78,7 +78,7 @@ extension ShellWidgetPackage {
                     enqueueDesktop(
                         id,
                         component: component,
-                        origin: desktopOrigin(request, in: script),
+                        wire: request,
                         value: value,
                         in: script
                     )
@@ -216,12 +216,31 @@ extension ShellWidgetPackage {
         var requests: [ShellWidgetScriptRequest] = []
         for index in 0 ..< omni_vm_message_count(script.vm, OMNI_MESSAGE_REQUEST) {
             var owner = omni_owner_token()
-            var display: UInt32 = .max
-            guard omni_vm_message_origin(script.vm, OMNI_MESSAGE_REQUEST, index, &owner, &display) else { continue }
-            let bar = script.instances.first { omni_instance_display_id($0.value) == display }?.key
-            requests.append(ShellWidgetScriptRequest(
-                bar: bar?.bar, text: message(OMNI_MESSAGE_REQUEST, index), owner: ShellServiceOwner(owner)
-            ))
+            var display = OMNI_NO_DISPLAY
+            var wireView = OMNI_VIEW_NONE
+            var surfaceID: UInt64 = 0
+            guard omni_vm_message_origin(
+                script.vm, OMNI_MESSAGE_REQUEST, index, &owner, &display, &wireView, &surfaceID
+            ) else { continue }
+            let text = message(OMNI_MESSAGE_REQUEST, index)
+            let source: ShellWidgetCommandSource?
+            if display == OMNI_NO_DISPLAY {
+                source = nil
+            } else {
+                guard let key = script.instances.first(where: { omni_instance_display_id($0.value) == display })?.key
+                else {
+                    log(1) { _ in "omniwm.run \"\(text)\" failed: source_surface_unavailable" }
+                    continue
+                }
+                let view: ShellWidgetView? = switch wireView {
+                case OMNI_VIEW_BAR: .bar
+                case OMNI_VIEW_POPOUT: .popout
+                case OMNI_VIEW_WINDOW: .window
+                default: nil
+                }
+                source = ShellWidgetCommandSource(instance: key, view: view, surfaceID: surfaceID)
+            }
+            requests.append(ShellWidgetScriptRequest(source: source, text: text, owner: ShellServiceOwner(owner)))
         }
         omni_vm_clear_messages(script.vm)
         if !requests.isEmpty { outbox.request(name: name, generation: generation, requests: requests) }

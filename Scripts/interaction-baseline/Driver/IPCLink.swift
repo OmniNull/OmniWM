@@ -141,9 +141,10 @@ enum Requests {
     static func query(
         _ name: IPCQueryName,
         _ selectors: IPCQuerySelectors = IPCQuerySelectors(),
+        fields: [String] = [],
         id: String = newID()
     ) -> IPCRequest {
-        IPCRequest(id: id, query: IPCQueryRequest(name: name, selectors: selectors))
+        IPCRequest(id: id, query: IPCQueryRequest(name: name, selectors: selectors, fields: fields))
     }
 
     static func capture(_ capture: IPCCaptureRequest, id: String = newID()) -> IPCRequest {

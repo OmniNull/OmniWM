@@ -194,8 +194,10 @@ final class ShellVitreusVisualiserTests: XCTestCase {
             XCTAssertEqual(binding.recipe.spring.bounce, 0.43)
             let body = try XCTUnwrap(scene.glassBodies[binding.body ?? -1])
             let native = try XCTUnwrap(body.elements[1][.init(slot: element.slot, part: 0)])
-            let animation = try XCTUnwrap(native
-                .animation(forKey: ShellGlassBody.Channel.height.key) as? CASpringAnimation)
+            let animation = try XCTUnwrap(
+                native
+                    .animation(forKey: ShellGlassBody.Channel.height.key) as? CASpringAnimation
+            )
             XCTAssertGreaterThan(animation.duration, 0)
             XCTAssertEqual(native.anchorPoint, CGPoint(x: 0.5, y: 0.5))
         }

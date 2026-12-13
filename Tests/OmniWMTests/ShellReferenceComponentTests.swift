@@ -187,8 +187,10 @@ final class ShellReferenceComponentTests: XCTestCase {
 
         func action(containing caption: String) throws -> UInt32 {
             let index = try XCTUnwrap(nodes.firstIndex { text.string($0.text) == caption })
-            let parent = try XCTUnwrap((0 ... index).reversed()
-                .first { nodes[$0].action != 0 && Int(nodes[$0].subtree_end) > index })
+            let parent = try XCTUnwrap(
+                (0 ... index).reversed()
+                    .first { nodes[$0].action != 0 && Int(nodes[$0].subtree_end) > index }
+            )
             return nodes[parent].action
         }
 
@@ -206,7 +208,8 @@ final class ShellReferenceComponentTests: XCTestCase {
                     $0.count,
                     200_000_000,
                     &error,
-                    error.count
+                    error.count,
+                    false
                 )
             }, OMNI_OK, message)
             defer { omni_instance_clear_messages(displays[0]) }
@@ -500,8 +503,10 @@ final class ShellReferenceComponentTests: XCTestCase {
         XCTAssertEqual(replacement.seconds, 540)
         fixture.set("calendar", calendar(access: "denied"))
         try fixture.update(ShellDataKey.calendar.bit)
-        XCTAssertTrue(fixture.drain()
-            .contains { $0.kind == OMNI_SERVICE_TIMER && $0.id == replacement.id && $0.cancelled })
+        XCTAssertTrue(
+            fixture.drain()
+                .contains { $0.kind == OMNI_SERVICE_TIMER && $0.id == replacement.id && $0.cancelled }
+        )
         XCTAssertNil(fixture.alert)
         XCTAssertEqual(fixture.invoke(try fixture.action(containing: "lock.open")), ["calendar settings"])
         XCTAssertEqual(fixture.dependencies & ShellDataKey.seconds.bit, 0)

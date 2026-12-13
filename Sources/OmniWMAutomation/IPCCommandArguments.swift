@@ -67,6 +67,29 @@ struct IPCCommandArgumentSource {
         return value
     }
 
+    func switchState() throws(IPCCommandRequestConstructionError) -> Bool {
+        guard values.count == 1, case let .switchState(value) = values[0] else {
+            throw .invalidArgumentType
+        }
+        return value
+    }
+
+    func dimmingDirection() throws(IPCCommandRequestConstructionError) -> IPCInactiveDimmingDirection {
+        guard values.count == 1, case let .dimmingDirection(value) = values[0] else {
+            throw .invalidArgumentType
+        }
+        return value
+    }
+
+    func dimmingStrength() throws(IPCCommandRequestConstructionError) -> Double {
+        guard values.count == 1, case let .dimmingStrength(value) = values[0],
+              IPCInactiveDimmingStrength.range.contains(value)
+        else {
+            throw .invalidArgumentType
+        }
+        return value
+    }
+
     func integer() throws(IPCCommandRequestConstructionError) -> Int {
         guard values.count == 1, case let .integer(value) = values[0] else {
             throw .invalidArgumentType

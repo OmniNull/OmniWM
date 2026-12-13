@@ -206,7 +206,7 @@ extension CommandPaletteLauncherTests {
         XCTAssertEqual(wholeList(fixture.palette).rows.map(\.subtitle), [file.kind])
     }
 
-    func testShellRejectsADrawnGridWhoseCellsNoLongerMatchThePublishedRow() throws {
+    func testShellRejectsADrawnGridWhoseCellsNoLongerMatchThePublishedRow() async throws {
         let recorder = Recorder()
         let fixture = makeFixture(mode: .files, recorder: recorder)
         defer { fixture.cleanup() }
@@ -216,21 +216,41 @@ extension CommandPaletteLauncherTests {
         let publish = { (names: [String]) in
             let submission = try XCTUnwrap(recorder.fileSubmissions.last)
             submission.publish(fixture.palette.launcherRequestGeneration, self.fileSection(names))
+            fixture.palette.publishShellData()
         }
         let grid = { shell.published?.rows.first { $0.kind == .gridRow } }
-        try publish(["a.txt", "b.txt"])
-        try awaitPaletteTree(shell) {
-            grid()?.cells.map(\.title) == ["a.txt", "b.txt"] && shell.drawsPublishedList()
-        }
+        let initialFiles = ["a.txt", "b.txt"]
+        try await awaitDrawnGrid(shell, titles: initialFiles) { try publish(initialFiles) }
         let row = try XCTUnwrap(grid()?.id)
 
-        fixture.palette.searchText = "a"
-        try publish(["a.txt", "c.txt"])
-        fixture.palette.publishShellData()
-        XCTAssertEqual(grid()?.id, row)
-        XCTAssertEqual(grid()?.cells.map(\.title), ["a.txt", "c.txt"])
-        XCTAssertFalse(shell.drawsPublishedList())
-        try awaitPaletteTree(shell) { shell.drawsPublishedList() }
+        let updatedFiles = ["a.txt", "c.txt"]
+        try await awaitDrawnGrid(shell, titles: updatedFiles) {
+            fixture.palette.searchText = "a"
+            try publish(updatedFiles)
+            XCTAssertEqual(grid()?.id, row)
+            XCTAssertEqual(grid()?.cells.map(\.title), updatedFiles)
+            XCTAssertFalse(shell.drawsPublishedList())
+        }
+    }
+
+    private func awaitDrawnGrid(
+        _ shell: CommandPaletteShellPresenter,
+        titles: [String],
+        publishing update: () throws -> Void
+    ) async throws {
+        let drawn =
+            expectation(description: "The palette draws the published grid for \(titles.joined(separator: ", "))")
+        let previous = shell.onTree
+        defer { shell.onTree = previous }
+        shell.onTree = {
+            previous?()
+            let grid = shell.published?.rows.first { $0.kind == .gridRow }
+            guard grid?.cells.map(\.title) == titles, shell.drawsPublishedList() else { return }
+            shell.onTree = previous
+            drawn.fulfill()
+        }
+        try update()
+        await fulfillment(of: [drawn], timeout: failureBound)
     }
 
     func testShellFilesPreviewPaneShowsTheSelectedFilesPictureAndDetails() throws {
@@ -257,7 +277,7 @@ extension CommandPaletteLauncherTests {
         XCTAssertEqual(preview.state, "file")
         XCTAssertEqual(preview.title, file.displayName)
         XCTAssertEqual(preview.details.map(\.label), [
-            String(localized: "Kind"), String(localized: "Size"), String(localized: "Modified")
+            "Kind", "Size", "Modified"
         ])
         XCTAssertEqual(preview.details.map(\.value), [
             "PDF document",

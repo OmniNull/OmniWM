@@ -61,6 +61,7 @@ final class WorkspaceBarManager {
     }
 
     let shellPermissions = ShellNetworkPermissions()
+    lazy var shellDesktopPresentations = ShellDesktopPresentations()
     var commandPaletteResources: ShellResources?
     var commandPaletteTheme: ShellTheme?
     var commandPaletteColorsObserver: NSObjectProtocol?
@@ -120,17 +121,7 @@ final class WorkspaceBarManager {
         settings.liveShellNamesForHotkeys = { [weak self] in
             self?.shellHost?.toggleNames ?? []
         }
-        settings.shellPermissions.onDecisionsChange = { [weak self, weak settings] in
-            guard let settings else { return }
-            self?.updateShellPermissions(settings)
-        }
-        if shellPermissionPrompts == nil {
-            shellPermissionPrompts = ShellPermissionPrompts(settings: settings.shellPermissions) { [weak self] in
-                ShellPermissionPromptPanel.present(
-                    $0, title: self?.shellPermissionTitle(of: $0.principal) ?? $0.principal.name, answer: $1
-                )
-            }
-        }
+        configureShellPermissions(settings: settings)
         configureDragController(controller: controller)
         syncHoverPreview(controller: controller, settings: settings)
     }

@@ -233,7 +233,18 @@ final class ShellResourceDragVMTests: XCTestCase {
 
         func invoke(_ action: UInt32, source: UInt64 = 0x1_0000_0001) {
             XCTAssertEqual(
-                omni_instance_invoke(display!, OMNI_VIEW_BAR, action, source, nil, 0, 200_000_000, &error, error.count),
+                omni_instance_invoke(
+                    display!,
+                    OMNI_VIEW_BAR,
+                    action,
+                    source,
+                    nil,
+                    0,
+                    200_000_000,
+                    &error,
+                    error.count,
+                    false
+                ),
                 OMNI_OK,
                 message
             )

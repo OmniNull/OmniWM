@@ -23,6 +23,7 @@ final class PrivacyMonitorTests: XCTestCase {
         var processes: [AudioObjectID] = [10, 20]
         var cameras: [CMIOObjectID] = [30]
         var inputs: [AudioObjectID: Bool] = [:]
+        var unreadableInputs: Set<AudioObjectID> = []
         var runningCameras: [CMIOObjectID: Bool] = [:]
         var processReads = 0
         var deviceReads = 0
@@ -49,7 +50,7 @@ final class PrivacyMonitorTests: XCTestCase {
                 },
                 inputRunning: { object in
                     self.inputReads.append(object)
-                    return self.inputs[object] ?? false
+                    return self.unreadableInputs.contains(object) ? nil : self.inputs[object] ?? false
                 },
                 cameraRunning: { object in
                     self.cameraReads.append(object)
@@ -209,6 +210,42 @@ final class PrivacyMonitorTests: XCTestCase {
         XCTAssertEqual(hardware.processReads, 2)
         XCTAssertEqual(hardware.inputReads.count, 3)
         XCTAssertEqual(monitor.value, ShellPrivacy())
+    }
+
+    func testTopologyCallbacksClearAnActiveInputWhoseStopWasMissed() throws {
+        let hardware = Hardware()
+        hardware.inputs[10] = true
+        let monitor = PrivacyMonitor(hardware: hardware.operations)
+        defer { monitor.setListening(false) }
+        monitor.setListening(true)
+        XCTAssertEqual(monitor.value?.microphone, true)
+
+        hardware.inputs[10] = false
+        hardware.processes = [10, 20, 40]
+        try hardware.audioChanged(AudioObjectID(kAudioObjectSystemObject), [ShellAudio.processesAddress])
+
+        XCTAssertEqual(monitor.value?.microphone, false)
+        XCTAssertEqual(hardware.inputReads.filter { $0 == 10 }.count, 2)
+        XCTAssertEqual(hardware.inputReads.filter { $0 == 20 }.count, 1)
+    }
+
+    func testTopologyRecheckKeepsAnActiveInputWhoseReadFails() throws {
+        let hardware = Hardware()
+        hardware.inputs[10] = true
+        let monitor = PrivacyMonitor(hardware: hardware.operations)
+        defer { monitor.setListening(false) }
+        monitor.setListening(true)
+
+        hardware.unreadableInputs = [10]
+        hardware.processes = [10, 20, 40]
+        try hardware.audioChanged(AudioObjectID(kAudioObjectSystemObject), [ShellAudio.processesAddress])
+        XCTAssertEqual(monitor.value?.microphone, true)
+
+        hardware.unreadableInputs = []
+        hardware.inputs[10] = false
+        hardware.processes = [10, 20]
+        try hardware.audioChanged(AudioObjectID(kAudioObjectSystemObject), [ShellAudio.processesAddress])
+        XCTAssertEqual(monitor.value?.microphone, false)
     }
 
     func testActivityCallbacksFilterAddressesAndReadOnlyTheChangedObject() throws {

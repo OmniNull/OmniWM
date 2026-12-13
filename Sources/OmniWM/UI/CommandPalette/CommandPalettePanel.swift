@@ -111,6 +111,7 @@ final class CommandPalettePanel {
         ) { [weak manager] in
             manager?.commandPaletteSource(bundled: true)
         }
+        configureServices(presenter, manager: manager, controller: controller)
         presenter.onQuery = { [weak controller] query in
             guard let controller, controller.searchText != query else { return }
             controller.searchText = query
@@ -138,6 +139,23 @@ final class CommandPalettePanel {
         shell = presenter
         rebuildFromBundled = false
         return true
+    }
+
+    private func configureServices(
+        _ presenter: CommandPaletteShellPresenter, manager: WorkspaceBarManager?,
+        controller: CommandPaletteController
+    ) {
+        presenter.commandManager = manager
+        presenter.desktopPresentations = manager?.shellDesktopPresentations
+        presenter.desktopPrompts = manager?.shellPermissionPrompts
+        presenter.beginDesktopFocus = { [weak controller] window, child in
+            guard let controller else { throw ShellResourceFailure("source_surface_unavailable") }
+            return try controller.beginShellDesktopFocus(window, child: child)
+        }
+        presenter.onDesktopSessionRetired = { [weak controller, weak presenter] in
+            guard let controller, let presenter, controller.presentation.shell === presenter else { return }
+            controller.shellDesktopFocus = nil
+        }
     }
 
     func showContent() {

@@ -119,8 +119,10 @@ final class MediaControllerTests: XCTestCase {
         XCTAssertEqual(controller.media?.artwork, "media/a1")
         XCTAssertEqual(controller.bitmap("media/a1")?.width, 1)
         XCTAssertNil(controller.bitmap("media/other"))
-        XCTAssertNotNil(ShellResources(motion: MotionPolicy(animationsEnabled: false), media: controller)
-            .bitmap("media/a1"))
+        XCTAssertNotNil(
+            ShellResources(motion: MotionPolicy(animationsEnabled: false), media: controller)
+                .bitmap("media/a1")
+        )
 
         controller.perform(.seek(seconds: 5))
         await wait(in: changes) { $0.count >= 2 }

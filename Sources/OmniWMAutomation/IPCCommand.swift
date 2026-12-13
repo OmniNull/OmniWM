@@ -17,6 +17,7 @@ public enum IPCCommand: Equatable, Sendable {
     case toggleFloatingFocus
     case rescueOffscreenWindows
     case workspaceLayout(IPCWorkspaceLayoutCommand)
+    case inactiveDimming(IPCInactiveDimmingCommand)
     case fullscreen(IPCFullscreenCommand)
     case presentation(IPCPresentationCommand)
     case media(IPCMediaCommand)
@@ -60,6 +61,8 @@ public enum IPCCommand: Equatable, Sendable {
             .rescueOffscreenWindows
         case let .workspaceLayout(command):
             .workspaceLayout(command.name)
+        case let .inactiveDimming(command):
+            .inactiveDimming(command.name)
         case let .fullscreen(command):
             .fullscreen(command)
         case let .presentation(command):
@@ -115,6 +118,8 @@ public enum IPCCommand: Equatable, Sendable {
         case .rescueOffscreenWindows: self = try arguments.requireNoArguments(.rescueOffscreenWindows)
         case let .workspaceLayout(name):
             self = try .workspaceLayout(IPCWorkspaceLayoutCommand(name: name, arguments: arguments))
+        case let .inactiveDimming(name):
+            self = try .inactiveDimming(IPCInactiveDimmingCommand(name: name, arguments: arguments))
         case let .fullscreen(name):
             self = try .fullscreen(arguments.requireNoArguments(name))
         case let .presentation(name):

@@ -16,6 +16,8 @@ public struct IPCRuleDefinition: Codable, Equatable, Sendable {
     public let initialContainerPrimarySpan: Double?
     public let minWidth: Double?
     public let minHeight: Double?
+    public let borderPlacement: IPCRuleBorderPlacement?
+    public let exemptFromInactiveDimming: Bool?
     public let scratchpad: Int?
 
     public init(
@@ -31,6 +33,8 @@ public struct IPCRuleDefinition: Codable, Equatable, Sendable {
         initialContainerPrimarySpan: Double? = nil,
         minWidth: Double? = nil,
         minHeight: Double? = nil,
+        borderPlacement: IPCRuleBorderPlacement? = nil,
+        exemptFromInactiveDimming: Bool? = nil,
         scratchpad: Int? = nil
     ) {
         self.bundleId = bundleId
@@ -45,6 +49,8 @@ public struct IPCRuleDefinition: Codable, Equatable, Sendable {
         self.initialContainerPrimarySpan = initialContainerPrimarySpan
         self.minWidth = minWidth
         self.minHeight = minHeight
+        self.borderPlacement = borderPlacement
+        self.exemptFromInactiveDimming = exemptFromInactiveDimming
         self.scratchpad = scratchpad
     }
 }
@@ -214,6 +220,8 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
     public let initialContainerPrimarySpan: Double?
     public let minWidth: Double?
     public let minHeight: Double?
+    public let borderPlacement: IPCRuleBorderPlacement?
+    public let exemptFromInactiveDimming: Bool?
     public let scratchpad: Int?
     public let passThrough: [String]?
     public let specificity: Int
@@ -224,7 +232,8 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, position, bundleId, appNameSubstring, titleSubstring, titleRegex, axRole, axSubrole
         case layout, assignToWorkspace, assignToWorkspaceForAllWindows, initialContainerPrimarySpan
-        case minWidth, minHeight, scratchpad, passThrough, specificity, isValid
+        case minWidth, minHeight, borderPlacement, exemptFromInactiveDimming, scratchpad, passThrough, specificity
+        case isValid
         case invalidRegexMessage, validationMessages
     }
 
@@ -243,6 +252,8 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
         initialContainerPrimarySpan: Double? = nil,
         minWidth: Double? = nil,
         minHeight: Double? = nil,
+        borderPlacement: IPCRuleBorderPlacement? = nil,
+        exemptFromInactiveDimming: Bool? = nil,
         scratchpad: Int? = nil,
         passThrough: [String]? = nil,
         specificity: Int,
@@ -264,6 +275,8 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
         self.initialContainerPrimarySpan = initialContainerPrimarySpan
         self.minWidth = minWidth
         self.minHeight = minHeight
+        self.borderPlacement = borderPlacement
+        self.exemptFromInactiveDimming = exemptFromInactiveDimming
         self.scratchpad = scratchpad
         self.passThrough = passThrough
         self.specificity = specificity
@@ -291,6 +304,8 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
         initialContainerPrimarySpan = try container.decodeIfPresent(Double.self, forKey: .initialContainerPrimarySpan)
         minWidth = try container.decodeIfPresent(Double.self, forKey: .minWidth)
         minHeight = try container.decodeIfPresent(Double.self, forKey: .minHeight)
+        borderPlacement = try container.decodeIfPresent(IPCRuleBorderPlacement.self, forKey: .borderPlacement)
+        exemptFromInactiveDimming = try container.decodeIfPresent(Bool.self, forKey: .exemptFromInactiveDimming)
         scratchpad = try container.decodeIfPresent(Int.self, forKey: .scratchpad)
         passThrough = try container.decodeIfPresent([String].self, forKey: .passThrough)
         specificity = try container.decode(Int.self, forKey: .specificity)
@@ -300,10 +315,22 @@ public struct IPCRuleSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+public struct IPCRuleLayoutSuppression: Codable, Equatable, Sendable {
+    public let windowId: String
+    public let manualOverride: IPCManualWindowOverride
+
+    public init(windowId: String, manualOverride: IPCManualWindowOverride) {
+        self.windowId = windowId
+        self.manualOverride = manualOverride
+    }
+}
+
 public struct IPCRulesQueryResult: Codable, Equatable, Sendable {
     public let rules: [IPCRuleSnapshot]
+    public let suppressedLayouts: [IPCRuleLayoutSuppression]?
 
-    public init(rules: [IPCRuleSnapshot]) {
+    public init(rules: [IPCRuleSnapshot], suppressedLayouts: [IPCRuleLayoutSuppression]? = nil) {
         self.rules = rules
+        self.suppressedLayouts = suppressedLayouts
     }
 }

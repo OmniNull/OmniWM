@@ -7,7 +7,7 @@ import Foundation
 struct ResizeEdge: OptionSet, Hashable, CustomStringConvertible {
     let rawValue: UInt32
 
-    private static let diagonalAccessibilityDescription = String(localized: "Resize diagonally")
+    private static let diagonalAccessibilityDescription = "Resize diagonally"
 
     static let top = ResizeEdge(rawValue: 0b0001)
     static let bottom = ResizeEdge(rawValue: 0b0010)

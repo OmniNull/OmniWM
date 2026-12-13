@@ -11,36 +11,48 @@ extension WMController {
         origin: ManagedFocusOrigin = .keyboardOrProgrammatic,
         raisesWindow: Bool = true,
         defersRetryRaise: Bool = false,
-        requiresWorkerRaise: Bool = false
+        requiresWorkerRaise: Bool = false,
+        gestureLandingOrientation: Monitor.Orientation? = nil,
+        queuesCoveredFocus: Bool = false,
+        checksNiriLandingCoverage: Bool = false,
+        requiresAppliedFocus: Bool = false
     ) -> ManagedFocusRequest? {
         let token = workspaceManager.entry(for: token)?.target.hostedMetadata == nil
             ? token : shellAppWindowManager.activeSheet(for: token) ?? token
         guard let entry = focusableEntry(for: token, origin: origin) else { return nil }
         let handoff = prepareFocusHandoff(for: token)
-        let requiresWorkerRaise = requiresWorkerRaise && !raisesWindow
+        let isSameAppFocus = (defersRetryRaise || gestureLandingOrientation != nil)
+            && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid
+        let needsWorkerRaise = if !raisesWindow, !requiresWorkerRaise, let gestureLandingOrientation {
+            !isSameAppFocus || (gestureLandingOrientation == .horizontal && entry.hiddenState?.offscreenSide != nil)
+        } else {
+            !raisesWindow && requiresWorkerRaise
+        }
         let request = publishManagedFocusRequest(
             entry, origin: origin, defersRetryRaise: defersRetryRaise,
-            requiresWorkerRaise: requiresWorkerRaise
+            requiresWorkerRaise: needsWorkerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
         )
 
-        let allowsRaise = shouldRaiseManagedFocus(origin: request.origin, entry: entry)
+        let allowsRaise = shouldRaiseManagedFocus(request.origin, entry: entry, request: request)
         let applied = applyManagedFocusRequest(
             request,
             entry: entry,
             validatesPointer: false,
             allowsRaise: allowsRaise,
             preferredSameAppSourceToken: handoff.preferredSourceToken,
-            raisesWindow: raisesWindow
+            raisesWindow: raisesWindow,
+            queuesCoveredFocus: queuesCoveredFocus
         )
         settleFocusHandoff(handoff, request: request, applied: applied)
-        if applied, allowsRaise,
-           requiresWorkerRaise || (defersRetryRaise
-               && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid)
-        {
+        if requiresAppliedFocus, !applied {
+            cancelManagedFocusRequest(request)
+            return nil
+        }
+        if applied, allowsRaise, needsWorkerRaise || (defersRetryRaise && isSameAppFocus) {
             dispatchRetryRaise(
                 for: request,
                 refronting: false,
-                acrossFullscreen: requiresWorkerRaise && defersRetryRaise
+                allowsParkedWindow: needsWorkerRaise && defersRetryRaise
             )
         }
         guard entry.axRef != nil else { return request }
@@ -158,7 +170,8 @@ extension WMController {
         _ entry: WindowState,
         origin: ManagedFocusOrigin,
         defersRetryRaise: Bool,
-        requiresWorkerRaise: Bool
+        requiresWorkerRaise: Bool,
+        checksNiriLandingCoverage: Bool
     ) -> ManagedFocusRequest {
         let previousRequestId = intentLedger.activeManagedRequest?.requestId
         let request = intentLedger.beginManagedRequest(
@@ -167,7 +180,9 @@ extension WMController {
             origin: origin
         )
         if defersRetryRaise || requiresWorkerRaise {
-            intentLedger.enableDeferredRetryRaise(for: request, required: requiresWorkerRaise)
+            intentLedger.enableDeferredRetryRaise(
+                for: request, required: requiresWorkerRaise, landing: checksNiriLandingCoverage
+            )
         }
         if let previousRequestId {
             scratchpadStacking.abortScratchpadStacking(matching: previousRequestId)

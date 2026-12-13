@@ -27,6 +27,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
     let currentFrameHint: CGRect?
     let components: AXFrameComponents
     let traceRequestId: UInt64
+    let widthPresetGeneration: WidthPresetGeneration
 
     init(
         requestId: AXFrameRequestId,
@@ -36,7 +37,8 @@ struct AXFrameRetryRequest: Equatable, Sendable {
         frame: CGRect,
         currentFrameHint: CGRect?,
         components: AXFrameComponents = .all,
-        traceRequestId: UInt64 = 0
+        traceRequestId: UInt64 = 0,
+        widthPresetGeneration: WidthPresetGeneration = .none
     ) {
         self.requestId = requestId
         self.pid = pid
@@ -46,6 +48,17 @@ struct AXFrameRetryRequest: Equatable, Sendable {
         self.currentFrameHint = currentFrameHint
         self.components = components
         self.traceRequestId = traceRequestId
+        self.widthPresetGeneration = widthPresetGeneration
+    }
+
+    func applicationTarget(windowId: Int) -> AXFrameApplicationTarget {
+        AXFrameApplicationTarget(
+            pid: pid,
+            window: AXWindowRef(element: expectedWindow.element, windowId: windowId),
+            frame: frame,
+            components: components,
+            widthPresetGeneration: widthPresetGeneration
+        )
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -56,6 +69,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
             && lhs.frame == rhs.frame
             && lhs.currentFrameHint == rhs.currentFrameHint
             && lhs.components == rhs.components
+            && lhs.widthPresetGeneration == rhs.widthPresetGeneration
     }
 }
 
@@ -67,6 +81,7 @@ struct AXFrameTerminalRefusal: Equatable {
     let failureReason: AXFrameWriteFailureReason
     let requestId: AXFrameRequestId
     let traceRequestId: UInt64
+    let rechecksObservedWidth: Bool
 
     init(
         pid: pid_t,
@@ -75,7 +90,8 @@ struct AXFrameTerminalRefusal: Equatable {
         observedFrame: CGRect,
         failureReason: AXFrameWriteFailureReason,
         requestId: AXFrameRequestId = 0,
-        traceRequestId: UInt64 = 0
+        traceRequestId: UInt64 = 0,
+        rechecksObservedWidth: Bool = false
     ) {
         self.pid = pid
         self.windowId = windowId
@@ -84,6 +100,7 @@ struct AXFrameTerminalRefusal: Equatable {
         self.failureReason = failureReason
         self.requestId = requestId
         self.traceRequestId = traceRequestId
+        self.rechecksObservedWidth = rechecksObservedWidth
     }
 }
 

@@ -19,11 +19,17 @@ extension ConfigScriptEventObservers {
         if kinds.contains(.windowMoveToWorkspace) { manager.scriptWindowMoveObserver = self }
     }
 
-    func detachWindowEdges(from controller: WMController) {
+    func detachWindowEdges(from controller: WMController, kinds: Set<ConfigScriptEventKind>) {
         let manager = controller.workspaceManager
-        if manager.scriptWindowOpenObserver === self { manager.scriptWindowOpenObserver = nil }
-        if manager.scriptWindowCloseObserver === self { manager.scriptWindowCloseObserver = nil }
-        if manager.scriptWindowMoveObserver === self { manager.scriptWindowMoveObserver = nil }
+        if kinds.contains(.windowOpen), manager.scriptWindowOpenObserver === self {
+            manager.scriptWindowOpenObserver = nil
+        }
+        if kinds.contains(.windowClose), manager.scriptWindowCloseObserver === self {
+            manager.scriptWindowCloseObserver = nil
+        }
+        if kinds.contains(.windowMoveToWorkspace), manager.scriptWindowMoveObserver === self {
+            manager.scriptWindowMoveObserver = nil
+        }
     }
 
     func windowOpened(_ token: WindowToken, in manager: WorkspaceManager) {

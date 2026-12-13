@@ -46,7 +46,7 @@ final class HostedChildPresentationTests: XCTestCase {
             named: fixture.icon
         )
         let parent = try XCTUnwrap(cards.first { $0.handle.id == fixture.parent.token })
-        XCTAssertEqual(parent.toolTip, fixture.parentTitle + " — " + String(localized: "Dialog open"))
+        XCTAssertEqual(parent.toolTip, fixture.parentTitle + " — " + "Dialog open")
         fixture.base.management.manager.windows[sheet.token]?.close()
         XCTAssertNil(manager.entry(for: sheet.token))
 
@@ -92,7 +92,7 @@ final class HostedChildPresentationTests: XCTestCase {
             XCTAssertEqual(utility.frame, fixture.base.management.manager.windows[fixture.utility.token]?.frame)
             XCTAssertEqual(
                 snapshot.windows[parentHandle]?.title,
-                fixture.parentTitle + " — " + String(localized: "Dialog open")
+                fixture.parentTitle + " — " + "Dialog open"
             )
             try fixture.confirmFocus(sheet)
             XCTAssertEqual(manager.selectedManagedToken, sheet.token)

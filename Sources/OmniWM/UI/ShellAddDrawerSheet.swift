@@ -45,7 +45,7 @@ struct ShellAddDrawerSheet: View {
             }
             .disabled(adding || panels.loading || available.isEmpty)
             if !panels.loading, available.isEmpty, !panels.hasFailure(for: request) {
-                SettingsCaption(localized: "No widgets with panels are available in this style.")
+                SettingsCaption("No widgets with panels are available in this style.")
             }
             failures(candidates: candidates, values: values)
             ShellDrawerPanelStatus(panels: panels, request: request, disabled: adding)

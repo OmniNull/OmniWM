@@ -19,39 +19,23 @@ enum FocusNavigationAction: Equatable, Hashable {
     case columnFirst
     case columnLast
     case column(Int)
-    case centerColumn
+    case alignColumn(ColumnAlignment)
     case centerVisibleColumns
 }
 
 extension FocusNavigationAction {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case .previous: LocalizedStringResource(
-                "command.focus.previous", defaultValue: "Focus Previously Focused Window", table: "Commands",
-                bundle: .omniWM
-            )
-        case .downOrLeft: LocalizedStringResource(
-                "command.focus.traverseBackward", defaultValue: "Traverse Backward", table: "Commands", bundle: .omniWM
-            )
-        case .upOrRight: LocalizedStringResource(
-                "command.focus.traverseForward", defaultValue: "Traverse Forward", table: "Commands", bundle: .omniWM
-            )
-        case .columnFirst: LocalizedStringResource(
-                "command.focus.columnFirst", defaultValue: "Focus First Column", table: "Commands", bundle: .omniWM
-            )
-        case .columnLast: LocalizedStringResource(
-                "command.focus.columnLast", defaultValue: "Focus Last Column", table: "Commands", bundle: .omniWM
-            )
-        case let .column(idx): LocalizedStringResource(
-                "command.focus.column", defaultValue: "Focus Column \(idx + 1)", table: "Commands", bundle: .omniWM
-            )
-        case .centerColumn: LocalizedStringResource(
-                "command.focus.centerColumn", defaultValue: "Center Focused Column", table: "Commands", bundle: .omniWM
-            )
-        case .centerVisibleColumns: LocalizedStringResource(
-                "command.focus.centerVisibleColumns", defaultValue: "Center Visible Columns", table: "Commands",
-                bundle: .omniWM
-            )
+        case .previous: "Focus Previously Focused Window"
+        case .downOrLeft: "Traverse Backward"
+        case .upOrRight: "Traverse Forward"
+        case .columnFirst: "Focus First Column"
+        case .columnLast: "Focus Last Column"
+        case let .column(idx): "Focus Column \(idx + 1)"
+        case .alignColumn(.left): "Align Focused Column Left"
+        case .alignColumn(.center): "Center Focused Column"
+        case .alignColumn(.right): "Align Focused Column Right"
+        case .centerVisibleColumns: "Center Visible Columns"
         case .windowInColumn,
              .windowTop,
              .windowBottom,
@@ -63,43 +47,22 @@ extension FocusNavigationAction {
         }
     }
 
-    private func windowTitle() -> LocalizedStringResource {
+    private func windowTitle() -> String {
         switch self {
-        case let .windowInColumn(idx): LocalizedStringResource(
-                "command.focus.windowInColumn", defaultValue: "Focus Window \(idx) in Column", table: "Commands",
-                bundle: .omniWM
-            )
-        case .windowTop: LocalizedStringResource(
-                "command.focus.windowTop", defaultValue: "Focus First Window in Column", table: "Commands",
-                bundle: .omniWM
-            )
-        case .windowBottom: LocalizedStringResource(
-                "command.focus.windowBottom", defaultValue: "Focus Last Window in Column", table: "Commands",
-                bundle: .omniWM
-            )
-        case .windowDownOrTop: LocalizedStringResource(
-                "command.focus.windowDownOrTop", defaultValue: "Focus Next Window (Wrap)", table: "Commands",
-                bundle: .omniWM
-            )
-        case .windowUpOrBottom: LocalizedStringResource(
-                "command.focus.windowUpOrBottom", defaultValue: "Focus Previous Window (Wrap)", table: "Commands",
-                bundle: .omniWM
-            )
-        case .windowOrWorkspaceDown: LocalizedStringResource(
-                "command.focus.windowOrWorkspaceDown", defaultValue: "Focus Window or Workspace Down",
-                table: "Commands", bundle: .omniWM
-            )
-        case .windowOrWorkspaceUp: LocalizedStringResource(
-                "command.focus.windowOrWorkspaceUp", defaultValue: "Focus Window or Workspace Up", table: "Commands",
-                bundle: .omniWM
-            )
+        case let .windowInColumn(idx): "Focus Window \(idx) in Column"
+        case .windowTop: "Focus First Window in Column"
+        case .windowBottom: "Focus Last Window in Column"
+        case .windowDownOrTop: "Focus Next Window (Wrap)"
+        case .windowUpOrBottom: "Focus Previous Window (Wrap)"
+        case .windowOrWorkspaceDown: "Focus Window or Workspace Down"
+        case .windowOrWorkspaceUp: "Focus Window or Workspace Up"
         case .previous,
              .downOrLeft,
              .upOrRight,
              .columnFirst,
              .columnLast,
              .column,
-             .centerColumn,
+             .alignColumn,
              .centerVisibleColumns:
             actionDisplayName()
         }
@@ -133,8 +96,12 @@ extension FocusNavigationAction {
             .focus(.columnFirst)
         case .columnLast:
             .focus(.columnLast)
-        case .centerColumn:
-            .focus(.centerColumn)
+        case .alignColumn(.left):
+            .focus(.alignColumnLeft)
+        case .alignColumn(.center):
+            .focus(.alignColumnCenter)
+        case .alignColumn(.right):
+            .focus(.alignColumnRight)
         case .centerVisibleColumns:
             .focus(.centerVisibleColumns)
         }
@@ -156,7 +123,7 @@ extension FocusNavigationAction {
              .columnFirst,
              .columnLast,
              .column,
-             .centerColumn,
+             .alignColumn,
              .centerVisibleColumns:
             .niri
         }

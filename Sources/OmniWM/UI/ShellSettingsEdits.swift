@@ -27,7 +27,7 @@ enum ShellSettingsEdits {
 extension View {
     func shellSettingsError(
         _ error: Binding<String?>,
-        title: LocalizedStringKey = "Unable to Save Shell Settings"
+        title: String = "Unable to Save Shell Settings"
     ) -> some View {
         alert(title, isPresented: Binding(
             get: { error.wrappedValue != nil },

@@ -163,8 +163,10 @@ extension WMController {
         case nil: 0
         }
         let hidden = scriptHiddenReason(entry) << OMNI_CONFIG_DETAIL_HIDDEN_SHIFT
-        return UInt8(layout | override | hidden | (visible ? OMNI_CONFIG_DETAIL_VISIBLE : 0)
-            | (appHidden ? OMNI_CONFIG_DETAIL_APP_HIDDEN : 0))
+        return UInt8(
+            layout | override | hidden | (visible ? OMNI_CONFIG_DETAIL_VISIBLE : 0)
+                | (appHidden ? OMNI_CONFIG_DETAIL_APP_HIDDEN : 0)
+        )
     }
 
     func writeScriptAppName(_ entry: borrowing WindowState, to row: inout ConfigScriptSnapshotWriter) -> Bool {

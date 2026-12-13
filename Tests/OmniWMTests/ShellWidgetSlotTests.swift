@@ -150,6 +150,48 @@ final class ShellWidgetSlotTests: XCTestCase {
         withExtendedLifetime(hosts) {}
     }
 
+    func testReleasingAButtonInTheCutPartOfASlotCancelsTheClick() throws {
+        let widget = try ShellRenderedWidget(name: "wide-button", source: """
+        function render(ctx)
+            return ui.box{ w = 40, h = 20, onPress = function() end, onClick = 'focus left' }
+        end
+        """)
+        widget.render(ShellBarData())
+        let size = widget.surface.size
+        let view = widget.surface.view
+        let slot = ShellWidgetSlot(
+            widget: WorkspaceBarShellWidget(id: "wide-button", size: size, lane: .leading),
+            view: view,
+            cuttable: true
+        )
+        let host = NSHostingView(rootView: slot.frame(width: size.width / 2, height: size.height))
+        host.frame = CGRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        let shown = try XCTUnwrap(widget.surface.visibleBounds)
+        let inside = CGPoint(x: shown.midX, y: shown.midY)
+        let outside = CGPoint(x: (shown.maxX + view.bounds.maxX) / 2, y: shown.midY)
+        XCTAssertTrue(view.bounds.contains(outside))
+        XCTAssertFalse(shown.contains(outside))
+
+        func event(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: 0,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+            ))
+        }
+
+        view.mouseDown(with: try event(.leftMouseDown, at: inside))
+        view.mouseDragged(with: try event(.leftMouseDragged, at: outside))
+        view.mouseUp(with: try event(.leftMouseUp, at: outside))
+        XCTAssertEqual(widget.events.map(\.event.phase), [.down, .cancel])
+
+        widget.events.removeAll()
+        view.mouseDown(with: try event(.leftMouseDown, at: inside))
+        view.mouseUp(with: try event(.leftMouseUp, at: inside))
+        XCTAssertEqual(widget.events.map(\.event.phase), [.down, .up, nil])
+        withExtendedLifetime(host) {}
+    }
+
     func testAnUncutSlotLeavesItsWidgetUnclippedAndFollowsItsHostsMoves() throws {
         let size = CGSize(width: 40, height: 20)
         let view = NSView()

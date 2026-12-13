@@ -1199,8 +1199,10 @@ final class OverviewStructuralCommandTests: XCTestCase {
             overview.onPrepareActivation = controller.windowActionHandler.prepareOverviewSelection
             overview.open()
             overview.onAnimationComplete(state: .open)
-            let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-                .compactMap { $0 as? OverviewView }.first)
+            let view = try XCTUnwrap(
+                overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                    .compactMap { $0 as? OverviewView }.first
+            )
             if targetLayout == .niri {
                 XCTAssertEqual(view.layout.window(for: target)?.originalFrame, parked)
             }
@@ -1255,8 +1257,10 @@ final class OverviewStructuralCommandTests: XCTestCase {
         overview.onPrepareActivation = controller.windowActionHandler.prepareOverviewSelection
         refresh.displayLinkActivationForTests = { _ in true }
 
-        XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToFirst), selectedHandle: target)?
-            .didMutate == true)
+        XCTAssertTrue(
+            overview.executeStructuralHotkey(.column(.moveToFirst), selectedHandle: target)?
+                .didMutate == true
+        )
         XCTAssertTrue(engine.hasAnyColumnAnimationsRunning(in: workspaceId))
         let state = controller.workspaceManager.niriViewportState(for: workspaceId)
         var previous = state
@@ -1318,8 +1322,10 @@ final class OverviewStructuralCommandTests: XCTestCase {
 
         let overview = try prepareDragOverview(fixture).overview
         let moved = handles[5]
-        XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToIndex(3)), selectedHandle: moved)?
-            .didMutate == true)
+        XCTAssertTrue(
+            overview.executeStructuralHotkey(.column(.moveToIndex(3)), selectedHandle: moved)?
+                .didMutate == true
+        )
 
         let reordered = engine.columns(in: workspaceId)
         XCTAssertEqual(
@@ -1382,8 +1388,10 @@ final class OverviewStructuralCommandTests: XCTestCase {
         let before = try XCTUnwrap(engine.captureWindowFrames(in: workspaceId)[focused.id])
         let overview = try prepareDragOverview(fixture).overview
         let moved = handles[2]
-        XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToIndex(4)), selectedHandle: moved)?
-            .didMutate == true)
+        XCTAssertTrue(
+            overview.executeStructuralHotkey(.column(.moveToIndex(4)), selectedHandle: moved)?
+                .didMutate == true
+        )
         while let task = refresh.layoutState.activeRefreshTask { await task.value }
 
         let reordered = engine.projectedColumns(in: workspaceId).flatMap { $0.windows.map(\.token) }
@@ -1392,16 +1400,20 @@ final class OverviewStructuralCommandTests: XCTestCase {
         XCTAssertEqual(after.minX, before.minX)
         XCTAssertEqual(overview.selectedWindowHandle, moved)
 
-        XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToIndex(3)), selectedHandle: moved)?
-            .didMutate == true)
+        XCTAssertTrue(
+            overview.executeStructuralHotkey(.column(.moveToIndex(3)), selectedHandle: moved)?
+                .didMutate == true
+        )
         while let task = refresh.layoutState.activeRefreshTask { await task.value }
         let afterSecondMove = try XCTUnwrap(engine.captureWindowFrames(in: workspaceId)[focused.id])
         XCTAssertEqual(afterSecondMove.minX, before.minX)
         XCTAssertEqual(fixture.focusRecorder.callCount, 0)
 
         if excludingTrailingColumn {
-            XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToIndex(4)), selectedHandle: moved)?
-                .didMutate == true)
+            XCTAssertTrue(
+                overview.executeStructuralHotkey(.column(.moveToIndex(4)), selectedHandle: moved)?
+                    .didMutate == true
+            )
             while let task = refresh.layoutState.activeRefreshTask { await task.value }
             let workingFrame = controller.niriWorkingFrame(for: fixture.monitor)
             let frameBeforeSelection = try XCTUnwrap(engine.captureWindowFrames(in: workspaceId)[moved.id])
@@ -1449,8 +1461,10 @@ final class OverviewStructuralCommandTests: XCTestCase {
             overview.windowSession.createWindows(controller: overview, monitors: [fixture.monitor], palette: .default)
             overview.windowSession.updateWindowDisplays(state: .open)
             defer { overview.windowSession.closeWindows() }
-            let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-                .compactMap { $0 as? OverviewView }.first)
+            let view = try XCTUnwrap(
+                overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                    .compactMap { $0 as? OverviewView }.first
+            )
             overview.input.selectTab(selected, on: fixture.monitor.id)
             overview.input.adjustScrollOffset(by: -80, on: fixture.monitor.id)
             let ribbon = try XCTUnwrap(view.layout.workspaceSections.first { $0.workspaceId == workspaceId })
@@ -1507,10 +1521,14 @@ final class OverviewStructuralCommandTests: XCTestCase {
             )
             let sourceScrollOffset = view.layout.scrollOffset
 
-            XCTAssertTrue(overview.executeStructuralHotkey(.workspace(.moveTo(2)), selectedHandle: selected)?
-                .didMutate == true)
-            XCTAssertTrue(overview.executeStructuralHotkey(.column(.moveToFirst), selectedHandle: selected)?
-                .didMutate == true)
+            XCTAssertTrue(
+                overview.executeStructuralHotkey(.workspace(.moveTo(2)), selectedHandle: selected)?
+                    .didMutate == true
+            )
+            XCTAssertTrue(
+                overview.executeStructuralHotkey(.column(.moveToFirst), selectedHandle: selected)?
+                    .didMutate == true
+            )
             while let task = refresh.layoutState.activeRefreshTask { await task.value }
 
             let movedFrame = try XCTUnwrap(view.layout.window(for: selected)?.overviewFrame)

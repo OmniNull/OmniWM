@@ -10,7 +10,7 @@ struct AdvancedMatchersEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SettingsCaption(localized: "Narrow a rule to specific windows within an app.")
+            SettingsCaption("Narrow a rule to specific windows within an app.")
 
             Picker("Title Match", selection: $draft.titleMatcherMode) {
                 ForEach(TitleMatcherMode.allCases) { mode in

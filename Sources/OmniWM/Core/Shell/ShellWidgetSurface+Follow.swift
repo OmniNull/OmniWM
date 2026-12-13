@@ -339,9 +339,16 @@ extension ShellWidgetSurface {
                 continue
             }
             let presentation = currentPresentation(of: target)
-            commands.append(bound
-                ? boundCommand(shape, of: target, presentation: presentation, active: manipulation?.target == target)
-                : followerCommand(shape, of: target, presentation: presentation))
+            commands.append(
+                bound
+                    ? boundCommand(
+                        shape,
+                        of: target,
+                        presentation: presentation,
+                        active: manipulation?.target == target
+                    )
+                    : followerCommand(shape, of: target, presentation: presentation)
+            )
         }
     }
 

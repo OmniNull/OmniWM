@@ -20,7 +20,7 @@ struct StatusMenuSettingsTab: View {
                     .settingsField(.statusMenuShowMenuItems)
                     .id("Show OmniWM Items")
                 SettingsCaption(
-                    localized: "Show Controls is the master switch for the controls grid. OmniWM Items are Settings, App Rules, updates, and the Advanced, Diagnostics, and Help pages; Quit always stays available."
+                    "Show Controls is the master switch for the controls grid. OmniWM Items are Settings, App Rules, updates, and the Advanced, Diagnostics, and Help pages; Quit always stays available."
                 )
             }
             Section("Controls") {
@@ -33,7 +33,7 @@ struct StatusMenuSettingsTab: View {
                     .id("Show \(control.label)")
                 }
                 SettingsCaption(
-                    localized: "Turn off a control to remove its tile from the status menu. The underlying feature keeps its current state."
+                    "Turn off a control to remove its tile from the status menu. The underlying feature keeps its current state."
                 )
             }
             Section("OmniWM Items") {
@@ -46,7 +46,7 @@ struct StatusMenuSettingsTab: View {
                     .id("Show \(item.title)")
                 }
                 SettingsCaption(
-                    localized: "Hide individual OmniWM items from the status menu. Turn off Show OmniWM Items to hide the whole group at once."
+                    "Hide individual OmniWM items from the status menu. Turn off Show OmniWM Items to hide the whole group at once."
                 )
             }
         }

@@ -10,6 +10,42 @@ final class NiriProjectionCommandTests: XCTestCase {
     private let workingFrame = CGRect(x: 0, y: 0, width: 1200, height: 800)
     private let gap: CGFloat = 12
 
+    func testAlignColumnMatchesEquivalentVisibleTree() {
+        for alignment in [ColumnAlignment.left, .right] {
+            let projected = makeColumnFixture(includeHidden: true)
+            let baseline = makeColumnFixture(includeHidden: false)
+            configureColumnSpans(projected.engine, workspaceId: projected.workspaceId, width: 420)
+            configureColumnSpans(baseline.engine, workspaceId: baseline.workspaceId, width: 420)
+            installProjection(projected)
+            installProjection(baseline)
+            var projectedState = ViewportState(activeColumnIndex: 2, selectedNodeId: projected.b.id)
+            var baselineState = ViewportState(activeColumnIndex: 1, selectedNodeId: baseline.b.id)
+            projectedState.jumpOffset(to: 137)
+            baselineState.jumpOffset(to: 137)
+            let context: (WorkspaceDescriptor.ID) -> NiriInteractionContext = { [workingFrame, gap] in
+                .init(
+                    workspaceId: $0,
+                    motion: .disabled,
+                    workingFrame: workingFrame,
+                    gaps: gap,
+                    orientation: .horizontal
+                )
+            }
+
+            XCTAssertTrue(
+                projected.engine.alignColumn(alignment, context: context(projected.workspaceId), state: &projectedState)
+            )
+            XCTAssertTrue(
+                baseline.engine.alignColumn(alignment, context: context(baseline.workspaceId), state: &baselineState)
+            )
+
+            XCTAssertEqual(projectedState.viewOffset, baselineState.viewOffset)
+            XCTAssertNotEqual(projectedState.viewOffset, 137)
+            XCTAssertEqual(projectedState.activeColumnIndex, 2)
+            XCTAssertEqual(projectedState.selectedNodeId, projected.b.id)
+        }
+    }
+
     func testViewportCommandsMatchEquivalentVisibleTree() throws {
         let projected = makeColumnFixture(includeHidden: true)
         let baseline = makeColumnFixture(includeHidden: false)
@@ -24,7 +60,8 @@ final class NiriProjectionCommandTests: XCTestCase {
         baselineState.jumpOffset(to: 137)
 
         XCTAssertEqual(
-            projected.engine.centerColumn(
+            projected.engine.alignColumn(
+                .center,
                 context: .init(
                     workspaceId: projected.workspaceId,
                     motion: .disabled,
@@ -34,7 +71,8 @@ final class NiriProjectionCommandTests: XCTestCase {
                 ),
                 state: &projectedState
             ),
-            baseline.engine.centerColumn(
+            baseline.engine.alignColumn(
+                .center,
                 context: .init(
                     workspaceId: baseline.workspaceId,
                     motion: .disabled,
@@ -147,7 +185,7 @@ final class NiriProjectionCommandTests: XCTestCase {
         let consumeFixture = makeColumnFixture(includeHidden: true)
         installProjection(consumeFixture)
         var consumeState = ViewportState(activeColumnIndex: 0, selectedNodeId: consumeFixture.a.id)
-        XCTAssertTrue(
+        XCTAssertEqual(
             consumeFixture.engine.consumeOrExpelWindow(
                 consumeFixture.a,
                 direction: .right,
@@ -160,7 +198,8 @@ final class NiriProjectionCommandTests: XCTestCase {
                 ),
                 state: &consumeState,
                 allowEdgeWrap: false
-            )
+            ),
+            .changed
         )
         XCTAssertEqual(
             consumeFixture.engine.columns(in: consumeFixture.workspaceId).map { $0.windowNodes.map(\.token) },
@@ -248,7 +287,7 @@ final class NiriProjectionCommandTests: XCTestCase {
         projectedState.jumpOffset(to: 75)
         baselineState.jumpOffset(to: 75)
 
-        XCTAssertTrue(
+        XCTAssertEqual(
             projected.engine.consumeOrExpelWindow(
                 projected.b,
                 direction: .left,
@@ -261,9 +300,10 @@ final class NiriProjectionCommandTests: XCTestCase {
                 ),
                 state: &projectedState,
                 allowEdgeWrap: false
-            )
+            ),
+            .changed
         )
-        XCTAssertTrue(
+        XCTAssertEqual(
             baseline.engine.consumeOrExpelWindow(
                 baseline.b,
                 direction: .left,
@@ -276,7 +316,8 @@ final class NiriProjectionCommandTests: XCTestCase {
                 ),
                 state: &baselineState,
                 allowEdgeWrap: false
-            )
+            ),
+            .changed
         )
 
         XCTAssertEqual(projectedState.viewOffset, baselineState.viewOffset)

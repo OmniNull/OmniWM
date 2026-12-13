@@ -18,6 +18,11 @@ enum AppAXContextRegistry {
         task: Task<AppAXContext?, Error>
     )] = [:]
 
+    @inline(__always)
+    static func hasOutstandingFrameWrite(for token: WindowToken) -> Bool {
+        contexts[token.pid]?.frameDelivery.hasOutstandingFrameWrite(for: token.windowId) == true
+    }
+
     static func aggregateRuntimeMailboxDepths() -> AppAXMailboxDepths {
         contexts.values.reduce(into: AppAXMailboxDepths()) { depths, context in
             depths.add(context.frameDelivery.runtimeMailboxDepths)

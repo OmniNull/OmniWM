@@ -132,6 +132,42 @@ final class NiriSettledCoverageTests: NiriInteractionTestCase {
         XCTAssertEqual(recovered, -(horizontalWorkingFrame.width - traceGap - traceSelectedSpan))
     }
 
+    func testSharedEdgeCoverageCountsOnlyAReadyNeighbor() {
+        let screen = CGRect(x: 0, y: 0, width: 900, height: 400)
+        let source = monitorContext(displayId: 1, frame: screen)
+        let neighbor = monitorContext(displayId: 2, frame: screen.offsetBy(dx: screen.width, dy: screen.height / 5))
+        let span = screen.width * 2 / 3
+        let uncovered = screen.width - span
+        let semanticOffset = -uncovered / 2
+        for scale: CGFloat in [1, 2] {
+            var input = NiriSettledCoverageEvaluator.Input(
+                containerSpans: [span, span, span], selectedIndex: 1, activeIndex: 1,
+                semanticOffset: semanticOffset, gap: 0, workingFrame: screen, sourceMonitor: source,
+                monitors: [source, neighbor], orientation: .horizontal, scale: scale
+            )
+            XCTAssertEqual(NiriSettledCoverageEvaluator.bestOffset(for: input), -uncovered)
+            input.readySharedEdgeColumns = [2]
+            XCTAssertEqual(NiriSettledCoverageEvaluator.bestOffset(for: input), semanticOffset)
+        }
+    }
+
+    func testSharedEdgeRequiresAreaOnBothSidesOfTheSameSeam() {
+        let screen = CGRect(x: -400, y: 40, width: 400, height: 200)
+        let source = monitorContext(displayId: 1, frame: screen)
+        let fragment = CGRect(x: -40, y: 100, width: 90, height: 80)
+        func crosses(_ frame: CGRect, neighbor: CGRect) -> Bool {
+            NiriMonitorPlaneGeometry.sharedHorizontalOverflowEdge(
+                frame, source: source, monitors: [source, monitorContext(displayId: 2, frame: neighbor)]
+            ) != nil
+        }
+        let adjacent = screen.offsetBy(dx: screen.width, dy: screen.height / 2)
+        XCTAssertTrue(crosses(fragment, neighbor: adjacent))
+        XCTAssertFalse(crosses(fragment.offsetBy(dx: screen.maxX - fragment.maxX, dy: 0), neighbor: adjacent))
+        XCTAssertFalse(crosses(fragment.offsetBy(dx: screen.maxX - fragment.minX, dy: 0), neighbor: adjacent))
+        XCTAssertFalse(crosses(fragment, neighbor: adjacent.offsetBy(dx: fragment.width / 2, dy: 0)))
+        XCTAssertFalse(crosses(fragment, neighbor: screen.offsetBy(dx: screen.width, dy: screen.height)))
+    }
+
     func testOnePhysicalPixelGainStaysAndTwoPixelGainMoves() {
         let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
         let source = monitorContext(displayId: 30, frame: frame)

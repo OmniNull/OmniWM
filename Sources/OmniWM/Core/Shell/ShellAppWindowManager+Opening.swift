@@ -18,25 +18,59 @@ extension ShellAppWindowManager {
         open(appID, bundle: bundle, newInstance: true)
     }
 
+    private func makeRuntime(_ cached: ShellAppDefinition) -> (ShellAppRuntime, NSWindow)? {
+        let resources = ShellResources(motion: controller.motionPolicy)
+        let permissions = controller.workspaceBarManager.shellPermissions
+        let apps = controller.shellAppCatalog.directory.resolvingSymlinksInPath().standardizedFileURL.path
+        guard cached.folder.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == apps
+        else {
+            let window = makeWindow(cached)
+            return (
+                ShellAppRuntime(definition: cached, window: window, resources: resources, permissions: permissions),
+                window
+            )
+        }
+        do {
+            guard try ShellStyleInstaller.receipt(in: cached.folder) != nil else {
+                guard cached.component?.consent?.key.hasPrefix("origin:") != true else { return nil }
+                let fresh = try ShellAppDefinition.load(id: cached.id, folder: cached.folder)
+                let window = makeWindow(fresh)
+                return (
+                    ShellAppRuntime(definition: fresh, window: window, resources: resources, permissions: permissions),
+                    window
+                )
+            }
+            let snapshot = try ShellAppSnapshot(of: cached.folder, apps: controller.shellAppCatalog.directory)
+            let admitted = try ShellAppDefinition.load(id: cached.id, folder: snapshot.folder, home: cached.folder)
+            let window = makeWindow(admitted)
+            let runtime = ShellAppRuntime(
+                definition: admitted, window: window, resources: resources, permissions: permissions, snapshot: snapshot
+            )
+            return (runtime, window)
+        } catch {
+            return nil
+        }
+    }
+
     @discardableResult
     func open(
         _ definition: ShellAppDefinition,
         in workspace: WorkspaceDescriptor.ID,
         newInstance: Bool = false
     ) -> Bool {
-        guard !isShuttingDown else { return false }
+        guard !isShuttingDown,
+              !controller.workspaceBarManager.shellConfiguration.changingApps.contains(definition.id)
+        else { return false }
         if !newInstance, let token = existingWindow(for: definition.id) {
             return navigateToHostedWindow(token)
         }
-        let window = makeWindow(definition)
-        let session = ShellAppRuntime(
-            definition: definition, window: window, resources: ShellResources(motion: controller.motionPolicy),
-            permissions: controller.workspaceBarManager.shellPermissions
-        )
-        let minimum = window.frameRect(forContentRect: CGRect(origin: .zero, size: definition.minimumContentSize)).size
+        prepareForOpening()
+        guard let (session, window) = makeRuntime(definition) else { return false }
+        let admitted = session.definition
+        let minimum = window.frameRect(forContentRect: CGRect(origin: .zero, size: admitted.minimumContentSize)).size
         guard let token = admit(
             window, metadata: HostedWindowMetadata(
-                appId: definition.id, title: definition.title, minimumSize: minimum, icon: definition.icon,
+                appId: admitted.id, title: admitted.title, minimumSize: minimum, icon: admitted.icon,
                 instanceID: session.id, rootID: session.id
             ),
             to: workspace
@@ -52,6 +86,8 @@ extension ShellAppWindowManager {
             }
             return handleWindowRequest(request, runtime: session, parent: token)
         }
+        configureDesktop(for: session)
+        session.commandManager = controller.workspaceBarManager
         session.start()
         focusAdmittedWindow(token, in: workspace)
         return true

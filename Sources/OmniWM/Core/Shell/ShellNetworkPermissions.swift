@@ -5,7 +5,7 @@ import Foundation
 import Observation
 import Synchronization
 
-struct ShellWidgetPrincipal: Hashable, Sendable {
+struct ShellWidgetPrincipal: Codable, Hashable, Sendable {
     enum Role: String, Codable, CaseIterable, Sendable {
         case root
         case bar
@@ -27,6 +27,18 @@ extension ShellWidgetPrincipal {
     }
 }
 
+enum ShellNetworkSubject: Hashable, Sendable {
+    case saved(ShellWidgetPrincipal)
+    case session(ShellWidgetPrincipal, SettingsFileAccess.Fingerprint)
+
+    var principal: ShellWidgetPrincipal {
+        switch self {
+        case let .saved(principal),
+             let .session(principal, _): principal
+        }
+    }
+}
+
 enum ShellNetworkDecision: Equatable, Sendable {
     case allowed
     case denied
@@ -45,26 +57,81 @@ enum ShellNetworkDecision: Equatable, Sendable {
 
 struct ShellNetworkApproval: Equatable, Sendable {
     struct Key: Hashable, Sendable {
-        let principal: ShellWidgetPrincipal
+        let subject: ShellNetworkSubject
         let hosts: Set<String>
+
+        init(subject: ShellNetworkSubject, hosts: Set<String>) {
+            self.subject = subject
+            self.hosts = hosts
+        }
+
+        init(principal: ShellWidgetPrincipal, hosts: Set<String>) {
+            self.init(subject: .saved(principal), hosts: hosts)
+        }
+
+        var principal: ShellWidgetPrincipal {
+            subject.principal
+        }
     }
 
     let key: Key
     let purpose: String?
+    let admissionEpoch: UInt64
+
+    init(key: Key, purpose: String?, admissionEpoch: UInt64 = 0) {
+        self.key = key
+        self.purpose = purpose
+        self.admissionEpoch = admissionEpoch
+    }
 }
 
 struct ShellProviderApproval: Hashable, Sendable {
     struct Key: Hashable, Sendable {
-        let principal: ShellWidgetPrincipal
+        let subject: ShellNetworkSubject
         let command: [String]
+        let version: String?
+        let payload: String?
+
+        init(subject: ShellNetworkSubject, command: [String], version: String? = nil, payload: String? = nil) {
+            self.subject = subject
+            self.command = command
+            self.version = version
+            self.payload = payload
+        }
+
+        init(principal: ShellWidgetPrincipal, command: [String]) {
+            self.init(subject: .saved(principal), command: command)
+        }
+
+        var principal: ShellWidgetPrincipal {
+            subject.principal
+        }
     }
 
-    let principal: ShellWidgetPrincipal
-    let command: [String]
+    let key: Key
     let sha256: String
+    let launchGeneration: ShellProviderLaunchGate.Generation?
 
-    var key: Key {
-        Key(principal: principal, command: command)
+    init(key: Key, sha256: String, launchGeneration: ShellProviderLaunchGate.Generation? = nil) {
+        self.key = key
+        self.sha256 = sha256
+        self.launchGeneration = launchGeneration
+    }
+
+    init(principal: ShellWidgetPrincipal, command: [String], sha256: String) {
+        self.init(key: Key(principal: principal, command: command), sha256: sha256)
+    }
+
+    var principal: ShellWidgetPrincipal {
+        key.principal
+    }
+
+    var command: [String] {
+        key.command
+    }
+
+    var acceptsPrompt: Bool {
+        ShellProviderLaunchGate.permits(launchGeneration)
     }
 }
 
@@ -113,10 +180,26 @@ final class ShellHTTPDeclarations: Sendable {
     func declares(_ key: ShellNetworkApproval.Key) -> Bool {
         policies.withLock { policies in
             policies.values.contains { policy in
-                guard case let .widget(principal, hosts, _) = policy else { return false }
-                return principal == key.principal && hosts.isSuperset(of: key.hosts)
+                guard case let .widget(subject, hosts, _) = policy else { return false }
+                return subject == key.subject && hosts.isSuperset(of: key.hosts)
             }
         }
+    }
+}
+
+extension ShellHTTPPolicy {
+    static func declaredHosts(_ hosts: some Sequence<String>, extending: [String] = []) -> Set<String> {
+        var result = Set(hosts.lazy.map(canonicalHost))
+        result.formUnion(extending.lazy.map(canonicalHost))
+        return result
+    }
+
+    static func componentHosts(
+        _ descriptor: ShellComponentDescriptor,
+        instance: ShellComponentInstance
+    ) -> Set<String> {
+        guard instance.enabled else { return [] }
+        return declaredHosts(descriptor.capabilities.network, extending: instance.capabilities?.network ?? [])
     }
 }
 
@@ -126,25 +209,68 @@ final class ShellNetworkPermissions: Observable, Sendable {
         var denied: Set<String> = []
     }
 
+    struct Pending: Sendable {
+        let revision: UInt64
+        let hosts: Set<String>
+        let admissionEpoch: UInt64
+    }
+
+    struct ProgramTrust: Equatable, Sendable {
+        let sha256: String?
+        let denied: Bool
+    }
+
     struct Snapshot: Equatable, Sendable {
         var revision: UInt64 = 0
+        fileprivate var admissionEpoch: UInt64 = 0
         var widgets: [ShellWidgetPrincipal: Hosts] = [:]
-        var programs: [ShellProviderApproval.Key: ShellPermissionDecisions.Program] = [:]
+        fileprivate var sessions: [ShellNetworkSubject: Hosts] = [:]
+        var programs: [ShellProviderApproval.Key: ProgramTrust] = [:]
+        fileprivate var sessionPrograms: [ShellProviderApproval.Key: ProgramTrust] = [:]
+        var links: [ShellWidgetPrincipal: Bool] = [:]
         var services = ShellPermissionDecisions.Services()
         var managed = ShellManagedPolicy()
 
         func decide(_ host: String, for principal: ShellWidgetPrincipal) -> ShellNetworkDecision {
-            if managed.blocks(host) { return .blocked }
-            let user = widgets[principal]
+            guard !managed.blocks(host) else { return .blocked }
+            return decideUnblocked(host, hosts: widgets[principal])
+        }
+
+        func decide(_ host: String, for subject: borrowing ShellNetworkSubject) -> ShellNetworkDecision {
+            guard !managed.blocks(host) else { return .blocked }
+            let user = switch subject {
+            case let .saved(principal): widgets[principal]
+            case let .session(principal, fingerprint): sessions[.session(principal, fingerprint)]
+            }
+            return decideUnblocked(host, hosts: user)
+        }
+
+        private func decideUnblocked(_ host: String, hosts user: Hosts?) -> ShellNetworkDecision {
             if user?.denied.contains(host) == true { return .denied }
             return managed.allowedHosts.contains(host) || user?.allowed.contains(host) == true ? .allowed : .notApproved
         }
 
-        func decide(_ approval: ShellProviderApproval) -> ShellNetworkDecision {
+        fileprivate func isPending(_ key: ShellNetworkApproval.Key) -> Bool {
+            key.hosts.allSatisfy { decide($0, for: key.subject) == .notApproved }
+        }
+
+        func program(for key: borrowing ShellProviderApproval.Key) -> ProgramTrust? {
+            switch key.subject {
+            case .saved: programs[copy key]
+            case .session: sessionPrograms[copy key]
+            }
+        }
+
+        func decide(_ approval: borrowing ShellProviderApproval) -> ShellNetworkDecision {
+            decide(approval.key, sha256: approval.sha256)
+        }
+
+        func decide(_ key: borrowing ShellProviderApproval.Key, sha256: borrowing String) -> ShellNetworkDecision {
             guard managed.providersAllowed else { return .blocked }
-            guard let program = programs[approval.key] else { return .notApproved }
+            guard let program = program(for: key) else { return .notApproved }
             if program.denied { return .denied }
-            return program.sha256 == approval.sha256 ? .allowed : .notApproved
+            guard let digest = program.sha256 else { return .notApproved }
+            return digest == sha256 ? .allowed : .notApproved
         }
 
         func access(_ service: ShellBuiltInService) -> ShellServiceAccess {
@@ -163,7 +289,7 @@ final class ShellNetworkPermissions: Observable, Sendable {
         managed: ShellManagedPolicy = ShellManagedPolicy()
     ) {
         state = Mutex(Snapshot(
-            widgets: Self.widgets(decisions), programs: Self.programs(decisions),
+            widgets: Self.widgets(decisions), programs: Self.programs(decisions), links: Self.links(decisions),
             services: decisions.services, managed: managed
         ))
     }
@@ -177,14 +303,25 @@ final class ShellNetworkPermissions: Observable, Sendable {
         state.withLock { $0.decide(host, for: principal) }
     }
 
-    func decide(_ approval: ShellProviderApproval) -> ShellNetworkDecision {
+    func decide(_ host: String, for subject: borrowing ShellNetworkSubject) -> ShellNetworkDecision {
+        state.withLock { $0.decide(host, for: subject) }
+    }
+
+    func decide(_ approval: borrowing ShellProviderApproval) -> ShellNetworkDecision {
         state.withLock { $0.decide(approval) }
     }
 
-    func approvedDigest(for principal: ShellWidgetPrincipal, command: [String]) -> String? {
+    func decide(_ key: borrowing ShellProviderApproval.Key, sha256: borrowing String) -> ShellNetworkDecision {
+        state.withLock { $0.decide(key, sha256: sha256) }
+    }
+
+    func decideLink(for principal: ShellWidgetPrincipal) -> Bool? {
+        state.withLock { $0.links[principal] }
+    }
+
+    func approvedDigest(for key: borrowing ShellProviderApproval.Key) -> String? {
         state.withLock { state in
-            guard state.managed.providersAllowed,
-                  let program = state.programs[ShellProviderApproval.Key(principal: principal, command: command)],
+            guard state.managed.providersAllowed, let program = state.program(for: key),
                   !program.denied else { return nil }
             return program.sha256
         }
@@ -204,21 +341,111 @@ final class ShellNetworkPermissions: Observable, Sendable {
         _ hosts: Set<String>,
         for principal: ShellWidgetPrincipal
     ) -> (revision: UInt64, hosts: Set<String>) {
-        state.withLock { state in (state.revision, hosts.filter { state.decide($0, for: principal) == .notApproved }) }
+        let pending = undecided(hosts, for: .saved(principal))
+        return (pending.revision, pending.hosts)
+    }
+
+    func undecided(
+        _ hosts: Set<String>,
+        for subject: borrowing ShellNetworkSubject
+    ) -> Pending {
+        state.withLock { state in
+            Pending(
+                revision: state.revision,
+                hosts: hosts.filter { state.decide($0, for: subject) == .notApproved },
+                admissionEpoch: state.admissionEpoch
+            )
+        }
     }
 
     func isPending(_ key: ShellNetworkApproval.Key) -> Bool {
-        undecided(key.hosts, for: key.principal).hosts == key.hosts
+        state.withLock { $0.isPending(key) }
+    }
+
+    func acceptsDelivery(_ approval: ShellNetworkApproval) -> Bool {
+        state.withLock { $0.admissionEpoch == approval.admissionEpoch && $0.isPending(approval.key) }
+    }
+
+    func invalidateApprovalDeliveries() {
+        state.withLock {
+            $0.revision &+= 1
+            $0.admissionEpoch &+= 1
+        }
+    }
+
+    @discardableResult
+    func retireSessionDecisions(_ subjects: Set<ShellNetworkSubject>) -> Bool {
+        guard !subjects.isEmpty else { return false }
+        let changed = state.withLock { state in
+            let count = state.sessions.count
+            let programCount = state.sessionPrograms.count
+            for subject in subjects {
+                state.sessions.removeValue(forKey: subject)
+            }
+            if programCount > 0 {
+                state.sessionPrograms = state.sessionPrograms.filter { !subjects.contains($0.key.subject) }
+            }
+            guard state.sessions.count != count || state.sessionPrograms.count != programCount else { return false }
+            state.revision &+= 1
+            return true
+        }
+        if changed { registrar.withMutation(of: self, keyPath: \.snapshot) {} }
+        return changed
+    }
+
+    @discardableResult
+    func setSessionNetwork(
+        _ decision: ShellPermissionDecisions.HostDecision, for key: ShellNetworkApproval.Key
+    ) -> Bool {
+        guard case .session = key.subject else { return false }
+        let changed = state.withLock { state in
+            var hosts = state.sessions[key.subject] ?? Hosts()
+            let pending = key.hosts.filter { state.decide($0, for: key.subject) == .notApproved }
+            guard !pending.isEmpty else { return false }
+            switch decision {
+            case .allowed: hosts.allowed.formUnion(pending)
+            case .denied: hosts.denied.formUnion(pending)
+            }
+            state.sessions[key.subject] = hosts
+            state.revision &+= 1
+            return true
+        }
+        if changed { registrar.withMutation(of: self, keyPath: \.snapshot) {} }
+        return changed
+    }
+
+    func setSessionProgram(
+        _ decision: ShellPermissionDecisions.HostDecision, for approval: ShellProviderApproval
+    ) -> Bool {
+        setSessionProgram(ProgramTrust(sha256: approval.sha256, denied: decision == .denied), for: approval.key)
+    }
+
+    func resetSessionProgram(_ key: ShellProviderApproval.Key) -> Bool {
+        setSessionProgram(nil, for: key)
+    }
+
+    private func setSessionProgram(_ trust: ProgramTrust?, for key: ShellProviderApproval.Key) -> Bool {
+        guard case .session = key.subject else { return false }
+        let changed = state.withLock { state in
+            guard state.sessionPrograms[key] != trust else { return false }
+            state.sessionPrograms[key] = trust
+            state.revision &+= 1
+            return true
+        }
+        if changed { registrar.withMutation(of: self, keyPath: \.snapshot) {} }
+        return changed
     }
 
     @discardableResult
     func update(decisions: ShellPermissionDecisions? = nil, managed: ShellManagedPolicy? = nil) -> Bool {
         let widgets = decisions.map(Self.widgets)
         let programs = decisions.map(Self.programs)
+        let links = decisions.map(Self.links)
         let changed = state.withLock { state in
             var next = state
             if let widgets { next.widgets = widgets }
             if let programs { next.programs = programs }
+            if let links { next.links = links }
             if let decisions { next.services = decisions.services }
             if let managed { next.managed = managed }
             guard next != state else { return false }
@@ -230,7 +457,7 @@ final class ShellNetworkPermissions: Observable, Sendable {
         return changed
     }
 
-    private static func widgets(_ decisions: ShellPermissionDecisions) -> [ShellWidgetPrincipal: Hosts] {
+    static func widgets(_ decisions: ShellPermissionDecisions) -> [ShellWidgetPrincipal: Hosts] {
         decisions.widgets.reduce(into: [:]) { result, widget in
             result[widget.principal, default: Hosts()].allowed
                 .formUnion(widget.allowed.map(ShellHTTPPolicy.canonicalHost))
@@ -239,13 +466,18 @@ final class ShellNetworkPermissions: Observable, Sendable {
         }
     }
 
-    private static func programs(
+    static func programs(
         _ decisions: ShellPermissionDecisions
-    ) -> [ShellProviderApproval.Key: ShellPermissionDecisions.Program] {
+    ) -> [ShellProviderApproval.Key: ProgramTrust] {
         decisions.programs.reduce(into: [:]) { result, program in
-            let principal = ShellWidgetPrincipal(role: .component, name: program.name, source: program.source)
-            let key = ShellProviderApproval.Key(principal: principal, command: program.command)
-            if result[key]?.denied != true { result[key] = program }
+            let key = program.key
+            if result[key]?.denied != true {
+                result[key] = ProgramTrust(sha256: program.sha256, denied: program.denied)
+            }
         }
+    }
+
+    static func links(_ decisions: ShellPermissionDecisions) -> [ShellWidgetPrincipal: Bool] {
+        Dictionary(uniqueKeysWithValues: decisions.effectiveLinks.map { ($0.link.principal, $0.link.allowed) })
     }
 }

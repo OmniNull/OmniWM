@@ -81,8 +81,10 @@ extension ShellDataFeed {
         if let disk {
             diskBytes = disk
             data.disk = diskPercent
-            refreshSystem(memory: data.system.map { ($0.memoryUsed, $0.memoryTotal) } ?? SystemStatsSampler
-                .memorySample())
+            refreshSystem(
+                memory: data.system.map { ($0.memoryUsed, $0.memoryTotal) } ?? SystemStatsSampler
+                    .memorySample()
+            )
         }
         if data != previous {
             publish()

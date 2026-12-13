@@ -164,13 +164,9 @@ extension WMController {
         guard !members.isEmpty else { return .notFound }
 
         let regroupsRevealedScratchpad = workspaceManager.revealedScratchpadIndex() == index
-        if regroupsRevealedScratchpad {
-            if members.allSatisfy({ $0.workspaceId == target.workspaceId }) {
-                cancelScratchpadReveals(for: members)
-                hideScratchpadMembers(members, fallbackMonitor: target.monitor, focusOrigin: focusOrigin)
-                workspaceManager.setRevealedScratchpad(nil)
-                return .executed
-            }
+        if regroupsRevealedScratchpad, members.allSatisfy({ $0.workspaceId == target.workspaceId }) {
+            toggleRevealedScratchpad(index, members: members, on: target, focusOrigin: focusOrigin)
+            return .executed
         }
 
         let entries = members.filter { entry in
@@ -308,6 +304,29 @@ extension WMController {
         }
         _ = parkScratchpadWindow(entry, monitor: monitor)
         return true
+    }
+
+    private func toggleRevealedScratchpad(
+        _ index: ScratchpadIndex,
+        members: [WindowState],
+        on target: (workspaceId: WorkspaceDescriptor.ID, monitor: Monitor),
+        focusOrigin: ManagedFocusOrigin
+    ) {
+        guard !scratchpadToggleBringsForward(members) else {
+            scratchpadStacking.stackScratchpadMembers(
+                workspaceManager.scratchpadStackingOrder(
+                    workspaceManager.scratchpadMembers(in: index),
+                    preferring: nil
+                ),
+                in: index,
+                on: target.workspaceId,
+                focusOrigin: focusOrigin
+            )
+            return
+        }
+        cancelScratchpadReveals(for: members)
+        hideScratchpadMembers(members, fallbackMonitor: target.monitor, focusOrigin: focusOrigin)
+        workspaceManager.setRevealedScratchpad(nil)
     }
 
     private func cancelScratchpadReveals(for entries: [WindowState]) {

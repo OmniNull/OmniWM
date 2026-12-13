@@ -29,12 +29,12 @@ local function duration(seconds: number): string
     local minutes = math.floor(seconds / 60)
     local days, hours = math.floor(minutes / 1440), math.floor(minutes / 60) % 24
     if days > 0 then
-        return omniwm.l10n("%lldd %lldh %lldm", days, hours, minutes % 60)
+        return string.format("%dd %dh %dm", days, hours, minutes % 60)
     end
     if hours > 0 then
-        return omniwm.l10n("%lldh %lldm", hours, minutes % 60)
+        return string.format("%dh %dm", hours, minutes % 60)
     end
-    return omniwm.l10n("%lldm", minutes % 60)
+    return string.format("%dm", minutes % 60)
 end
 
 local function weather(ctx: Context)
@@ -48,7 +48,7 @@ local function weather(ctx: Context)
         maxWidth = WEATHER - tokens.icon.extraLarge * 1.6 - 60, lines = 3 } or ui.column{ gap = tokens.spacing.extraSmall,
         ui.text{ text = data and data.temperature or "--", font = "Google Sans Flex",
             size = tokens.headline.medium, weight = "semibold", color = "accent" },
-        ui.text{ text = data and data.condition or omniwm.l10n("Unavailable"), font = "Google Sans Flex", size = tokens.body.small,
+        ui.text{ text = data and data.condition or "Unavailable", font = "Google Sans Flex", size = tokens.body.small,
             maxWidth = WEATHER - tokens.icon.extraLarge * 1.6 - 60, lines = 2 } }
     return card(WEATHER, TOP, tokens.rounding.extraLarge * 1.5, { ui.row(content) })
 end
@@ -80,7 +80,7 @@ local function user(ctx: Context)
             surface.icon("clock_arrow_up", { size = tokens.icon.medium, color = "tertiaryContainerForeground" }) },
         ui.text{ align = "bottomLeading", dx = pictureEnd - tokens.padding.extraLargeIncreased + uptime
                 + tokens.spacing.small, dy = -(uptime - tokens.body.medium) / 2 + tokens.padding.small,
-            text = system and omniwm.l10n("up %@", duration(system.uptime)) or "", font = "Google Sans Flex",
+            text = system and "up " .. duration(system.uptime) or "", font = "Google Sans Flex",
             size = tokens.body.medium, maxWidth = USER - pictureEnd - uptime - tokens.padding.extraLarge },
         ui.row{ align = "topLeading", dx = pictureEnd + tokens.spacing.small - tokens.padding.medium,
             dy = tokens.padding.extraSmall - pad, gap = tokens.spacing.extraSmall, radius = tokens.rounding.largeIncreased,
@@ -128,7 +128,7 @@ local function calendar(ctx: Context, m)
             ui.row{ h = 40, radius = 20, fill = "secondaryContainer", pad = tokens.padding.medium,
                 hover = m and "secondaryContainerForeground/0.08" or nil,
                 onClick = action and action.command or m and m.open,
-                ui.text{ text = action and action.text or (m and omniwm.l10n("Open Calendar") or omniwm.l10n("Unavailable")),
+                ui.text{ text = action and action.text or (m and "Open Calendar" or "Unavailable"),
                     font = "Google Sans Flex", size = tokens.label.large, color = "secondaryContainerForeground" } } }
         return card(CALENDAR, BOTTOM, tokens.rounding.extraLarge, { ui.column(column) })
     end
@@ -246,7 +246,7 @@ local function media(ctx: Context)
             ui.stack(arc),
             ui.stack{ align = "top", dy = tokens.padding.medium + tokens.spacing.extraSmall / 2 + band, ui.stack(art) } },
         ui.box{ w = 1, h = tokens.spacing.medium },
-        line(m and m.title or omniwm.l10n("Nothing is playing"), tokens.title.small, "accent"),
+        line(m and m.title or "Nothing is playing", tokens.title.small, "accent"),
         ui.box{ w = 1, h = tokens.spacing.small },
         line(m and m.album or "", tokens.body.small, "mutedForeground"),
         ui.box{ w = 1, h = tokens.spacing.small },

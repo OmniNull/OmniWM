@@ -146,7 +146,8 @@ final class IPCQueryRouter {
         )
     }
 
-    func focusedWindowResult() -> IPCFocusedWindowQueryResult {
+    func focusedWindowResult(trace: FocusPipelineTrace.Projection? = nil) -> IPCFocusedWindowQueryResult {
+        let started = trace == nil ? 0 : DispatchTime.now().uptimeNanoseconds
         guard let focusedToken = controller.workspaceManager.nativeManagedFocusToken,
               let entry = controller.workspaceManager.entry(for: focusedToken)
         else {
@@ -174,7 +175,13 @@ final class IPCQueryRouter {
             isFullscreen: controller.workspaceManager.layoutTopology(for: entry.workspaceId).isFullscreen(focusedToken)
         )
 
-        return IPCFocusedWindowQueryResult(window: snapshot)
+        let result = IPCFocusedWindowQueryResult(window: snapshot)
+        if let trace {
+            FocusPipelineTrace.record(.projection(
+                trace, token: focusedToken, startNs: started, endNs: DispatchTime.now().uptimeNanoseconds
+            ))
+        }
+        return result
     }
 
     func windowsResult(_ request: IPCQueryRequest) -> IPCWindowsQueryResult {
@@ -262,6 +269,13 @@ final class IPCQueryRouter {
 }
 
 extension IPCQueryRouter {
+    func inactiveDimmingResult() -> IPCInactiveDimmingQueryResult {
+        let dimming = controller.settings.borders.inactiveWindowDimming
+        return IPCInactiveDimmingQueryResult(
+            enabled: dimming.enabled, direction: dimming.direction, strength: dimming.strength
+        )
+    }
+
     func dwindleTreeResult() -> IPCDwindleTreeQueryResult {
         guard let workspace = controller.interactionWorkspaceProjection().workspace else {
             return IPCDwindleTreeQueryResult(workspace: nil, tree: nil, tooLarge: false)

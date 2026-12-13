@@ -33,9 +33,10 @@ extension ShellDesktopEditor {
         setDraft(ShellEditorDraft(key: key, profile: selectedStyle, original: value, value: value))
     }
 
-    private func textOption(_ key: ShellEditorDraft
-        .Key) -> (setting: ShellComponentOption, value: ShellComponentValue?)?
-    {
+    private func textOption(
+        _ key: ShellEditorDraft
+            .Key
+    ) -> (setting: ShellComponentOption, value: ShellComponentValue?)? {
         if let id = key.component {
             guard let component = component(id), let setting = componentDescriptor(id)?.options[key.option] else {
                 return nil
@@ -76,6 +77,7 @@ extension ShellDesktopEditor {
             case .weather: await (try? configuration.sharedWeather()).map { .weather(.init($0)) }
             case .text,
                  .lines: textValue(key)
+            case .options: await (try? optionLayers(key.widget, profile: draft.profile)).map { .options($0) }
             }
             guard let fresh, !fresh.matches(draft.original), let current = drafts[key], current.id == draft.id,
                   !current.dirty, !current.saving
@@ -107,7 +109,7 @@ extension ShellDesktopEditor {
             return true
         }
         guard draft.value.valid, fits(draft) else {
-            draft.error = String(localized: "Check the highlighted values before saving.")
+            draft.error = "Check the highlighted values before saving."
             setDraft(draft)
             return false
         }
@@ -117,7 +119,7 @@ extension ShellDesktopEditor {
         do {
             guard await writes.drain() else {
                 draft.saving = false
-                draft.error = String(localized: "A change could not be saved. Retry or discard it first.")
+                draft.error = "A change could not be saved. Retry or discard it first."
                 setDraft(draft)
                 return false
             }
@@ -154,6 +156,8 @@ extension ShellDesktopEditor {
             return try await configuration.setWidgetOptions(clocks, widget: widget, key: option, profile: draft.profile)
         case let .weather(weather):
             return try await configuration.setWeather(weather.stored)
+        case .options:
+            return try await configuration.setWidgetValues(draft.optionChanges, widget: widget, profile: draft.profile)
         case let .text(text): value = .string(text)
         case let .lines(lines): value = .strings(lines.filter { !$0.isEmpty })
         }
@@ -163,7 +167,7 @@ extension ShellDesktopEditor {
             _ = try await configuration.islandCommit(.rootSetting(key: option, value: value), profile: draft.profile) {
                 guard $0.island?.root == root else {
                     throw ShellComponentCatalog
-                        .Failure(String(localized: "The island root changed before this draft was saved"))
+                        .Failure("The island root changed before this draft was saved")
                 }
             }
         } else {
@@ -177,7 +181,8 @@ extension ShellDesktopEditor {
         case let .text(text): text.count <= limit
         case let .lines(lines): lines.allSatisfy { $0.count <= limit }
         case .clocks,
-             .weather: true
+             .weather,
+             .options: true
         }
     }
 }

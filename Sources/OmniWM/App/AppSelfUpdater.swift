@@ -47,27 +47,21 @@ enum AppSelfUpdateError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingArchive:
-            return String(localized: "This release has no OmniWM download to install.")
+            return "This release has no OmniWM download to install."
         case let .badStatus(statusCode):
-            return String(localized: "GitHub returned HTTP \(statusCode) while downloading the update.")
+            return "GitHub returned HTTP \(statusCode) while downloading the update."
         case .digestMismatch:
-            return String(localized: "The downloaded update does not match the checksum GitHub published for it.")
+            return "The downloaded update does not match the checksum GitHub published for it."
         case let .extractionFailed(status):
-            return String(localized: "The downloaded update could not be unpacked (ditto exited with \(status)).")
+            return "The downloaded update could not be unpacked (ditto exited with \(status))."
         case .missingApp:
-            return String(localized: "The downloaded update does not contain OmniWM.app.")
+            return "The downloaded update does not contain OmniWM.app."
         case let .versionMismatch(version):
-            return String(
-                localized: "The downloaded update contains version \(version), not the release that was offered."
-            )
+            return "The downloaded update contains version \(version), not the release that was offered."
         case let .untrustedSignature(status):
-            return String(
-                localized: "The downloaded update is not signed and notarized like this copy of OmniWM (error \(status))."
-            )
+            return "The downloaded update is not signed and notarized like this copy of OmniWM (error \(status))."
         case let .relaunchUnavailable(status):
-            return String(
-                localized: "The update is installed, but OmniWM could not prepare to reopen (error \(status)). Quit OmniWM and open it again to finish."
-            )
+            return "The update is installed, but OmniWM could not prepare to reopen (error \(status)). Quit OmniWM and open it again to finish."
         }
     }
 }

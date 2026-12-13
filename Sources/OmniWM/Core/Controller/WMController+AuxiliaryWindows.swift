@@ -14,7 +14,7 @@ extension WMController {
         )
         terminal.onToggleFailure = { [weak self] problem in
             self?.presentQuakeTerminalFailure(
-                title: String(localized: "foot Quake Terminal Unavailable"),
+                title: "foot Quake Terminal Unavailable",
                 message: problem.message
             )
         }
@@ -29,7 +29,7 @@ extension WMController {
         )
         terminal.onToggleFailure = { [weak self] problem in
             self?.presentQuakeTerminalFailure(
-                title: String(localized: "Kitty Quake Terminal Unavailable"),
+                title: "Kitty Quake Terminal Unavailable",
                 message: problem.message
             )
         }
@@ -212,7 +212,7 @@ extension WMController {
             alert.alertStyle = .warning
             alert.messageText = title
             alert.informativeText = message
-            alert.addButton(withTitle: String(localized: "OK"))
+            alert.addButton(withTitle: "OK")
             _ = alert.runModal()
         }
     }
@@ -278,6 +278,25 @@ extension WMController {
 
     func openSponsorsWindow() {
         sponsorsWindowController.show()
+    }
+
+    func openCommunityWindow(showingUpdates: Bool = false) {
+        CommunityWindowController.shared.show(
+            configuration: workspaceBarManager.shellConfiguration, showingUpdates: showingUpdates,
+            openApp: { [weak self] id in
+                guard let self else { return false }
+                await shellAppCatalog.refresh()
+                return shellAppWindowManager.open(id)
+            },
+            flexRuntime: .running(in: self)
+        )
+    }
+
+    func checkCommunityUpdates(runtimeState: RuntimeStateStore) async {
+        await CommunityCatalogService.shared.checkAutomatically(
+            configuration: workspaceBarManager.shellConfiguration, runtimeState: runtimeState,
+            fetches: settings.updateChecksEnabled
+        )
     }
 
     func openMenuAnywhere() {

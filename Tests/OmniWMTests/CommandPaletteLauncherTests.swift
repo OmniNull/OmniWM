@@ -227,9 +227,9 @@ final class CommandPaletteLauncherTests: XCTestCase {
         XCTAssertEqual(alert.messageText, "Remove “Build Project”?")
         XCTAssertEqual(
             alert.informativeText,
-            String(localized: "This removes the saved launcher entry. Your apps and script files stay on disk.")
+            "This removes the saved launcher entry. Your apps and script files stay on disk."
         )
-        XCTAssertEqual(alert.buttons.map(\.title), [String(localized: "Cancel"), String(localized: "Remove")])
+        XCTAssertEqual(alert.buttons.map(\.title), ["Cancel", "Remove"])
         XCTAssertEqual(alert.buttons[0].keyEquivalent, "\u{1b}")
         XCTAssertTrue(alert.buttons[1].hasDestructiveAction)
         XCTAssertTrue(alert.buttons[1].keyEquivalent.isEmpty)
@@ -241,9 +241,7 @@ final class CommandPaletteLauncherTests: XCTestCase {
         entry.name = "Finder"
         XCTAssertEqual(
             LauncherEntryRemovalPrompt.makeAlert(entry: entry, clearsShortcut: true).informativeText,
-            String(
-                localized: "This removes the saved launcher entry and clears its keyboard shortcut. Your apps and script files stay on disk."
-            )
+            "This removes the saved launcher entry and clears its keyboard shortcut. Your apps and script files stay on disk."
         )
     }
 

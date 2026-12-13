@@ -17,7 +17,10 @@ extension ShellComponentCatalog {
         }
         try checkKeys(
             table,
-            allowed: ["title", "icon", "views", "uses", "options", "capabilities", "provider", "window"],
+            allowed: [
+                "title", "icon", "views", "uses", "options", "capabilities", "provider", "window", "name", "api",
+                "version", "summary", "description", "author", "license", "tags", "category", "previews", "minOmniWM"
+            ],
             place: widget
         )
         let title = try string(table["title"], fallback: widget, place: "\(widget) title")

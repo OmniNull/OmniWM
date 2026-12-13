@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import OmniWMScriptHost
+
 extension ConfigScriptStage {
     mutating func bind(_ row: ConfigScriptBinding, inMode name: String) throws(ConfigScriptError) {
         guard let mode = namedModes.first(where: { $0.name == name }) else {
@@ -32,5 +34,13 @@ extension ConfigScriptStage {
         row.mode = mode.id
         row.modeName = name
         bindings.append(row)
+    }
+
+    static func string(_ span: omni_config_span) throws(ConfigScriptError) -> String {
+        let bytes = UnsafeRawBufferPointer(start: span.data, count: span.length)
+        guard let string = String(bytes: bytes, encoding: .utf8) else {
+            throw ConfigScriptError(line: nil, message: "Command words and chords must be valid UTF-8.")
+        }
+        return string
     }
 }

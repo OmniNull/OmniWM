@@ -132,7 +132,7 @@ extension OverviewStructuralActions {
                 return .awaitingAdmission(mutation, target)
             }
         }
-        let niriPosition = overviewInsertPositionToNiri(position)
+        let niriPosition = NiriMemberOrder.storageInsertPosition(for: position)
         guard wmController.niriLayoutHandler.insertWindow(
             handle: session.handle,
             targetHandle: targetHandle,
@@ -190,21 +190,6 @@ extension OverviewStructuralActions {
         )
     }
 
-    func overviewInsertPositionToNiri(_ position: InsertPosition) -> InsertPosition {
-        switch position {
-        case .before:
-            return .after
-        case .after:
-            return .before
-        case .swap:
-            return .swap
-        }
-    }
-
-    func niriInsertPositionToOverview(_ position: InsertPosition) -> InsertPosition {
-        overviewInsertPositionToNiri(position)
-    }
-
     func placeAdmittedWindow(_ handle: WindowHandle, target: OverviewDragTarget) -> Bool {
         guard let wmController else { return false }
         switch target {
@@ -213,7 +198,7 @@ extension OverviewStructuralActions {
             return wmController.niriLayoutHandler.insertWindow(
                 handle: handle,
                 targetHandle: targetHandle,
-                position: overviewInsertPositionToNiri(position),
+                position: NiriMemberOrder.storageInsertPosition(for: position),
                 in: workspaceId,
                 source: .mouse
             )

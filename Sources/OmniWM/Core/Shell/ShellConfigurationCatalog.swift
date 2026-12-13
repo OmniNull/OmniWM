@@ -19,6 +19,12 @@ struct ShellConfigurationCatalog: Equatable, Sendable {
 }
 
 actor ShellConfigurationCatalogLoader {
+    struct Metadata: Sendable {
+        var schemas: [String: ShellRootSettings] = [:]
+        var catalog: ShellConfigurationCatalog?
+        var network: [ShellNetworkDeclaration] = []
+    }
+
     let queue = DispatchSerialQueue(label: "com.barut.OmniWM.shell.catalog", qos: .utility)
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
@@ -41,7 +47,14 @@ actor ShellConfigurationCatalogLoader {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent("widgets/\(widget)/init.luau").path)
             }
             if let source { result[widget] = try ShellRootSettings.load(widget, directories: [source]) }
+            else if ShellConfig.bundledWidget(widget) == nil {
+                result[widget] = ShellRootSettings.barComponent(widget, directories: directories)
+            }
         }
         return result
+    }
+
+    func networkDeclarations(in shell: URL, configuration: ShellConfig) throws -> [ShellNetworkDeclaration] {
+        try ShellNetworkDeclarations.load(in: shell, configuration: configuration)
     }
 }

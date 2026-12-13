@@ -158,6 +158,7 @@ enum KeySymbolMapper {
             case .either: symbols += modifier.symbol
             case .left: symbols += "L" + modifier.symbol
             case .right: symbols += "R" + modifier.symbol
+            case .both: symbols += "L" + modifier.symbol + "R" + modifier.symbol
             }
         }
         return symbols
@@ -192,6 +193,7 @@ enum KeySymbolMapper {
             case .either: names.append(modifier.name)
             case .left: names.append("Left " + modifier.name)
             case .right: names.append("Right " + modifier.name)
+            case .both: names.append(contentsOf: ["Left " + modifier.name, "Right " + modifier.name])
             }
         }
         return names.joined(separator: "+")
@@ -251,6 +253,9 @@ enum KeySymbolMapper {
             case .either: break
             case .left: left |= token.flag
             case .right: right |= token.flag
+            case .both:
+                left |= token.flag
+                right |= token.flag
             }
         }
         return KeyBinding(

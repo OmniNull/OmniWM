@@ -235,7 +235,7 @@ final class HostedAppPermissionTests: XCTestCase {
         }
         func page() -> NetworkPermissionsPage {
             NetworkPermissionsPage(
-                config: ShellConfig(), schemas: [:], catalog: nil,
+                declarations: [], catalog: nil,
                 apps: harness.fixture.manager.permissionDescriptors,
                 permissions: harness.bar.shellPermissions.snapshot, pending: []
             )

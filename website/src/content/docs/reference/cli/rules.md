@@ -44,6 +44,8 @@ omniwmctl rule <action> [arguments...] [options...]
 | `--initial-container-primary-span` | `<proportion>` | Initial Niri container primary span for a resizable window, from `0.05` through `1.0` inclusive |
 | `--min-width` | `<points>` | Minimum window width in points |
 | `--min-height` | `<points>` | Minimum window height in points |
+| `--border-placement` | `<above\|below>` | Draw the focus border above or below matching windows, overriding the global setting |
+| `--exempt-from-inactive-dimming` | — | **Unreleased.** Keep matching windows at full brightness while Dim Inactive Windows is on |
 | `--scratchpad` | `<1-10>` | Add every matching window to this scratchpad slot when OmniWM starts managing it. Cannot be combined with `--assign-to-workspace` or `--layout tile` |
 
 When supplied, bundle IDs must match the pattern: `^[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*$`. Every rule needs
@@ -128,6 +130,14 @@ primary-span hint is not reasserted on an existing container. Explicit applicati
 to its valid assigned workspace. When a scratchpad destination wins, a window already in the slot is left unchanged
 and any other window joins the slot. When a workspace destination wins for a scratchpad member, the window leaves
 its slot for that workspace.
+A manual Tile/Float override still wins over the rule's layout. When it suppresses a conflicting layout,
+`rule apply` succeeds and names the window and the winning override in text and table output.
+JSON and NDJSON include these diagnostics in `result.payload.suppressedLayouts`.
+`omniwmctl query windows` shows the override as `manualOverride`; `omniwmctl window toggle-floating <opaque-id>`
+removes it, and the window takes its layout from the rules again. Two cases around scratchpad membership are
+exceptions: joining a scratchpad slot floats the window and turns a `forceTile` override into `forceFloat`, and when
+a workspace destination wins, a scratchpad member's override is cleared during release before the rules are
+re-evaluated.
 
 | Target | Description |
 |--------|-------------|

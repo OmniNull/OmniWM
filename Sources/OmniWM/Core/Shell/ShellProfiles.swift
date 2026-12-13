@@ -4,7 +4,7 @@
 import AppKit
 
 enum ShellProfiles {
-    private static let reserved: Set<String> = ["widgets", "themes", "shaders", "lib", "fonts", ShellStrings.folder]
+    private static let reserved: Set<String> = ["widgets", "themes", "shaders", "lib", "fonts", "strings"]
 
     static func names(in shellDirectory: URL) -> [String] {
         let entries = (try? FileManager.default.contentsOfDirectory(
@@ -49,18 +49,19 @@ enum ShellProfiles {
 
     static func themes(of config: ShellConfig) -> [String] {
         let layers = config.directories + [ShellDefaults.bundled].compactMap(\.self)
-        let names = layers.flatMap { layer in
-            ((try? FileManager.default.contentsOfDirectory(
-                at: layer.appendingPathComponent("themes", isDirectory: true),
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            )) ?? [])
-                .filter { $0.pathExtension == "luau" }
-                .map { $0.deletingPathExtension().lastPathComponent }
-        }
+        let names = layers.flatMap(paletteFiles).map { $0.deletingPathExtension().lastPathComponent }
         let builtIn = ["native", ShellWallpaperPalette.themeName]
         return builtIn + Set(names).subtracting(builtIn)
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    static func paletteFiles(in layer: URL) -> [URL] {
+        let entries = try? FileManager.default.contentsOfDirectory(
+            at: layer.appendingPathComponent(ShellStyleInstaller.themesFolder, isDirectory: true),
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )
+        return (entries ?? []).filter { $0.pathExtension == "luau" }
     }
 
     static func selectTheme(
@@ -99,12 +100,85 @@ enum ShellProfiles {
         return config
     }
 
+    static func selected(in shellDirectory: URL) throws -> String? {
+        guard case let .string(name)? = try personalValues(in: shellDirectory)["profile"] else { return nil }
+        return name
+    }
+
+    static func preparePaletteRemoval(_ name: String, in shellDirectory: URL) throws -> ShellLuauConfirmation? {
+        let personal = try personalDocument(in: shellDirectory)
+        let profiles: [String: SettingsLuauValue] = if case let .record(values)? = personal?
+            .value[ShellConfig.profilesKey]
+        {
+            values
+        } else {
+            [:]
+        }
+        let target = ShellStyleInstaller.paletteFile(name, in: shellDirectory)
+        var candidates = Set(names(in: shellDirectory)).union(profiles.keys)
+        if case let .string(selected)? = personal?.value["profile"], ShellConfig.isName(selected) {
+            candidates.insert(selected)
+        }
+        let changes = candidates.sorted().compactMap { profile -> ([String], SettingsLuauValue?)? in
+            let override = profiles[profile]?["theme"]
+            if let override {
+                guard case let .string(value) = override,
+                      selectsPalette(value, removing: name, target: target, in: shellDirectory)
+                else { return nil }
+            }
+            if let inherited = inheritedTheme(of: profile, in: shellDirectory),
+               selectsPalette(inherited, removing: name, target: target, in: shellDirectory)
+            {
+                return (key("theme", of: profile), .string("native"))
+            }
+            return override == nil ? nil : (key("theme", of: profile), nil)
+        }
+        guard !changes.isEmpty else { return nil }
+        return try ShellLuauDocument.prepareWrite(changes, in: shellDirectory, basedOn: personal)
+    }
+
+    private static func selectsPalette(_ value: String, removing name: String, target: URL, in directory: URL) -> Bool {
+        guard ShellConfig.isName(value) else { return false }
+        return value == name || ShellStyleInstaller.isSameItem(
+            ShellStyleInstaller.paletteFile(value, in: directory),
+            target
+        )
+    }
+
+    private static func inheritedTheme(of profile: String, in directory: URL) -> String? {
+        guard ShellConfig.isName(profile) else { return nil }
+        var inputs = ShellConfig.SourceFiles()
+        var problems: [String] = []
+        return ShellConfig.load(directory, profile: profile, personal: [:], problems: &problems, inputs: &inputs)?
+            .styleThemeName
+    }
+
     static func sharedWeather(in shellDirectory: URL) throws -> ShellWeatherLocation? {
         guard let weather = try personalValues(in: shellDirectory)["weather"] else { return nil }
         var config = ShellConfig()
         var problems: [String] = []
         ShellConfig.applyServices(["weather": weather], to: &config, &problems)
         return config.weather
+    }
+
+    static func widgetLayers(
+        _ widget: String, profile: String, in shellDirectory: URL
+    ) throws -> (personal: [String: SettingsLuauValue], inherited: ShellConfig?) {
+        var personal: [String: SettingsLuauValue] = [:]
+        if case let .record(root) = try personalValues(in: shellDirectory),
+           case let .record(profiles)? = root[ShellConfig.profilesKey],
+           case let .record(settings)? = profiles[profile],
+           case let .record(widgets)? = settings["widgets"],
+           case let .record(table)? = widgets[widget]
+        {
+            personal = table
+        }
+        var inputs = ShellConfig.SourceFiles()
+        var problems: [String] = []
+        let inherited = ShellConfig.load(
+            shellDirectory, profile: profile, personal: [:], problems: &problems, inputs: &inputs
+        )
+        return (personal, inherited)
     }
 
     private static func personalValues(in shellDirectory: URL) throws -> SettingsLuauValue {

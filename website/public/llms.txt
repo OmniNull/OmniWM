@@ -1,14 +1,19 @@
 # OmniWM
 
-> OmniWM is a macOS tiling window manager with Luau configuration and a scriptable desktop shell.
+> OmniWM is a tiling window manager for Apple Silicon Macs, with Luau configuration and a scriptable desktop shell.
+
+The guides follow `main` and mark features newer than the stable release as **Unreleased**.
 
 ## Guides and reference
 
+- [Installation](https://omniwm.app/guides/install/): Install the app and grant its permissions.
+- [Configuration](https://omniwm.app/config/configuration/): Choose where to put settings, scripts, widgets and styles.
 - [First shortcut](https://omniwm.app/config/init-luau/#your-first-shortcut): Write a binding in init.luau.
 - [Settings reference](https://omniwm.app/config/settings-reference/): Look up settings.luau keys and defaults.
 - [First widget](https://omniwm.app/omnishell/guides/first-widget/): Put a clock with an option on the bar.
 - [First style](https://omniwm.app/omnishell/guides/first-style/): Build a local profile, palette and bar.
 - [Apps](https://omniwm.app/omnishell/guides/apps/): Open a Luau app in its own window.
+- [OmniShell API index](https://omniwm.app/omnishell/reference/): Look up exported Luau types and services.
 - [CLI](https://omniwm.app/reference/cli/overview/): Set up and use omniwmctl.
 
 ## Editor definitions

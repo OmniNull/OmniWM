@@ -17,6 +17,7 @@ extension HotkeyCommand {
         case .workspaceLayout(.toggle): self = .workspace(.toggleLayout)
         case let .fullscreen(command): self = .fullscreen(command)
         case let .presentation(command): self = .presentation(command)
+        case let .inactiveDimming(command): self = .inactiveDimming(command)
         case let .media(command): self = .media(command)
         case let .keyboardMode(command): self = .keyboardMode(command)
         case let .windowState(command): self = .windowState(command)
@@ -101,8 +102,12 @@ extension HotkeyCommand {
             self = .focusNavigation(.columnFirst)
         case .columnLast:
             self = .focusNavigation(.columnLast)
-        case .centerColumn:
-            self = .focusNavigation(.centerColumn)
+        case .alignColumnCenter:
+            self = .focusNavigation(.alignColumn(.center))
+        case .alignColumnLeft:
+            self = .focusNavigation(.alignColumn(.left))
+        case .alignColumnRight:
+            self = .focusNavigation(.alignColumn(.right))
         case .centerVisibleColumns:
             self = .focusNavigation(.centerVisibleColumns)
         }

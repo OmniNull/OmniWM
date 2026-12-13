@@ -13,6 +13,24 @@ final class StatusMenuKeyboardPolicyTests: XCTestCase {
         XCTAssertFalse(StatusMenuKeyboardPolicy.acceptsModifiers(.shift))
     }
 
+    func testOnlyShortcutModifiersBlockMenuKeys() {
+        let shortcutModifiers: EventModifiers = [.command, .control, .option, .shift]
+        var bit = 1
+        while bit <= EventModifiers.all.rawValue {
+            let flag = EventModifiers(rawValue: bit)
+            if EventModifiers.all.contains(flag) {
+                XCTAssertEqual(
+                    StatusMenuKeyboardPolicy.acceptsModifiers(flag), !shortcutModifiers.contains(flag), "flag \(bit)"
+                )
+            }
+            bit <<= 1
+        }
+        let keyStateFlags = EventModifiers.all.subtracting(shortcutModifiers)
+        XCTAssertTrue(StatusMenuKeyboardPolicy.acceptsModifiers(keyStateFlags))
+        XCTAssertTrue(StatusMenuKeyboardPolicy.acceptsModifiers(keyStateFlags.union(.shift), allowingShift: true))
+        XCTAssertFalse(StatusMenuKeyboardPolicy.acceptsModifiers(keyStateFlags.union(.command)))
+    }
+
     func testModifiedShortcutsPassThroughForActionsAndTraversal() {
         let shortcuts: [EventModifiers] = [
             .command, .control, .option,

@@ -156,6 +156,13 @@ extension AXManager {
         #if OMNIWM_SCRIPT_ARC_AUDIT
             if !filtered.isEmpty, script_arc_placement_skylight(UInt32(filtered.count)) { return .submitted }
         #endif
+        if let windowId = borderBoundsObservation.token?.windowId {
+            let positions = filtered.span
+            for index in positions.indices where positions[index].token.windowId == windowId {
+                borderBoundsObservation.invalidate()
+                break
+            }
+        }
         let result: SkyLight.TransactionSubmissionResult = filtered.isEmpty
             ? .submitted : SkyLight.shared.batchMoveWindows(Self.windowServerPositions(filtered))
         if tracingPark, FrameApplyTrace.shared.isActive {

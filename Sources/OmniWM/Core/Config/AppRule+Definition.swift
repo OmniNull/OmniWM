@@ -36,6 +36,8 @@ extension AppRule {
             initialContainerPrimarySpan: normalized.initialContainerPrimarySpan,
             minWidth: normalized.minWidth,
             minHeight: normalized.minHeight,
+            borderPlacement: normalized.borderPlacement.flatMap { BorderPlacement(rawValue: $0.rawValue) },
+            exemptFromInactiveDimming: normalized.exemptFromInactiveDimming,
             scratchpad: normalized.scratchpad,
             passThrough: passThrough
         )
@@ -67,6 +69,8 @@ extension AppRule {
             initialContainerPrimarySpan: initialContainerPrimarySpan,
             minWidth: minWidth,
             minHeight: minHeight,
+            borderPlacement: borderPlacement.flatMap { IPCRuleBorderPlacement(rawValue: $0.rawValue) },
+            exemptFromInactiveDimming: exemptFromInactiveDimming,
             scratchpad: scratchpad
         )
     }
@@ -131,6 +135,8 @@ extension IPCRuleDefinition {
             initialContainerPrimarySpan: initialContainerPrimarySpan,
             minWidth: minWidth,
             minHeight: minHeight,
+            borderPlacement: borderPlacement,
+            exemptFromInactiveDimming: exemptFromInactiveDimming,
             scratchpad: scratchpad
         )
     }

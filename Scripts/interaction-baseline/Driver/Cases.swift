@@ -46,6 +46,7 @@ enum SceneGeometry {
     static let focusColumnPercent = 30
     static let focusColumnSpan = "\(focusColumnPercent)%"
     static let floatFraction: CGFloat = 0.5
+    static let wholePointWidthSlack: CGFloat = 1
 
     static func floatFrame(_ placement: FloatPlacement, tiles: [CGRect], display: CGRect) -> CGRect? {
         let union = tiles.dropFirst().reduce(tiles[0]) { $0.union($1) }
@@ -70,6 +71,10 @@ enum SceneGeometry {
 
     static func rounded(_ rect: CGRect) -> [Int] {
         [rect.minX, rect.minY, rect.width, rect.height].map { Int($0.rounded()) }
+    }
+
+    static func exact(_ rect: CGRect) -> [Double] {
+        [rect.minX, rect.minY, rect.width, rect.height].map { Double($0) }
     }
 
     static func widestStrip(beside tiles: CGRect, on display: CGRect) -> (minX: CGFloat, width: CGFloat) {
@@ -198,12 +203,12 @@ extension Session {
         var frames: [CGRect] = []
         try waitForWindows("tiles settled at \(SceneGeometry.focusColumnSpan) with a free strip") { snapshots in
             let found = tiles.compactMap { tile in snapshots.first { $0.id == tile.id } }
-            frames = found.compactMap { $0.frame?.rect }
+            frames = tiles.compactMap { reportedFrame(of: $0) }
             let widest = display.width * CGFloat(SceneGeometry.focusColumnPercent) / 100
             guard found.count == tiles.count, frames.count == tiles.count, let first = frames.first,
                   Set(found.compactMap(\.columnIndex)).count == tiles.count,
                   frames.allSatisfy({ display.contains($0) && $0.width <= widest }),
-                  frames.allSatisfy({ Int($0.width.rounded()) == Int(first.width.rounded()) })
+                  frames.allSatisfy({ abs($0.width - first.width) <= SceneGeometry.wholePointWidthSlack })
             else { return false }
             let union = frames.dropFirst().reduce(first) { $0.union($1) }
             return SceneGeometry.widestStrip(beside: union, on: display).width >= first.width * SceneGeometry

@@ -40,6 +40,10 @@ Use a notification's close button to request dismissal, or **Clear All** to proc
 
 “Reply submitted to Notification Center” confirms dispatch of the native action, not delivery to the recipient. If Notification Center remains open after an action, the widget asks you to close it. Custom widgets can use the same [notification data and commands](/omnishell/reference/context-data/#notification-snapshots).
 
+:::note[Unreleased]
+When building from `main`, a native macOS notification banner that overlaps the workspace bar can receive clicks. OmniWM temporarily places the affected bar panel behind the banner and restores its normal level when the banner goes away.
+:::
+
 ## Notification badges
 
 With **All Displays** selected, set **Notification Badges** under **Workspace Bar Behavior** to **Dot** or **Text** to show each app's Dock badge at the upper-left of its existing icons. **Text** shows the Dock's count or symbol, using an ellipsis when it cannot fit. Badges are off by default.
@@ -132,7 +136,7 @@ return {
 
 ### Additional appearance controls
 
-- **Fill Left of Notch** — an additional notch mode that fills the menu-bar area left of the notch, covering application menus. Without a notch it uses the left half of the menu bar. Set **Fill Width** to **Custom** to choose a narrower width in points; app menus wider than the bar stay visible to its right. When effective at a top position, this mode always hides in native fullscreen, regardless of **Hide in Native Fullscreen**. Widgets span the whole area, with trailing widgets at the bar's right edge; when they do not fit, they give way in **Priority** order instead of running under the notch. When macOS expands its menu bar overflow over the bar, the bar hides until the overflow collapses.
+- **Fill Left of Notch** — an additional notch mode that fills the menu-bar area left of the notch, covering application menus. Without a notch it uses the left half of the menu bar. When effective at a top position, this mode always hides in native fullscreen, regardless of **Hide in Native Fullscreen**. Widgets span the whole area, with trailing widgets at the bar's right edge; when they do not fit, they give way in **Priority** order instead of running under the notch. When macOS expands its menu bar overflow over the bar, the bar hides until the overflow collapses.
 - **Menu bar appearance** — a bar placed over the menu bar (**Overlapping Menu Bar** without **Full Width**, including **Fill Left of Notch**) draws dark while the menu bar is dark, even when OmniWM is light. What counts is where the bar ends up: on a notched display, **Move Below Menu Bar** places it below the menu bar, so it follows the OmniWM appearance there while the same settings draw dark on a display without a notch. Bars in other positions, and full-width bars that hide the menu bar, follow the OmniWM appearance.
 - **Inactive Icon Opacity** — adjust unfocused app icons from 0–100%; **Reset to Style Defaults** clears the override.
 - **Transparent Background** — hide the bar material, tint, and border while keeping its contents interactive.
@@ -151,6 +155,10 @@ To keep the real macOS menu bar icons, such as Wi-Fi, the clock or an app like S
 3. Set **Notch handling** to **Fill Left of Notch**.
 
 The bar covers the app menus on the left, and the macOS icons stay on the right. On a display without a notch, it covers the left half of the menu bar. For one even strip, turn on **Solid Black Background**, and turn off the menu bar background in macOS's Menu Bar settings.
+
+:::note[Unreleased]
+When building from `main`, use **Fill Width > Custom** to choose a narrower width in points for the style or display. App menus wider than the bar remain visible to its right. See [`fillLeftOfNotchWidth`](/config/settings-reference/#workspacebar).
+:::
 
 ## Excluding apps and overriding icons
 

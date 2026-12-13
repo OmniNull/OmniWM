@@ -27,7 +27,7 @@ final class ShellPermissionSnapshotTests: XCTestCase {
             command: ["provider.pl"], sha256: "first"
         )
         XCTAssertEqual(permissions.decide(other), .notApproved)
-        XCTAssertEqual(permissions.approvedDigest(for: principal, command: ["provider.pl"]), "first")
+        XCTAssertEqual(permissions.approvedDigest(for: approval().key), "first")
     }
 
     func testProgramDenialAndManagedDisableOverrideAnApprovedDigest() {
@@ -38,7 +38,7 @@ final class ShellPermissionSnapshotTests: XCTestCase {
         managed.providersAllowed = false
         XCTAssertTrue(permissions.update(managed: managed))
         XCTAssertEqual(permissions.decide(approval()), .blocked)
-        XCTAssertNil(permissions.approvedDigest(for: principal, command: ["provider.pl"]))
+        XCTAssertNil(permissions.approvedDigest(for: approval().key))
         XCTAssertTrue(permissions.update(managed: ShellManagedPolicy()))
         decisions.setProgram(.denied, for: approval())
         XCTAssertTrue(permissions.update(decisions: decisions))
@@ -47,6 +47,66 @@ final class ShellPermissionSnapshotTests: XCTestCase {
         decisions.setProgram(nil, for: approval())
         XCTAssertTrue(permissions.update(decisions: decisions))
         XCTAssertEqual(permissions.decide(approval()), .notApproved)
+    }
+
+    func testManagedProgramConsentBindsBothVersionAndPayload() {
+        let original = approval()
+        let version = "1.0.0"
+        let payload = "original installed payload"
+        let key = ShellProviderApproval.Key(
+            subject: original.key.subject, command: original.command, version: version, payload: payload
+        )
+        var decisions = ShellPermissionDecisions()
+        decisions.setProgram(.allowed, for: ShellProviderApproval(key: key, sha256: original.sha256))
+        let permissions = ShellNetworkPermissions(decisions: decisions)
+
+        let identicalInstall = ShellProviderApproval.Key(
+            subject: original.key.subject, command: original.command, version: version, payload: payload
+        )
+        XCTAssertEqual(permissions.decide(identicalInstall, sha256: original.sha256), .allowed)
+        XCTAssertEqual(permissions.approvedDigest(for: identicalInstall), original.sha256)
+
+        let newer = ShellProviderApproval.Key(
+            subject: original.key.subject, command: original.command, version: "2.0.0", payload: payload
+        )
+        let edited = ShellProviderApproval.Key(
+            subject: original.key.subject, command: original.command, version: version, payload: "changed payload"
+        )
+        for changed in [newer, edited, original.key] {
+            XCTAssertEqual(permissions.decide(changed, sha256: original.sha256), .notApproved)
+            XCTAssertNil(permissions.approvedDigest(for: changed))
+        }
+    }
+
+    func testResettingOnePayloadLeavesAnotherVersionAndPayloadInSettings() throws {
+        let original = approval()
+        let firstVersion = "1.0.0"
+        let firstPayload = "original installed payload"
+        let first = ShellProviderApproval.Key(
+            subject: original.key.subject, command: original.command, version: firstVersion, payload: firstPayload
+        )
+        let edited = ShellProviderApproval.Key(
+            subject: original.key.subject, command: original.command, version: firstVersion, payload: "changed payload"
+        )
+        let newer = ShellProviderApproval.Key(
+            subject: original.key.subject, command: original.command, version: "2.0.0", payload: firstPayload
+        )
+        var configured = SettingsExport.defaults()
+        for key in [first, edited, newer] {
+            configured.shellPermissions.setProgram(
+                .allowed,
+                for: ShellProviderApproval(key: key, sha256: original.sha256)
+            )
+        }
+        let document = try SettingsLuauDocument(SettingsLuauDocument.initialSource(configured))
+        XCTAssertEqual(document.export.shellPermissions.programs.map(\.key), [first, edited, newer])
+        var desired = document.export
+        desired.shellPermissions.removeProgram(edited)
+        let patch = try document.edit(from: document.export, to: desired)
+
+        let saved = try SettingsLuauDocument(patch.source).export.shellPermissions
+        XCTAssertEqual(saved.programs.map(\.key), [first, newer])
+        XCTAssertEqual(ShellNetworkPermissions(decisions: saved).decide(edited, sha256: original.sha256), .notApproved)
     }
 
     func testProgramServiceAndManagedOnlyChangesAdvanceTheSnapshotRevision() {
@@ -140,7 +200,7 @@ final class ShellPermissionSnapshotTests: XCTestCase {
         let delivered = expectation(description: "provider approvals reach the main-actor registry")
         var approvals: [ShellProviderApproval] = []
         let outbox = ShellWidgetOutbox { batch in
-            approvals += batch["test"]?.providerApprovals ?? []
+            approvals += batch["test"]?.serviceEffects?.providers ?? []
             delivered.fulfill()
         }
         outbox.providerApproval(name: "test", generation: 1, approval: approval())

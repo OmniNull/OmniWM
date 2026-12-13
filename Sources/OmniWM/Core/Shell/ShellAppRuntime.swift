@@ -13,6 +13,7 @@ final class ShellAppRuntime {
         let surface: ShellWidgetSurface
         var context: ShellWindowContext
         var renderedSequence = 0
+        var desktopFocus: UInt64?
 
         init(id: UUID, viewName: String, window: NSWindow, resources: ShellResources, folder: URL) {
             let size = window.contentRect(forFrameRect: window.frame).size
@@ -20,6 +21,7 @@ final class ShellAppRuntime {
                 id: id, width: size.width, height: size.height, visible: true, viewName: viewName
             )
             surface = ShellWidgetSurface(scale: window.backingScaleFactor, resources: resources, directories: [folder])
+            surface.allowsFlexCommands = true
             surface.view.autoresizingMask = [.width, .height]
             surface.view.layer?.masksToBounds = true
             window.contentView = surface.view
@@ -42,6 +44,11 @@ final class ShellAppRuntime {
     }
 
     var onWindowRequest: ((ShellWindowRequest) -> String?)?
+    var beginDesktopFocus: ((NSWindow, NSWindow?, Slot) throws -> ShellDesktopSource.FocusEnd)?
+    weak var commandManager: WorkspaceBarManager?
+    var desktopPresentations: ShellDesktopPresentations?
+    weak var desktopPrompts: ShellPermissionPrompts?
+    var desktopServices: ShellDesktopServices?
     private(set) var closed = false
     private(set) var failure: ShellScriptFailure?
     var onRender: (() -> Void)?
@@ -55,9 +62,11 @@ final class ShellAppRuntime {
         didSet { if providerApprovals != oldValue { onApprovalsChange?() } }
     }
 
-    private let permissions: ShellNetworkPermissions
+    let permissions: ShellNetworkPermissions
     private var text = ShellTextStore()
     private var epoch = 0
+    private var snapshot: ShellAppSnapshot?
+    var networkApprovalAdmissionHeld = false
     private var mailbox: AsyncStream<ShellWidgetMessage>.Continuation?
     private var loading: Task<Void, Never>?
     private lazy var outbox = ShellWidgetOutbox { [weak self] deliveries in
@@ -74,10 +83,12 @@ final class ShellAppRuntime {
         definition: ShellAppDefinition,
         window: NSWindow,
         resources: ShellResources,
-        permissions: ShellNetworkPermissions = ShellNetworkPermissions()
+        permissions: ShellNetworkPermissions = ShellNetworkPermissions(),
+        snapshot: consuming ShellAppSnapshot? = nil
     ) {
         self.definition = definition
         self.permissions = permissions
+        self.snapshot = snapshot
         primary = Slot(
             id: id,
             viewName: definition.view,
@@ -101,6 +112,7 @@ final class ShellAppRuntime {
             guard let self, !closed, let surface, slots[rootID]?.surface === surface else { return }
             var event = click.event
             event.sourceID = surface.sourceID
+            if event.grantsFlexCommand { event.invocationID = ShellInvocation.next() }
             mailbox?.yield(.invoke(
                 .window(rootID), .window, action: click.action,
                 sequence: click.sequence ?? surface.sequence, event: event
@@ -114,6 +126,7 @@ final class ShellAppRuntime {
         slot.surface.onAction = nil
         slot.surface.onUnhandledEscape = nil
         slot.surface.setVisible(false)
+        desktopServices?.cancelPresentations(from: slot.surface.sourceID)
         mailbox?.yield(.removeWindow(rootID))
     }
 
@@ -154,7 +167,9 @@ final class ShellAppRuntime {
     func setVisible(_ visible: Bool, rootID: UUID? = nil) {
         let key = rootID ?? id
         guard !closed, let slot = slots[key] else { return }
+        let hidesSurface = !visible && slot.context.visible
         slot.surface.setVisible(visible)
+        if hidesSurface { desktopServices?.cancelPresentations(from: slot.surface.sourceID) }
         update(key, width: slot.context.width, height: slot.context.height, visible: visible)
     }
 
@@ -169,12 +184,23 @@ final class ShellAppRuntime {
         onRender = nil
         onApprovalsChange = nil
         onWindowRequest = nil
+        beginDesktopFocus = nil
+        desktopPrompts?.retireLinks(from: package.services.generation)
+        snapshot = nil
         ShellWidgetHost.close(package)
+    }
+
+    func retireNetworkApprovals(_ delta: ShellNetworkHostDelta) {
+        networkApprovals = networkApprovals.filter { !delta.retires($0.key) }
+    }
+
+    func retireProgramApprovals() {
+        providerApprovals = providerApprovals.filter { $0.value.acceptsPrompt }
     }
 
     func receive(_ delivery: ShellWidgetDelivery) {
         guard !closed, delivery.generation == Self.generation else { return }
-        recordApprovals(of: delivery)
+        if let effects = delivery.effects, !deliverEffects(effects) { return }
         failure = delivery.failure
         if delivery.epoch != epoch {
             epoch = delivery.epoch
@@ -203,15 +229,29 @@ final class ShellAppRuntime {
     func permissionsChanged() {
         guard !closed else { return }
         networkApprovals = networkApprovals.filter { permissions.isPending($0.key) }
-        providerApprovals = providerApprovals.filter { permissions.decide($0.value) == .notApproved }
+        providerApprovals = providerApprovals
+            .filter { $0.value.acceptsPrompt && permissions.decide($0.value) == .notApproved }
         package.permissionsChanged()
     }
 
-    private func recordApprovals(of delivery: ShellWidgetDelivery) {
-        for approval in delivery.networkApprovals where permissions.isPending(approval.key) {
+    private func deliverEffects(_ effects: borrowing ShellWidgetDelivery.Effects) -> Bool {
+        if let services = effects.services {
+            if !services.desktop.isEmpty { deliverDesktop(services.desktop) }
+            recordApprovals(services)
+        }
+        if !effects.commands.isEmpty { deliverCommands(effects.commands, mailbox: mailbox) }
+        return !closed
+    }
+
+    private func recordApprovals(_ effects: borrowing ShellWidgetDelivery.ServiceEffects) {
+        for approval in effects.network
+            where !networkApprovalAdmissionHeld && permissions.acceptsDelivery(approval)
+        {
             networkApprovals[approval.key] = approval
         }
-        for approval in delivery.providerApprovals where permissions.decide(approval) == .notApproved {
+        for approval in effects.providers
+            where approval.acceptsPrompt && permissions.decide(approval) == .notApproved
+        {
             providerApprovals[approval.key] = approval
         }
     }

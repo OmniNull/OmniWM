@@ -427,7 +427,7 @@ final class WiFiNetworksMonitor: NSObject, ShellDeviceSource {
     }
 
     private nonisolated static var outOfRange: String {
-        String(localized: "Network is no longer in range")
+        "Network is no longer in range"
     }
 
     private nonisolated static func associate(_ network: ShellWiFiNetwork) -> ShellWiFiJoinOutcome {

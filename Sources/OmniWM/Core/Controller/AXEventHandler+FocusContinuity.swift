@@ -5,6 +5,18 @@ import Foundation
 
 @MainActor
 extension AXEventHandler {
+    func resolveFocusedModalParent() {
+        guard let controller, case let .external(identity) = controller.workspaceManager.nativeFocusOwner,
+              identity.parentToken == nil, let token = identity.exactToken,
+              token == controller.workspaceManager.systemModalFocusToken,
+              let windowId = UInt32(exactly: token.windowId),
+              let parent = verifiedSelectedManagedParentToken(for: token, childWindowInfo: resolveWindowInfo(windowId))
+        else { return }
+        controller.workspaceManager.recordExternalFocus(
+            pid: token.pid, windowId: token.windowId, modalParentToken: parent, preservePendingManagedFocus: true
+        )
+    }
+
     func verifiedSelectedManagedParentToken(
         for childToken: WindowToken,
         childWindowInfo: WindowServerInfo?

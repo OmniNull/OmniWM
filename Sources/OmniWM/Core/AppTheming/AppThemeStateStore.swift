@@ -31,7 +31,7 @@ struct AppThemeStateStore: Sendable {
         do {
             return try decoder.decode(AppThemeState.self, from: data)
         } catch {
-            throw AppThemeEngineError.unreadable(stateURL.path, String(localized: "it isn’t valid app theming state"))
+            throw AppThemeEngineError.unreadable(stateURL.path, "it isn’t valid app theming state")
         }
     }
 

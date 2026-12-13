@@ -73,8 +73,10 @@ final class ShellDefaultsTests: XCTestCase {
         try FileManager.default.removeItem(at: source.appendingPathComponent("widgets/kept"))
 
         XCTAssertEqual(sync(), [])
-        XCTAssertFalse(FileManager.default
-            .fileExists(atPath: installed.appendingPathComponent("widgets/old/init.luau").path))
+        XCTAssertFalse(
+            FileManager.default
+                .fileExists(atPath: installed.appendingPathComponent("widgets/old/init.luau").path)
+        )
         XCTAssertEqual(try read("widgets/kept/init.luau"), "mine")
     }
 
@@ -241,13 +243,15 @@ final class ShellDefaultsTests: XCTestCase {
         XCTAssertTrue(try ShellProfiles.select("nocturne", in: shell))
         XCTAssertEqual(ShellConfig.resolve(shellDirectory: shell).scratchpadIcons, 2)
         for (value, expected) in [("9", 6), ("-1", 0), ("4", 4), ("math.huge", 6), ("2.7", 2)] {
-            try Data(("""
-            return { profile = "nocturne",
-                profiles = { nocturne = { widgets = { scratchpads = { shownWindows = \(value) } } } },
-            }
+            try Data(
+                ("""
+                return { profile = "nocturne",
+                    profiles = { nocturne = { widgets = { scratchpads = { shownWindows = \(value) } } } },
+                }
 
-            """).utf8)
-                .write(to: shell.appendingPathComponent("shell.luau"))
+                """).utf8
+            )
+            .write(to: shell.appendingPathComponent("shell.luau"))
             XCTAssertEqual(ShellConfig.resolve(shellDirectory: shell).scratchpadIcons, expected, value)
         }
     }
@@ -408,8 +412,10 @@ final class ShellDefaultsTests: XCTestCase {
         )
         XCTAssertEqual(sync(), [])
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: installed.appendingPathComponent(path).path))
-        XCTAssertFalse(FileManager.default
-            .isExecutableFile(atPath: installed.appendingPathComponent("widgets/clock/init.luau").path))
+        XCTAssertFalse(
+            FileManager.default
+                .isExecutableFile(atPath: installed.appendingPathComponent("widgets/clock/init.luau").path)
+        )
         try write("#!/usr/bin/perl\nprint 2;\n", to: path, in: source)
         XCTAssertEqual(sync(), [])
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: installed.appendingPathComponent(path).path))

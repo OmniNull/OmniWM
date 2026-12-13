@@ -79,8 +79,10 @@ final class WorkspaceBarActionsTests: XCTestCase {
         let other = try addWindow(pid: 700_012, windowId: 2, to: fixture.ws1, fixture: fixture)
         try select(focused, in: fixture.ws1, fixture: fixture)
 
-        XCTAssertTrue(fixture.controller.workspaceNavigationHandler
-            .moveFocusedWindowFromBar(toWorkspaceId: fixture.ws2))
+        XCTAssertTrue(
+            fixture.controller.workspaceNavigationHandler
+                .moveFocusedWindowFromBar(toWorkspaceId: fixture.ws2)
+        )
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
 
         XCTAssertEqual(fixture.controller.workspaceManager.workspace(for: focused.id), fixture.ws2)
@@ -349,7 +351,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
             source: source
         ))
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
-        XCTAssertEqual(try columnTokens(in: fixture.ws1, fixture: fixture), [[second.id, first.id]])
+        XCTAssertEqual(try columnTokens(in: fixture.ws1, fixture: fixture), [[first.id, second.id]])
 
         XCTAssertTrue(fixture.controller.commitWorkspaceBarDrop(.niriNewColumn(fixture.ws1, gap: 0), source: source))
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
@@ -388,7 +390,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
         ))
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
 
-        XCTAssertEqual(try columnTokens(in: fixture.ws2, fixture: fixture), [[moved.id, target.id]])
+        XCTAssertEqual(try columnTokens(in: fixture.ws2, fixture: fixture), [[target.id, moved.id]])
         XCTAssertEqual(fixture.controller.workspaceManager.activeWorkspace(on: fixture.mainMonitor.id)?.id, fixture.ws1)
         XCTAssertEqual(fixture.controller.workspaceManager.selectedManagedToken, stayed.id)
 
@@ -422,7 +424,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(try columnTokens(in: fixture.ws1, fixture: fixture), [[dwindleWindow.id], [niriWindow.id]])
     }
 
-    func testDropLayoutReportsProjectedColumnPlacements() throws {
+    func testDropLayoutUsesScreenRowsToRecognizeAnUnchangedStack() throws {
         let fixture = try makeFixture(followsFocus: false)
         let first = try addWindow(pid: 700_079, windowId: 10, to: fixture.ws1, fixture: fixture)
         let second = try addWindow(pid: 700_080, windowId: 11, to: fixture.ws1, fixture: fixture)
@@ -433,10 +435,37 @@ final class WorkspaceBarActionsTests: XCTestCase {
 
         let layout = fixture.controller.workspaceBarDropLayout(for: fixture.ws1)
 
+        let members = [first.id, second.id]
         XCTAssertEqual(layout.layout, .niri)
         XCTAssertEqual(layout.columnCount, 1)
-        XCTAssertEqual(layout.placements[first.id], .init(column: 0, row: 0, columnTileCount: 2))
-        XCTAssertEqual(layout.placements[second.id], .init(column: 0, row: 1, columnTileCount: 2))
+        for (row, token) in members.enumerated() {
+            XCTAssertEqual(layout.placements[token], .init(column: 0, row: row, columnTileCount: members.count))
+        }
+
+        let firstFrame = CGRect(origin: .zero, size: CGSize(width: 32, height: 32))
+        let secondFrame = firstFrame.offsetBy(dx: firstFrame.width, dy: 0)
+        let icons = zip(members, [firstFrame, secondFrame]).map { token, frame in
+            WorkspaceBarDropGeometry.Icon(
+                tokens: [token], frame: frame, appName: "Fixture", placement: layout.placements[token]
+            )
+        }
+        let geometry = WorkspaceBarDropGeometry(workspaces: [
+            .init(
+                id: fixture.ws1, name: "Fixture", layout: layout.layout, hitFrame: firstFrame.union(secondFrame),
+                icons: icons, columnCount: layout.columnCount
+            )
+        ])
+        let source = WorkspaceBarDragSource(tokens: [first.id], workspaceId: fixture.ws1, isFloating: false)
+        let justBeforeSecond = CGPoint(x: secondFrame.midX.nextDown, y: secondFrame.midY)
+        let midpointOfSecond = CGPoint(x: secondFrame.midX, y: secondFrame.midY)
+        XCTAssertEqual(
+            WorkspaceBarDropResolver.resolve(source: source, at: justBeforeSecond, in: geometry).action,
+            .noOp
+        )
+        XCTAssertEqual(
+            WorkspaceBarDropResolver.resolve(source: source, at: midpointOfSecond, in: geometry).action,
+            .niriStack(fixture.ws1, target: second.id, position: .after)
+        )
     }
 
     func testConfiguredNiriColumnGroupsRenderAndSelectAnExactTab() async throws {
@@ -504,8 +533,10 @@ final class WorkspaceBarActionsTests: XCTestCase {
         let ungrouped = try renderedBarData(fixture)
         widget.render(ungrouped)
         XCTAssertTrue(renderedColumnGroups(widget).isEmpty)
-        let originalApp = try XCTUnwrap(ungrouped.workspaces.first { $0.id == workspaceName }?
-            .windows.first { $0.count == appWindowIds.count })
+        let originalApp = try XCTUnwrap(
+            ungrouped.workspaces.first { $0.id == workspaceName }?
+                .windows.first { $0.count == appWindowIds.count }
+        )
         XCTAssertEqual(Set(originalApp.windows.map(\.id)), Set(appWindowIds))
         XCTAssertFalse(ungrouped.layoutWindowTargets)
 
@@ -533,13 +564,21 @@ final class WorkspaceBarActionsTests: XCTestCase {
             widget.render(data)
             XCTAssertEqual(renderedColumnGroups(widget), expectedGroups)
             let nodes = widget.tree()
-            XCTAssertTrue(try XCTUnwrap(nodes.first { widget.text.string($0.content.target) == firstTarget })
-                .paint.stroke.isVisible)
-            XCTAssertFalse(try XCTUnwrap(nodes.first { widget.text.string($0.content.target) == secondTarget })
-                .paint.stroke.isVisible)
-            XCTAssertTrue(try XCTUnwrap(nodes
-                    .first { widget.text.string($0.content.target) == "window \(standalone.id)" })
-                .content.opensPopout)
+            XCTAssertTrue(
+                try XCTUnwrap(nodes.first { widget.text.string($0.content.target) == firstTarget })
+                    .paint.stroke.isVisible
+            )
+            XCTAssertFalse(
+                try XCTUnwrap(nodes.first { widget.text.string($0.content.target) == secondTarget })
+                    .paint.stroke.isVisible
+            )
+            XCTAssertTrue(
+                try XCTUnwrap(
+                    nodes
+                        .first { widget.text.string($0.content.target) == "window \(standalone.id)" }
+                )
+                .content.opensPopout
+            )
         }
 
         let button = try XCTUnwrap(widget.surface.layout.core.elements {
@@ -556,15 +595,30 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(column.activeWindow?.token, secondTab.id)
         XCTAssertEqual(manager.activeWorkspace(on: fixture.mainMonitor.id)?.id, workspaceId)
         widget.render(try renderedBarData(fixture))
-        XCTAssertTrue(try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == secondTarget })
-            .paint.stroke.isVisible)
+        XCTAssertTrue(
+            try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == secondTarget })
+                .paint.stroke.isVisible
+        )
+
+        let rail = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first {
+            $0.owner == .niriColumn(column.id)
+        })
+        XCTAssertEqual(rail.tabs.map(\.token), [firstTab.id, secondTab.id])
+        for (direction, token) in [(Direction.up, firstTab.id), (.down, secondTab.id)] {
+            let node = try XCTUnwrap(engine.findNode(for: token, in: workspaceId))
+            XCTAssertEqual(controller.commandHandler.performCommand(.focus(direction)), .executed)
+            XCTAssertEqual(manager.niriViewportState(for: workspaceId).selectedNodeId, node.id)
+            XCTAssertEqual(column.activeWindow?.token, token)
+        }
 
         manager.withEngineMutationScope(in: workspaceId) {
             engine.setProjectionExclusions([secondTab.id], in: workspaceId)
         }
         widget.render(try renderedBarData(fixture))
-        XCTAssertTrue(try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == firstTarget })
-            .paint.stroke.isVisible)
+        XCTAssertTrue(
+            try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == firstTarget })
+                .paint.stroke.isVisible
+        )
 
         try await configuration.setWidgetValue(.bool(false), widget: "workspaces", key: option)
         await demandChanges
@@ -572,8 +626,10 @@ final class WorkspaceBarActionsTests: XCTestCase {
         let disabled = try renderedBarData(fixture)
         XCTAssertFalse(disabled.layoutWindowTargets)
         XCTAssertTrue(disabled.workspaces.flatMap(\.windows).allSatisfy { $0.column == nil })
-        let restoredApp = try XCTUnwrap(disabled.workspaces.first { $0.id == workspaceName }?
-            .windows.first { $0.count == appWindowIds.count })
+        let restoredApp = try XCTUnwrap(
+            disabled.workspaces.first { $0.id == workspaceName }?
+                .windows.first { $0.count == appWindowIds.count }
+        )
         XCTAssertEqual(Set(restoredApp.windows.map(\.id)), Set(appWindowIds))
     }
 
@@ -666,8 +722,10 @@ final class WorkspaceBarActionsTests: XCTestCase {
 
     private func renderedBarData(_ fixture: Fixture) throws -> ShellBarData {
         let controller = fixture.controller
-        let bar = try XCTUnwrap(WorldView(controller: controller).barSurfaces()
-            .first { $0.monitor.id == fixture.mainMonitor.id })
+        let bar = try XCTUnwrap(
+            WorldView(controller: controller).barSurfaces()
+                .first { $0.monitor.id == fixture.mainMonitor.id }
+        )
         var icons: [String: NSImage] = [:]
         return ShellBarData(
             monitor: bar.monitor, snapshot: bar.snapshot, style: ShellBarStyle(),

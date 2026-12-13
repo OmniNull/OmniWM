@@ -121,7 +121,7 @@ struct WorkspaceBarWindowProjector {
         }
         let appIndex = indices.first { appInfoCache.info(for: entries[$0].pid) != nil } ?? firstIndex
         let presentation = appInfoCache.presentation(for: entries[appIndex])
-        let appName = presentation.name ?? String(localized: "Unknown")
+        let appName = presentation.name ?? "Unknown"
         let windowInfos = indices.compactMap { index -> WorkspaceBarWindowInfo? in
             let token = entries[index].token
             guard let handle = workspaceManager.handle(for: token) else { return nil }
@@ -160,7 +160,7 @@ struct WorkspaceBarWindowProjector {
             let token = entry.token
             guard let handle = workspaceManager.handle(for: token) else { return nil }
             let presentation = appInfoCache.presentation(for: entry)
-            let appName = presentation.name ?? String(localized: "Unknown")
+            let appName = presentation.name ?? "Unknown"
             let title = windowTitle(for: entry) ?? appName
             let focused = token == source.focusedToken
             let hidden = source.hiddenAppPIDs.contains(token.pid)

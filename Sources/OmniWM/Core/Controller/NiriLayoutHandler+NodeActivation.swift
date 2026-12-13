@@ -35,7 +35,7 @@ extension NiriLayoutHandler {
            || (options.ensureVisible && !options.preserveViewportAnchor)
         {
             if state.activeColumnIndex != 0 || state.viewOffset != 0
-                || state.activatePrevColumnOnRemoval != nil || state.viewOffsetToRestore != nil
+                || state.activatePrevColumnOnRemoval != nil || state.fullscreenViewportRestore != nil
             {
                 resetViewportForSingleWindowFit(state: &state)
             }

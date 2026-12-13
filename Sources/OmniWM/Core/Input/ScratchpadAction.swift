@@ -11,16 +11,10 @@ enum ScratchpadAction: Equatable, Hashable {
 }
 
 extension ScratchpadAction {
-    func actionDisplayName() -> LocalizedStringResource {
+    func actionDisplayName() -> String {
         switch self {
-        case let .assign(index): LocalizedStringResource(
-                "command.scratchpad.assign", defaultValue: "Toggle Scratchpad \(index) Assignment for Focused Window",
-                table: "Commands", bundle: .omniWM
-            )
-        case let .toggle(index): LocalizedStringResource(
-                "command.scratchpad.toggle", defaultValue: "Toggle Scratchpad \(index)", table: "Commands",
-                bundle: .omniWM
-            )
+        case let .assign(index): "Toggle Scratchpad \(index) Assignment for Focused Window"
+        case let .toggle(index): "Toggle Scratchpad \(index)"
         }
     }
 

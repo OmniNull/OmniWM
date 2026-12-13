@@ -8,13 +8,18 @@ extension ShellProvider {
         _ configuration: ShellProviderConfiguration,
         configurationChanged: Bool = false
     ) {
+        guard ShellProviderLaunchGate.register(self, for: configuration.launchGeneration) else {
+            stopExecutableWatches()
+            perform(lifecycle.reconcile(nil))
+            return
+        }
         watchExecutable(nil, configuration: configuration)
         do {
             let resolved = try resolveDeclaration(configuration)
             watchExecutable(resolved.executable, configuration: configuration)
-            let approval = try executableApproval(configuration, executable: resolved.executable)
+            let approval = try executableApproval(configuration, declaration: resolved)
             let decision = permissions.decide(approval)
-            guard configuration.principal == approval.principal, configuration.sha256 == approval.sha256,
+            guard configuration.approvalKey == approval.key, configuration.sha256 == approval.sha256,
                   decision == .allowed
             else {
                 reportApproval(approval)
@@ -52,7 +57,8 @@ extension ShellProvider {
             approvalRevision = revision
             lastReportedApproval = nil
         }
-        guard permissions.decide(approval) == .notApproved, lastReportedApproval != approval else { return }
+        guard ShellProviderLaunchGate.permits(approval.launchGeneration), permissions.decide(approval) == .notApproved,
+              lastReportedApproval != approval else { return }
         lastReportedApproval = approval
         trustNeeded(approval)
     }
@@ -67,12 +73,13 @@ extension ShellProvider {
         _ executable: URL?, configuration: ShellProviderConfiguration
     ) {
         guard let command = configuration.command.first else { return }
-        let requested = configuration.folder.appendingPathComponent(command)
+        let folder = configuration.watchedFolder
+        let requested = folder.appendingPathComponent(command)
         var paths = Set([
             requested.path,
             requested.deletingLastPathComponent().path,
-            configuration.folder.path,
-            configuration.folder.deletingLastPathComponent().path
+            folder.path,
+            folder.deletingLastPathComponent().path
         ])
         if let executable {
             paths.insert(executable.path)

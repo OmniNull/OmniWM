@@ -205,6 +205,41 @@ final class NamedKeyModeTests: XCTestCase {
         XCTAssertEqual(named.last?.reads, [.windows])
     }
 
+    func testALabelNamesAShortcutInSettingsAndTheModeGuide() async throws {
+        let evaluation = try await evaluate("""
+        local leader = omniwm.keymap.mode('leader')
+        omniwm.keymap.set('Control+Option+Shift+Y', leader)
+        omniwm.keymap.set('C', function() end, { mode = 'leader', label = 'Workspace 2' })
+        omniwm.keymap.set('B', function() end, { mode = 'leader' })
+        omniwm.keymap.set('H', omniwm.cmd.focus('left'), { mode = 'leader', label = 'Look Left' })
+        omniwm.keymap.set('L', omniwm.cmd.focus('left'), { mode = 'leader', label = 'Peek Left' })
+        omniwm.keymap.set('K', omniwm.cmd.focus('left'), { mode = 'leader' })
+        """)
+        func row(_ code: Int) throws -> ConfigScriptBinding {
+            try XCTUnwrap(evaluation.bindings.first { $0.chord == key(UInt32(code)) })
+        }
+        XCTAssertEqual(try row(kVK_ANSI_C).label, "Workspace 2")
+        XCTAssertEqual(try row(kVK_ANSI_C).commandText, "Workspace 2")
+        XCTAssertNil(try row(kVK_ANSI_B).label)
+        XCTAssertEqual(try row(kVK_ANSI_B).commandText, "Script Function")
+        XCTAssertEqual(try row(kVK_ANSI_B).command.displayName, "Script Function")
+
+        let settings = InputControllerTestSupport.controller(for: self).settings
+        let mask = HyperKeyModifiers.default.carbonMask
+        let validated = ConfigScriptValidatedShortcuts(evaluation.bindings, parsedWith: mask, hyperMask: mask)
+        XCTAssertNil(validated.error)
+        let resolution = validated.resolve(base: [], modes: evaluation.namedModes, settings: settings)
+        let leader = try XCTUnwrap(evaluation.namedModes.first?.id)
+        func label(_ code: Int) -> String? {
+            resolution.commandLabels[KeyboardModeLabelKey(modeID: leader, binding: key(UInt32(code)))]
+        }
+        XCTAssertEqual(label(kVK_ANSI_C), "Workspace 2")
+        XCTAssertNil(label(kVK_ANSI_B))
+        XCTAssertEqual(label(kVK_ANSI_H), "Look Left")
+        XCTAssertEqual(label(kVK_ANSI_L), "Peek Left")
+        XCTAssertNil(label(kVK_ANSI_K))
+    }
+
     func testDeclarationErrorsNameTheProblem() async {
         let cases: [(String, String)] = [
             ("omniwm.keymap.set('H', omniwm.cmd.focus('left'), { mode = 'resize' })", "isn't declared"),

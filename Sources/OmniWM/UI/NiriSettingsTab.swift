@@ -44,9 +44,10 @@ struct NiriSettingsTab: View {
         }
         .formStyle(.grouped)
         .onAppear { connectedMonitors = Monitor.current() }
-        .onReceive(NotificationCenter.default
-            .publisher(for: NSApplication.didChangeScreenParametersNotification))
-        { _ in
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
             connectedMonitors = Monitor.current()
         }
     }
@@ -83,7 +84,7 @@ private struct GlobalNiriSettingsSection: View {
         Section("Niri Layout") {
             SettingsSliderRow(
                 field: .init(.niriVisibleContainerCount, .niriFitToVisibleContainerCount),
-                label: String(localized: "Visible Containers"),
+                label: "Visible Containers",
                 value: Binding(
                     get: { settings.niri.fitToVisibleContainerCount ? Double(settings.niri.visibleContainerCount) : 0 },
                     set: { newValue in
@@ -97,7 +98,7 @@ private struct GlobalNiriSettingsSection: View {
                 step: 1,
                 valueText: settings.niri.fitToVisibleContainerCount
                     ? "\(settings.niri.visibleContainerCount)"
-                    : String(localized: "Off"),
+                    : "Off",
                 valueWidth: 32
             )
             .id("Visible Containers")
@@ -106,7 +107,7 @@ private struct GlobalNiriSettingsSection: View {
             }
 
             SettingsCaption(
-                localized: "With fewer columns than this number, columns grow to fill the display. Off keeps their own widths in horizontal strips and heights in vertical strips."
+                "With fewer columns than this number, columns grow to fill the display. Off keeps their own widths in horizontal strips and heights in vertical strips."
             )
 
             Toggle("Infinite Loop Navigation", isOn: Bindable(settings.niri).infiniteLoop)
@@ -134,7 +135,7 @@ private struct GlobalNiriSettingsSection: View {
                     controller.updateNiriConfig(alwaysCenterSingleColumn: newValue)
                 }
 
-            SettingsCaption(localized: "Also centers a strip whose columns all fit on the display.")
+            SettingsCaption("Also centers a strip whose columns all fit on the display.")
 
             Toggle("Keep Strip Ends on Screen", isOn: Bindable(settings.niri).keepStripEndsOnScreen)
                 .id("Keep Strip Ends on Screen")
@@ -144,12 +145,12 @@ private struct GlobalNiriSettingsSection: View {
                 }
 
             SettingsCaption(
-                localized: "Focusing or closing the first or last column leaves no empty space past the end of the strip."
+                "Focusing or closing the first or last column leaves no empty space past the end of the strip."
             )
 
             SettingsSliderRow(
                 field: .init(.niriEdgePeekPercent),
-                label: String(localized: "Peripheral Vision"),
+                label: "Peripheral Vision",
                 value: Bindable(settings.niri).edgePeekPercent,
                 range: 0 ... 10,
                 step: 0.5,
@@ -162,15 +163,23 @@ private struct GlobalNiriSettingsSection: View {
             }
 
             SettingsCaption(
-                localized: "Keeps part of the next window in view at each strip edge that has more windows. Columns and resizes leave room for it unless a window needs more space. A share of the display’s width for horizontal strips or height for vertical strips; at 0%, peeking is off."
+                "Keeps part of the next window in view at each strip edge that has more windows. Columns and resizes leave room for it unless a window needs more space. A share of the display’s width for horizontal strips or height for vertical strips; at 0%, peeking is off."
             )
+
+            Toggle("Show Previews at Shared Display Edges", isOn: Bindable(settings.niri).showSharedEdgePreviews)
+                .id("Show Previews at Shared Display Edges")
+                .settingsField(.niriShowSharedEdgePreviews)
+                .onChange(of: settings.niri.showSharedEdgePreviews) {
+                    controller.pruneEdgePictures()
+                    controller.layoutRefreshController.requestRelayout(reason: .layoutConfigChanged)
+                }
 
             Toggle("Focus Clicked Windows Without Scrolling", isOn: Bindable(settings.focus).clickFocusWithoutScrolling)
                 .id("Focus Clicked Windows Without Scrolling")
                 .settingsField(.focusClickFocusWithoutScrolling)
 
             SettingsCaption(
-                localized: "A left click on a partially visible window focuses it without moving the viewport. Keyboard navigation, gestures, Cmd-Tab, and the Dock still scroll windows into view. Has no effect when Center Focused Column is Always."
+                "A left click on a partially visible window focuses it without moving the viewport. Keyboard navigation, gestures, Cmd-Tab, and the Dock still scroll windows into view. Has no effect when Center Focused Column is Always."
             )
 
             Toggle("Allow Overscroll", isOn: Bindable(settings.niri).allowOverscroll)
@@ -182,7 +191,7 @@ private struct GlobalNiriSettingsSection: View {
 
             SettingsSliderRow(
                 field: .init(.niriOverscrollVisibleStripPercent),
-                label: String(localized: "Overscroll Visible Strip"),
+                label: "Overscroll Visible Strip",
                 value: Binding(
                     get: { Double(settings.niri.overscrollVisibleStripPercent) },
                     set: { settings.niri.overscrollVisibleStripPercent = Int($0) }
@@ -198,7 +207,7 @@ private struct GlobalNiriSettingsSection: View {
                 controller.updateNiriConfig(edgeOverscroll: settings.niri.edgeOverscroll)
             }
             SettingsCaption(
-                localized: "Scroll past the first or last container to expose the desktop. The visible strip is a percentage of the edge container's primary span, capped at the viewport span."
+                "Scroll past the first or last container to expose the desktop. The visible strip is a percentage of the edge container's primary span, capped at the viewport span."
             )
 
             Toggle("Gaps at Screen Edges", isOn: Bindable(settings.niri).edgeGaps)
@@ -222,11 +231,11 @@ private struct GlobalNiriSettingsSection: View {
                     controller.updateNiriConfig(shrinkToFit: newValue)
                 }
             SettingsCaption(
-                localized: "Keyboard resizing also resizes the other visible columns to fill the view, and visible columns that would extend past it are fitted on their own."
+                "Keyboard resizing also resizes the other visible columns to fill the view, and visible columns that would extend past it are fitted on their own."
             )
 
             SingleWindowFitControls(
-                label: String(localized: "Single Window"),
+                label: "Single Window",
                 field: .niriSingleWindowFit,
                 fit: settings.niri.singleWindowFit,
                 modes: SingleWindowFit.niriModes,
@@ -236,7 +245,7 @@ private struct GlobalNiriSettingsSection: View {
                 }
             )
             SettingsCaption(
-                localized: "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height; Container Primary Span keeps the configured primary span."
+                "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height; Container Primary Span keeps the configured primary span."
             )
 
             LabeledContent("Resize Increment") {
@@ -269,7 +278,7 @@ private struct GlobalNiriSettingsSection: View {
             LayoutHistoryHotkeyRow(actionId: "redo", anchor: "Redo", settings: settings, controller: controller)
 
             SettingsCaption(
-                localized: "Undo takes back the last change to the windows in this workspace, such as a move, a stack, a resize or tabs, up to 20 changes. Redo puts it back."
+                "Undo takes back the last change to the windows in this workspace, such as a move, a stack, a resize or tabs, up to 20 changes. Redo puts it back."
             )
         }
 
@@ -328,7 +337,7 @@ private struct GlobalNiriSettingsSection: View {
                 .id("Reset Cycle Presets")
             }
             .settingsField(.niriContainerPrimarySpanPresets)
-            SettingsCaption(localized: "Span-cycling commands use these presets in order. Duplicates are allowed.")
+            SettingsCaption("Span-cycling commands use these presets in order. Duplicates are allowed.")
         }
         .id(settings.niri.containerPrimarySpanPresets.count)
     }
@@ -417,18 +426,18 @@ struct NiriDefaultSpanSettingsSection: View {
 
             switch mode {
             case .useGlobal:
-                SettingsCaption(localized: "Follows the span setting for All Displays.")
+                SettingsCaption("Follows the span setting for All Displays.")
             case .auto:
                 SettingsCaption(
-                    localized: "Auto divides the primary axis by the Visible Containers setting, or uses Preset 1 when that is Off."
+                    "Auto divides the primary axis by the Visible Containers setting, or uses Preset 1 when that is Off."
                 )
             case .app:
                 SettingsCaption(
-                    localized: "A new window keeps its app’s width in a horizontal strip or height in a vertical strip. A window with an opening-size rule keeps its rule."
+                    "A new window keeps its app’s width in a horizontal strip or height in a vertical strip. A window with an opening-size rule keeps its rule."
                 )
             case .custom:
                 SettingsCaption(
-                    localized: "New or claimed containers start at this primary span until you resize them."
+                    "New or claimed containers start at this primary span until you resize them."
                 )
             }
         }
@@ -447,7 +456,7 @@ private struct NiriKeptSizesSettingsSection: View {
                 .settingsField(.niriKeepExistingWindowWidth)
 
             SettingsCaption(
-                localized: "A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip."
+                "A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip."
             )
 
             Toggle("Keep Size When Pulling Out or Gathering", isOn: Bindable(settings.niri).keepSizeOnUnstack)
@@ -458,7 +467,7 @@ private struct NiriKeptSizesSettingsSection: View {
                 }
 
             SettingsCaption(
-                localized: "A window moved out of a stack, or gathered into a new column, takes the size of the column it came from."
+                "A window moved out of a stack, or gathered into a new column, takes the size of the column it came from."
             )
 
             Toggle(
@@ -476,7 +485,7 @@ private struct NiriKeptSizesSettingsSection: View {
                 .settingsField(.niriKeepSizesOnSettingsChange)
 
             SettingsCaption(
-                localized: "Changing Visible Containers or the default span leaves open columns as they are."
+                "Changing Visible Containers or the default span leaves open columns as they are."
             )
         }
         .id("Kept Sizes")

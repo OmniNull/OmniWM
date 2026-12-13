@@ -23,8 +23,10 @@ import ci_test_plan
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_SWIFT = Path(os.environ.get("SWIFTLY_HOME_DIR", Path.home() / ".swiftly")) / "bin/swift"
 SHARDS = 8
-TEST_ID = re.compile(r"^OmniWMTests\.\w+/\w+$")
-CASE = re.compile(r"Test Case '-\[OmniWMTests\.(\w+) (\w+)\]' (passed|failed|skipped)")
+TEST_MODULE = "(?:" + "|".join(map(re.escape, ci_test_plan.TEST_TARGETS)) + ")"
+TEST_SUITE = rf"{TEST_MODULE}\.\w+"
+TEST_ID = re.compile(rf"{TEST_SUITE}/\w+")
+CASE = re.compile(rf"Test Case '-\[({TEST_SUITE}) (\w+)\]' (passed|failed|skipped)")
 BATCHES_PER_SHARD = 2
 MIN_BATCH_SECONDS = 5.0
 MIN_TESTS_PER_PART = 16
@@ -49,7 +51,7 @@ def discover(swift, scratch):
 
 def xctest_ids(listed):
     tests = [line for line in listed.splitlines() if line.strip()]
-    others = [line for line in tests if not TEST_ID.match(line)]
+    others = [line for line in tests if not TEST_ID.fullmatch(line)]
     if others:
         raise SystemExit(f"swift test list printed {len(others)} ids that xctest cannot run here: " + ", ".join(others[:20]))
     return tests
@@ -58,14 +60,14 @@ def xctest_ids(listed):
 def units(discovered, shards, seconds):
     tests = collections.defaultdict(list)
     for test in sorted(discovered):
-        tests[test.split("/")[0].removeprefix("OmniWMTests.")].append(test)
+        tests[test.partition("/")[0]].append(test)
     shells = [name for name in sorted(tests) if name in ci_test_plan.SHELL_SUITES]
-    found = [([f"OmniWMTests.{name}" for name in shells], sum(map(seconds, shells)))] if shells else []
+    found = [(shells, sum(map(seconds, shells)))] if shells else []
     limit = sum(map(seconds, tests)) / (shards * BATCHES_PER_SHARD) or math.inf
     for name in sorted(set(tests) - set(shells)):
         parts = max(1, min(len(tests[name]) // MIN_TESTS_PER_PART, math.ceil(seconds(name) / limit)))
         if parts == 1:
-            found.append(([f"OmniWMTests.{name}"], seconds(name)))
+            found.append(([name], seconds(name)))
             continue
         size, extra = divmod(len(tests[name]), parts)
         start = 0
@@ -171,7 +173,7 @@ def record_seconds(path, recorded, logs):
 
 
 def outcomes(log):
-    return [(f"OmniWMTests.{suite}/{test}", status) for suite, test, status in CASE.findall(log)]
+    return [(f"{suite}/{test}", status) for suite, test, status in CASE.findall(log)]
 
 
 def problems(discovered, run_outcomes, labels):
@@ -207,11 +209,12 @@ def output(command):
     return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def test_bundle(bin_path):
-    bundles = sorted(bin_path.glob("*.xctest"))
-    if len(bundles) != 1:
-        raise SystemExit(f"expected one test bundle in {bin_path}, found {[bundle.name for bundle in bundles]}")
-    return bundles[0]
+def test_bundles(bin_path):
+    bundles = {path.stem: path for path in bin_path.glob("*.xctest")}
+    if set(bundles) != set(ci_test_plan.TEST_TARGETS):
+        raise SystemExit(f"expected test bundles for {', '.join(ci_test_plan.TEST_TARGETS)} in {bin_path}, "
+                         f"found {[bundles[target].name for target in sorted(bundles)]}")
+    return bundles
 
 
 def xctest_environment(base, bin_path, testing_library, platform):
@@ -236,27 +239,31 @@ def xctest_launch(swift, scratch):
     resources = Path(json.loads(output([swift, "-print-target-info"]))["paths"]["runtimeResourcePath"])
     platform = Path(output(["xcrun", "--sdk", "macosx", "--show-sdk-platform-path"]))
     environment = xctest_environment(dict(os.environ), bin_path, resources / "macosx/testing", platform)
-    return [output(["xcrun", "--find", "xctest"])], test_bundle(bin_path), environment
+    return [output(["xcrun", "--find", "xctest"])], test_bundles(bin_path), environment
 
 
 def xctest_command(xctest, specifiers, bundle):
     return [*xctest, "-XCTest", ",".join(specifiers), str(bundle)]
 
 
-def run_shard(index, queue, xctest, bundle, environment, work):
+def run_shard(index, queue, xctest, bundles, environment, work):
     runs = []
-    while (specifiers := queue.take()) is not None:
-        log_path = work / f"{index}-{len(runs) + 1}.log"
-        started = time.monotonic()
-        with log_path.open("w") as log:
-            exit_code = queue.run_child(xctest_command(xctest, specifiers, bundle), environment, log)
-        if exit_code is None:
-            break
-        runs.append(Run(specifiers, exit_code, time.monotonic() - started, log_path))
+    while (batch := queue.take()) is not None:
+        by_target = collections.defaultdict(list)
+        for specifier in batch:
+            by_target[specifier.partition(".")[0]].append(specifier)
+        for target, specifiers in by_target.items():
+            log_path = work / f"{index}-{len(runs) + 1}.log"
+            started = time.monotonic()
+            with log_path.open("w") as log:
+                exit_code = queue.run_child(xctest_command(xctest, specifiers, bundles[target]), environment, log)
+            if exit_code is None:
+                return runs
+            runs.append(Run(specifiers, exit_code, time.monotonic() - started, log_path))
     return runs
 
 
-def run_shards(count, queue, xctest, bundle, environment, work):
+def run_shards(count, queue, xctest, bundles, environment, work):
     interruption = None
 
     def interrupt(signum, _):
@@ -273,7 +280,7 @@ def run_shards(count, queue, xctest, bundle, environment, work):
             child_environment = dict(environment, OMNIWM_TEST_SHELL_FIXTURE_ROOT=fixture_root)
             try:
                 futures = {
-                    pool.submit(run_shard, index + 1, queue, xctest, bundle, child_environment, work): index
+                    pool.submit(run_shard, index + 1, queue, xctest, bundles, child_environment, work): index
                     for index in range(count)
                 }
                 results = [None] * count
@@ -309,9 +316,9 @@ def main():
                 cwd=ROOT, check=True,
             )
         discovered = discover(args.swift, scratch)
-        xctest, bundle, environment = xctest_launch(args.swift, scratch)
-        queue = SuiteQueue(units(discovered, args.shards, lambda name: recorded.get(name, ci_test_plan.seconds(name))), args.shards)
-        shards, interruption = run_shards(args.shards, queue, xctest, bundle, environment, work)
+        xctest, bundles, environment = xctest_launch(args.swift, scratch)
+        queue = SuiteQueue(units(discovered, args.shards, lambda name: ci_test_plan.seconds(name, recorded)), args.shards)
+        shards, interruption = run_shards(args.shards, queue, xctest, bundles, environment, work)
         if interruption is not None:
             return 128 + interruption
     elapsed = time.monotonic() - started

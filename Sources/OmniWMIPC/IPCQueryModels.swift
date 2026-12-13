@@ -22,6 +22,7 @@ public enum IPCQueryName: String, Codable, CaseIterable, Equatable, Sendable {
     case metrics
     case shellWidgets = "shell-widgets"
     case dwindleTree = "dwindle-tree"
+    case inactiveDimming = "inactive-dimming"
 }
 
 public struct IPCQuerySelectors: Codable, Equatable, Sendable {

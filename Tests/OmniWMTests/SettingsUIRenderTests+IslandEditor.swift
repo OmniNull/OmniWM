@@ -19,8 +19,10 @@ import XCTest
                     do {
                         let configuration = fixture.controller.workspaceBarManager.shellConfiguration
                         try await prepareIslandFixture(fixture, state: state)
-                        let original = try Data(contentsOf: configuration.shellDirectory
-                            .appendingPathComponent("shell.luau"))
+                        let original = try Data(
+                            contentsOf: configuration.shellDirectory
+                                .appendingPathComponent("shell.luau")
+                        )
                         let navigation = SettingsNavigationModel()
                         navigation.proceed(to: SettingsRoute(
                             section: .styles, tab: state == .bar ? nil : "island",
@@ -38,8 +40,8 @@ import XCTest
                             name: "settings-island-\(state.rawValue)-\(windowClass.suffix)",
                             requiredText: state.labels,
                             requiredObservations: state == .dirtyDraft ? [] : [
-                                String(localized: "Bar"),
-                                String(localized: "Island"), String(localized: "Drawers")
+                                "Bar",
+                                "Island", "Drawers"
                             ],
                             editorFormScrollOffset: state.scrollOffset(dark: windowClass.dark)
                         ) { scale in
@@ -148,16 +150,16 @@ import XCTest
 
             var labels: [String] {
                 let stateLabels = switch self {
-                case .widgets: [String(localized: "Island Widgets")]
-                case .inspector: [String(localized: "Appearance"), String(localized: "Expanded width")]
-                case .component: ["Clock", String(localized: "Enabled"), String(localized: "Placement")]
-                case .componentOptions: [String(localized: "Options"), "London"]
-                case .dirtyDraft: [String(localized: "Save"), String(localized: "Discard"), String(localized: "Cancel")]
-                case .focusRibbon: [String(localized: "Focus Ribbon")]
-                case .absent: [String(localized: "This style has no Dynamic Island.")]
-                case .styleDefined: [String(localized: "Placement")]
-                case .unavailable: [String(localized: "Island settings unavailable")]
-                case .bar: [String(localized: "Bar Widgets")]
+                case .widgets: ["Island Widgets"]
+                case .inspector: ["Appearance", "Expanded width"]
+                case .component: ["Clock", "Enabled", "Placement"]
+                case .componentOptions: ["Options", "London"]
+                case .dirtyDraft: ["Save", "Discard", "Cancel"]
+                case .focusRibbon: ["Focus Ribbon"]
+                case .absent: ["This style has no Dynamic Island."]
+                case .styleDefined: ["Placement"]
+                case .unavailable: ["Island settings unavailable"]
+                case .bar: ["Bar Widgets"]
                 }
                 return stateLabels + (fixtureCaption.map { [$0] } ?? [])
             }

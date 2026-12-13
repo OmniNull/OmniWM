@@ -234,12 +234,14 @@ final class BorderSurfaceTests: XCTestCase {
     private let configRed = BorderConfig(
         enabled: true,
         width: 4,
-        color: SettingsColor(red: 1, green: 0, blue: 0, alpha: 1)
+        color: SettingsColor(red: 1, green: 0, blue: 0, alpha: 1),
+        aboveWindows: true
     )
     private let configBlue = BorderConfig(
         enabled: true,
         width: 4,
-        color: SettingsColor(red: 0, green: 0, blue: 1, alpha: 1)
+        color: SettingsColor(red: 0, green: 0, blue: 1, alpha: 1),
+        aboveWindows: true
     )
 
     private func token(windowId: Int = 77, pid: pid_t = 1234) -> WindowToken {
@@ -544,6 +546,39 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testAppRuleBorderPlacementOverridesTheGlobalSetting() throws {
+        let (controller, entry) = try reconcileFixture()
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
+        let cases: [(global: Bool, rule: BorderPlacement?, above: Bool)] = [
+            (false, nil, false), (true, nil, true), (false, .above, true), (true, .below, false)
+        ]
+        for testCase in cases {
+            controller.settings.borders.aboveWindows = testCase.global
+            _ = controller.workspaceManager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: entry.token), pid: entry.pid, windowId: entry.windowId,
+                to: entry.workspaceId, ruleEffects: ManagedWindowRuleEffects(borderPlacement: testCase.rule)
+            )
+            XCTAssertEqual(
+                try XCTUnwrap(SurfaceDerivation.deriveBorder(world: world)).config.aboveWindows,
+                testCase.above
+            )
+        }
+    }
+
+    @MainActor
+    func testARuleThatHidesTheFocusBorderDrawsNone() throws {
+        let (controller, entry) = try reconcileFixture()
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
+        for hides in [true, false] {
+            _ = controller.workspaceManager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: entry.token), pid: entry.pid, windowId: entry.windowId,
+                to: entry.workspaceId, ruleEffects: ManagedWindowRuleEffects(hidesFocusBorder: hides)
+            )
+            XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world) == nil, hides)
+        }
+    }
+
+    @MainActor
     func testFocusedFloatingWindowUsesTheFloatingBorderColor() throws {
         let (controller, entry) = try reconcileFixture()
         let tiledColor = SettingsColor(red: 0.1, green: 0.4, blue: 0.9, alpha: 1)
@@ -653,6 +688,7 @@ final class BorderSurfaceTests: XCTestCase {
     @MainActor
     func testMouseUpRestoresFocusBorderOnlyWhenWindowServerReportsItBelowTheTarget() async throws {
         let (controller, entry) = try reconcileFixture()
+        controller.settings.borders.aboveWindows = true
         let recorder = BorderOperationsRecorder()
         recorder.windowInfoProvider = { WindowServerInfo(id: $0, pid: entry.pid, level: 0, frame: .zero) }
         let applier = makeApplier(recorder) { _ in self.sample(WindowCornerRadii(uniform: 13)) }
@@ -1508,6 +1544,51 @@ final class BorderSurfaceTests: XCTestCase {
             XCTAssertEqual(panel.renderedCornerRadii, WindowCornerRadii(uniform: radius + 2))
         }
         XCTAssertEqual(probe.requests.count, 5)
+    }
+
+    @MainActor
+    func testSettledBorderStaysUnderTheTargetUnlessAboveWindowsIsOn() async throws {
+        for aboveWindows in [false, true] {
+            var config = configRed
+            config.aboveWindows = aboveWindows
+            let applier = try await settledApplier(config)
+            defer { applier.applier.cleanup() }
+            let target = UInt32(token().windowId)
+            XCTAssertEqual(applier.recorder.orderCalls.last?.order, aboveWindows ? .above : .below)
+            XCTAssertEqual(applier.applier.ringWindowId(orderedAbove: target) != nil, aboveWindows)
+        }
+    }
+
+    @MainActor
+    func testTurningAboveWindowsOffMovesTheSettledBorderUnderTheTarget() async throws {
+        let applier = try await settledApplier(configRed)
+        defer { applier.applier.cleanup() }
+        let target = UInt32(token().windowId)
+        XCTAssertNotNil(applier.applier.ringWindowId(orderedAbove: target))
+        var below = configRed
+        below.aboveWindows = false
+        _ = applier.applier.apply(desired(below), forceOrdering: false)
+        XCTAssertEqual(applier.recorder.orderCalls.last?.order, .below)
+        XCTAssertNil(applier.applier.ringWindowId(orderedAbove: target))
+    }
+
+    @MainActor
+    private func settledApplier(
+        _ config: BorderConfig
+    ) async throws -> (applier: BorderSurfaceApplier, recorder: BorderOperationsRecorder) {
+        let recorder = BorderOperationsRecorder()
+        let probe = DeferredCornerProbe()
+        let applier = probe.applier(recorder)
+        let started = expectation(description: "corner query")
+        probe.onRequest = { started.fulfill() }
+        _ = applier.apply(desired(config), forceOrdering: false)
+        await fulfillment(of: [started], timeout: failureBound)
+        let resolved = expectation(description: "corner sample")
+        applier.onCornerSampleResolved = { resolved.fulfill() }
+        probe.complete(sample(WindowCornerRadii(uniform: 20)))
+        await fulfillment(of: [resolved], timeout: failureBound)
+        _ = applier.apply(desired(config), forceOrdering: false)
+        return (applier, recorder)
     }
 
     @MainActor
@@ -2594,6 +2675,8 @@ extension BorderSurfaceTests {
         XCTAssertEqual(revealing.frame, frame)
         XCTAssertEqual(revealing.presentation, pictured.presentation)
         controller.niriEdgePictures.frameApplicationEnded(token: entry.token, targetFrame: frame)
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world), revealing)
+        controller.niriEdgePictures.frameApplicationEnded(token: entry.token, targetFrame: frame, confirmedFrame: frame)
         let nativeWorld = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
         let native = try XCTUnwrap(SurfaceDerivation.deriveBorder(world: nativeWorld))
         XCTAssertEqual(native.frame, revealing.frame)

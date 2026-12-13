@@ -71,7 +71,18 @@ extension CGRect {
 }
 
 enum ScreenCoordinateSpace {
+    struct DisplayGeometry {
+        let id: Monitor.ID
+        let frame: CGRect
+    }
+
+    struct FloatingFrameObservation {
+        let frame: CGRect
+        let display: DisplayGeometry?
+    }
+
     private struct ScreenTransform {
+        let displayId: CGDirectDisplayID
         let appKitFrame: CGRect
         let quartzFrame: CGRect
         let scaleX: CGFloat
@@ -136,6 +147,7 @@ enum ScreenCoordinateSpace {
             let scaleX = quartzFrame.width / max(1.0, appKitFrame.width)
             let scaleY = quartzFrame.height / max(1.0, appKitFrame.height)
             return ScreenTransform(
+                displayId: displayId,
                 appKitFrame: appKitFrame,
                 quartzFrame: quartzFrame,
                 scaleX: scaleX,
@@ -200,12 +212,44 @@ enum ScreenCoordinateSpace {
         return CGRect(origin: CGPoint(x: rect.origin.x, y: flippedY), size: rect.size)
     }
 
+    static func floatingFrameObservation(rect: CGRect) -> FloatingFrameObservation? {
+        guard let transform = transformClosestToQuartz(point: rect.center) else { return nil }
+        return FloatingFrameObservation(
+            frame: transform.toAppKit(rect: rect),
+            display: DisplayGeometry(id: Monitor.ID(displayId: transform.displayId), frame: transform.appKitFrame)
+        )
+    }
+
     static func toWindowServer(point: CGPoint) -> CGPoint {
         if let transform = transformClosestToAppKit(point: point) {
             return transform.toWindowServer(point: point)
         }
         let global = globalFrame
         return CGPoint(x: point.x, y: global.maxY - point.y)
+    }
+
+    static func toWindowServerIfCached(rect: CGRect) -> CGRect? {
+        let center = rect.center
+        return cache.withLock { state -> CGRect? in
+            guard let transforms = state.transforms else { return nil }
+            var closest: ScreenTransform?
+            var closestDistance = CGFloat.infinity
+            for transform in transforms {
+                if transform.appKitFrame.contains(center) {
+                    return transform.toWindowServer(rect: rect)
+                }
+                let distance = transform.appKitFrame.distanceSquared(to: center)
+                if distance < closestDistance {
+                    closest = transform
+                    closestDistance = distance
+                }
+            }
+            if let closest {
+                return closest.toWindowServer(rect: rect)
+            }
+            guard let global = state.globalFrame else { return nil }
+            return CGRect(x: rect.minX, y: global.maxY - rect.maxY, width: rect.width, height: rect.height)
+        }
     }
 
     static func toWindowServer(rect: CGRect) -> CGRect {

@@ -42,6 +42,9 @@ extension IPCAutomationManifest {
         case .resizeAxis: .resizeAxis
         case .resizeOperation: .resizeOperation
         case .sizeChange: .sizeChange
+        case .switchState: .switchState
+        case .dimmingDirection: .dimmingDirection
+        case .dimmingStrength: .dimmingStrength
         case .workspaceNumber:
             switch command {
             case .workspace(.switchSlot),
@@ -66,8 +69,10 @@ extension IPCAutomationManifest {
         .focus(.column): "Focus a Niri column by one-based index.",
         .focus(.columnFirst): "Focus the first Niri column.",
         .focus(.columnLast): "Focus the last Niri column.",
-        .focus(.centerColumn): "Center the focused Niri column without changing focus.",
         .focus(.centerVisibleColumns): "Center the current block of fully visible Niri columns in the viewport.",
+        .focus(.alignColumnLeft): "Move the focused Niri column to the left edge of the viewport, or the bottom of a vertical strip, without changing focus.",
+        .focus(.alignColumnCenter): "Center the focused Niri column without changing focus.",
+        .focus(.alignColumnRight): "Move the focused Niri column to the right edge of the viewport, or the top of a vertical strip, without changing focus.",
         .windowMovement(.spatial): "Move with layout-aware consume/expel or Dwindle join/extract behavior.",
         .windowMovement(.down): "Reorder the focused window down by one without wrapping within its Niri column or Dwindle group.",
         .windowMovement(.up): "Reorder the focused window up by one without wrapping within its Niri column or Dwindle group.",
@@ -140,6 +145,10 @@ extension IPCAutomationManifest {
         .presentation(.quakeTerminal): "Toggle the configured Quake terminal.",
         .workspaceLayout(.toggle): "Toggle the current workspace between Niri and Dwindle.",
         .workspaceLayout(.set): "Set the current workspace layout explicitly.",
+        .inactiveDimming(.toggle): "Turn Dim Inactive Windows on or off and save the setting.",
+        .inactiveDimming(.set): "Turn Dim Inactive Windows on or off explicitly and save the setting.",
+        .inactiveDimming(.setDirection): "Set whether Dim Inactive Windows darkens or lightens inactive windows, and save it.",
+        .inactiveDimming(.setStrength): "Set the Dim Inactive Windows strength from 0 to 1, and save it.",
         .fullscreen(.managed): "Toggle OmniWM-managed fullscreen.",
         .fullscreen(.native): "Toggle native macOS fullscreen.",
         .presentation(.overview): "Toggle the overview surface.",

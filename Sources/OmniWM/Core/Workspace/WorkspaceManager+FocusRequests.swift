@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Dispatch
 import Foundation
 import QuartzCore
 
@@ -16,7 +17,8 @@ extension WorkspaceManager {
     func setManagedFocus(
         _ token: WindowToken,
         in workspaceId: WorkspaceDescriptor.ID,
-        onMonitor monitorId: Monitor.ID? = nil
+        onMonitor monitorId: Monitor.ID? = nil,
+        trace: FocusPipelineTrace.Activation? = nil
     ) -> Bool {
         let normalizedMonitorId = monitorId.flatMap { self.monitor(byId: $0)?.id }
         guard canConfirmManagedFocus(token, in: workspaceId, requestId: nil) else {
@@ -26,14 +28,8 @@ extension WorkspaceManager {
         if let normalizedMonitorId {
             changed = updateInteractionMonitor(normalizedMonitorId, preservePrevious: true, notify: false) || changed
         }
-        changed = applyFocusReconcileEvent(
-            .managedFocusConfirmed(
-                token: token,
-                workspaceId: workspaceId,
-                monitorId: normalizedMonitorId,
-                requestId: nil,
-                source: .workspaceManager
-            )
+        changed = applyManagedFocusConfirmation(
+            token, workspaceId: workspaceId, monitorId: normalizedMonitorId, requestId: nil, trace: trace
         ) || changed
         if changed {
             notifySessionStateChanged()
@@ -48,7 +44,8 @@ extension WorkspaceManager {
         in workspaceId: WorkspaceDescriptor.ID,
         onMonitor monitorId: Monitor.ID? = nil,
         activateWorkspaceOnMonitor: Bool,
-        requestId: UInt64? = nil
+        requestId: UInt64? = nil,
+        trace: FocusPipelineTrace.Activation? = nil
     ) -> Bool {
         let normalizedMonitorId = monitorId.flatMap { self.monitor(byId: $0)?.id } ?? self.monitorId(for: workspaceId)
         guard canConfirmManagedFocus(token, in: workspaceId, requestId: requestId) else {
@@ -74,14 +71,8 @@ extension WorkspaceManager {
         }
 
         changed = rememberFocus(token, in: workspaceId) || changed
-        changed = applyFocusReconcileEvent(
-            .managedFocusConfirmed(
-                token: token,
-                workspaceId: workspaceId,
-                monitorId: normalizedMonitorId,
-                requestId: requestId,
-                source: .workspaceManager
-            )
+        changed = applyManagedFocusConfirmation(
+            token, workspaceId: workspaceId, monitorId: normalizedMonitorId, requestId: requestId, trace: trace
         ) || changed
 
         if changed {
@@ -89,6 +80,31 @@ extension WorkspaceManager {
         }
 
         drainPendingRuntimeMonitorOverrideClears()
+        return changed
+    }
+
+    private func applyManagedFocusConfirmation(
+        _ token: WindowToken,
+        workspaceId: WorkspaceDescriptor.ID,
+        monitorId: Monitor.ID?,
+        requestId: UInt64?,
+        trace: FocusPipelineTrace.Activation?
+    ) -> Bool {
+        let previous = trace == nil ? nil : nativeManagedFocusToken
+        let changed = applyFocusReconcileEvent(
+            .managedFocusConfirmed(
+                token: token,
+                workspaceId: workspaceId,
+                monitorId: monitorId,
+                requestId: requestId,
+                source: .workspaceManager
+            )
+        )
+        if let trace, previous != token, nativeManagedFocusToken == token {
+            FocusPipelineTrace.record(.activationCommit(
+                trace, token: token, requestId: requestId, timeNs: DispatchTime.now().uptimeNanoseconds
+            ))
+        }
         return changed
     }
 

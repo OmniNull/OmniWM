@@ -50,7 +50,7 @@ extension WorkspaceManager {
         if previous.viewOffset != next.viewOffset {
             return true
         }
-        if previous.viewOffsetToRestore != next.viewOffsetToRestore {
+        if previous.fullscreenViewportRestore != next.fullscreenViewportRestore {
             return true
         }
         if previous.activatePrevColumnOnRemoval != next.activatePrevColumnOnRemoval {

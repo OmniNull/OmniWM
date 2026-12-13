@@ -234,3 +234,33 @@ omni_status finishModuleCall(ModuleRuntime &vm, lua_State *L, int result, char *
 }
 
 }
+
+omni_status omni_metadata_compile_luau(omni_config_span source, int *line, char *error, size_t capacity) noexcept {
+    using namespace omni_detail;
+    if (!line || (!source.data && source.length) || source.length > OMNI_CONFIG_BYTE_LIMIT) {
+        copyMessage("invalid Luau input or source exceeds 1 MiB", error, capacity);
+        return OMNI_ERR_COMPILE;
+    }
+    *line = 1;
+    try {
+        lua_CompileOptions options = scriptCompileOptions();
+        size_t size = 0;
+        std::unique_ptr<char, decltype(&std::free)> bytecode(
+            luau_compile(source.data ? source.data : "", source.length, &options, &size), std::free);
+        if (!bytecode || size == 0) {
+            copyMessage("compiler allocation failed", error, capacity);
+            return OMNI_ERR_MEMORY;
+        }
+        if (bytecode.get()[0] == 0) {
+            compileError(bytecode.get() + 1, size - 1, *line, error, capacity);
+            return OMNI_ERR_COMPILE;
+        }
+        return OMNI_OK;
+    } catch (const std::bad_alloc &) {
+        copyMessage("compiler allocation failed", error, capacity);
+        return OMNI_ERR_MEMORY;
+    } catch (const std::exception &issue) {
+        copyMessage(issue.what(), error, capacity);
+        return OMNI_ERR_INTERNAL;
+    }
+}

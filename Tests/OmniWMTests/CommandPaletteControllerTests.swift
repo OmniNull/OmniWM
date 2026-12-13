@@ -597,7 +597,7 @@ final class CommandPaletteControllerTests: XCTestCase {
 
         XCTAssertEqual(
             row.badges.filter { $0.symbol == "eye.slash.fill" }.map(\.text),
-            [String(localized: "App hidden")]
+            ["App hidden"]
         )
         XCTAssertFalse(palette.allowsWindowAlternateAction(item))
         XCTAssertNil(palette.resolvedSelectionAction(for: .alternate))

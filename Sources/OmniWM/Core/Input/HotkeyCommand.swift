@@ -31,15 +31,9 @@ enum LayoutCompatibility: String {
     }
 
     private static let localizedNames: [LayoutCompatibility: String] = [
-        .shared: String(localized: LocalizedStringResource(
-            "command.scope.shared", defaultValue: "Shared", table: "Commands", bundle: .omniWM
-        )),
-        .niri: String(localized: LocalizedStringResource(
-            "command.scope.niri", defaultValue: "Niri", table: "Commands", bundle: .omniWM
-        )),
-        .dwindle: String(localized: LocalizedStringResource(
-            "command.scope.dwindle", defaultValue: "Dwindle", table: "Commands", bundle: .omniWM
-        ))
+        .shared: "Shared",
+        .niri: "Niri",
+        .dwindle: "Dwindle"
     ]
 }
 
@@ -68,11 +62,13 @@ enum HotkeyCommand: Equatable, Hashable {
 
     case openMenuAnywhere
     case openSettings
+    case openCommunity
     case openWelcome
     case windowMark(WindowMarkHotkeyAction)
     case renameWorkspace
 
     case presentation(IPCPresentationCommand)
+    case inactiveDimming(IPCInactiveDimmingCommand)
     case media(IPCMediaCommand)
     case keyboardMode(IPCKeyboardModeCommand)
     case shellToggle(String)
@@ -100,11 +96,8 @@ enum HotkeyCommand: Equatable, Hashable {
     }
 
     var displayName: String {
-        ActionCatalog.title(for: self) ?? String(describing: self)
-    }
-
-    var localizedDisplayName: String {
-        ActionCatalog.localizedTitle(for: self) ?? displayName
+        if case .configFunction = self { return "Script Function" }
+        return ActionCatalog.title(for: self) ?? String(describing: self)
     }
 
     var layoutCompatibility: LayoutCompatibility {

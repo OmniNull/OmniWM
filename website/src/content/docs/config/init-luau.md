@@ -50,7 +50,7 @@ Shortcuts, commands, event listeners, rules and placement policies are declared 
 
 | Call | What it does |
 | --- | --- |
-| `omniwm.keymap.set(chord, action, opts?)` | Binds a shortcut, such as `"Control+Option+K"`, to an action. `opts.modeKey` also binds a key for Prefix and Window mode. With `opts.mode`, the chord is a key inside a [key mode](#key-modes) instead. Use `opts.repeatWhileHeld = true` to [repeat](#repeat-while-held) a mode key or sided shortcut. Set `opts.onRelease = true` to [run on release](#run-on-release). |
+| `omniwm.keymap.set(chord, action, opts?)` | Binds a shortcut, such as `"Control+Option+K"`, to an action. `opts.modeKey` also binds a key for Prefix and Window mode. With `opts.mode`, the chord is a key inside a [key mode](#key-modes) instead. Use `opts.repeatWhileHeld = true` to [repeat](#repeat-while-held) a mode key or sided shortcut. Set `opts.onRelease = true` to [run on release](#run-on-release). `opts.label` names the shortcut in the key mode indicator and Settings' Script Shortcuts list; without it, a function shows as Script Function. |
 | `omniwm.keymap.mode(name, opts?)` | Declares a [key mode](#key-modes) and returns the action that enters it. Set `opts.oneShot = true` for a [one-shot mode](#one-shot-modes). |
 | `omniwm.keymap.set(chord, function(ctx) … end, opts?)` | Runs a function instead. `opts` can also hold `reads`. |
 | `omniwm.command(name, function(ctx) … end, opts?)` | Adds a command to the command palette. Set `opts.fromWidgets = true` to let [OmniShell buttons](#commands-from-widgets) run it. |
@@ -75,13 +75,13 @@ OmniShell widgets have their own `omniwm.run` and `omniwm.open`, which mean some
 
 ## Built-in commands
 
-Use the first word of an [`omniwmctl` command](/reference/cli/commands/) as the camelCase member of `omniwm.cmd`. Pass workspace numbers, column and window indices, and slots as positive safe integers (at most 2⁵³ − 1) or their existing strings. Keep literal words and sizes as strings. For example, `switch-workspace slot 2` becomes `omniwm.cmd.switchWorkspace("slot", 2)`. The generated `omniwm-config.d.luau` definition lists the members and their accepted arguments. [Your first shortcut](#your-first-shortcut) binds one to a key.
+Use the first word of an [`omniwmctl` command](/reference/cli/commands/) as the camelCase member of `omniwm.cmd`. Pass workspace numbers, column and window indices, and slots as positive safe integers (at most 2⁵³ − 1) or their existing strings. Pass the inactive-dimming strength as a number from `0` to `1`. Keep literal words and sizes as strings. For example, `switch-workspace slot 2` becomes `omniwm.cmd.switchWorkspace("slot", 2)`. The generated `omniwm-config.d.luau` definition lists the members and their accepted arguments. [Your first shortcut](#your-first-shortcut) binds one to a key.
 
 ## Commands from widgets
 
 Set `fromWidgets = true` on a named command in `init.luau` to make it callable by its exact name from an [OmniShell click handler](/omnishell/reference/services/#flex-commands). The command stays available in the palette. It receives the same interaction focus and [declared reads](#reads) as a palette invocation, even when the widget is on a different display.
 
-A mouse click on a bar, popout or drawer can submit one command. The handler finishes independently of the command. OmniWM resolves the name against the active Flex configuration when it receives the request. After admission, a successful Flex reload drops work that still belongs to the old configuration. A widget reload or removal drops requests that have yet to reach Flex.
+A mouse click on an eligible bar widget, popout, drawer, hosted app window, Hidden Bar menu, or command palette can submit one command. The handler finishes independently of the command. OmniWM resolves the name against the active Flex configuration when it receives the request. After admission, a successful Flex reload drops work that still belongs to the old configuration. A closed source, widget reload, or widget removal drops requests that have yet to reach Flex. Admission also checks whether the screen is locked or displays are asleep.
 
 The widget logs refusals for unexported commands, paused Shell, unavailable Flex, disabled OmniWM, active Overview and full queues. Errors after admission appear in Flex's usual [diagnostics](#when-a-callback-fails).
 
@@ -183,6 +183,7 @@ A callback sees a snapshot of the lists it declares. Shortcuts and palette comma
 | `rules` | Saved window rules in Settings order, with validation results |
 | `workspaceBar` | The workspace bar's displays, workspaces, scratchpads and app pills: one record |
 | `shell` | The published OmniShell report |
+| `inactiveDimming` | **Unreleased.** [Dim Inactive Windows](/features/dim-inactive-windows/): `enabled`, `direction` (`"dark"` or `"light"`) and `strength` (`0` to `1`): one record |
 | `placement` | Where the focused window sits: one record, not a list |
 | `focusTarget` | The window the callback's workspace focuses: one record |
 | `dwindle` | The callback's workspace's Dwindle tree: one record |
@@ -441,7 +442,7 @@ Hand-edited rules and one shortcut per action live in `settings.luau` and the Se
 
 `omniwm.rule { … }` takes the same fields as [`appRules`](/config/settings-reference/#apprules) in `settings.luau`.
 - **Matchers:** `bundleId`, `appNameSubstring`, `titleSubstring`, `titleRegex`, `axRole` and `axSubrole`.
-- **Effects:** `layout` (`"auto"`, `"tile"` or `"float"`), `assignToWorkspace`, `assignToWorkspaceForAllWindows`, `initialContainerPrimarySpan`, `minWidth`, `minHeight`, `scratchpad` and `passThrough`.
+- **Effects:** `layout` (`"auto"`, `"tile"` or `"float"`), `assignToWorkspace`, `assignToWorkspaceForAllWindows`, `initialContainerPrimarySpan`, `minWidth`, `minHeight`, `borderPlacement` (`"above"` or `"below"`), `exemptFromInactiveDimming` (**Unreleased**), `scratchpad` and `passThrough`.
 - **`id`:** optional, but it must not repeat an ID from Settings.
 
 A title rule is checked again when a window's title changes.
@@ -578,6 +579,21 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Other text:** bundle IDs up to 255 bytes, and notice text up to 512 bytes.
 - **Saved values:** up to 128 keys, 8 levels of tables, 64 entries in each list or table, strings up to 4 KiB, and 64 KiB once saved. A callback can change the store up to 64 times.
 
+## Recipes from Community
+
+**Community** also lists OmniFlex recipes, packages of shortcuts, modes, rules and commands written with this API. Installing one leaves it off, so nothing it declares runs. Recipes live in your config folder, in `flex/<name>/<version>/`, and `flex/recipes.json` lists them in order with whether each is on. OmniWM never edits your `init.luau`.
+
+- **Turn On** loads the recipe as its own script, next to yours, and shows what it adds: shortcuts, modes, window rules, placements, commands, events and timers. Its callbacks can change windows, run OmniWM actions and launch programs. A load error names the recipe, file and line, and everything else keeps running.
+- **Your shortcuts win.** A recipe can't take a shortcut, mode key, command name or rule ID from your `init.luau`, your Settings or another recipe that's on; Turn On names the clash instead. If you later claim one of its shortcuts yourself, OmniWM stops the recipe on this Mac and says why. It stays on in `recipes.json`; free the shortcut, then choose **Review…** to start it again.
+- **Changes apply live.** Turning a recipe on or off in `recipes.json`, or pulling a new version into `flex/`, applies when the file changes. If the file can't be read, the recipes that were running keep running and **Issues Detected** shows the error.
+- **Each Mac reviews a recipe once.** A recipe that's on starts by itself only on a Mac where you turned it on or reviewed it, for that exact version and files. Recipes that arrive with copied dotfiles, or that you turn on by editing `recipes.json`, wait in Community with **Review…** and **Keep Off**, and **Issues Detected** counts them.
+- **Installed recipes stay as installed.** A recipe file you edit fails to load until you update or reinstall the recipe. To change one, copy its code into your own `init.luau`.
+- **Turn Off** removes everything it added and stops its timers and callbacks. Window changes it already made, and programs it already started, stay.
+- **Updating** a recipe that's on loads the new version first and shows what it adds; the old version keeps running until you confirm. Updating one that's off replaces its files, and removing one, which turns it off first, moves them to `flex/.backups/`.
+- Up to 8 recipes can be on at once. Each runs in its own Luau VM with a 16 MiB heap, and `omniwm.store` keeps each recipe's values separately.
+
+To publish one, put `package.luau` (the same fields as a palette's, with an OmniFlex category) and `init.luau` at the root of a repository, or in `flex/<name>/` in a collection. A recipe carries only Luau files, `README.md`, a licence file and previews; Community refuses executable files. [Publish to Community](/omnishell/guides/publish/) covers the rest.
+
 ## Recipes
 
 Put these in `init.luau`, and save the file to apply them.
@@ -626,6 +642,15 @@ end, { filter = { bundleId = "com.apple.Safari" } })
 omniwm.command("Focus left", function()
     omniwm.dispatch(omniwm.cmd.focus("left"))
 end, { fromWidgets = true })
+```
+
+**Align the focused column.** Press Control + Option + Shift + A to align left or Control + Option + Shift + D to align right and make room for a neighboring column when it fits. Control + Option + Shift + C centers the column. Each shortcut changes the viewport once and leaves **Center Focused Column** unchanged, including when it is set to **Always**. Use `omniwm.cmd.alignColumn("center")` in place of `omniwm.cmd.centerColumn()`. Saved shortcuts with the `centerColumn` id load as `alignColumn.center`.
+
+```lua
+local wm = omniwm
+wm.keymap.set("Control+Option+Shift+A", wm.cmd.alignColumn("left"))
+wm.keymap.set("Control+Option+Shift+D", wm.cmd.alignColumn("right"))
+wm.keymap.set("Control+Option+Shift+C", wm.cmd.alignColumn("center"))
 ```
 
 **Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds. Run it again before the notice appears to restart the wait.

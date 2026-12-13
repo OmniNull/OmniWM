@@ -55,7 +55,10 @@ struct WindowRuleReevaluation {
         )
     }
 
-    mutating func run(for targets: Set<WindowRuleReevaluationTarget>) async -> WindowRuleReevaluationOutcome {
+    mutating func run(
+        for targets: Set<WindowRuleReevaluationTarget>,
+        didApply: (borrowing WMController.WindowDecisionEvaluation) -> Void
+    ) async -> WindowRuleReevaluationOutcome {
         guard script == nil || isCurrent else { return outcome(stale: true) }
         let pidTargets = collectDirectTargets(targets)
         guard await collectPIDTargets(pidTargets), nativeEpochIsCurrent else { return outcome(stale: true) }
@@ -65,7 +68,7 @@ struct WindowRuleReevaluation {
         if context == .explicitRuleApply, stillWantsExplicitApply?() == false {
             context = .automatic
         }
-        applyPreparedTargets(batchedWindowInfoByToken)
+        applyPreparedTargets(batchedWindowInfoByToken, didApply: didApply)
         return outcome(stale: false)
     }
 
@@ -318,7 +321,10 @@ struct WindowRuleReevaluation {
 }
 
 extension WindowRuleReevaluation {
-    private mutating func applyPreparedTargets(_ batchedWindowInfoByToken: [WindowToken: WindowServerInfo]?) {
+    private mutating func applyPreparedTargets(
+        _ batchedWindowInfoByToken: [WindowToken: WindowServerInfo]?,
+        didApply: (borrowing WMController.WindowDecisionEvaluation) -> Void
+    ) {
         let queue = script?.cause == nil ? nil : script?.owner.currentQueue(in: controller)
         if let queue, let cause = script?.cause { queue.feedback.begin(cause, controller: controller) }
         defer { queue?.feedback.end(controller: controller) }
@@ -331,6 +337,7 @@ extension WindowRuleReevaluation {
                 windowServerLookupAttempted: batchedWindowInfoByToken != nil
             ) else { continue }
             apply(window)
+            if context == .explicitRuleApply { didApply(window.evaluation) }
         }
         finish()
     }

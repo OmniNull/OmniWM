@@ -14,6 +14,7 @@ sidebar:
 | `shell/widgets/<name>/` | An OmniShell widget for the bar or an island | [Build your first widget](/omnishell/guides/first-widget/) |
 | `shell/<style>/` | An OmniShell style: its palette, bar look and widgets | [Build your first style](/omnishell/guides/first-style/) |
 | `apps/<id>/` | An OmniShell app that opens in its own window | [Build an app](/omnishell/guides/apps/) |
+| `flex/` | OmniFlex recipes installed from Community, and `recipes.json`, which says which are on | [Recipes from Community](/config/init-luau/#recipes-from-community) |
 
 ## settings.luau
 
@@ -31,15 +32,21 @@ return settings
 
 You can use local variables, functions and `require("./sizes")` or `require("../shared/sizes")` to load nearby `.luau` files. Each path starts at the folder of the file that calls `require`. Changes to the main file or any loaded helper reload your settings. Shortcuts, events and timers belong in the separate, optional `init.luau`.
 
-To enable editor completion and type checking, open the config folder in luau-lsp, select the standard platform, enable the new solver, and register `omniwm-config.d.luau` as a definitions file. OmniWM keeps that file next to `settings.luau` and updates it to match the app you run; if you keep your config folder in git, ignore it. It covers `settings.luau` and `init.luau`; OmniShell widgets and apps use [`omniwm.d.luau`](/omnishell/configuration/development/#modules-and-editor-types) instead. In VS Code, for the default folder:
+To enable editor completion and type checking, open the config folder in luau-lsp, select the standard platform, enable the new solver, and register `omniwm-config.d.luau` as a definitions file. It covers `settings.luau` and `init.luau`. OmniShell widgets and apps use [`omniwm.d.luau`](/omnishell/configuration/development/#modules-and-editor-types).
+
+In v0.9.0, use the definitions from your app bundle. This VS Code example uses the path for OmniWM installed in `/Applications`.
 
 ```json
 {
   "luau-lsp.platform.type": "standard",
   "luau-lsp.fflags.enableNewSolver": true,
-  "luau-lsp.types.definitionFiles": { "@omniwm": "~/.config/omniwm/omniwm-config.d.luau" }
+  "luau-lsp.types.definitionFiles": { "@omniwm": "/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/omniwm-config.d.luau" }
 }
 ```
+
+:::note[Unreleased]
+When building from `main`, OmniWM also copies and updates `omniwm-config.d.luau` next to `settings.luau` at launch. In VS Code you can point `@omniwm` to that copy, normally `~/.config/omniwm/omniwm-config.d.luau`.
+:::
 
 The version on `main` is [on GitHub](https://github.com/OmniNull/OmniWM/blob/main/Sources/OmniWM/Resources/omniwm-config.d.luau). Keep the `--!strict` and `OmniWMSettings` annotation shown above. See the [settings reference](/config/settings-reference/) for keys, defaults and examples.
 
@@ -78,7 +85,6 @@ The Settings window is a managed floating window. It opens on the active workspa
 - Changing a literal in Settings edits that value in place and preserves surrounding code and comments. A **Code** mark beside a calculated value shows its source line. Click the mark to inspect the expression.
 - Editing a calculated value in Settings asks before replacing it. If a function calculates a whole group, the question shows which other values will become fixed. **Cancel** keeps the code. If the source changes while the question is open, the old approval expires.
 - A typo such as `gaps.ouetr` or a retired shortcut ID makes OmniWM reject the entire file, including other edits in the same save. While running, it keeps the last working settings, shows the file and line in an error, and blocks saves from the Settings window until you fix the file. **If you start OmniWM with an invalid file, every setting from that file uses its default.** Invalid values and broken helpers follow the same rule.
-- Interface language changes take effect at the next launch.
 - A symlink to your dotfiles stays a symlink when Settings writes through it. If the target is read-only, edit its source instead.
 
 ## Runtime state lives elsewhere
@@ -87,13 +93,20 @@ Volatile runtime state is kept out of the config file so `settings.luau` stays c
 
 The separate **OmniWM Dev** app uses `omniwm-dev` instead of `omniwm` for both its config and state directories. See [Building from Source](/developers/building/) for the development build workflow.
 
+## Dotfiles
+
+To carry your setup to another Mac, commit `settings.luau`, `init.luau`, `shell/`, `apps/` and `flex/` from your config folder. Ignore `.backups/`, `.install-*` and `omniwm-config.d.luau`; OmniWM rewrites the definitions file for the app you run.
+
+Some things stay on each Mac. Values your scripts save with `omniwm.store` live in the state folder. So does the record of which Community recipes you reviewed on that Mac, so on a new Mac each recipe that's on waits in Community for **Review…** before it runs. Saved Allows for Community programs, network hosts and links also ask again on another Mac. You can review them in **Settings > Network & Permissions**.
+
+
 ## What's in the file
 
 The full schema is documented key by key in the [Settings Reference](/config/settings-reference/). At the top level:
 
 | Table / array | Covers |
 | --- | --- |
-| [`general`](/config/settings-reference/#general) | Hotkeys master switch, Hyper key, default layout, updates, IPC, animations, language |
+| [`general`](/config/settings-reference/#general) | Hotkeys master switch, Hyper key, default layout, updates, IPC, animations |
 | [`focus`](/config/settings-reference/#focus) | Focus-follows-mouse and monitor-edge focus behavior |
 | [`mouseWarp`](/config/settings-reference/#mousewarp) | Cursor warping between monitors |
 | [`routing`](/config/settings-reference/#routing) | macOS vs. custom routing and saved arrangements per connected display set |

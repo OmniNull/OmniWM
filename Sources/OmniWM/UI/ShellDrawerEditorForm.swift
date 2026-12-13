@@ -15,7 +15,7 @@ struct ShellDrawerEditorForm: View {
                     if editor.drawers.isEmpty {
                         Text("This style has no drawers.")
                         SettingsCaption(
-                            localized: "Group widgets in a panel at a screen edge. Drawers can open on hover or with a shortcut."
+                            "Group widgets in a panel at a screen edge. Drawers can open on hover or with a shortcut."
                         )
                     } else {
                         ForEach(editor.drawers, id: \.id) { drawer in
@@ -26,7 +26,7 @@ struct ShellDrawerEditorForm: View {
                         .disabled(editor.drawerCandidates(nil).isEmpty)
                     if !editor.drawersLoad {
                         SettingsCaption(
-                            localized: "Drawers load only while the Workspace Bar or Dynamic Island is on."
+                            "Drawers load only while the Workspace Bar or Dynamic Island is on."
                         )
                     }
                 }
@@ -49,10 +49,12 @@ struct ShellDrawerEditorForm: View {
                     Text(ShellBarLayout.title(of: drawer.id)).fontWeight(.medium)
                     let edge = ShellWidgetSettingsModel.title(drawer.edge.rawValue)
                     let count = editor.drawerMembers(drawer.id).count
-                    Text(count == 1
-                        ? String(localized: "\(edge) · 1 widget")
-                        : String(localized: "\(edge) · \(count) widgets"))
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(
+                        count == 1
+                            ? "\(edge) · 1 widget"
+                            : "\(edge) · \(count) widgets"
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if editor.isStyleDrawer(drawer.id) {

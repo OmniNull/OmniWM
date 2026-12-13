@@ -94,15 +94,12 @@ final class ShellNotificationWidgetTests: XCTestCase {
         for state in ["accessDenied", "unavailable", "queryError", "malformed", "incomplete"] {
             set(widget, state: state, complete: state != "incomplete")
             let tree = widget.renderPopout()
-            XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-                "No retained notifications",
-                []
-            )))
+            XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("No retained notifications"))
             XCTAssertTrue(tree.map { widget.text.string($0.content.action) }.contains("notifications settings"))
         }
         set(widget, state: "empty")
         _ = widget.renderPopout()
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("No retained notifications", [])))
+        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("No retained notifications"))
     }
 
     private func setNativeClick(_ widget: ShellRenderedWidget) {
@@ -156,19 +153,17 @@ final class ShellNotificationWidgetTests: XCTestCase {
 
     func testNativeBellHidesOnlyTheFullDiskAccessIssue() throws {
         let widget = try ShellRenderedWidget("notifications")
-        let denied = ShellLocalizer.string(
-            "Notification database access is denied. Check Full Disk Access in System Settings.", []
-        )
+        let denied = "Notification database access is denied. Check Full Disk Access in System Settings."
         set(widget, state: "accessDenied")
         widget.render(ShellBarData())
         XCTAssertTrue(widget.strings().contains(denied))
         setNativeClick(widget)
         widget.render(ShellBarData())
         XCTAssertFalse(widget.strings().contains(denied))
-        XCTAssertTrue(widget.strings().contains(ShellLocalizer.string("Notifications", [])))
+        XCTAssertTrue(widget.strings().contains("Notifications"))
         set(widget, state: "unavailable")
         widget.render(ShellBarData())
-        XCTAssertTrue(widget.strings().contains(ShellLocalizer.string("The notification database is unavailable.", [])))
+        XCTAssertTrue(widget.strings().contains("The notification database is unavailable."))
     }
 
     func testCardsKeepReadableCommunicationAndHideRawMetadata() throws {
@@ -178,7 +173,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
         let strings = widget.strings(OMNI_VIEW_POPOUT)
         XCTAssertTrue(strings.contains("Fixture Sender"))
         XCTAssertTrue(strings.contains("Fixture Conversation"))
-        XCTAssertFalse(strings.contains(ShellLocalizer.string("Attachment", [])))
+        XCTAssertFalse(strings.contains("Attachment"))
         for hidden in [
             "Fixture Recipient", "/fixture/retained.png", "public.png", "conversation-1", "request-1",
             "DO-NOT-DISPLAY-BINARY", "Ordinary data title", "Details", "Refresh"
@@ -222,12 +217,12 @@ final class ShellNotificationWidgetTests: XCTestCase {
         XCTAssertEqual(tree.filter { $0.kind == .image }.count, 1)
         XCTAssertFalse(tree.contains { $0.kind == .bitmap })
         let strings = widget.strings(OMNI_VIEW_POPOUT)
-        XCTAssertEqual(strings.filter { $0 == ShellLocalizer.string("Attachment", []) }.count, 1)
+        XCTAssertEqual(strings.filter { $0 == "Attachment" }.count, 1)
         XCTAssertFalse(strings.contains("Attachment unavailable"))
         retained["attachments"] = [["available": false], ["available": false]]
         set(widget, state: "ready", items: [retained])
         _ = widget.renderPopout()
-        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Attachment", [])))
+        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Attachment"))
         XCTAssertFalse(strings.contains { $0.contains("/fixture/") || $0.contains("public.png") })
     }
 
@@ -238,7 +233,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
         let tree = widget.renderPopout()
         let text = try XCTUnwrap(tree.first { widget.text.string($0.content.text) == body })
         XCTAssertEqual(text.content.lines, 255)
-        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Show More", [])))
+        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Show More"))
         widget.layoutPopout()
         let handle = try XCTUnwrap(widget.surface.layout.core.elements { widget.text.string($0.text) == body }.first)
         let frame = try reveal(handle, in: widget)
@@ -252,12 +247,12 @@ final class ShellNotificationWidgetTests: XCTestCase {
             let tree = widget.renderPopout()
             let text = try XCTUnwrap(tree.first { widget.text.string($0.content.text) == body })
             XCTAssertEqual(text.content.lines, 255, body)
-            XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Show More", [])), body)
+            XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Show More"), body)
         }
         set(widget, state: "ready", items: [item(body: "One\nTwo\nThree\nFour")])
         widget.layoutPopout()
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Show More", [])))
-        XCTAssertEqual(try click(ShellLocalizer.string("Show More", []), in: widget), [])
+        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Show More"))
+        XCTAssertEqual(try click("Show More", in: widget), [])
         XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("One\nTwo\nThree\nFour"))
         var invalid = item()
         invalid["id"] = "invalid-body"
@@ -265,7 +260,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
         set(widget, state: "ready", items: [invalid])
         _ = widget.renderPopout()
         XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Data (2 bytes)"))
-        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Show More", [])))
+        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Show More"))
     }
 
     func testComposerPaddingGapUnusedWidthAndErrorClicksStayInsideReply() throws {
@@ -273,14 +268,14 @@ final class ShellNotificationWidgetTests: XCTestCase {
         let id = "01234567-89ab-cdef-0123-456789abcdef"
         set(widget, state: "ready", items: [item(id)])
         widget.layoutPopout()
-        XCTAssertEqual(try click(ShellLocalizer.string("Reply", []), in: widget), [])
+        XCTAssertEqual(try click("Reply", in: widget), [])
         let draft = "Keep this reply"
         let input = try edit(draft, in: widget)
         let composer = widget.surface.layout.core.parent(of: input.handle)
         let composerFrame = try reveal(composer, in: widget)
         let inputFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: input.handle))
         let cancelLabel = try XCTUnwrap(widget.surface.layout.core.elements {
-            widget.text.string($0.text) == ShellLocalizer.string("Cancel", [])
+            widget.text.string($0.text) == "Cancel"
         }.first)
         let cancelFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: cancelLabel))
         for point in [
@@ -294,8 +289,8 @@ final class ShellNotificationWidgetTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, draft)
         }
         try edit(" \t", in: widget)
-        XCTAssertEqual(try click(ShellLocalizer.string("Send", []), in: widget), [])
-        XCTAssertEqual(try click(ShellLocalizer.string("Reply cannot be empty.", []), in: widget), [])
+        XCTAssertEqual(try click("Send", in: widget), [])
+        XCTAssertEqual(try click("Reply cannot be empty.", in: widget), [])
         XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, " \t")
     }
 
@@ -319,7 +314,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
             XCTAssertFalse(strings.contains { $0.contains("%lld") }, state)
             if state == "cancelled" {
                 XCTAssertEqual(strings.filter { $0.contains("cancelled") }.count, 1)
-                XCTAssertFalse(strings.contains(ShellLocalizer.string("Notification action cancelled.", [])))
+                XCTAssertFalse(strings.contains("Notification action cancelled."))
             }
         }
     }
@@ -330,17 +325,17 @@ final class ShellNotificationWidgetTests: XCTestCase {
         set(widget, state: "ready", items: [item(body: body)])
         widget.layoutPopout()
         XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains { $0.contains("END-fixture") })
-        XCTAssertEqual(try click(ShellLocalizer.string("Show More", []), in: widget), [])
+        XCTAssertEqual(try click("Show More", in: widget), [])
         var observed = ""
         repeat {
             let strings = widget.strings(OMNI_VIEW_POPOUT)
             observed += strings.filter { $0.contains("Body ✓") || $0.contains("END-fixture") }.joined()
             XCTAssertLessThan(widget.renderPopout().count, 256)
             if observed.contains("END-fixture") { break }
-            XCTAssertEqual(try click(ShellLocalizer.string("Next Text", []), in: widget), [])
+            XCTAssertEqual(try click("Next Text", in: widget), [])
         } while observed.utf8.count <= body.utf8.count
         XCTAssertEqual(observed, body)
-        XCTAssertEqual(try click(ShellLocalizer.string("Show Less", []), in: widget), [])
+        XCTAssertEqual(try click("Show Less", in: widget), [])
         XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains { $0.contains("END-fixture") })
     }
 
@@ -351,9 +346,9 @@ final class ShellNotificationWidgetTests: XCTestCase {
         set(widget, state: "ready", items: [retained])
         widget.layoutPopout()
         XCTAssertEqual(try click("Fixture title ✓", in: widget), ["notifications open com.example.fixture"])
-        XCTAssertEqual(try click(ShellLocalizer.string("Show More", []), in: widget), [])
+        XCTAssertEqual(try click("Show More", in: widget), [])
         XCTAssertEqual(try click("×", in: widget), ["notifications dismiss com.example.fixture \(id)"])
-        XCTAssertEqual(try click(ShellLocalizer.string("Reply", []), in: widget), [])
+        XCTAssertEqual(try click("Reply", in: widget), [])
         let input = try XCTUnwrap(widget.surface.textInputs.values.first)
         let frame = try reveal(input.handle, in: widget)
         let point = CGPoint(x: frame.midX, y: frame.midY)
@@ -373,16 +368,16 @@ final class ShellNotificationWidgetTests: XCTestCase {
         XCTAssertEqual(widget.invoke(try XCTUnwrap(widget.actions.last), view: OMNI_VIEW_POPOUT), [])
         widget.layoutPopout()
         XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, "Draft survives batch updates")
-        XCTAssertEqual(try click(ShellLocalizer.string("Cancel", []), in: widget), [])
-        XCTAssertEqual(try click(ShellLocalizer.string("Reply", []), in: widget), [])
+        XCTAssertEqual(try click("Cancel", in: widget), [])
+        XCTAssertEqual(try click("Reply", in: widget), [])
         XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, "Draft survives batch updates")
         set(widget, state: "ready", items: [retained], dismissAll: [
             "active": true, "total": 1, "completed": 0, "failed": 0, "state": "pending"
         ])
         widget.layoutPopout()
         XCTAssertEqual(try click("×", in: widget), [])
-        XCTAssertEqual(try click(ShellLocalizer.string("Reply", []), in: widget), [])
-        XCTAssertEqual(try click(ShellLocalizer.string("Send", []), in: widget), [])
+        XCTAssertEqual(try click("Reply", in: widget), [])
+        XCTAssertEqual(try click("Send", in: widget), [])
         XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, "Draft survives batch updates")
     }
 
@@ -391,7 +386,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
         let retained = item()
         set(widget, state: "ready", items: [retained])
         widget.layoutPopout()
-        XCTAssertEqual(try click(ShellLocalizer.string("Clear All", []), in: widget), ["notifications dismiss-all"])
+        XCTAssertEqual(try click("Clear All", in: widget), ["notifications dismiss-all"])
         for state in ["pending", "cancelling", "cancelled", "partial", "completed", "failed"] {
             let active = ["pending", "cancelling"].contains(state)
             set(widget, state: "ready", items: [retained], dismissAll: [
@@ -400,27 +395,29 @@ final class ShellNotificationWidgetTests: XCTestCase {
             ])
             widget.layoutPopout()
             XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Fixture title ✓"), state)
-            XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-                "The action failed. Close Notification Center and try again.", []
-            )), state)
+            XCTAssertTrue(
+                widget.strings(OMNI_VIEW_POPOUT)
+                    .contains("The action failed. Close Notification Center and try again."),
+                state
+            )
             XCTAssertEqual(
-                try click(ShellLocalizer.string("Clear All", []), in: widget),
+                try click("Clear All", in: widget),
                 active ? [] : ["notifications dismiss-all"], state
             )
             if active {
                 XCTAssertEqual(
-                    try click(ShellLocalizer.string("Cancel", []), in: widget),
+                    try click("Cancel", in: widget),
                     state == "cancelling" ? [] : ["notifications cancel-dismiss-all"], state
                 )
             }
         }
         set(widget, state: "incomplete", items: [retained], complete: false)
         widget.layoutPopout()
-        XCTAssertEqual(try click(ShellLocalizer.string("Clear All", []), in: widget), [])
+        XCTAssertEqual(try click("Clear All", in: widget), [])
         XCTAssertEqual(try click("×", in: widget), [])
         set(widget, state: "empty")
         widget.layoutPopout()
-        XCTAssertEqual(try click(ShellLocalizer.string("Clear All", []), in: widget), [])
+        XCTAssertEqual(try click("Clear All", in: widget), [])
     }
 
     func testDispatchedCardsDisappearFromEveryPageAndBarCountUntilKeptPublication() throws {
@@ -437,22 +434,22 @@ final class ShellNotificationWidgetTests: XCTestCase {
         XCTAssertFalse(visible.contains("Retained body 0"))
         XCTAssertFalse(visible.contains("Retained body 8"))
         XCTAssertTrue(visible.contains("Retained body 9"))
-        XCTAssertFalse(visible.contains(ShellLocalizer.string("Next", [])))
+        XCTAssertFalse(visible.contains("Next"))
         set(widget, state: "ready", items: items, dispatched: (0 ..< 10).map { "item-\($0)" })
         widget.render(ShellBarData())
         XCTAssertFalse(widget.strings().contains("10"))
         XCTAssertFalse(widget.strings().contains("0"))
         widget.layoutPopout()
         XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains { $0.hasPrefix("Retained body") })
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("No retained notifications", [])))
-        try assertButton(ShellLocalizer.string("Clear All", []), enabled: false, in: widget)
+        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("No retained notifications"))
+        try assertButton("Clear All", enabled: false, in: widget)
         set(widget, state: "ready", items: items, kept: 1)
         widget.render(ShellBarData())
         XCTAssertTrue(widget.strings().contains("10"))
         widget.layoutPopout()
         XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Retained body 0"))
         XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("macOS kept notifications: 1"))
-        try assertButton(ShellLocalizer.string("Clear All", []), enabled: true, in: widget)
+        try assertButton("Clear All", enabled: true, in: widget)
     }
 
     func testHiddenSuccessfulActionKeepsPanelRestorationGuidanceOutsideCards() throws {
@@ -504,10 +501,10 @@ final class ShellNotificationWidgetTests: XCTestCase {
             "active": true, "total": 1, "completed": 0, "failed": 0, "state": "pending"
         ])
         widget.layoutPopout()
-        try assertButton(ShellLocalizer.string("Clear All", []), enabled: false, in: widget)
-        try assertButton(ShellLocalizer.string("Cancel", []), enabled: true, in: widget)
-        let clear = try control(ShellLocalizer.string("Clear All", []), in: widget)
-        let cancel = try control(ShellLocalizer.string("Cancel", []), in: widget)
+        try assertButton("Clear All", enabled: false, in: widget)
+        try assertButton("Cancel", enabled: true, in: widget)
+        let clear = try control("Clear All", in: widget)
+        let cancel = try control("Cancel", in: widget)
         let progress = try XCTUnwrap(widget.surface.layout.core.elements {
             widget.text.string($0.text) == "Clearing notifications: 0 of 1"
         }.first)
@@ -516,18 +513,18 @@ final class ShellNotificationWidgetTests: XCTestCase {
         let clearFrame = try reveal(clear, in: widget)
         let cancelFrame = try reveal(cancel, in: widget)
         XCTAssertLessThanOrEqual(clearFrame.maxY, cancelFrame.minY)
-        XCTAssertEqual(try click(ShellLocalizer.string("Cancel", []), in: widget), ["notifications cancel-dismiss-all"])
+        XCTAssertEqual(try click("Cancel", in: widget), ["notifications cancel-dismiss-all"])
         set(widget, state: "ready", items: [retained], dismissAll: [
             "active": true, "total": 1, "completed": 0, "failed": 0, "state": "cancelling"
         ])
         widget.layoutPopout()
-        try assertButton(ShellLocalizer.string("Clear All", []), enabled: false, in: widget)
-        try assertButton(ShellLocalizer.string("Cancel", []), enabled: false, in: widget)
+        try assertButton("Clear All", enabled: false, in: widget)
+        try assertButton("Cancel", enabled: false, in: widget)
         set(widget, state: "ready", items: [retained], dismissAll: [
             "active": false, "total": 1, "completed": 1, "failed": 0, "state": "completed"
         ])
         widget.layoutPopout()
-        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Cancel", [])))
+        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Cancel"))
     }
 
     func testEveryProfileDimsBusyActionsWithoutHoverWhileConsumingTheirClicks() throws {
@@ -545,15 +542,15 @@ final class ShellNotificationWidgetTests: XCTestCase {
             widget.render(bar)
             set(widget, state: "ready", items: [item(id)])
             widget.layoutPopout()
-            try assertButton(ShellLocalizer.string("Clear All", []), enabled: true, in: widget)
-            XCTAssertEqual(try click(ShellLocalizer.string("Reply", []), in: widget), [])
+            try assertButton("Clear All", enabled: true, in: widget)
+            XCTAssertEqual(try click("Reply", in: widget), [])
             try edit("Retained draft", in: widget)
             set(widget, state: "ready", items: [item(id)], dismissAll: [
                 "active": true, "total": 1, "completed": 0, "failed": 0, "state": "pending"
             ])
             widget.layoutPopout()
             for title in ["Clear All", "Reply", "Send"] {
-                try assertButton(ShellLocalizer.string(title, []), enabled: false, in: widget)
+                try assertButton(title, enabled: false, in: widget)
             }
             try assertButton("×", enabled: false, in: widget)
             XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, "Retained draft", profile)
@@ -724,12 +721,12 @@ final class ShellNotificationWidgetTests: XCTestCase {
             widget.text.string(try action("×", in: widget)),
             "notifications dismiss com.example.fixture \(id)"
         )
-        try click(ShellLocalizer.string("Reply", []), in: widget)
+        try click("Reply", in: widget)
         let draft = "Reply ✓ 中文 العربية 👩🏽‍💻 e\u{301}\n\"quoted\" \\ slash"
         let input = try edit(draft, in: widget)
         let command = "notifications reply com.example.fixture \(id) "
             + draft.utf8.map { String(format: "%02x", $0) }.joined()
-        XCTAssertEqual(try click(ShellLocalizer.string("Send", []), in: widget), [command])
+        XCTAssertEqual(try click("Send", in: widget), [command])
         XCTAssertEqual(input.text, draft)
         XCTAssertTrue(widget.surface.textInputs.values.contains { $0 === input })
         var unrelated = nativeAction(id, state: "dispatched")
@@ -739,23 +736,24 @@ final class ShellNotificationWidgetTests: XCTestCase {
         XCTAssertEqual(input.text, draft)
         set(widget, state: "ready", items: [retained], action: nativeAction(id, state: "pending"))
         widget.layoutPopout()
-        XCTAssertEqual(try click(ShellLocalizer.string("Send", []), in: widget), [])
+        XCTAssertEqual(try click("Send", in: widget), [])
         XCTAssertEqual(try click("×", in: widget), [])
         XCTAssertEqual(input.text, draft)
         for state in ["notFound", "denied", "ambiguous", "failed", "timeout", "failedPanelOpen"] {
             set(widget, state: "ready", items: [retained], action: nativeAction(id, state: state))
             widget.layoutPopout()
             XCTAssertEqual(input.text, draft, state)
-            XCTAssertEqual(try click(ShellLocalizer.string("Send", []), in: widget), [command], state)
+            XCTAssertEqual(try click("Send", in: widget), [command], state)
         }
         set(widget, state: "ready", items: [retained], action: nativeAction(id, state: "dispatchedPanelOpen"))
         widget.layoutPopout()
         XCTAssertTrue(widget.surface.textInputs.isEmpty)
         XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Fixture body"))
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-            "Action submitted. Close Notification Center to continue.", []
-        )))
-        try click(ShellLocalizer.string("Reply", []), in: widget)
+        XCTAssertTrue(
+            widget.strings(OMNI_VIEW_POPOUT)
+                .contains("Action submitted. Close Notification Center to continue.")
+        )
+        try click("Reply", in: widget)
         XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, "")
         try edit("Discard when the retained item disappears", in: widget)
         set(widget, state: "empty")
@@ -763,7 +761,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
         XCTAssertTrue(widget.surface.textInputs.isEmpty)
         set(widget, state: "ready", items: [retained])
         widget.layoutPopout()
-        try click(ShellLocalizer.string("Reply", []), in: widget)
+        try click("Reply", in: widget)
         XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, "")
     }
 
@@ -777,38 +775,35 @@ final class ShellNotificationWidgetTests: XCTestCase {
             retained["actions"] = actions
             set(widget, state: "ready", items: [retained])
             widget.layoutPopout()
-            XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Reply", [])))
+            XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Reply"))
         }
         retained["actions"] = [reply]
         set(widget, state: "incomplete", items: [retained], complete: false)
         widget.layoutPopout()
         XCTAssertEqual(try click("×", in: widget), [])
-        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string("Reply", [])))
+        XCTAssertFalse(widget.strings(OMNI_VIEW_POPOUT).contains("Reply"))
         set(widget, state: "ready", items: [retained])
         widget.layoutPopout()
-        try click(ShellLocalizer.string("Reply", []), in: widget)
+        try click("Reply", in: widget)
         for (invalid, message) in [
             (" \t\n\u{00A0}\u{2003}", "Reply cannot be empty."),
             ("Reply\0text", "Reply contains unsupported characters.")
         ] {
             let input = try edit(invalid, in: widget)
-            XCTAssertEqual(try click(ShellLocalizer.string("Send", []), in: widget), [])
+            XCTAssertEqual(try click("Send", in: widget), [])
             XCTAssertEqual(input.text, invalid)
-            XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(message, [])))
+            XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(message))
         }
         let draft = String(repeating: "e\u{301}\u{301}\u{301}\u{301}", count: 600)
         XCTAssertLessThan(draft.count, 1024)
         XCTAssertGreaterThan(draft.utf8.count, 4096)
         let input = try edit(draft, in: widget)
-        XCTAssertEqual(try click(ShellLocalizer.string("Send", []), in: widget), [])
+        XCTAssertEqual(try click("Send", in: widget), [])
         XCTAssertEqual(input.text, draft)
-        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(ShellLocalizer.string(
-            "Reply exceeds the 4096-byte limit.",
-            []
-        )))
-        try click(ShellLocalizer.string("Cancel", []), in: widget)
+        XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Reply exceeds the 4096-byte limit."))
+        try click("Cancel", in: widget)
         XCTAssertTrue(widget.surface.textInputs.isEmpty)
-        try click(ShellLocalizer.string("Reply", []), in: widget)
+        try click("Reply", in: widget)
         XCTAssertEqual(try XCTUnwrap(widget.surface.textInputs.values.first).text, draft)
     }
 
@@ -831,10 +826,10 @@ final class ShellNotificationWidgetTests: XCTestCase {
             retained["bundle"] = bundle
             set(widget, state: "ready", items: [retained])
             widget.layoutPopout()
-            try click(ShellLocalizer.string("Reply", []), in: widget)
+            try click("Reply", in: widget)
             try edit(draft, in: widget)
             XCTAssertEqual(
-                try click(ShellLocalizer.string("Send", []), in: widget).compactMap(ShellAction.init),
+                try click("Send", in: widget).compactMap(ShellAction.init),
                 [.notifications(.reply(bundle: bundle, id: id, text: draft))],
                 bundle
             )
@@ -859,7 +854,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
                 widget.layoutPopout()
                 widget.surface.view.frame = CGRect(origin: .zero, size: widget.surface.size)
                 widget.surface.view.layoutSubtreeIfNeeded()
-                try click(ShellLocalizer.string("Reply", []), in: widget)
+                try click("Reply", in: widget)
                 let input = try edit("Reply ✓ 中文 العربية 👩🏽‍💻", in: widget)
                 let frame = try reveal(input.handle, in: widget)
                 let parent = widget.surface.layout.core.parent(of: input.handle)
@@ -872,11 +867,11 @@ final class ShellNotificationWidgetTests: XCTestCase {
                 try export(widget, name: "\(profile)-reply-\(dark ? "dark" : "light")", dark: dark)
                 let targetID = try XCTUnwrap(UUID(uuidString: id))
                 XCTAssertEqual(
-                    try click(ShellLocalizer.string("Send", []), in: widget).compactMap(ShellAction.init),
+                    try click("Send", in: widget).compactMap(ShellAction.init),
                     [.notifications(.reply(bundle: "com.example.fixture", id: targetID, text: "Reply ✓ 中文 العربية 👩🏽‍💻"))],
                     profile
                 )
-                XCTAssertEqual(try click(ShellLocalizer.string("Cancel", []), in: widget), [], profile)
+                XCTAssertEqual(try click("Cancel", in: widget), [], profile)
                 XCTAssertTrue(widget.surface.textInputs.isEmpty, profile)
             }
         }
@@ -919,8 +914,10 @@ final class ShellNotificationWidgetTests: XCTestCase {
                                 let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: leaf))
                                 XCTAssertTrue(bounds.contains(frame), name)
                             }
-                            let target = try XCTUnwrap(widget.surface.layout.core
-                                .elements { $0.action == OMNI_ACTION_POPOUT }.first)
+                            let target = try XCTUnwrap(
+                                widget.surface.layout.core
+                                    .elements { $0.action == OMNI_ACTION_POPOUT }.first
+                            )
                             let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: target))
                             widget.surface.press(at: CGPoint(x: frame.midX, y: frame.midY))
                             widget.surface.release(at: CGPoint(x: frame.midX, y: frame.midY))
@@ -951,14 +948,16 @@ final class ShellNotificationWidgetTests: XCTestCase {
                 widget.layoutPopout()
                 let strings = widget.strings(OMNI_VIEW_POPOUT)
                 XCTAssertEqual(
-                    strings.contains(ShellLocalizer.string("No retained notifications", [])),
+                    strings.contains("No retained notifications"),
                     state == "empty",
                     profile
                 )
-                XCTAssertFalse(strings.contains(ShellLocalizer.string("Refresh", [])))
+                XCTAssertFalse(strings.contains("Refresh"))
                 for action in ["notifications settings"] {
-                    let target = try XCTUnwrap(widget.surface.layout.core
-                        .elements { widget.text.string($0.action) == action }.first)
+                    let target = try XCTUnwrap(
+                        widget.surface.layout.core
+                            .elements { widget.text.string($0.action) == action }.first
+                    )
                     let frame = CGRect(widget.surface.layout.core.absoluteFrame(of: target))
                     XCTAssertTrue(CGRect(origin: .zero, size: widget.surface.size).contains(frame), profile)
                     widget.surface.press(at: CGPoint(x: frame.midX, y: frame.midY))
@@ -980,7 +979,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
             XCTAssertLessThanOrEqual(bounds.width, 480, profile)
             try export(widget, name: "\(profile)-ready")
             XCTAssertEqual(
-                try click(ShellLocalizer.string("Clear All", []), in: widget),
+                try click("Clear All", in: widget),
                 ["notifications dismiss-all"],
                 profile
             )
@@ -988,7 +987,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
             XCTAssertEqual(
                 try click("Fixture title ✓", in: widget), ["notifications open com.example.fixture"], profile
             )
-            try click(ShellLocalizer.string("Next", []), in: widget, last: true)
+            try click("Next", in: widget, last: true)
             XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains("Notification body 8 ✓ 中文 العربية 👩🏽‍💻"), profile)
             try export(widget, name: "\(profile)-last-page")
         }

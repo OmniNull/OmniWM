@@ -42,7 +42,7 @@ final class ConfigDiagnosticsTests: XCTestCase {
         let cases = [
             ("focus = false", "focus", "a table"),
             ("workspaces = false", "workspaces", "a list"),
-            ("general = { language = false }", "general.language", "a string"),
+            ("launcher = { shellExecutable = false }", "launcher.shellExecutable", "a string"),
             ("gaps = { size = false }", "gaps.size", "a number"),
             ("gestures = { fingerCount = false }", "gestures.fingerCount", "an integer")
         ]

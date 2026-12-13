@@ -11,8 +11,10 @@ final class WindowRestoreTitleReservationTests: XCTestCase {
         _ = session.admit(pid: 901, windowId: 501, title: "Project A", to: session.second)
         session.manager.flushPersistedWindowRestoreCatalogNow()
 
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings
+                .loadPersistedWindowRestoreCatalog()
+        )
         try assertProjectRestoresAfterWelcome(pid: 911, in: fixture)
     }
 
@@ -30,8 +32,10 @@ final class WindowRestoreTitleReservationTests: XCTestCase {
         _ = session.admit(pid: 901, windowId: 501, title: savedTitle, to: session.second)
         session.manager.flushPersistedWindowRestoreCatalogNow()
 
-        let fixture = try RelaunchFixture(bootRestoreCatalog: session.controller.settings
-            .loadPersistedWindowRestoreCatalog())
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: session.controller.settings
+                .loadPersistedWindowRestoreCatalog()
+        )
         let welcome = fixture.admit(pid: 911, windowId: 511, title: "Welcome", to: fixture.first)
         XCTAssertEqual(fixture.manager.workspace(for: welcome), fixture.second)
         fixture.manager.setWorkspace(for: welcome, to: fixture.third)

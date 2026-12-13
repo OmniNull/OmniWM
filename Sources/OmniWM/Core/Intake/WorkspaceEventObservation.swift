@@ -180,3 +180,26 @@ struct WorkspaceEventObservation {
         }
     }
 }
+
+@MainActor
+final class DisplaySleepObservation {
+    private let observers: [NSObjectProtocol]
+
+    init(changed: @escaping @MainActor @Sendable (Bool) -> Void) {
+        observers = [
+            (NSWorkspace.screensDidSleepNotification, true),
+            (NSWorkspace.screensDidWakeNotification, false)
+        ].map { name, asleep in
+            NSWorkspace.shared.notificationCenter
+                .addObserver(forName: name, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated {
+                        changed(asleep)
+                    }
+                }
+        }
+    }
+
+    isolated deinit {
+        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+    }
+}

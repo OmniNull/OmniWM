@@ -83,10 +83,6 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         color.role == 0 ? nil : ShellRole(rawValue: Int(color.role & 0xFF) - 1)
     }
 
-    private func l10n(_ key: String, _ arguments: ShellLocalizer.Argument...) -> String {
-        ShellLocalizer.string(key, arguments)
-    }
-
     func testConfiguredAndDefaultInactiveIconOpacity() throws {
         let widget = try ShellRenderedWidget("workspaces")
         let workspaces = [
@@ -107,8 +103,10 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         )
         let labels = { widget.tree().filter { $0.kind == .label }.map { widget.text.string($0.content.text) } }
         widget.render(bar(scratchpads: [scratchpad]))
-        let label = try XCTUnwrap(widget.tree()
-            .first { $0.kind == .label && widget.text.string($0.content.text) == "Terminal sessions" })
+        let label = try XCTUnwrap(
+            widget.tree()
+                .first { $0.kind == .label && widget.text.string($0.content.text) == "Terminal sessions" }
+        )
         XCTAssertEqual(label.content.maxWidth, Float(WorkspaceBarScratchpadLayout.compactLabelMaximumWidth))
         XCTAssertFalse(labels().contains("T"))
         widget.render(bar(scratchpads: [scratchpad]) { $0.vertical = true })
@@ -183,8 +181,10 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
                     $0.accents = accents
                     $0.backgrounds = false
                 })
-                let pill = try XCTUnwrap(widget.tree()
-                    .first { widget.text.string($0.content.target) == "scratchpad 1" })
+                let pill = try XCTUnwrap(
+                    widget.tree()
+                        .first { widget.text.string($0.content.target) == "scratchpad 1" }
+                )
                 XCTAssertEqual(role(pill.paint.stroke) == .accent, accents, "compact \(compact)")
             }
         }
@@ -228,17 +228,16 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
 
     func testWindowIconsDistinguishAppHiddenAndPartiallyHiddenGroups() throws {
         let widget = try ShellRenderedWidget("workspaces")
-        widget.render(bar([ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [
-            item("mail", name: "Mail", hidden: 1, focused: true),
-            item("web", name: "Browser", count: 3, hidden: 1, floating: true)
-        ])]))
+        let mail = item("mail", name: "Mail", hidden: 1, focused: true)
+        let browser = item("web", name: "Browser", count: 3, hidden: 1, floating: true)
+        widget.render(bar([ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [mail, browser])]))
         let icons = icons(widget)
         XCTAssertEqual(icons.map(\.paint.opacity), [0.9, 0.4])
         XCTAssertEqual(icons.map { role($0.content.color) }, [.error, nil])
         XCTAssertEqual(symbols(widget).filter { $0.hasPrefix("eye.slash") }, ["eye.slash.fill", "eye.slash"])
         let helps = widget.tree().map { widget.text.string($0.content.help) }
-        XCTAssertTrue(helps.contains(l10n("%@ window", .text("Mail"))))
-        XCTAssertTrue(helps.contains(l10n("%@, %lld floating windows", .text("Browser"), .number(3))))
+        XCTAssertTrue(helps.contains("\(mail.name) window"))
+        XCTAssertTrue(helps.contains("\(browser.name), \(browser.count) floating windows"))
     }
 
     func testVisibleWindowsFocusDirectlyAndHiddenGroupsShowTheFullIndicator() throws {
@@ -258,14 +257,16 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
 
     func testWindowListRowsDescribeTheRevealAction() throws {
         let widget = try ShellRenderedWidget("workspaces")
+        let compose = "Compose"
+        let inbox = "Inbox"
         widget.render(bar([ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [
-            item("mail", name: "Mail", count: 2, hidden: 1, focused: true, titles: ["Compose", "Inbox"])
+            item("mail", name: "Mail", count: 2, hidden: 1, focused: true, titles: [compose, inbox])
         ])]))
         let group = try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == "window mail" })
         widget.invoke(group.content.action)
         let rows = widget.renderPopout().filter { widget.text.string($0.content.action).hasPrefix("window focus") }
             .map { widget.text.string($0.content.help) }
-        XCTAssertEqual(rows, [l10n("Unhide and focus %@", .text("Compose")), l10n("Focus %@", .text("Inbox"))])
+        XCTAssertEqual(rows, ["Unhide and focus \(compose)", "Focus \(inbox)"])
     }
 
     func testThePickerWrapsFullTitlesScrollsToItsLastRowAndClosesWithItsGroup() throws {
@@ -301,8 +302,10 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         XCTAssertEqual(widget.clicks.last?.action, "window focus web_19")
 
         widget.render(group(20) { $0.textColor = "#FF0000" })
-        XCTAssertTrue(widget.renderPopout().filter { titles.contains(widget.text.string($0.content.text)) }
-            .allSatisfy { role($0.content.color) == .foreground })
+        XCTAssertTrue(
+            widget.renderPopout().filter { titles.contains(widget.text.string($0.content.text)) }
+                .allSatisfy { role($0.content.color) == .foreground }
+        )
         widget.render(group(1) { _ in })
         XCTAssertTrue(widget.renderPopout().isEmpty || widget.renderPopout().allSatisfy { $0.content.text == 0 })
     }

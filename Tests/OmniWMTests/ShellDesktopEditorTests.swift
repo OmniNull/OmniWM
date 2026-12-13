@@ -241,8 +241,10 @@ extension ShellDesktopEditorTests {
             editor.settings.workspaceBar.inactiveIconOpacity
         )
         XCTAssertEqual(fixture.configuration.config.profile, "default")
-        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8)
-            .contains("default = { workspaceBar = { height = 31 } }"))
+        XCTAssertTrue(
+            try String(contentsOf: url, encoding: .utf8)
+                .contains("default = { workspaceBar = { height = 31 } }")
+        )
     }
 
     func testClearingAnInheritedDisplayOverrideKeepsTheStyleFile() async throws {

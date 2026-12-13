@@ -8,6 +8,20 @@ enum ActiveLayoutKind: String, Equatable {
     case dwindle
 }
 
+enum NiriMemberOrder {
+    static func screenOrder<Member>(_ members: consuming [Member]) -> ReversedCollection<[Member]> {
+        members.reversed()
+    }
+
+    static func storageInsertPosition(for position: InsertPosition) -> InsertPosition {
+        switch position {
+        case .before: .after
+        case .after: .before
+        case .swap: .swap
+        }
+    }
+}
+
 struct LayoutTopology: Equatable {
     struct Tile: Equatable {
         let nodeId: NodeId

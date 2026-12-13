@@ -26,10 +26,8 @@ struct MonitorSetupMacOSArrangementStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             MonitorSetupExplanation(
-                title: String(localized: "First, make a technical staircase"),
-                text: String(
-                    localized: "This macOS arrangement is intentionally different from your desk. It keeps OmniWM’s hidden windows from appearing on another display."
-                )
+                title: "First, make a technical staircase",
+                text: "This macOS arrangement is intentionally different from your desk. It keeps OmniWM’s hidden windows from appearing on another display."
             )
 
             MonitorSetupStaircaseIllustration(
@@ -39,18 +37,18 @@ struct MonitorSetupMacOSArrangementStep: View {
 
             MonitorSetupInstructionRow(
                 number: 1,
-                title: String(localized: "Put your physically largest or widest display at the bottom"),
-                detail: String(localized: "OmniWM cannot measure physical screen size, so choose the display yourself.")
+                title: "Put your physically largest or widest display at the bottom",
+                detail: "OmniWM cannot measure physical screen size, so choose the display yourself."
             )
             MonitorSetupInstructionRow(
                 number: 2,
-                title: String(localized: "Place the next display on its top-right corner"),
-                detail: String(localized: "Its bottom-left corner should touch the lower display’s top-right corner.")
+                title: "Place the next display on its top-right corner",
+                detail: "Its bottom-left corner should touch the lower display’s top-right corner."
             )
             MonitorSetupInstructionRow(
                 number: 3,
-                title: String(localized: "Continue upward and to the right"),
-                detail: String(localized: "For equal-size displays, any order is fine.")
+                title: "Continue upward and to the right",
+                detail: "For equal-size displays, any order is fine."
             )
 
             MonitorSetupCard {
@@ -130,7 +128,7 @@ struct MonitorSetupPhysicalArrangementStep: View {
         draftMonitors.map { monitor in
             let number = displayNumbers[monitor.id] ?? 0
             let name = draftDisplayLabels[monitor.id]?.accessibilityName ?? monitor.name
-            return RoutingAccessibleEditor.Row(id: monitor.id, name: String(localized: "Display \(number), \(name)"))
+            return RoutingAccessibleEditor.Row(id: monitor.id, name: "Display \(number), \(name)")
         }
     }
 
@@ -141,17 +139,15 @@ struct MonitorSetupPhysicalArrangementStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             MonitorSetupExplanation(
-                title: String(localized: "Now show OmniWM where the displays really are"),
-                text: String(
-                    localized: "macOS keeps the technical staircase. In OmniWM, arrange the numbered tiles to match which display is left, right, above, or below on your desk."
-                )
+                title: "Now show OmniWM where the displays really are",
+                text: "macOS keeps the technical staircase. In OmniWM, arrange the numbered tiles to match which display is left, right, above, or below on your desk."
             )
 
             HStack(spacing: 12) {
                 MonitorSetupMapLabel(
                     icon: "macwindow",
                     title: "macOS",
-                    detail: String(localized: "Technical staircase")
+                    detail: "Technical staircase"
                 )
                 Image(systemName: "arrow.right")
                     .foregroundStyle(.secondary)
@@ -159,7 +155,7 @@ struct MonitorSetupPhysicalArrangementStep: View {
                 MonitorSetupMapLabel(
                     icon: "display.2",
                     title: "OmniWM",
-                    detail: String(localized: "Your real desk")
+                    detail: "Your real desk"
                 )
             }
             .frame(maxWidth: .infinity)
@@ -362,7 +358,7 @@ private struct MonitorSetupExampleDisplay: View {
                 )
             RoundedRectangle(cornerRadius: 7)
                 .strokeBorder(.white.opacity(0.35))
-            Text(index == 0 ? String(localized: "Largest") : "\(index + 1)")
+            Text(index == 0 ? "Largest" : "\(index + 1)")
                 .font(.caption.bold())
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.6)
@@ -379,10 +375,10 @@ private struct MonitorSetupExampleDisplay: View {
 enum MonitorSetupMacOSAssessment {
     static func warning(for monitors: [Monitor]) -> String? {
         guard monitors.count > 1 else {
-            return String(localized: "Connect at least two displays to continue.")
+            return "Connect at least two displays to continue."
         }
         guard monitors.allSatisfy({ $0.frame.width > 1 && $0.frame.height > 1 }) else {
-            return String(localized: "macOS is still updating the display layout. Wait a moment and try again.")
+            return "macOS is still updating the display layout. Wait a moment and try again."
         }
 
         for firstIndex in monitors.indices {
@@ -391,17 +387,13 @@ enum MonitorSetupMacOSAssessment {
                 let second = monitors[secondIndex].frame
                 let overlap = first.intersection(second)
                 if overlap.width > 1 && overlap.height > 1 {
-                    return String(
-                        localized: "Two displays overlap or may be mirrored. Turn off mirroring before continuing."
-                    )
+                    return "Two displays overlap or may be mirrored. Turn off mirroring before continuing."
                 }
 
                 let xOverlap = min(first.maxX, second.maxX) - max(first.minX, second.minX)
                 let yOverlap = min(first.maxY, second.maxY) - max(first.minY, second.minY)
                 if xOverlap > 1 || yOverlap > 1 {
-                    return String(
-                        localized: "Some displays still share an edge. The recommended staircase touches only at the corners."
-                    )
+                    return "Some displays still share an edge. The recommended staircase touches only at the corners."
                 }
             }
         }

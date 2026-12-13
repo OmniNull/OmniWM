@@ -136,7 +136,7 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(Set(keys), Set(editor.islandRootOptions.keys).subtracting(fixed))
         XCTAssertTrue(keys.contains("visualiser"))
         XCTAssertFalse(editor.declaresIslandRoot(fixed))
-        let titles = try keys.map { try editor.strings.title(XCTUnwrap(editor.islandRootOptions[$0]).title) }
+        let titles = try keys.map { try XCTUnwrap(editor.islandRootOptions[$0]).title }
         XCTAssertEqual(titles, titles.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         await islandEdit(fixture) { editor.setIslandRoot("visualiser", value: .bool(true)) }
         XCTAssertEqual(editor.islandRootValues["visualiser"], .bool(true))

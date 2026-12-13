@@ -283,6 +283,21 @@ class InteractionBaselineTests(unittest.TestCase):
         self.assertIn(f"reply: n=1→1 p50=+{added_ms:.3f}  p95=+{added_ms:.3f}  max=+{added_ms:.3f}",
                       output.getvalue())
 
+    def test_pacing_is_reported_and_compared(self):
+        cadence_ms = 251
+        back_to_back = self.write_run("back-to-back", [trial()])
+        paced = self.write_run("paced", [trial()], cadence_ms=cadence_ms)
+        for directory, pacing in ((back_to_back, "back to back"), (paced, f"{cadence_ms} ms cadence")):
+            with self.subTest(pacing=pacing):
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    BASELINE.summarize(directory)
+                self.assertIn(f"pacing: {pacing}\n", output.getvalue())
+        output = io.StringIO()
+        with redirect_stdout(output):
+            BASELINE.compare(back_to_back, paced)
+        self.assertIn("Manifest differences: cadence_ms\n", output.getvalue())
+
     def test_compare_reports_endpoints_present_in_one_run(self):
         rearmed = self.write_run("rearmed", [dict(trial(), t_rearm_start_ns=REARM, t_rearm_end_ns=SEND)])
         plain = self.write_run("plain", [trial()])

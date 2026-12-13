@@ -523,8 +523,10 @@ final class ShellDesktopVMTests: XCTestCase {
         fixture.configure(["a", "b"], phase: 1)
         let actions = fixture.drain()
         XCTAssertEqual(actions.count, 2)
-        XCTAssertTrue(actions
-            .allSatisfy { $0.owner.owner == picker.owner.owner && $0.owner.epoch == picker.owner.epoch })
+        XCTAssertTrue(
+            actions
+                .allSatisfy { $0.owner.owner == picker.owner.owner && $0.owner.epoch == picker.owner.epoch }
+        )
         actions.forEach(fixture.complete)
         fixture.release(picker.owner, id: resource)
         fixture.configure(["a", "b"], phase: 2)

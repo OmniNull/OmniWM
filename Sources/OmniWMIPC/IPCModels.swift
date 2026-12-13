@@ -4,7 +4,7 @@
 import Foundation
 
 public enum OmniWMIPCProtocol {
-    public static let version = 23
+    public static let version = 25
 }
 
 public struct IPCNoPayload: Codable, Equatable, Sendable {
@@ -159,6 +159,11 @@ public enum IPCRuleLayout: String, Codable, CaseIterable, Equatable, Sendable {
     case auto
     case tile
     case float
+}
+
+public enum IPCRuleBorderPlacement: String, Codable, CaseIterable, Equatable, Sendable {
+    case above
+    case below
 }
 
 public struct IPCWorkspaceRef: Codable, Equatable, Sendable {

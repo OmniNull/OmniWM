@@ -50,6 +50,13 @@ struct ShellConfigurationInputs: Sendable {
         let roots = Set([directory] + directories.filter { !$0.path.hasPrefix(prefix) })
         var scan = DirectoryScan(paths: paths, recursivePaths: recursivePaths)
         for root in roots { scan.include(root) }
+        for folder in Array(config.directories.dropFirst()) + ShellConfig.widgetFolders(in: directory) {
+            let receipt = folder.appendingPathComponent(ShellStyleInstaller.receiptName)
+            if let fingerprint = SettingsFileAccess.currentFingerprint(at: receipt) {
+                scan.files[receipt.path] = fingerprint
+                scan.paths.insert(receipt)
+            }
+        }
         let helpers = Self.helperPaths(config.helperFiles)
         scan.paths.formUnion(helpers)
         scan.recursivePaths.formUnion(helpers)
@@ -61,6 +68,7 @@ struct ShellConfigurationInputs: Sendable {
         metadata = scan.files.filter {
             let url = URL(fileURLWithPath: $0.key)
             switch url.lastPathComponent {
+            case ShellStyleInstaller.receiptName: return true
             case ShellRootSettings.fileName,
                  ShellComponentCatalog.manifestName:
                 return url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == "widgets"
@@ -122,7 +130,7 @@ struct ShellConfigurationInputs: Sendable {
         for path in files.keys where !path.contains("/widgets/") {
             let url = URL(fileURLWithPath: path)
             if url.lastPathComponent == ShellStyleManifest.fileName || url.lastPathComponent == "shell.luau" ||
-                ["themes", ShellStrings.folder].contains(url.deletingLastPathComponent().lastPathComponent)
+                url.deletingLastPathComponent().lastPathComponent == "themes"
             {
                 files[path] = SettingsFileAccess.currentFingerprint(at: url)
             }

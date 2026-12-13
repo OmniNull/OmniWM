@@ -26,6 +26,7 @@
     "typescript": "6.0.3"
   },
   "overrides": {
+    "css-what": "8.1.0",
     "postcss-nested": {
       "postcss-selector-parser": "7.2.1"
     }

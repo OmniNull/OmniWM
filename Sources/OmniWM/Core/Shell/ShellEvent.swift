@@ -27,6 +27,7 @@ struct ShellEvent: Equatable, Sendable {
     var control = false
     var command = false
     var grantsFlexCommand = false
+    var mouseClick = false
     var dx = 0.0
     var dy = 0.0
     var precise = false
@@ -72,9 +73,11 @@ struct ShellEvent: Equatable, Sendable {
 
     var bytes: [UInt8] {
         var writer = ShellValueWriter()
-        writer.map(20 + (text == nil ? 0 : 1) + (focused == nil ? 0 : 1) + (claimed == nil ? 0 : 1)
-            + (dropTypes == nil ? 0 : 1) + (transaction == nil ? 0 : 1) + (placement == nil ? 0 : 1)
-            + (reason == nil ? 0 : 1))
+        writer.map(
+            20 + (text == nil ? 0 : 1) + (focused == nil ? 0 : 1) + (claimed == nil ? 0 : 1)
+                + (dropTypes == nil ? 0 : 1) + (transaction == nil ? 0 : 1) + (placement == nil ? 0 : 1)
+                + (reason == nil ? 0 : 1)
+        )
         writer.key("button")
         writer.string(button.rawValue)
         writer.key("shift")

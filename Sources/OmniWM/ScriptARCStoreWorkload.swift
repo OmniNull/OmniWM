@@ -133,8 +133,10 @@ extension ScriptARCFixture {
         precondition(key(command, measured: true) == .executed)
         try await finishWorker(seed: false)
         guard (SettingsFileAccess.currentFingerprint(at: file) != before) == writes else {
-            throw ScriptARCError(route +
-                (writes ? " must replace the store file once" : " must not write the store file"))
+            throw ScriptARCError(
+                route +
+                    (writes ? " must replace the store file once" : " must not write the store file")
+            )
         }
         if report {
             script_arc_report(route, "store/control", 1)

@@ -19,8 +19,10 @@ extension CrossDisplayDragTests {
         let offset = start.width / 8
         fixture.handler.dispatchMouseDragged(at: CGPoint(x: start.midX + offset, y: start.midY))
         fixture.handler.nativeWindowFrameProvider = { _ in start.offsetBy(dx: offset, dy: 0) }
-        XCTAssertTrue(fixture.handler
-            .handleNativeTitleBarDragFrameChanged(for: try XCTUnwrap(fixture.manager.entry(for: moved))))
+        XCTAssertTrue(
+            fixture.handler
+                .handleNativeTitleBarDragFrameChanged(for: try XCTUnwrap(fixture.manager.entry(for: moved)))
+        )
         XCTAssertEqual(fixture.dwindle.liveMoveToken, moved)
         fixture.handler.dispatchMouseDragged(at: localTarget)
         mixedHistoryCompleteLayout(fixture)

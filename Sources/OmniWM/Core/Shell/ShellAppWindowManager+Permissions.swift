@@ -3,12 +3,21 @@
 
 extension ShellAppWindowManager {
     var permissionDescriptors: [ShellComponentDescriptor] {
-        controller.shellAppCatalog.definitions.values.compactMap(\.component)
-            + runtimes.values.flatMap(\.descriptors)
+        controller.shellAppCatalog.definitions.values.flatMap {
+            $0.descriptors.isEmpty ? [$0.component].compactMap { $0 } : $0.descriptors
+        } + runtimes.values.flatMap(\.descriptors)
     }
 
     func permissionTitle(of principal: ShellWidgetPrincipal) -> String? {
-        permissionDescriptors.first { $0.principal == principal }?.title
+        permissionDescriptors.first {
+            $0.principal == principal || $0.effectiveNetworkSubject.principal == principal
+        }?.title
+    }
+
+    func retireProgramApprovals() {
+        for runtime in runtimes.values {
+            runtime.retireProgramApprovals()
+        }
     }
 
     func permissionsChanged() {

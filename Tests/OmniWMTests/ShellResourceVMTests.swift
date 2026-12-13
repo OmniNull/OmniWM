@@ -283,7 +283,8 @@ final class ShellResourceVMTests: XCTestCase {
                 0,
                 100_000_000,
                 &fixture.error,
-                fixture.error.count
+                fixture.error.count,
+                false
             ), OMNI_OK, fixture.message)
         }
         var request = omni_service_request()
@@ -323,8 +324,10 @@ final class ShellResourceVMTests: XCTestCase {
         let image = try XCTUnwrap(fixture.nodes().first { $0.resource_image_ref != 0 })
         XCTAssertEqual(image.thumbnail, 128)
         XCTAssertEqual(image.text, 0)
-        XCTAssertTrue(fixture.text.string(image.resource_image_ref)
-            .contains(UUID(uuid: ids[0].bytes).uuidString.lowercased()))
+        XCTAssertTrue(
+            fixture.text.string(image.resource_image_ref)
+                .contains(UUID(uuid: ids[0].bytes).uuidString.lowercased())
+        )
         XCTAssertTrue(fixture.metadata(request.0, id: ids[0]))
         let steps = fixture.update()
         XCTAssertEqual(steps.filter { $0.kind == OMNI_RENDER_ROOT }.count, 0)

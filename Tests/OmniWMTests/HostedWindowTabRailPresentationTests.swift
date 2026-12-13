@@ -69,6 +69,39 @@ final class HostedWindowTabRailPresentationTests: XCTestCase {
         }
     }
 
+    func testOverlayKeepsRailsAndHiddenDropsThemInBothLayouts() throws {
+        for layout in [LayoutType.niri, .dwindle] {
+            let fixture = try HostedPresentationFixture(layout: layout)
+            defer { fixture.close() }
+            let entries = try [fixture.add(fixture.notes), fixture.add(fixture.timer)]
+            _ = try groupedRail(entries, fixture: fixture)
+            let controller = fixture.controller
+            let monitor = controller.layoutRefreshController.buildMonitorSnapshot(for: fixture.management.sourceMonitor)
+
+            for mode in TabRailMode.allCases {
+                controller.setTabRailMode(mode)
+                let rails = WorldView(controller: controller).tabRailInfos()
+                XCTAssertEqual(rails.isEmpty, mode == .hidden, "\(layout) \(mode)")
+
+                let commands: [TabRailGeometryCommand]
+                switch fixture.world.activeLayoutKind(for: fixture.workspace) {
+                case .niri:
+                    commands = controller.niriLayoutHandler.niriTabRailGeometryCommands(
+                        engine: try XCTUnwrap(controller.niriEngine),
+                        workspaceId: fixture.workspace, monitor: monitor, mode: controller.settings.tabRailModeUntracked
+                    )
+                case .dwindle:
+                    commands = controller.dwindleLayoutHandler.dwindleTabRailGeometryCommands(
+                        engine: try XCTUnwrap(controller.dwindleEngine),
+                        workspaceId: fixture.workspace, monitor: monitor, targetTime: controller.animationClock.now(),
+                        mode: controller.settings.tabRailModeUntracked
+                    )
+                }
+                XCTAssertEqual(commands.map(\.key.owner), rails.map(\.owner), "\(layout) \(mode)")
+            }
+        }
+    }
+
     private func groupedRail(
         _ entries: [WindowState], fixture: HostedPresentationFixture
     ) throws -> TabRailInfo {

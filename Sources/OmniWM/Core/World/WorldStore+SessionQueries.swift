@@ -5,6 +5,16 @@ import CoreGraphics
 import Foundation
 
 extension WorldStore {
+    func layoutTopology(for workspaceId: WorkspaceDescriptor.ID) -> LayoutTopology {
+        switch activeLayoutResolver?(workspaceId) {
+        case .dwindle:
+            return LayoutTopology(dwindleFullscreenTokens: dwindleEngine?.fullscreenTokens(in: workspaceId) ?? [])
+        case .niri,
+             nil:
+            return LayoutTopology(columns: niriEngine?.topologyColumns(in: workspaceId) ?? [])
+        }
+    }
+
     func isAppHidden(pid: pid_t) -> Bool {
         hiddenAppPIDs.contains(pid)
     }

@@ -436,8 +436,10 @@ extension ShellVitreusMediaCardTests {
         let fixture = try fixture(artwork: "/nonexistent/cover.png")
         let cu = Float(Self.cu)
         func effect() throws -> ShellEffectRecipe {
-            try XCTUnwrap(ShellEffectRecipe(fixture.widget.text
-                    .string(content(fixture, "player-media-cover-fx").effect)))
+            try XCTUnwrap(ShellEffectRecipe(
+                fixture.widget.text
+                    .string(content(fixture, "player-media-cover-fx").effect)
+            ))
         }
         XCTAssertEqual(try effect().source, "vitreus-cover.metal")
         XCTAssertEqual(try effect().rate, 0)

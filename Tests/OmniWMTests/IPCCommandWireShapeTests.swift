@@ -58,6 +58,12 @@ final class IPCCommandWireShapeTests: XCTestCase {
             .resizeOperation(.grow)
         case .sizeChange:
             .sizeChange(.setProportion(0.5))
+        case .switchState:
+            .switchState(false)
+        case .dimmingDirection:
+            .dimmingDirection(.light)
+        case .dimmingStrength:
+            .dimmingStrength(IPCInactiveDimmingStrength.range.upperBound)
         }
     }
 
@@ -76,8 +82,10 @@ final class IPCCommandWireShapeTests: XCTestCase {
         #"{"arguments":{"columnIndex":2},"name":"focus-column"}"#,
         #"{"name":"focus-column-first"}"#,
         #"{"name":"focus-column-last"}"#,
-        #"{"name":"center-column"}"#,
         #"{"name":"center-visible-columns"}"#,
+        #"{"name":"align-column-left"}"#,
+        #"{"name":"align-column-center"}"#,
+        #"{"name":"align-column-right"}"#,
         #"{"arguments":{"direction":"left"},"name":"move"}"#,
         #"{"name":"move-window-down"}"#,
         #"{"name":"move-window-up"}"#,
@@ -141,6 +149,10 @@ final class IPCCommandWireShapeTests: XCTestCase {
         #"{"name":"rescue-offscreen-windows"}"#,
         #"{"name":"toggle-workspace-layout"}"#,
         #"{"arguments":{"layout":"niri"},"name":"set-workspace-layout"}"#,
+        #"{"name":"toggle-inactive-dimming"}"#,
+        #"{"arguments":{"enabled":false},"name":"set-inactive-dimming"}"#,
+        #"{"arguments":{"direction":"light"},"name":"set-inactive-dimming-direction"}"#,
+        #"{"arguments":{"strength":1},"name":"set-inactive-dimming-strength"}"#,
         #"{"name":"toggle-fullscreen"}"#,
         #"{"name":"toggle-native-fullscreen"}"#,
         #"{"name":"toggle-overview"}"#,

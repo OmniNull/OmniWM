@@ -4,6 +4,14 @@
 import OmniWMScriptHost
 
 extension ShellWidgetPackage {
+    func consentIdentity(for owner: ShellServiceOwner, component: String?) -> ShellConsentIdentity? {
+        guard owner.generation == services.generation else { return nil }
+        if owner.owner == 0 { return rootConsent }
+        guard componentConfigurationValid, let component, let instance = configuredComponents[component]
+        else { return nil }
+        return componentDescriptors.first { $0.widget == instance.widget }?.consent
+    }
+
     func configureComponents(_ source: ShellWidgetSource, in vm: OpaquePointer) -> ShellScriptFailure? {
         for module in source.modules where !loadedModules.contains(module.path) {
             let status = omni_vm_add_module(

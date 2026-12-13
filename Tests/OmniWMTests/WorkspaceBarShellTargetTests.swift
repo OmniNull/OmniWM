@@ -134,11 +134,13 @@ final class WorkspaceBarShellTargetTests: XCTestCase {
         ))
         model.zones = WorkspaceBarZones(notch: nil, mode: .rightOfNotch)
         let frame = CGRect(x: 0, y: 0, width: 80, height: 24)
-        let hosting = NSHostingView(rootView: WorkspaceBarView(
-            model: model,
-            motionPolicy: MotionPolicy(animationsEnabled: false)
+        let hosting = NSHostingView(
+            rootView: WorkspaceBarView(
+                model: model,
+                motionPolicy: MotionPolicy(animationsEnabled: false)
+            )
+            .frame(width: frame.width, height: frame.height)
         )
-        .frame(width: frame.width, height: frame.height))
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = hosting
         hosting.layoutSubtreeIfNeeded()

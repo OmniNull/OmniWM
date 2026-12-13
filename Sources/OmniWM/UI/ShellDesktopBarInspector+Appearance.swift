@@ -8,15 +8,15 @@ extension ShellDesktopBarInspector {
     var appearanceSection: some View {
         Section("Appearance") {
             slider(
-                String(localized: "Bar Thickness"),
+                "Bar Thickness",
                 key: "height",
                 value: style?.settings.height ?? bar.height,
                 range: 20 ... 200,
                 step: 2,
-                format: { String(localized: "\(Int($0)) pt") }
+                format: { "\(Int($0)) pt" }
             )
             slider(
-                String(localized: "Background Opacity"),
+                "Background Opacity",
                 key: "backgroundOpacity",
                 value: style?.settings.backgroundOpacity ?? bar.backgroundOpacity,
                 range: 0 ... 1,
@@ -24,7 +24,7 @@ extension ShellDesktopBarInspector {
                 format: { "\(Int($0 * 100))%" }
             )
             SettingsSliderRow(
-                label: String(localized: "Inactive Icon Opacity"),
+                label: "Inactive Icon Opacity",
                 value: binding(
                     "inactiveIconOpacity",
                     value: style?.settings.inactiveIconOpacity ?? bar.inactiveIconOpacity ?? 0.5,
@@ -33,7 +33,7 @@ extension ShellDesktopBarInspector {
                 range: 0 ... 1, step: 0.05,
                 valueText: "\(Int((editor.pending(editor.barTarget("inactiveIconOpacity"), as: Double.self) ?? style?.settings.inactiveIconOpacity ?? bar.inactiveIconOpacity ?? 0.5) * 100))%",
                 resetAction: { editor.set(Optional<Double>.none, key: "inactiveIconOpacity") },
-                resetHelp: String(localized: "Reset to Style Defaults")
+                resetHelp: "Reset to Style Defaults"
             )
             .help("Opacity of app icons that are not focused")
             Toggle("Transparent Background", isOn: binding(
@@ -78,7 +78,7 @@ extension ShellDesktopBarInspector {
         if let effect = editor.snapshot?.style.manifest?.barEffect {
             let shader = editor.snapshot?.config.barShader
             Section(effect.title) {
-                SettingsCaption(localized: "This effect is shared by all displays in this style.")
+                SettingsCaption("This effect is shared by all displays in this style.")
                 Toggle("Enable Background Effect", isOn: binding("enabled", value: shader != nil, table: "barShader"))
                 if let shader {
                     let values = editor.shaderValues
@@ -91,16 +91,16 @@ extension ShellDesktopBarInspector {
                     }
                     let fps = editor.pending(editor.barTarget("fps", table: "barShader"), as: Int.self) ?? shader.fps
                     SettingsSliderRow(
-                        label: String(localized: "Frame Rate"),
+                        label: "Frame Rate",
                         value: Binding(
                             get: { Double(fps) },
                             set: { editor.set(Int($0), key: "fps", table: "barShader", continuous: true) }
                         ),
                         range: 0 ... 60, step: 1,
-                        valueText: fps == 0 ? String(localized: "Still") : String(localized: "\(fps) fps")
+                        valueText: fps == 0 ? "Still" : "\(fps) fps"
                     )
                     SettingsCaption(
-                        localized: "Lower frame rates reduce effect rendering. Zero keeps a still background."
+                        "Lower frame rates reduce effect rendering. Zero keeps a still background."
                     )
                 }
                 Button("Reset Effect to Style Defaults") { editor.reset(table: "barShader") }
@@ -130,14 +130,14 @@ struct ShellDesktopAllStyles: View {
 
     var body: some View {
         Section("All styles") {
-            SettingsCaption(localized: "These controls apply to every style, including the active style.")
+            SettingsCaption("These controls apply to every style, including the active style.")
             Toggle("Enable Workspace Bar", isOn: Binding(get: { editor.barEnabled }, set: editor.setBarEnabled))
                 .settingsField(.workspaceBarEnabled)
             Toggle("Show Dynamic Island", isOn: Binding(get: { editor.islandEnabled }, set: editor.setIslandEnabled))
                 .disabled(editor.islandToggleDisabled)
                 .settingsField(.islandEnabled)
             if !editor.barEnabled {
-                SettingsCaption(localized: "Set up your bar now. It appears when you turn it on.")
+                SettingsCaption("Set up your bar now. It appears when you turn it on.")
             }
         }
         WorkspaceBarExcludedAppsSection(settings: editor.settings, controller: editor.controller)

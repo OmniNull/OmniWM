@@ -219,8 +219,10 @@ final class OverviewViewportCommitTests: XCTestCase {
         let otherOffset = try panToEnd(overview, fixture: fixture, workspaceIndex: 1)
         let previousOffset = try panToEnd(overview, fixture: fixture, workspaceIndex: 0)
         let oldSelection = try XCTUnwrap(overview.selectedWindowHandle)
-        let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-            .compactMap { $0 as? OverviewView }.first)
+        let view = try XCTUnwrap(
+            overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                .compactMap { $0 as? OverviewView }.first
+        )
         let section = try XCTUnwrap(view.layout.workspaceSections.first { $0.workspaceId == fixture.workspaces[0] })
         let selected = try XCTUnwrap(section.windows.first { $0.handle === oldSelection })
         XCTAssertFalse(selected.overviewFrame.intersects(section.ribbonFrame))
@@ -266,8 +268,10 @@ final class OverviewViewportCommitTests: XCTestCase {
         let workspaceId = fixture.workspaces[workspaceIndex]
         let handle = try XCTUnwrap(fixture.controller.workspaceManager.handle(for: fixture.tokens[workspaceIndex][0]))
         overview.input.selectTab(handle, on: monitor.id)
-        let view = try XCTUnwrap(overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
-            .compactMap { $0 as? OverviewView }.first)
+        let view = try XCTUnwrap(
+            overview.windowSession.primaryOverviewWindow()?.contentView?.subviews
+                .compactMap { $0 as? OverviewView }.first
+        )
         let section = try XCTUnwrap(view.layout.workspaceSections.first { $0.workspaceId == workspaceId })
         let point = CGPoint(x: section.ribbonFrame.midX, y: section.ribbonFrame.midY - view.layout.scrollOffset)
         overview.input.panStrip(at: point, by: -10000, on: monitor.id)

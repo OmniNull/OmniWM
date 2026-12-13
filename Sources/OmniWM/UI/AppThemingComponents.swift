@@ -22,14 +22,14 @@ struct AppThemePalettePreview: View {
                     swatches(Array(scheme.ansi.prefix(8)))
                     swatches(Array(scheme.ansi.suffix(8)))
                     SettingsCaption(
-                        localized: "Terminal colors 0 to 15. Colors 1 to 15 keep at least 4.5:1 contrast with the background."
+                        "Terminal colors 0 to 15. Colors 1 to 15 keep at least 4.5:1 contrast with the background."
                     )
                 }
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(dark ? Text("Dark palette preview") : Text("Light palette preview"))
         } else {
-            SettingsCaption(localized: "Waiting for OmniWM’s palette.")
+            SettingsCaption("Waiting for OmniWM’s palette.")
         }
     }
 
@@ -137,7 +137,7 @@ struct AppThemingStatus: View {
                 }
             }
         } else {
-            SettingsCaption(localized: "Not written yet.")
+            SettingsCaption("Not written yet.")
         }
     }
 
@@ -171,19 +171,19 @@ struct AppThemingPlaceholderHelp: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: "{{colors.<name>.<variant>.<format>}}").font(.caption.monospaced())
                     SettingsCaption(
-                        localized: "Names: every OmniWM palette role, such as background, foreground, accent or accentContainer, plus ansi0 to ansi15."
+                        "Names: every OmniWM palette role, such as background, foreground, accent or accentContainer, plus ansi0 to ansi15."
                     )
                     SettingsCaption(
-                        localized: "Variants: default follows macOS light and dark; light and dark pick one."
+                        "Variants: default follows macOS light and dark; light and dark pick one."
                     )
                     SettingsCaption(
-                        localized: "Formats: hex, hex_stripped, rgb, rgba, red, green, blue and alpha. {{mode}} is light or dark."
+                        "Formats: hex, hex_stripped, rgb, rgba, red, green, blue and alpha. {{mode}} is light or dark."
                     )
                     HStack(spacing: 4) {
-                        SettingsCaption(localized: "For literal braces, write")
+                        SettingsCaption("For literal braces, write")
                         Text(verbatim: "\\{{").font(.caption.monospaced())
                     }
-                    SettingsCaption(localized: "Templates are only filled in. Nothing in a template is ever run.")
+                    SettingsCaption("Templates are only filled in. Nothing in a template is ever run.")
                 }
                 .padding(.vertical, 4)
             }

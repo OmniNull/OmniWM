@@ -102,10 +102,13 @@ extension NiriLayoutHandler {
                 settledContext: isSettled ? (snapshot.monitor, state) : nil
             )
         )
+        diff.showsSharedEdgePreviews = snapshot.showsSharedEdgePreviews
         diff.edgeHiddenFrames = edgeHiddenFrames(engine: pass.engine, snapshot: snapshot)
-        diff.picturePreparation = picturePreparation(
-            engine: pass.engine, snapshot: snapshot, state: state, isSettled: isSettled
-        )
+        if snapshot.edgePictures.isAvailable {
+            diff.picturePreparation = picturePreparation(
+                engine: pass.engine, snapshot: snapshot, state: state, isSettled: isSettled
+            )
+        }
         return diff
     }
 
@@ -167,6 +170,9 @@ extension NiriLayoutHandler {
             diff.frameChanges.append(layoutFrameChange(
                 token: token, frame: frame, node: workspace?.nodesByToken[token], context: context
             ))
+        }
+        if context.engine.hasWidthPresetRechecks {
+            applyWidthPresetRechecks(to: &diff.frameChanges, context: context)
         }
         return diff
     }

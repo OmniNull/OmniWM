@@ -20,8 +20,12 @@ extension ConfigScriptCallbackQueue {
     }
 
     func report(_ error: ConfigScriptError, to owner: ConfigScriptController) {
-        guard !Task.isCancelled, owner.callbackQueue === self else { return }
-        owner.reportCallbackError(error)
+        guard !Task.isCancelled else { return }
+        if owner.callbackQueue === self {
+            owner.reportCallbackError(error)
+        } else if owner.acceptsRecipeQueue(self) {
+            owner.reportRecipeCallbackError(error, from: self)
+        }
     }
 
     @inline(__always)
@@ -40,7 +44,7 @@ extension ConfigScriptCallbackQueue {
         }
         for index in range ?? commands.indices {
             let dispatch = commands[index]
-            guard !Task.isCancelled, owner.callbackQueue === self else { return }
+            guard !Task.isCancelled, owner.callbackQueue === self || owner.acceptsRecipeQueue(self) else { return }
             if let cause { try feedback.checkLaunch(dispatch, from: cause.function) }
             let outcome: ExternalCommandResult
             if case let .native(.runProgram(arguments)) = dispatch.operation {
@@ -84,7 +88,7 @@ extension ConfigScriptCallbackQueue {
         do throws(ConfigScriptError) {
             for index in commands.indices {
                 let dispatch = commands[index]
-                guard !Task.isCancelled, owner.callbackQueue === self else { break }
+                guard !Task.isCancelled, owner.callbackQueue === self || owner.acceptsRecipeQueue(self) else { break }
                 if case let .launchCapture(request) = dispatch.operation {
                     try checkChainedLaunch(dispatch, origin: origin, now: owner.launchBurstNow?() ?? .now)
                     do {
@@ -245,7 +249,8 @@ extension ConfigScriptCallbackQueue {
         let outcome = controller.performConfigScriptDispatch(operation, target: target)
         if let fullscreen, let priorGeneration, outcome == .executed {
             fullscreen.recordFullscreenRequest(
-                for: target.token, since: priorGeneration, cause: cause, manager: manager
+                for: target.token, since: priorGeneration, cause: cause,
+                issuingGeneration: ruleApplyGeneration, manager: manager
             )
         }
         if let closing { feedback.recordClose(closing, outcome: outcome, controller: controller) }

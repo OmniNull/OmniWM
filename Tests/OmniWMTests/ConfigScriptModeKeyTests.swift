@@ -29,6 +29,27 @@ final class ConfigScriptModeKeyTests: XCTestCase {
         ))
     }
 
+    func testALabelOnlyEditRepublishesTheGuideLabel() async throws {
+        let settings = InputControllerTestSupport.controller(for: self).settings
+        settings.hotkeyBindings = []
+        var labels: [[KeyboardModeLabelKey: String]] = []
+        let script = ConfigScriptController(
+            fileURL: settings.settingsFileURL.deletingLastPathComponent()
+                .appendingPathComponent("init.luau"),
+            settings: settings
+        ) { labels.append($0.commandLabels) }
+        let modeKey = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("J"))
+        func source(_ label: String) -> String {
+            "omniwm.keymap.set('Control+Option+Shift+K', omniwm.cmd.focus('left'), { modeKey = 'J', label = '\(label)' })"
+        }
+        try await publish(source("Look Left"), into: script)
+        try await publish(source("Peek Left"), into: script)
+        XCTAssertEqual(
+            labels.map { $0[KeyboardModeLabelKey(modeID: nil, binding: modeKey)] },
+            ["Look Left", "Peek Left"]
+        )
+    }
+
     func testModeKeyMatchesSettingsAndChangesPublishOnlyEffectiveEdits() async throws {
         let settings = InputControllerTestSupport.controller(for: self).settings
         settings.hotkeyBindings = []

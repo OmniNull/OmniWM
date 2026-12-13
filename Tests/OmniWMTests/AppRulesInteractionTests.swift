@@ -164,12 +164,14 @@ final class AppRulesSidebarRowsTests: XCTestCase {
                 window.animationBehavior = .none
                 window.hasShadow = false
                 window.isReleasedWhenClosed = false
-                let host = NSHostingController(rootView: AppRulesView(
-                    settings: settings, controller: controller, editorState: editorState
+                let host = NSHostingController(
+                    rootView: AppRulesView(
+                        settings: settings, controller: controller, editorState: editorState
+                    )
+                    .environment(\.locale, Locale(identifier: "en"))
+                    .environment(\.layoutDirection, layoutDirection)
+                    .transaction { $0.animation = nil }
                 )
-                .environment(\.locale, Locale(identifier: "en"))
-                .environment(\.layoutDirection, layoutDirection)
-                .transaction { $0.animation = nil })
                 host.sizingOptions = []
                 window.contentViewController = host
                 window.setContentSize(AppRulesInteractionTests.wideSize)

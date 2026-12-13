@@ -5,8 +5,51 @@ import Observation
 import SwiftUI
 
 enum StatusMenuKeyboardPolicy {
+    private static let shortcutModifiers: EventModifiers = [.command, .control, .option, .shift]
+
     static func acceptsModifiers(_ modifiers: EventModifiers, allowingShift: Bool = false) -> Bool {
-        modifiers.subtracting(allowingShift ? .shift : []).isEmpty
+        modifiers.isDisjoint(with: shortcutModifiers.subtracting(allowingShift ? .shift : []))
+    }
+}
+
+enum StatusMenuFocusNavigation {
+    static func entryFocus(on page: StatusMenuPage, order: [StatusMenuFocusItem]) -> StatusMenuFocusItem? {
+        page == .root ? .menu : order.first
+    }
+
+    static func focus(
+        _ item: StatusMenuFocusItem?,
+        keptIn order: [StatusMenuFocusItem],
+        on page: StatusMenuPage
+    ) -> StatusMenuFocusItem? {
+        guard let item else { return entryFocus(on: page, order: order) }
+        return item == .menu || order.contains(item) ? item : .menu
+    }
+
+    static func step(
+        from item: StatusMenuFocusItem?,
+        in order: [StatusMenuFocusItem],
+        backwards: Bool
+    ) -> StatusMenuFocusItem? {
+        guard let item, let index = order.firstIndex(of: item) else { return backwards ? order.last : order.first }
+        return order[(index + (backwards ? -1 : 1) + order.count) % order.count]
+    }
+
+    static func move(
+        from item: StatusMenuFocusItem?,
+        in order: [StatusMenuFocusItem],
+        backwards: Bool
+    ) -> StatusMenuFocusItem? {
+        let next = step(from: item, in: order, backwards: backwards)
+        return next == item ? nil : next
+    }
+
+    static func focus(
+        afterPointerLeaves item: StatusMenuFocusItem,
+        focused: StatusMenuFocusItem?,
+        keyboardOwnsSelection: Bool
+    ) -> StatusMenuFocusItem? {
+        !keyboardOwnsSelection && focused == item ? .menu : focused
     }
 }
 
@@ -18,10 +61,10 @@ enum StatusMenuPage: CaseIterable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .root: String(localized: "OmniWM")
-        case .advanced: String(localized: "Advanced")
-        case .diagnostics: String(localized: "Diagnostics")
-        case .help: String(localized: "Help & Links")
+        case .root: "OmniWM"
+        case .advanced: "Advanced"
+        case .diagnostics: "Diagnostics"
+        case .help: "Help & Links"
         }
     }
 
@@ -48,21 +91,35 @@ enum StatusMenuPage: CaseIterable, Hashable, Sendable {
 @Observable
 final class StatusMenuPresentation {
     var expandedPage: StatusMenuPage?
-    var pendingHoverPage: StatusMenuPage?
+    var highlightedBranch: StatusMenuPage?
     var rootFocusRequest: StatusMenuPage?
-    var rootFocusGeneration = 0
-    var showsFocusRing = false
+    var focusGeneration = 0
+    private(set) var keyboardInSubmenu = false
+    private(set) var showsFocusRing = false
 
     func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
-        expandedPage == page && pendingHoverPage == nil
+        highlightedBranch == page
+    }
+
+    func hasKeyboard(_ page: StatusMenuPage) -> Bool {
+        keyboardInSubmenu == (page != .root)
+    }
+
+    func moveKeyboard(to page: StatusMenuPage) {
+        if _keyboardInSubmenu != (page != .root) { keyboardInSubmenu = page != .root }
     }
 
     func noteKeyboardUse() {
-        if !showsFocusRing { showsFocusRing = true }
+        if !_showsFocusRing { showsFocusRing = true }
+    }
+
+    func notePointerUse() {
+        if _showsFocusRing { showsFocusRing = false }
     }
 }
 
 enum StatusMenuFocusItem: Hashable, Sendable {
+    case menu
     case action(String)
     case control(StatusMenuControl)
 }
@@ -85,8 +142,18 @@ struct StatusMenuKeyboardUseAction: Sendable {
     }
 }
 
+struct StatusMenuHoverFocusAction: Sendable {
+    let handler: @MainActor (StatusMenuFocusItem, Bool) -> Void
+
+    @MainActor
+    func callAsFunction(_ item: StatusMenuFocusItem, hovered: Bool) {
+        handler(item, hovered)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var statusMenuFocus: FocusState<StatusMenuFocusItem?>.Binding?
+    @Entry var statusMenuFocusHoveredItem = StatusMenuHoverFocusAction(handler: { _, _ in })
     @Entry var statusMenuControlHover = StatusMenuControlHoverAction(handler: { _ in })
     @Entry var statusMenuShowsFocusRing = false
     @Entry var statusMenuKeyboardUse = StatusMenuKeyboardUseAction(handler: {})
@@ -102,9 +169,11 @@ struct StatusMenuFocusOrder: PreferenceKey {
 
 struct StatusMenuFocusModifier: ViewModifier {
     let item: StatusMenuFocusItem
+    let onHover: (Bool) -> Void
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.statusMenuFocus) private var focus
+    @Environment(\.statusMenuFocusHoveredItem) private var focusHoveredItem
 
     func body(content: Content) -> some View {
         Group {
@@ -115,6 +184,12 @@ struct StatusMenuFocusModifier: ViewModifier {
             }
         }
         .preference(key: StatusMenuFocusOrder.self, value: isEnabled ? [item] : [])
+        .onHover { hovered in
+            onHover(hovered)
+            if isEnabled {
+                focusHoveredItem(item, hovered: hovered)
+            }
+        }
     }
 }
 
@@ -126,11 +201,14 @@ struct StatusMenuPanelView: View {
     let onHoverSubmenu: (StatusMenuPage?, Bool) -> Void
     let onSubmenuRowFrame: (StatusMenuPage, CGRect) -> Void
     let onSubmenuEnter: () -> Void
+    let onFocusHoveredPanel: () -> Void
+    let onFocusMove: () -> Void
     let onCloseSubmenu: () -> Void
     let onContentSizeChange: (CGSize) -> Void
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.statusMenuDismiss) private var dismissMenu
     @FocusState private var focusedItem: StatusMenuFocusItem?
     @State private var focusOrder: [StatusMenuFocusItem] = []
 
@@ -182,7 +260,7 @@ struct StatusMenuPanelView: View {
             if reduceTransparency {
                 shape.fill(Color(nsColor: .windowBackgroundColor))
             } else {
-                Color.clear.glassEffect(.regular, in: shape)
+                Color.clear.glassEffect(.regular, in: shape).clipShape(shape)
             }
             if reduceTransparency || colorSchemeContrast == .increased {
                 shape.strokeBorder(
@@ -191,7 +269,27 @@ struct StatusMenuPanelView: View {
                 )
             }
         }
+        .background {
+            Color.clear
+                .focusable()
+                .focusEffectDisabled()
+                .focused($focusedItem, equals: .menu)
+                .accessibilityHidden(true)
+        }
         .environment(\.statusMenuFocus, $focusedItem)
+        .environment(\.statusMenuFocusHoveredItem, StatusMenuHoverFocusAction { item, hovered in
+            if hovered {
+                onFocusHoveredPanel()
+                focusedItem = item
+            } else if presentation.hasKeyboard(page) {
+                let remaining = StatusMenuFocusNavigation.focus(
+                    afterPointerLeaves: item,
+                    focused: focusedItem,
+                    keyboardOwnsSelection: presentation.showsFocusRing
+                )
+                if remaining != focusedItem { focusedItem = remaining }
+            }
+        })
         .environment(\.statusMenuShowsFocusRing, presentation.showsFocusRing)
         .environment(\.statusMenuKeyboardUse, StatusMenuKeyboardUseAction { [presentation] in
             presentation.noteKeyboardUse()
@@ -211,17 +309,29 @@ struct StatusMenuPanelView: View {
         }
         .onPreferenceChange(StatusMenuFocusOrder.self) { items in
             focusOrder = items
-            if focusedItem.map({ !items.contains($0) }) ?? true {
-                focusedItem = items.first
-            }
+            guard presentation.hasKeyboard(page) else { return }
+            let kept = StatusMenuFocusNavigation.focus(focusedItem, keptIn: items, on: page)
+            if kept != focusedItem { focusedItem = kept }
         }
         .onAppear {
-            focusedItem = focusOrder.first
+            if presentation.hasKeyboard(page) {
+                focusedItem = StatusMenuFocusNavigation.entryFocus(on: page, order: focusOrder)
+            }
         }
-        .onChange(of: presentation.rootFocusGeneration) { _, _ in
+        .onChange(of: presentation.focusGeneration) { _, _ in
+            guard presentation.hasKeyboard(page) else { return }
             if page == .root, let destination = presentation.rootFocusRequest {
                 focusedItem = .action(destination.title)
+            } else if focusedItem == nil || focusedItem == .menu {
+                focusedItem = focusOrder.first
             }
+        }
+        .onKeyPress(keys: [.return, .space]) { press in
+            guard focusedItem == .menu, StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers) else {
+                return .ignored
+            }
+            dismissMenu.dismiss()
+            return .handled
         }
         .onKeyPress(keys: [.tab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
             guard StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers, allowingShift: press.key == .tab)
@@ -244,11 +354,9 @@ struct StatusMenuPanelView: View {
             guard !focusOrder.isEmpty else { return .ignored }
             let backwards = press.key == .upArrow
                 || (press.key == .tab && press.modifiers.contains(.shift))
-            let offset = backwards ? -1 : 1
-            if let focusedItem, let index = focusOrder.firstIndex(of: focusedItem) {
-                self.focusedItem = focusOrder[(index + offset + focusOrder.count) % focusOrder.count]
-            } else {
-                focusedItem = backwards ? focusOrder.last : focusOrder.first
+            if let next = StatusMenuFocusNavigation.move(from: focusedItem, in: focusOrder, backwards: backwards) {
+                focusedItem = next
+                onFocusMove()
             }
             return .handled
         }

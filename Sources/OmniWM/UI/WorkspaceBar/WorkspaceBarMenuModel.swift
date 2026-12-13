@@ -95,7 +95,7 @@ struct WorkspaceBarScratchpadMenuTarget: Equatable {
 enum WorkspaceBarMenuBuilder {
     static func scratchpadMenu(for target: WorkspaceBarScratchpadMenuTarget) -> [WorkspaceBarMenuItem] {
         let toggle = WorkspaceBarMenuItem.action(
-            target.isVisible ? String(localized: "Hide Scratchpad") : String(localized: "Show Scratchpad"),
+            target.isVisible ? "Hide Scratchpad" : "Show Scratchpad",
             .toggleScratchpad(target.index)
         )
         guard target.members.count > 1 else {
@@ -107,7 +107,7 @@ enum WorkspaceBarMenuBuilder {
             + [
                 .separator,
                 .action(
-                    String(localized: "Unassign All"),
+                    "Unassign All",
                     .unassignScratchpadWindows(unassignable),
                     isEnabled: !unassignable.isEmpty
                 )
@@ -119,10 +119,10 @@ enum WorkspaceBarMenuBuilder {
         index: ScratchpadIndex
     ) -> [WorkspaceBarMenuItem] {
         [
-            .action(String(localized: "Focus Window"), .focusScratchpadWindow(member.token, index)),
+            .action("Focus Window", .focusScratchpadWindow(member.token, index)),
             .separator,
             .action(
-                String(localized: "Unassign from Scratchpad"),
+                "Unassign from Scratchpad",
                 .unassignScratchpadWindows([member.token]),
                 isEnabled: member.canUnassign
             )
@@ -136,29 +136,29 @@ enum WorkspaceBarMenuBuilder {
         let canMoveFocusedWindow = facts.focusedWindowWorkspaceId.map { $0 != target.id } ?? false
         let otherDisplays = facts.displays.filter { $0.id != target.monitorId }
         return [
-            .action(String(localized: "Focus Workspace"), .focusWorkspace(target.id)),
+            .action("Focus Workspace", .focusWorkspace(target.id)),
             .action(
-                String(localized: "Move Focused Window Here"),
+                "Move Focused Window Here",
                 .moveFocusedWindow(toWorkspace: target.id),
                 isEnabled: canMoveFocusedWindow
             ),
             .separator,
             .action(
                 target.isConfigured
-                    ? String(localized: "Rename…")
-                    : String(localized: "Rename… (configured workspaces only)"),
+                    ? "Rename…"
+                    : "Rename… (configured workspaces only)",
                 .renameWorkspace(target.id),
                 isEnabled: target.isConfigured
             ),
             .submenu(
                 target.isConfigured
-                    ? String(localized: "Layout")
-                    : String(localized: "Layout (configured workspaces only)"),
+                    ? "Layout"
+                    : "Layout (configured workspaces only)",
                 layoutItems(for: target),
                 isEnabled: target.isConfigured
             ),
             .submenu(
-                String(localized: "Move Workspace to Monitor"),
+                "Move Workspace to Monitor",
                 otherDisplays.map { .action($0.name, .moveWorkspaceToMonitor(target.id, $0.id)) },
                 isEnabled: !otherDisplays.isEmpty
             )
@@ -176,8 +176,8 @@ enum WorkspaceBarMenuBuilder {
             tokens: movable,
             sourceWorkspaceId: first.workspaceId,
             facts: facts,
-            workspaceTitle: String(localized: "Move All to Workspace"),
-            monitorTitle: String(localized: "Move All to Monitor")
+            workspaceTitle: "Move All to Workspace",
+            monitorTitle: "Move All to Monitor"
         )
         items.append(.separator)
         items += windows.map { window in
@@ -194,40 +194,40 @@ enum WorkspaceBarMenuBuilder {
             tokens: window.canMove ? [window.token] : [],
             sourceWorkspaceId: window.workspaceId,
             facts: facts,
-            workspaceTitle: String(localized: "Move to Workspace"),
-            monitorTitle: String(localized: "Move to Monitor")
+            workspaceTitle: "Move to Workspace",
+            monitorTitle: "Move to Monitor"
         )
         items += [
             .separator,
             .action(
-                window.isFloating ? String(localized: "Tile Window") : String(localized: "Float Window"),
+                window.isFloating ? "Tile Window" : "Float Window",
                 .toggleFloating(window.token),
                 isEnabled: window.canMove
             ),
             .action(
-                String(localized: "Summon to the Right"),
+                "Summon to the Right",
                 .summonRight(window.token),
                 isEnabled: window.canSummon
             ),
             .submenu(
-                String(localized: "Assign to Scratchpad"),
+                "Assign to Scratchpad",
                 facts.scratchpadSlots.map { .action($0.name, .assignToScratchpad(window.token, $0.index)) },
                 isEnabled: window.canMove
             ),
-            .action(String(localized: "Create App Rule…"), .createAppRule(window.token)),
+            .action("Create App Rule…", .createAppRule(window.token)),
             .separator,
             .action(
-                String(localized: "Mark Window…"),
+                "Mark Window…",
                 .windowMark(window.token, .set),
                 isEnabled: window.canMark
             ),
             .action(
-                String(localized: "Remove Mark…"),
+                "Remove Mark…",
                 .windowMark(window.token, .remove),
                 isEnabled: window.canMark && window.hasMarks
             ),
             .separator,
-            .action(String(localized: "Close Window"), .closeWindow(window.token))
+            .action("Close Window", .closeWindow(window.token))
         ]
         return items
     }

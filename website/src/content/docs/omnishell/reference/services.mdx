@@ -74,7 +74,9 @@ Root/bar scripts declare hosts in the top-level `capabilities` field of the `set
 
 ### Consent and policy
 
-Declarations are not consent. The first request to a declared, undecided host automatically shows a native prompt for that widget’s undecided hosts. Background polling can prompt too. Allow and Deny are remembered across profiles and instances for the same widget role, name and resolved source folder. Newly declared hosts need a new decision; an override or symlink retarget to another folder starts with no consent.
+Declarations are not consent. The first request to a declared, undecided host automatically shows a native prompt for that widget’s undecided hosts. Background polling can prompt too. Allow and Deny are remembered across profiles and instances for the same widget role and name, and for the same package: a widget or style installed from Community or GitHub is identified by its repository and path, and your own widgets by their resolved source folder. A different package installed into the same folder starts with no consent. Newly declared hosts need a new decision. Installing, updating or replacing a package drops any earlier Allow for a host it newly declares or stops declaring, so that host asks again, including after a remove and reinstall; a Deny stays. An override or symlink retarget to another folder starts with no consent. A package installed from GitHub before OmniWM recorded package origins keeps its answers for the running session only, until an update records its origin.
+
+A copied Allow for a third-party package asks again on the new Mac. In **Settings > Network & Permissions**, select **Allow on This Mac** for a saved host to confirm it before the package requests it. Copied Denies still apply.
 
 | Error | Meaning |
 |---|---|
@@ -108,7 +110,7 @@ A newly observed failed workflow offers a stable four-second `activity.alert` ma
 
 Writes coalesce on a separate utility queue, at least one second apart during normal operation, and flush on teardown, reload and quit. `omniwm.store.status` exposes `state` (`ready`, `pending` or `failed`), `revision`, `committedRevision` and an optional `error`. A failed commit retains the in-memory snapshot and reports the failure; it does not start an automatic retry loop.
 
-Async callbacks and coroutines retain their component identity. A coroutine whose owner or captured display no longer exists fails safely when resumed. Callbacks can log and issue commands without a display instance; commands without a captured display use the main screen. Incoming completions use one bounded queue and batches of at most 16, with affected trees rendered once after each batch.
+Async callbacks and coroutines retain their component identity. A coroutine whose owner or captured display no longer exists fails safely when resumed. Commands with a captured display use that live instance. Callbacks can also log and issue commands without a display instance. If the package has no display context, commands use the main screen. Incoming completions use one bounded queue and batches of at most 16, with affected trees rendered once after each batch.
 
 <LuauDeclaration name="omniwm.store.get" />
 
@@ -122,7 +124,7 @@ Async callbacks and coroutines retain their component identity. A coroutine whos
 
 ## Flex commands
 
-Use `omniwm.invokeFlexCommand(name)` in a widget's mouse click handler to run a command that explicitly enables `fromWidgets` in [init.luau](/config/init-luau/#commands-from-widgets). Pass the exact command name, including case.
+Use `omniwm.invokeFlexCommand(name)` in an OmniShell surface's mouse click handler to run a command that explicitly enables `fromWidgets` in [init.luau](/config/init-luau/#commands-from-widgets). Pass the exact command name, including case.
 
 After adding the [Focus left command](/config/init-luau/#recipes), use this button in a bar widget's `init.luau`. The tooltip identifies the button.
 
@@ -142,9 +144,9 @@ function render()
 end
 ```
 
-Mouse clicks on bar, popout and drawer widgets can submit one request per handler. Names can use up to 16 KiB of UTF-8 text on one line, and each widget can have up to eight requests waiting for delivery. Keyboard activation, render, service callbacks, gestures and programmatic triggers are refused. A successful handler submits its request without waiting for Flex. Flex runs it with the same interaction focus and declared reads as a palette command.
+Mouse clicks on eligible bar widgets, popouts, drawers, hosted app windows, the Hidden Bar menu, and the command palette can submit one request per handler. Names can use up to 16 KiB of UTF-8 text on one line, and each widget can have up to eight requests waiting for delivery. Keyboard activation, render, service callbacks, gestures and programmatic triggers are refused. A successful handler submits its request without waiting for Flex. Flex runs it with the same interaction focus and declared reads as a palette command.
 
-A widget reload or removal drops work that has yet to reach Flex. OmniWM resolves the exact name in the active Flex configuration at admission. After admission, a successful Flex reload drops any remaining work from the old configuration. Invalid calls fail the handler. Submission refusals, including an unavailable command, paused Shell, unavailable Flex, disabled OmniWM, Overview or a full Flex queue, appear in the widget log without failing the handler. Errors while running the admitted command use Flex diagnostics.
+A widget reload or removal drops work that has yet to reach Flex. OmniWM resolves the exact name in the active Flex configuration at admission. After admission, a successful Flex reload drops any remaining work from the old configuration. Invalid calls fail the handler. Submission refusals, including an unavailable command, a locked screen or sleeping displays, unavailable Flex, disabled OmniWM, Overview or a full Flex queue, appear in the widget log without failing the handler. Errors while running the admitted command use Flex diagnostics.
 
 <LuauDeclaration name="omniwm.invokeFlexCommand" />
 

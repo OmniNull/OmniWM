@@ -284,8 +284,10 @@ extension ShellGlassSceneTests {
         XCTAssertTrue(samples.contains { $0.progress > 0.02 && $0.progress < 0.625 })
         let completion = try ShellLayerScene.engineQueue.sync {
             let layer = try XCTUnwrap(scene.layers[3])
-            let transforms = try XCTUnwrap(Self.keyframes(layer, ShellLayerScene.revealTransformKey)
-                .values as? [NSValue])
+            let transforms = try XCTUnwrap(
+                Self.keyframes(layer, ShellLayerScene.revealTransformKey)
+                    .values as? [NSValue]
+            )
             let opacities = try XCTUnwrap(Self.keyframes(layer, ShellLayerScene.revealOpacityKey).values as? [Float])
             XCTAssertEqual(transforms.count, samples.count)
             for (index, sample) in samples.enumerated() {

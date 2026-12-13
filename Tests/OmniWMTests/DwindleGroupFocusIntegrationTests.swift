@@ -712,7 +712,8 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
                 engine: fixture.engine,
                 workspaceId: fixture.workspaceId,
                 monitor: monitorSnapshot,
-                targetTime: targetTime
+                targetTime: targetTime,
+                mode: fixture.controller.settings.tabRailModeUntracked
             ).first
         )
         let left = contentFrame.minX - tileFrame.minX

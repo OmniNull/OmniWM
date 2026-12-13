@@ -40,11 +40,18 @@ struct ConfigScriptShortcutConflicts {
     }
 }
 
+struct KeyboardModeLabelKey: Hashable {
+    let modeID: Int?
+    let binding: KeyBinding
+}
+
 struct ConfigScriptShortcutResolution: Equatable {
     var bindings: [HotkeyBinding] = []
     var scriptBindings: [HotkeyBinding] = []
     var namedModes = NamedKeyModes()
+    var commandLabels: [KeyboardModeLabelKey: String] = [:]
     var overrides: [ConfigScriptShortcutOverride] = []
+    var preservingRegistrations = false
 }
 
 struct ConfigScriptValidatedShortcuts {
@@ -71,8 +78,15 @@ struct ConfigScriptValidatedShortcuts {
     private(set) var masked: Set<KeyBinding> = []
     private(set) var error: ConfigScriptError?
 
-    init(_ declarations: [ConfigScriptBinding], parsedWith mask: UInt32, hyperMask: UInt32) {
-        if mask == hyperMask, declarations.allSatisfy({ $0.mode == nil && $0.modeKey == nil }) {
+    var validatedBindings: [ConfigScriptBinding] {
+        ordinary + named
+    }
+
+    init(
+        _ declarations: [ConfigScriptBinding], parsedWith mask: UInt32, hyperMask: UInt32,
+        forceValidation: Bool = false
+    ) {
+        if !forceValidation, mask == hyperMask, declarations.allSatisfy({ $0.mode == nil && $0.modeKey == nil }) {
             ordinary = declarations
             return
         }
@@ -157,6 +171,7 @@ struct ConfigScriptValidatedShortcuts {
         var resolution = ConfigScriptShortcutResolution()
         var claims: [UInt32: [Claim]] = [:]
         var enabledBindings: [HotkeyBinding] = []
+        var labels: [KeyboardModeLabelKey: String] = [:]
         for row in ordinary {
             let key = row.chord
             let id = "script:\(key.keyCode):\(key.modifiers):\(key.sidedModifiers.left):\(key.sidedModifiers.right)"
@@ -168,11 +183,15 @@ struct ConfigScriptValidatedShortcuts {
             if settings.isCommandFeatureEnabled(row.command) {
                 enabledBindings.append(binding)
                 Self.addClaims(for: row, to: &claims)
+                if let label = row.label, let modeKey = row.modeKey {
+                    labels[KeyboardModeLabelKey(modeID: nil, binding: modeKey)] = label
+                }
             }
         }
         var entries: [Int: [KeyboardModeTable.Entry]] = [:]
         for row in named where settings.isCommandFeatureEnabled(row.command) {
             guard let mode = row.mode else { continue }
+            if let label = row.label { labels[KeyboardModeLabelKey(modeID: mode, binding: row.chord)] = label }
             entries[mode, default: []].append(KeyboardModeTable.Entry(
                 binding: row.chord, command: row.command, repeatWhileHeld: row.repeatWhileHeld, onRelease: row.onRelease
             ))
@@ -182,6 +201,7 @@ struct ConfigScriptValidatedShortcuts {
             entries[mode.id]
                 .map { NamedKeyModes.Mode(id: mode.id, name: mode.name, entries: $0, oneShot: mode.oneShot) }
         })
+        resolution.commandLabels = labels
         resolution.bindings.reserveCapacity(base.count + enabledBindings.count)
         for var row in base where settings.isCommandFeatureEnabled(row.command) {
             Self.maskSettingsFields(in: &row, claims: claims, overrides: &resolution.overrides)

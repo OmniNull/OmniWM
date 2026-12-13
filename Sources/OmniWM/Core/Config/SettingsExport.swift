@@ -43,6 +43,7 @@ struct SettingsExport: Equatable {
     var monitorDwindleSettings: [MonitorDwindleSettings]
 
     var monitorGapSettings: [MonitorGapSettings]
+    var monitorBorderSettings: [MonitorBorderSettings] = []
 
     var preventSleepEnabled: Bool
     var updateChecksEnabled: Bool
@@ -58,7 +59,6 @@ struct SettingsExport: Equatable {
     var focusBorderFadeInDuration = FocusBorderFadeDuration.defaultValue
     var pausePalettePasteDuringSecureInput = true
     var showSecureInputExplanation = true
-    var language: String?
 
     var launcher = LauncherConfiguration()
     var commandPalette = CommandPalette()
@@ -68,7 +68,8 @@ struct SettingsExport: Equatable {
     var quakeTerminal: QuakeTerminal
     var appTheming = AppTheming()
 
-    var tabRailAppIcons: Bool
+    var tabRailAppIcons = false
+    var tabRailMode = TabRailMode.reserved
     var shellPermissions = ShellPermissionDecisions()
 
     struct Island: Codable, Equatable {
@@ -137,6 +138,7 @@ struct SettingsExport: Equatable {
         var keepSizesOnDisplayMove: Bool?
         var keepSizesOnSettingsChange: Bool?
         var keepStripEndsOnScreen: Bool?
+        var showSharedEdgePreviews: Bool?
     }
 
     struct Dwindle: Codable, Equatable {
@@ -190,6 +192,8 @@ struct SettingsExport: Equatable {
         var glow: BorderGlow?
         var floatingColor: SettingsColor?
         var floatingDarkColor: SettingsColor?
+        var aboveWindows: Bool?
+        var inactiveWindowDimming: InactiveWindowDimming?
     }
 
     struct Gestures: Codable, Equatable {
@@ -217,6 +221,7 @@ struct SettingsExport: Equatable {
         var windowMoveSensitivity: Double? = defaultMoveSensitivity
         var windowGestureSensitivity: Double? = defaultResizeSensitivity
         var dwindleGroupDragAcrossDisplays: DwindleGroupDrag? = .group
+        var mouseResizeModifier: ModifierChord? = .off
         var mouseWheelSensitivity: Double? = 1.0
     }
 

@@ -86,13 +86,21 @@ final class ShellWidgetOutboxTests: XCTestCase {
         original.withUnsafeBytes {
             outbox.publish(name: "widget", generation: 1, key: key, sequence: 1, output: $0)
         }
-        outbox.request(name: "widget", generation: 1, requests: [.init(bar: key.bar, text: "first")])
+        outbox.request(
+            name: "widget",
+            generation: 1,
+            requests: [.init(source: .init(instance: key.instance), text: "first")]
+        )
         await fulfillment(of: [first], timeout: failureBound)
         for sequence in 2 ... 4 {
             wire(stringCount: 1, epoch: 2).withUnsafeBytes {
                 outbox.publish(name: "widget", generation: 1, key: key, sequence: sequence, output: $0)
             }
-            outbox.request(name: "widget", generation: 1, requests: [.init(bar: key.bar, text: "later")])
+            outbox.request(
+                name: "widget",
+                generation: 1,
+                requests: [.init(source: .init(instance: key.instance), text: "later")]
+            )
         }
         await fulfillment(of: [second], timeout: failureBound)
         XCTAssertEqual(sink.batches.count, 2)
@@ -105,6 +113,46 @@ final class ShellWidgetOutboxTests: XCTestCase {
         XCTAssertEqual(current.trees[key]?.sequence, 4)
         XCTAssertEqual(current.stringCount, 3)
         XCTAssertEqual(current.requests.map(\.text), ["later", "later", "later"])
+    }
+
+    func testServiceEffectsKeepTheirOrderAndDiscardOnlyCancelledDesktopRequests() async throws {
+        let name = "widget"
+        let generation = 1
+        let principal = ShellWidgetPrincipal(role: .bar, name: name, source: "fixture")
+        let network = ShellNetworkApproval(key: .init(principal: principal, hosts: ["example.com"]), purpose: nil)
+        let provider = ShellProviderApproval(principal: principal, command: ["helper"], sha256: "fixture")
+        let owner = ShellServiceOwner(generation: ShellInvocation.next(), owner: 0, epoch: 0)
+        func submission() -> ShellDesktopSubmission {
+            ShellDesktopSubmission(
+                request: .init(id: .init(owner: owner, request: ShellInvocation.next()), action: .clipboardRead),
+                component: nil, origin: nil, clicked: false, consent: nil
+            )
+        }
+        let first = submission()
+        let cancelled = submission()
+        let second = submission()
+        let delivered = expectation(description: "combined delivery")
+        let sink = Sink()
+        let outbox = ShellWidgetOutbox { batch in
+            sink.batches.append(batch)
+            delivered.fulfill()
+        }
+        outbox.desktop(name: name, generation: generation, request: first)
+        outbox.beginInvoke(name: name, generation: generation)
+        outbox.desktop(name: name, generation: generation, request: cancelled)
+        outbox.networkApproval(name: name, generation: generation, approval: network)
+        outbox.providerApproval(name: name, generation: generation, approval: provider)
+        outbox.cancelDesktop(name: name, generation: generation, id: cancelled.request.id)
+        outbox.desktop(name: name, generation: generation, request: second)
+        outbox.finishInvoke(
+            name: name, generation: generation, key: ShellTreeKey(bar: ShellBarKey(monitor: .fallback), view: .bar),
+            invocationID: ShellInvocation.next(), failed: false
+        )
+        await fulfillment(of: [delivered], timeout: failureBound)
+        let effects = try XCTUnwrap(sink.batches.first?[name]?.serviceEffects)
+        XCTAssertEqual(effects.desktop.map(\.request.id), [first.request.id, second.request.id])
+        XCTAssertEqual(effects.network, [network])
+        XCTAssertEqual(effects.providers, [provider])
     }
 
     func testEpochChangeReplacesTreesAndStringsWhilePreservingSideEffects() async throws {
@@ -122,7 +170,11 @@ final class ShellWidgetOutboxTests: XCTestCase {
                 outbox.publish(name: "widget", generation: 1, key: key, sequence: 1, output: $0)
             }
         }
-        outbox.request(name: "widget", generation: 1, requests: [.init(bar: bar, text: "pending")])
+        outbox.request(
+            name: "widget",
+            generation: 1,
+            requests: [.init(source: .init(instance: .bar(bar)), text: "pending")]
+        )
         outbox.demand(name: "widget", generation: 1, background: 3)
         outbox.reload(name: "widget", generation: 1)
         outbox.fail(name: "widget", generation: 1, failure: .init(kind: .runtime, message: "first"), deps: 4)
@@ -168,9 +220,11 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         try FileManager.default.createDirectory(at: widget, withIntermediateDirectories: true)
         try Data("function render(ctx) return ui.text{ text = \"hello\" } end".utf8)
             .write(to: widget.appendingPathComponent("init.luau"))
-        try Data("return { profiles = { default = { leading = {}, center = {}, trailing = { \"test\" } } } }\n"
-            .utf8)
-            .write(to: config.appendingPathComponent("shell/shell.luau"))
+        try Data(
+            "return { profiles = { default = { leading = {}, center = {}, trailing = { \"test\" } } } }\n"
+                .utf8
+        )
+        .write(to: config.appendingPathComponent("shell/shell.luau"))
         controller = WMController(settings: settings)
     }
 
@@ -402,8 +456,10 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         function popout(ctx) return ui.box{ w = 50, h = 30 } end
         """.utf8).write(to: drawer.appendingPathComponent("init.luau"))
         try Data("return { profiles = { default = { trailing = { \"test\", \"drawer\" } } } }\n".utf8)
-            .write(to: drawer.deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("shell.luau"))
+            .write(
+                to: drawer.deletingLastPathComponent().deletingLastPathComponent()
+                    .appendingPathComponent("shell.luau")
+            )
         controller.settings.workspaceBar.autoHide = true
         var pointer = display.frame.center
         controller.currentMouseLocation = { pointer }
@@ -859,8 +915,10 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         XCTAssertEqual(host.systemStatsWidget, "stats")
         XCTAssertTrue(host.shows("stats", on: display.id))
         XCTAssertFalse(host.shows("stats", on: other.id))
-        let anchor = try XCTUnwrap(host.widgets["stats"]?.instances[ShellBarKey(monitor: display.id)]?.surface?
-            .screenAnchor)
+        let anchor = try XCTUnwrap(
+            host.widgets["stats"]?.instances[ShellBarKey(monitor: display.id)]?.surface?
+                .screenAnchor
+        )
         XCTAssertTrue(screen.frame.contains(CGPoint(x: anchor.frame.midX, y: anchor.frame.midY)))
 
         XCTAssertFalse(manager.toggleShellSystemStats(preferring: [other]))
@@ -1536,6 +1594,10 @@ final class ShellWidgetClickTests: XCTestCase {
         while harness.slot?.size.width != 10 {
             try await layoutChanges.change()
         }
+        let displaySleep = DisplaySleepObservation { [weak host = harness.host] asleep in
+            host?.setDisplaysAsleep(asleep)
+        }
+        defer { withExtendedLifetime(displaySleep) {} }
         let center = NSWorkspace.shared.notificationCenter
         XCTAssertFalse(harness.host.isPaused)
         center.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
@@ -2438,9 +2500,11 @@ final class ShellWidgetClickTests: XCTestCase {
                 try FileManager.default.createDirectory(
                     at: source.deletingLastPathComponent(), withIntermediateDirectories: true
                 )
-                try Data("local look = require(\"../lib/look\")\nfunction render(ctx) return look.bar(ctx, {}) end"
-                    .utf8)
-                    .write(to: source)
+                try Data(
+                    "local look = require(\"../lib/look\")\nfunction render(ctx) return look.bar(ctx, {}) end"
+                        .utf8
+                )
+                .write(to: source)
             }
             try Data("""
             return { profiles = { default = { leading = {}, center = {}, trailing = { "test", "clock" } } } }
@@ -3977,9 +4041,10 @@ final class ShellWidgetClickTests: XCTestCase {
         await waitForApply(to: drawer.sections.map(\.surface)) {
             drawer.panel.isVisible && drawer.sections.allSatisfy { $0.surface.size.height > 0 }
         }
-        XCTAssertEqual(drawer.panel.frame.size, CGSize(width: 80 + 24, height: 12 + 20 + 12 + 30 + 12))
+        let expectedSize = CGSize(width: 80 + 24, height: 12 + 20 + 12 + 30 + 12)
+        XCTAssertEqual(drawer.panel.frame.size, expectedSize)
         XCTAssertEqual(drawer.panel.frame.maxX, screen.visibleFrame.maxX - 8)
-        XCTAssertEqual(drawer.panel.frame.midY, screen.visibleFrame.midY)
+        XCTAssertEqual(drawer.panel.frame.minY, (screen.visibleFrame.midY - expectedSize.height / 2).rounded())
         XCTAssertEqual(drawer.sections.map(\.surface.view.frame.minY), [12, 44])
         XCTAssertEqual(drawer.sections.map(\.surface.view.frame.minX), [22, 12])
 

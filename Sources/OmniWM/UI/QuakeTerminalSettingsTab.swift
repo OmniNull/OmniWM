@@ -9,7 +9,7 @@ struct QuakeTerminalSettingsTab: View {
 
     private var blurValueText: String {
         settings.quakeTerminal.backgroundBlurRadius == QuakeTerminalAppearancePolicy.disabledBackgroundBlurRadius
-            ? String(localized: "Off")
+            ? "Off"
             : "\(settings.quakeTerminal.backgroundBlurRadius)"
     }
 
@@ -36,11 +36,11 @@ struct QuakeTerminalSettingsTab: View {
 
                 if settings.quakeTerminal.provider == .kitty {
                     SettingsCaption(
-                        localized: "Kitty's quick-access-terminal.conf controls tabs, splits, fonts and anything not overridden below. Overrides apply only to OmniWM's Kitty Quake panel."
+                        "Kitty's quick-access-terminal.conf controls tabs, splits, fonts and anything not overridden below. Overrides apply only to OmniWM's Kitty Quake panel."
                     )
                     if settings.quakeTerminal.kitty.placement == nil {
                         SettingsCaption(
-                            localized: "OmniWM reserves space for the OmniShell top bar. Increase Kitty's configured lines for more terminal rows."
+                            "OmniWM reserves space for the OmniShell top bar. Increase Kitty's configured lines for more terminal rows."
                         )
                     }
                     if let problem = controller.kittyQuickAccessTerminal.problem, problem != .opacityNeedsRestart {
@@ -49,10 +49,10 @@ struct QuakeTerminalSettingsTab: View {
                 }
                 if settings.quakeTerminal.provider == .foot {
                     SettingsCaption(
-                        localized: "foot's own configuration controls fonts, colors and anything not overridden below. OmniWM runs a dedicated foot server for this panel. Tabs and splits are not available with foot."
+                        "foot's own configuration controls fonts, colors and anything not overridden below. OmniWM runs a dedicated foot server for this panel. Tabs and splits are not available with foot."
                     )
                     SettingsCaption(
-                        localized: "When the regular foot app is running, its own Option + ` (backtick) hotkey can clash with this shortcut. Change one of them, or set macos-quake-hotkey=none in foot.ini and restart foot."
+                        "When the regular foot app is running, its own Option + ` (backtick) hotkey can clash with this shortcut. Change one of them, or set macos-quake-hotkey=none in foot.ini and restart foot."
                     )
                     if let problem = controller.footQuickAccessTerminal.problem {
                         SettingsCaption(problem.message)
@@ -98,7 +98,7 @@ struct QuakeTerminalSettingsTab: View {
 
                     SettingsSliderRow(
                         field: .init(.quakeTerminalWidthPercent),
-                        label: String(localized: "Width"),
+                        label: "Width",
                         value: Bindable(settings.quakeTerminal).widthPercent,
                         range: 10 ... 100,
                         step: 5,
@@ -108,7 +108,7 @@ struct QuakeTerminalSettingsTab: View {
 
                     SettingsSliderRow(
                         field: .init(.quakeTerminalHeightPercent),
-                        label: String(localized: "Height"),
+                        label: "Height",
                         value: Bindable(settings.quakeTerminal).heightPercent,
                         range: 10 ... 100,
                         step: 5,
@@ -139,7 +139,7 @@ struct QuakeTerminalSettingsTab: View {
 
                     SettingsSliderRow(
                         field: .init(.quakeTerminalOpacity),
-                        label: String(localized: "Quake Background Opacity"),
+                        label: "Quake Background Opacity",
                         value: Bindable(settings.quakeTerminal).opacity,
                         range: 0.1 ... 1.0,
                         step: 0.05,
@@ -152,7 +152,7 @@ struct QuakeTerminalSettingsTab: View {
 
                     SettingsSliderRow(
                         field: .init(.quakeTerminalBackgroundBlurRadius),
-                        label: String(localized: "Background Blur"),
+                        label: "Background Blur",
                         value: Binding(
                             get: { [settings] in Double(settings.quakeTerminal.backgroundBlurRadius) },
                             set: { [settings] in settings.quakeTerminal.backgroundBlurRadius = Int($0.rounded()) }
@@ -170,14 +170,14 @@ struct QuakeTerminalSettingsTab: View {
 
                     if settings.quakeTerminal.backgroundEffect != .standardBlur {
                         SettingsCaption(
-                            localized: "The saved Standard Blur radius is preserved and becomes active again when Standard Blur is selected."
+                            "The saved Standard Blur radius is preserved and becomes active again when Standard Blur is selected."
                         )
                     } else if QuakeTerminalAppearancePolicy.backgroundBlurIsHiddenByOpaqueBackground(
                         radius: settings.quakeTerminal.backgroundBlurRadius,
                         opacity: settings.quakeTerminal.opacity
                     ) {
                         SettingsCaption(
-                            localized: "Blur only shows through a translucent terminal - lower the opacity to see it."
+                            "Blur only shows through a translucent terminal - lower the opacity to see it."
                         )
                     }
                 }
@@ -199,7 +199,7 @@ struct QuakeTerminalSettingsTab: View {
             Section("About") {
                 VStack(alignment: .leading, spacing: 8) {
                     SettingsCaption(
-                        localized: "Quake Terminal provides a drop-down terminal that can be toggled with a hotkey, similar to the console in Quake-style games."
+                        "Quake Terminal provides a drop-down terminal that can be toggled with a hotkey, similar to the console in Quake-style games."
                     )
 
                     Label("Default hotkey: Option + ` (backtick)", systemImage: "keyboard")
@@ -208,7 +208,7 @@ struct QuakeTerminalSettingsTab: View {
 
                     if settings.quakeTerminal.provider == .ghostty {
                         SettingsCaption(
-                            localized: "Customize terminal tab and pane shortcuts in ~/.config/ghostty/config.ghostty. Reload with Cmd + Shift + , or relaunch OmniWM."
+                            "Customize terminal tab and pane shortcuts in ~/.config/ghostty/config.ghostty. Reload with Cmd + Shift + , or relaunch OmniWM."
                         )
                     }
 
@@ -230,19 +230,17 @@ struct QuakeAnimationDurationRow: View {
     var body: some View {
         SettingsSliderRow(
             field: .init(.quakeTerminalAnimationDuration),
-            label: String(localized: "Animation Duration"),
+            label: "Animation Duration",
             value: Bindable(quake).animationDuration,
             range: 0 ... 1,
             step: 0.1,
-            valueText: String(
-                localized: "\(quake.animationDuration.formatted(.number.precision(.fractionLength(1))))s"
-            )
+            valueText: "\(quake.animationDuration.formatted(.number.precision(.fractionLength(1))))s"
         )
         .id("Animation Duration")
         .disabled(!animationsEnabled)
 
         if !animationsEnabled {
-            SettingsCaption(localized: "Ignored while global animations are disabled.")
+            SettingsCaption("Ignored while global animations are disabled.")
         }
     }
 }

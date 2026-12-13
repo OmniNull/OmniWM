@@ -8,20 +8,65 @@ struct ConfigScriptFocusObservers {
     var workspace: ConfigScriptEventObservers?
     var window: ConfigScriptEventObservers?
     var monitor: ConfigScriptEventObservers?
-
-    mutating func remove(_ observer: ConfigScriptEventObservers) {
-        if workspace === observer { workspace = nil }
-        if window === observer { window = nil }
-        if monitor === observer { monitor = nil }
-    }
 }
 
 @MainActor
 final class ConfigScriptEventObservers {
     private(set) weak var controller: WMController?
-    let kinds: Set<ConfigScriptEventKind>
+    private(set) var kinds: Set<ConfigScriptEventKind>
+    private(set) var nativeDemand: NativeDemand = []
+    private var subscription: Set<ConfigScriptEventKind>
+    private(set) var recipeOrder: Int?
+    private let usesSharedHost: Bool
+    private var attached = true
+    private var additional: [ConfigScriptEventObservers] = []
+    private var fanout: Fanout?
+    private var synchronousFanout = false
+    var applicationRegistrationFloor: UInt64 = 0
+    var geometryQueryFloor: UInt64 = 0
+    var geometryPressFloor: UInt64 = 0
+
+    private enum Fanout {
+        case one(ConfigScriptEventObservers)
+        case multiple([ConfigScriptEventKind: [Recipient]])
+    }
+
+    private enum Recipient {
+        case host
+        case other(ConfigScriptEventObservers)
+    }
+
+    struct NativeDemand: OptionSet {
+        let rawValue: UInt8
+
+        static let monitorAdded = Self(rawValue: 1 << 0)
+        static let monitorRemoved = Self(rawValue: 1 << 1)
+        static let monitorLayoutChanged = Self(rawValue: 1 << 2)
+        static let windowUpdateState = Self(rawValue: 1 << 3)
+        static let windowFullscreen = Self(rawValue: 1 << 4)
+
+        init(rawValue: UInt8) {
+            self.rawValue = rawValue
+        }
+
+        init(kinds: Set<ConfigScriptEventKind>) {
+            self = []
+            if kinds.contains(.monitorAdded) { insert(.monitorAdded) }
+            if kinds.contains(.monitorRemoved) { insert(.monitorRemoved) }
+            if kinds.contains(.monitorLayoutChanged) { insert(.monitorLayoutChanged) }
+            if kinds.contains(.windowUpdateState) { insert(.windowUpdateState) }
+            if kinds.contains(.windowFullscreen) { insert(.windowFullscreen) }
+        }
+    }
+
+    enum Admission {
+        case current
+        case application(UInt64)
+        case geometry(query: UInt64?, press: UInt64?)
+    }
+
     let nativeInput: ConfigScriptEventInput
-    let focusReceiver: ConfigScriptFocusReceiver?
+    private(set) var focusReceiver: ConfigScriptFocusReceiver?
     var windowStates = ConfigScriptObservedWindowStates()
     var geometry = ConfigScriptObservedGeometry()
     var catalogMonitorContext: WorkspaceManager.MonitorResolutionContext?
@@ -31,58 +76,49 @@ final class ConfigScriptEventObservers {
     private let deliver: (@MainActor (ConfigScriptEventKind, ConfigScriptEventPayload) -> Void)?
 
     var hasSynchronousDelivery: Bool {
-        deliver != nil
+        deliver != nil || synchronousFanout
     }
 
     init(
         controller: WMController, kinds: Set<ConfigScriptEventKind>,
-        queue: ConfigScriptCallbackQueue? = nil,
+        queue: ConfigScriptCallbackQueue? = nil, recipeOrder: Int? = nil,
         deliver: (@MainActor (ConfigScriptEventKind, ConfigScriptEventPayload) -> Void)? = nil
     ) {
         self.controller = controller
-        self.kinds = kinds
+        self.kinds = []
+        subscription = kinds
+        self.recipeOrder = recipeOrder
+        usesSharedHost = queue != nil || recipeOrder != nil
         nativeInput = controller.registerConfigEventInput()
         self.queue = queue
         self.deliver = deliver
-        if kinds.contains(.workspaceActive) || kinds.contains(.windowActive) || kinds.contains(.monitorFocused) {
-            focusReceiver = ConfigScriptFocusReceiver(controller: controller, kinds: kinds)
+        if usesSharedHost, let host = nativeInput.sharedHost {
+            host.additional.append(self)
+            host.updateSubscriptions(on: controller, adding: self)
         } else {
-            focusReceiver = nil
-        }
-        for kind in kinds {
-            switch kind {
-            case .workspaceActive: controller.scriptFocusObservers.workspace = self
-            case .windowActive: controller.scriptFocusObservers.window = self
-            case .monitorFocused: controller.scriptFocusObservers.monitor = self
-            case .keybindsSubmap:
-                controller.scriptModeObserver = self
-            default:
-                break
-            }
-        }
-        installWindowEdges(on: controller, kinds: kinds)
-        installWindowStates(on: controller, kinds: kinds)
-        installGeometry(on: controller)
-        installTopologyEdges(on: controller, kinds: kinds)
-        installAppSystem(on: controller, kinds: kinds)
-        if kinds.contains(.layoutChanged) {
-            installLayoutObserver(on: controller)
+            if usesSharedHost { nativeInput.sharedHost = self }
+            updateSubscriptions(on: controller, adding: self)
         }
     }
 
     func stop() {
+        guard attached, let controller else { return }
+        attached = false
         queue = nil
-        guard let controller else { return }
-        detachWindowEdges(from: controller)
-        detachWindowStates(from: controller)
-        detachGeometry(from: controller)
-        detachTopologyEdges(from: controller)
-        detachAppSystem(from: controller)
-        if let focusReceiver { NotificationCenter.default.removeObserver(focusReceiver) }
-        controller.scriptFocusObservers.remove(self)
-        if controller.scriptModeObserver === self { controller.scriptModeObserver = nil }
-        if controller.scriptLayoutObserver === self { controller.scriptLayoutObserver = nil }
-        self.controller = nil
+        if usesSharedHost, let host = nativeInput.sharedHost {
+            host.additional.removeAll { $0 === self }
+            host.updateSubscriptions(on: controller, removing: self)
+            if host.kinds.isEmpty {
+                nativeInput.sharedHost = nil
+                host.controller = nil
+            } else {
+                host.restoreDirectUserDelivery(on: controller)
+            }
+            if host !== self { self.controller = nil }
+        } else {
+            updateSubscriptions(on: controller, removing: self)
+            self.controller = nil
+        }
     }
 
     static func modeChanged(_ kind: KeyboardModeKind, controller: WMController) {
@@ -124,6 +160,13 @@ final class ConfigScriptEventObservers {
     ) -> (@MainActor () -> Void)? {
         guard let registration else { return nil }
         let value = event()
+        if registration.fanout != nil {
+            if registration.hasSynchronousDelivery {
+                return { registration.publishNative(kind, value, controller: controller) }
+            }
+            registration.publishNative(kind, value, controller: controller)
+            return nil
+        }
         #if OMNIWM_CONFIG_CALLBACK_TRACE
             ConfigScriptLatencyTrace.mark(.eventPublished)
             ConfigScriptLatencyTrace.eventPayloadBuilt()
@@ -142,9 +185,37 @@ final class ConfigScriptEventObservers {
     }
 
     func publishNative(
-        _ kind: ConfigScriptEventKind,
-        _ event: consuming ConfigScriptNativeEvent,
-        controller: WMController
+        _ kind: ConfigScriptEventKind, _ event: consuming ConfigScriptNativeEvent,
+        controller: WMController, admission: Admission = .current
+    ) {
+        guard fanout == nil else {
+            publishSharedNative(kind, consume event, controller: controller, admission: admission)
+            return
+        }
+        guard accepts(admission) else { return }
+        #if OMNIWM_CONFIG_CALLBACK_TRACE
+            ConfigScriptLatencyTrace.mark(.eventPublished)
+            ConfigScriptLatencyTrace.eventPayloadBuilt()
+        #endif
+        if let deliver {
+            deliver(kind, event.payload())
+        } else {
+            ConfigScriptCallbackQueue.publish(kind, consume event, in: &queue, controller: controller)
+        }
+    }
+
+    private func publishSharedNative(
+        _ kind: ConfigScriptEventKind, _ event: consuming ConfigScriptNativeEvent,
+        controller: WMController, admission: Admission
+    ) {
+        let value = consume event
+        forEachRecipient(of: kind, admission: admission) { observer in
+            observer.deliverNative(kind, value, controller: controller)
+        }
+    }
+
+    private func deliverNative(
+        _ kind: ConfigScriptEventKind, _ event: consuming ConfigScriptNativeEvent, controller: WMController
     ) {
         #if OMNIWM_CONFIG_CALLBACK_TRACE
             ConfigScriptLatencyTrace.mark(.eventPublished)
@@ -160,6 +231,10 @@ final class ConfigScriptEventObservers {
     func publishNative(
         _ kind: ConfigScriptEventKind, _ event: consuming ConfigScriptNativeEvent, in manager: WorkspaceManager
     ) {
+        guard fanout == nil else {
+            publishSharedNative(kind, consume event, in: manager)
+            return
+        }
         #if OMNIWM_CONFIG_CALLBACK_TRACE
             ConfigScriptLatencyTrace.mark(.eventPublished)
             ConfigScriptLatencyTrace.eventPayloadBuilt()
@@ -173,19 +248,69 @@ final class ConfigScriptEventObservers {
         }
     }
 
+    private func publishSharedNative(
+        _ kind: ConfigScriptEventKind, _ event: consuming ConfigScriptNativeEvent, in manager: WorkspaceManager
+    ) {
+        let value = consume event
+        forEachRecipient(of: kind) { observer in
+            observer.deliverNative(kind, value, in: manager, carrier: self)
+        }
+    }
+
+    private func deliverNative(
+        _ kind: ConfigScriptEventKind, _ event: consuming ConfigScriptNativeEvent,
+        in manager: WorkspaceManager, carrier: ConfigScriptEventObservers
+    ) {
+        #if OMNIWM_CONFIG_CALLBACK_TRACE
+            ConfigScriptLatencyTrace.mark(.eventPublished)
+            ConfigScriptLatencyTrace.eventPayloadBuilt()
+        #endif
+        if let deliver {
+            deliver(kind, event.payload())
+        } else {
+            ConfigScriptCallbackQueue.publish(
+                kind, consume event, in: &queue, manager: manager, observer: carrier
+            )
+        }
+    }
+
     func hasPendingMinimize(_ token: WindowToken, epoch: UInt64) -> Bool {
-        queue?.hasPendingMinimize(token, epoch: epoch) == true
+        guard fanout != nil else { return queue?.hasPendingMinimize(token, epoch: epoch) == true }
+        var pending = false
+        forEachRecipient(of: .windowMinimize) { observer in
+            if !pending, observer.queue?.hasPendingMinimize(token, epoch: epoch) == true { pending = true }
+        }
+        return pending
     }
 
     func recordMissedMinimizations(_ count: Int) {
-        queue?.recordMissedMinimizations(count)
+        if fanout != nil {
+            forEachRecipient(of: .windowMinimize) { $0.queue?.recordMissedMinimizations(count) }
+        } else {
+            queue?.recordMissedMinimizations(count)
+        }
     }
 
     func recordMissedEdges(_ count: Int, kind: ConfigScriptEventKind) {
-        queue?.recordMissedEdges(count, kind: kind)
+        if fanout != nil {
+            forEachRecipient(of: kind) { $0.queue?.recordMissedEdges(count, kind: kind) }
+        } else {
+            queue?.recordMissedEdges(count, kind: kind)
+        }
     }
 
     func publishTitle(_ title: consuming ConfigScriptWindowTitle, controller: WMController) {
+        if fanout != nil {
+            let value = consume title
+            forEachRecipient(of: .windowTitle) { observer in
+                observer.deliverTitle(value, controller: controller)
+            }
+        } else {
+            deliverTitle(consume title, controller: controller)
+        }
+    }
+
+    private func deliverTitle(_ title: consuming ConfigScriptWindowTitle, controller: WMController) {
         #if OMNIWM_CONFIG_CALLBACK_TRACE
             ConfigScriptLatencyTrace.mark(.eventPublished)
             ConfigScriptLatencyTrace.eventPayloadBuilt()
@@ -196,5 +321,154 @@ final class ConfigScriptEventObservers {
         } else {
             ConfigScriptCallbackQueue.publishTitle(consume title, in: &queue, controller: controller)
         }
+    }
+}
+
+extension ConfigScriptEventObservers {
+    private func restoreDirectUserDelivery(on controller: WMController) {
+        guard case let .one(survivor) = fanout, let script = controller.configScript,
+              script.eventObservers === survivor, deliver == nil, survivor.deliver == nil,
+              let queue = survivor.queue.take()
+        else { return }
+        self.queue = queue
+        subscription = survivor.subscription
+        recipeOrder = nil
+        applicationRegistrationFloor = survivor.applicationRegistrationFloor
+        geometryQueryFloor = survivor.geometryQueryFloor
+        geometryPressFloor = survivor.geometryPressFloor
+        attached = true
+        additional.removeAll()
+        fanout = nil
+        synchronousFanout = false
+        survivor.attached = false
+        survivor.controller = nil
+        script.eventObservers = self
+    }
+
+    static func orderRecipes(_ observers: [ConfigScriptEventObservers]) {
+        guard let host = observers.first?.nativeInput.sharedHost else { return }
+        for (index, observer) in observers.enumerated() { observer.recipeOrder = index }
+        _ = host.rebuildFanout()
+    }
+
+    private func rebuildFanout() -> Set<ConfigScriptEventKind> {
+        var desired = attached ? subscription : []
+        if additional.isEmpty {
+            fanout = nil
+            synchronousFanout = false
+        } else if !attached, additional.count == 1 {
+            let observer = additional[0]
+            desired = observer.subscription
+            fanout = .one(observer)
+            synchronousFanout = observer.deliver != nil
+        } else {
+            var recipients: [ConfigScriptEventKind: [Recipient]] = [:]
+            var ordered = additional
+            if attached { ordered.append(self) }
+            ordered.sort { ($0.recipeOrder ?? -1) < ($1.recipeOrder ?? -1) }
+            for observer in ordered {
+                desired.formUnion(observer.subscription)
+                let recipient: Recipient = observer === self ? .host : .other(observer)
+                for kind in observer.subscription { recipients[kind, default: []].append(recipient) }
+            }
+            fanout = .multiple(recipients)
+            synchronousFanout = additional.contains { $0.deliver != nil }
+        }
+        return desired
+    }
+
+    private func updateSubscriptions(
+        on controller: WMController, adding: ConfigScriptEventObservers? = nil,
+        removing: ConfigScriptEventObservers? = nil
+    ) {
+        let desired = rebuildFanout()
+        let previous = kinds
+        let added = desired.subtracting(previous)
+        let removed = previous.subtracting(desired)
+        kinds = desired
+        nativeDemand = NativeDemand(kinds: desired)
+        updateFocus(on: controller, added: added, removed: removed)
+        installWindowEdges(on: controller, kinds: added)
+        detachWindowEdges(from: controller, kinds: removed)
+        installWindowStates(on: controller, added: added)
+        detachWindowStates(from: controller, removed: removed)
+        updateGeometry(on: controller, previous: previous, adding: adding)
+        installTopologyEdges(on: controller, kinds: added)
+        detachTopologyEdges(from: controller, kinds: removed)
+        updateAppSystem(on: controller, added: added, removed: removed, adding: adding, removing: removing)
+        if added.contains(.layoutChanged) { installLayoutObserver(on: controller) }
+        if removed.contains(.layoutChanged), controller.scriptLayoutObserver === self {
+            controller.scriptLayoutObserver = nil
+        }
+    }
+
+    private func updateFocus(
+        on controller: WMController, added: Set<ConfigScriptEventKind>, removed: Set<ConfigScriptEventKind>
+    ) {
+        let focus: Set<ConfigScriptEventKind> = [.workspaceActive, .windowActive, .monitorFocused]
+        if !added.isDisjoint(with: focus) || !removed.isDisjoint(with: focus) {
+            if let focusReceiver { NotificationCenter.default.removeObserver(focusReceiver) }
+            let active = kinds.intersection(focus)
+            focusReceiver = active.isEmpty ? nil : ConfigScriptFocusReceiver(controller: controller, kinds: active)
+        }
+        if added.contains(.workspaceActive) { controller.scriptFocusObservers.workspace = self }
+        if added.contains(.windowActive) { controller.scriptFocusObservers.window = self }
+        if added.contains(.monitorFocused) { controller.scriptFocusObservers.monitor = self }
+        if added.contains(.keybindsSubmap) { controller.scriptModeObserver = self }
+        if removed.contains(.workspaceActive), controller.scriptFocusObservers.workspace === self {
+            controller.scriptFocusObservers.workspace = nil
+        }
+        if removed.contains(.windowActive), controller.scriptFocusObservers.window === self {
+            controller.scriptFocusObservers.window = nil
+        }
+        if removed.contains(.monitorFocused), controller.scriptFocusObservers.monitor === self {
+            controller.scriptFocusObservers.monitor = nil
+        }
+        if removed.contains(.keybindsSubmap), controller.scriptModeObserver === self {
+            controller.scriptModeObserver = nil
+        }
+    }
+
+    private func forEachRecipient(
+        of kind: ConfigScriptEventKind, admission: Admission = .current, _ deliver: (ConfigScriptEventObservers) -> Void
+    ) {
+        switch fanout {
+        case nil:
+            if attached, accepts(admission) { deliver(self) }
+        case let .one(observer):
+            if observer.attached, observer.subscription.contains(kind), observer.accepts(admission) {
+                deliver(observer)
+            }
+        case let .multiple(byKind):
+            guard let recipients = byKind[kind] else { return }
+            for recipient in recipients {
+                let observer = switch recipient {
+                case .host: self
+                case let .other(observer): observer
+                }
+                if observer.attached, observer.accepts(admission) { deliver(observer) }
+            }
+        }
+    }
+
+    private func accepts(_ admission: Admission) -> Bool {
+        switch admission {
+        case .current:
+            return true
+        case let .application(registration):
+            return registration >= applicationRegistrationFloor
+        case let .geometry(query, press):
+            if let query, query < geometryQueryFloor { return false }
+            if let press, press < geometryPressFloor { return false }
+            return true
+        }
+    }
+
+    var subscribesToGeometry: Bool {
+        !subscription.isDisjoint(with: [.windowMoved, .windowResized])
+    }
+
+    var applicationDemand: UInt8 {
+        subscription.reduce(UInt8(0)) { $0 | $1.applicationIntakeBit }
     }
 }

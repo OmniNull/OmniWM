@@ -128,7 +128,9 @@ extension NiriLayoutHandler {
         focusSelectedWindowAndRequestRelayout(
             in: wsId,
             raisesWindow: !isPrimaryNavigation,
-            defersRetryRaise: isPrimaryNavigation
+            defersRetryRaise: isPrimaryNavigation,
+            queuesCoveredFocus: isPrimaryNavigation,
+            checksLandingCoverage: isPrimaryNavigation
         )
     }
 

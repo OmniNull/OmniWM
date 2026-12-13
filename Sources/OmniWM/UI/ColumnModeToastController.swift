@@ -187,7 +187,7 @@ final class ColumnModeToastController {
 struct ColumnModeToastView: View {
     let message: ColumnModeToastController.Message
 
-    private var text: LocalizedStringKey {
+    private var text: String {
         switch message {
         case let .columnMode(isTabbed): isTabbed ? "Tabbed mode on" : "Tabbed mode off"
         case .overflowUndone: "Not enough room for these windows, so the change was undone."

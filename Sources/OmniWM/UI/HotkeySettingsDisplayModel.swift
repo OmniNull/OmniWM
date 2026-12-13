@@ -45,9 +45,9 @@ enum HotkeyCaptureResult {
            command.isPresentationLocal,
            !PresentationShortcuts.isValidLocalTrigger(newTrigger, for: command)
         {
-            return .rejected(String(localized:
+            return .rejected(
                 "This shortcut is unavailable in the Command Palette and Overview. Choose another key combination."
-            ))
+            )
         }
         do {
             try settings.validateHotkeyTrigger(newTrigger)
@@ -60,7 +60,7 @@ enum HotkeyCaptureResult {
                 ConflictAlert(
                     targetActionId: actionId,
                     newTrigger: newTrigger,
-                    conflictingCommands: conflicts.map(\.command.localizedDisplayName)
+                    conflictingCommands: conflicts.map(\.command.displayName)
                 )
             )
         }
@@ -75,22 +75,22 @@ enum HotkeyCaptureResult {
         settings: SettingsStore
     ) -> HotkeyCaptureResult {
         if ActionCatalog.spec(for: actionId)?.command.isPresentationLocal == true {
-            return .rejected(String(localized: "Command Palette and Overview shortcuts cannot be used as mode keys."))
+            return .rejected("Command Palette and Overview shortcuts cannot be used as mode keys.")
         }
         guard let key = trigger.chordBinding, KeyboardModeTable.isSupported(key) else {
             return .rejected(
-                String(localized: "A mode key is a single key, optionally with Shift. Escape always leaves the mode.")
+                "A mode key is a single key, optionally with Shift. Escape always leaves the mode."
             )
         }
         if let other = settings.hotkeyBindings.first(where: { $0.id != actionId && $0.modeKey == key }) {
             return .rejected(
-                String(localized: "This key is already the mode key for \(other.command.localizedDisplayName).")
+                "This key is already the mode key for \(other.command.displayName)."
             )
         }
         if settings.hotkeyBindings.contains(where: {
             !$0.command.isPresentationLocal && $0.binding.chordBinding?.conflicts(with: key) == true
         }) {
-            return .rejected(String(localized: "A shortcut already uses this key"))
+            return .rejected("A shortcut already uses this key")
         }
         settings.updateModeKey(for: actionId, newModeKey: key)
         return .applied
@@ -116,16 +116,16 @@ enum HotkeyInputMonitoringStatus: Equatable {
     var displayText: String {
         switch self {
         case .granted:
-            String(localized: "Granted")
+            "Granted"
         case .denied:
-            String(localized: "Denied")
+            "Denied"
         }
     }
 }
 
 enum HotkeySettingsDisplayModel {
-    private static let defaultText = String(localized: "Default")
-    private static let unassignedText = String(localized: "Unassigned")
+    private static let defaultText = "Default"
+    private static let unassignedText = "Unassigned"
     struct Group: Identifiable {
         let category: HotkeyCategory
         let bindings: [HotkeyBinding]
@@ -270,11 +270,9 @@ struct ConflictAlert: Identifiable {
 
     var message: String {
         if conflictingCommands.count == 1 {
-            return String(
-                localized: "This key combination is already used by \"\(conflictingCommands[0])\". Do you want to replace it?"
-            )
+            return "This key combination is already used by \"\(conflictingCommands[0])\". Do you want to replace it?"
         }
         let commandList = conflictingCommands.joined(separator: ", ")
-        return String(localized: "This key combination is used by: \(commandList). Do you want to replace all?")
+        return "This key combination is used by: \(commandList). Do you want to replace all?"
     }
 }

@@ -55,7 +55,7 @@ final class NiriPicturePreparationTests: XCTestCase {
                 hasCompletedInitialRefresh: true, useScrollAnimationPath: false, removalSeed: nil, gap: gap,
                 niriWorkingFrame: frame, fullscreenLayoutFrame: frame, displayRefreshRate: 60,
                 isActiveWorkspace: true, quietArrivalTokens: [],
-                edgePictures: NiriEdgePictureState(isAvailable: true, parkedAboveTokens: parked)
+                edgePictures: NiriEdgePictureState(isAvailable: orientation == .vertical, parkedAboveTokens: parked)
             )
         }
     }
@@ -135,7 +135,7 @@ final class NiriPicturePreparationTests: XCTestCase {
                 workspaceId: fixture.workspaceId, monitor: snapshot.monitor, windows: windows,
                 excludedTokens: [], plannedSeq: 0, isActiveWorkspace: true
             )
-            let pictures = fixture.handler.edgePictureState(for: input)
+            let pictures = fixture.handler.edgePictureState(for: input, controller: fixture.controller)
             XCTAssertTrue(pictures.readyTokens.isEmpty)
             XCTAssertEqual(pictures.parkedAboveTokens, reason == .layoutTransient(.right) ? [source] : [])
             XCTAssertEqual(pictures.parkedBelowTokens, reason == .layoutTransient(.left) ? [source] : [])

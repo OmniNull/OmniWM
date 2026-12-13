@@ -18,7 +18,7 @@ extension DwindleLayoutHandler {
             fullscreenLayoutFrame: monitor.fullscreenLayoutFrame,
             scale: monitor.scale,
             settings: settings,
-            tabRailWidth: (controller?.tabRailStyle ?? .compact).reservedWidth
+            tabRailWidth: controller?.tabRailReservedWidth ?? TabRailStyle.compact.reservedWidth
         )
     }
 
@@ -42,7 +42,7 @@ extension DwindleLayoutHandler {
         engine.settings.splitWidthMultiplier = settings.splitWidthMultiplier
         engine.settings.singleWindowFit = settings.singleWindowFit
         engine.settings.innerGap = settings.innerGap
-        engine.tabRailWidth = (controller?.tabRailStyle ?? .compact).reservedWidth
+        engine.tabRailWidth = controller?.tabRailReservedWidth ?? TabRailStyle.compact.reservedWidth
     }
 
     func calculationSettings(

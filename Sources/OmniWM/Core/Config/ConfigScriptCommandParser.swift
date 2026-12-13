@@ -117,6 +117,8 @@ enum ConfigScriptCommandParser {
     }
 
     private static func argument(_ word: omni_config_word, kind: IPCCommandArgumentKind) -> IPCCommandArgumentValue? {
+        guard word.numeric == kind.acceptsConfigNumber else { return nil }
+        if word.numeric { return .dimmingStrength(word.number) }
         guard word.selector != 0 else {
             return String(validating: bytes(word.text), as: UTF8.self).flatMap {
                 IPCCommandArgumentValue(token: $0, kind: kind)
@@ -138,7 +140,9 @@ enum ConfigScriptCommandParser {
         var text = Array(firstWord.utf8)
         for word in words {
             text.append(UInt8(ascii: " "))
-            if word.selector == 0 {
+            if word.numeric {
+                text.append(contentsOf: String(word.number).utf8)
+            } else if word.selector == 0 {
                 text.append(contentsOf: bytes(word.text))
             } else {
                 text.append(contentsOf: String(word.selector).utf8)
@@ -159,6 +163,10 @@ extension IPCCommandForm {
 }
 
 extension IPCCommandArgumentKind {
+    var acceptsConfigNumber: Bool {
+        self == .dimmingStrength
+    }
+
     var acceptsConfigInteger: Bool {
         switch self {
         case .workspaceNumber,

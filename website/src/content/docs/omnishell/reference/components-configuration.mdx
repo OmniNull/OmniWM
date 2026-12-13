@@ -184,7 +184,7 @@ Unchanged views keep their handlers while other components publish. Each unit re
 
 Option schemas support `boolean`, `number` (`min`, `max`, `step`), `string` (`maxLength`), `choice` (`choices`) and `strings`. Identity and capability fields are reserved. Native provider execution is not enabled merely by installing a component.
 
-Native Settings translates option titles, choice labels and component titles through the style’s `strings` tables, then `Shell.xcstrings`; other titles are displayed as provided. The localization check covers option titles from both `settings.luau` and `component.manifest.luau` in Default and in every style in `styles/`.
+Write option and component titles in English in `settings.luau` or `component.manifest.luau`. Native Settings displays those titles and uses readable English labels for choice values.
 
 <LuauDeclaration name="ComponentCatalogEntry" />
 

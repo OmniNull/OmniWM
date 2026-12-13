@@ -90,8 +90,10 @@ final class ShellNotificationsIntegrationTests: XCTestCase {
         XCTAssertEqual(decoded.fields?["state"]?.string, "incomplete")
         XCTAssertEqual(decoded.fields?["complete"], .bool(false))
         var expected = try XCTUnwrap(item.fields)
-        expected["actionsSupported"] = .bool(expected["bundle"]?.string
-            .map(ShellNotificationsCommand.validBundle) ?? false)
+        expected["actionsSupported"] = .bool(
+            expected["bundle"]?.string
+                .map(ShellNotificationsCommand.validBundle) ?? false
+        )
         XCTAssertEqual(decoded.fields?["items"], .array([.object(expected)]))
         XCTAssertEqual(decoded.fields?["apps"], .array([app]))
         XCTAssertEqual(decoded.fields?["error"]?.string, "Fixture limit")

@@ -254,10 +254,12 @@ final class HostedNativeResizeTests: XCTestCase {
                 outer.1, orientation: .horizontal, ratio: 2 * targetWidth / branchWidth,
                 minimums: (.zero, .zero), settings: settings
             )
-            return Dictionary(uniqueKeysWithValues: zip([fixture.tokens[0], token, right], [outer.0, inner.0, inner.1])
-                .map {
-                    ($0, DwindleGapCalculator.applyGaps(nodeRect: $1, tilingArea: area, settings: settings))
-                })
+            return Dictionary(
+                uniqueKeysWithValues: zip([fixture.tokens[0], token, right], [outer.0, inner.0, inner.1])
+                    .map {
+                        ($0, DwindleGapCalculator.applyGaps(nodeRect: $1, tilingArea: area, settings: settings))
+                    }
+            )
         }
         let original = frames(halfGrowth: 0)
         XCTAssertEqual(try fixture.frames(), original)

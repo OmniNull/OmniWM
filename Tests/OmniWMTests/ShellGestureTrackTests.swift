@@ -159,8 +159,10 @@ final class ShellGestureTrackTests: XCTestCase {
         XCTAssertNil(fixture.lastInvocation)
         let scene = surface.scene
         let slot = surface.layout.core.rootHandle.slot
-        XCTAssertTrue(ShellLayerScene.engineQueue
-            .sync { scene.gestureLayers[slot]?.layer.animationKeys()?.isEmpty != false })
+        XCTAssertTrue(
+            ShellLayerScene.engineQueue
+                .sync { scene.gestureLayers[slot]?.layer.animationKeys()?.isEmpty != false }
+        )
     }
 
     func testNativeOnlyTrackSettlesAfterReleaseWithoutInvokingLuau() throws {

@@ -97,6 +97,63 @@ final class ConfigScriptRuleApplyTests: XCTestCase {
         XCTAssertEqual(scene.savedRules, savedRules)
     }
 
+    func testIPCApplyReportsEachSuppressedLayoutAndStillMovesTheWindows() async throws {
+        let scene = try makeScene()
+        let base = scene.fixture.base
+        let pid = pid_t.max
+        let overridden = [focusedWindow, otherWindow].map { WindowToken(pid: pid, windowId: $0) }
+        let unoverridden = WindowToken(pid: pid, windowId: otherWindow + 1)
+        let manager = scene.controller.workspaceManager
+        scene.controller.layoutRefreshController.layoutState.isRefreshSuspendedForLockScreen = true
+        for token in overridden {
+            scene.track(token, mode: .floating)
+            manager.setManualLayoutOverride(.forceFloat, for: token)
+        }
+        scene.track(unoverridden, mode: .tiling)
+        scene.install([scene.rule(layout: .tile, workspace: destinationName)])
+        let session = "rule-apply"
+        let router = IPCRuleRouter(controller: base.controller, sessionToken: session)
+
+        let result = await router.handle(.apply(target: .pid(pid)))
+        let payload = try result.get()
+
+        XCTAssertEqual(payload.rules, scene.savedRules.rules)
+        XCTAssertEqual(payload.suppressedLayouts, overridden.map { token in
+            IPCRuleLayoutSuppression(
+                windowId: IPCWindowOpaqueID.encode(token: token, sessionToken: session), manualOverride: .forceFloat
+            )
+        })
+        for token in overridden {
+            XCTAssertEqual(manager.entry(for: token)?.mode, .floating)
+            XCTAssertEqual(manager.entry(for: token)?.manualLayoutOverride, .forceFloat)
+        }
+        XCTAssertEqual(manager.entry(for: unoverridden)?.mode, .tiling)
+        for token in overridden + [unoverridden] {
+            XCTAssertEqual(manager.workspace(for: token), scene.destination)
+        }
+    }
+
+    func testIPCApplyOmitsSuppressionWhenTheOverrideAgreesOrThereIsNoConflict() async throws {
+        let cases: [(WindowRuleLayoutAction, ManualWindowOverride?)] = [
+            (.float, .forceFloat), (.auto, .forceFloat), (.tile, nil)
+        ]
+        for (layout, override) in cases {
+            let scene = try makeScene()
+            scene.controller.layoutRefreshController.layoutState.isRefreshSuspendedForLockScreen = true
+            let token = scene.fixture.base.token(focusedWindow)
+            scene.track(token, mode: override == .forceFloat ? .floating : .tiling)
+            scene.controller.workspaceManager.setManualLayoutOverride(override, for: token)
+            scene.install([scene.rule(layout: layout, workspace: destinationName)])
+            let session = "rule-apply"
+            let router = IPCRuleRouter(controller: scene.controller, sessionToken: session)
+            let windowId = IPCWindowOpaqueID.encode(token: token, sessionToken: session)
+
+            let result = await router.handle(.apply(target: .window(windowId: windowId)))
+            XCTAssertEqual(try result.get(), scene.savedRules)
+            XCTAssertEqual(scene.controller.workspaceManager.workspace(for: token), scene.destination)
+        }
+    }
+
     func testExplicitApplyKeepsAnExistingSpanAndCanAssignToScratchpad() async throws {
         let scene = try makeScene()
         let base = scene.fixture.base

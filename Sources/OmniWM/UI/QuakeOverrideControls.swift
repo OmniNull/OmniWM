@@ -4,7 +4,7 @@
 import SwiftUI
 
 struct QuakePlacementOverrideControls: View {
-    let title: LocalizedStringKey
+    let title: String
     let provider: QuakeTerminalProvider
     let placement: Binding<QuakePlacementOverride?>
 
@@ -26,13 +26,17 @@ struct QuakePlacementOverrideControls: View {
                 }
             }
             .id("\(provider.displayName) Position")
-            .settingsField(provider == .kitty ? .quakeTerminalKittyPlacementPosition :
-                .quakeTerminalFootPlacementPosition)
+            .settingsField(
+                provider == .kitty ? .quakeTerminalKittyPlacementPosition :
+                    .quakeTerminalFootPlacementPosition
+            )
 
             SettingsSliderRow(
-                field: .init(provider == .kitty ? .quakeTerminalKittyPlacementWidthPercent :
-                    .quakeTerminalFootPlacementWidthPercent),
-                label: String(localized: "Width"),
+                field: .init(
+                    provider == .kitty ? .quakeTerminalKittyPlacementWidthPercent :
+                        .quakeTerminalFootPlacementWidthPercent
+                ),
+                label: "Width",
                 value: Binding(
                     get: { [placement] in placement.wrappedValue?.widthPercent ?? current.widthPercent },
                     set: { [placement] in placement.wrappedValue?.widthPercent = $0 }
@@ -44,9 +48,11 @@ struct QuakePlacementOverrideControls: View {
             .id("\(provider.displayName) Width")
 
             SettingsSliderRow(
-                field: .init(provider == .kitty ? .quakeTerminalKittyPlacementHeightPercent :
-                    .quakeTerminalFootPlacementHeightPercent),
-                label: String(localized: "Height"),
+                field: .init(
+                    provider == .kitty ? .quakeTerminalKittyPlacementHeightPercent :
+                        .quakeTerminalFootPlacementHeightPercent
+                ),
+                label: "Height",
                 value: Binding(
                     get: { [placement] in placement.wrappedValue?.heightPercent ?? current.heightPercent },
                     set: { [placement] in placement.wrappedValue?.heightPercent = $0 }
@@ -67,7 +73,7 @@ struct QuakeAutoHideOverridePicker: View {
         case off
     }
 
-    let configTitle: LocalizedStringKey
+    let configTitle: String
     let provider: QuakeTerminalProvider
     let autoHide: Binding<Bool?>
 
@@ -98,7 +104,7 @@ struct QuakeAutoHideOverridePicker: View {
 }
 
 struct QuakeOpacityOverrideControls: View {
-    let title: LocalizedStringKey
+    let title: String
     let provider: QuakeTerminalProvider
     let opacity: Binding<Double?>
 
@@ -113,7 +119,7 @@ struct QuakeOpacityOverrideControls: View {
         if let current = opacity.wrappedValue {
             SettingsSliderRow(
                 field: .init(provider == .kitty ? .quakeTerminalKittyOpacity : .quakeTerminalFootOpacity),
-                label: String(localized: "Quake Background Opacity"),
+                label: "Quake Background Opacity",
                 value: Binding(
                     get: { [opacity] in opacity.wrappedValue ?? current },
                     set: { [opacity] in opacity.wrappedValue = $0 }

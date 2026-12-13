@@ -30,8 +30,8 @@ import XCTest
                         IslandGalleryReview(editor: editor), fixture: fixture, windowClass: windowClass,
                         name: "settings-island-gallery-error-\(windowClass.suffix)",
                         requiredText: [
-                            String(localized: "Add Island Widget"),
-                            String(localized: "Search widgets"),
+                            "Add Island Widget",
+                            "Search widgets",
                             message
                         ]
                     ) { _ in
@@ -77,10 +77,10 @@ import XCTest
                         windowClass: windowClass,
                         name: "settings-island-unavailable-placement-\(windowClass.suffix)",
                         requiredText: [
-                            String(localized: "Island settings unavailable"),
-                            String(localized: "Placement"),
-                            String(localized: "Show On"),
-                            String(localized: "Native Fullscreen")
+                            "Island settings unavailable",
+                            "Placement",
+                            "Show On",
+                            "Native Fullscreen"
                         ]
                     )
                     XCTAssertNil(fixture.controller.workspaceBarManager.shellHost)

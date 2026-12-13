@@ -16,10 +16,10 @@ struct FootQuakeSettingsSections: View {
                     placement: Bindable(quake).foot.placement
                 )
 
-                SettingsCaption(localized: "Changes apply the next time foot is shown.")
+                SettingsCaption("Changes apply the next time foot is shown.")
 
                 SettingsCaption(
-                    localized: "Turning an override off returns that setting to foot.ini as loaded when OmniWM started foot's server."
+                    "Turning an override off returns that setting to foot.ini as loaded when OmniWM started foot's server."
                 )
             }
             .id("foot Placement")
@@ -44,18 +44,18 @@ struct FootQuakeSettingsSections: View {
 
                 SettingsSliderRow(
                     field: .init(.quakeTerminalFootDim),
-                    label: String(localized: "Dim Screen"),
+                    label: "Dim Screen",
                     value: Bindable(quake).foot.dim,
                     range: 0 ... 1,
                     step: 0.05,
                     valueText: quake.foot.dim == 0
-                        ? String(localized: "Off")
+                        ? "Off"
                         : "\(Int((quake.foot.dim * 100).rounded()))%"
                 )
                 .id("Dim Screen")
 
                 SettingsCaption(
-                    localized: "Darkens the rest of the screen while foot's Quake terminal has keyboard focus."
+                    "Darkens the rest of the screen while foot's Quake terminal has keyboard focus."
                 )
             }
             .id("foot Appearance")

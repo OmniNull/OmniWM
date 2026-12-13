@@ -6,7 +6,7 @@ import Keycap from './Keycap.astro';
 
 <div class="demo" data-demo="gestures">
   <MockDesktop
-    label="Animated mockup of separate configured gesture examples: two-finger scrolling in Snap or Momentum style, and opt-in three-finger workspace switching"
+    label="Animated mockup of three-finger horizontal scrolling in Snap or Momentum style and opt-in three-finger vertical workspace switching"
   >
     <div class="strip">
       <div class="col c-1"><MockWindow title="Zed" variant="editor" /></div>
@@ -23,11 +23,11 @@ import Keycap from './Keycap.astro';
     </div>
   </MockDesktop>
   <div class="keys">
-    <Keycap id="gk-2" keys={['2-finger swipe']} label="Snap style (example)" />
-    <Keycap id="gk-fl" keys={['2-finger flick']} label="Momentum style (example)" />
+    <Keycap id="gk-snap" keys={['3-finger swipe']} label="Snap style (example)" />
+    <Keycap id="gk-fl" keys={['3-finger flick']} label="Momentum style (example)" />
     <Keycap id="gk-ws" keys={['3-finger swipe']} label="Workspace swipe (opt-in)" />
   </div>
-  <p class="caption">Configured examples: two-finger scrolling in Snap or Momentum style, plus opt-in three-finger workspace switching. Choose finger counts and scroll style in Settings.</p>
+  <p class="caption">Three fingers scroll horizontal Niri columns in Snap or Momentum style. Enable workspace swipe with the same finger count to switch workspaces vertically in this layout.</p>
 </div>
 
 <style is:global>
@@ -178,30 +178,30 @@ import Keycap from './Keycap.astro';
       cycle: 14000,
       finalAt: 3000,
       cues: [
-        { at: 600, sel: '.f1, .f2', add: 'f-show' },
-        { at: 900, sel: "[data-key-id='gk-2']", add: 'is-pressed' },
-        { at: 900, sel: '.f1, .f2', add: 'drag1' },
+        { at: 600, sel: '.f', add: 'f-show' },
+        { at: 900, sel: "[data-key-id='gk-snap']", add: 'is-pressed' },
+        { at: 900, sel: '.f', add: 'drag1' },
         { at: 900, add: 'track' },
         { at: 900, sel: '.strip', vars: { '--pan': '-26cqw' } },
         { at: 1550, remove: 'track' },
         { at: 1550, sel: '.strip', vars: { '--pan': '-42cqw' } },
-        { at: 1550, sel: "[data-key-id='gk-2']", remove: 'is-pressed' },
-        { at: 3400, sel: '.f1, .f2', remove: 'drag1' },
+        { at: 1550, sel: "[data-key-id='gk-snap']", remove: 'is-pressed' },
+        { at: 3400, sel: '.f', remove: 'drag1' },
         { at: 4300, sel: "[data-key-id='gk-fl']", add: 'is-pressed' },
-        { at: 4300, sel: '.f1, .f2', add: 'flick' },
+        { at: 4300, sel: '.f', add: 'flick' },
         { at: 4300, add: 'glide' },
         { at: 4300, sel: '.strip', vars: { '--pan': '-90cqw' } },
         { at: 4550, sel: "[data-key-id='gk-fl']", remove: 'is-pressed' },
-        { at: 4550, sel: '.f1, .f2', remove: 'flick' },
-        { at: 4900, sel: '.f1, .f2', remove: 'f-show' },
+        { at: 4550, sel: '.f', remove: 'flick' },
+        { at: 4900, sel: '.f', remove: 'f-show' },
         { at: 5700, remove: 'glide' },
         { at: 5700, sel: '.strip', vars: { '--pan': '-84cqw' } },
-        { at: 7300, sel: '.f1, .f2, .f3', add: 'f-show' },
+        { at: 7300, sel: '.f', add: 'f-show' },
         { at: 7800, sel: "[data-key-id='gk-ws']", add: 'is-pressed' },
-        { at: 7800, sel: '.f1, .f2, .f3', add: 'dragv' },
+        { at: 7800, sel: '.f', add: 'dragv' },
         { at: 7950, add: 'sw2' },
         { at: 8050, sel: "[data-key-id='gk-ws']", remove: 'is-pressed' },
-        { at: 8600, sel: '.f1, .f2, .f3', remove: ['f-show', 'dragv'] },
+        { at: 8600, sel: '.f', remove: ['f-show', 'dragv'] },
         { at: 10600, remove: 'sw2' },
         { at: 10900, add: 'glide' },
         { at: 11000, sel: '.strip', vars: { '--pan': '0cqw' } },

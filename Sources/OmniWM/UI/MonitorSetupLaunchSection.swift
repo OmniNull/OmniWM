@@ -13,28 +13,30 @@ struct MonitorSetupLaunchSection: View {
             HStack(alignment: .center, spacing: 12) {
                 Label {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(isComplete
-                            ? String(localized: "Multi-monitor setup is complete")
-                            : String(localized: "Set up multiple displays"))
-                            .fontWeight(.medium)
                         Text(
                             isComplete
-                                ? String(localized: "Run the guide again after moving, replacing, or adding a display.")
+                                ? "Multi-monitor setup is complete"
+                                : "Set up multiple displays"
+                        )
+                        .fontWeight(.medium)
+                        Text(
+                            isComplete
+                                ? "Run the guide again after moving, replacing, or adding a display."
                                 :
-                                String(
-                                    localized: "Follow four guided steps for display placement, workspace homes, and Mouse Warp."
-                                )
+                                "Follow four guided steps for display placement, workspace homes, and Mouse Warp."
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: isComplete
-                        ? "checkmark.circle.fill"
-                        : "sparkles")
-                        .foregroundStyle(
-                            isComplete ? Color.green : Color.accentColor
-                        )
+                    Image(
+                        systemName: isComplete
+                            ? "checkmark.circle.fill"
+                            : "sparkles"
+                    )
+                    .foregroundStyle(
+                        isComplete ? Color.green : Color.accentColor
+                    )
                 }
 
                 Spacer()

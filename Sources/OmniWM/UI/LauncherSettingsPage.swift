@@ -45,7 +45,7 @@ struct LauncherSettingsPage: View {
                     }
                 }
                 .settingsField(.launcherEntries, row: nil)
-                SettingsCaption(localized: "Saved apps, commands, and scripts appear together in the Launcher.")
+                SettingsCaption("Saved apps, commands, and scripts appear together in the Launcher.")
             }
             Section("Execution Defaults") {
                 Picker("Shell", selection: $settings.launcher.shell) {
@@ -62,9 +62,9 @@ struct LauncherSettingsPage: View {
                     ) { Text($0.title).tag($0) }
                 }
                 .settingsField(.launcherTerminal)
-                SettingsCaption(localized: "Used by saved entries and CLI tools unless an entry overrides them.")
+                SettingsCaption("Used by saved entries and CLI tools unless an entry overrides them.")
                 SettingsCaption(
-                    localized: "Commands open in a fresh session and keep their output visible. The built-in option requires the Ghostty Quake Terminal. Background execution is available per entry."
+                    "Commands open in a fresh session and keep their output visible. The built-in option requires the Ghostty Quake Terminal. Background execution is available per entry."
                 )
             }
             .id("launcher-execution")
@@ -74,13 +74,13 @@ struct LauncherSettingsPage: View {
                         Text("App Folders").font(.headline)
                         folderList($settings.launcher.appFolders, field: .launcherAppFolders)
                         SettingsCaption(
-                            localized: "Standard app folders and active Nix profiles are included. Add custom folders for other apps, including Homebrew formula apps kept inside a keg."
+                            "Standard app folders and active Nix profiles are included. Add custom folders for other apps, including Homebrew formula apps kept inside a keg."
                         )
                         Divider()
                         Text("Extra CLI Folders").font(.headline)
                         folderList($settings.launcher.cliFolders, field: .launcherCliFolders)
                         SettingsCaption(
-                            localized: "CLI search uses the selected shell’s PATH, Homebrew, and active Nix profiles. Extra folders are searched after PATH."
+                            "CLI search uses the selected shell’s PATH, Homebrew, and active Nix profiles. Extra folders are searched after PATH."
                         )
                         Divider()
                         fileField("Custom Shell Executable", path: $settings.launcher.shellExecutable)
@@ -183,7 +183,7 @@ struct LauncherSettingsPage: View {
         }
     }
 
-    private func fileField(_ title: LocalizedStringKey, path: Binding<String>) -> some View {
+    private func fileField(_ title: String, path: Binding<String>) -> some View {
         HStack {
             TextField(title, text: path, prompt: Text("Use the selected shell"))
             Button("Choose…") { if let value = LauncherEntryEditor.choosePath() { path.wrappedValue = value } }

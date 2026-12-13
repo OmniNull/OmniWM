@@ -48,8 +48,10 @@ final class CommandPaletteShellPublicationTests: XCTestCase {
         let replacement = try XCTUnwrap(shell.published?.rows.first { $0.id == target }?.icon.bitmap)
         XCTAssertNotNil(shell.surface.resources.bitmap(replacement))
         XCTAssertNil(shell.surface.resources.bitmap(previous))
-        XCTAssertTrue(fixture.palette.shellImageCache[selections[selections.index(before: selections.endIndex)]]?.image
-            === nextImage)
+        XCTAssertTrue(
+            fixture.palette.shellImageCache[selections[selections.index(before: selections.endIndex)]]?.image
+                === nextImage
+        )
     }
 
     private func seedRows(
