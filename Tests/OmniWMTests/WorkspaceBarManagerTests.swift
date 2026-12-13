@@ -1165,7 +1165,7 @@ final class WorkspaceBarManagerTests: XCTestCase {
         let manager = try autoHidingManager { Self.retentionPoint }
         defer { manager.cleanup() }
         controller.settings.workspaceBar.autoHideRevealDelayMilliseconds = 300
-        manager.autoHideTargets[0].isVisible = true
+        manager.autoHideState.setPresentation(at: 0, isVisible: true, isPinned: false)
 
         manager.handleAutoHideMouseMoved(at: Self.retentionPoint)
 

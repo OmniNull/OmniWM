@@ -256,7 +256,7 @@ final class PointerEdgeBarrierTests: XCTestCase {
         settings.position = .bottom
         let bar = WorkspaceBarAutoHideTarget(
             monitor: main, frames: [CGRect(x: 1100, y: 0, width: 360, height: 32)],
-            resolved: settings.resolved(for: main), isVisible: false, isPinned: false
+            resolved: settings.resolved(for: main)
         )
         var recognizer = PointerEdgeRecognizer()
         recognizer.barRevealTargets = [bar]
@@ -290,7 +290,7 @@ final class PointerEdgeBarrierTests: XCTestCase {
                 CGRect(x: 800, y: 1416, width: 360, height: 24),
                 CGRect(x: 1400, y: 1416, width: 360, height: 24)
             ],
-            resolved: settings.resolved(for: main), isVisible: false, isPinned: false
+            resolved: settings.resolved(for: main)
         )]
         XCTAssertEqual(move(&recognizer, 1500, 1434, dx: 0, dy: 8, route), .pass)
         guard case let .cross(slide) = move(&recognizer, 1279, 1434, dx: -221, route) else {
@@ -311,7 +311,7 @@ final class PointerEdgeBarrierTests: XCTestCase {
         func bar(width: CGFloat) -> WorkspaceBarAutoHideTarget {
             WorkspaceBarAutoHideTarget(
                 monitor: main, frames: [CGRect(x: 1400, y: 1416, width: width, height: 24)],
-                resolved: settings.resolved(for: main), isVisible: false, isPinned: false
+                resolved: settings.resolved(for: main)
             )
         }
         let warps = PointRecorder()

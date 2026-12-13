@@ -156,7 +156,7 @@ struct PointerEdgeRecognizer: Sendable {
             let fin = (hold?.key == key && hold?.fromFin == true)
                 || edge?.finSpan.map { Self.spans($0, location, direction) } == true
             let point = Self.edgePoint(location, in: source.frame, direction: key.direction)
-            if fin || barRevealTargets.contains(where: { $0.id == source.id && $0.activates(point) }) {
+            if fin || barRevealTargets.firstIndex(where: { $0.id == source.id && $0.activates(point) }) != nil {
                 return holdDecision(
                     sample: sample,
                     boundary: HoldBoundary(source: source, key: key, topology: topology),

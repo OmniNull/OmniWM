@@ -145,6 +145,15 @@ extension LayoutRefreshController {
         return AXFrameApplicationTarget(pid: plan.entry.pid, window: axRef, frame: plan.frame)
     }
 
+    private static func movableWindowIds(in plans: [WindowPositionPlan]) -> Set<Int> {
+        var ids: Set<Int> = []
+        ids.reserveCapacity(plans.count)
+        for plan in plans {
+            ids.insert(plan.entry.windowId)
+        }
+        return ids
+    }
+
     func applyParkPositionPlans(
         _ plans: [WindowPositionPlan],
         movablePlans: [WindowPositionPlan],
@@ -198,7 +207,7 @@ extension LayoutRefreshController {
         controller.axManager.applyParkFramesParallel(
             plans.compactMap { externalFrameTarget(for: $0) },
             afterFrameWritesOf: awaitedWindowIds,
-            movingViaSkyLight: waitsForFrameWrites ? Set(movablePlans.map { $0.entry.windowId }) : nil
+            movingViaSkyLight: waitsForFrameWrites ? Self.movableWindowIds(in: movablePlans) : nil
         )
     }
 }
