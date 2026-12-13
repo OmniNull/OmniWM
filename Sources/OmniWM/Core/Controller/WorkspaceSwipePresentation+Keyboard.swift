@@ -44,13 +44,12 @@ extension WorkspaceSwipePresentation {
         {
             return handled
         }
-        let now = mediaTimeProvider()
         let flight = Flight(
             preparation: preparation, destination: destination,
             axis: controller.workspaceManager.descriptor(for: sourceId)
                 .flatMap { controller.mouseEventHandler.workspaceSwipeAxis(for: $0, on: monitor) }
                 ?? controller.settings.gestures.workspaceSwipeAxis,
-            cumulative: 1, isNext: isNext, timestamp: now, recognitionMovement: nil
+            cumulative: 1, isNext: isNext, timestamp: mediaTimeProvider(), recognitionMovement: nil
         )
         flight.isKeyboard = true
         guard participantsAreCurrent(flight) else {
@@ -62,7 +61,7 @@ extension WorkspaceSwipePresentation {
             trace("keyboard-fallback-preview-unavailable")
             return false
         }
-        return launch(flight, after: predecessor, at: now)
+        return launch(flight, after: predecessor)
     }
 
     private func canAnimateSwitch(to targetId: WorkspaceDescriptor.ID, on monitorId: Monitor.ID) -> Bool {
@@ -85,9 +84,10 @@ extension WorkspaceSwipePresentation {
         )
     }
 
-    private func launch(_ flight: Flight, after predecessor: Flight?, at now: TimeInterval) -> Bool {
+    private func launch(_ flight: Flight, after predecessor: Flight?) -> Bool {
         guard let controller else { return false }
         install(flight, after: predecessor, tracksGesture: false)
+        let now = mediaTimeProvider()
         flight.motion.animateToDestination(startTime: now, motion: controller.motionPolicy.snapshot())
         flight.phase = .settling
         guard activateDisplayLink(for: flight) else {
