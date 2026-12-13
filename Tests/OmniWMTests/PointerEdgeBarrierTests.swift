@@ -249,6 +249,91 @@ final class PointerEdgeBarrierTests: XCTestCase {
         XCTAssertEqual(crossing.destination, CGPoint(x: 16, y: 1442))
     }
 
+    func testAutoHiddenBarCanRevealBeforeCrossingARoutedEdge() {
+        var route = topology(above, fin: false)
+        route.edges[.init(monitorId: main.id, direction: .down)] = .init(target: above, finSpan: nil)
+        let settings = WorkspaceBarSettings()
+        settings.position = .bottom
+        let bar = WorkspaceBarAutoHideTarget(
+            monitor: main, frames: [CGRect(x: 1100, y: 0, width: 360, height: 32)],
+            resolved: settings.resolved(for: main), isVisible: false, isPinned: false
+        )
+        var recognizer = PointerEdgeRecognizer()
+        recognizer.barRevealTargets = [bar]
+        XCTAssertEqual(move(&recognizer, 1279, 8, dx: 0, dy: -1, route), .pass)
+        XCTAssertTrue(bar.activates(CGPoint(x: 1279, y: 1)))
+        XCTAssertEqual(move(&recognizer, 1279, 1, dx: 0, dy: -7, route), .pass)
+        XCTAssertEqual(recognizer.hold?.pressure, 0)
+        let push = PointerEdgeTopology.pushDistance
+        guard case let .cross(crossing) = move(&recognizer, 1279, 1, dx: 0, dy: -push, route) else {
+            return XCTFail("Pushing past the bar should still cross the edge")
+        }
+        XCTAssertTrue(crossing.pushed)
+        XCTAssertEqual(crossing.target.id, above.id)
+
+        recognizer.reset()
+        guard case let .cross(outside) = move(&recognizer, 294, 1, dx: 0, dy: -7, route) else {
+            return XCTFail("Outside the bar the pointer should cross immediately")
+        }
+        XCTAssertFalse(outside.pushed)
+    }
+
+    func testWiderWarpMarginLeavesTheGapBetweenSplitBarsOpen() {
+        var route = topology(above, margin: 6, fin: false)
+        route.edges[.init(monitorId: main.id, direction: .up)] = .init(target: above, finSpan: nil)
+        let settings = WorkspaceBarSettings()
+        settings.position = .overlappingMenuBar
+        var recognizer = PointerEdgeRecognizer()
+        recognizer.barRevealTargets = [WorkspaceBarAutoHideTarget(
+            monitor: main,
+            frames: [
+                CGRect(x: 800, y: 1416, width: 360, height: 24),
+                CGRect(x: 1400, y: 1416, width: 360, height: 24)
+            ],
+            resolved: settings.resolved(for: main), isVisible: false, isPinned: false
+        )]
+        XCTAssertEqual(move(&recognizer, 1500, 1434, dx: 0, dy: 8, route), .pass)
+        guard case let .cross(slide) = move(&recognizer, 1279, 1434, dx: -221, route) else {
+            return XCTFail("Sliding from a panel into the gap should release the hold")
+        }
+        XCTAssertFalse(slide.pushed)
+        recognizer.reset()
+        guard case .cross = move(&recognizer, 1279, 1434, dx: 0, dy: 8, route) else {
+            return XCTFail("The gap between the two activation regions should remain open")
+        }
+    }
+
+    func testAResizedBarReleasesThePartOfTheEdgeItNoLongerCovers() throws {
+        var route = topology(above, margin: 6, fin: false)
+        route.edges[.init(monitorId: main.id, direction: .up)] = .init(target: above, finSpan: nil)
+        let settings = WorkspaceBarSettings()
+        settings.position = .overlappingMenuBar
+        func bar(width: CGFloat) -> WorkspaceBarAutoHideTarget {
+            WorkspaceBarAutoHideTarget(
+                monitor: main, frames: [CGRect(x: 1400, y: 1416, width: width, height: 24)],
+                resolved: settings.resolved(for: main), isVisible: false, isPinned: false
+            )
+        }
+        let warps = PointRecorder()
+        let barrier = PointerEdgeBarrier(
+            installsTap: false, displayBounds: { _ in .infinite },
+            warpCursor: { warps.record($0)
+                return .failure
+            }, postMove: { _ in }
+        )
+        barrier.publishBarRevealTargets([bar(width: 360)])
+        barrier.publish(route)
+        let arrival = try moveEvent(CGPoint(x: 1500, y: 6))
+        arrival.setDoubleValueField(.mouseEventDeltaY, value: -8)
+        _ = barrier.handleTapEvent(.mouseMoved, arrival)
+        XCTAssertTrue(warps.all.isEmpty)
+        barrier.publishBarRevealTargets([bar(width: 80)])
+        let moved = try moveEvent(CGPoint(x: 1500, y: 1))
+        moved.setDoubleValueField(.mouseEventDeltaY, value: -5)
+        _ = barrier.handleTapEvent(.mouseMoved, moved)
+        XCTAssertEqual(warps.all.count, 1)
+    }
+
     func testEdgeWithoutFinCrossesImmediatelyThenCoolsDown() {
         let topology = topology(staircase, fin: false)
         var recognizer = PointerEdgeRecognizer()

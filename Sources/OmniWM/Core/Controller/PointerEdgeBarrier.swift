@@ -183,6 +183,10 @@ final class PointerEdgeBarrier: Sendable {
         state.withLock { $0.topology = topology }
     }
 
+    func publishBarRevealTargets(_ targets: [WorkspaceBarAutoHideTarget]) {
+        state.withLock { $0.recognizer.barRevealTargets = targets }
+    }
+
     func reset() {
         state.withLock { $0.recognizer.reset() }
     }

@@ -280,7 +280,10 @@ final class WorkspaceBarManager {
 
     func cleanup(keepingShell: Bool = false) {
         autoHideDelays.cancelAll()
-        autoHideTargets = []
+        if !autoHideTargets.isEmpty {
+            autoHideTargets = []
+            controller?.pointerEdgeBarrier.publishBarRevealTargets([])
+        }
         handleAutoHideMouseMoved(at: .zero)
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()
         notificationBadgeTargetsByMonitor.removeAll()
