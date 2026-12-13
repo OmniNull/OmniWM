@@ -6,9 +6,9 @@ import Foundation
 import QuartzCore
 
 extension NiriLayoutHandler {
-    func consumeOrExpelWindow(direction: Direction) {
-        guard let handle = selectedWindowHandleInActiveWorkspace() else { return }
-        commitNormalStructuralMutation(consumeOrExpelWindow(handle: handle, direction: direction))
+    func consumeOrExpelWindow(direction: Direction) -> Bool {
+        guard let handle = selectedWindowHandleInActiveWorkspace() else { return false }
+        return commitNormalStructuralMutation(consumeOrExpelWindow(handle: handle, direction: direction))
     }
 
     func consumeOrExpelWindow(
@@ -40,9 +40,9 @@ extension NiriLayoutHandler {
         }
     }
 
-    func consumeWindowIntoColumn() {
-        guard let handle = selectedWindowHandleInActiveWorkspace() else { return }
-        commitNormalStructuralMutation(consumeWindowIntoColumn(containing: handle))
+    func consumeWindowIntoColumn() -> Bool {
+        guard let handle = selectedWindowHandleInActiveWorkspace() else { return false }
+        return commitNormalStructuralMutation(consumeWindowIntoColumn(containing: handle))
     }
 
     func consumeWindowIntoColumn(containing handle: WindowHandle) -> StructuralMutationOutcome {
@@ -92,9 +92,9 @@ extension NiriLayoutHandler {
         return NiriStructuralMutation(operation: .columnMoved)
     }
 
-    func expelWindowFromColumn() {
-        guard let handle = selectedWindowHandleInActiveWorkspace() else { return }
-        commitNormalStructuralMutation(expelWindowFromColumn(containing: handle))
+    func expelWindowFromColumn() -> Bool {
+        guard let handle = selectedWindowHandleInActiveWorkspace() else { return false }
+        return commitNormalStructuralMutation(expelWindowFromColumn(containing: handle))
     }
 
     func expelWindowFromColumn(containing handle: WindowHandle) -> StructuralMutationOutcome {

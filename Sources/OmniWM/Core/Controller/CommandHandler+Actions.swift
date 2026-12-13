@@ -178,13 +178,13 @@ extension CommandHandler {
         case .upOrToWorkspaceUp:
             controller.niriLayoutHandler.moveWindowOrToAdjacentWorkspace(direction: .up, widening: &changeStart)
         case .consumeOrExpelLeft:
-            controller.niriLayoutHandler.consumeOrExpelWindow(direction: .left)
+            return controller.niriLayoutHandler.consumeOrExpelWindow(direction: .left) ? .executed : .noChange
         case .consumeOrExpelRight:
-            controller.niriLayoutHandler.consumeOrExpelWindow(direction: .right)
+            return controller.niriLayoutHandler.consumeOrExpelWindow(direction: .right) ? .executed : .noChange
         case .consumeIntoColumn:
-            controller.niriLayoutHandler.consumeWindowIntoColumn()
+            return controller.niriLayoutHandler.consumeWindowIntoColumn() ? .executed : .noChange
         case .expelFromColumn:
-            controller.niriLayoutHandler.expelWindowFromColumn()
+            return controller.niriLayoutHandler.expelWindowFromColumn() ? .executed : .noChange
         }
         return .executed
     }

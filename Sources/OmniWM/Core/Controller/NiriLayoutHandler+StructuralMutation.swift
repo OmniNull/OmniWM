@@ -84,14 +84,16 @@ extension NiriLayoutHandler {
         )
     }
 
-    func commitNormalStructuralMutation(_ outcome: StructuralMutationOutcome) {
-        guard let controller, case let .changed(mutation) = outcome else { return }
+    @discardableResult
+    func commitNormalStructuralMutation(_ outcome: StructuralMutationOutcome) -> Bool {
+        guard let controller, case let .changed(mutation) = outcome else { return false }
         controller.layoutRefreshController.requestLayoutCommandRelayout(
             affectedWorkspaceIds: mutation.affectedWorkspaceIds
         )
         if let scrollWorkspaceId = mutation.scrollWorkspaceId {
             controller.layoutRefreshController.startScrollAnimation(for: scrollWorkspaceId)
         }
+        return true
     }
 
     private func structuralMutationContext(for handle: WindowHandle) -> NiriOperationContext? {
