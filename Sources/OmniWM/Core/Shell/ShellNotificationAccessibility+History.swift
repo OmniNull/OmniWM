@@ -109,8 +109,9 @@ extension ShellNotificationAccessibility.Session {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 MainActor.assumeIsolated { passThrough.end() }
             }
-            try waitForHistoryToBeginOpening()
+            let openingWindow = try waitForHistoryToBeginOpening()
             DispatchQueue.main.sync { passThrough.end() }
+            if let openingWindow { return openingWindow }
         }
         return try waitForOpenedHistory()
     }
@@ -135,12 +136,15 @@ extension ShellNotificationAccessibility.Session {
         return try revealMenuBar(clock, at: point)
     }
 
-    private func waitForHistoryToBeginOpening() throws {
+    private func waitForHistoryToBeginOpening() throws -> AXUIElement? {
         let releaseAt = ProcessInfo.processInfo.systemUptime + 0.25
+        var window: AXUIElement?
         _ = try waitUntil(checkCancellation: false) { () -> Bool? in
             if ProcessInfo.processInfo.systemUptime >= releaseAt { return true }
-            return try self.snapshot(includeItems: false, checkCancellation: false).historyWindow == nil ? nil : true
+            window = try self.snapshot(includeItems: false, checkCancellation: false).historyWindow
+            return window == nil ? nil : true
         }
+        return window
     }
 
     private func waitForOpenedHistory() throws -> AXUIElement {
