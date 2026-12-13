@@ -77,16 +77,9 @@ extension ShellNotificationAccessibility.Session {
               frame.midX.isFinite, frame.midY.isFinite
         else { throw ShellNotificationAccessibility.ActionFailure(outcome: .unavailable) }
         let point = frame.center
-        let coveringPanels = DispatchQueue.main.sync {
-            ShellFocusPanel.beginMousePassThrough(at: point)
-        }
-        defer {
-            if !coveringPanels.isEmpty {
-                DispatchQueue.main.sync { coveringPanels.forEach { $0.endMousePassThrough() } }
-            }
-        }
-        let clockReady = try waitForClock(clock, at: point, within: coveringPanels.isEmpty ? 0 : 0.25)
-            || revealMenuBar(clock, at: point)
+        let passThrough = DispatchQueue.main.sync { ClockPassThrough(at: point) }
+        defer { DispatchQueue.main.sync { passThrough.end() } }
+        let clockReady = try uncoverClock(clock, at: point, passThrough: passThrough)
         guard clockReady,
               !CGEventSource.buttonState(.combinedSessionState, button: .left),
               let source = CGEventSource(stateID: .hidSystemState),
@@ -109,15 +102,49 @@ extension ShellNotificationAccessibility.Session {
             }
         }
         // The clock's AXPress skips ControlCenter's mouse-down path on macOS 27.2.
+        post(down, up, from: source)
+        didDispatchHistoryOpen = true
+        trace("native.clock.click")
+        if DispatchQueue.main.sync(execute: { passThrough.isActive }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                MainActor.assumeIsolated { passThrough.end() }
+            }
+            let openingWindow = try waitForHistoryToBeginOpening()
+            DispatchQueue.main.sync { passThrough.end() }
+            if let openingWindow { return openingWindow }
+        }
+        return try waitForOpenedHistory()
+    }
+
+    private func post(_ down: CGEvent, _ up: CGEvent, from source: CGEventSource) {
         source.localEventsSuppressionInterval = 0
         for event in [down, up] {
             event.flags = []
             event.setIntegerValueField(.mouseEventClickState, value: 1)
             event.post(tap: .cghidEventTap)
         }
-        didDispatchHistoryOpen = true
-        trace("native.clock.click")
-        return try waitForOpenedHistory()
+    }
+
+    private func uncoverClock(_ clock: AXUIElement, at point: CGPoint, passThrough: ClockPassThrough) throws -> Bool {
+        let holdsPanels = DispatchQueue.main.sync { passThrough.isActive }
+        if try waitForClock(clock, at: point, within: holdsPanels ? 0.25 : 0) { return true }
+        if ownWindowMayBeAtPoint(point), DispatchQueue.main.sync(execute: { passThrough.includeFramingPanels() }),
+           try waitForClock(clock, at: point, within: 0.25)
+        {
+            return true
+        }
+        return try revealMenuBar(clock, at: point)
+    }
+
+    private func waitForHistoryToBeginOpening() throws -> AXUIElement? {
+        let releaseAt = ProcessInfo.processInfo.systemUptime + 0.25
+        var window: AXUIElement?
+        _ = try waitUntil(checkCancellation: false) { () -> Bool? in
+            if ProcessInfo.processInfo.systemUptime >= releaseAt { return true }
+            window = try self.snapshot(includeItems: false, checkCancellation: false).historyWindow
+            return window == nil ? nil : true
+        }
+        return window
     }
 
     private func waitForOpenedHistory() throws -> AXUIElement {
@@ -154,11 +181,49 @@ extension ShellNotificationAccessibility.Session {
         trace("native.menuBar.release", fields: "restored=\(restored)")
     }
 
+    private func ownWindowMayBeAtPoint(_ point: CGPoint) -> Bool {
+        var hit: AXUIElement?
+        var pid: pid_t = 0
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit)
+            == .success, let hit, AXUIElementGetPid(hit, &pid) == .success
+        else { return true }
+        return pid == getpid()
+    }
+
     private func clockIsAtPoint(_ clock: AXUIElement, point: CGPoint) -> Bool {
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit)
             == .success, let hit
         else { return false }
         return CFEqual(hit, clock)
+    }
+}
+
+@MainActor
+private final class ClockPassThrough {
+    private let point: CGPoint
+    private var panels: [ShellFocusPanel]
+
+    var isActive: Bool {
+        !panels.isEmpty
+    }
+
+    init(at point: CGPoint) {
+        self.point = point
+        panels = ShellFocusPanel.beginMousePassThrough(at: point)
+    }
+
+    func includeFramingPanels() -> Bool {
+        let framing = ShellFocusPanel.beginMousePassThrough(
+            at: point, includingTransparentContent: true, excluding: panels
+        )
+        panels += framing
+        return !framing.isEmpty
+    }
+
+    func end() {
+        let ended = panels
+        panels = []
+        ended.forEach { $0.endMousePassThrough() }
     }
 }
