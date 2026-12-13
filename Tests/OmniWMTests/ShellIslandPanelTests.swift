@@ -77,50 +77,54 @@ final class ShellIslandPanelTests: XCTestCase {
         let panel = ShellIslandPanel(content: NSView())
         defer { panel.close() }
         panel.alphaValue = 0.6
+        let opacity = panel.alphaValue
 
         panel.beginMousePassThrough()
         panel.beginMousePassThrough()
-        XCTAssertEqual(panel.alphaValue, 0, accuracy: 0.001)
+        XCTAssertEqual(panel.alphaValue, 0)
         XCTAssertFalse(panel.ignoresMouseEvents)
 
         panel.endMousePassThrough()
-        XCTAssertEqual(panel.alphaValue, 0, accuracy: 0.001)
+        XCTAssertEqual(panel.alphaValue, 0)
         panel.endMousePassThrough()
-        XCTAssertEqual(panel.alphaValue, 0.6, accuracy: 0.001)
+        XCTAssertEqual(panel.alphaValue, opacity)
         XCTAssertFalse(panel.ignoresMouseEvents)
     }
 
     func testPassThroughSkipsIslandOnlyWhereThePointIsTransparent() {
         let panel = ShellIslandPanel(content: NSView())
         defer { panel.close() }
-        panel.setEnvelope(CGRect(x: 300, y: 500, width: 600, height: 300))
-        panel.paintedRegions = { [CGRect(x: 300, y: 760, width: 100, height: 40)] }
+        let frame = CGRect(x: 300, y: 500, width: 600, height: 300)
+        let region = CGRect(x: frame.minX, y: frame.maxY - 40, width: 100, height: 40)
+        panel.setEnvelope(frame)
+        panel.paintedRegions = { [region] }
         panel.alphaValue = 0.6
+        let opacity = panel.alphaValue
         panel.orderFrontRegardless()
-        let transparent = ScreenCoordinateSpace.toWindowServer(point: CGPoint(x: 700, y: 600))
-        let painted = ScreenCoordinateSpace.toWindowServer(point: CGPoint(x: 350, y: 780))
+        let transparent = ScreenCoordinateSpace.toWindowServer(point: frame.center)
+        let painted = ScreenCoordinateSpace.toWindowServer(point: region.center)
 
         let skipped = ShellFocusPanel.beginMousePassThrough(at: transparent)
         XCTAssertFalse(skipped.contains { $0 === panel })
-        XCTAssertEqual(panel.alphaValue, 0.6, accuracy: 0.001)
+        XCTAssertEqual(panel.alphaValue, opacity)
         skipped.forEach { $0.endMousePassThrough() }
 
         let framing = ShellFocusPanel.beginMousePassThrough(at: transparent, includingTransparentContent: true)
         XCTAssertTrue(framing.contains { $0 === panel })
-        XCTAssertEqual(panel.alphaValue, 0, accuracy: 0.001)
+        XCTAssertEqual(panel.alphaValue, 0)
         let retried = ShellFocusPanel.beginMousePassThrough(
             at: transparent, includingTransparentContent: true, excluding: framing
         )
         XCTAssertFalse(retried.contains { $0 === panel })
         retried.forEach { $0.endMousePassThrough() }
         framing.forEach { $0.endMousePassThrough() }
-        XCTAssertEqual(panel.alphaValue, 0.6, accuracy: 0.001)
+        XCTAssertEqual(panel.alphaValue, opacity)
 
         let covering = ShellFocusPanel.beginMousePassThrough(at: painted)
         XCTAssertTrue(covering.contains { $0 === panel })
-        XCTAssertEqual(panel.alphaValue, 0, accuracy: 0.001)
+        XCTAssertEqual(panel.alphaValue, 0)
         covering.forEach { $0.endMousePassThrough() }
-        XCTAssertEqual(panel.alphaValue, 0.6, accuracy: 0.001)
+        XCTAssertEqual(panel.alphaValue, opacity)
 
         panel.paintedRegions = nil
         let unknown = ShellFocusPanel.beginMousePassThrough(at: transparent)
@@ -198,12 +202,10 @@ final class ShellIslandPanelTests: XCTestCase {
             widget.render(ShellBarData())
             island.layoutSurface()
             XCTAssertEqual(island.panel.frame, frame)
-            XCTAssertEqual(
-                island.regions,
-                [CGRect(x: frame.minX, y: frame.maxY - 30, width: CGFloat(width), height: 30)]
-            )
-            XCTAssertTrue(island.panel.paintsContent(at: CGPoint(x: frame.minX + 10, y: frame.maxY - 15)))
-            XCTAssertFalse(island.panel.paintsContent(at: CGPoint(x: frame.maxX - 1, y: frame.minY + 1)))
+            let expected = CGRect(x: frame.minX, y: frame.maxY - 30, width: CGFloat(width), height: 30)
+            XCTAssertEqual(island.regions, [expected])
+            XCTAssertTrue(island.panel.paintsContent(at: expected.center))
+            XCTAssertFalse(island.panel.paintsContent(at: frame.center))
             XCTAssertEqual(scene.runtimeSnapshot().byKind[.shellIsland], 1)
             XCTAssertFalse(island.panel.isVisible)
         }

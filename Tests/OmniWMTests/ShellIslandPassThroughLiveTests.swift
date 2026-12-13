@@ -30,82 +30,102 @@ import XCTest
             let clockFrame = try XCTUnwrap(AXAttributeValue.rectValue(try session.copy(session.clock(), "AXFrame")))
             let clockPoint = clockFrame.center
             NSApplication.shared.setActivationPolicy(.accessory)
-            func clockReachable(_ expected: Bool) async -> Bool {
-                await Self.waitForClock(
-                    reachable: expected, at: clockPoint, notificationPID: notificationPID, menuPID: menuPID
-                )
+            func target() async throws -> Hit {
+                try await Self.hit(at: clockPoint, notificationPID: notificationPID, menuPID: menuPID)
             }
-            guard await clockReachable(true) else {
+            guard try await target() == .clock else {
                 throw MissingTestPrerequisite("Start with the macOS menu bar clock visible and uncovered")
             }
 
-            let (panel, content) = makePaintedIsland(covering: clockFrame)
-            defer { panel.close() }
-            let frame = panel.frame
-            guard await !clockReachable(false) else {
-                throw MissingTestPrerequisite("The painted test island needs to cover the menu bar clock")
-            }
-
-            let covering = ShellFocusPanel.beginMousePassThrough(at: clockPoint)
-            XCTAssertTrue(covering.contains { $0 === panel })
-            let duringPassThrough = await clockReachable(true)
-            covering.forEach { $0.endMousePassThrough() }
-            XCTAssertTrue(duringPassThrough, "AX hit testing must skip the island while it is alpha 0")
-            XCTAssertEqual(panel.alphaValue, 1, accuracy: 0.001)
-            let paintedAfterRestore = await clockReachable(false)
-            XCTAssertFalse(paintedAfterRestore, "Painted island pixels must cover the clock again after restore")
-
-            content.painted = CGRect(x: 0, y: 0, width: 20, height: content.bounds.height)
-            panel.paintedRegions = { [CGRect(x: frame.minX, y: frame.minY, width: 20, height: frame.height)] }
-            panel.display()
-            let transparentBefore = await clockReachable(true)
-            XCTAssertTrue(transparentBefore, "Transparent island pixels must let the clock through")
-
-            let skipped = ShellFocusPanel.beginMousePassThrough(at: clockPoint)
-            XCTAssertFalse(skipped.contains { $0 === panel }, "A transparent island point must not blink the island")
-            XCTAssertEqual(panel.alphaValue, 1, accuracy: 0.001)
-            skipped.forEach { $0.endMousePassThrough() }
-
-            panel.beginMousePassThrough()
-            try await Task.sleep(for: .milliseconds(100))
-            panel.endMousePassThrough()
-            let transparentAfter = await clockReachable(true)
-            XCTAssertTrue(transparentAfter, "Transparent island pixels must stay click-through after restore")
-        }
-
-        private func makePaintedIsland(covering quartzRect: CGRect) -> (ShellIslandPanel, PaintedView) {
             let content = PaintedView()
             let panel = ShellIslandPanel(content: content)
-            let frame = ScreenCoordinateSpace.toAppKit(rect: quartzRect.insetBy(dx: -40, dy: 0))
+            defer { panel.close() }
+            let frame = ScreenCoordinateSpace.toAppKit(rect: clockFrame.insetBy(dx: -clockFrame.width, dy: 0))
             panel.level = .popUpMenu
             panel.setEnvelope(frame)
-            content.painted = content.bounds
-            panel.paintedRegions = { [frame] }
-            panel.orderFrontRegardless()
-            panel.display()
-            return (panel, content)
+            let opacity = panel.alphaValue
+            await display(panel) {
+                content.painted = content.bounds
+                panel.paintedRegions = { [frame] }
+                panel.orderFrontRegardless()
+            }
+            try await verifyPaintedIsland(panel, at: clockPoint, target: target)
+
+            await display(panel) {
+                content.painted = content.bounds.divided(atDistance: clockFrame.width, from: .minXEdge).slice
+                let region = frame.divided(atDistance: clockFrame.width, from: .minXEdge).slice
+                panel.paintedRegions = { [region] }
+            }
+            let transparent = try await target()
+            XCTAssertEqual(transparent, .clock, "Transparent island pixels must let the clock through")
+            let skipped = ShellFocusPanel.beginMousePassThrough(at: clockPoint)
+            XCTAssertFalse(skipped.contains { $0 === panel }, "A transparent point must not blink the island")
+            XCTAssertEqual(panel.alphaValue, opacity)
+            skipped.forEach { $0.endMousePassThrough() }
+
+            await display(panel) { panel.beginMousePassThrough() }
+            XCTAssertEqual(panel.alphaValue, 0)
+            await display(panel) { panel.endMousePassThrough() }
+            let after = try await target()
+            XCTAssertEqual(after, .clock, "Transparent pixels must stay click-through after restore")
         }
 
-        private nonisolated static func waitForClock(
-            reachable expected: Bool,
+        private func verifyPaintedIsland(
+            _ panel: ShellIslandPanel, at clockPoint: CGPoint, target: () async throws -> Hit
+        ) async throws {
+            let opacity = panel.alphaValue
+            let island = Hit.window(try XCTUnwrap(CGWindowID(exactly: panel.windowNumber)))
+            let covered = try await target()
+            XCTAssertEqual(covered, island, "The painted island must cover the clock")
+
+            var covering: [ShellFocusPanel] = []
+            defer { covering.forEach { $0.endMousePassThrough() } }
+            await display(panel) { covering = ShellFocusPanel.beginMousePassThrough(at: clockPoint) }
+            XCTAssertTrue(covering.contains { $0 === panel })
+            let duringPassThrough = try await target()
+            XCTAssertEqual(duringPassThrough, .clock, "AX hit testing must skip the transparent island")
+            await display(panel) {
+                covering.forEach { $0.endMousePassThrough() }
+                covering.removeAll()
+            }
+            XCTAssertEqual(panel.alphaValue, opacity)
+            let restored = try await target()
+            XCTAssertEqual(restored, island, "Painted island pixels must cover the clock again after restore")
+        }
+
+        private func display(_ panel: ShellIslandPanel, changing update: () -> Void) async {
+            let committed = expectation(description: "Island display transaction completed")
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            CATransaction.setCompletionBlock { committed.fulfill() }
+            update()
+            panel.display()
+            CATransaction.commit()
+            CATransaction.flush()
+            await fulfillment(of: [committed], timeout: failureBound)
+        }
+
+        private enum Hit: Equatable, Sendable {
+            case clock
+            case window(CGWindowID)
+        }
+
+        private nonisolated static func hit(
             at point: CGPoint,
             notificationPID: pid_t,
             menuPID: pid_t
-        ) async -> Bool {
-            await Task.detached {
+        ) async throws -> Hit {
+            try await Task.detached { () throws -> Hit in
                 let session = ShellNotificationAccessibility.Session(notificationPID: notificationPID, menuPID: menuPID)
-                let clock = try? session.clock(checkCancellation: false)
-                let systemWide = AXUIElementCreateSystemWide()
-                let deadline = ProcessInfo.processInfo.systemUptime + 1
-                var reachable = false
-                repeat {
-                    var element: AXUIElement?
-                    reachable = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &element)
-                        == .success && element.map { hit in clock.map { CFEqual(hit, $0) } ?? false } == true
-                    if reachable == expected { break }
-                    try? await Task.sleep(for: .milliseconds(20))
-                } while ProcessInfo.processInfo.systemUptime < deadline
-                return reachable
+                let clock = try session.clock(checkCancellation: false)
+                var element: AXUIElement?
+                let result = AXUIElementCopyElementAtPosition(
+                    AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &element
+                )
+                XCTAssertEqual(result, .success)
+                let hit = try XCTUnwrap(element)
+                if CFEqual(hit, clock) { return .clock }
+                return .window(try XCTUnwrap(getWindowId(from: hit)))
             }.value
         }
     }

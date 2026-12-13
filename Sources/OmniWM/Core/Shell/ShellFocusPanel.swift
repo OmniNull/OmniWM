@@ -43,9 +43,11 @@ class ShellFocusPanel: NSPanel {
         excluding held: [ShellFocusPanel] = []
     ) -> [ShellFocusPanel] {
         let point = ScreenCoordinateSpace.toAppKit(point: quartzPoint)
-        let panels = (NSApp?.windows ?? []).compactMap { $0 as? ShellFocusPanel }.filter { panel in
-            panel.isVisible && panel.frame.contains(point) && !held.contains { $0 === panel }
-                && (includingTransparentContent || panel.paintsContent(at: point))
+        var panels: [ShellFocusPanel] = []
+        for case let panel as ShellFocusPanel in NSApp?.windows ?? [] {
+            guard panel.isVisible, panel.frame.contains(point), !held.contains(where: { $0 === panel }),
+                  includingTransparentContent || panel.paintsContent(at: point) else { continue }
+            panels.append(panel)
         }
         panels.forEach { $0.beginMousePassThrough() }
         return panels

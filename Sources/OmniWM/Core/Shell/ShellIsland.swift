@@ -40,7 +40,7 @@ struct ShellIslandGeometry: Equatable, Sendable {
 @MainActor
 final class ShellIslandPanel: ShellFocusPanel {
     private var lastEnvelope: (requested: CGRect, observed: CGRect)?
-    var paintedRegions: (() -> [CGRect])?
+    var paintedRegions: (@MainActor () -> [CGRect])?
 
     override var usesAlphaForMousePassThrough: Bool {
         true
@@ -200,7 +200,7 @@ final class ShellIsland {
                 capturePolicy: .excluded,
                 suppressesManagedFocusRecovery: panel.acceptsDeclaredFocus
             ),
-            regionProvider: { [weak self] in self?.regions ?? [] }
+            regionProvider: panel.paintedRegions
         )
     }
 
