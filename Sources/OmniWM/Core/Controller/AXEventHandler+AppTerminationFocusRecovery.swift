@@ -204,7 +204,6 @@ extension AXEventHandler {
     }
 
     func preservesAppTerminationRecoveryViewport(for token: WindowToken) -> Bool {
-        // Topmost recovery uses normal Niri activation to reveal the selected window.
         guard let controller, !controller.settings.focus.topmostFocusAfterClose else { return false }
         return controller.intentLedger.openAppTerminationFocusRecovery()?.payload.preferredToken == token
     }
