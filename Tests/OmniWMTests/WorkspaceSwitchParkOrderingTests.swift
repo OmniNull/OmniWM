@@ -14,6 +14,53 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
     private let incomingPid: pid_t = 818_002
     private let incomingWindowId = 818_102
 
+    func testNiriColumnParkWaitsForTheIncomingColumnInTheSameWorkspace() async throws {
+        let created = try await AppAXContextRegistry.getOrCreate(.current, pid: incomingPid)
+        let context = try XCTUnwrap(created)
+        defer { context.destroy() }
+        let controller = WindowAdmissionTestSupport.controller(prefix: "NiriColumnParkOrdering")
+        let manager = controller.workspaceManager
+        let frame = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let monitor = Monitor(
+            id: .init(displayId: displayId), displayId: displayId, frame: frame, visibleFrame: frame,
+            hasNotch: false, name: "NiriColumnParkOrdering"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        XCTAssertTrue(manager.setActiveWorkspace(workspace, on: monitor.id))
+        XCTAssertTrue(controller.isNiriStrip(workspace))
+        let outgoing = WindowToken(pid: outgoingPid, windowId: outgoingWindowId)
+        let incoming = WindowToken(pid: incomingPid, windowId: incomingWindowId)
+        _ = WindowAdmissionTestSupport.track(outgoing, in: workspace, controller: controller)
+        _ = WindowAdmissionTestSupport.track(incoming, in: workspace, controller: controller)
+        let column = frame.insetBy(dx: 32, dy: 16)
+        controller.layoutRefreshController.fastFrameProvider = { _, _ in column }
+        manager.setHiddenState(HiddenState(
+            proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .layoutTransient(.left)
+        ), for: incoming)
+        let snapshot = LayoutMonitorSnapshot(
+            monitorId: monitor.id, displayId: displayId, frame: frame, visibleFrame: frame,
+            workingFrame: column, fullscreenLayoutFrame: frame, scale: 1, orientation: .horizontal
+        )
+        let diff = WorkspaceLayoutDiff(
+            frameChanges: [.init(token: incoming, frame: column, forceApply: false)],
+            visibilityChanges: [.hide(outgoing, side: .right), .show(incoming)]
+        )
+        let plan = WorkspaceLayoutPlan(
+            workspaceId: workspace, monitor: snapshot, sessionPatch: .init(workspaceId: workspace, viewportState: nil),
+            diff: diff
+        )
+        var application = LayoutVisibilityApplication(
+            plan: plan, monitor: monitor, controller: controller, refreshController: controller.layoutRefreshController
+        )
+        application.execute()
+
+        XCTAssertNil(manager.hiddenState(for: incoming))
+        XCTAssertEqual(controller.axManager.pendingFrameWrite(for: incomingWindowId), column)
+        XCTAssertNotNil(controller.axManager.pendingParkFrameRequest(for: outgoingWindowId))
+        XCTAssertEqual(controller.axManager.deferredParkAwaitedWindowIds, [incomingWindowId])
+    }
+
     func testOutgoingParkWaitsForIncomingFrameWrite() throws {
         let staged = try stageWorkspaceSwitch()
 
