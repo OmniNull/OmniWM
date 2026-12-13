@@ -202,18 +202,22 @@ extension LayoutRefreshController {
         monitor: Monitor,
         isAnimationTick: Bool,
         preserveWorkspaceInactive: Bool,
+        afterFrameWritesOf awaitedWindowIds: Set<Int> = [],
         requiresNativePark: Bool = false,
-        trustsKnownFrames: Bool = false
+        trustsKnownFrames: Bool = false,
+        beforeParking: () -> Void = {}
     ) {
-        guard !hiddenEntries.isEmpty, let controller else { return }
+        guard !hiddenEntries.isEmpty, let controller else { return beforeParking() }
         applyHides(
             hiddenEntries.map { HideTarget(entry: $0.entry, monitor: monitor, side: $0.side) },
             reason: .layoutTransient,
             hiddenPlacementMonitors: controller.workspaceManager.monitors.map(HiddenPlacementMonitorContext.init),
             isAnimationTick: isAnimationTick,
             preserveWorkspaceInactive: preserveWorkspaceInactive,
+            afterFrameWritesOf: awaitedWindowIds,
             requiresNativePark: requiresNativePark,
-            trustsKnownFrames: trustsKnownFrames
+            trustsKnownFrames: trustsKnownFrames,
+            beforeParking: beforeParking
         )
     }
 
@@ -225,9 +229,10 @@ extension LayoutRefreshController {
         preserveWorkspaceInactive: Bool = true,
         afterFrameWritesOf awaitedWindowIds: Set<Int> = [],
         requiresNativePark: Bool = false,
-        trustsKnownFrames: Bool = false
+        trustsKnownFrames: Bool = false,
+        beforeParking: () -> Void = {}
     ) {
-        guard !targets.isEmpty, let controller else { return }
+        guard !targets.isEmpty, let controller else { return beforeParking() }
         let observationEpoch = isAnimationTick ? nil : primeHideFrames(
             for: targets, mayObserve: reason == .workspaceInactive, trustsKnownFrames: trustsKnownFrames,
             controller: controller
@@ -273,6 +278,7 @@ extension LayoutRefreshController {
             controller.axManager.cancelPendingFrameJobs(hiddenJobs, reason: "hide-batch")
             controller.axManager.suppressFrameWrites(hiddenJobs)
         }
+        beforeParking()
         guard !parkPlans.isEmpty else { return }
         applyParkPositionPlans(
             parkPlans, movablePlans: movableParkPlans,

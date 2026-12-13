@@ -197,7 +197,8 @@ extension LayoutRefreshController {
 
         controller.axManager.applyParkFramesParallel(
             plans.compactMap { externalFrameTarget(for: $0) },
-            afterFrameWritesOf: awaitedWindowIds
+            afterFrameWritesOf: awaitedWindowIds,
+            movingViaSkyLight: waitsForFrameWrites ? Set(movablePlans.map { $0.entry.windowId }) : nil
         )
     }
 }

@@ -50,12 +50,39 @@ struct LayoutVisibilityApplication {
         prepareVisibility()
         prepareRestores()
         beginReveals()
-        applyHiddenEntries()
+        guard let incoming = incomingColumnWindowIds() else {
+            applyHiddenEntries()
+            applyVisibleEntries()
+            return
+        }
+        refreshController.applyLayoutTransientHides(
+            hiddenEntries, monitor: monitor, isAnimationTick: false, preserveWorkspaceInactive: false,
+            afterFrameWritesOf: incoming
+        ) {
+            applyVisibleEntries()
+        }
+    }
+
+    private mutating func applyVisibleEntries() {
         restoreHiddenEntries()
         clearShownHiddenStates()
         unsuppressVisibleWindows()
         prepareFrames()
         applyFrames()
+    }
+
+    private func incomingColumnWindowIds() -> Set<Int>? {
+        guard !hiddenEntries.isEmpty, plan.isActiveWorkspace,
+              !plan.isAnimationTick, !plan.isSlideInFlight, !plan.isInteractiveResize, !plan.isInteractiveMove,
+              !restoreEntries.isEmpty || !controller.axManager.deferredParkRequests.isEmpty,
+              controller.isNiriStrip(plan.workspaceId) else { return nil }
+        var incoming = controller.axManager.deferredParkDependencies(for: hiddenTokens)
+        for (entry, hidden) in restoreEntries
+            where hidden.offscreenSide != nil && entry.axRef != nil && frameChangeByToken[entry.token] != nil
+        {
+            incoming.insert(entry.windowId)
+        }
+        return incoming.isEmpty ? nil : incoming
     }
 
     private func applyHiddenEntries() {
