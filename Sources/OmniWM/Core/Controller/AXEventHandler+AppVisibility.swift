@@ -29,6 +29,9 @@ extension AXEventHandler {
     @discardableResult
     func handleAppHidden(pid: pid_t, source: WMEventSource = .ax) -> Bool {
         guard let controller = acceptAppVisibilityChange(hidden: true, pid: pid, source: source) else { return false }
+        if controller.deferredNiriFocusWarp?.token.pid == pid {
+            controller.deferredNiriFocusWarp = nil
+        }
         let entries = controller.workspaceManager.entries(forPid: pid)
         let affectedWorkspaceIds = Set(entries.map(\.workspaceId))
         controller.dwindleLayoutHandler.groupReveals.cancelPendingGroupReveals(pid: pid)
