@@ -35,6 +35,24 @@ python3 Scripts/interaction-baseline/summarize.py compare <run A> <run B>
 
 Each run folder holds `manifest.json` (revision, toolchain, displays, settings), `trials.ndjson` (one record per attempt), `events.ndjson` (every IPC event and fixture callback), `metrics/` (OmniWM's metrics before and after each block), `traces/` (attribution pass) and `logs/`.
 
+## Attribute focus and frame writes
+
+Run the same cases with the same seed, pacing and display setup on both revisions. For example, after building each revision and following the desktop precautions above, run
+
+```bash
+.build/interaction-baseline/bin/interaction-baseline run --pass attribution --cadence-ms 251 --seed 1 --quit-running-omniwm
+python3 Scripts/interaction-baseline/summarize.py .build/interaction-baseline/runs/<run>
+```
+
+Read the per-block and pooled distributions alongside their sample counts. `compare` still compares verified command endpoints. Trace capture adds overhead, so use the latency pass to measure the change in those endpoints.
+
+Both new sections use the target PID and window number of each attempt with a unique IPC intake. Their observation window runs from send through the later of completion and handler return. A matching window and time alone cannot establish which command caused the work.
+
+- **Focus Pipeline Timing** counts AX fact reads by start time when they returned the target window. Send-to-commit requires a single target activation commit. To measure the cost of building a focus event and the remaining time until receipt, the report matches the trial's receipt timestamp to one focus event in `events.ndjson`, then its ID to one target projection. Missing or ambiguous matches contribute no projection sample. The receipt interval includes work such as encoding and scheduling.
+- **AX Write Latency** counts window attempts by completion time, separately for ordinary and park writes. A batch can cover several windows, so the report omits batch totals. Attempt zero counts as skipped. Failures and retries contribute their measured durations, and only first attempts contribute queue time. The total excludes the queue. Phase values can be zero when a step was skipped or rounded down. Closing and SkyLight position writes are outside the recorder's scope.
+
+Coverage counts joined attempts whose trace contains the section. An absent section in an older run is unavailable. An empty one contributes no samples. A truncated trace, ring eviction or malformed timing record invalidates attribution for that block. Command endpoint results remain available.
+
 ## Cases
 
 | Case | Command | Verified when |
