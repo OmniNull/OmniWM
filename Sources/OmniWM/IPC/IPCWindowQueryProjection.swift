@@ -13,7 +13,6 @@ struct IPCWindowQueryProjection {
     private let fields: Set<String>?
     private let sort: IPCQuerySort?
     private let focusedToken: WindowToken?
-    private let visibleWorkspaceIds: Set<WorkspaceDescriptor.ID>
     private let windowOrderedInProvider: (UInt32) -> Bool?
 
     init(
@@ -28,19 +27,23 @@ struct IPCWindowQueryProjection {
         fields = IPCQuerySelection.requestedFieldSet(from: request)
         sort = request.sort
         focusedToken = controller.workspaceManager.nativeManagedFocusToken
-        visibleWorkspaceIds = controller.workspaceManager.visibleWorkspaceIds()
         self.windowOrderedInProvider = windowOrderedInProvider
     }
 
     func result() -> IPCWindowsQueryResult {
         let includesColumnIndex = IPCQuerySelection.include("column-index", in: fields)
         let includesFocusRank = IPCQuerySelection.include("focus-rank", in: fields)
+        let includesVisibility = IPCQuerySelection.include("is-visible", in: fields)
+        let includesAppHidden = IPCQuerySelection.include("is-app-hidden", in: fields)
+        let needsVisibility = selectors.visible == true || includesVisibility
+        let visibleWorkspaceIds = needsVisibility ? controller.workspaceManager.visibleWorkspaceIds() : []
         var focusRanks: [WindowToken: Int] = [:]
         if includesFocusRank || sort == .mru {
             controller.workspaceManager.indexWindowFocusRanks(into: &focusRanks)
         }
         let ranked = IPCQuerySelection.orderedWorkspaces(controller: controller).flatMap { workspace in
             let topology = controller.workspaceManager.layoutTopology(for: workspace.id)
+            let workspaceShown = needsVisibility && visibleWorkspaceIds.contains(workspace.id)
             let columnIndexByToken = includesColumnIndex
                 ? controller.niriLayoutHandler.columnSummary(for: workspace.id)?.columnIndexByToken
                 : nil
@@ -48,14 +51,19 @@ struct IPCWindowQueryProjection {
                 controller.workspaceManager.entries(in: workspace.id),
                 topology: topology
             )
-            .filter { entry in
-                matchesWindowQuery(entry)
-            }
-            .map { entry in
+            .compactMap { entry -> (Int?, IPCWindowQuerySnapshot)? in
+                guard matchesNonVisibilitySelectors(entry) else { return nil }
+                let isAppHidden = (needsVisibility || includesAppHidden)
+                    && controller.workspaceManager.isAppHidden(pid: entry.pid)
+                let isVisible = needsVisibility
+                    && entry.isModelVisible(workspaceShown: workspaceShown, appHidden: isAppHidden)
+                    && (windowOrderedInProvider(UInt32(entry.windowId)) ?? true)
+                guard selectors.visible != true || isVisible else { return nil }
                 let focusRank = focusRanks[entry.token]
                 return (focusRank, windowSnapshot(
                     from: entry,
                     isFullscreen: topology.isFullscreen(entry.token),
+                    visibility: (includesVisibility ? isVisible : nil, includesAppHidden ? isAppHidden : nil),
                     columnIndex: columnIndexByToken?[entry.token],
                     focusRank: includesFocusRank ? focusRank : nil
                 ))
@@ -76,6 +84,7 @@ struct IPCWindowQueryProjection {
     private func windowSnapshot(
         from entry: WindowState,
         isFullscreen: Bool,
+        visibility: (isVisible: Bool?, isAppHidden: Bool?),
         columnIndex: Int?,
         focusRank: Int?
     ) -> IPCWindowQuerySnapshot {
@@ -84,9 +93,7 @@ struct IPCWindowQueryProjection {
         let appInfo = controller.appInfoCache.info(for: entry.pid)
         let hosted = entry.target.hostedMetadata
         let hiddenState = controller.workspaceManager.hiddenState(for: entry.token)
-        let isAppHidden = controller.workspaceManager.isAppHidden(pid: entry.pid)
         let scratchpadIndex = controller.workspaceManager.scratchpadIndex(for: entry.token)
-        let isVisible = isWindowVisible(entry, isAppHidden: isAppHidden)
 
         return IPCWindowQuerySnapshot(
             id: IPCQuerySelection.include("id", in: fields) ? IPCWindowOpaqueID.encode(
@@ -114,8 +121,8 @@ struct IPCWindowQueryProjection {
                 : nil,
             isFocused: IPCQuerySelection.include("is-focused", in: fields) ? (entry.token == focusedToken) : nil,
             isFullscreen: IPCQuerySelection.include("is-fullscreen", in: fields) ? isFullscreen : nil,
-            isVisible: IPCQuerySelection.include("is-visible", in: fields) ? isVisible : nil,
-            isAppHidden: IPCQuerySelection.include("is-app-hidden", in: fields) ? isAppHidden : nil,
+            isVisible: visibility.isVisible,
+            isAppHidden: visibility.isAppHidden,
             isScratchpad: IPCQuerySelection.include("is-scratchpad", in: fields) ? scratchpadIndex != nil : nil,
             scratchpadIndex: IPCQuerySelection.include("scratchpad-index", in: fields) ? scratchpadIndex?
                 .rawValue : nil,
@@ -140,7 +147,7 @@ struct IPCWindowQueryProjection {
         return AXWindowService.framePreferFast(axRef)
     }
 
-    private func matchesWindowQuery(_ entry: WindowState) -> Bool {
+    private func matchesNonVisibilitySelectors(_ entry: WindowState) -> Bool {
         if let windowSelector = selectors.window {
             switch IPCWindowOpaqueID.validate(windowSelector, expectingSessionToken: sessionToken) {
             case let .valid(pid, windowId):
@@ -174,16 +181,6 @@ struct IPCWindowQueryProjection {
             return false
         }
 
-        if selectors.visible == true {
-            let isAppHidden = controller.workspaceManager.isAppHidden(pid: entry.pid)
-            if !isWindowVisible(
-                entry,
-                isAppHidden: isAppHidden
-            ) {
-                return false
-            }
-        }
-
         if selectors.floating == true, entry.mode != .floating {
             return false
         }
@@ -207,19 +204,5 @@ struct IPCWindowQueryProjection {
         }
 
         return true
-    }
-
-    private func isWindowVisible(
-        _ entry: WindowState,
-        isAppHidden: Bool
-    ) -> Bool {
-        guard entry.isModelVisible(
-            workspaceShown: visibleWorkspaceIds.contains(entry.workspaceId),
-            appHidden: isAppHidden
-        )
-        else {
-            return false
-        }
-        return windowOrderedInProvider(UInt32(entry.windowId)) ?? true
     }
 }
