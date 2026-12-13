@@ -75,6 +75,30 @@ final class StaleFrameWriteParkingTests: XCTestCase {
         XCTAssertNil(manager.frameLedger.lastAppliedFrame(for: windowId))
     }
 
+    func testDiscardedWriteWaitsForTheCurrentDeferredPark() throws {
+        let manager = AXManager()
+        let generations = LockedWindowGenerationMap()
+        let request = try makeRequest(manager: manager, generations: generations)
+        let discarded = successfulWrite(request, generations: generations)
+        let incoming = AXWindowRef(element: AXUIElementCreateApplication(pid + 1), windowId: windowId + 1)
+        let reveal = try XCTUnwrap(manager.stageFrameWrite(for: .init(
+            pid: pid + 1, window: incoming, frame: visibleFrame
+        )))
+        park(manager, window: request.expectedWindow)
+        manager.applyParkFramesParallel(
+            [.init(pid: pid, window: request.expectedWindow, frame: parkFrame)],
+            afterFrameWritesOf: [reveal.windowId], movingViaSkyLight: [windowId]
+        )
+        let queued = try XCTUnwrap(manager.pendingParkFrameRequest(for: windowId))
+        manager.handleFrameApplyResults([discarded], applyParkPosition: { _ in
+            XCTFail("The earlier write must not park the window ahead of the incoming frame")
+            return .submitted
+        })
+        XCTAssertEqual(manager.pendingParkFrameRequest(for: windowId)?.requestId, queued.requestId)
+        manager.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: reveal)])
+        XCTAssertNil(manager.pendingParkFrameRequest(for: windowId))
+    }
+
     func testCancellationBeforeWriteDoesNotReassertPark() throws {
         let manager = AXManager()
         let generations = LockedWindowGenerationMap()

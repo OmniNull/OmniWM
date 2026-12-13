@@ -95,6 +95,10 @@ extension AXManager {
         parkLedger.pendingParkFrameRequest(for: request.windowId)?.requestId == request.requestId
     }
 
+    func hasDeferredPark(for windowId: Int) -> Bool {
+        deferredParkRequests.contains { $0.request.windowId == windowId && isCurrentPark($0.request) }
+    }
+
     func releaseDeferredParkFrames(force: Bool = false) {
         deferredParkAwaitedWindowIds = deferredParkAwaitedWindowIds.filter(isAwaitingFrameWrite)
         guard force || deferredParkAwaitedWindowIds.isEmpty else { return }
