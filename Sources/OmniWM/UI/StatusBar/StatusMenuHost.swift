@@ -228,6 +228,7 @@ final class StatusMenuHost {
 
     func submenuEntered() {
         cancelHover()
+        presentation.notePointerUse()
         presentation.highlightedBranch = presentation.expandedPage
     }
 
