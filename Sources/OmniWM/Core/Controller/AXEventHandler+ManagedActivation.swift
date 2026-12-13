@@ -358,6 +358,7 @@ extension AXEventHandler {
         }
         if observation.shouldConfirmRequest,
            controller.moveMouseToFocusedWindowEnabled,
+           entry.mode == .floating || !controller.niriLayoutHandler.hasScrollAnimation(for: entry.workspaceId),
            !suppressesMouseWarp(for: entry.token),
            controller.intentLedger.allowsMouseToFocusedWarp(for: entry.token),
            controller.workspaceManager.nativeManagedFocusToken == entry.token

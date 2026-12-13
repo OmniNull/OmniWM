@@ -734,21 +734,58 @@ final class RuntimeArchitectureTests: XCTestCase {
             pid: 765_703,
             windowId: 765_803
         )
+        let controller = fixture.controller
+        let workspaceId = fixture.entry.workspaceId
+        let token = fixture.entry.token
+        let monitor = try XCTUnwrap(controller.workspaceManager.monitor(for: workspaceId))
+        let node = try XCTUnwrap(controller.niriEngine?.findNode(for: token, in: workspaceId))
+        let movingFrame = try XCTUnwrap(node.renderedFrame).offsetBy(dx: 70, dy: 0)
+        node.renderedFrame = movingFrame
+        XCTAssertTrue(controller.niriLayoutHandler.registerScrollAnimation(workspaceId, on: monitor.displayId))
         var warpedPoints: [CGPoint] = []
-        fixture.controller.warpMouseCursorPosition = { warpedPoints.append($0) }
-        fixture.controller.currentMouseLocation = { CGPoint(x: -10_000, y: -10_000) }
+        controller.warpMouseCursorPosition = { warpedPoints.append($0) }
+        controller.currentMouseLocation = {
+            warpedPoints.last.map { ScreenCoordinateSpace.toAppKit(point: $0) } ?? CGPoint(x: -10_000, y: -10_000)
+        }
 
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: fixture.entry,
+            isWorkspaceActive: true,
+            appFullscreen: false,
+            activeRequestId: fixture.requestId
+        )
+        XCTAssertTrue(warpedPoints.isEmpty)
+
+        controller.niriLayoutHandler.tickScrollAnimation(targetTime: 0, displayId: monitor.displayId)
+
+        let settledFrame = try XCTUnwrap(controller.preferredKeyboardFocusFrame(for: token))
+        XCTAssertNotEqual(movingFrame.center, settledFrame.center)
+        XCTAssertEqual(warpedPoints, [ScreenCoordinateSpace.toWindowServer(point: settledFrame.center)])
+    }
+
+    @MainActor
+    func testSettlingAnotherNiriWorkspaceDoesNotWarpToFocusedWindow() throws {
+        let fixture = try Self.managedNiriActivationFixture(
+            origin: .keyboardOrProgrammatic,
+            pid: 765_708,
+            windowId: 765_808
+        )
+        let controller = fixture.controller
+        let (left, right) = Self.horizontallyAdjacentUnequalMonitors()
+        controller.workspaceManager.applyMonitorConfigurationChange([left, right])
+        let other = try XCTUnwrap(controller.workspaceManager.activeWorkspaceOrFirst(on: right.id))
+        XCTAssertNotEqual(other.id, fixture.entry.workspaceId)
+        controller.currentMouseLocation = { CGPoint(x: -10_000, y: -10_000) }
+        controller.warpMouseCursorPosition = { _ in XCTFail("Unexpected warp to a different workspace") }
         Self.confirmManagedNiriFocus(
-            controller: fixture.controller,
+            controller: controller,
             entry: fixture.entry,
             requestId: fixture.requestId
         )
-        try Self.settleNiriAnimation(
-            controller: fixture.controller,
-            workspaceId: fixture.entry.workspaceId
-        )
 
-        XCTAssertEqual(warpedPoints.count, 1)
+        try Self.settleNiriAnimation(controller: controller, workspaceId: other.id)
+
+        XCTAssertFalse(controller.niriLayoutHandler.hasScrollAnimation(for: other.id))
     }
 
     @MainActor
