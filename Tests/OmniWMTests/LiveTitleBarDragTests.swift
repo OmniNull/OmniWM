@@ -373,7 +373,8 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
     }
 
     func testTheGrabOffsetSurvivesMovementBeforeTheDragTargetIsKnown() throws {
-        try checkOffCentreDrop(pid: 938_393, movementBeforeAnnotation: 100)
+        let earlyWindowTranslation: CGFloat = 100
+        try checkOffCentreDrop(pid: 938_393, movementBeforeAnnotation: earlyWindowTranslation)
     }
 
     private func checkOffCentreDrop(pid: pid_t, movementBeforeAnnotation: CGFloat? = nil) throws {
@@ -386,7 +387,8 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         let start = try fixture.frame(dragged)
         fixture.reported.frame = start
         fixture.handler.nativeWindowFrameProvider = { [reported = fixture.reported] _ in reported.frame }
-        let grab = CGPoint(x: start.minX + 20, y: start.maxY - 10)
+        let grab = CGPoint(x: start.minX + Fixture.titleBarInset * 2, y: start.maxY - Fixture.titleBarInset)
+        let initialMotion = Fixture.titleBarInset / 2
         XCTAssertFalse(fixture.handler.dispatchMouseDown(
             at: grab,
             modifiers: [],
@@ -395,22 +397,23 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         if let movementBeforeAnnotation {
             fixture.reported.frame = start.offsetBy(dx: movementBeforeAnnotation, dy: 0)
             fixture.handler.dispatchAnnotatedLeftMouseDragged(
-                at: CGPoint(x: grab.x + max(5, movementBeforeAnnotation), y: grab.y),
+                at: CGPoint(x: grab.x + max(initialMotion, movementBeforeAnnotation), y: grab.y),
                 windowIdUnderPointer: dragged.windowId
             )
         } else {
-            fixture.drag(to: CGPoint(x: grab.x + 5, y: grab.y))
+            fixture.drag(to: CGPoint(x: grab.x + initialMotion, y: grab.y))
         }
-        try fixture.macOSMoves(dragged, to: start.offsetBy(dx: (movementBeforeAnnotation ?? 0) + 5, dy: 0))
+        let moved = (movementBeforeAnnotation ?? 0) + initialMotion
+        try fixture.macOSMoves(dragged, to: start.offsetBy(dx: moved, dy: 0))
         XCTAssertTrue(fixture.handler.isLiveColumnDragActive)
         let offset = start.midX - grab.x
 
         let targetFrame = try fixture.frame(target)
         let pointer = CGPoint(x: targetFrame.midX - offset, y: targetFrame.maxY - targetFrame.height / 4)
         XCTAssertLessThan(pointer.x, targetFrame.minX + targetFrame.width / 3)
-        XCTAssertEqual(fixture.handler.liveDragReference(pointer).x, targetFrame.midX, accuracy: 0.5)
+        XCTAssertEqual(fixture.handler.liveDragReference(pointer).x, targetFrame.midX)
         fixture.drag(to: pointer)
-        clock.now += 0.2
+        clock.now += MoveConfiguration.liveHoverDelay
         fixture.handler.liveDragSession?.hoverTimer?.fire()
 
         XCTAssertNotNil(fixture.engine.liveColumnMove?.landing)

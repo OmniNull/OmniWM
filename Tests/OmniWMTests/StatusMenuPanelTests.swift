@@ -734,7 +734,7 @@ final class StatusMenuPanelTests: XCTestCase {
         defer { fixture.cleanup() }
         fixture.showOnlyBranchRows()
         fixture.show()
-        fixture.seedSubmenuRows()
+        let row = try XCTUnwrap(fixture.seedSubmenuRows()[.advanced])
         fixture.flush()
         let host = fixture.host
         let panel = try XCTUnwrap(host.panel)
@@ -754,12 +754,13 @@ final class StatusMenuPanelTests: XCTestCase {
         let showsFocusRing = presentation.showsFocusRing
         func move(_ x: CGFloat) {
             focus.resumePointerFocus(
-                .active(CGPoint(x: x, y: 4)), over: .action(StatusMenuPage.advanced.title), isEnabled: true,
+                .active(CGPoint(x: x, y: row.height / 2)), over: .action(StatusMenuPage.advanced.title),
+                isEnabled: true,
                 keyboardOwnsSelection: showsFocusRing, onHover: hover
             )
         }
 
-        move(4)
+        move(row.width / 4)
         XCTAssertFalse(presentation.showsFocusRing)
         XCTAssertFalse(presentation.showsBranchHighlight(.diagnostics))
         XCTAssertEqual(StatusMenuRowCue(
@@ -767,7 +768,7 @@ final class StatusMenuPanelTests: XCTestCase {
             isBranchHighlighted: presentation.showsBranchHighlight(.advanced)
         ), .highlight)
         let dwell = try XCTUnwrap(host.hoverTask)
-        move(8)
+        move(row.width / 2)
         XCTAssertEqual(host.hoverTask, dwell)
         try await fixture.elapseHoverDwell()
         XCTAssertEqual(presentation.expandedPage, .advanced)
@@ -796,9 +797,10 @@ final class StatusMenuPanelTests: XCTestCase {
         )
         XCTAssertTrue(selections.isEmpty)
 
-        for x in [4, 8] {
+        let onePointRight = CGPoint(x: 1, y: 0)
+        for point in [CGPoint.zero, onePointRight] {
             focus.resumePointerFocus(
-                .active(CGPoint(x: x, y: 4)), over: row, isEnabled: true,
+                .active(point), over: row, isEnabled: true,
                 keyboardOwnsSelection: presentation.showsFocusRing, onHover: hover
             )
         }

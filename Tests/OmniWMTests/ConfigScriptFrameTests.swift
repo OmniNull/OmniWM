@@ -310,7 +310,8 @@ final class ConfigScriptFrameTests: XCTestCase {
         let first = base.token(1)
         let window = try XCTUnwrap(base.manager.entry(for: first)?.axRef)
         let ax = base.controller.axManager
-        let (left, right) = displays[0].visibleFrame.divided(atDistance: 600, from: .minXEdge)
+        let visible = displays[0].visibleFrame
+        let (left, right) = visible.divided(atDistance: visible.width / 2, from: .minXEdge)
         XCTAssertNotNil(ax.stageFrameWrite(for: .init(pid: first.pid, window: window, frame: left)))
 
         XCTAssertEqual(

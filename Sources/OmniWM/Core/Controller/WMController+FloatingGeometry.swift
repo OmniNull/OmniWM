@@ -14,7 +14,6 @@ extension WMController {
               let monitor = workspaceManager.monitorForWorkspace(entry.workspaceId)
         else { return false }
         let targetFrame = FloatingFrameGeometry.clamped(frame, in: monitor.visibleFrame)
-        // Placing one float must not cancel queued frame writes for its neighbors.
         withRuntimeFrameJobCancellationSuppressed {
             workspaceManager.updateFloatingGeometry(
                 frame: targetFrame, for: entry.token, referenceMonitor: monitor, restoreToFloating: true
