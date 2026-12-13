@@ -3,6 +3,7 @@
 
 extension SurfaceReconciler {
     func noteSessionStateChanged(_ scope: SessionSurfaceInvalidationScope) {
+        checkSelectedTabWhenFocused()
         if inactiveDimmer.isEngaged { inactiveDimmer.noteFocusChanged() }
         switch scope {
         case .full:
