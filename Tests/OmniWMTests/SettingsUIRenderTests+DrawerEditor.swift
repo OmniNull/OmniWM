@@ -138,7 +138,7 @@ import XCTest
                     "Island",
                     "Drawers"
                 ],
-                editorFormScrollOffset: state == .inspector ? windowClass.dark ? 420 : 300 : nil
+                editorFormAnchor: state == .inspector ? "Hover Area Depth" : nil
             ) { scale in
                 let editor = await ready.value()
                 XCTAssertEqual(editor.surface, .drawers)

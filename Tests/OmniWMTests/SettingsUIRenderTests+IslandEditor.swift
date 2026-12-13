@@ -43,7 +43,7 @@ import XCTest
                                 "Bar",
                                 "Island", "Drawers"
                             ],
-                            editorFormScrollOffset: state.scrollOffset(dark: windowClass.dark)
+                            editorFormAnchor: state.formAnchor
                         ) { scale in
                             try await self.verifyIslandEditor(
                                 try await ready.value(), state: state, windowClass: windowClass, scale: scale
@@ -129,12 +129,12 @@ import XCTest
                 self == .component || self == .componentOptions || self == .dirtyDraft
             }
 
-            func scrollOffset(dark: Bool) -> CGFloat? {
+            var formAnchor: String? {
                 switch self {
-                case .inspector,
-                     .component: dark ? 415 : 390
-                case .componentOptions: dark ? 530 : 430
-                case .styleDefined: 160
+                case .inspector: "Expanded width"
+                case .component: "Enabled"
+                case .componentOptions: "Options"
+                case .styleDefined: "Placement"
                 default: nil
                 }
             }

@@ -41,7 +41,7 @@ import XCTest
                         try await render(
                             root, fixture: fixture, windowClass: windowClass, section: .styles,
                             name: "settings-editor-\(state.rawValue)-\(windowClass.suffix)",
-                            requiredText: state.labels, scrollEditorForm: state == .widget || state == .display
+                            requiredText: state.labels, editorFormAnchor: state.formAnchor
                         ) { scale in
                             let editor = try await ready.value()
                             try await self.prepareEditorPreviews(editor, dark: windowClass.dark, scale: scale)
@@ -77,6 +77,14 @@ import XCTest
 
             var profile: String {
                 self == .active || self == .widget ? "default" : "lake"
+            }
+
+            var formAnchor: String? {
+                switch self {
+                case .widget: "Source"
+                case .display: "Style default"
+                default: nil
+                }
             }
 
             var labels: [String] {
