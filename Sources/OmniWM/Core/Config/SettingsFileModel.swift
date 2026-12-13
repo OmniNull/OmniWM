@@ -96,6 +96,7 @@ extension SettingsFileModel.General {
     }
 
     func applyWorkspaceBehavior(to export: inout SettingsExport) {
+        export.workspaceSlideDirection = workspaceSlideDirection ?? .swipe
         export.workspaceAutoBackAndForth = workspaceAutoBackAndForth ?? false
         export.workspaceSwitchWrapAround = workspaceSwitchWrapAround ?? true
         export.restoreReopenedAppWindows = restoreReopenedAppWindows ?? false
@@ -257,7 +258,6 @@ extension SettingsFileModel {
             animationsEnabled: general.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(general.animationSpeed ?? 1),
             slideWorkspaceSwitches: general.slideWorkspaceSwitches ?? false,
-            workspaceSlideDirection: general.workspaceSlideDirection ?? .swipe,
             pausePalettePasteDuringSecureInput: general.pausePalettePasteDuringSecureInput ?? true,
             showSecureInputExplanation: general.showSecureInputExplanation ?? true,
             launcher: launcher,

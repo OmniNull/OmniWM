@@ -41,7 +41,6 @@ extension SettingsStore {
             animationsEnabled: animationsEnabled,
             animationSpeed: animationSpeed,
             slideWorkspaceSwitches: slideWorkspaceSwitches,
-            workspaceSlideDirection: workspaceSlideDirection,
             pausePalettePasteDuringSecureInput: pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: showSecureInputExplanation,
             launcher: launcher,
@@ -59,6 +58,7 @@ extension SettingsStore {
     private func exportAppearance(into export: inout SettingsExport) {
         export.tabRailAppIcons = tabRailAppIcons
         export.tabRailMode = tabRailMode
+        export.workspaceSlideDirection = workspaceSlideDirection
     }
 
     func applyServiceSettings(_ export: SettingsExport) {
