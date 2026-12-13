@@ -157,6 +157,44 @@ final class ObservedMinimumSizeClampTests: XCTestCase {
         }
     }
 
+    func testTerminalSizeRefusalIgnoresNativeFullscreenGeometryDuringRestore() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let screen = CGRect(x: -2_560, y: 150, width: 2_560, height: 1_440)
+        let desktop = CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: 1_410)
+        let monitor = Monitor(
+            id: .init(displayId: 467_602),
+            displayId: 467_602,
+            frame: screen,
+            visibleFrame: desktop,
+            hasNotch: false,
+            name: "Native fullscreen"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let existing = ObservedSizeEvidence(minSize: CGSize(width: 500, height: 400))
+        XCTAssertTrue(manager.setObservedSizeEvidence(existing, for: fixture.token))
+        func refuse(_ observed: CGRect) {
+            fixture.controller.axEventHandler.handleTerminalFrameRefusal(AXFrameTerminalRefusal(
+                pid: fixture.token.pid,
+                windowId: fixture.token.windowId,
+                targetFrame: CGRect(x: screen.minX + 8, y: screen.minY + 8, width: 2_544, height: 1_390),
+                observedFrame: observed,
+                failureReason: .sizeWriteFailed(.cannotComplete)
+            ))
+        }
+
+        manager.setLayoutReason(.nativeFullscreen, for: fixture.token)
+        refuse(desktop)
+        XCTAssertEqual(manager.observedSizeEvidence(for: fixture.token), existing)
+
+        manager.setLayoutReason(.standard, for: fixture.token)
+        refuse(screen)
+        XCTAssertEqual(manager.observedSizeEvidence(for: fixture.token), existing)
+
+        refuse(desktop)
+        XCTAssertEqual(manager.observedSizeEvidence(for: fixture.token)?.minSize, desktop.size)
+    }
+
     func testObservedMinimumSurvivesFrameInvalidationAndRepacksThreeColumns() throws {
         let fixture = try makeFixture()
         let controller = fixture.controller
