@@ -358,11 +358,14 @@ extension OverviewViewportProjection {
     }
 
     @discardableResult
-    func panStrip(_ workspaceId: WorkspaceDescriptor.ID, by delta: CGFloat, on monitorId: Monitor.ID) -> Bool {
+    func panStrip(
+        _ workspaceId: WorkspaceDescriptor.ID, by delta: CGFloat, on monitorId: Monitor.ID,
+        dragging: Bool = false
+    ) -> Bool {
         activeInteractionMonitorId = monitorId
         var panned = false
         mutateLayout(for: monitorId) { layout in
-            panned = layout.panStrip(workspaceId, by: delta)
+            panned = layout.panStrip(workspaceId, by: delta, dragging: dragging)
         }
         return panned
     }

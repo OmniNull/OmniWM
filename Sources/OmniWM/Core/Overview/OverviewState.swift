@@ -271,13 +271,18 @@ struct OverviewLayout {
         niriColumnsByWorkspace[workspaceId]?.first { $0.windowHandles.contains(handle) }
     }
 
-    func stripPanRange(for workspaceId: WorkspaceDescriptor.ID) -> ClosedRange<CGFloat> {
+    func stripPanRange(for workspaceId: WorkspaceDescriptor.ID, dragging: Bool = false) -> ClosedRange<CGFloat> {
         guard let section = workspaceSections.first(where: { $0.workspaceId == workspaceId }),
               !section.ribbonFrame.isEmpty
         else { return 0 ... 0 }
-        let content = section.windows.lazy.filter { $0.isTiled && !$0.isViewportAnchored }
+        var content = section.windows.lazy.filter { $0.isTiled && !$0.isViewportAnchored }
             .reduce(CGRect.null) { $0.union($1.overviewFrame) }
         guard !content.isNull else { return 0 ... 0 }
+        if dragging, let zones = niriColumnDropZonesByWorkspace[workspaceId],
+           let first = zones.first, let last = zones.last
+        {
+            content = content.union(first.frame).union(last.frame)
+        }
         let axis = OverviewRibbonAxis(section.orientation)
         let leading = axis.minimum(section.ribbonFrame) - axis.minimum(content)
         let trailing = axis.maximum(section.ribbonFrame) - axis.maximum(content)
@@ -288,13 +293,13 @@ struct OverviewLayout {
     }
 
     @discardableResult
-    mutating func panStrip(_ workspaceId: WorkspaceDescriptor.ID, by delta: CGFloat) -> Bool {
+    mutating func panStrip(_ workspaceId: WorkspaceDescriptor.ID, by delta: CGFloat, dragging: Bool = false) -> Bool {
         guard let sectionIndex = workspaceSections.firstIndex(where: { $0.workspaceId == workspaceId }) else {
             return false
         }
         return translateStrip(
             at: sectionIndex,
-            by: delta.clamped(to: stripPanRange(for: workspaceId))
+            by: delta.clamped(to: stripPanRange(for: workspaceId, dragging: dragging))
         )
     }
 

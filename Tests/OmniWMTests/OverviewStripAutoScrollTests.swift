@@ -142,8 +142,8 @@ final class OverviewStripAutoScrollTests: XCTestCase {
         return OverviewStack(overview: overview, projection: projection, drag: drag)
     }
 
-    func testDraggingThumbnailToRightBandProducesPositiveHorizontalPanAndScrollsStrip() throws {
-        let fixture = try makeFixture(windowCount: 5)
+    func testDraggingThumbnailToEitherEndReachesTheOuterColumnDropZone() throws {
+        let fixture = try makeFixture(windowCount: 6)
         defer { fixture.drag.cancelDrag() }
         let layout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitor.id])
         let section = try XCTUnwrap(layout.workspaceSections.first { $0.workspaceId == fixture.workspaceId })
@@ -151,7 +151,7 @@ final class OverviewStripAutoScrollTests: XCTestCase {
 
         fixture.drag.beginDrag(on: fixture.monitor.id, handle: fixture.handle, startPoint: .zero)
         let rightBandPoint = CGPoint(
-            x: section.ribbonFrame.maxX - 10,
+            x: section.ribbonFrame.maxX - 1,
             y: section.ribbonFrame.midY - layout.scrollOffset
         )
         XCTAssertNotNil(layout.workspaceSection(at: rightBandPoint))
@@ -170,6 +170,24 @@ final class OverviewStripAutoScrollTests: XCTestCase {
         let updatedLayout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitor.id])
         let pan = updatedLayout.stripPanByWorkspace[fixture.workspaceId] ?? 0
         XCTAssertNotEqual(pan, 0)
+
+        autoScroll.advance(by: 10)
+        let columns = try XCTUnwrap(layout.niriColumnsByWorkspace[fixture.workspaceId])
+        XCTAssertEqual(
+            fixture.projection.layoutsByMonitor[fixture.monitor.id]?.dragTarget,
+            .niriColumnInsert(workspaceId: fixture.workspaceId, insertIndex: columns.count)
+        )
+
+        fixture.drag.cancelDrag()
+        let last = try XCTUnwrap(columns.last?.windowHandles.first)
+        fixture.drag.beginDrag(on: fixture.monitor.id, handle: last, startPoint: .zero)
+        let leftBandPoint = CGPoint(x: section.ribbonFrame.minX + 1, y: rightBandPoint.y)
+        fixture.drag.updateDrag(on: fixture.monitor.id, at: leftBandPoint)
+        autoScroll.advance(by: 10)
+        XCTAssertEqual(
+            fixture.projection.layoutsByMonitor[fixture.monitor.id]?.dragTarget,
+            .niriColumnInsert(workspaceId: fixture.workspaceId, insertIndex: 0)
+        )
     }
 
     func testVerticalStripScrollsAlongItsOwnAxis() {
