@@ -77,17 +77,9 @@ extension ShellNotificationAccessibility.Session {
               frame.midX.isFinite, frame.midY.isFinite
         else { throw ShellNotificationAccessibility.ActionFailure(outcome: .unavailable) }
         let point = frame.center
-        var coveringPanels = DispatchQueue.main.sync {
-            ShellFocusPanel.beginMousePassThrough(at: point)
-        }
-        func endPassThrough() {
-            guard !coveringPanels.isEmpty else { return }
-            let panels = coveringPanels
-            coveringPanels = []
-            DispatchQueue.main.sync { panels.forEach { $0.endMousePassThrough() } }
-        }
-        defer { endPassThrough() }
-        let clockReady = try uncoverClock(clock, at: point, holding: &coveringPanels)
+        let passThrough = DispatchQueue.main.sync { ClockPassThrough(at: point) }
+        defer { DispatchQueue.main.sync { passThrough.end() } }
+        let clockReady = try uncoverClock(clock, at: point, passThrough: passThrough)
         guard clockReady,
               !CGEventSource.buttonState(.combinedSessionState, button: .left),
               let source = CGEventSource(stateID: .hidSystemState),
@@ -113,9 +105,12 @@ extension ShellNotificationAccessibility.Session {
         post(down, up, from: source)
         didDispatchHistoryOpen = true
         trace("native.clock.click")
-        if !coveringPanels.isEmpty {
+        if DispatchQueue.main.sync(execute: { passThrough.isActive }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                MainActor.assumeIsolated { passThrough.end() }
+            }
             try waitForHistoryToBeginOpening()
-            endPassThrough()
+            DispatchQueue.main.sync { passThrough.end() }
         }
         return try waitForOpenedHistory()
     }
@@ -129,19 +124,13 @@ extension ShellNotificationAccessibility.Session {
         }
     }
 
-    private func uncoverClock(
-        _ clock: AXUIElement,
-        at point: CGPoint,
-        holding panels: inout [ShellFocusPanel]
-    ) throws -> Bool {
-        if try waitForClock(clock, at: point, within: panels.isEmpty ? 0 : 0.25) { return true }
-        if ownWindowMayBeAtPoint(point) {
-            let held = panels
-            let framing = DispatchQueue.main.sync {
-                ShellFocusPanel.beginMousePassThrough(at: point, includingTransparentContent: true, excluding: held)
-            }
-            panels += framing
-            if !framing.isEmpty, try waitForClock(clock, at: point, within: 0.25) { return true }
+    private func uncoverClock(_ clock: AXUIElement, at point: CGPoint, passThrough: ClockPassThrough) throws -> Bool {
+        let holdsPanels = DispatchQueue.main.sync { passThrough.isActive }
+        if try waitForClock(clock, at: point, within: holdsPanels ? 0.25 : 0) { return true }
+        if ownWindowMayBeAtPoint(point), DispatchQueue.main.sync(execute: { passThrough.includeFramingPanels() }),
+           try waitForClock(clock, at: point, within: 0.25)
+        {
+            return true
         }
         return try revealMenuBar(clock, at: point)
     }
@@ -203,5 +192,34 @@ extension ShellNotificationAccessibility.Session {
             == .success, let hit
         else { return false }
         return CFEqual(hit, clock)
+    }
+}
+
+@MainActor
+private final class ClockPassThrough {
+    private let point: CGPoint
+    private var panels: [ShellFocusPanel]
+
+    var isActive: Bool {
+        !panels.isEmpty
+    }
+
+    init(at point: CGPoint) {
+        self.point = point
+        panels = ShellFocusPanel.beginMousePassThrough(at: point)
+    }
+
+    func includeFramingPanels() -> Bool {
+        let framing = ShellFocusPanel.beginMousePassThrough(
+            at: point, includingTransparentContent: true, excluding: panels
+        )
+        panels += framing
+        return !framing.isEmpty
+    }
+
+    func end() {
+        let ended = panels
+        panels = []
+        ended.forEach { $0.endMousePassThrough() }
     }
 }
