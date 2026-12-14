@@ -15,6 +15,15 @@ private struct MonitorSelectionRank {
 }
 
 extension WorkspaceManager {
+    func matchesDisplayFrame(_ frame: CGRect) -> Bool {
+        for index in monitors.indices
+            where frame.approximatelyEqual(to: monitors[index].frame, tolerance: FrameTolerance.screenMatch)
+        {
+            return true
+        }
+        return false
+    }
+
     func monitorForWorkspace(_ workspaceId: WorkspaceDescriptor.ID) -> Monitor? {
         guard let monitorId = resolvedWorkspaceMonitorId(for: workspaceId) else { return nil }
         return monitor(byId: monitorId)

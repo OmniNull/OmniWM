@@ -51,9 +51,7 @@ extension WMController {
               entry.mode == .tiling,
               entry.layoutReason == .standard,
               entry.hiddenState == nil,
-              !workspaceManager.monitors.contains(where: {
-                  refusal.observedFrame.approximatelyEqual(to: $0.frame, tolerance: FrameTolerance.screenMatch)
-              })
+              !workspaceManager.matchesDisplayFrame(refusal.observedFrame)
         else {
             return
         }

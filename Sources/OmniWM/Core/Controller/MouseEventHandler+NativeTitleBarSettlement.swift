@@ -4,6 +4,12 @@
 import AppKit
 import Foundation
 
+extension MouseInputState.NativeTitleBarDrag {
+    fileprivate var resizeReferenceFrame: CGRect? {
+        adoptionStartFrame ?? pendingWriteStartFrame ?? liveStartFrame
+    }
+}
+
 extension MouseEventHandler {
     func handleNativeTitleBarDragFrameChanged(for entry: WindowState) -> Bool {
         guard entry.hiddenState == nil else {
@@ -144,13 +150,29 @@ extension MouseEventHandler {
         return true
     }
 
+    func settleNativeFullscreenIfNeeded(
+        _ drag: borrowing MouseInputState.NativeTitleBarDrag,
+        entry: WindowState,
+        observedFrame: CGRect?,
+        controller: WMController
+    ) -> Bool {
+        guard drag.pointerWasDragged,
+              let observedFrame, let press = drag.pressLocation,
+              let start = drag.resizeReferenceFrame,
+              start.contains(press), !Self.isNativeResizePress(at: press, in: start),
+              controller.workspaceManager.matchesDisplayFrame(observedFrame),
+              controller.isNiriStrip(entry.workspaceId)
+        else { return false }
+        state.nativeTitleBarDrag = nil
+        return true
+    }
+
     private func settleAwaitedNativeTitleBarFrame(
         _ entry: WindowState, drag: MouseInputState.NativeTitleBarDrag
     ) -> Bool {
         var drag = drag
-        if controller?.niriLayoutHandler.hasScrollAnimation(for: entry.workspaceId) == true {
-            return false
-        }
+        guard let controller,
+              !controller.niriLayoutHandler.hasScrollAnimation(for: entry.workspaceId) else { return false }
         let observedFrame = terminalNativeWindowFrame(for: entry)
         let settledDisplay = settleNativeCrossDisplayMoveIfNeeded(entry, observedFrame: observedFrame)
         if !settledDisplay, let observedFrame,
@@ -161,14 +183,17 @@ extension MouseEventHandler {
             state.nativeTitleBarDrag = drag
             return true
         }
-        if drag.pointerWasDragged, state.scriptGeometryPress != nil, let controller {
+        if drag.pointerWasDragged, state.scriptGeometryPress != nil {
             observeReleasedTiledScriptGeometry(entry.token, frame: observedFrame, controller: controller)
         }
         if settledDisplay { return true }
+        if settleNativeFullscreenIfNeeded(drag, entry: entry, observedFrame: observedFrame, controller: controller) {
+            return true
+        }
         if adoptLateNativeResizeIfNeeded(drag, entry: entry, observedFrame: observedFrame) {
             return true
         }
-        if let pendingFrame = controller?.axManager.pendingFrameWrite(for: entry.windowId) {
+        if let pendingFrame = controller.axManager.pendingFrameWrite(for: entry.windowId) {
             awaitNativeTitleBarDragFrameWrite(
                 pendingFrame,
                 entry: entry,
@@ -179,7 +204,7 @@ extension MouseEventHandler {
         if observedFrame == nil, drag.issuedUnreadableCorrection {
             drag.receivedFrameChange = true
             state.nativeTitleBarDrag = drag
-            controller?.axManager.invalidateAppliedFrame(for: entry.windowId)
+            controller.axManager.invalidateAppliedFrame(for: entry.windowId)
             return true
         }
         if adoptNativeResizeIfEligible(&drag, entry: entry, observedFrame: observedFrame) {
@@ -202,7 +227,7 @@ extension MouseEventHandler {
         guard let controller,
               controller.isNiriStrip(entry.workspaceId),
               let observedFrame,
-              let start = drag.adoptionStartFrame ?? drag.pendingWriteStartFrame ?? drag.liveStartFrame,
+              let start = drag.resizeReferenceFrame,
               abs(observedFrame.width - start.width) > FrameTolerance.screenMatch
               || abs(observedFrame.height - start.height) > FrameTolerance.screenMatch,
               drag.pressLocation != nil, drag.releaseLocation != nil, entry.axRef != nil

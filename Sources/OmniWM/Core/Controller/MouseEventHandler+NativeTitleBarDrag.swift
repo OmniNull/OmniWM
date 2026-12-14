@@ -396,7 +396,8 @@ extension MouseEventHandler {
             drag,
             entry: entry,
             observedFrame: observedFrame,
-            needsCorrection: needsCorrection
+            needsCorrection: needsCorrection,
+            controller: controller
         )
     }
 
@@ -404,7 +405,8 @@ extension MouseEventHandler {
         _ drag: MouseInputState.NativeTitleBarDrag,
         entry: WindowState,
         observedFrame: CGRect?,
-        needsCorrection: Bool
+        needsCorrection: Bool,
+        controller: WMController
     ) {
         var drag = drag
         if settleNativeCrossDisplayMoveIfNeeded(entry, observedFrame: observedFrame) { return }
@@ -418,6 +420,9 @@ extension MouseEventHandler {
             return
         }
 
+        if settleNativeFullscreenIfNeeded(drag, entry: entry, observedFrame: observedFrame, controller: controller) {
+            return
+        }
         if adoptNativeResizeIfEligible(&drag, entry: entry, observedFrame: observedFrame) {
             state.nativeTitleBarDrag = drag
             return

@@ -1872,6 +1872,58 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         }
     }
 
+    func testALateWholeDisplayFrameAfterAnInteriorTitleBarClickLeavesTheColumnAlone() throws {
+        let fixture = try makeFixture(.niri, pid: 839_001)
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+        let before = try fixture.frames()
+        let drag = try beginEdgeDrag(fixture, of: fixture.tokens[0])
+        fixture.handler.dispatchMouseUp(at: drag.start.center)
+        XCTAssertEqual(fixture.phase, .awaitingFrameChange)
+
+        _ = try report(fixture.monitor.frame, for: drag, in: fixture)
+
+        XCTAssertEqual(try fixture.frames(), before)
+        XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
+    }
+
+    func testAWholeDisplayFrameShownBeforeAnInteriorTitleBarReleaseLeavesTheColumnAlone() throws {
+        let fixture = try makeFixture(.niri, pid: 839_002)
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+        let before = try fixture.frames()
+        let drag = try beginEdgeDrag(fixture, of: fixture.tokens[0])
+        _ = try report(fixture.monitor.frame, for: drag, in: fixture)
+
+        fixture.handler.dispatchMouseUp(at: drag.start.center)
+
+        XCTAssertEqual(try fixture.frames(), before)
+        XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
+    }
+
+    func testALateWholeDisplayFrameAfterAnEdgePressIsStillAdopted() throws {
+        let fixture = try makeFixture(.niri, pid: 839_003)
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+        let token = fixture.tokens[0]
+        let start = try fixture.frame(token)
+        let press = CGPoint(x: start.maxX - NiriLayoutEngine.doubleClickEdgeInset / 2, y: start.midY)
+        XCTAssertTrue(MouseEventHandler.isNativeResizePress(at: press, in: start))
+        let drag = try beginEdgeDrag(
+            fixture,
+            of: token,
+            at: press,
+            draggedTo: CGPoint(x: (press.x + FrameTolerance.frameWrite).nextUp, y: press.y)
+        )
+        fixture.handler.dispatchMouseUp(at: press)
+        XCTAssertEqual(fixture.phase, .awaitingFrameChange)
+
+        XCTAssertTrue(try report(fixture.monitor.frame, for: drag, in: fixture))
+
+        XCTAssertGreaterThan(try fixture.frame(token).width, start.width + FrameTolerance.frameWrite)
+        XCTAssertEqual(fixture.phase, .awaitingCorrection)
+    }
+
     func testDelayedResizeAfterASettledCorrectionIsCorrected() throws {
         let fixture = try makeFixture(.niri, portrait: true, pid: 834_042)
         let blocker = blockRefreshes(fixture)
