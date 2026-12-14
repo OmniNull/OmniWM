@@ -12,8 +12,9 @@ extension WorkspaceNavigationHandler {
         moveFocusedWindowToMonitor(direction: direction, focusPolicy: .configured)
     }
 
-    func moveWindowAcrossMonitorAtEdge(direction: Direction) {
-        _ = moveFocusedWindowToMonitor(direction: direction, focusPolicy: .alwaysFollow)
+    func moveWindowAcrossMonitorAtEdge(direction: Direction) -> ExternalCommandResult {
+        let result = moveFocusedWindowToMonitor(direction: direction, focusPolicy: .alwaysFollow)
+        return result == .notFound ? .noChange : result
     }
 
     private func moveFocusedWindowToMonitor(

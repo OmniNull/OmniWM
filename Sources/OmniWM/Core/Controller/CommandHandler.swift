@@ -108,8 +108,7 @@ final class CommandHandler {
         case let .namedKeyMode(id): return controller.hotkeys.enterNamedKeyMode(id).result
         case let .focus(direction): handler.focusWindow(direction: direction)
         case let .focusNavigation(action): return handler.perform(action, controller: controller)
-        case let .move(direction):
-            handler.moveWindowCrossingMonitors(direction: direction, controller: controller, widening: &changeStart)
+        case let .move(direction): return handler.performMove(direction, controller: controller, widening: &changeStart)
         case let .workspace(action): return handler.perform(action, source: source, controller: controller)
         case let .windowMovement(action): return handler.perform(action, controller: controller, widening: &changeStart)
         case let .column(action): return handler.perform(action, controller: controller)
@@ -397,15 +396,20 @@ extension CommandHandler {
         }
     }
 
-    private func moveWindowCrossingMonitors(
-        direction: Direction,
+    private func performMove(
+        _ direction: Direction,
         controller: WMController,
         widening changeStart: inout NiriLayoutChangeStart?
-    ) {
-        let outcome = moveWindow(direction: direction)
-        if outcome == .atWorkspaceEdge, controller.settings.focus.moveCrossesMonitorAtEdge {
+    ) -> ExternalCommandResult {
+        switch moveWindow(direction: direction) {
+        case .movedWithinWorkspace:
+            return .executed
+        case .atWorkspaceEdge where controller.settings.focus.moveCrossesMonitorAtEdge:
             changeStart = controller.niriLayoutHandler.coveringEveryNiriWorkspace(changeStart)
-            controller.workspaceNavigationHandler.moveWindowAcrossMonitorAtEdge(direction: direction)
+            return controller.workspaceNavigationHandler.moveWindowAcrossMonitorAtEdge(direction: direction)
+        case .atWorkspaceEdge,
+             .blocked:
+            return .noChange
         }
     }
 
