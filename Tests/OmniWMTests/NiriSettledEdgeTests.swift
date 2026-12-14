@@ -147,6 +147,38 @@ final class NiriSettledEdgeTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(layout(fixture, isSettled: true).frames[token]), frame)
     }
 
+    func testTuckedColumnDefersShrinkingUntilItLeavesTheMinimumEdge() throws {
+        let fixture = makeFixture(origin: -3440)
+        let controller = WindowAdmissionTestSupport.controller()
+        let token = fixture.tokens[fixture.fringeIndex]
+        let screen = fixture.area.viewFrame
+        let target = try XCTUnwrap(layout(fixture, isSettled: true).frames[token])
+        let width = target.width.rounded(.up) + 7
+        let native = CGRect(x: screen.minX + 1 - width, y: 0, width: width, height: screen.height)
+        func change(_ frame: CGRect) -> LayoutFrameChange {
+            controller.niriLayoutHandler.settledFrameChange(
+                token: token, frame: frame, node: fixture.engine.findNode(for: token, in: fixture.workspaceId),
+                workspace: (fixture.workspaceId, fixture.engine), horizontalEdge: (screen, fixture.state)
+            )
+        }
+
+        controller.axManager.confirmFrameWrite(for: token.windowId, frame: native)
+        let tucked = change(target)
+        XCTAssertEqual(tucked.components, .position)
+        XCTAssertEqual(tucked.frame.minX + native.width, screen.minX + 1)
+        XCTAssertEqual(tucked.frame.size, native.size)
+        XCTAssertEqual(tucked.frame.maxY, target.maxY)
+
+        let revealed = target.offsetBy(dx: 32, dy: 0)
+        XCTAssertEqual(change(revealed).components, .all)
+        XCTAssertEqual(change(revealed).frame, revealed)
+        let narrower = CGRect(x: native.minX + 12, y: 0, width: width - 12, height: screen.height)
+        controller.axManager.confirmFrameWrite(for: token.windowId, frame: narrower)
+        XCTAssertEqual(change(target).components, .all)
+        controller.axManager.invalidateAppliedFrame(for: token.windowId)
+        XCTAssertEqual(change(target).components, .all)
+    }
+
     func testSelectedFringeAndMeaningfullyPartialColumnsStayUnchanged() throws {
         let fixture = makeFixture()
         var selectedState = fixture.state

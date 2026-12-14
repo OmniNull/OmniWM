@@ -255,7 +255,7 @@ extension NiriLayoutHandler {
         workspace: (id: WorkspaceDescriptor.ID, engine: NiriLayoutEngine),
         horizontalEdge: (screen: CGRect, state: ViewportState)?
     ) -> LayoutFrameChange {
-        var change = LayoutFrameChange(
+        let change = LayoutFrameChange(
             token: token,
             frame: frame,
             forceApply: node?.sizingMode == .fullscreen
@@ -267,7 +267,6 @@ extension NiriLayoutHandler {
            let column = workspace.engine.column(of: node),
            workspace.engine.columnIndex(of: column, in: workspace.id) != horizontalEdge.state.activeColumnIndex,
            let axManager = controller?.axManager,
-           axManager.animationFrameComponents(for: token.windowId, targetFrame: frame) == .position,
            let nativeFrame = axManager.lastAppliedFrame(for: token.windowId)
         {
             let screenFrame = horizontalEdge.screen
@@ -276,21 +275,22 @@ extension NiriLayoutHandler {
                 screenClampRect: screenFrame,
                 orientation: .horizontal
             )
-            if frame.minX == anchor.minX {
-                let nativePlacement = CGRect(
+            guard frame.minX == anchor.minX else { return change }
+            let tucked = NiriMonitorPlaneGeometry.clampedFrame(
+                CGRect(
                     x: screenFrame.minX - nativeFrame.width,
                     y: frame.maxY - nativeFrame.height,
                     width: nativeFrame.width,
                     height: nativeFrame.height
-                )
-                change = change.writing(
-                    NiriMonitorPlaneGeometry.clampedFrame(
-                        nativePlacement,
-                        screenClampRect: screenFrame,
-                        orientation: .horizontal
-                    ),
-                    components: .position
-                )
+                ),
+                screenClampRect: screenFrame,
+                orientation: .horizontal
+            )
+            let deferShrink = nativeFrame.minX == tucked.minX && nativeFrame.width > frame.width
+            if axManager.animationFrameComponents(
+                for: token.windowId, targetFrame: deferShrink ? nativeFrame : frame
+            ) == .position {
+                return change.writing(tucked, components: .position)
             }
         }
         return change
