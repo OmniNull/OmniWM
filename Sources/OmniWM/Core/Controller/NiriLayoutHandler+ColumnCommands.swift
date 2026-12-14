@@ -81,14 +81,23 @@ extension NiriLayoutHandler {
         in ctx: NiriOperationContext,
         state: inout ViewportState
     ) -> NiriStructuralMutation? {
-        guard let column = ctx.engine.findColumn(containing: ctx.windowNode, in: ctx.wsId),
-              ctx.engine.swapColumn(
-                  column,
-                  withColumnAt: neighbor,
-                  context: ctx.interactionContext(motion: ctx.motion),
-                  state: &state
-              )
-        else { return nil }
+        guard let column = ctx.engine.findColumn(containing: ctx.windowNode, in: ctx.wsId) else { return nil }
+        let swapped = ctx.engine.swapColumn(
+            column,
+            withColumnAt: neighbor,
+            context: ctx.interactionContext(motion: ctx.motion),
+            state: &state
+        )
+        pendingColumnMessage = PendingColumnMessage(
+            message: .stackRefused(swapped: swapped, columnId: column.id),
+            workspaceId: ctx.wsId,
+            userActionCount: ctx.controller.userActionCount,
+            trigger: .layout(ctx.monitor.id)
+        )
+        guard swapped else {
+            followColumnMessage(in: ctx.wsId)
+            return nil
+        }
         return NiriStructuralMutation(operation: .columnMoved)
     }
 

@@ -13,18 +13,21 @@ final class ColumnModeToastController {
 
     enum Message: Equatable {
         case columnMode(isTabbed: Bool, columnId: NodeId)
+        case stackRefused(swapped: Bool, columnId: NodeId)
         case overflowUndone(columnId: NodeId, window: WindowToken?)
 
         var displayDuration: Duration {
             switch self {
             case .columnMode: .milliseconds(1500)
-            case .overflowUndone: .milliseconds(4000)
+            case .stackRefused,
+                 .overflowUndone: .milliseconds(4000)
             }
         }
 
         var followed: (columnId: NodeId, window: WindowToken?) {
             switch self {
-            case let .columnMode(_, columnId): (columnId, nil)
+            case let .columnMode(_, columnId),
+                 let .stackRefused(_, columnId): (columnId, nil)
             case let .overflowUndone(columnId, window): (columnId, window)
             }
         }
@@ -194,6 +197,8 @@ struct ColumnModeToastView: View {
     private var text: String {
         switch message {
         case let .columnMode(isTabbed, _): isTabbed ? "Tabbed mode on" : "Tabbed mode off"
+        case let .stackRefused(swapped, _):
+            swapped ? "Not enough room to stack. Swapped positions." : "Not enough room to stack. Swap unavailable."
         case .overflowUndone: "Not enough room for these windows, so the change was undone."
         }
     }

@@ -74,6 +74,8 @@ final class NiriStackSwapFallbackTests: XCTestCase {
             XCTAssertTrue(fixture.controller.niriLayoutHandler.consumeWindowIntoColumn(containing: handle).didMutate)
 
             XCTAssertEqual(fixture.order, swapped(original, focused, with: focused + 1))
+            let column = try XCTUnwrap(fixture.engine.column(of: fixture.node(0)))
+            XCTAssertEqual(shownMessage(in: fixture), .stackRefused(swapped: true, columnId: column.id))
             try assertSelection(0, in: fixture)
         }
     }
@@ -91,6 +93,8 @@ final class NiriStackSwapFallbackTests: XCTestCase {
             )
 
             XCTAssertEqual(fixture.order, swapped(original, 1, with: 2))
+            let column = try XCTUnwrap(fixture.engine.column(of: fixture.node(1)))
+            XCTAssertEqual(shownMessage(in: fixture), .stackRefused(swapped: true, columnId: column.id))
             try assertSelection(1, in: fixture)
         }
     }
@@ -107,6 +111,8 @@ final class NiriStackSwapFallbackTests: XCTestCase {
             XCTAssertEqual(fixture.controller.niriLayoutHandler.moveWindow(direction: forward), .movedWithinWorkspace)
 
             XCTAssertEqual(fixture.order, [[fixture.tokens[1], fixture.tokens[2]], [fixture.tokens[0]]])
+            let column = try XCTUnwrap(fixture.engine.column(of: fixture.node(0)))
+            XCTAssertEqual(shownMessage(in: fixture), .stackRefused(swapped: true, columnId: column.id))
             try assertSelection(0, in: fixture)
         }
     }
@@ -199,6 +205,59 @@ final class NiriStackSwapFallbackTests: XCTestCase {
 
             XCTAssertEqual(fixture.order, original)
         }
+    }
+
+    func testStackRefusalWithoutAnAvailableSwapReportsIt() throws {
+        let fixture = try makeFixture(frame: landscape, windowCount: 2)
+        require(fixture.stackingSpan, of: [0, 1], in: fixture)
+        try select(0, in: fixture)
+        let original = fixture.order
+        let handler = fixture.controller.niriLayoutHandler
+        let column = try XCTUnwrap(fixture.engine.column(of: fixture.node(0)))
+
+        let gap = fixture.controller.innerGap(for: fixture.monitor)
+        _ = fixture.engine.calculateLayout(
+            state: fixture.controller.workspaceManager.niriViewportState(for: fixture.workspaceId),
+            workspaceId: fixture.workspaceId,
+            monitorFrame: fixture.controller.niriWorkingFrame(for: fixture.monitor),
+            screenFrame: fixture.monitor.frame,
+            gaps: (horizontal: gap, vertical: gap),
+            orientation: fixture.orientation
+        )
+        addTeardownBlock { @MainActor in fixture.controller.columnModeToast.destroy() }
+
+        let outcome = handler.performStructuralMutation(handle: try fixture.handle(0)) { ctx, state in
+            handler.swapColumn(withColumnAt: original.count, in: ctx, state: &state)
+        }
+
+        XCTAssertFalse(outcome.didMutate)
+        XCTAssertEqual(fixture.order, original)
+        XCTAssertNil(handler.pendingColumnMessage)
+        XCTAssertEqual(fixture.controller.columnModeToast.message, .stackRefused(swapped: false, columnId: column.id))
+    }
+
+    func testAcceptedStackAndTargetlessEdgeStaySilent() throws {
+        for frame in [portrait, landscape] {
+            let fits = try makeFixture(frame: frame, windowCount: 2)
+            let forward = try fits.direction(step: 1)
+            require(fits.stackingSpan / 4, of: [0, 1], in: fits)
+            try select(0, in: fits)
+            XCTAssertEqual(fits.controller.niriLayoutHandler.moveWindow(direction: forward), .movedWithinWorkspace)
+            XCTAssertNil(shownMessage(in: fits))
+
+            let edge = try makeFixture(frame: frame, windowCount: 2)
+            require(edge.stackingSpan, of: [0, 1], in: edge)
+            let last = edge.tokens.count - 1
+            try select(last, in: edge)
+            XCTAssertEqual(edge.controller.niriLayoutHandler.moveWindow(direction: forward), .atWorkspaceEdge)
+            let handle = try edge.handle(last)
+            XCTAssertFalse(edge.controller.niriLayoutHandler.consumeWindowIntoColumn(containing: handle).didMutate)
+            XCTAssertNil(shownMessage(in: edge))
+        }
+    }
+
+    private func shownMessage(in fixture: Fixture) -> ColumnModeToastController.Message? {
+        fixture.controller.niriLayoutHandler.pendingColumnMessage?.message ?? fixture.controller.columnModeToast.message
     }
 
     func testSwapInsteadOfAStackIsOneUndoStep() throws {
