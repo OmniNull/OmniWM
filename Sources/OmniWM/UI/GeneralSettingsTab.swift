@@ -9,18 +9,22 @@ struct GeneralSettingsTab: View {
     @Bindable var controller: WMController
     let updateCoordinator: (any AppUpdateCoordinating)?
     @State private var loginItems = LoginItemManager()
+    @State private var loginRefresh = 0
 
     var body: some View {
-        let startAtLogin = Binding(get: { loginItems.isEnabled }, set: { loginItems.setEnabled($0) })
+        let startAtLogin = Binding(get: { loginItems.isEnabled }, set: { enabled in
+            Task { await loginItems.setEnabled(enabled) }
+        })
         Form {
             Section("Startup") {
                 Toggle("Start at Login", isOn: startAtLogin)
                     .id("Start at Login")
-                    .onAppear { loginItems.refresh() }
+                    .disabled(loginItems.isRefreshing)
+                    .task(id: loginRefresh) { await loginItems.refresh() }
                     .onReceive(
                         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
                     ) { _ in
-                        loginItems.refresh()
+                        loginRefresh &+= 1
                     }
                 if loginItems.requiresApproval {
                     Button("Open Login Items Settings...") {
