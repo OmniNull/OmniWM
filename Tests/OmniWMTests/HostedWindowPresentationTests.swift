@@ -14,6 +14,9 @@ final class HostedWindowPresentationTests: XCTestCase {
         let hosted = try fixture.add(fixture.notes)
         let external = try fixture.addExternal()
         let process = NSRunningApplication.current
+        XCTAssertEqual(external.pid, process.processIdentifier)
+        XCTAssertEqual(fixture.injectProcessIcon(for: external.pid), [external.pid])
+        let iconData = try XCTUnwrap(fixture.processIcon.tiffRepresentation)
         let cache = fixture.controller.appInfoCache
         var titleReads: [WindowToken] = []
         func title(_ entry: WindowState) -> String {
@@ -30,7 +33,8 @@ final class HostedWindowPresentationTests: XCTestCase {
         XCTAssertEqual(titleReads, [external.token])
         XCTAssertEqual(control.name, process.localizedName)
         XCTAssertEqual(control.title, fixture.externalTitle)
-        XCTAssertEqual(control.icon?.tiffRepresentation, process.icon?.tiffRepresentation)
+        XCTAssertEqual(control.icon?.tiffRepresentation, iconData)
+        XCTAssertTrue(control.icon === fixture.processIcon)
         XCTAssertEqual(cache.info(for: hosted.pid)?.name, process.localizedName)
         XCTAssertEqual(cache.info(for: hosted.pid)?.bundleId, process.bundleIdentifier)
         XCTAssertEqual(cache.presentation(for: external, title: "").title, "")
