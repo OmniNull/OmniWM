@@ -101,9 +101,23 @@ extension WMController {
         adoptObservedSizeEvidence(evidence, for: token, in: window.workspaceId)
     }
 
+    private func canFillVisibleAxis(_ size: CGSize) -> Bool {
+        let monitors = workspaceManager.monitors.span
+        for index in monitors.indices {
+            let visible = monitors[index].visibleFrame.size
+            if size.width >= visible.width - FrameTolerance.frameWrite
+                || size.height >= visible.height - FrameTolerance.frameWrite
+            {
+                return true
+            }
+        }
+        return false
+    }
+
     func scheduleDwindleLaunchSizeRecheck(for entry: borrowing WindowState, launchSize: CGSize) {
         let workspaceId = entry.workspaceId
-        guard entry.mode == .tiling, workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle,
+        guard entry.mode == .tiling, canFillVisibleAxis(launchSize),
+              workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle,
               let screen = workspaceManager.monitor(for: workspaceId)?.visibleFrame.size
         else { return }
         let fullWidth = launchSize.width >= screen.width - FrameTolerance.frameWrite
