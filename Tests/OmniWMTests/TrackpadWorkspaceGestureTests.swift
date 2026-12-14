@@ -1712,7 +1712,10 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
             XCTAssertEqual(submittedWindowIds, [UInt32(landingWindow.windowId)])
             let ledger = fixture.controller.intentLedger
             let request = try XCTUnwrap(ledger.activeManagedRequest)
-            XCTAssertEqual(request.origin, .pointerHover)
+            XCTAssertEqual(request.origin, .viewportGesture)
+            XCTAssertEqual(ManagedFocusOrigin.pointerHover.merged(with: request.origin), .viewportGesture)
+            XCTAssertTrue(request.origin.preservesViewportOnActivation)
+            XCTAssertFalse(request.origin.allowsMouseToFocusedWarp)
             XCTAssertTrue(ledger.defersRetryRaise(for: request))
         }
 
@@ -1729,6 +1732,62 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
                 + CGFloat.rounding(operations: 16, at: expectedOffset)
         )
         XCTAssertNotEqual(snapOffset, momentumOffset)
+    }
+
+    func testSnapReleaseFocusesTheLandingTileWithoutRaisingItThroughAScratchpad() throws {
+        for animates in [true, false] {
+            var focused: [UInt32] = []
+            var samples: [Set<UInt32>] = []
+            let fixture = try makeFixture(
+                scrollGestureEnabled: true,
+                windowFocusOperations: WindowFocusOperations(
+                    activateApp: { _ in },
+                    focusSpecificWindow: { _, id, _ in focused.append(id) },
+                    submitFocusSpecificWindow: { _, id, _ in focused.append(id) },
+                    raiseWindow: { _ in XCTFail("Raised the covered tile") },
+                    hasOverlappingWindowsAbove: { _, candidates, landing in
+                        samples.append(candidates)
+                        return landing != nil
+                    },
+                    enqueueRetryRaise: { _, _, _, _, _ in
+                        XCTFail("Queued a raise through the scratchpad")
+                        return true
+                    }
+                )
+            )
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            controller.settings.gestures.trackpadScrollStyle = .snap
+            controller.motionPolicy.animationsEnabled = animates
+            controller.warpMouseCursorPosition = { _ in XCTFail("Gesture focus warped the mouse") }
+            let windows = try addColumnGestureWindows(to: fixture)
+            let geometry = controller.niriInteractionGeometry(for: fixture.monitor)
+            let engine = try XCTUnwrap(controller.niriEngine)
+            _ = engine.calculateCombinedLayoutUsingPools(
+                in: fixture.ws1, monitor: fixture.monitor,
+                gaps: LayoutGaps(horizontal: geometry.innerGap, vertical: geometry.innerGap),
+                state: manager.niriViewportState(for: fixture.ws1),
+                workingArea: WorkingAreaContext(
+                    workingFrame: geometry.workingFrame, viewFrame: fixture.monitor.frame, scale: geometry.scale
+                ),
+                isSettled: true
+            )
+            let pad = manager.addWindow(
+                AXWindowRef(element: AXUIElementCreateApplication(7_004), windowId: 7_104),
+                pid: 7_004, windowId: 7_104, to: fixture.ws1, mode: .floating
+            )
+            XCTAssertTrue(manager.setScratchpadMembership(pad, to: 1))
+            XCTAssertTrue(manager.setRevealedScratchpad(1))
+            XCTAssertTrue(manager.setManagedFocus(pad, in: fixture.ws1))
+
+            let time = beginCommittedColumnGesture(fixture)
+            sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: time + Self.columnGestureSampleInterval)
+
+            let target = try XCTUnwrap(windows.last)
+            XCTAssertEqual(manager.pendingFocusedToken, target)
+            XCTAssertEqual(focused, [UInt32(target.windowId)])
+            XCTAssertEqual(samples, [[UInt32(pad.windowId)]])
+        }
     }
 
     func testSnapReleaseRaisesTheSelectedWindowWithOrWithoutMotion() throws {
