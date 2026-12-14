@@ -10,6 +10,7 @@ final class WorkspaceSwipePresentation {
     var preparation: Preparation?
     private(set) var flights: [Monitor.ID: Flight] = [:]
     private weak var gestureFlight: Flight?
+    private var pendingPreviewMonitorId: Monitor.ID?
     private var chainMonitorId: Monitor.ID?
     private var latestSerial = 0
     private var latestGestureMonitorId: Monitor.ID?
@@ -58,8 +59,9 @@ final class WorkspaceSwipePresentation {
             && (flight.motion.target != nil || flight.carry != nil)
     }
 
-    func prepare(monitorId: Monitor.ID, timestamp: TimeInterval) -> Bool {
+    func prepare(monitorId: Monitor.ID, timestamp: TimeInterval, waitForDirection: Bool = false) -> Bool {
         gestureFlight = nil
+        pendingPreviewMonitorId = nil
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
         let mediaTime = mediaTimeProvider()
         let existing = flights[monitorId]
@@ -81,10 +83,19 @@ final class WorkspaceSwipePresentation {
         }
         if let existing { cancel(existing, reason: "new-contact") }
         preparation = nil
+        pendingPreviewMonitorId = monitorId
+        if !waitForDirection { preparePreview() }
+        return false
+    }
+
+    func preparePreview() {
+        guard let monitorId = pendingPreviewMonitorId else { return }
+        pendingPreviewMonitorId = nil
+        guard let controller, controller.motionPolicy.animationsEnabled else { return }
         guard let preparation = makePreparation(monitorId: monitorId) else {
             stopPreparing()
             trace("fallback-geometry")
-            return false
+            return
         }
         self.preparation = preparation
         let surface = previewSurface(controller, for: monitorId)
@@ -96,7 +107,6 @@ final class WorkspaceSwipePresentation {
             destination: (preparation.previous?.items ?? []) + (preparation.next?.items ?? []),
             monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
         )
-        return false
     }
 
     @discardableResult
@@ -105,6 +115,7 @@ final class WorkspaceSwipePresentation {
         recognitionMovement: SwipeEvent? = nil
     ) -> Bool {
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
+        preparePreview()
         let (preparation, predecessor) = beginPreparation()
         guard let preparation,
               let isNext = TrackpadGestureIntent.isNextWorkspace(
@@ -240,6 +251,7 @@ final class WorkspaceSwipePresentation {
     }
 
     func stopPreparing(warm: Bool = false) {
+        pendingPreviewMonitorId = nil
         chainMonitorId = nil
         guard flight == nil else { return }
         let wasPreparing = preparation != nil

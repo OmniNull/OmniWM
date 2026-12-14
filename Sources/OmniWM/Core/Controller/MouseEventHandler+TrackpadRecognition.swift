@@ -16,6 +16,19 @@ extension MouseEventHandler {
             CGVector(dx: cumulativeX, dy: cumulativeY * surfaceAspectRatio)
         }
 
+        var reachedRecognitionThreshold: Bool {
+            let threshold = TrackpadGestureIntent.recognitionThreshold
+            return cumulativeX * cumulativeX + cumulativeY * cumulativeY >= threshold * threshold
+        }
+
+        func favorsWorkspaceSwipe(_ axis: WorkspaceSwipeAxis, surfaceAspectRatio: CGFloat) -> Bool {
+            let travel = translation(surfaceAspectRatio: surfaceAspectRatio)
+            let along = abs(axis == .horizontal ? travel.dx : travel.dy)
+            let across = abs(axis == .horizontal ? travel.dy : travel.dx)
+            return along >= TrackpadGestureIntent.recognitionThreshold / 4
+                && along > across * TrackpadGestureIntent.undecidedDirectionAxisRatio
+        }
+
         func traceRecognition(_ mode: TrackpadGestureMode, timestamp: TimeInterval) {
             TrackpadScrollTrace.record(.recognition(
                 mode: mode, x: Double(cumulativeX), y: Double(cumulativeY),
@@ -214,7 +227,7 @@ extension MouseEventHandler {
         }
         if let axis = context.workspaceAxis,
            controller?.layoutRefreshController.workspaceSwipe.prepare(
-               monitorId: context.monitorId, timestamp: timestamp
+               monitorId: context.monitorId, timestamp: timestamp, waitForDirection: context.columnScrollCandidate
            ) == true
         {
             tapInputs.gesturePhase = .committed
@@ -304,12 +317,14 @@ extension MouseEventHandler {
         }
 
         if tapInputs.gesturePhase == .armed {
-            let distanceSquared = metrics.cumulativeX * metrics.cumulativeX
-                + metrics.cumulativeY * metrics.cumulativeY
-            let threshold = TrackpadGestureIntent.recognitionThreshold
-            guard distanceSquared >= threshold * threshold,
+            guard metrics.reachedRecognitionThreshold,
                   !pendingFourth || !lockedContext.waitsForFourthContact
             else {
+                if lockedContext.columnScrollCandidate, let axis = lockedContext.workspaceAxis,
+                   metrics.favorsWorkspaceSwipe(axis, surfaceAspectRatio: state.gestureSurfaceAspectRatio)
+                {
+                    controller.layoutRefreshController.workspaceSwipe.preparePreview()
+                }
                 rememberGestureSample(average, at: timestamp)
                 return
             }
