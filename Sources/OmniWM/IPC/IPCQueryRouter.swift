@@ -11,6 +11,7 @@ final class IPCQueryRouter {
     let controller: WMController
     private let appVersion: String?
     private let sessionToken: String
+    var windowBoundsProvider: ([UInt32]) -> [UInt32: CGRect] = { SkyLight.shared.getWindowBounds($0) }
     var windowOrderedInProvider: (UInt32) -> Bool? = { SkyLight.shared.isWindowOrderedIn($0) }
 
     init(
@@ -189,7 +190,8 @@ final class IPCQueryRouter {
             controller: controller,
             sessionToken: sessionToken,
             request: request,
-            windowOrderedInProvider: windowOrderedInProvider
+            windowOrderedInProvider: windowOrderedInProvider,
+            windowBoundsProvider: windowBoundsProvider
         ).result()
     }
 
