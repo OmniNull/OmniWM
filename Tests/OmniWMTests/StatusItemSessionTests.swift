@@ -1358,35 +1358,18 @@ final class StatusItemSessionTests: XCTestCase {
     }
 
     func testStoppingTheServiceEndsAWatchItsWorkerArmed() async {
-        final class Outcome {
-            var watch: MenuBarMenuWatch?
-            var returned: Bool?
-        }
         let service = MenuBarItemService()
-        let outcome = Outcome()
-        let (changes, changed) = boundedChanges()
-        let (armed, arming) = AsyncStream.makeStream(of: MenuBarMenuWatch.self)
-        Task {
-            for await watch in armed {
-                outcome.watch = watch
-                service.stop()
-                changed.yield()
-                return
-            }
-        }
-        service.start()
         let watch = MenuBarMenuWatch()
-        Task {
-            outcome.returned = await service.watchMenus(of: ProcessInfo.processInfo.processIdentifier, watch: watch) {
-                watch, _ in
-                arming.yield(watch)
+        let armed = Mutex<MenuBarMenuWatch?>(nil)
+        service.start()
+        let returned = await service
+            .watchMenus(of: ProcessInfo.processInfo.processIdentifier, watch: watch) { received, _ in
+                armed.withLock { $0 = received }
+                DispatchQueue.main.sync { service.stop() }
                 return true
             }
-            changed.yield()
-        }
-        await changes.wait("the watch is armed and the service stopped") { outcome.returned != nil }
-        XCTAssertEqual(outcome.returned, false)
-        XCTAssertTrue(outcome.watch === watch)
+        XCTAssertFalse(returned)
+        XCTAssertTrue(armed.withLock { $0 === watch })
         let (seen, ended) = follow(watch)
         await ended.wait("the stopping worker ends the watch") { seen.ended }
         XCTAssertEqual(seen.opens, 0)
