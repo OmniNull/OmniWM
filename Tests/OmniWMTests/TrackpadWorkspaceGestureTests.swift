@@ -1760,6 +1760,7 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
             controller.settings.gestures.trackpadScrollStyle = .snap
             controller.motionPolicy.animationsEnabled = animates
             controller.warpMouseCursorPosition = { _ in XCTFail("Gesture focus warped the mouse") }
+            controller.niriLayoutHandler.syncMonitorsToNiriEngine()
             let windows = try addColumnGestureWindows(to: fixture)
             let geometry = controller.niriInteractionGeometry(for: fixture.monitor)
             let engine = try XCTUnwrap(controller.niriEngine)
