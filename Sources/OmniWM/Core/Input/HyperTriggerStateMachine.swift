@@ -28,6 +28,7 @@ struct HyperTriggerStateMachine: Equatable {
     private(set) var isActive = false
     private var capsAlone = false
     private var capsDownTimestamp: TimeInterval?
+    private var forwardedModifiers: CGEventFlags = []
 
     init(trigger: SystemHyperTrigger, capsLockRemapped: Bool) {
         guard trigger.isSupported else {
@@ -78,6 +79,23 @@ struct HyperTriggerStateMachine: Equatable {
         isActive = false
         capsAlone = false
         capsDownTimestamp = nil
+        forwardedModifiers = []
+    }
+
+    mutating func addingModifiers(_ mask: UInt64, to flags: CGEventFlags) -> CGEventFlags {
+        forwardedModifiers = CGEventFlags(rawValue: mask).subtracting(flags)
+        return flags.union(forwardedModifiers)
+    }
+
+    mutating func takeReleasedModifier(keeping flags: CGEventFlags) -> Int? {
+        guard !isActive else { return nil }
+        let released = forwardedModifiers.subtracting(flags)
+        forwardedModifiers = []
+        if released.contains(.maskControl) { return kVK_Control }
+        if released.contains(.maskAlternate) { return kVK_Option }
+        if released.contains(.maskShift) { return kVK_Shift }
+        if released.contains(.maskCommand) { return kVK_Command }
+        return nil
     }
 
     private mutating func handleKey(_ keyCode: UInt32, isDown: Bool, timestamp: TimeInterval) -> Decision {
