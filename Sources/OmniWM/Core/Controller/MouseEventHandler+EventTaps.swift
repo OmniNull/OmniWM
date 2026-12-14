@@ -220,7 +220,30 @@ extension MouseEventHandler {
 
     nonisolated static func processTap(type: CGEventType, event: CGEvent) -> CGEvent? {
         guard let handler = MouseEventHandler._instance else { return event }
-        return handler.inputTapThread.evaluateTap(type: type, event: event)
+        let result = handler.inputTapThread.evaluateTap(type: type, event: event)
+        switch type {
+        case .leftMouseDown,
+             .leftMouseUp,
+             .rightMouseDown,
+             .rightMouseUp:
+            if MouseTrace.shared.isActive {
+                recordButton(type, event: event, passed: result != nil)
+            }
+        default: break
+        }
+        return result
+    }
+
+    private nonisolated static func recordButton(_ type: CGEventType, event: CGEvent, passed: Bool) {
+        let button = switch type {
+        case .leftMouseDown: "leftDown"
+        case .leftMouseUp: "leftUp"
+        case .rightMouseDown: "rightDown"
+        default: "rightUp"
+        }
+        MouseTrace.record(
+            "tap.button type=\(button) result=\(passed ? "pass" : "suppress") event_ns=\(event.timestamp)"
+        )
     }
 
     nonisolated static func processTapCallback(

@@ -16,6 +16,40 @@ final class EventIntakeTraceTests: XCTestCase {
         }
     }
 
+    func testButtonTraceReportsTheFinalTapDecisionAndEventTimestamp() throws {
+        let controller = InputControllerTestSupport.controller(for: self)
+        let handler = controller.mouseEventHandler
+        handler.setup()
+        defer { handler.cleanup() }
+        let up = try XCTUnwrap(CGEvent(
+            mouseEventSource: nil, mouseType: .rightMouseUp, mouseCursorPosition: .zero, mouseButton: .right
+        ))
+        let timestamp = up.timestamp
+        let recorder = MouseTrace.shared
+        recorder.beginCapture()
+        recorder.endCapture()
+        XCTAssertTrue(MouseEventHandler.processTap(type: .rightMouseUp, event: up) === up)
+        XCTAssertFalse(recorder.dump().contains("tap.button"))
+
+        recorder.beginCapture()
+        defer { recorder.endCapture() }
+        XCTAssertTrue(MouseEventHandler.processTap(type: .rightMouseUp, event: up) === up)
+        handler.inputTapThread.updateFilterSnapshot { $0.ownsRightResizePress = true }
+        XCTAssertNil(MouseEventHandler.processTap(type: .rightMouseUp, event: up))
+        handler.inputTapThread.updateFilterSnapshot { $0.isInputSuppressed = true }
+        let move = try XCTUnwrap(CGEvent(
+            mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: .zero, mouseButton: .left
+        ))
+        XCTAssertTrue(MouseEventHandler.processTap(type: .mouseMoved, event: move) === move)
+
+        let trace = recorder.dump()
+        XCTAssertEqual(trace.components(separatedBy: "tap.button").count - 1, 2)
+        XCTAssertTrue(trace.contains("tap.button type=rightUp result=pass event_ns=\(timestamp)"))
+        XCTAssertTrue(trace.contains("tap.button type=rightUp result=suppress event_ns=\(timestamp)"))
+        XCTAssertFalse(trace.contains("hint="))
+        XCTAssertEqual(up.timestamp, timestamp)
+    }
+
     func testQueueWaitAndHandlerWorkAreReportedSeparately() {
         let trace = EventIntakeTrace.shared
         trace.beginCapture()

@@ -79,7 +79,7 @@ extension ShellNotificationAccessibility.Session {
         let point = frame.center
         var passThrough = DispatchQueue.main.sync { ClockPassThrough.begin(at: point) }
         defer {
-            if let passThrough { DispatchQueue.main.sync { passThrough.end() } }
+            if let passThrough { DispatchQueue.main.sync { passThrough.end(reason: "completion") } }
         }
         let clockReady = try uncoverClock(clock, at: point, passThrough: &passThrough)
         guard clockReady,
@@ -109,7 +109,7 @@ extension ShellNotificationAccessibility.Session {
         trace("native.clock.click")
         if let passThrough {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                passThrough.end()
+                passThrough.end(reason: "deadline")
             }
         }
         return try waitForOpenedHistory()
@@ -127,7 +127,9 @@ extension ShellNotificationAccessibility.Session {
     private func uncoverClock(
         _ clock: AXUIElement, at point: CGPoint, passThrough: inout ClockPassThrough?
     ) throws -> Bool {
-        if try waitForClock(clock, at: point, within: passThrough == nil ? 0 : 0.25) { return true }
+        let hit = try waitForClock(clock, at: point, within: passThrough == nil ? 0 : 0.25)
+        trace("native.clock.first", fields: "hit=\(hit)")
+        if hit { return true }
         if ownWindowMayBeAtPoint(point) {
             let held = passThrough
             let expanded = DispatchQueue.main.sync {
@@ -135,7 +137,9 @@ extension ShellNotificationAccessibility.Session {
             }
             if let expanded {
                 passThrough = expanded
-                if try waitForClock(clock, at: point, within: 0.25) { return true }
+                let uncovered = try waitForClock(clock, at: point, within: 0.25)
+                trace("native.clock.expanded", fields: "hit=\(uncovered)")
+                if uncovered { return true }
             }
         }
         return try revealMenuBar(clock, at: point)
@@ -207,15 +211,17 @@ private final class ClockPassThrough {
         let panels = ShellFocusPanel.beginMousePassThrough(
             at: point, includingTransparentContent: includingTransparentContent, excluding: held?.panels ?? []
         )
+        MouseTrace.record("clock.pass expanded=\(includingTransparentContent) added=\(panels.count)")
         guard !panels.isEmpty else { return nil }
         guard let held else { return ClockPassThrough(panels) }
         held.panels += panels
         return held
     }
 
-    func end() {
+    func end(reason: StaticString) {
         let ended = panels
         panels = []
+        MouseTrace.record("clock.end reason=\(reason) panels=\(ended.count)")
         ended.forEach { $0.endMousePassThrough() }
     }
 }

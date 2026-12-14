@@ -132,6 +132,65 @@ final class ShellIslandPanelTests: XCTestCase {
         unknown.forEach { $0.endMousePassThrough() }
     }
 
+    func testPassThroughTraceRecordsNestedAlphaDepthAndRestoreOnlyWhileCapturing() {
+        let panel = ShellIslandPanel(content: NSView())
+        defer { panel.close() }
+
+        MouseTrace.shared.beginCapture()
+        MouseTrace.shared.endCapture()
+        panel.beginMousePassThrough()
+        panel.endMousePassThrough()
+        XCTAssertFalse(MouseTrace.shared.dump().contains("pass.begin"))
+
+        MouseTrace.shared.beginCapture()
+        panel.beginMousePassThrough()
+        panel.beginMousePassThrough()
+        panel.endMousePassThrough()
+        panel.endMousePassThrough()
+        MouseTrace.shared.endCapture()
+
+        assertOrdered([
+            "pass.begin method=alpha depth=1",
+            "pass.begin method=alpha depth=2",
+            "pass.end method=alpha depth=1 restored=false",
+            "pass.end method=alpha depth=0 restored=true"
+        ], in: MouseTrace.shared.dump())
+        XCTAssertFalse(panel.ignoresMouseEvents)
+    }
+
+    func testPassThroughTraceNamesMouseRoutingForOrdinaryPanels() {
+        let panel = ShellFocusPanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+        )
+        defer { panel.close() }
+
+        MouseTrace.shared.beginCapture()
+        panel.beginMousePassThrough()
+        panel.endMousePassThrough()
+        MouseTrace.shared.endCapture()
+
+        assertOrdered([
+            "pass.begin method=ignore depth=1",
+            "pass.end method=ignore depth=0"
+        ], in: MouseTrace.shared.dump())
+        XCTAssertFalse(MouseTrace.shared.dump().contains("method=alpha"))
+        XCTAssertFalse(panel.ignoresMouseEvents)
+    }
+
+    private func assertOrdered(
+        _ expected: [String], in dump: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let lines = dump.split(separator: "\n").map(String.init)
+        var cursor = lines.startIndex
+        for fragment in expected {
+            guard let index = lines[cursor...].firstIndex(where: { $0.contains(fragment) }) else {
+                return XCTFail("Missing ordered trace fragment: \(fragment)", file: file, line: line)
+            }
+            XCTAssertTrue(lines[index].contains("t_ns="), fragment, file: file, line: line)
+            cursor = lines.index(after: index)
+        }
+    }
+
     func testDisplaySafeBoundsExcludeResolvedReservedChromeOnEveryEdge() {
         let display = Monitor(
             id: .init(displayId: 44), displayId: 44,

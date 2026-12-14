@@ -15,6 +15,9 @@ extension ShellWidgetHost {
         from surface: ShellWidgetSurface? = nil
     ) {
         let action = click.action
+        if click.event.kind == .click, key.placement == .island {
+            MouseTrace.record("island.click button=\(click.event.button) handler=\(action & OMNI_ACTION_HANDLER != 0)")
+        }
         if state.name == "notifications", click.event.kind == .click {
             ShellNotificationTrace.record(
                 "widget.click", fields: "view=\(view.rawValue) handler=\(action & OMNI_ACTION_HANDLER != 0)"

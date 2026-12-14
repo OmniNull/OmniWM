@@ -55,6 +55,9 @@ class ShellFocusPanel: NSPanel {
 
     func beginMousePassThrough() {
         mousePassThroughCount += 1
+        MouseTrace.record(
+            "pass.begin method=\(usesAlphaForMousePassThrough ? "alpha" : "ignore") depth=\(mousePassThroughCount) win=\(windowNumber)"
+        )
         guard mousePassThroughCount == 1 else { return }
         if usesAlphaForMousePassThrough {
             alphaBeforeMousePassThrough = alphaValue
@@ -66,6 +69,12 @@ class ShellFocusPanel: NSPanel {
 
     func endMousePassThrough() {
         mousePassThroughCount -= 1
+        defer {
+            MouseTrace.record(
+                "pass.end method=\(usesAlphaForMousePassThrough ? "alpha" : "ignore") depth=\(mousePassThroughCount) "
+                    + "restored=\(mousePassThroughCount == 0) win=\(windowNumber)"
+            )
+        }
         guard mousePassThroughCount == 0 else { return }
         if let alpha = alphaBeforeMousePassThrough {
             alphaValue = alpha
