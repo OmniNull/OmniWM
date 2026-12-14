@@ -199,7 +199,8 @@ final class ObservedMinimumSizeClampTests: XCTestCase {
         for acceptsRestore in [true, false] {
             let fixture = try makeFixture()
             let refresh = fixture.controller.layoutRefreshController
-            let ledger = fixture.controller.axManager.frameLedger
+            let axManager = fixture.controller.axManager
+            let ledger = axManager.frameLedger
             let screen = CGRect(x: 0, y: 0, width: 2_560, height: 1_440)
             let target = CGRect(x: 8, y: 8, width: 2_544, height: 1_390)
             refresh.markNativeFullscreenRestoredForFrameApply(fixture.token)
@@ -217,26 +218,61 @@ final class ObservedMinimumSizeClampTests: XCTestCase {
             var request = try XCTUnwrap(ledger.prepareFrameApplication(
                 update, isRetry: false, terminalObserver: nil
             ).request)
+            var completions: [AXFrameApplyResult] = []
             for delayed in [false, true] {
                 let outcome = refuse(request)
                 XCTAssertTrue(outcome.terminalRefusals.isEmpty)
                 let retry = try XCTUnwrap(outcome.retries.first)
                 XCTAssertEqual(retry.delay > .zero, delayed)
+                let retryTarget = retry.applicationTarget(windowId: update.windowId)
+                axManager.scheduleFrameRetry(retry)
+                axManager.applyFramesParallel([retryTarget])
+                axManager.applyFramesParallel([retryTarget], terminalObserver: { completions.append($0) })
+                XCTAssertEqual(axManager.pendingFrameRetry(for: update.windowId), retry)
+                _ = axManager.cancelPendingFrameRetry(for: update.windowId)
+                XCTAssertTrue(completions.isEmpty)
                 request = try XCTUnwrap(ledger.prepareFrameApplication(
-                    retry.applicationTarget(windowId: update.windowId), isRetry: true, terminalObserver: nil
+                    retryTarget, isRetry: true, terminalObserver: nil
                 ).request)
                 XCTAssertEqual(request.frame, target)
             }
 
+            let outcome: AXFrameApplyOutcome
             if acceptsRestore {
-                _ = ledger.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: request)])
+                outcome = ledger
+                    .handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: request)])
                 XCTAssertEqual(ledger.lastAppliedFrame(for: update.windowId), target)
             } else {
-                let outcome = refuse(request)
+                outcome = refuse(request)
                 XCTAssertTrue(outcome.retries.isEmpty)
                 XCTAssertEqual(outcome.terminalRefusals.count, 1)
                 XCTAssertNil(ledger.prepareFrameApplication(update, isRetry: false, terminalObserver: nil).request)
             }
+            for delivery in outcome.deliveries { delivery.deliver() }
+            XCTAssertEqual(completions.map(\.requestId), [request.requestId, request.requestId])
+        }
+    }
+
+    func testDelayedRestoreRetryYieldsToChangedTargetOrAXIdentity() throws {
+        let fixture = try makeFixture()
+        let token = fixture.token
+        let frame = CGRect(x: 8, y: 8, width: 2_544, height: 1_390)
+        let retry = AXFrameRetryRequest(
+            requestId: 7, pid: token.pid, windowId: token.windowId, expectedWindow: fixture.window,
+            frame: frame, currentFrameHint: nil, delay: .milliseconds(500)
+        )
+        let replacement = AXWindowRef(
+            element: AXUIElementCreateApplication(token.pid + 1), windowId: token.windowId
+        )
+        for target in [
+            AXFrameApplicationTarget(pid: token.pid, window: fixture.window, frame: frame.insetBy(dx: 80, dy: 0)),
+            AXFrameApplicationTarget(pid: token.pid, window: replacement, frame: frame)
+        ] {
+            let decision = AXFrameApplicationLedger().prepareFrameApplication(
+                target, isRetry: false, terminalObserver: nil, pendingRetry: retry
+            )
+            XCTAssertTrue(decision.shouldCancelPendingRetry)
+            XCTAssertNotNil(decision.request)
         }
     }
 

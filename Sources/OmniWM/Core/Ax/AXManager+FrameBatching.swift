@@ -99,6 +99,7 @@ extension AXManager {
                 isRetry: options.isRetry,
                 verify: options.verify,
                 terminalObserver: terminalObserver,
+                pendingRetry: pendingFrameRetry(for: windowId),
                 traceOrigin: traceOrigin,
                 parentTraceRequestId: activeParentTraceRequestId
             )

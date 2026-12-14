@@ -240,6 +240,7 @@ extension AXFrameApplicationLedger {
         isRetry: Bool,
         verify: Bool = true,
         terminalObserver: AXFrameApplicationTerminalObserver?,
+        pendingRetry: AXFrameRetryRequest? = nil,
         traceOrigin: FrameEffectTraceOrigin = .none,
         parentTraceRequestId: UInt64 = 0
     ) -> AXFrameEnqueueDecision {
@@ -255,6 +256,12 @@ extension AXFrameApplicationLedger {
             cachedState: appliedFrameStates.prepareTarget(target),
             pendingWrite: pendingFrameWrites[target.windowId]
         )
+        if !isRetry, let pendingRetry,
+           pendingRetry.delay > .zero || retryBudgetByWindowId[target.windowId]?.afterNativeFullscreen == true,
+           let decision = preparation.coalescedRetryDecision(pendingRetry, observers: observers)
+        {
+            return decision
+        }
         let shouldForceApply = forceApplyWindowIds.remove(target.windowId) != nil
         if !shouldForceApply, let decision = cachedEnqueueDecision(preparation) {
             return decision
