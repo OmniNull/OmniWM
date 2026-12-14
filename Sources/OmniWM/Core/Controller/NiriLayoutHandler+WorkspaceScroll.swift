@@ -32,7 +32,7 @@ extension NiriLayoutHandler {
             engine.discardFullSpanViewportRestore(in: workspaceId)
             viewport.fullscreenViewportRestore = nil
             viewport.preservesGestureOffset = true
-            viewport.explicitlyAlignedNodeId = nil
+            viewport.explicitAlignment = nil
             viewport.animateToOffset(target, motion: motion, scale: engine.displayScale(in: workspaceId))
         }
         controller.layoutRefreshController.requestLayoutCommandRelayout(affectedWorkspaceIds: [workspaceId])

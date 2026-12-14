@@ -18,7 +18,7 @@ extension ViewportState {
         viewFrame: CGRect? = nil
     ) {
         preservesGestureOffset = false
-        explicitlyAlignedNodeId = nil
+        explicitAlignment = nil
         guard !columns.isEmpty else { return }
         let clampedIndex = newIndex.clamped(to: 0 ... (columns.count - 1))
 
@@ -103,7 +103,7 @@ extension ViewportState {
         viewFrame: CGRect? = nil
     ) {
         preservesGestureOffset = false
-        explicitlyAlignedNodeId = nil
+        explicitAlignment = nil
         guard !containers.isEmpty, containerIndex >= 0, containerIndex < containers.count else { return }
 
         let sizeKeyPath = context.orientation.settledSpanKeyPath

@@ -22,6 +22,11 @@ struct NiriFullscreenViewportRestore: Equatable {
     let geometry: NiriSizingGeometry
 }
 
+enum NiriExplicitAlignment: Equatable {
+    case edge
+    case center(stripStart: CGFloat, columnIndex: Int)
+}
+
 struct ViewportState: Equatable {
     var activeColumnIndex: Int = 0
 
@@ -33,15 +38,16 @@ struct ViewportState: Equatable {
 
     var selectedNodeId: NodeId? {
         didSet {
-            if fullscreenViewportRestore != nil, selectedNodeId != oldValue {
+            if fullscreenViewportRestore != nil || explicitAlignment != nil, selectedNodeId != oldValue {
                 fullscreenViewportRestore = nil
+                explicitAlignment = nil
             }
         }
     }
 
     var clickFocusedNodeId: NodeId?
 
-    var explicitlyAlignedNodeId: NodeId?
+    var explicitAlignment: NiriExplicitAlignment?
 
     var fullscreenViewportRestore: NiriFullscreenViewportRestore?
 
@@ -52,8 +58,7 @@ struct ViewportState: Equatable {
 
 extension ViewportState {
     var hasExplicitAlignment: Bool {
-        guard let explicitlyAlignedNodeId else { return false }
-        return explicitlyAlignedNodeId == selectedNodeId
+        explicitAlignment != nil
     }
 
     var hasPendingOffsetAnimation: Bool {
