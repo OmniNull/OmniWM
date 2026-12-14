@@ -157,6 +157,147 @@ final class ObservedMinimumSizeClampTests: XCTestCase {
         }
     }
 
+    private func fullscreenRestoreFrames(on screen: CGRect) -> (desktop: CGRect, target: CGRect) {
+        let menuBarHeight: CGFloat = 30
+        let desktop = screen.divided(atDistance: menuBarHeight, from: .maxYEdge).remainder
+        let sideAndBottomGap: CGFloat = 8
+        let topGap: CGFloat = 12
+        let target = CGRect(
+            x: desktop.minX + sideAndBottomGap,
+            y: desktop.minY + sideAndBottomGap,
+            width: desktop.width - 2 * sideAndBottomGap,
+            height: desktop.height - sideAndBottomGap - topGap
+        )
+        return (desktop, target)
+    }
+
+    func testTerminalSizeRefusalIgnoresNativeFullscreenGeometryDuringRestore() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let screen = CGRect(x: -2_560, y: 150, width: 2_560, height: 1_440)
+        let (desktop, target) = fullscreenRestoreFrames(on: screen)
+        let monitor = Monitor(
+            id: .init(displayId: 467_602),
+            displayId: 467_602,
+            frame: screen,
+            visibleFrame: desktop,
+            hasNotch: false,
+            name: "Native fullscreen"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let existing = ObservedSizeEvidence(minSize: CGSize(width: 500, height: 400))
+        XCTAssertTrue(manager.setObservedSizeEvidence(existing, for: fixture.token))
+        func refuse(_ observed: CGRect) {
+            fixture.controller.axEventHandler.handleTerminalFrameRefusal(AXFrameTerminalRefusal(
+                pid: fixture.token.pid,
+                windowId: fixture.token.windowId,
+                targetFrame: target,
+                observedFrame: observed,
+                failureReason: .sizeWriteFailed(.cannotComplete)
+            ))
+        }
+
+        manager.setLayoutReason(.nativeFullscreen, for: fixture.token)
+        refuse(desktop)
+        XCTAssertEqual(manager.observedSizeEvidence(for: fixture.token), existing)
+
+        manager.setLayoutReason(.standard, for: fixture.token)
+        refuse(screen)
+        XCTAssertEqual(manager.observedSizeEvidence(for: fixture.token), existing)
+
+        refuse(desktop)
+        XCTAssertEqual(manager.observedSizeEvidence(for: fixture.token)?.minSize, desktop.size)
+    }
+
+    func testNativeFullscreenRestoreCanRetryOnceAfterTwoRefusedSizeWrites() throws {
+        for acceptsRestore in [true, false] {
+            let fixture = try makeFixture()
+            let refresh = fixture.controller.layoutRefreshController
+            let axManager = fixture.controller.axManager
+            let ledger = axManager.frameLedger
+            let screen = CGRect(x: 0, y: 0, width: 2_560, height: 1_440)
+            let target = fullscreenRestoreFrames(on: screen).target
+            refresh.markNativeFullscreenRestoredForFrameApply(fixture.token)
+            let update = try XCTUnwrap(refresh.diffExecutor.prepareFrameOnlyUpdates(
+                [LayoutFrameChange(token: fixture.token, frame: target, forceApply: false)],
+                controller: fixture.controller
+            ).frameUpdates.first)
+            func refuse(_ request: AXFrameApplicationRequest) -> AXFrameApplyOutcome {
+                ledger.handleFrameApplyResults([WindowAdmissionTestSupport.frameResult(
+                    request: request, observed: screen, failure: .sizeWriteFailed(.cannotComplete),
+                    sizeError: .cannotComplete
+                )])
+            }
+
+            var request = try XCTUnwrap(ledger.prepareFrameApplication(
+                update, isRetry: false, terminalObserver: nil
+            ).request)
+            var completions: [AXFrameApplyResult] = []
+            for delayed in [false, true] {
+                let outcome = refuse(request)
+                XCTAssertTrue(outcome.terminalRefusals.isEmpty)
+                let retry = try XCTUnwrap(outcome.retries.first)
+                XCTAssertEqual(retry.delay > .zero, delayed)
+                let retryTarget = retry.applicationTarget(windowId: update.windowId)
+                axManager.scheduleFrameRetry(retry)
+                axManager.applyFramesParallel([retryTarget])
+                axManager.applyFramesParallel([retryTarget], terminalObserver: { completions.append($0) })
+                XCTAssertEqual(axManager.pendingFrameRetry(for: update.windowId), retry)
+                _ = axManager.cancelPendingFrameRetry(for: update.windowId)
+                XCTAssertTrue(completions.isEmpty)
+                request = try XCTUnwrap(ledger.prepareFrameApplication(
+                    retryTarget, isRetry: true, terminalObserver: nil
+                ).request)
+                XCTAssertEqual(request.frame, target)
+            }
+
+            let outcome: AXFrameApplyOutcome
+            if acceptsRestore {
+                outcome = ledger
+                    .handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: request)])
+                XCTAssertEqual(ledger.lastAppliedFrame(for: update.windowId), target)
+            } else {
+                outcome = refuse(request)
+                XCTAssertTrue(outcome.retries.isEmpty)
+                XCTAssertEqual(outcome.terminalRefusals.count, 1)
+                XCTAssertNil(ledger.prepareFrameApplication(update, isRetry: false, terminalObserver: nil).request)
+            }
+            for delivery in outcome.deliveries { delivery.deliver() }
+            XCTAssertEqual(completions.map(\.requestId), [request.requestId, request.requestId])
+        }
+    }
+
+    func testDelayedRestoreRetryYieldsToChangedTargetOrAXIdentity() throws {
+        let fixture = try makeFixture()
+        let token = fixture.token
+        let screen = CGRect(x: 0, y: 0, width: 2_560, height: 1_440)
+        let frame = fullscreenRestoreFrames(on: screen).target
+        var budget = AXFrameRetryBudget(immediate: false, afterNativeFullscreen: true)
+        let delay = try XCTUnwrap(budget.nextDelay(for: .sizeWriteFailed(.cannotComplete)))
+        XCTAssertGreaterThan(delay, .zero)
+        let retry = AXFrameRetryRequest(
+            requestId: 7, pid: token.pid, windowId: token.windowId, expectedWindow: fixture.window,
+            frame: frame, currentFrameHint: nil, delay: delay
+        )
+        let replacement = AXWindowRef(
+            element: AXUIElementCreateApplication(token.pid + 1), windowId: token.windowId
+        )
+        for target in [
+            AXFrameApplicationTarget(
+                pid: token.pid,
+                window: fixture.window,
+                frame: frame.insetBy(dx: frame.minX, dy: 0)
+            ),
+            AXFrameApplicationTarget(pid: token.pid, window: replacement, frame: frame)
+        ] {
+            let decision = AXFrameApplicationLedger().prepareFrameApplication(
+                target, isRetry: false, terminalObserver: nil, pendingRetry: retry
+            )
+            XCTAssertTrue(decision.shouldCancelPendingRetry)
+            XCTAssertNotNil(decision.request)
+        }
+    }
+
     func testObservedMinimumSurvivesFrameInvalidationAndRepacksThreeColumns() throws {
         let fixture = try makeFixture()
         let controller = fixture.controller

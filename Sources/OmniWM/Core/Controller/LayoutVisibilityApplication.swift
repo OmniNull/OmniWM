@@ -359,10 +359,7 @@ extension LayoutVisibilityApplication {
         guard let axRef = entry.axRef else { return }
         let forceNativeFullscreenRestoreApply = refreshController
             .consumeNativeFullscreenRestoredFrameApply(for: change.token)
-        if change.forceApply {
-            controller.axManager.forceApplyNextFrame(for: entry.windowId)
-        }
-        if forceNativeFullscreenRestoreApply {
+        if change.forceApply || forceNativeFullscreenRestoreApply {
             controller.axManager.forceApplyNextFrame(for: entry.windowId)
         }
         let frameUpdate = AXFrameApplicationTarget(
@@ -370,6 +367,7 @@ extension LayoutVisibilityApplication {
             window: axRef,
             frame: change.applicationFrame,
             components: change.components,
+            restoresNativeFullscreen: forceNativeFullscreenRestoreApply,
             allowsPostConfirmationReversion: change.allowsPostConfirmationReversion,
             widthPresetGeneration: change.widthPresetGeneration
         )

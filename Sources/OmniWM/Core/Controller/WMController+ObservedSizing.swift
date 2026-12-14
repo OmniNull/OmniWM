@@ -49,7 +49,11 @@ extension WMController {
               let entry = workspaceManager.entry(forWindowId: refusal.windowId),
               entry.axRef != nil,
               entry.mode == .tiling,
-              workspaceManager.hiddenState(for: entry.token) == nil
+              entry.layoutReason == .standard,
+              entry.hiddenState == nil,
+              !workspaceManager.monitors.contains(where: {
+                  refusal.observedFrame.approximatelyEqual(to: $0.frame, tolerance: FrameTolerance.screenMatch)
+              })
         else {
             return
         }
