@@ -65,6 +65,12 @@ extension ShellConfig {
     }
 
     func priorityRanks() -> [String: Int] {
+        Self.priorityRanks(priority, leading, center, trailing)
+    }
+
+    static func priorityRanks(
+        _ priority: [String], _ leading: [String], _ center: [String], _ trailing: [String]
+    ) -> [String: Int] {
         var ranks: [String: Int] = [:]
         ranks.reserveCapacity(priority.count + leading.count + center.count + trailing.count)
         func rank(_ name: String) {

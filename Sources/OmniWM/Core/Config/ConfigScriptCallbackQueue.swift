@@ -360,7 +360,8 @@ extension ConfigScriptCallbackQueue {
     func activate(owner: ConfigScriptController, controller: WMController?, timerSetup: Task<Void, Never>?) {
         precondition(worker == nil)
         executionController = controller
-        worker = Self.startWorker(after: timerSetup) { [weak owner] in
+        worker = Task { @MainActor [weak owner] in
+            await timerSetup?.value
             defer { self.workerFinished() }
             var slot = InFlight()
             while !self.isRetired {

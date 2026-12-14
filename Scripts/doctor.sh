@@ -43,8 +43,8 @@ check_prerequisites() {
     echo "$version"
     version="$(printf '%s\n' "$version" | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p' | head -n 1)"
     IFS=. read -r major minor _ <<< "$version"
-    if [ "${major:-0}" -lt 6 ] || { [ "${major:-0}" -eq 6 ] && [ "${minor:-0}" -lt 5 ]; }; then
-      problem "Swift 6.5 or newer is required; install the toolchain pinned in .swift-version with swiftly."
+    if [ "${major:-0}" -lt 6 ] || { [ "${major:-0}" -eq 6 ] && [ "${minor:-0}" -lt 6 ]; }; then
+      problem "Swift 6.6 or newer is required; install the toolchain pinned in .swift-version with swiftly."
     fi
   else
     problem "Swift is unavailable; install the toolchain pinned in .swift-version with swiftly."
