@@ -108,7 +108,7 @@ extension WMController {
         else { return }
         let fullWidth = launchSize.width >= screen.width - FrameTolerance.frameWrite
         let fullHeight = launchSize.height >= screen.height - FrameTolerance.frameWrite
-        guard fullWidth || fullHeight else { return }
+        guard fullWidth || fullHeight, let expectedWindow = entry.axRef else { return }
 
         let token = entry.token
         let admission = entry.admission
@@ -117,6 +117,7 @@ extension WMController {
             guard let self, isEnabled, !Task.isCancelled,
                   let current = workspaceManager.entry(for: token),
                   current.admission == admission, current.workspaceId == workspaceId,
+                  let axRef = current.axRef, sameAXWindowIdentity(axRef, expectedWindow),
                   current.mode == .tiling, current.layoutReason == .standard,
                   current.hiddenState == nil, !workspaceManager.isWindowSuppressedByMacOS(token),
                   workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle,

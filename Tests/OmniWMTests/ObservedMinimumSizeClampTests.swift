@@ -515,6 +515,17 @@ extension ObservedMinimumSizeClampTests {
         let realMinimum = ObservedSizeEvidence(minSize: launch.size)
         XCTAssertTrue(manager.setObservedSizeEvidence(realMinimum, for: reused))
 
+        let rebound = WindowToken(pid: token.pid, windowId: 467_609)
+        admit(rebound)
+        let original = try XCTUnwrap(manager.entry(for: rebound))
+        let replacement = AXWindowRef(
+            element: AXUIElementCreateApplication(rebound.pid + 1), windowId: rebound.windowId
+        )
+        let updated = try XCTUnwrap(manager.rekeyWindow(from: rebound, to: rebound, newAXRef: replacement))
+        XCTAssertEqual(updated.admission, original.admission)
+        XCTAssertFalse(sameAXWindowIdentity(try XCTUnwrap(original.axRef), try XCTUnwrap(updated.axRef)))
+        XCTAssertTrue(manager.setObservedSizeEvidence(realMinimum, for: rebound))
+
         admit(token)
         let window = try XCTUnwrap(manager.entry(for: token)?.axRef)
         let fixture = Fixture(controller: controller, workspaceId: workspaceId, token: token, window: window)
@@ -539,6 +550,7 @@ extension ObservedMinimumSizeClampTests {
         }
 
         XCTAssertEqual(manager.observedSizeEvidence(for: reused), realMinimum)
+        XCTAssertEqual(manager.observedSizeEvidence(for: rebound), realMinimum)
         XCTAssertEqual(
             controller.layoutRefreshController.destinationConstraints(for: token, on: monitor).minSize,
             CGSize(width: 150, height: 320)
