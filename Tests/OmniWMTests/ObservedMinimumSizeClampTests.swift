@@ -195,6 +195,51 @@ final class ObservedMinimumSizeClampTests: XCTestCase {
         XCTAssertEqual(manager.observedSizeEvidence(for: fixture.token)?.minSize, desktop.size)
     }
 
+    func testNativeFullscreenRestoreCanRetryOnceAfterTwoRefusedSizeWrites() throws {
+        for acceptsRestore in [true, false] {
+            let fixture = try makeFixture()
+            let refresh = fixture.controller.layoutRefreshController
+            let ledger = fixture.controller.axManager.frameLedger
+            let screen = CGRect(x: 0, y: 0, width: 2_560, height: 1_440)
+            let target = CGRect(x: 8, y: 8, width: 2_544, height: 1_390)
+            refresh.markNativeFullscreenRestoredForFrameApply(fixture.token)
+            let update = try XCTUnwrap(refresh.diffExecutor.prepareFrameOnlyUpdates(
+                [LayoutFrameChange(token: fixture.token, frame: target, forceApply: false)],
+                controller: fixture.controller
+            ).frameUpdates.first)
+            func refuse(_ request: AXFrameApplicationRequest) -> AXFrameApplyOutcome {
+                ledger.handleFrameApplyResults([WindowAdmissionTestSupport.frameResult(
+                    request: request, observed: screen, failure: .sizeWriteFailed(.cannotComplete),
+                    sizeError: .cannotComplete
+                )])
+            }
+
+            var request = try XCTUnwrap(ledger.prepareFrameApplication(
+                update, isRetry: false, terminalObserver: nil
+            ).request)
+            for delayed in [false, true] {
+                let outcome = refuse(request)
+                XCTAssertTrue(outcome.terminalRefusals.isEmpty)
+                let retry = try XCTUnwrap(outcome.retries.first)
+                XCTAssertEqual(retry.delay > .zero, delayed)
+                request = try XCTUnwrap(ledger.prepareFrameApplication(
+                    retry.applicationTarget(windowId: update.windowId), isRetry: true, terminalObserver: nil
+                ).request)
+                XCTAssertEqual(request.frame, target)
+            }
+
+            if acceptsRestore {
+                _ = ledger.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: request)])
+                XCTAssertEqual(ledger.lastAppliedFrame(for: update.windowId), target)
+            } else {
+                let outcome = refuse(request)
+                XCTAssertTrue(outcome.retries.isEmpty)
+                XCTAssertEqual(outcome.terminalRefusals.count, 1)
+                XCTAssertNil(ledger.prepareFrameApplication(update, isRetry: false, terminalObserver: nil).request)
+            }
+        }
+    }
+
     func testObservedMinimumSurvivesFrameInvalidationAndRepacksThreeColumns() throws {
         let fixture = try makeFixture()
         let controller = fixture.controller
