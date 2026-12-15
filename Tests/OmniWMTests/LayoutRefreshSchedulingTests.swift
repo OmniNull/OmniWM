@@ -239,7 +239,7 @@ final class LayoutRefreshSchedulingTests: XCTestCase {
             endedTokens.append(token)
         }
 
-        let primaryDisplayId = screen.displayId
+        let primaryDisplayId = try XCTUnwrap(screen.displayId)
         let secondaryDisplayId = primaryDisplayId &+ 1
         let primaryLink = try XCTUnwrap(refreshController.getOrCreateDisplayLink(for: primaryDisplayId))
         XCTAssertTrue(refreshController.getOrCreateDisplayLink(for: primaryDisplayId) === primaryLink)
@@ -288,7 +288,7 @@ final class LayoutRefreshSchedulingTests: XCTestCase {
             endedTokens.append(token)
         }
 
-        let displayId = screen.displayId
+        let displayId = try XCTUnwrap(screen.displayId)
         refreshController.displayLinkCreationAllowedForTests = { _ in false }
         XCTAssertNil(refreshController.getOrCreateDisplayLink(for: displayId))
         XCTAssertTrue(begunTokens.isEmpty)
