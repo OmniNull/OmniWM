@@ -353,6 +353,89 @@ final class MenuAnywhereControllerTests: XCTestCase {
         XCTAssertEqual(menu.cancellationCount, 1)
     }
 
+    func testActivationRebuildRecoversTheSelectedCommandAfterMenuCleanup() throws {
+        let stale = AXUIElementCreateApplication(91_701)
+        let fresh = AXUIElementCreateApplication(91_702)
+        let menu = NSMenu()
+        let file = menu.addItem(withTitle: "File", action: nil, keyEquivalent: "")
+        let submenu = rootedMenu()
+        file.submenu = submenu
+        let selected = submenu.addItem(withTitle: "Print…", action: nil, keyEquivalent: "")
+        let path = try XCTUnwrap(MenuAnywhereController.uniqueTitlePath(of: selected))
+        XCTAssertEqual(path, ["File", "Print…"])
+        submenu.removeAllItems()
+        menu.removeAllItems()
+
+        let replacement = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+        let root = AXUIElementCreateApplication(91_703)
+        replacement.submenu = NSMenu()
+        replacement.submenu?.axRootElement = root
+        let controller = MenuAnywhereController(
+            menuLoader: { pid, content, _, _ in
+                XCTAssertEqual(pid, 91_700)
+                XCTAssertEqual(content, .application)
+                return .loaded([replacement])
+            },
+            submenuLoader: { element, _, _, _ in
+                XCTAssertTrue(CFEqual(element, root))
+                let printItem = NSMenuItem(title: "Print…", action: nil, keyEquivalent: "")
+                printItem.representedObject = fresh
+                return .loaded([NSMenuItem(title: "Close", action: nil, keyEquivalent: ""), printItem])
+            }
+        )
+        var attempts: [AXUIElement] = []
+        controller.pressAfterActivation(stale, path: path, pid: 91_700, content: .application) { element in
+            attempts.append(element)
+            return .invalidUIElement
+        }
+        XCTAssertEqual(attempts, [stale, fresh])
+    }
+
+    func testActivationDoesNotRepeatSuccessfulOrIndeterminatePresses() {
+        let stale = AXUIElementCreateApplication(91_704)
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in
+                XCTFail("Only an invalid element warrants a new lookup")
+                return .unavailable
+            },
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+        for result in [AXError.success, .cannotComplete, .failure] {
+            var count = 0
+            controller.pressAfterActivation(stale, path: ["Print…"], pid: 91_700, content: .application) { _ in
+                count += 1
+                return result
+            }
+            XCTAssertEqual(count, 1)
+        }
+    }
+
+    func testActivationSkipsMissingDuplicateDisabledAndUnchangedTargets() {
+        let stale = AXUIElementCreateApplication(91_705)
+        let menu = NSMenu()
+        let first = menu.addItem(withTitle: "Print…", action: nil, keyEquivalent: "")
+        first.representedObject = AXUIElementCreateApplication(91_706)
+        let second = menu.addItem(withTitle: "Print…", action: nil, keyEquivalent: "")
+        XCTAssertNil(MenuAnywhereController.uniqueTitlePath(of: first))
+        let disabled = NSMenuItem(title: "Print…", action: nil, keyEquivalent: "")
+        disabled.isEnabled = false
+        disabled.representedObject = AXUIElementCreateApplication(91_707)
+        let unchanged = NSMenuItem(title: "Print…", action: nil, keyEquivalent: "")
+        unchanged.representedObject = stale
+        for items in [[], [first, second], [disabled], [unchanged]] {
+            let controller = MenuAnywhereController(
+                menuLoader: { _, _, _, _ in .loaded(items) },
+                submenuLoader: { _, _, _, _ in .unavailable }
+            )
+            var count = 0
+            controller.pressAfterActivation(stale, path: ["Print…"], pid: 91_700, content: .application) { _ in
+                count += 1
+                return .invalidUIElement
+            }
+            XCTAssertEqual(count, 1)
+        }
+    }
+
     private func rootedMenu() -> NSMenu {
         let menu = NSMenu(title: "Submenu")
         menu.axRootElement = AXUIElementCreateApplication(91_500)
