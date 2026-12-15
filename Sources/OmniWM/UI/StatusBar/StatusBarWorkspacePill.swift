@@ -140,7 +140,10 @@ private struct PillDrawing {
                 beforeBadge = (count, vertical)
             case let .after(count, vertical):
                 afterBadge = (count, vertical)
-            case .fullscreen, .tabbed, .dwindle, .floating:
+            case .fullscreen,
+                 .tabbed,
+                 .dwindle,
+                 .floating:
                 if let image = NSImage(systemSymbolName: badge.symbol, accessibilityDescription: nil)?
                     .withSymbolConfiguration(Self.chipSymbolConfig)
                 {
@@ -324,30 +327,23 @@ private struct PillDrawing {
     ) {
         if let chevron = wing.chevronImage {
             let cSize = chevron.size
-            var cx = wingX + Self.verticalWingPadX
-            if isLeft {
-                let cRect = NSRect(x: cx, y: y + (Self.height - cSize.height) / 2, width: cSize.width, height: cSize.height)
-                chevron.withSymbolConfiguration(.init(paletteColors: [color]))?.draw(in: cRect)
-                cx += cSize.width + Self.verticalChevronGap
-                let tRect = NSRect(
-                    x: cx,
-                    y: y + (Self.height - wing.textSize.height) / 2 - 0.5,
-                    width: wing.textSize.width,
-                    height: wing.textSize.height
-                )
-                (wing.countText as NSString).draw(in: tRect, withAttributes: attrs)
-            } else {
-                let tRect = NSRect(
-                    x: cx,
-                    y: y + (Self.height - wing.textSize.height) / 2 - 0.5,
-                    width: wing.textSize.width,
-                    height: wing.textSize.height
-                )
-                (wing.countText as NSString).draw(in: tRect, withAttributes: attrs)
-                cx += wing.textSize.width + Self.verticalChevronGap
-                let cRect = NSRect(x: cx, y: y + (Self.height - cSize.height) / 2, width: cSize.width, height: cSize.height)
-                chevron.withSymbolConfiguration(.init(paletteColors: [color]))?.draw(in: cRect)
-            }
+            let baseX = wingX + Self.verticalWingPadX
+            let chevronX = isLeft ? baseX : baseX + wing.textSize.width + Self.verticalChevronGap
+            let textX = isLeft ? baseX + cSize.width + Self.verticalChevronGap : baseX
+            let chevronRect = NSRect(
+                x: chevronX,
+                y: y + (Self.height - cSize.height) / 2,
+                width: cSize.width,
+                height: cSize.height
+            )
+            chevron.withSymbolConfiguration(.init(paletteColors: [color]))?.draw(in: chevronRect)
+            let textRect = NSRect(
+                x: textX,
+                y: y + (Self.height - wing.textSize.height) / 2 - 0.5,
+                width: wing.textSize.width,
+                height: wing.textSize.height
+            )
+            (wing.countText as NSString).draw(in: textRect, withAttributes: attrs)
             return
         }
 
