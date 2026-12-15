@@ -218,6 +218,7 @@ final class TabRailInteractionTests: XCTestCase {
 
         let animatedTile = tileFrame.offsetBy(dx: 45, dy: 10)
         manager.applyAnimationGeometry([.init(key: info.key, tileFrame: animatedTile, visibleTileFrame: animatedTile)])
+        XCTAssertEqual(window.appliedFrame, realizedFrame.offsetBy(dx: 45, dy: 10))
         info = replacing(info, tileFrame: animatedTile)
         manager.updateRails([info])
         XCTAssertEqual(window.frame, realizedFrame)
