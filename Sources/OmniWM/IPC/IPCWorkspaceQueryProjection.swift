@@ -8,24 +8,40 @@ import OmniWMIPC
 @MainActor
 struct IPCWorkspaceQueryProjection {
     private let controller: WMController
-    private let sessionToken: String
     private let selectors: IPCQuerySelectors
     private let fields: Set<String>?
-    private let focusedWindowToken: WindowToken?
+    private let focusedWindowId: String?
+    private let scratchpadCounts: [WorkspaceDescriptor.ID: Int]
     private let focusedWorkspaceId: WorkspaceDescriptor.ID?
     private let currentWorkspaceId: WorkspaceDescriptor.ID?
     private let visibleWorkspaceIds: Set<WorkspaceDescriptor.ID>
 
     init(controller: WMController, sessionToken: String, request: IPCQueryRequest) {
         self.controller = controller
-        self.sessionToken = sessionToken
         selectors = request.selectors
         fields = IPCQuerySelection.requestedFieldSet(from: request)
-        focusedWindowToken = controller.workspaceManager.nativeManagedFocusToken
-        focusedWorkspaceId = controller.workspaceManager.nativeManagedFocusToken
-            .flatMap { controller.workspaceManager.workspace(for: $0) }
-        currentWorkspaceId = controller.interactionWorkspaceProjection().workspace?.id
-        visibleWorkspaceIds = controller.workspaceManager.visibleWorkspaceIds()
+        let manager = controller.workspaceManager
+        let needsFocusedId = IPCQuerySelection.include("focused-window-id", in: fields)
+        let needsFocus = needsFocusedId || selectors.focused == true
+            || IPCQuerySelection.include("is-focused", in: fields)
+        let focusedToken = needsFocus ? manager.nativeManagedFocusToken : nil
+        focusedWorkspaceId = focusedToken.flatMap { manager.workspace(for: $0) }
+        focusedWindowId = needsFocusedId ? focusedToken.map {
+            IPCWindowOpaqueID.encode(token: $0, sessionToken: sessionToken)
+        } : nil
+        let needsCurrent = selectors.current == true || IPCQuerySelection.include("is-current", in: fields)
+        currentWorkspaceId = needsCurrent ? controller.interactionWorkspaceProjection().workspace?.id : nil
+        let needsVisibility = selectors.visible == true || IPCQuerySelection.include("is-visible", in: fields)
+        visibleWorkspaceIds = needsVisibility ? manager.visibleWorkspaceIds() : []
+        var counts: [WorkspaceDescriptor.ID: Int] = [:]
+        if IPCQuerySelection.include("window-counts", in: fields) {
+            for members in manager.scratchpadState.membersBySlot.values {
+                for token in members {
+                    if let id = manager.workspace(for: token) { counts[id, default: 0] += 1 }
+                }
+            }
+        }
+        scratchpadCounts = counts
     }
 
     func result() -> IPCWorkspacesQueryResult {
@@ -40,27 +56,18 @@ struct IPCWorkspaceQueryProjection {
         return IPCWorkspacesQueryResult(workspaces: workspaces)
     }
 
-    private func workspaceSnapshot(from descriptor: WorkspaceDescriptor) -> IPCWorkspaceQuerySnapshot {
-        let monitor = controller.workspaceManager.monitor(for: descriptor.id)
-        let entries = controller.workspaceManager.entries(in: descriptor.id)
-        let floatingCount = entries.filter { $0.mode == .floating }.count
-        let scratchpadCount = entries.filter { controller.workspaceManager.isScratchpadToken($0.token) }.count
-        let counts = IPCWorkspaceWindowCounts(
-            total: entries.count,
-            tiled: entries.filter { $0.mode == .tiling }.count,
-            floating: floatingCount,
-            scratchpad: scratchpadCount
+    private func windowCounts(in id: WorkspaceDescriptor.ID) -> IPCWorkspaceWindowCounts {
+        let windows = controller.workspaceManager.windowQueries
+        return IPCWorkspaceWindowCounts(
+            total: windows.windowCount(in: id),
+            tiled: windows.tokens(in: id, mode: .tiling).count,
+            floating: windows.tokens(in: id, mode: .floating).count,
+            scratchpad: scratchpadCounts[id, default: 0]
         )
-        let focusedWindowId = focusedWindowToken
-            .flatMap { controller.workspaceManager.entry(for: $0) }
-            .flatMap { entry in
-                entry.workspaceId == descriptor.id ? IPCWindowOpaqueID.encode(
-                    token: entry.token,
-                    sessionToken: sessionToken
-                ) : nil
-            }
+    }
 
-        return IPCWorkspaceQuerySnapshot(
+    private func workspaceSnapshot(from descriptor: WorkspaceDescriptor) -> IPCWorkspaceQuerySnapshot {
+        IPCWorkspaceQuerySnapshot(
             id: IPCQuerySelection.include("id", in: fields) ? descriptor.id.uuidString : nil,
             rawName: IPCQuerySelection.include("raw-name", in: fields) ? descriptor.name : nil,
             displayName: IPCQuerySelection.include("display-name", in: fields) ? controller.settings
@@ -69,15 +76,16 @@ struct IPCWorkspaceQueryProjection {
                 .workspaceNumber(from: descriptor.name) : nil,
             layout: IPCQuerySelection.include("layout", in: fields) ?
                 IPCWorkspaceLayout(layout: controller.settings.workspaces.layoutType(for: descriptor.name)) : nil,
-            display: IPCQuerySelection.include("display", in: fields) ? monitor.map(IPCDisplayRef.init(monitor:)) : nil,
+            display: IPCQuerySelection.include("display", in: fields) ? controller.workspaceManager
+                .monitor(for: descriptor.id).map(IPCDisplayRef.init(monitor:)) : nil,
             isFocused: IPCQuerySelection
                 .include("is-focused", in: fields) ? (focusedWorkspaceId == descriptor.id) : nil,
             isVisible: IPCQuerySelection.include("is-visible", in: fields) ? visibleWorkspaceIds
                 .contains(descriptor.id) : nil,
             isCurrent: IPCQuerySelection
                 .include("is-current", in: fields) ? (currentWorkspaceId == descriptor.id) : nil,
-            counts: IPCQuerySelection.include("window-counts", in: fields) ? counts : nil,
-            focusedWindowId: IPCQuerySelection.include("focused-window-id", in: fields) ? focusedWindowId : nil,
+            counts: IPCQuerySelection.include("window-counts", in: fields) ? windowCounts(in: descriptor.id) : nil,
+            focusedWindowId: descriptor.id == focusedWorkspaceId ? focusedWindowId : nil,
             columns: columns(for: descriptor)
         )
     }
@@ -103,25 +111,6 @@ struct IPCWorkspaceQueryProjection {
     }
 
     private func matchesWorkspaceQuery(_ descriptor: WorkspaceDescriptor) -> Bool {
-        if let workspaceSelector = selectors.workspace,
-           !IPCQuerySelection.matchesWorkspaceSelector(
-               workspaceId: descriptor.id,
-               candidate: workspaceSelector,
-               controller: controller
-           )
-        {
-            return false
-        }
-
-        if let displaySelector = selectors.display,
-           !IPCQuerySelection.matchesDisplaySelector(
-               monitor: controller.workspaceManager.monitor(for: descriptor.id),
-               candidate: displaySelector
-           )
-        {
-            return false
-        }
-
         if selectors.current == true, descriptor.id != currentWorkspaceId {
             return false
         }
@@ -134,6 +123,6 @@ struct IPCWorkspaceQueryProjection {
             return false
         }
 
-        return true
+        return IPCQuerySelection.matchesWorkspace(descriptor, selectors: selectors, controller: controller)
     }
 }
