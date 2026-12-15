@@ -85,6 +85,17 @@ final class StatusBarLayoutTests: XCTestCase {
         XCTAssertGreaterThan(vImg.size.width, plainImg.size.width)
         XCTAssertTrue(try samples(hImg, scale: 2).contains { $0 != 0 })
         XCTAssertTrue(try samples(vImg, scale: 2).contains { $0 != 0 })
+
+        let dynamicImage = StatusBarWorkspacePill.image(pills: [verticalWings], leadingImage: nil)
+        let dynamicSamples = try [NSAppearance.Name.aqua, .darkAqua].map { name in
+            let currentAppearance = try XCTUnwrap(NSAppearance(named: name))
+            var rendered: Result<[UInt8], Error>?
+            currentAppearance.performAsCurrentDrawingAppearance {
+                rendered = Result { try self.samples(dynamicImage, scale: 2) }
+            }
+            return try XCTUnwrap(rendered).get()
+        }
+        XCTAssertNotEqual(dynamicSamples[0], dynamicSamples[1])
     }
 
     func testCombinedImagesPreserveBothComponentsAndColors() throws {

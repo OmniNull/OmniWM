@@ -51,7 +51,7 @@ struct StatusBarWorkspacePill: Equatable {
     }
 
     @MainActor
-    static func image(pills: [Self], leadingImage: NSImage?, appearance: NSAppearance) -> NSImage {
+    static func image(pills: [Self], leadingImage: NSImage?, appearance: NSAppearance? = nil) -> NSImage {
         let drawings = pills.map(PillDrawing.init)
         let height = max(PillDrawing.height, leadingImage?.size.height ?? 0)
         let leadingWidth = leadingImage.map { $0.size.width + 4 } ?? 0
@@ -59,7 +59,7 @@ struct StatusBarWorkspacePill: Equatable {
         let gapsWidth = CGFloat(max(0, drawings.count - 1)) * spacing
         let width = drawings.reduce(leadingWidth) { $0 + $1.width } + gapsWidth
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
-            appearance.performAsCurrentDrawingAppearance {
+            let drawBody = {
                 if let leadingImage {
                     let rect = NSRect(
                         x: 0,
@@ -78,6 +78,11 @@ struct StatusBarWorkspacePill: Equatable {
                     drawing.draw(x: x, y: (height - PillDrawing.height) / 2)
                     x += drawing.width + spacing
                 }
+            }
+            if let appearance {
+                appearance.performAsCurrentDrawingAppearance(drawBody)
+            } else {
+                drawBody()
             }
             return true
         }
