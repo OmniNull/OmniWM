@@ -280,8 +280,7 @@ final class NiriSingleWindowRemovalTests: XCTestCase {
     }
 
     private func makeController() -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMNiriSingleWindowRemovalTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMNiriSingleWindowRemovalTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

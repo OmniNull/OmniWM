@@ -281,8 +281,7 @@ final class OverviewViewportCommitTests: XCTestCase {
     }
 
     private func makeFixture(windowCount: Int = 4) throws -> Fixture {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewViewportCommitTests-\(UUID().uuidString)", isDirectory: true)
+        let directory = TestTemporaryDirectory.make(prefix: "OmniWMOverviewViewportCommitTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: directory.appendingPathComponent("config"), startWatching: false, deferSaves: false

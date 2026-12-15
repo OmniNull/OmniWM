@@ -335,8 +335,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
 
     @MainActor
     private func makeSettings() -> SettingsStore {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMTabRailStyleTests-\(UUID().uuidString)", isDirectory: true)
+        let directory = TestTemporaryDirectory.make(prefix: "OmniWMTabRailStyleTests")
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: directory.appendingPathComponent("config"), startWatching: false, deferSaves: false

@@ -219,8 +219,7 @@ final class IslandNavigationSnapshotTests: XCTestCase {
     }
 
     private func makeFixture() throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IslandNavigationSnapshotTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "IslandNavigationSnapshotTests")
         let main = Monitor(
             id: .init(displayId: 730_001), displayId: 730_001,
             frame: CGRect(x: 0, y: 0, width: 1600, height: 900),

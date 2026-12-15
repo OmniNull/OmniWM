@@ -146,8 +146,7 @@ final class OverviewDragCaptureIntegrationTests: XCTestCase {
     }
 
     private func makeFixture() throws -> Fixture {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewDragCaptureTests-\(UUID().uuidString)", isDirectory: true)
+        let directory = TestTemporaryDirectory.make(prefix: "OmniWMOverviewDragCaptureTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: directory.appendingPathComponent("config"), startWatching: false, deferSaves: false

@@ -443,8 +443,7 @@ final class NiriVisibleContainerCountSettingsTests: XCTestCase {
     }
 
     private func makeSettings(left: Monitor, right: Monitor) -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NiriVisibleContainerCountSettingsTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "NiriVisibleContainerCountSettingsTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

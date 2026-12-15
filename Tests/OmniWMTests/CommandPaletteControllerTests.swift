@@ -739,8 +739,7 @@ final class CommandPaletteControllerTests: XCTestCase {
 
     private func makeWindowFixture() throws -> (WMController, WindowToken, WindowToken) {
         _ = NSApplication.shared
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMCommandPaletteTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMCommandPaletteTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

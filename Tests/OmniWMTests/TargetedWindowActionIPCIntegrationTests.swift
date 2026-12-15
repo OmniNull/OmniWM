@@ -1364,8 +1364,7 @@ final class TargetedWindowActionIPCIntegrationTests: XCTestCase {
     }
 
     private func makeFixture(columnCount: Int, focusedIndex: Int) async throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("TargetedWindowActionIPCIntegrationTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "TargetedWindowActionIPCIntegrationTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

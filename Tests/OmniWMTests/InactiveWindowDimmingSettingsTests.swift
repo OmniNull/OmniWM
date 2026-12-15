@@ -9,8 +9,7 @@ import XCTest
 @MainActor
 final class InactiveWindowDimmingSettingsTests: XCTestCase {
     private func temporaryDirectory() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("InactiveWindowDimmingSettingsTests-\(UUID().uuidString)", isDirectory: true)
+        TestTemporaryDirectory.make(prefix: "InactiveWindowDimmingSettingsTests")
     }
 
     private func monitor(_ displayId: CGDirectDisplayID) -> Monitor {

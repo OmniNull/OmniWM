@@ -91,11 +91,7 @@ final class WorkspaceBarIconOverrideUITests: XCTestCase {
     }
 
     private func makeSettingsStore() -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "OmniWMWorkspaceBarIconOverrideUITests-\(UUID().uuidString)",
-                isDirectory: true
-            )
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMWorkspaceBarIconOverrideUITests")
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

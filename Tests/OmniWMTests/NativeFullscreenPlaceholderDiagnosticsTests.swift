@@ -600,8 +600,7 @@ final class NativeFullscreenPlaceholderDiagnosticsTests: XCTestCase {
         monitor: Monitor,
         token: WindowToken
     ) {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMNativeFullscreenDiagnostics-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMNativeFullscreenDiagnostics")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

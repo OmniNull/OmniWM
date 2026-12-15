@@ -200,8 +200,7 @@ final class FullscreenToggleRaiseTests: XCTestCase {
     }
 
     private func makeController(recorder: FocusRecorder) -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMFullscreenToggleRaiseTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMFullscreenToggleRaiseTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

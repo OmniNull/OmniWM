@@ -128,7 +128,7 @@ final class LayoutBuildCompletionTests: XCTestCase {
     }
 
     private func fixture() throws -> (WMController, WorkspaceDescriptor.ID) {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestTemporaryDirectory.make()
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config"), startWatching: false, deferSaves: false

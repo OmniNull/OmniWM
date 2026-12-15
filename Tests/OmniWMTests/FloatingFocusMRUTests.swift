@@ -138,8 +138,7 @@ final class FloatingFocusMRUTests: XCTestCase {
     }
 
     private func makeManager() -> WorkspaceManager {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMFloatingFocusMRUTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMFloatingFocusMRUTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

@@ -2941,8 +2941,7 @@ final class OverviewBehaviorTests: XCTestCase {
         windowCount: Int,
         secondWorkspaceWindowCount: Int = 0
     ) throws -> RuntimeOverviewFixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewBehaviorTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMOverviewBehaviorTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

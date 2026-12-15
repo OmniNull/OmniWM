@@ -524,8 +524,7 @@ final class NiriFocusPreviousTests: XCTestCase {
     private func makeController(
         focusSpecificWindow: @escaping (pid_t, UInt32, AXUIElement) -> Void = { _, _, _ in }
     ) -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMNiriFocusPreviousTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMNiriFocusPreviousTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),
