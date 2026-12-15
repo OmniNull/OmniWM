@@ -30,9 +30,9 @@ extension WMController {
             appendNiriBadges(to: &badges, for: workspaceId, on: monitor, engine: engine)
         }
         if layout == .dwindle { badges.append(.dwindle) }
-        if workspaceManager.floatingEntries(in: workspaceId)
-            .contains(where: workspaceManager.isFloatingWindowDisplayable)
-        {
+        if workspaceManager.windowQueries.firstToken(
+            in: workspaceId, mode: .floating, where: workspaceManager.isFloatingWindowDisplayable
+        ) != nil {
             badges.append(.floating)
         }
         return badges
