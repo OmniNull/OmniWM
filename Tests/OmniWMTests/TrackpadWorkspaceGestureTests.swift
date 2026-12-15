@@ -1572,17 +1572,60 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
 
     func testSharedCountHorizontalSwipeRoutesToColumnScroll() throws {
         let fixture = try makeFixture(scrollGestureEnabled: true)
+        let swipe = fixture.controller.layoutRefreshController.workspaceSwipe
         var time: TimeInterval = 100
         sendFrame(fixture, phase: .began, fingers: 3, x: 0.2, y: 0.5, at: time)
+        XCTAssertNil(swipe.preparation)
         for step in 1 ... 4 {
             time += 0.01
             sendFrame(fixture, phase: .changed, fingers: 3, x: 0.2 + 0.02 * CGFloat(step), y: 0.5, at: time)
+            XCTAssertNil(swipe.preparation)
         }
         XCTAssertTrue(fixture.controller.mouseEventHandler.isViewportGestureActive)
         XCTAssertTrue(fixture.controller.mouseEventHandler.isTrackpadSwipeSessionActive)
         time += 0.01
         sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: time)
         XCTAssertEqual(activeWorkspace(fixture), fixture.ws1)
+    }
+
+    func testSharedSwipePreparesOnceWhenMovementFavorsTheWorkspaceAxis() throws {
+        let fixture = try makeFixture(scrollGestureEnabled: true)
+        let controller = fixture.controller
+        let refresh = controller.layoutRefreshController
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: controller.ownedWindowRegistry,
+            hasCaptureAccess: { true },
+            captureDisplay: { _, _ in nil }
+        )
+        refresh.workspaceSwipe = WorkspaceSwipePresentation(refreshController: refresh, previewSurface: preview)
+        defer { sendFrame(fixture, phase: .cancelled, fingers: 0, x: 0, y: 0, at: 100.05) }
+        sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.5, at: 100)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.502, at: 100.01)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.51, y: 0.511, at: 100.02)
+        XCTAssertNil(refresh.workspaceSwipe.preparation)
+        XCTAssertNil(preview.sourceSnapshotTask)
+
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.501, y: 0.518, at: 100.03)
+        let capture = try XCTUnwrap(preview.sourceSnapshotTask)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.502, y: 0.524, at: 100.04)
+        XCTAssertEqual(controller.mouseEventHandler.tapInputs.gesturePhase, .armed)
+        XCTAssertEqual(preview.sourceSnapshotTask, capture)
+    }
+
+    func testDedicatedWorkspaceSwipePreparesOnContact() throws {
+        let fixture = try makeFixture(workspaceFingers: .four, scrollGestureEnabled: true)
+        sendFrame(fixture, phase: .began, fingers: 4, x: 0.5, y: 0.5, at: 100)
+        XCTAssertNotNil(fixture.controller.layoutRefreshController.workspaceSwipe.preparation)
+        sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: 100.01)
+    }
+
+    func testFastSharedSwipePreparesOnTheFirstMovementWhenItCommits() throws {
+        let fixture = try makeFixture(scrollGestureEnabled: true)
+        sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.5, at: 100)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.55, at: 100.01)
+        XCTAssertEqual(fixture.controller.mouseEventHandler.state.activeGestureMode, .workspaceSwitch(axis: .vertical))
+        XCTAssertNotNil(fixture.controller.layoutRefreshController.workspaceSwipe.preparation)
+        sendFrame(fixture, phase: .cancelled, fingers: 0, x: 0, y: 0, at: 100.02)
     }
 
     func testPhysicalAxisKeepsTheUndecidedTravelLimitInRawUnits() throws {
