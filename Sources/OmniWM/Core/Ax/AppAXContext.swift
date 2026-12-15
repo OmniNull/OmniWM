@@ -21,7 +21,7 @@ final class AppAXContext {
     let pid: pid_t
     let nsApp: NSRunningApplication
 
-    private let axApp: ThreadGuardedValue<AXUIElement>
+    let axApp: ThreadGuardedValue<AXUIElement>
     private let windows: ThreadGuardedValue<[Int: AXUIElement]>
     private var thread: Thread?
     var axThread: Thread? {
@@ -209,23 +209,10 @@ final class AppAXContext {
         frameDelivery.setWindowNativeSuppressed(suppressed, for: windowId)
     }
 
-    func makeFrameDrainExecution(drainId: UInt64, lane: AppAXFrameLane) -> AppAXFrameDrainExecution {
-        AppAXFrameDrainExecution(
-            writer: frameDelivery.writer(
-                trace: .init(
-                    context: writeMetricsToken,
-                    bundleId: AXWriteLatencyTrace.shared.isActive ? nsApp.bundleIdentifier : nil,
-                    lane: lane,
-                    drainId: drainId
-                )
-            ),
-            axApp: axApp
-        )
-    }
-
     func prepareForStopRestoration() {
         cancelRetryRaise()
         frameDelivery.shutdown()
+        restoreEnhancedUINow()
     }
 
     func destroy() {
@@ -257,7 +244,8 @@ final class AppAXContext {
         let shutdown = AppAXContextShutdown(
             state: windowOperationState,
             axApp: axApp,
-            focusedWindowObserver: focusedWindowObserver
+            focusedWindowObserver: focusedWindowObserver,
+            enhancedUISession: frameDelivery.enhancedUISession
         )
         let stopWorker: @Sendable () -> Void = {
             appThread?.runInLoopAsync { _ in shutdown.perform() }

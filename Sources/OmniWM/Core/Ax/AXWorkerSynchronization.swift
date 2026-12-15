@@ -173,6 +173,14 @@ final class LockedEnhancedUIStateMap: @unchecked Sendable {
         statesByPid.removeValue(forKey: pid)
         lock.unlock()
     }
+
+    func invalidateDisabled(_ pid: pid_t) {
+        lock.lock()
+        if case .disabled? = statesByPid[pid] {
+            statesByPid.removeValue(forKey: pid)
+        }
+        lock.unlock()
+    }
 }
 
 final class LockedClosingFrameGenerationMap: @unchecked Sendable {

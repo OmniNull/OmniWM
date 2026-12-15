@@ -18,8 +18,16 @@ final class AppAXFrameDelivery {
     private let parkFrameWriteGenerations = LockedWindowGenerationMap()
     private let closingFrameWriteGenerations = LockedClosingFrameGenerationMap()
     private let frameWriteSuppression = LockedWindowIdSet()
+    let enhancedUISession: AppAXEnhancedUISession
+    private var enhancedUIRestoreTask: Task<Void, Never>?
 
-    nonisolated init() {}
+    nonisolated init(enhancedUISession: AppAXEnhancedUISession = AppAXEnhancedUISession()) {
+        self.enhancedUISession = enhancedUISession
+    }
+
+    var hasActiveFrameDrains: Bool {
+        !activeFrameBatchJobs.isEmpty || activeParkFrameBatchJob != nil
+    }
 
     var runtimeMailboxDepths: AppAXMailboxDepths {
         var depths = frameMailbox.runtimeDepths
@@ -157,8 +165,34 @@ final class AppAXFrameDelivery {
             generations: trace.lane == .park ? parkFrameWriteGenerations : frameWriteGenerations,
             suppression: trace.lane == .park ? nil : frameWriteSuppression,
             hardSuppression: trace.lane == .park ? frameWriteSuppression : nil,
-            trace: trace
+            trace: trace,
+            enhancedUISession: enhancedUISession
         )
+    }
+
+    func cancelPendingEnhancedUIRestore() {
+        enhancedUIRestoreTask?.cancel()
+        enhancedUIRestoreTask = nil
+    }
+
+    func scheduleEnhancedUIRestoreIfIdle(
+        delay: Duration = AppAXEnhancedUISession.idleRestoreDelay,
+        restore: @escaping @MainActor @Sendable (UInt64) -> Void
+    ) {
+        guard !hasActiveFrameDrains, enhancedUISession.isSuppressed else { return }
+        let expectedGeneration = enhancedUISession.currentGeneration
+        enhancedUIRestoreTask?.cancel()
+        enhancedUIRestoreTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.enhancedUIRestoreTask = nil
+            guard !self.hasActiveFrameDrains else { return }
+            restore(expectedGeneration)
+        }
     }
 
     func closingExecution(metricsToken: AXWriteMetrics.ContextToken) -> AppAXClosingFrameExecution {
@@ -170,6 +204,7 @@ final class AppAXFrameDelivery {
     }
 
     func shutdown() {
+        cancelPendingEnhancedUIRestore()
         for (_, job) in activeFrameBatchJobs {
             job.cancel()
         }

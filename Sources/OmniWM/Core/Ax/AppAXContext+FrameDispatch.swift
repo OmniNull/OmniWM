@@ -7,6 +7,36 @@ import Dispatch
 import Foundation
 
 extension AppAXContext {
+    func makeFrameDrainExecution(drainId: UInt64, lane: AppAXFrameLane) -> AppAXFrameDrainExecution {
+        AppAXFrameDrainExecution(
+            writer: frameDelivery.writer(
+                trace: .init(
+                    context: writeMetricsToken,
+                    bundleId: AXWriteLatencyTrace.shared.isActive ? nsApp.bundleIdentifier : nil,
+                    lane: lane,
+                    drainId: drainId
+                )
+            ),
+            axApp: axApp
+        )
+    }
+
+    func noteApplicationActivated() {
+        frameDelivery.enhancedUISession.noteExternalActivation()
+    }
+
+    func restoreEnhancedUINow() {
+        frameDelivery.cancelPendingEnhancedUIRestore()
+        guard let thread = axThread else { return }
+        nonisolated(unsafe) let appThread = thread
+        let axApp = self.axApp
+        let session = frameDelivery.enhancedUISession
+        appThread.runInLoopAsync { _ in
+            guard let axAppElement = axApp.valueIfExists else { return }
+            session.restoreNow(axApp: axAppElement)
+        }
+    }
+
     func unsuppressFrameWrites(for windowIds: [Int]) {
         guard !windowIds.isEmpty else { return }
         for windowId in windowIds {
@@ -89,6 +119,7 @@ extension AppAXContext {
         _ drain: AppAXFrameMailbox.Drain,
         on thread: Thread
     ) {
+        frameDelivery.cancelPendingEnhancedUIRestore()
         nonisolated(unsafe) let appThread = thread
         let batchId = UUID()
         let execution = makeFrameDrainExecution(drainId: drain.id, lane: .ordinary)
@@ -104,6 +135,8 @@ extension AppAXContext {
                 }
                 if let nextDrain = outcome.drain, let nextThread = self.axThread {
                     scheduleFrameDrain(nextDrain, on: nextThread)
+                } else {
+                    scheduleEnhancedUIRestoreIfIdle()
                 }
             }
         }
@@ -114,6 +147,7 @@ extension AppAXContext {
         _ drain: AppAXFrameMailbox.Drain,
         on thread: Thread
     ) {
+        frameDelivery.cancelPendingEnhancedUIRestore()
         nonisolated(unsafe) let appThread = thread
         let execution = makeFrameDrainExecution(drainId: drain.id, lane: .park)
 
@@ -128,10 +162,25 @@ extension AppAXContext {
                 }
                 if let nextDrain = outcome.drain, let nextThread = self.axThread {
                     scheduleParkFrameDrain(nextDrain, on: nextThread)
+                } else {
+                    scheduleEnhancedUIRestoreIfIdle()
                 }
             }
         }
         frameDelivery.trackParkFrameJob(batchJob)
+    }
+
+    private func scheduleEnhancedUIRestoreIfIdle() {
+        frameDelivery.scheduleEnhancedUIRestoreIfIdle { [weak self] expectedGeneration in
+            guard let self, let thread = self.axThread else { return }
+            nonisolated(unsafe) let appThread = thread
+            let axApp = self.axApp
+            let session = self.frameDelivery.enhancedUISession
+            appThread.runInLoopAsync { _ in
+                guard let axAppElement = axApp.valueIfExists else { return }
+                session.restoreIfCurrent(expectedGeneration: expectedGeneration, axApp: axAppElement)
+            }
+        }
     }
 
     private func scheduleClosingFrameDrain(
