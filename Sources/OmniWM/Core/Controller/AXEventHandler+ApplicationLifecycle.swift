@@ -46,6 +46,7 @@ extension AXEventHandler {
             wasHidden: wasHidden,
             controller: controller
         )
+        if missingFocusCloseCandidate?.pid == pid { missingFocusCloseCandidate = nil }
         if lastWindowlessClose?.token.pid == pid {
             lastWindowlessClose = nil
             if controller.workspaceManager.nativeFocusOwner == .external(pid: pid, windowId: nil) {

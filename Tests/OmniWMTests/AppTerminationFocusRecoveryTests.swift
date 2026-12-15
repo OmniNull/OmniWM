@@ -112,6 +112,29 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, tiled)
     }
 
+    func testTopmostFocusRecoversWhenMissingFocusPrecedesClose() throws {
+        let fixture = try makeFixture(suffix: 50)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let departing = fixture.departingToken
+        let next = fixture.finderToken
+        controller.settings.focus.topmostFocusAfterClose = true
+        controller.axEventHandler.frontmostApplicationPIDProvider = { departing.pid }
+        controller.axEventHandler.frontToBackWindowProvider = { [next] }
+
+        controller.axEventHandler.handleMissingFocusedWindow(
+            pid: departing.pid, source: .focusedWindowChanged, origin: .external,
+            requestDisposition: .unrelatedNoRequest
+        )
+        XCTAssertNil(controller.workspaceManager.nativeManagedFocusToken)
+
+        controller.axEventHandler.handleRemoved(token: departing, evidence: .windowClosed)
+        XCTAssertEqual(controller.axEventHandler.lastWindowlessClose?.token, departing)
+
+        controller.axEventHandler.handleAppTerminated(pid: departing.pid, frontmostPID: next.pid)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, next)
+    }
+
     func testTopmostFocusDoesNotReuseWindowlessCloseAfterSwitchingApps() throws {
         let fixture = try makeFixture(suffix: 45)
         defer { stop(fixture) }

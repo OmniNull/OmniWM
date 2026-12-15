@@ -60,6 +60,7 @@ final class AXEventHandler {
     var managedWindowIdentityRebindFinalizationProvider:
         ((AXManagedWindowIdentity, AXManagedWindowIdentity) async -> Bool)?
     var managedWindowIdentityRebindTargetIsAliveProvider: ((pid_t) -> Bool)?
+    var missingFocusCloseCandidate: WindowToken?
     var lastWindowlessClose: (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)?
     var frontToBackWindowProvider: () -> [WindowToken]? = {
         guard let windows = CGWindowListCopyWindowInfo(
@@ -115,6 +116,7 @@ final class AXEventHandler {
         resetCreatePlacementContextState()
         resetManagedReplacementState()
         endWindowCloseFocusRecovery(reason: "cleanup")
+        missingFocusCloseCandidate = nil
         lastWindowlessClose = nil
         cancelSameAppCloseProbe(reason: "cleanup")
         resetCreatedWindowRetryState()

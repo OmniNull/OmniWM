@@ -139,7 +139,9 @@ extension AXEventHandler {
         }
 
         let usesTopmostFocus = controller.settings.focus.topmostFocusAfterClose
-        let wasFocused = controller.workspaceManager.nativeManagedFocusToken == token
+        let followsMissingFocus = missingFocusCloseCandidate == token
+        if followsMissingFocus { missingFocusCloseCandidate = nil }
+        let wasFocused = followsMissingFocus || controller.workspaceManager.nativeManagedFocusToken == token
         let recovery = prepareManagedWindowRemoval(entry)
         retireManagedWindow(
             entry,
@@ -150,12 +152,23 @@ extension AXEventHandler {
             suppressWindowActivation: usesTopmostFocus
         )
         if usesTopmostFocus, wasFocused {
+            if followsMissingFocus,
+               controller.intentLedger.activeManagedRequest == nil,
+               controller.workspaceManager.nativeFocusOwner == .external(pid: token.pid, windowId: nil)
+            {
+                controller.workspaceManager.clearNativeFocusOwner()
+            }
             recoverTopmostFocusAfterClose(entry, controller: controller)
         }
         scheduleWindowRuleReevaluationIfNeeded(targets: [.pid(token.pid)])
     }
 
     func invalidateWindowlessClose(ifFocusMovedTo owner: NativeFocusOwner) {
+        if let candidate = missingFocusCloseCandidate,
+           owner != .external(pid: candidate.pid, windowId: nil)
+        {
+            missingFocusCloseCandidate = nil
+        }
         guard let departure = lastWindowlessClose,
               owner != .external(pid: departure.token.pid, windowId: nil)
         else { return }
