@@ -57,6 +57,10 @@ final class AXFrameApplicationLedger {
         recentFrameWriteFailures[windowId]?.isTerminalRefusal == true
     }
 
+    func recheckDisplayClamp(for token: WindowToken, window: AXWindowRef, minimum: CGSize, display: CGSize) {
+        recentFrameWriteFailures[token.windowId]?.recheckDisplayClamp(token.pid, window, minimum, display)
+    }
+
     func recentFrameWriteFailureComponents(for windowId: Int) -> AXFrameComponents? {
         recentFrameWriteFailures[windowId]?.components
     }
