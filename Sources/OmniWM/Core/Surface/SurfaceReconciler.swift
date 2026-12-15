@@ -225,7 +225,9 @@ final class SurfaceReconciler {
         guard reconcileScheduled else { return }
         reconcileNow()
     }
+}
 
+extension SurfaceReconciler {
     private func runFullReconcile(forceOrdering: Bool) {
         BorderOpMetricsRecorder.shared.noteFullScenePass()
         guard let controller else { return }

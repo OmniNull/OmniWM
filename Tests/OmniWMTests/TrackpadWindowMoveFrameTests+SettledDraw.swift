@@ -6,6 +6,10 @@ import AppKit
 import XCTest
 
 extension TrackpadWindowMoveFrameTests {
+    private var settledCarryStart: CGFloat {
+        1 / 4
+    }
+
     func startSettledCarry(_ fixture: Fixture) {
         let frames = fixture.initialFrames
         let refresh = fixture.controller.layoutRefreshController
@@ -17,7 +21,7 @@ extension TrackpadWindowMoveFrameTests {
         let startTime = fixture.events.begin.timestamp
         fixture.handler.liveDragClock = { startTime }
         fixture.begin()
-        fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(1 / 4)))
+        fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(settledCarryStart)))
         XCTAssertTrue(fixture.handler.state.gestureOwnsWindowInteraction)
         XCTAssertNotNil(fixture.controller.layoutRefreshController.carriedWindowDrawStamp)
     }
@@ -87,7 +91,10 @@ extension TrackpadWindowMoveFrameTests {
         XCTAssertFalse(controller.hasNiriColumnSummaryConsumers)
         XCTAssertTrue(reconciler.appliedScene.tabRails.isEmpty)
 
-        for fraction: CGFloat in [0.2, 0.15, 0.1] {
+        let moveCount = 4
+        let step = settledCarryStart / CGFloat(moveCount + 1)
+        for index in (2 ... moveCount).reversed() {
+            let fraction = CGFloat(index) * step
             fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(fraction)))
             XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
             XCTAssertFalse(reconciler.pendingStatusBarBadgeRefresh)
@@ -95,7 +102,7 @@ extension TrackpadWindowMoveFrameTests {
         }
 
         reconciler.noteInvalidation(.layoutEdge)
-        fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(0.05)))
+        fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(step)))
         XCTAssertTrue(reconciler.pendingStatusBarBadgeRefresh)
         reconciler.reconcileNow()
         XCTAssertFalse(reconciler.pendingStatusBarBadgeRefresh)

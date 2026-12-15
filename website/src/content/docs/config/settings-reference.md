@@ -388,6 +388,8 @@ Overview follows your fingers like Mission Control. Swipe up with the configured
 
 Extra readouts beside the menu bar icon.
 
+**Unreleased** (available when building from `main`). Turn on `pillStyle` to show the active workspace in the macOS menu bar. Use `showAllMonitors` to include other displays and `showStateBadges` to control the indicators.
+
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Shows OmniWM's item in the macOS menu bar. When off, the item and its state icons are gone; the OmniWM button on OmniShell bars keeps the same menu, and Settings opens from the command palette, with a shortcut you assign or `omniwmctl command open-settings`, or by opening OmniWM again. |
