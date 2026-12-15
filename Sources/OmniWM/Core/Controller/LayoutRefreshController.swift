@@ -51,6 +51,8 @@ import QuartzCore
     var displayLinkActivationForTests: ((CGDirectDisplayID) -> Bool)?
     var screenParametersHandledForTests: (() -> Void)?
     var displayLinkCreationAllowedForTests: ((CGDirectDisplayID) -> Bool)?
+    var beginDisplayLinkActivityForTests: ((ProcessInfo.ActivityOptions, String) -> NSObjectProtocol)?
+    var endDisplayLinkActivityForTests: ((NSObjectProtocol) -> Void)?
     var activeDisplayLinkCountForTests: (() -> Int)?
     var fullRescanEnumerationSnapshotForTests: AXManager.FullRescanEnumerationSnapshot?
     private var activeFrameContext: LayoutRefreshFrameContext?

@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import Foundation
 @testable import OmniWM
+import QuartzCore
 import XCTest
 
 @MainActor
 final class LayoutRefreshSchedulingTests: XCTestCase {
+    private final class DummyDisplayLinkTarget: NSObject {
+        @objc func handleDisplayLink(_: CADisplayLink) {}
+    }
+
     func testAllRefreshKindsRemainMergedAcrossActorDrainsAndExecuteOnceAfterUnlock() async throws {
         let controller = WindowAdmissionTestSupport.controller()
         let refreshController = controller.layoutRefreshController
@@ -210,5 +216,100 @@ final class LayoutRefreshSchedulingTests: XCTestCase {
         XCTAssertTrue(trace.contains("event=refresh visibility=visible outcome=coalesced"))
         XCTAssertTrue(trace.contains("event=refresh visibility=visible outcome=started"))
         XCTAssertTrue(trace.contains("event=refresh visibility=visible outcome=completed"))
+    }
+
+    func testDisplayLinkLatencyActivityAcquiresOnceAndEndsWhenLastLinkStops() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let controller = WindowAdmissionTestSupport.controller()
+        let refreshController = controller.layoutRefreshController
+        defer { refreshController.resetState() }
+
+        var begunOptions: [ProcessInfo.ActivityOptions] = []
+        var begunReasons: [String] = []
+        var begunTokens: [NSObject] = []
+        var endedTokens: [NSObjectProtocol] = []
+        refreshController.beginDisplayLinkActivityForTests = { options, reason in
+            let token = NSObject()
+            begunOptions.append(options)
+            begunReasons.append(reason)
+            begunTokens.append(token)
+            return token
+        }
+        refreshController.endDisplayLinkActivityForTests = { token in
+            endedTokens.append(token)
+        }
+
+        let primaryDisplayId = screen.displayId
+        let secondaryDisplayId = primaryDisplayId &+ 1
+        let primaryLink = try XCTUnwrap(refreshController.getOrCreateDisplayLink(for: primaryDisplayId))
+        XCTAssertTrue(refreshController.getOrCreateDisplayLink(for: primaryDisplayId) === primaryLink)
+        XCTAssertEqual(begunTokens.count, 1)
+        XCTAssertEqual(begunOptions[0], LayoutRefreshState.displayLinkLatencyActivityOptions)
+        XCTAssertTrue(begunOptions[0].contains(.userInitiatedAllowingIdleSystemSleep))
+        XCTAssertTrue(begunOptions[0].contains(.latencyCritical))
+        XCTAssertFalse(begunOptions[0].contains(.idleSystemSleepDisabled))
+        XCTAssertEqual(begunReasons[0], LayoutRefreshState.displayLinkLatencyActivityReason)
+        XCTAssertTrue(endedTokens.isEmpty)
+        XCTAssertNotNil(refreshController.layoutState.displayLinkLatencyActivity)
+
+        let dummyTarget = DummyDisplayLinkTarget()
+        let secondaryLink = screen.displayLink(
+            target: dummyTarget,
+            selector: #selector(DummyDisplayLinkTarget.handleDisplayLink(_:))
+        )
+        refreshController.layoutState.displayLinksByDisplay[secondaryDisplayId] = secondaryLink
+        XCTAssertTrue(refreshController.getOrCreateDisplayLink(for: secondaryDisplayId) === secondaryLink)
+        XCTAssertEqual(begunTokens.count, 1)
+
+        refreshController.stopDisplayLinkIfIdle(for: primaryDisplayId)
+        XCTAssertTrue(endedTokens.isEmpty)
+        XCTAssertNotNil(refreshController.layoutState.displayLinkLatencyActivity)
+
+        refreshController.stopDisplayLinkIfIdle(for: secondaryDisplayId)
+        XCTAssertEqual(endedTokens.count, 1)
+        XCTAssertTrue(endedTokens[0] === begunTokens[0])
+        XCTAssertNil(refreshController.layoutState.displayLinkLatencyActivity)
+    }
+
+    func testDisplayLinkLatencyActivityEndsOnDisconnectAndResetAndSkipsFailedCreation() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let controller = WindowAdmissionTestSupport.controller()
+        let refreshController = controller.layoutRefreshController
+        defer { refreshController.resetState() }
+
+        var begunTokens: [NSObject] = []
+        var endedTokens: [NSObjectProtocol] = []
+        refreshController.beginDisplayLinkActivityForTests = { _, _ in
+            let token = NSObject()
+            begunTokens.append(token)
+            return token
+        }
+        refreshController.endDisplayLinkActivityForTests = { token in
+            endedTokens.append(token)
+        }
+
+        let displayId = screen.displayId
+        refreshController.displayLinkCreationAllowedForTests = { _ in false }
+        XCTAssertNil(refreshController.getOrCreateDisplayLink(for: displayId))
+        XCTAssertTrue(begunTokens.isEmpty)
+        XCTAssertNil(refreshController.layoutState.displayLinkLatencyActivity)
+
+        refreshController.displayLinkCreationAllowedForTests = nil
+        _ = try XCTUnwrap(refreshController.getOrCreateDisplayLink(for: displayId))
+        XCTAssertEqual(begunTokens.count, 1)
+        XCTAssertTrue(endedTokens.isEmpty)
+
+        refreshController.cleanupForMonitorDisconnect(displayId: displayId, migrateAnimations: false)
+        XCTAssertEqual(endedTokens.count, 1)
+        XCTAssertTrue(endedTokens[0] === begunTokens[0])
+        XCTAssertNil(refreshController.layoutState.displayLinkLatencyActivity)
+
+        _ = try XCTUnwrap(refreshController.getOrCreateDisplayLink(for: displayId))
+        XCTAssertEqual(begunTokens.count, 2)
+
+        refreshController.resetState()
+        XCTAssertEqual(endedTokens.count, 2)
+        XCTAssertTrue(endedTokens[1] === begunTokens[1])
+        XCTAssertNil(refreshController.layoutState.displayLinkLatencyActivity)
     }
 }

@@ -32,6 +32,12 @@ struct LayoutRefreshState {
         }
     }
 
+    static let displayLinkLatencyActivityReason = "OmniWM display-synced animation"
+    static let displayLinkLatencyActivityOptions: ProcessInfo.ActivityOptions = [
+        .userInitiatedAllowingIdleSystemSleep,
+        .latencyCritical
+    ]
+
     var activeRefreshTask: Task<Void, Never>?
     var activeRefresh: LayoutRefreshController.ScheduledRefresh?
     var pendingRefresh: LayoutRefreshController.ScheduledRefresh?
@@ -41,6 +47,7 @@ struct LayoutRefreshState {
     var isIncrementalRefreshInProgress: Bool = false
     var activeFullEnumerationCount: Int = 0
     var displayLinksByDisplay: [CGDirectDisplayID: CADisplayLink] = [:]
+    var displayLinkLatencyActivity: NSObjectProtocol?
     var modifierResizeDisplayId: CGDirectDisplayID?
     var lastTickTimestampByDisplay: [CGDirectDisplayID: CFTimeInterval] = [:]
     var lastParkAuditTime: CFTimeInterval = 0
@@ -59,4 +66,31 @@ struct LayoutRefreshState {
     var inventoryStabilityBarrierActive = false
     var inventoryStabilityHoldFullRescans = false
     var inventoryStabilityHeldFullRescan: LayoutRefreshController.ScheduledRefresh?
+
+    mutating func beginDisplayLinkLatencyActivityIfNeeded(
+        using beginOverride: ((ProcessInfo.ActivityOptions, String) -> NSObjectProtocol)?
+    ) {
+        guard displayLinkLatencyActivity == nil else { return }
+        if let beginOverride {
+            displayLinkLatencyActivity = beginOverride(
+                Self.displayLinkLatencyActivityOptions,
+                Self.displayLinkLatencyActivityReason
+            )
+        } else {
+            displayLinkLatencyActivity = ProcessInfo.processInfo.beginActivity(
+                options: Self.displayLinkLatencyActivityOptions,
+                reason: Self.displayLinkLatencyActivityReason
+            )
+        }
+    }
+
+    mutating func endDisplayLinkLatencyActivityIfIdle(using endOverride: ((NSObjectProtocol) -> Void)?) {
+        guard displayLinksByDisplay.isEmpty, let activity = displayLinkLatencyActivity else { return }
+        displayLinkLatencyActivity = nil
+        if let endOverride {
+            endOverride(activity)
+        } else {
+            ProcessInfo.processInfo.endActivity(activity)
+        }
+    }
 }

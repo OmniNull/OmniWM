@@ -39,6 +39,7 @@ extension LayoutRefreshController {
         }
         let link = screen.displayLink(target: self, selector: #selector(displayLinkFired(_:)))
         layoutState.displayLinksByDisplay[displayId] = link
+        layoutState.beginDisplayLinkLatencyActivityIfNeeded(using: beginDisplayLinkActivityForTests)
         if var counters = performanceCounters {
             counters.displayLinksCreated &+= 1
             counters.activeDisplayLinks = layoutState.displayLinksByDisplay.count
@@ -322,6 +323,7 @@ extension LayoutRefreshController {
         for displayId in Array(layoutState.displayLinksByDisplay.keys) {
             invalidateDisplayLink(for: displayId, reason: .reset)
         }
+        layoutState.endDisplayLinkLatencyActivityIfIdle(using: endDisplayLinkActivityForTests)
         niriHandler.scrollAnimationByDisplay.removeAll()
         for workspaceId in removedDwindleState.workspaceIds {
             controller?.dwindleEngine?.cancelAnimations(in: workspaceId)
@@ -352,6 +354,7 @@ extension LayoutRefreshController {
     ) {
         guard let link = layoutState.displayLinksByDisplay.removeValue(forKey: displayId) else { return }
         link.invalidate()
+        layoutState.endDisplayLinkLatencyActivityIfIdle(using: endDisplayLinkActivityForTests)
         layoutState.lastTickTimestampByDisplay.removeValue(forKey: displayId)
         performanceCounters?.displayLinksInvalidated &+= 1
         performanceCounters?.activeDisplayLinks = layoutState.displayLinksByDisplay.count
