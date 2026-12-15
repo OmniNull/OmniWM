@@ -131,6 +131,7 @@ extension NiriLayoutEngine {
         let availableWindows = consume windows
         let moved = Set(away.tokens)
         let saved = away.snapshot.columns
+        var returningFits: [NiriContainer] = []
         for (index, column) in saved.enumerated() {
             let returning = column.windows.filter(moved.contains).compactMap { availableWindows[$0] }
             guard !returning.isEmpty else { continue }
@@ -162,6 +163,9 @@ extension NiriLayoutEngine {
                 column.sizing.restore(to: container, engine: self)
                 container.displayMode = column.displayMode
                 container.setActiveTileIdx(column.activeTile)
+                if away.snapshot.shrinkToFitColumnIds.contains(column.id) {
+                    returningFits.append(container)
+                }
             } else {
                 for window in returning {
                     column.sizing.windows[window.token]?.restore(window, engine: self)
@@ -171,6 +175,51 @@ extension NiriLayoutEngine {
         }
         for emptied in root.columns where emptied.windowNodes.isEmpty {
             emptied.remove()
+        }
+        restoreAwayFittedSpans(returningFits, from: away, in: root.workspaceId)
+    }
+
+    private func restoreAwayFittedSpans(
+        _ columns: [NiriContainer],
+        from away: NiriLayoutAway,
+        in workspaceId: WorkspaceDescriptor.ID
+    ) {
+        let snapshot = away.snapshot
+        guard !columns.isEmpty, let geometry = snapshot.shrinkToFitGeometry else { return }
+        let workspace = ensureState(for: workspaceId)
+        let horizontal = geometry.orientation == .horizontal
+        let countKey: ReferenceWritableKeyPath<NiriWorkspaceState, Int?> = horizontal
+            ? \.manualWidthColumnCount : \.manualHeightColumnCount
+        let fitKey: ReferenceWritableKeyPath<NiriContainer, CGFloat?> = horizontal ? \.fittedWidth : \.fittedHeight
+        let savedCount = horizontal ? snapshot.manualWidthColumnCount : snapshot.manualHeightColumnCount
+        let projected = projectedColumns(in: workspaceId).filter { !$0.windows.isEmpty }
+        let currentCount = workspace[keyPath: countKey]
+        let fitIds = workspace.shrinkToFitColumnIds.union(columns.map(\.id))
+        guard savedCount == projected.count,
+              currentCount == nil || currentCount == savedCount,
+              workspace.shrinkToFitColumnIds.isEmpty || workspace.shrinkToFitGeometry == geometry,
+              projected.allSatisfy({ $0.column[keyPath: fitKey] == nil || fitIds.contains($0.column.id) })
+        else {
+            for column in columns { column[keyPath: fitKey] = nil }
+            return
+        }
+        workspace[keyPath: countKey] = savedCount
+        workspace.shrinkToFitColumnIds = fitIds
+        workspace.shrinkToFitGeometry = geometry
+
+        // Entering single-window mode cleared the surviving column's overrides.
+        // Restore them only for spans that have not changed since the transfer.
+        let excluded = projectionExclusions(in: workspaceId).union(away.tokens)
+        guard let single = singleWindowLayoutContext(in: workspaceId, excluding: excluded),
+              let saved = snapshot.columns.first(where: {
+                  $0.id == single.container.id && $0.windows == [single.window.token]
+              })?.sizing.sizing
+        else { return }
+        if saved.hasManualSingleWindowWidthOverride, single.container.width == saved.width {
+            single.container.hasManualSingleWindowWidthOverride = true
+        }
+        if saved.hasManualSingleWindowHeightOverride, single.container.height == saved.height {
+            single.container.hasManualSingleWindowHeightOverride = true
         }
     }
 
