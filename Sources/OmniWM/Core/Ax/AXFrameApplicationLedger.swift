@@ -34,7 +34,13 @@ final class AXFrameApplicationLedger {
     }
 
     func trustedVerifiedSize(for windowId: Int) -> CGSize? {
-        appliedFrameStates[windowId]?.verifiedSize
+        appliedFrameStates.verifiedSize(for: windowId)
+    }
+
+    func canRetainSizeWhileParking(_ windowId: Int) -> Bool {
+        trustedVerifiedSize(for: windowId) != nil
+            && pendingFrameWrites[windowId]?.components.contains(.size) != true
+            && recentFrameWriteFailures[windowId] == nil
     }
 
     func enforcedSizePlacement(for windowId: Int, targetFrame: CGRect) -> CGRect? {
@@ -180,20 +186,13 @@ final class AXFrameApplicationLedger {
         retryBudgetByWindowId.removeValue(forKey: windowId)
         forceApplyWindowIds.remove(windowId)
         clearSettledRekeyMappings(to: windowId)
-        return AXFrameJobCancellationOutcome(
-            deliveries: deliveries,
-            terminalFailure: terminalFailure
-        )
+        return AXFrameJobCancellationOutcome(deliveries: deliveries, terminalFailure: terminalFailure)
     }
 
-    func suppressFrameWrite(windowId: Int) -> [AXFrameTerminalDelivery] {
-        let deliveries = cancelObserver(for: windowId)
-        appliedFrameStates.removeValue(forKey: windowId)
-        pendingFrameWrites.removeValue(forKey: windowId)
-        recentFrameWriteFailures.removeValue(forKey: windowId)
-        retryBudgetByWindowId.removeValue(forKey: windowId)
-        forceApplyWindowIds.remove(windowId)
-        clearSettledRekeyMappings(to: windowId)
+    func suppressFrameWrite(windowId: Int, preservingVerifiedSize: Bool = false) -> [AXFrameTerminalDelivery] {
+        let retainSize = preservingVerifiedSize && canRetainSizeWhileParking(windowId)
+        let deliveries = cancelFrameJob(windowId: windowId)
+        appliedFrameStates.suppressFrameWrite(for: windowId, preservingVerifiedSize: retainSize)
         return deliveries
     }
 

@@ -79,6 +79,25 @@ final class AXFrameVerifiedStateTests: XCTestCase {
         XCTAssertTrue(outcome.terminalFailures.isEmpty)
     }
 
+    func testParkedSizeIsDiscardedOnPendingResizeOrExternalSizeChange() throws {
+        let ledger = AXFrameApplicationLedger()
+        let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_505)
+        let id = window.windowId
+        let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
+        let resized = frame.insetBy(dx: 10, dy: 10)
+        ledger.confirmFrameWrite(for: id, frame: frame)
+        _ = try assumedRequest(ledger, window: window, frame: resized, components: .all)
+        _ = ledger.suppressFrameWrite(windowId: id, preservingVerifiedSize: true)
+        XCTAssertNil(ledger.trustedVerifiedSize(for: id))
+
+        ledger.confirmFrameWrite(for: id, frame: frame)
+        _ = ledger.suppressFrameWrite(windowId: id, preservingVerifiedSize: true)
+        XCTAssertFalse(ledger.shouldSuppressFrameChangeRelayout(for: id, observedFrame: frame))
+        XCTAssertEqual(ledger.trustedVerifiedSize(for: id), frame.size)
+        XCTAssertFalse(ledger.shouldSuppressFrameChangeRelayout(for: id, observedFrame: resized))
+        XCTAssertNil(ledger.trustedVerifiedSize(for: id))
+    }
+
     func testAssumedWritesWithoutPriorStateDoNotInventVerification() throws {
         let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_504)
         let target = CGRect(x: 40, y: 50, width: 500, height: 400)

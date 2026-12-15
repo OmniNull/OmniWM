@@ -71,14 +71,24 @@ extension AXManager {
         )
     }
 
-    func suppressFrameWrites(_ entries: [(pid: pid_t, windowId: Int)]) {
+    func canRetainSizeWhileParking(_ token: WindowToken) -> Bool {
+        frameLedger.canRetainSizeWhileParking(token.windowId)
+            && pendingParkFrameRequest(for: token.windowId) == nil
+            && inFlightFrameWrite(for: token)?.components.contains(.size) != true
+    }
+
+    func suppressFrameWrites(
+        _ entries: [(pid: pid_t, windowId: Int)], preservingVerifiedSizes: Set<Int> = []
+    ) {
         var deliveries: [AXFrameTerminalDelivery] = []
         let entries = AXFrameEntryGrouping.unique(entries)
         for (pid, windowIds) in groupedWindowIdsByPid(entries) {
             AppAXContextRegistry.contexts[pid]?.suppressFrameWrites(for: windowIds)
         }
         for (_, windowId) in entries {
-            deliveries.append(contentsOf: frameLedger.suppressFrameWrite(windowId: windowId))
+            deliveries.append(contentsOf: frameLedger.suppressFrameWrite(
+                windowId: windowId, preservingVerifiedSize: preservingVerifiedSizes.contains(windowId)
+            ))
             cancelPendingFrameRetry(for: windowId)
             clearSkyLightLivePosition(for: windowId)
         }

@@ -245,6 +245,83 @@ final class AppAXFrameMailboxTests: XCTestCase {
         }
     }
 
+    func testAnimationTickBetweenSameAppWritesDoesNotStarveTheSecondWindow() throws {
+        let delivery = AppAXFrameDelivery()
+        defer { delivery.shutdown() }
+        let pid = pid_t(700_001)
+        let axApp = AppAXEnhancedUISession(AXUIElementCreateApplication(pid))
+        let windows = [61, 62].map { AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: $0) }
+        func enqueue(_ tick: Int) -> AppAXFrameMailbox.Outcome {
+            let frames = windows.map { window in
+                AXFrameApplicationRequest(
+                    requestId: UInt64(100 * tick + window.windowId),
+                    pid: pid,
+                    windowId: window.windowId,
+                    expectedWindow: window,
+                    frame: CGRect(x: tick, y: 0, width: 300, height: 200),
+                    currentFrameHint: nil,
+                    components: .position,
+                    verify: false
+                )
+            }
+            return delivery.enqueueFrames(frames, callbackGeneration: 0) { _ in }
+        }
+
+        var drain = try XCTUnwrap(enqueue(0).drain)
+        for tick in 1 ... 13 {
+            let writer = delivery.writer(trace: .init(
+                context: .init(pid: pid, callbackGeneration: 0), bundleId: nil, lane: .ordinary, drainId: drain.id
+            ))
+            let secondWriteCheck = drain.items.count + 2
+            var checks = 0
+            let results = writer.execute(drain.items.span, axApp: axApp) {
+                checks += 1
+                if checks == secondWriteCheck {
+                    XCTAssertNil(enqueue(tick).drain)
+                }
+                return false
+            }
+            XCTAssertEqual(results.map(\.didAttemptWrite), [true, true])
+            let next = delivery.finishFrames(batchId: UUID(), drainId: drain.id, results: results)
+            drain = try XCTUnwrap(next.drain)
+            XCTAssertEqual(drain.items.map(\.request.frame.minX), [CGFloat(tick), CGFloat(tick)])
+        }
+    }
+
+    func testAnimationCannotReviveInvalidatedOrVerifiedWrites() throws {
+        let pid = pid_t(700_002)
+        let axApp = AppAXEnhancedUISession(AXUIElementCreateApplication(pid))
+        let window = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 63)
+        func frame(_ id: UInt64, _ ref: AXWindowRef, verify: Bool = false) -> AXFrameApplicationRequest {
+            AXFrameApplicationRequest(
+                requestId: id, pid: pid, windowId: ref.windowId, expectedWindow: ref,
+                frame: CGRect(x: CGFloat(id), y: 0, width: 300, height: 200), currentFrameHint: nil, verify: verify
+            )
+        }
+        let other = AXWindowRef(element: AXUIElementCreateApplication(pid + 1), windowId: window.windowId)
+        for replacement in [frame(2, window), frame(2, window, verify: true), frame(2, other)] {
+            let delivery = AppAXFrameDelivery()
+            defer { delivery.shutdown() }
+            let active = delivery.enqueueFrames([frame(1, window)], callbackGeneration: 0) { _ in }
+            let drain = try XCTUnwrap(active.drain)
+            if !replacement.verify, sameAXWindowIdentity(window, replacement.expectedWindow) {
+                delivery.cancelFrameJob(for: window.windowId)
+            }
+            _ = delivery.enqueueFrames([replacement], callbackGeneration: 0) { _ in }
+            let latest = delivery.enqueueFrames([frame(3, window)], callbackGeneration: 0) { _ in }
+            XCTAssertEqual(latest.deliveries.first?.results.first?.writeResult.failureReason, .cancelled)
+            let writer = delivery.writer(trace: .init(
+                context: .init(pid: pid, callbackGeneration: 0), bundleId: nil, lane: .ordinary, drainId: drain.id
+            ))
+            let results = writer.execute(drain.items.span, axApp: axApp) { false }
+            XCTAssertEqual(results.first?.writeResult.failureReason, .cancelled)
+            let next = delivery.finishFrames(batchId: UUID(), drainId: drain.id, results: results)
+            let latestDrain = try XCTUnwrap(next.drain)
+            XCTAssertEqual(latestDrain.items.map(\.request.requestId), [3])
+            XCTAssertNotEqual(latestDrain.items.first?.request.generation, drain.items.first?.request.generation)
+        }
+    }
+
     func testStaleOnlyBatchDoesNotTouchEnhancedUI() {
         let generations = LockedWindowGenerationMap()
         let request = request(id: 1, windowId: 61, generations: generations)

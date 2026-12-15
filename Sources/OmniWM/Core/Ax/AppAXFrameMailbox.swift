@@ -88,6 +88,7 @@ final class AppAXFrameMailbox {
     private var nextDrainId: UInt64 = 1
     private var submissions: [UInt64: Submission] = [:]
     private var pendingByWindowId: [Int: Item] = [:]
+    private var activeByWindowId: [Int: Item] = [:]
     private var activeDrain: Drain?
     private var isStopped = false
     private let lane: AppAXFrameLane
@@ -105,17 +106,11 @@ final class AppAXFrameMailbox {
     }
 
     func inFlightFrameWrite(for windowId: Int) -> AppAXFrameWriteRequest? {
-        activeDrain?.items.first { $0.request.windowId == windowId }?.request
+        activeByWindowId[windowId]?.request
     }
 
     func hasOutstandingFrameWrite(for windowId: Int) -> Bool {
-        if pendingByWindowId.index(forKey: windowId) != nil { return true }
-        guard let activeDrain else { return false }
-        let items = activeDrain.items.span
-        for index in items.indices where items[index].request.windowId == windowId {
-            return true
-        }
-        return false
+        pendingByWindowId.index(forKey: windowId) != nil || activeByWindowId.index(forKey: windowId) != nil
     }
 
     var runtimeDepths: AppAXMailboxDepths {
@@ -279,6 +274,7 @@ extension AppAXFrameMailbox {
         let previousPendingCount = pendingCount
         let previousInFlightCount = inFlightCount
         activeDrain = nil
+        activeByWindowId.removeAll(keepingCapacity: true)
         var deliveries: [Delivery] = []
         let items = drain.items
         for index in items.indices {
@@ -318,6 +314,7 @@ extension AppAXFrameMailbox {
             )
         }
         activeDrain = nil
+        activeByWindowId.removeAll(keepingCapacity: false)
         pendingByWindowId.removeAll(keepingCapacity: false)
         submissions.removeAll(keepingCapacity: false)
         AppAXContextRuntimeMetrics.shared.noteDepthChange(
@@ -359,7 +356,8 @@ extension AppAXFrameMailbox {
 
     private func startDrainIfIdle(startingWith windowId: Int? = nil) -> Drain? {
         guard !isStopped, activeDrain == nil, !pendingByWindowId.isEmpty else { return nil }
-        var items = ContiguousArray(pendingByWindowId.values)
+        swap(&activeByWindowId, &pendingByWindowId)
+        var items = ContiguousArray(activeByWindowId.values)
         if let windowId {
             for index in items.indices where items[index].request.windowId == windowId {
                 items.swapAt(0, index)
@@ -368,7 +366,6 @@ extension AppAXFrameMailbox {
         }
         let drain = Drain(id: nextDrainId, items: Array(items))
         nextDrainId &+= 1
-        pendingByWindowId.removeAll(keepingCapacity: true)
         activeDrain = drain
         return drain
     }

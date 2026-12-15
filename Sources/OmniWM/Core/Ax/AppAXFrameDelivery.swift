@@ -225,10 +225,26 @@ final class AppAXFrameDelivery {
                 frame: $0.frame,
                 currentFrameHint: $0.currentFrameHint,
                 components: $0.components,
-                generation: generations.nextGeneration(for: $0.windowId),
+                generation: writeGeneration(for: $0, generations: generations, forceVerification: forceVerification),
                 verify: forceVerification || $0.verify,
                 traceRequestId: $0.traceRequestId
             )
         }
+    }
+
+    private func writeGeneration(
+        for frame: AXFrameApplicationRequest,
+        generations: LockedWindowGenerationMap,
+        forceVerification: Bool
+    ) -> UInt64 {
+        if !forceVerification, !frame.verify,
+           let active = frameMailbox.inFlightFrameWrite(for: frame.windowId),
+           !active.verify, active.pid == frame.pid,
+           sameAXWindowIdentity(active.expectedWindow, frame.expectedWindow),
+           generations.isCurrent(active.generation, for: frame.windowId)
+        {
+            return active.generation
+        }
+        return generations.nextGeneration(for: frame.windowId)
     }
 }

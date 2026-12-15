@@ -274,16 +274,27 @@ extension LayoutRefreshController {
             }
         }
 
-        if !hiddenJobs.isEmpty {
-            controller.axManager.cancelPendingFrameJobs(hiddenJobs, reason: "hide-batch")
-            controller.axManager.suppressFrameWrites(hiddenJobs)
-        }
+        let positionOnly = isAnimationTick && !requiresNativePark
+        let retainSizes = positionOnly && reason == .layoutTransient && !preserveWorkspaceInactive
+        suppressHiddenJobs(hiddenJobs, using: controller.axManager, preservingSizesFor: retainSizes ? parkPlans : [])
         beforeParking()
         guard !parkPlans.isEmpty else { return }
         applyParkPositionPlans(
             parkPlans, movablePlans: movableParkPlans,
-            animationTick: isAnimationTick && !requiresNativePark, afterFrameWritesOf: awaitedWindowIds
+            animationTick: positionOnly, afterFrameWritesOf: awaitedWindowIds
         )
+    }
+
+    private func suppressHiddenJobs(
+        _ jobs: [(pid: pid_t, windowId: Int)], using manager: AXManager, preservingSizesFor plans: [WindowPositionPlan]
+    ) {
+        guard !jobs.isEmpty else { return }
+        var preservedSizes: Set<Int> = []
+        for plan in plans where manager.canRetainSizeWhileParking(plan.entry.token) {
+            preservedSizes.insert(plan.entry.windowId)
+        }
+        manager.cancelPendingFrameJobs(jobs, reason: "hide-batch")
+        manager.suppressFrameWrites(jobs, preservingVerifiedSizes: preservedSizes)
     }
 
     private func noteSettledParkBounds(

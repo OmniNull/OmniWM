@@ -20,8 +20,26 @@ struct AXAppliedFrameHistory: ~Copyable {
     }
 
     subscript(windowId: Int) -> AXAppliedFrameState? {
-        get { frames[windowId] }
+        get {
+            guard let state = frames[windowId], !state.isParked else { return nil }
+            return state
+        }
         set { frames[windowId] = newValue }
+    }
+
+    func verifiedSize(for windowId: Int) -> CGSize? {
+        frames[windowId]?.verifiedSize
+    }
+
+    mutating func suppressFrameWrite(for windowId: Int, preservingVerifiedSize: Bool) {
+        guard preservingVerifiedSize, let state = frames[windowId], state.verifiedSize != nil else {
+            removeValue(forKey: windowId)
+            return
+        }
+        reversions.removeValue(forKey: windowId)
+        frames[windowId] = AXAppliedFrameState(
+            frame: state.frame, verifiedComponents: .size, target: nil, isParked: true
+        )
     }
 
     mutating func removeValue(forKey windowId: Int) {
@@ -37,7 +55,7 @@ struct AXAppliedFrameHistory: ~Copyable {
     mutating func rekey(from oldWindowId: Int, to newWindowId: Int) {
         reversions.removeValue(forKey: oldWindowId)
         clearReversion(for: newWindowId)
-        if let state = frames.removeValue(forKey: oldWindowId) {
+        if let state = frames.removeValue(forKey: oldWindowId), !state.isParked {
             frames[newWindowId] = state.clearingPostConfirmationReversion()
         }
     }
@@ -56,7 +74,7 @@ struct AXAppliedFrameHistory: ~Copyable {
         {
             reversions.removeValue(forKey: windowId)
         }
-        guard let state = frames[windowId] else { return nil }
+        guard let state = self[windowId] else { return nil }
         if case let .repeatedReversion(settledTarget) = state.target,
            !allowsReversion || settledTarget != targetFrame
         {
@@ -89,6 +107,10 @@ struct AXAppliedFrameHistory: ~Copyable {
     @inline(__always)
     borrowing func disposition(for windowId: Int, observedFrame: CGRect) -> AXFrameObservationDisposition {
         guard let applied = frames[windowId] else { return .external }
+        if applied.isParked {
+            return observedFrame.size
+                .isWithinFrameTolerance(of: applied.frame.size) ? .external : .invalidatesAppliedFrame
+        }
         return AXFrameObservationDisposition
             .matches(observedFrame, applied.frame) ? .matchesOwnFrame : .invalidatesAppliedFrame
     }
@@ -98,6 +120,12 @@ struct AXAppliedFrameHistory: ~Copyable {
     ) -> Bool {
         guard let applied = frames[windowId] else {
             discardReversionOnExternalChange(for: windowId, observedFrame: observedFrame)
+            return false
+        }
+        if applied.isParked {
+            if observedFrame?.size.isWithinFrameTolerance(of: applied.frame.size) != true {
+                removeValue(forKey: windowId)
+            }
             return false
         }
         guard let observedFrame else {

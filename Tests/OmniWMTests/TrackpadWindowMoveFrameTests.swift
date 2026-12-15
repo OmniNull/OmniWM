@@ -638,6 +638,48 @@ final class TrackpadWindowMoveFrameTests: XCTestCase {
         }
     }
 
+    func testAnimationParkRetainsVerifiedSizeButNotTheVisiblePosition() throws {
+        let (fixture, token) = try offscreenFixture(.horizontal)
+        let controller = fixture.controller
+        let manager = controller.axManager
+        let entry = try XCTUnwrap(controller.workspaceManager.entry(for: token))
+        let side = try XCTUnwrap(controller.workspaceManager.hiddenState(for: token)?.offscreenSide)
+        let parked = try XCTUnwrap(manager.verifiedParkFrame(for: token.windowId))
+        let visible = CGRect(origin: fixture.startFrame.origin, size: parked.size)
+        manager.unsuppressFrameWrites([(token.pid, token.windowId)])
+        manager.confirmFrameWrite(for: token.windowId, frame: visible)
+
+        for _ in 0 ..< 2 {
+            controller.layoutRefreshController.applyLayoutTransientHides(
+                [(entry, side)], monitor: fixture.monitor, isAnimationTick: true, preserveWorkspaceInactive: false
+            )
+            XCTAssertNil(manager.lastAppliedFrame(for: token.windowId))
+            XCTAssertEqual(manager.animationFrameComponents(for: token.windowId, targetFrame: visible), .position)
+        }
+        manager.unsuppressFrameWrites([(token.pid, token.windowId)])
+        let resized = visible.insetBy(dx: 20, dy: 0)
+        XCTAssertEqual(manager.animationFrameComponents(for: token.windowId, targetFrame: resized), .all)
+        let ledger = manager.frameLedger
+        let target = AXFrameApplicationTarget(
+            pid: token.pid, window: try XCTUnwrap(entry.axRef), frame: visible, components: .position
+        )
+        let request = try XCTUnwrap(ledger.prepareFrameApplication(
+            target, isRetry: false, verify: false, terminalObserver: nil
+        ).request)
+        XCTAssertNil(request.currentFrameHint)
+        _ = ledger.handleFrameApplyResults([AXFrameApplyResult(
+            requestId: request.requestId, pid: token.pid, windowId: token.windowId,
+            expectedWindow: request.expectedWindow, targetFrame: visible, currentFrameHint: nil,
+            writeResult: AXFrameWriteResult(
+                observedFrame: nil, writeOrder: .sizeThenPosition, sizeError: .success, positionError: .success,
+                failureReason: nil, components: .position
+            )
+        )])
+        XCTAssertEqual(manager.animationFrameComponents(for: token.windowId, targetFrame: visible), .position)
+        manager.suppressFrameWrites([(token.pid, token.windowId)])
+        XCTAssertEqual(manager.animationFrameComponents(for: token.windowId, targetFrame: visible), .all)
+    }
+
     func testChangedTrackpadPointConfirmsAParkAnAnimationFrameMadeByPositionOnly() throws {
         for kind in MoveKind.allCases {
             let (fixture, hidden) = try offscreenFixture(kind)

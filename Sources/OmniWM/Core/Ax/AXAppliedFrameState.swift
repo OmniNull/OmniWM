@@ -14,6 +14,7 @@ struct AXAppliedFrameState {
     let frame: CGRect
     let verifiedComponents: AXFrameComponents
     let target: Target?
+    var isParked = false
 
     var convergedTargetFrame: CGRect? {
         switch target {
@@ -59,7 +60,7 @@ struct AXAppliedFrameState {
             }
             verifiedComponents = retained
             var composedFrame = confirmedFrame
-            if !writeResult.components.contains(.position), let priorState {
+            if !writeResult.components.contains(.position), let priorState, !priorState.isParked {
                 composedFrame.origin = priorState.frame.origin
             }
             if !writeResult.components.contains(.size), let priorState {
