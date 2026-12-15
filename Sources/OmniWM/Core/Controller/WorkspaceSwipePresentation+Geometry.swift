@@ -23,15 +23,20 @@ extension WorkspaceSwipePresentation {
     }
 
     func handleInvalidation(workspaceId: WorkspaceDescriptor.ID?, domains: InvalidationDomain) {
+        func invalidatesLayout(of flight: Flight) -> Bool {
+            !domains.isDisjoint(with: .layoutCommit)
+                && (workspaceId == nil || workspaceId == flight.preparation.source.id
+                    || workspaceId == flight.destination.id)
+        }
+        if let pendingFlight, invalidatesLayout(of: pendingFlight) {
+            self.pendingFlight = nil
+        }
         for flight in Array(flights.values) {
             if flight.committing {
                 if !participantsAreCurrent(flight) { cancel(flight, reason: "commit-superseded") }
             } else if flight.chained {
                 if !participantsAreCurrent(flight) { cancel(flight, reason: "world-invalidated") }
-            } else if !domains.isDisjoint(with: .layoutCommit),
-                      workspaceId == nil || workspaceId == flight.preparation.source.id
-                      || workspaceId == flight.destination.id
-            {
+            } else if invalidatesLayout(of: flight) {
                 cancel(flight, reason: "world-invalidated")
             }
         }

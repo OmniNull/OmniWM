@@ -15,6 +15,12 @@ final class WorkspaceSwipePresentation {
     private var latestSerial = 0
     private var latestGestureMonitorId: Monitor.ID?
     private var focusOwed = false
+    var pendingFlight: Flight? {
+        didSet {
+            if let oldValue { previews[oldValue.preparation.monitor.id]?.onFrameAvailable = nil }
+        }
+    }
+
     var previews: [Monitor.ID: WorkspaceSwipePreview] = [:]
     var unclaimedPreview: WorkspaceSwipePreview?
     let previewFactory: (@MainActor (WMController) -> WorkspaceSwipePreview)?
@@ -64,6 +70,7 @@ final class WorkspaceSwipePresentation {
         pendingPreviewMonitorId = nil
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
         let mediaTime = mediaTimeProvider()
+        pendingFlight = nil
         let existing = flights[monitorId]
         if let existing, existing.committing || existing.motion.target == 1 {
             chainMonitorId = monitorId
@@ -114,6 +121,7 @@ final class WorkspaceSwipePresentation {
         axis: WorkspaceSwipeAxis, cumulative: Double, timestamp: TimeInterval,
         recognitionMovement: SwipeEvent? = nil
     ) -> Bool {
+        pendingFlight = nil
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
         preparePreview()
         let (preparation, predecessor) = beginPreparation()
@@ -156,17 +164,25 @@ final class WorkspaceSwipePresentation {
             return false
         }
         guard predecessor != nil || show(preview, for: flight) else {
-            trace("fallback-preview-unavailable")
+            awaitPreview(preview, for: flight)
             return false
         }
+        startTracking(flight, after: predecessor, controller: controller)
+        return true
+    }
+
+    func startTracking(_ flight: Flight, after predecessor: Flight?, controller: WMController) {
         install(flight, after: predecessor)
         controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: mediaTimeProvider())
-        return true
     }
 
     @discardableResult
     func update(cumulative: Double, timestamp: TimeInterval) -> Bool {
+        if let pendingFlight {
+            pendingFlight.motion.update(cumulativeUnits: cumulative * pendingFlight.inputSign, timestamp: timestamp)
+            return false
+        }
         guard let flight, !flight.committing, flight.motion.target == nil else { return false }
         guard participantsAreCurrent(flight), controller?.motionPolicy.animationsEnabled == true else {
             cancel(flight, reason: "invalidated")
@@ -179,6 +195,7 @@ final class WorkspaceSwipePresentation {
 
     @discardableResult
     func release(timestamp: TimeInterval, allowFlick: Bool) -> Bool {
+        pendingFlight = nil
         guard let flight, !flight.committing else { return false }
         guard flight.motion.release(
             timestamp: timestamp, allowFlick: allowFlick, animationTime: mediaTimeProvider(),
@@ -216,6 +233,7 @@ final class WorkspaceSwipePresentation {
     }
 
     func noteSwitchWithoutPresentation(on monitorId: Monitor.ID) {
+        if pendingFlight?.preparation.monitor.id == monitorId { pendingFlight = nil }
         noteNewestGesture(on: monitorId)
     }
 
@@ -253,6 +271,7 @@ final class WorkspaceSwipePresentation {
     func stopPreparing(warm: Bool = false) {
         pendingPreviewMonitorId = nil
         chainMonitorId = nil
+        pendingFlight = nil
         guard flight == nil else { return }
         let wasPreparing = preparation != nil
         preparation = nil
@@ -278,7 +297,7 @@ extension WorkspaceSwipePresentation {
         return (currentPreparation() ?? makePreparation(monitorId: chainMonitorId), nil)
     }
 
-    private func show(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
+    func show(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
         let preparation = flight.preparation
         guard preview.begin(
             source: preparation.source.items,
@@ -293,6 +312,7 @@ extension WorkspaceSwipePresentation {
 
     func install(_ flight: Flight, after predecessor: Flight?, tracksGesture: Bool = true) {
         let monitor = flight.preparation.monitor
+        if pendingFlight?.preparation.monitor.id == monitor.id { pendingFlight = nil }
         if let controller, controller.settings.workspaces.focusBorderFadeIn {
             controller.surfaceReconciler.cancelWorkspaceBorderFade()
         }

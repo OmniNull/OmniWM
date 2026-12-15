@@ -1561,6 +1561,85 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertNil(swipe.preparation)
     }
 
+    func testFirstSnapshotAfterRecognitionStartsAtCurrentFingerTravel() async throws {
+        let image = try makeWallpaperImage()
+        let fixture = try previewFixture(snapshot: image)
+        let swipe = fixture.swipe
+        XCTAssertFalse(swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1))
+        let capture = try XCTUnwrap(fixture.preview.sourceSnapshotTask)
+        XCTAssertFalse(swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01))
+        XCTAssertFalse(swipe.update(cumulative: 80, timestamp: 1.04))
+        XCTAssertFalse(swipe.hasPresentation)
+        swipe.handleInvalidation(workspaceId: nil, domains: .focus)
+        swipe.handleInvalidation(workspaceId: WorkspaceDescriptor.ID(), domains: .layout)
+
+        await capture.value
+
+        let flight = try XCTUnwrap(swipe.flight)
+        XCTAssertTrue(fixture.preview.presentedSourceSnapshot as AnyObject? === image)
+        XCTAssertEqual(flight.progress, 60 / WorkspaceSwipeMotion.travelUnits, accuracy: 0.0001)
+        XCTAssertTrue(swipe.update(cumulative: 110, timestamp: 1.06))
+        XCTAssertEqual(flight.progress, 90 / WorkspaceSwipeMotion.travelUnits, accuracy: 0.0001)
+        XCTAssertTrue(swipe.release(timestamp: 1.08, allowFlick: false))
+    }
+
+    func testLateSnapshotCannotPresentAnEmptyDestinationAfterWindowAdmission() async throws {
+        let fixture = try previewFixture(snapshot: makeWallpaperImage())
+        let swipe = fixture.swipe
+        XCTAssertFalse(swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1))
+        let capture = try XCTUnwrap(fixture.preview.sourceSnapshotTask)
+        XCTAssertFalse(swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01))
+        let destination = try XCTUnwrap(swipe.pendingFlight?.destination)
+        XCTAssertTrue(destination.items.isEmpty)
+
+        let manager = fixture.controller.workspaceManager
+        let token = WindowToken(pid: Self.previewToken.pid, windowId: Self.previewToken.windowId + 1)
+        manager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId, to: destination.id
+        )
+        XCTAssertEqual(manager.workspace(for: token), destination.id)
+        await capture.value
+
+        XCTAssertFalse(swipe.hasPresentation)
+        XCTAssertFalse(swipe.update(cumulative: 60, timestamp: 1.04))
+    }
+
+    func testUncachedSwipeStartsWhenTheFirstWindowFrameArrives() async throws {
+        let fixture = try previewFixture()
+        let swipe = fixture.swipe
+        XCTAssertFalse(swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1))
+        XCTAssertFalse(swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01))
+        try await requireContactWarmup(fixture)
+        try await fixture.driver.waitForStarts(1)
+        fixture.driver.completeAllStarts()
+        XCTAssertFalse(swipe.hasPresentation)
+
+        try await publishWorkspaceSwipeTestFrame(through: fixture.driver.streams[0], into: fixture.capture)
+
+        try await fixture.driver.waitForStarts(2)
+        XCTAssertTrue(swipe.hasPresentation)
+        XCTAssertTrue(swipe.update(cumulative: 60, timestamp: 1.04))
+    }
+
+    func testLateSnapshotCannotRestartAReleasedOrDiscreteSwipe() async throws {
+        let image = try makeWallpaperImage()
+        for released in [true, false] {
+            let fixture = try previewFixture(snapshot: image)
+            let swipe = fixture.swipe
+            XCTAssertFalse(swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1))
+            let capture = try XCTUnwrap(fixture.preview.sourceSnapshotTask)
+            XCTAssertFalse(swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01))
+            if released {
+                XCTAssertFalse(swipe.release(timestamp: 1.02, allowFlick: true))
+            } else {
+                swipe.noteSwitchWithoutPresentation(on: fixture.monitor.id)
+            }
+            await capture.value
+            XCTAssertFalse(swipe.hasPresentation)
+            XCTAssertFalse(swipe.update(cumulative: 60, timestamp: 1.04))
+        }
+    }
+
     func testContactCapturesOnlyMissingPreviewsUntilTheirFirstFrame() async throws {
         let fixture = try previewFixture()
 
@@ -1957,13 +2036,14 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     private func previewFixture(
         bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil,
-        managedReplacementMetadata: ManagedReplacementMetadata? = nil
+        managedReplacementMetadata: ManagedReplacementMetadata? = nil,
+        snapshot: CGImage? = nil
     ) throws -> PreviewFixture {
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         let preview = try WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
-            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
+            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: { _, _ in snapshot }
         )
         let (controller, swipe, monitor, source) = try fixture(
             previewSurface: preview, bootRestoreCatalog: bootRestoreCatalog
