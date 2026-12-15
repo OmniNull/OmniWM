@@ -154,7 +154,6 @@ class TabRailWindow: NSPanel {
             return
         }
 
-        let accessibilityGeometryChanged = animationGeometryNeedsAccessibilityRefresh || placedFrame != settledFrame
         if needsPlacement {
             if !canKeepWindowServerPlacement(at: settledFrame) || !placeInWindowServer(settledFrame) {
                 setFrameReconcilingWindowServer(frame)
@@ -163,7 +162,7 @@ class TabRailWindow: NSPanel {
         }
         railView.update(tabs: info.normalizedTabs, activeVisualIndex: clampedActiveVisualIndex, style: style)
 
-        if accessibilityGeometryChanged {
+        if animationGeometryNeedsAccessibilityRefresh || placedFrame != settledFrame {
             railView.refreshAccessibilityFrames()
         }
         animationGeometryNeedsAccessibilityRefresh = false
@@ -184,10 +183,11 @@ class TabRailWindow: NSPanel {
     func updateAnimationGeometry(_ command: TabRailGeometryCommand) {
         guard let currentInfo, currentInfo.key == command.key else { return }
         visibleTileFrame = command.visibleTileFrame
-        let frame = TabRailPlacement.frame(
+        let target = TabRailPlacement.frame(
             for: command.visibleTileFrame, tabCount: currentInfo.tabCount, style: style,
             displayFrame: command.displayFrame
         )
+        let frame = Self.appKitPlacement(of: target)
         guard frame.width > 1, frame.height > 1 else {
             dismissHover()
             orderOutOfWindowServer()
