@@ -780,6 +780,28 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.layout, .niri)
     }
 
+    func testNativeStatusItemRequestsTheFocusedAppOnlyWhenDisplayed() throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let focused = try addWindow(pid: 700_300, windowId: 701, to: fixture.ws1, fixture: fixture)
+        try select(focused, in: fixture.ws1, fixture: fixture)
+        controller.appInfoCache.evict(pid: focused.id.pid)
+        _ = controller.appInfoCache.info(for: focused.id.pid) { _ in
+            AppInfoCache.AppInfo(name: "Editor", bundleId: nil, icon: nil, activationPolicy: .regular)
+        }
+        let options = controller.settings.statusBar
+        options.showLayout = true
+        options.showAppNames = true
+        XCTAssertNil(controller.activeStatusBarWorkspaceSummary()?.focusedAppName)
+        options.showWorkspaceName = true
+        XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.focusedAppName, "Editor")
+        options.showWorkspaceName = false
+        options.pillStyle = true
+        XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.focusedAppName, "Editor")
+        options.showAppNames = false
+        XCTAssertNil(controller.activeStatusBarWorkspaceSummary()?.focusedAppName)
+    }
+
     func testLayoutMutationsRefreshTheNativeStatusItem() async throws {
         let fixture = try makeFixture(followsFocus: false)
         let controller = fixture.controller
@@ -843,6 +865,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
         statusBar.setup()
         let button = try XCTUnwrap(statusBar.statusButton)
         XCTAssertTrue(controller.statusBarRefreshIsEnabled)
+        XCTAssertTrue(WorldView(controller: controller).barSurfaces().isEmpty)
         XCTAssertEqual(button.title, "")
         XCTAssertEqual(button.accessibilityValue() as? String, "Focused workspace 1")
         let single = try XCTUnwrap(button.image)

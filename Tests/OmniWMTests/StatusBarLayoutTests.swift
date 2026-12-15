@@ -3,6 +3,7 @@
 
 import AppKit
 @testable import OmniWM
+import OmniWMIPC
 import Synchronization
 import XCTest
 
@@ -145,7 +146,7 @@ final class StatusBarLayoutTests: XCTestCase {
         }
     }
 
-    func testLayoutOnlyKeepsTheStatusItemRefreshConsumerEnabled() {
+    func testLayoutOnlyRefreshesTheStatusItemWithoutProjectingWorkspaceBars() {
         let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarLayout")
         controller.settings.workspaceBar.enabled = false
         let statusBar = StatusBarController(
@@ -155,9 +156,59 @@ final class StatusBarLayoutTests: XCTestCase {
         XCTAssertFalse(controller.statusBarRefreshIsEnabled)
         controller.settings.statusBar.showLayout = true
         XCTAssertTrue(controller.statusBarRefreshIsEnabled)
-        XCTAssertTrue(controller.hasWorkspaceBarDataConsumers)
+        XCTAssertFalse(controller.hasWorkspaceBarDataConsumers)
+        XCTAssertTrue(WorldView(controller: controller).barSurfaces().isEmpty)
         controller.settings.statusBar.showLayout = false
         XCTAssertFalse(controller.statusBarRefreshIsEnabled)
+    }
+
+    func testNativeWorkspaceLabelReconcilesWithoutRewritingAnUnchangedButton() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarLabel")
+        let (statusBar, button) = try makeStatusBar(for: controller, showIcon: true)
+        let name = try XCTUnwrap(controller.activeStatusBarWorkspaceSummary()?.workspaceRawName)
+        controller.settings.statusBar.showLayout = false
+        controller.settings.statusBar.showWorkspaceName = true
+        statusBar.refreshWorkspaces()
+        controller.hasStartedServices = true
+        let reconciler = controller.surfaceReconciler
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+
+        controller.settings.workspaces.configurations = [WorkspaceConfiguration(name: name, displayName: "Code")]
+        reconciler.noteWorldChanged()
+        reconciler.reconcileNow()
+        XCTAssertTrue(reconciler.appliedScene.bars.isEmpty)
+        XCTAssertEqual(button.title, " Code")
+        let image = try XCTUnwrap(button.image)
+        reconciler.noteInvalidation(.bars)
+        reconciler.reconcileNow()
+        XCTAssertTrue(button.image === image)
+
+        controller.settings.workspaces.configurations[0].displayName = "Review"
+        reconciler.noteInvalidation(.bars)
+        reconciler.reconcileNow()
+        XCTAssertTrue(reconciler.appliedScene.bars.isEmpty)
+        XCTAssertEqual(button.title, " Review")
+        XCTAssertEqual(button.accessibilityValue() as? String, "Workspace Review")
+    }
+
+    func testBarAndWindowSubscriptionsStillProjectBarsWithOnlyTheStatusItemVisible() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarIPC")
+        _ = try makeStatusBar(for: controller, showIcon: true)
+        let bridge = IPCApplicationBridge(
+            controller: controller, appVersion: "0.0.0-test", sessionToken: "session", authorizationToken: "token"
+        )
+        controller.ipcApplicationBridge = bridge
+        let world = WorldView(controller: controller)
+        for channel in [IPCSubscriptionChannel.workspaceBar, .windowsChanged, .layoutChanged] {
+            let registration = await bridge.registerStream(for: channel)
+            XCTAssertFalse(world.barSurfaces().isEmpty, "\(channel)")
+            await bridge.unregisterStream(registration)
+            XCTAssertTrue(world.barSurfaces().isEmpty, "\(channel)")
+        }
+        await bridge.shutdown()
     }
 
     func testHidingTheMenuBarItemKeepsTheStatusMenu() throws {

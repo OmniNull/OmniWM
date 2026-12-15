@@ -110,7 +110,6 @@ extension WMController {
 
     var hasWorkspaceBarDataConsumers: Bool {
         workspaceBarRefreshIsEnabled
-            || statusBarRefreshIsEnabled
             || ipcApplicationBridge?.hasSubscribers(for: .workspaceBar) == true
             || hasWindowOrLayoutEventSubscribers
     }
@@ -151,7 +150,8 @@ extension WMController {
             return nil
         }
 
-        let focusedAppName: String? = if let focusedToken = workspaceManager.selectedManagedToken,
+        let focusedAppName: String? = if settings.statusBar.showsWorkspace, settings.statusBar.showAppNames,
+                                         let focusedToken = workspaceManager.selectedManagedToken,
                                          workspaceManager.workspace(for: focusedToken) == workspace.id
         {
             resolvedAppInfo(for: focusedToken.pid)?.name
@@ -266,6 +266,7 @@ extension WMController {
     func publishWorkspaceDataChanges(from previous: DesiredSurfaceScene, to desired: DesiredSurfaceScene) {
         publishWorkspaceDataChanges(
             Self.workspaceDataChannels(from: previous, to: desired),
+            barsAreEmpty: desired.bars.isEmpty,
             refreshStatusBarBadges: statusBarShowsWorkspaceBadges
         )
     }
@@ -274,11 +275,11 @@ extension WMController {
         from previous: borrowing [DesiredBarSurface], to desired: borrowing [DesiredBarSurface],
         refreshStatusBarBadges: Bool = false
     ) {
-        if desired != previous {
-            publishWorkspaceDataChanges(Self.workspaceBarDataChannels)
-        } else if refreshStatusBarBadges, statusBarShowsWorkspaceBadges {
-            refreshStatusBar()
-        }
+        publishWorkspaceDataChanges(
+            desired != previous ? Self.workspaceBarDataChannels : [],
+            barsAreEmpty: desired.isEmpty,
+            refreshStatusBarBadges: refreshStatusBarBadges && statusBarShowsWorkspaceBadges
+        )
     }
 
     private static let workspaceBarDataChannels: [IPCSubscriptionChannel] = [
@@ -294,10 +295,12 @@ extension WMController {
     }
 
     private func publishWorkspaceDataChanges(
-        _ channels: consuming [IPCSubscriptionChannel], refreshStatusBarBadges: Bool = false
+        _ channels: consuming [IPCSubscriptionChannel], barsAreEmpty: Bool, refreshStatusBarBadges: Bool
     ) {
-        if refreshStatusBarBadges || channels.contains(.workspaceBar) && statusBarRefreshIsEnabled {
-            refreshStatusBar()
+        if refreshStatusBarBadges || channels.contains(.workspaceBar) || (barsAreEmpty && hasStartedServices),
+           statusBarRefreshIsEnabled
+        {
+            statusBarController?.refreshWorkspaces(onlyIfWorkspaceChanged: barsAreEmpty)
         }
         guard !channels.isEmpty, let ipcApplicationBridge else { return }
         Task { [channels = consume channels] in
