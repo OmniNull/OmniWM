@@ -143,7 +143,8 @@ final class TabRailInteractionTests: XCTestCase {
     func testHoverDismissesAcrossNormalAndAnimationGeometryChanges() throws {
         let manager = TabRailManager(motionPolicy: MotionPolicy(animationsEnabled: false))
         defer { manager.removeAll() }
-        var info = makeInfo(count: 2)
+        let tileFrame = try onScreenTileFrame()
+        var info = replacing(makeInfo(count: 2), tileFrame: tileFrame)
         manager.updateRails([info])
         let window = try XCTUnwrap(manager.existingWindow(for: info.key) as? TabRailWindow)
         let view = try XCTUnwrap(window.contentView as? TabRailView)
@@ -161,7 +162,7 @@ final class TabRailInteractionTests: XCTestCase {
         )
         XCTAssertEqual(window.hoverCard.frame, expected)
 
-        info = replacing(info, tileFrame: CGRect(x: 300, y: 300, width: 400, height: 40))
+        info = replacing(info, tileFrame: CGRect(origin: tileFrame.origin, size: CGSize(width: 400, height: 40)))
         manager.updateRails([info])
         XCTAssertFalse(window.hoverCard.isVisible)
         try showHover(in: window)
@@ -173,7 +174,7 @@ final class TabRailInteractionTests: XCTestCase {
         )])
         XCTAssertFalse(window.hoverCard.isVisible)
         try showHover(in: window)
-        let resizedFrame = CGRect(x: 300, y: 300, width: 400, height: 60)
+        let resizedFrame = CGRect(origin: tileFrame.origin, size: CGSize(width: 400, height: 60))
         manager.applyAnimationGeometry([.init(key: info.key, tileFrame: resizedFrame, visibleTileFrame: resizedFrame)])
         XCTAssertFalse(window.hoverCard.isVisible)
         try showHover(in: window)
@@ -207,8 +208,7 @@ final class TabRailInteractionTests: XCTestCase {
     func testSettledUpdatesAfterAnimationMoveInWindowServerAndKeepGeometryReadersCurrent() throws {
         let manager = TabRailManager(motionPolicy: MotionPolicy(animationsEnabled: false))
         defer { manager.removeAll() }
-        let visibleFrame = try XCTUnwrap(NSScreen.main).visibleFrame
-        let tileFrame = CGRect(x: visibleFrame.minX + 100, y: visibleFrame.minY + 100, width: 400, height: 300)
+        let tileFrame = try onScreenTileFrame().offsetBy(dx: 0.25, dy: 0.5)
         var info = replacing(makeInfo(count: 2), tileFrame: tileFrame)
         manager.updateRails([info])
         let window = try XCTUnwrap(manager.existingWindow(for: info.key) as? TabRailWindow)
@@ -218,6 +218,7 @@ final class TabRailInteractionTests: XCTestCase {
 
         let animatedTile = tileFrame.offsetBy(dx: 45, dy: 10)
         manager.applyAnimationGeometry([.init(key: info.key, tileFrame: animatedTile, visibleTileFrame: animatedTile)])
+        XCTAssertEqual(window.appliedFrame, realizedFrame.offsetBy(dx: 45, dy: 10))
         info = replacing(info, tileFrame: animatedTile)
         manager.updateRails([info])
         XCTAssertEqual(window.frame, realizedFrame)
@@ -266,6 +267,11 @@ final class TabRailInteractionTests: XCTestCase {
         for (child, item) in zip(children, layout.items) {
             XCTAssertEqual(child.accessibilityFrame(), item.hitRect.offsetBy(dx: railFrame.minX, dy: railFrame.minY))
         }
+    }
+
+    private func onScreenTileFrame() throws -> CGRect {
+        let visibleFrame = try XCTUnwrap(NSScreen.main).visibleFrame
+        return CGRect(x: visibleFrame.minX + 100, y: visibleFrame.minY + 100, width: 400, height: 300)
     }
 
     private func showHover(in window: TabRailWindow) throws {

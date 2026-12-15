@@ -212,12 +212,7 @@ extension NiriLayoutHandler {
             viewOriginBeforeInsertion: viewOriginBeforeInsertion
         )
 
-        let selection = resolveSelection(
-            pass: pass,
-            state: &state,
-            removal: removal,
-            snapshot: snapshot
-        )
+        let selection = resolveSelection(pass: pass, state: &state, removal: removal, snapshot: snapshot)
 
         let arrival = handleNewWindowArrival(
             pass: pass,

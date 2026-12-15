@@ -47,7 +47,7 @@ extension HiddenBarController {
     ) -> (HiddenBarMenuSession.OpenResult) -> Void {
         { [weak self] result in
             guard let self, Self.retriesMenuWithAccess(
-                readFailed: menuSession.lastOpenFailedReading,
+                readFailed: menuSession.lastOpenFailedReading || result == .missingChildren,
                 readHeldAccess: menuReadHeldAccess,
                 menuBarHiddenByBar: menuBarHiddenByBar()
             ) else { return onOpen(result) }
@@ -61,6 +61,22 @@ extension HiddenBarController {
         menuBarHiddenByBar: Bool
     ) -> Bool {
         readFailed && !readHeldAccess && menuBarHiddenByBar
+    }
+
+    func beginRevealLease(_ bundleID: String, ownerPID: pid_t) -> Bool {
+        reconcealment.cancel(reason: .cancelled)
+        guard temporarilyReveal(bundleID, ownerPID: ownerPID) else {
+            if !temporarilyRevealed.isEmpty {
+                reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
+            }
+            return false
+        }
+        return true
+    }
+
+    func endRevealLease(_ bundleID: String) {
+        guard temporarilyRevealed.contains(bundleID) else { return }
+        reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
     }
 
     func takeMenuAccessForReveal(required: Bool = false) -> Bool {

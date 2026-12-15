@@ -30,10 +30,7 @@ Change the display, selection and close-window shortcuts in **Settings > Keyboar
 - Drag a thumbnail onto a workspace, an exact window position, or a Niri column gap; no modifier is needed, and layouts without an exact placement equivalent fall back to moving the window to the destination workspace.
 - Your assigned structural move, reorder, consume/expel, and workspace-transfer [shortcuts](/guides/keyboard-shortcuts/) operate on the selected thumbnail while Overview is open. In Niri workspaces you can reorder windows and columns, consume or expel windows, move windows into or out of columns, move windows across workspaces and monitors, and move whole columns between Niri workspaces. In Dwindle workspaces, Overview supports moving windows across workspaces and closing them.
 - A successful move keeps the moved window selected and activates its destination workspace and monitor behind Overview.
-
-:::note[Unreleased]
-When building from `main`, reordering a background Niri column in Overview preserves the workspace's scroll position where the strip allows it.
-:::
+- Reordering a background Niri column in Overview preserves the workspace's scroll position where the strip allows it.
 
 :::note
 Thumbnails require the optional Screen Recording permission. Without it, Overview still works — the cards simply render without window pictures.

@@ -5,10 +5,6 @@ sidebar:
   order: 10
 ---
 
-:::note[Unreleased]
-Dim Inactive Windows is available when building from `main`.
-:::
-
 **Dim Inactive Windows** moves every managed window except the focused one toward black or white, so the window you're working in stands out. It's off by default. Turn it on in **Settings → Appearance → Window Borders → Dim Inactive Windows**, with the **Dim Inactive** tile in the [status-bar menu](/features/hidden-bar/#the-status-bar-menu), or with the **Toggle Dim Inactive Windows** shortcut, which has no default keys.
 
 - **Dim Toward** — **Dark** moves inactive windows toward black, **Light** toward white.

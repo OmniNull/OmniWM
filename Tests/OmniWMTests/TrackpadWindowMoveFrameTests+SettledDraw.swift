@@ -6,6 +6,10 @@ import AppKit
 import XCTest
 
 extension TrackpadWindowMoveFrameTests {
+    private var settledCarryStart: CGFloat {
+        1 / 4
+    }
+
     func startSettledCarry(_ fixture: Fixture) {
         let frames = fixture.initialFrames
         let refresh = fixture.controller.layoutRefreshController
@@ -17,7 +21,7 @@ extension TrackpadWindowMoveFrameTests {
         let startTime = fixture.events.begin.timestamp
         fixture.handler.liveDragClock = { startTime }
         fixture.begin()
-        fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(1 / 4)))
+        fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(settledCarryStart)))
         XCTAssertTrue(fixture.handler.state.gestureOwnsWindowInteraction)
         XCTAssertNotNil(fixture.controller.layoutRefreshController.carriedWindowDrawStamp)
     }
@@ -70,6 +74,38 @@ extension TrackpadWindowMoveFrameTests {
         XCTAssertFalse(FrameApplyTrace.shared.dump().contains("win=\(fixture.target.windowId) "))
         XCTAssertEqual(refresh.layoutBuildMetricsCounts().totalBuilds, builds)
         fixture.cancel()
+    }
+
+    func testSettledCarrySkipsBadgeWorkAndPreservesPendingLayoutChanges() throws {
+        let fixture = try makeMoveFixture(.horizontal, adjacentDisplay: true)
+        let controller = fixture.controller
+        controller.settings.workspaceBar.enabled = false
+        controller.settings.tabRailMode = .hidden
+        controller.settings.statusBar.pillStyle = true
+        controller.settings.statusBar.showAllMonitors = true
+        controller.settings.statusBar.showStateBadges = true
+        let reconciler = controller.surfaceReconciler
+        startSettledCarry(fixture)
+        defer { fixture.cancel() }
+        reconciler.reconcileNow()
+        XCTAssertFalse(controller.hasNiriColumnSummaryConsumers)
+        XCTAssertTrue(reconciler.appliedScene.tabRails.isEmpty)
+
+        let moveCount = 4
+        let step = settledCarryStart / CGFloat(moveCount + 1)
+        for index in (2 ... moveCount).reversed() {
+            let fraction = CGFloat(index) * step
+            fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(fraction)))
+            XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
+            XCTAssertFalse(reconciler.pendingStatusBarBadgeRefresh)
+            reconciler.reconcileNow()
+        }
+
+        reconciler.noteInvalidation(.layoutEdge)
+        fixture.send(fixture.event(at: fixture.slideWithinStartingWindow(step)))
+        XCTAssertTrue(reconciler.pendingStatusBarBadgeRefresh)
+        reconciler.reconcileNow()
+        XCTAssertFalse(reconciler.pendingStatusBarBadgeRefresh)
     }
 
     func testSettledCarryRebuildsAfterAPeerChangesWidth() throws {

@@ -123,7 +123,7 @@ extension MouseEventHandler {
         let animatesViewport = controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
         controller.focusWindow(
             window.token,
-            origin: .pointerHover,
+            origin: .viewportGesture,
             raisesWindow: !animatesViewport,
             defersRetryRaise: animatesViewport,
             gestureLandingOrientation: animatesViewport ? orientation : nil

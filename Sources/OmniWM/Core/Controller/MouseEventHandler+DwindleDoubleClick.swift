@@ -41,7 +41,7 @@ extension MouseEventHandler {
         else { return false }
         switch zone {
         case .titleBar:
-            guard TitleBarHitTest.isTitleBar(titleBarHitProvider(hit.token.pid, location)),
+            guard isTitleBarDoubleClick(on: hit.token, at: location),
                   controller.dwindleLayoutHandler.toggleFullscreen(for: hit.token, in: workspaceId)
             else { return false }
         case let .edge(edge):

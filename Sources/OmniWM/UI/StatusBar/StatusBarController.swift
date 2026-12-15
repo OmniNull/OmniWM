@@ -9,6 +9,9 @@ final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
     private var menuHost: StatusMenuHost?
     private var menuBarAppearanceObservation: NSKeyValueObservation?
+    private var menuBarColorsObservation: NSObjectProtocol?
+    private var displayedWorkspace: WMController.StatusBarWorkspaceSummary?
+    private var workspacePillImageCache: (key: WorkspacePillImageKey, image: NSImage)?
 
     private let hiddenBarController: HiddenBarController
     private let settings: SettingsStore
@@ -170,16 +173,19 @@ final class StatusBarController: NSObject {
         _ button: NSStatusBarButton,
         controller: WMController?,
         summary: WMController.StatusBarWorkspaceSummary?,
-        hasStateIcon: Bool
+        hasStateIcon: Bool,
+        pills: [StatusBarWorkspacePill]
     ) {
         button.wantsLayer = true
         button.contentTintColor = nil
+        let layout = settings.statusBar.showLayout ? summary?.layout : nil
+        let hasLayoutBadge = layout == .dwindle && pills.contains { $0.isFocused && $0.badges.contains(.dwindle) }
         let icon = StatusIconKey(
             profile: controller?.traceCaptureStatus.profile,
             secureInput: controller?.isSecureInputIndicated == true,
             mode: controller?.keyboardModeKind ?? .normal,
             modeName: controller?.keyboardModeName,
-            layout: settings.statusBar.showLayout ? summary?.layout : nil,
+            layout: hasLayoutBadge ? nil : layout,
             showIcon: settings.statusBar.showIcon,
             hasStateIcon: hasStateIcon
         )
@@ -189,12 +195,10 @@ final class StatusBarController: NSObject {
             button.layer?.removeAnimation(forKey: recordingPulseKey)
             button.layer?.opacity = 1
         }
-        let image = communityUpdatesWaiting
-            ? communityBadge.badged(key: icon) { Self.statusImage(icon) }
-            : Self.statusImage(icon)
+        let image = workspacePillImage(pills, icon: icon, appearance: button.effectiveAppearance)
         if button.image !== image { button.image = image }
         button.toolTip = Self.statusToolTip(icon)
-        updateButtonAccessibility(button, controller: controller, summary: summary)
+        updateButtonAccessibility(button, controller: controller, summary: summary, layout: icon.layout, pills: pills)
     }
 
     private func applyRecordingPulse(to button: NSStatusBarButton, animationsEnabled: Bool) {
@@ -222,40 +226,60 @@ final class StatusBarController: NSObject {
     private func updateButtonAccessibility(
         _ button: NSStatusBarButton,
         controller: WMController?,
-        summary: WMController.StatusBarWorkspaceSummary?
+        summary: WMController.StatusBarWorkspaceSummary?,
+        layout: ActiveLayoutKind?,
+        pills: [StatusBarWorkspacePill]
     ) {
-        let workspaceLabel = settings.statusBar.showWorkspaceName ? summary.map {
+        let workspaceLabel = settings.statusBar.showsWorkspace ? summary.map {
             settings.statusBar.useWorkspaceId ? $0.workspaceRawName : $0.workspaceLabel
         } : nil
-        let focusedAppName = settings.statusBar.showWorkspaceName && settings.statusBar.showAppNames
-            ? summary?.focusedAppName : nil
         button.setAccessibilityLabel("OmniWM")
         button.setAccessibilityValue(
             Self.statusButtonAccessibilityValue(
                 workspaceLabel: workspaceLabel,
-                focusedAppName: focusedAppName,
+                focusedAppName: summary?.focusedAppName,
                 isRecording: controller?.isTraceCaptureActive == true,
                 isSecureInputActive: controller?.isSecureInputIndicated == true,
-                layout: settings.statusBar.showLayout ? summary?.layout : nil
+                layout: layout,
+                pills: pills
             )
         )
         button.setAccessibilityHelp("Press to open OmniWM controls.")
     }
 
-    func refreshWorkspaces() {
+    func refreshWorkspaces(onlyIfWorkspaceChanged: Bool = false) {
         guard let button = statusButton else { return }
 
         let controller = controller
-        let summary = settings.statusBar.showWorkspaceName || settings.statusBar.showLayout
+        let summary = settings.statusBar.showsWorkspace || settings.statusBar.showLayout
             ? controller?.activeStatusBarWorkspaceSummary()
             : nil
+        let pills = settings.statusBar.pillStyle ? controller?.statusBarWorkspacePills() ?? [] : []
+        if onlyIfWorkspaceChanged, displayedWorkspace == summary, pills == (workspacePillImageCache?.key.pills ?? []) {
+            return
+        }
+        displayedWorkspace = summary
         let modeTitle = Self.keyboardModeTitle(
             controller?.keyboardModeKind ?? .normal,
             name: controller?.keyboardModeName
         )
         let hasStateIcon = controller?.traceCaptureStatus.profile != nil || controller?.isSecureInputIndicated == true
             || modeTitle != nil
-        updateButtonAppearance(button, controller: controller, summary: summary, hasStateIcon: hasStateIcon)
+        updateButtonAppearance(
+            button,
+            controller: controller,
+            summary: summary,
+            hasStateIcon: hasStateIcon,
+            pills: pills
+        )
+
+        if !pills.isEmpty {
+            let appName = summary?.focusedAppName.map(Self.truncatedStatusBarAppName)
+            let labels = [modeTitle, appName].compactMap { $0 }.joined(separator: " · ")
+            button.title = labels.isEmpty ? "" : " \(labels)"
+            button.imagePosition = labels.isEmpty ? .imageOnly : .imageLeft
+            return
+        }
 
         guard let summary else {
             button.title = modeTitle.map { " \($0)" } ?? ""
@@ -265,11 +289,9 @@ final class StatusBarController: NSObject {
 
         let workspaceLabel = settings.statusBar.showWorkspaceName
             ? (settings.statusBar.useWorkspaceId ? summary.workspaceRawName : summary.workspaceLabel) : nil
-        let focusedAppName = settings.statusBar.showWorkspaceName && settings.statusBar.showAppNames
-            ? summary.focusedAppName : nil
         let title = Self.statusButtonTitle(
             workspaceLabel: workspaceLabel,
-            focusedAppName: focusedAppName,
+            focusedAppName: summary.focusedAppName,
             modeTitle: modeTitle
         )
         button.title = title
@@ -316,12 +338,27 @@ extension StatusBarController {
         menuBarAppearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor in self?.updateMenuBarAppearance() }
         }
+        menuBarColorsObservation = NotificationCenter.default.addObserver(
+            forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.settings.statusBar.pillStyle else { return }
+                self.workspacePillImageCache = nil
+                self.refreshWorkspaces()
+            }
+        }
         hiddenBarController.statusItems.bind(omniButton: button)
         refreshWorkspaces()
     }
 
     private func removeStatusItem() {
         menuBarAppearanceObservation = nil
+        if let menuBarColorsObservation {
+            NotificationCenter.default.removeObserver(menuBarColorsObservation)
+            self.menuBarColorsObservation = nil
+        }
+        displayedWorkspace = nil
+        workspacePillImageCache = nil
         guard let item = statusItem else { return }
         NSStatusBar.system.removeStatusItem(item)
         statusItem = nil
@@ -332,10 +369,39 @@ extension StatusBarController {
         manager.menuBarIsDark = statusButton.map { WorkspaceBarManager.isDark($0.effectiveAppearance) }
             ?? WMController.effectiveAppearanceUsesDarkAqua
         manager.refreshMenuBarAppearance()
+        if settings.statusBar.pillStyle { refreshWorkspaces() }
     }
 }
 
 extension StatusBarController {
+    private struct WorkspacePillImageKey: Equatable {
+        let pills: [StatusBarWorkspacePill]
+        let icon: StatusIconKey
+        let appearance: NSAppearance.Name
+        let communityUpdatesWaiting: Bool
+    }
+
+    private func workspacePillImage(
+        _ pills: [StatusBarWorkspacePill], icon: StatusIconKey, appearance: NSAppearance
+    ) -> NSImage? {
+        guard !pills.isEmpty else {
+            workspacePillImageCache = nil
+            return statusIconImage(icon)
+        }
+        let key = WorkspacePillImageKey(
+            pills: pills, icon: icon, appearance: appearance.name, communityUpdatesWaiting: communityUpdatesWaiting
+        )
+        if let cached = workspacePillImageCache, cached.key == key { return cached.image }
+        let leadingImage = icon.hasStateIcon || icon.showIcon || icon.layout != nil ? statusIconImage(icon) : nil
+        let image = StatusBarWorkspacePill.image(pills: pills, leadingImage: leadingImage, appearance: appearance)
+        workspacePillImageCache = (key, image)
+        return image
+    }
+
+    private func statusIconImage(_ icon: StatusIconKey) -> NSImage? {
+        communityUpdatesWaiting ? communityBadge.badged(key: icon) { Self.statusImage(icon) } : Self.statusImage(icon)
+    }
+
     struct StatusIconKey: Equatable {
         let profile: TraceCaptureProfile?
         let secureInput: Bool

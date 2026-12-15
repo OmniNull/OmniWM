@@ -1,5 +1,5 @@
 # SwiftLint configuration for OmniWM
-# Swift 6.5-dev with strict concurrency
+# Swift 6.6-dev with strict concurrency
 
 included:
   - Sources

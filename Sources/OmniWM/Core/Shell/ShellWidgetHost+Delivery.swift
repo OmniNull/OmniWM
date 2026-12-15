@@ -297,7 +297,7 @@ extension ShellWidgetHost {
                         tree,
                         text: state.text,
                         gestureAcknowledgement: delivery.acknowledgements[key]?.invocationID ?? 0
-                    ) == true, bars[bar] != nil {
+                    ) == true, bars.index(forKey: bar) != nil {
                         layoutChanged = true
                     }
                 case .window:
@@ -387,10 +387,10 @@ extension ShellWidgetHost {
 
     func refreshSlots() {
         var placed: [Monitor.ID: [(rank: (lane: Int, rank: Int), widget: WorkspaceBarShellWidget)]] = [:]
-        let priorities = config.priorityRanks()
+        let priorities = ShellConfig.priorityRanks(config.priority, config.leading, config.center, config.trailing)
         for state in widgets.values {
             let placement = config.lane(of: state.name)
-            for (key, instance) in state.instances where bars[key] != nil {
+            for (key, instance) in state.instances where bars.index(forKey: key) != nil {
                 let failure = failure(of: state, at: instance)
                 guard failure != nil || (instance.size.width > 0 && instance.size.height > 0) else { continue }
                 placed[key.monitor, default: []].append((

@@ -209,7 +209,7 @@ final class DwindleCommandRoutingTests: XCTestCase {
 
         XCTAssertEqual(
             fixture.controller.commandHandler.performCommand(.move(.down)),
-            .executed
+            .noChange
         )
 
         XCTAssertEqual(

@@ -16,7 +16,7 @@ final class ContiguousSectionsSettingsExportTests: XCTestCase {
                 "workspaceSwipeEnabled", "workspaceSwipeFingerCount", "workspaceSwipeAxis"
             ],
             "statusBar": ["showWorkspaceName", "showAppNames", "useWorkspaceId"],
-            "hiddenBar": ["enabled", "hiddenBundleIDs", "rehideIntervalSeconds"]
+            "hiddenBar": ["enabled", "hiddenBundleIDs", "nativeMenuBundleIDs", "rehideIntervalSeconds"]
         ]
         for (section, keys) in sections {
             try SettingsLuauFixture.assertRequiredFields(keys, in: section)
@@ -62,6 +62,31 @@ final class ContiguousSectionsSettingsExportTests: XCTestCase {
                 enabled
             )
         }
+    }
+
+    @MainActor
+    func testStatusBarPillsDefaultOffAndRoundTrip() throws {
+        let defaults = try SettingsLuauDocument.initialSource(.defaults())
+        var source = String(decoding: defaults, as: UTF8.self)
+        for key in ["pillStyle", "showAllMonitors", "showStateBadges"] {
+            source = try removing(key: key, from: "statusBar", in: source)
+        }
+        let decoded = try SettingsLuauFixture.decode(Data(source.utf8))
+        let settings = StatusBarSettings()
+        settings.apply(decoded.statusBar)
+        XCTAssertFalse(settings.pillStyle)
+        XCTAssertFalse(settings.showAllMonitors)
+        XCTAssertTrue(settings.showStateBadges)
+
+        settings.pillStyle = true
+        settings.showAllMonitors = true
+        settings.showStateBadges = false
+        var export = SettingsExport.defaults()
+        export.statusBar = settings.export()
+        XCTAssertEqual(
+            try SettingsLuauFixture.decode(SettingsLuauDocument.initialSource(export)).statusBar,
+            export.statusBar
+        )
     }
 
     private func removing(key: String, from section: String, in source: String) throws -> String {

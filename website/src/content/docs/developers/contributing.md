@@ -40,7 +40,7 @@ swiftly install
 swift --version
 ```
 
-The result must report the Swift 6.5 development snapshot named in `.swift-version`.
+The result must report the Swift 6.6 development snapshot named in `.swift-version`.
 
 ### 3. Set Up Dependencies
 

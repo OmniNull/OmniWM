@@ -410,19 +410,10 @@ final class ShellDataFeedDemandTests: XCTestCase {
         XCTAssertTrue(feed.slowSampling)
         let both = gpu | ShellDataKey.disk.bit
         feed.setDemand(both, cadence: .of([(both, 1)]))
-        try await slowSampleFinished()
+        await samplesFinished(feed)
         feed.sampleSystem()
-        try await slowSampleFinished()
+        await samplesFinished(feed)
         XCTAssertEqual(feed.diskBytes.map { $0.total != 2 }, true)
-    }
-
-    private func slowSampleFinished() async throws {
-        let (changes, changed) = boundedChanges()
-        var finished = changes.makeAsyncIterator()
-        ShellDataFeed.slowSampler.async {
-            DispatchQueue.main.async { changed.yield() }
-        }
-        try await finished.change()
     }
 }
 

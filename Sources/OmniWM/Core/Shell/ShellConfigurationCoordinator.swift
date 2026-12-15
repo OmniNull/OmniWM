@@ -155,13 +155,17 @@ final class ShellConfigurationCoordinator {
     func setWidgetValues(
         _ changes: [(key: String, value: ShellComponentValue?)], widget: String, profile: String? = nil
     ) async throws {
+        guard ShellSlotID.isValid(widget) else {
+            throw ShellComponentCatalog.Failure("Invalid widget slot \(widget)")
+        }
+        let base = ShellSlotID.base(widget)
         let profile = try await targetProfile(profile)
         try await ordered { [self] in
             let snapshot = try await load(profile: profile)
             let schema = if metadataScope == MetadataScope(snapshot) {
-                widgetSchemas[widget]
+                widgetSchemas[widget] ?? widgetSchemas[base]
             } else {
-                try await catalogLoader.settings(widgets: [widget], directories: snapshot.directories)[widget]
+                try await catalogLoader.settings(widgets: [base], directories: snapshot.directories)[base]
             }
             let entries = try changes.map { key, value in
                 guard let option = schema?.options[key], value.map(option.accepts) != false else {
@@ -258,19 +262,6 @@ final class ShellConfigurationCoordinator {
         }
     }
 
-    func resetBarLayout(profile: String? = nil) async throws {
-        let profile = try await targetProfile(profile)
-        try await ordered { [self] in
-            _ = try await persistence().perform { directory in
-                try ShellProfiles.setNodes(
-                    ["leading", "center", "trailing", "priority"].map { (ShellProfiles.key($0, of: profile), nil) },
-                    in: directory
-                )
-            }
-            try await saved()
-        }
-    }
-
     func setSystemStatsEnabled(_ enabled: Bool, profile: String? = nil) async throws {
         let profile = try await explicitProfile(profile)
         _ = try await editFile(refreshMetadata: false, scansSources: false) {
@@ -340,7 +331,7 @@ extension ShellConfigurationCoordinator {
         )
     }
 
-    private func targetProfile(_ profile: String?) async throws -> String {
+    func targetProfile(_ profile: String?) async throws -> String {
         if let profile = try await explicitProfile(profile) { return profile }
         if !config.directories.isEmpty { return config.profile }
         return try await load().profile

@@ -123,8 +123,8 @@ extension NiriLayoutHandler {
         } ?? []
         let visible = columns.indices.filter { index in
             let column = columns[index].column
-            let frame = column.isParked ? column.edgeHiddenFrame : column.renderedFrame
-            return frame.map { !display.intersection($0).isEmpty } == true
+            guard let frame = column.isParked ? column.edgeHiddenFrame : column.renderedFrame else { return false }
+            return NiriMonitorPlaneGeometry.overlaps(display, frame)
         }
         var candidates: Set<Int> = []
         for edge in edges {

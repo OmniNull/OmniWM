@@ -426,8 +426,7 @@ import XCTest
         func render<Content: View>(
             _ content: Content, fixture: Fixture, windowClass: WindowClass, section: SettingsSection? = nil,
             name: String, requiredText: [String], requiredObservations: [String] = [],
-            forbiddenText: [String] = [], scrollEditorForm: Bool = false,
-            editorFormScrollOffset: CGFloat? = nil,
+            forbiddenText: [String] = [], editorFormAnchor: String? = nil,
             beforeCapture: (@MainActor (CGFloat) async throws -> Void)? = nil
         ) async throws {
             let appearance = try XCTUnwrap(NSAppearance(named: windowClass.dark ? .darkAqua : .aqua))
@@ -485,8 +484,8 @@ import XCTest
             await display(window, appearance: appearance)
             let viewport = hosting.convert(window.contentLayoutRect, from: nil)
             XCTAssertEqual(viewport.size, windowClass.size, name)
-            if scrollEditorForm || editorFormScrollOffset != nil {
-                try positionEditorForm(in: hosting, offset: editorFormScrollOffset)
+            if let editorFormAnchor {
+                try positionEditorForm(in: hosting, revealing: editorFormAnchor)
                 await display(window, appearance: appearance)
             }
             let bitmap = try await capture(window)
@@ -514,7 +513,7 @@ import XCTest
             }
             XCTAssertTrue(
                 containsObservations(requiredObservations, in: texts),
-                "\(name): missing individual observations \(requiredObservations); rendered \(texts)"
+                "\(name): missing labels \(requiredObservations); rendered \(texts)"
             )
             for text in forbiddenText {
                 XCTAssertFalse(
@@ -543,24 +542,30 @@ import XCTest
             withExtendedLifetime(window) {}
         }
 
-        private func positionEditorForm(in hosting: NSView, offset requested: CGFloat? = nil) throws {
+        private func positionEditorForm(in hosting: NSView, revealing label: String) throws {
             func scrollViews(in view: NSView) -> [NSScrollView] {
                 let current = (view as? NSScrollView).map { [$0] } ?? []
                 return current + view.subviews.flatMap { scrollViews(in: $0) }
             }
-            let scroll = try XCTUnwrap(scrollViews(in: hosting).first { view in
-                let frame = view.convert(view.bounds, to: hosting)
-                return frame.minX >= 220 && frame.width > 300
-                    && (view.documentView?.bounds.height ?? 0) > view.contentView.bounds.height
-            }, "The editor must expose a vertical Form scroll view")
+            let forms = scrollViews(in: hosting).filter { view in
+                (view.documentView?.bounds.height ?? 0) > view.contentView.bounds.height
+            }
+            let scroll = try XCTUnwrap(forms.max { $0.bounds.width < $1.bounds.width }, "Missing scrollable editor")
             let document = try XCTUnwrap(scroll.documentView)
+            let bounds = document.bounds
+            let bitmap = try XCTUnwrap(document.bitmapImageRepForCachingDisplay(in: bounds))
+            document.cacheDisplay(in: bounds, to: bitmap)
+            let target = normalizedText(label)
+            let matches = try recognizedLines(in: XCTUnwrap(bitmap.cgImage)).filter { line in
+                normalizedText(line.text).contains(target)
+            }
+            let line = try XCTUnwrap(matches.max { $0.box.midY < $1.box.midY }, "Missing editor row: \(label)")
+            let y = bounds.minY + (document.isFlipped ? 1 - line.box.midY : line.box.midY) * bounds.height
             let clip = scroll.contentView
-            let limit = max(0, document.bounds.height - clip.bounds.height)
-            let offset = min(requested ?? (hosting.bounds.width < 1000 ? 300 : 180), limit)
-            let original = clip.bounds.origin
-            clip.scroll(to: CGPoint(x: original.x, y: document.isFlipped ? offset : limit - offset))
+            let offset = min(max(bounds.minY, y - clip.bounds.height / 2), bounds.maxY - clip.bounds.height)
+            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: offset))
             scroll.reflectScrolledClipView(clip)
-            XCTAssertNotEqual(clip.bounds.origin, original)
+            XCTAssertTrue((scroll.documentVisibleRect.minY ... scroll.documentVisibleRect.maxY).contains(y))
         }
 
         private func preparePreviews(
@@ -571,6 +576,10 @@ import XCTest
             let profiles = configuration.profiles
             for profile in profiles {
                 let config = try await configuration.previewConfig(profile: profile)
+                if config.leading.isEmpty, config.center.isEmpty, config.trailing.isEmpty {
+                    XCTAssertNotNil(config.island, profile)
+                    continue
+                }
                 _ = try await ShellSettingsPreview.cachedImage(for: .init(
                     config: config, surface: .bar,
                     style: ShellSettingsPreview.style(settings: fixture.settings.workspaceBar, config: config),
@@ -586,19 +595,31 @@ import XCTest
         }
 
         private func recognizedText(in image: CGImage) throws -> [String] {
+            try recognizedLines(in: image).map(\.text)
+        }
+
+        private func recognizedLines(in image: CGImage) throws -> [(text: String, box: CGRect)] {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.recognitionLanguages = ["en-US"]
             request.usesLanguageCorrection = true
             request.customWords = ["OmniWM", "Niri", "Dwindle", "Luau", "OmniShell"]
             try VNImageRequestHandler(cgImage: image).perform([request])
-            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+            return (request.results ?? []).compactMap { observation in
+                observation.topCandidates(1).first.map { ($0.string, observation.boundingBox) }
+            }
         }
 
         private func containsObservations(_ required: [String], in texts: [String]) -> Bool {
             let observations = Set(texts.map(normalizedText))
-            let combined = normalizedText(required.joined(separator: " "))
-            return required.allSatisfy { observations.contains(normalizedText($0)) || observations.contains(combined) }
+            let labels = required.map(normalizedText)
+            func matches(_ remaining: ArraySlice<String>) -> Bool {
+                if remaining.isEmpty { return true }
+                return remaining.indices.contains { end in
+                    observations.contains(remaining[...end].joined(separator: " ")) && matches(remaining[(end + 1)...])
+                }
+            }
+            return matches(labels[...])
         }
 
         private func normalizedText(_ text: String) -> String {
@@ -651,7 +672,7 @@ import XCTest
         private func contentLabel(_ section: SettingsSection) -> String {
             switch section {
             case .general: "Start at Login"
-            case .appearance: "App Appearance"
+            case .appearance: "Tab Rails"
             case .appTheming: "Apply Now"
             case .styles: "Bar Widgets"
             case .menuBar: "Show Workspace"
@@ -664,7 +685,7 @@ import XCTest
             case .windowSwitcher: "Enable Window Switcher"
             case .hotkeys: "System Hyper Trigger"
             case .mouseTrackpad: "Trackpad"
-            case .commandPalette: "Enable Unified Search"
+            case .commandPalette: "Show Results on Open"
             case .launcher: "Saved Entries"
             case .quakeTerminal: "Enable Quake Terminal"
             case .diagnostics: "Health"

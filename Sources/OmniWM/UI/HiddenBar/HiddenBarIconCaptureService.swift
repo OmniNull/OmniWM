@@ -12,11 +12,16 @@ struct CapturedIcon: Sendable {
 enum HiddenBarIconCaptureService {
     static let captureDeadline: Duration = .milliseconds(500)
 
-    static func captureVisible(_ items: [ResolvedMenuBarItem]) async -> [MenuBarItemKey: CapturedIcon] {
-        guard !items.isEmpty else { return [:] }
-        guard CGPreflightScreenCaptureAccess() else { return [:] }
-        guard let icons = await captureMenuBarBand(items) else {
-            FallbackFiringRecorder.shared.note(.capture, "hiddenBarVisibleCaptureFailed")
+    static func captureVisible(
+        _ items: [ResolvedMenuBarItem],
+        allowed: () -> Bool = { CGPreflightScreenCaptureAccess() },
+        content: () async -> SCShareableContent? = {
+            try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        }
+    ) async -> [MenuBarItemKey: CapturedIcon] {
+        guard !Task.isCancelled, !items.isEmpty, allowed() else { return [:] }
+        guard let icons = await captureMenuBarBand(items, content: content) else {
+            if !Task.isCancelled { FallbackFiringRecorder.shared.note(.capture, "hiddenBarVisibleCaptureFailed") }
             return [:]
         }
         return icons
@@ -32,22 +37,22 @@ enum HiddenBarIconCaptureService {
             guard let continuation = state.takeContinuation(orStore: .success(icons)) else { return }
             continuation.resume(returning: icons)
         }
+        let timeoutTask = Task {
+            do {
+                try await Task.sleep(for: timeout)
+            } catch {
+                return
+            }
+            captureTask.cancel()
+            guard let continuation = state.takeContinuation(orStore: .success([:])) else { return }
+            continuation.resume(returning: [:])
+        }
+        defer { timeoutTask.cancel() }
 
         return (try? await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 if let pendingResult = state.install(continuation) {
                     continuation.resume(with: pendingResult)
-                    return
-                }
-                Task {
-                    do {
-                        try await Task.sleep(for: timeout)
-                    } catch {
-                        return
-                    }
-                    captureTask.cancel()
-                    guard let continuation = state.takeContinuation(orStore: .success([:])) else { return }
-                    continuation.resume(returning: [:])
                 }
             }
         } onCancel: {
@@ -58,16 +63,14 @@ enum HiddenBarIconCaptureService {
     }
 
     private static func captureMenuBarBand(
-        _ items: [ResolvedMenuBarItem]
+        _ items: [ResolvedMenuBarItem],
+        content request: () async -> SCShareableContent?
     ) async -> [MenuBarItemKey: CapturedIcon]? {
         let bounds = items.map(\.bounds)
         let union = bounds.reduce(CGRect.null) { $0.union($1) }
         guard !union.isNull, union.width > 0, union.height > 0 else { return nil }
 
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(
-            false,
-            onScreenWindowsOnly: false
-        ) else { return nil }
+        guard !Task.isCancelled, let content = await request(), !Task.isCancelled else { return nil }
 
         let display = content.displays
             .map { ($0, $0.frame.intersection(union)) }
@@ -100,7 +103,7 @@ enum HiddenBarIconCaptureService {
         guard let composite = try? await SCScreenshotManager.captureImage(
             contentFilter: filter,
             configuration: configuration
-        ) else { return nil }
+        ), !Task.isCancelled else { return nil }
 
         var result: [MenuBarItemKey: CapturedIcon] = [:]
         let rects = cropRects(bounds: bounds, union: window.frame, scale: scale)

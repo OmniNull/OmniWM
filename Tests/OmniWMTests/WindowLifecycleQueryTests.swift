@@ -60,10 +60,10 @@ private final class LifecycleProbeTimeouts: @unchecked Sendable {
 final class WindowLifecycleQueryTests: XCTestCase {
     private let token = WindowToken(pid: 490_501, windowId: 490_502)
 
-    private func info(for token: WindowToken) -> WindowServerInfo {
+    private func info(for token: WindowToken, orderedIn: Bool? = nil) -> WindowServerInfo {
         WindowServerInfo(
             id: UInt32(token.windowId), pid: token.pid, level: 0,
-            frame: CGRect(x: 10, y: 10, width: 800, height: 600)
+            frame: CGRect(x: 10, y: 10, width: 800, height: 600), isOrderedIn: orderedIn
         )
     }
 
@@ -567,7 +567,7 @@ final class WindowLifecycleQueryTests: XCTestCase {
         let readRole: @Sendable (AXWindowRef) -> AXError = { _ in
             if timeouts.read() == 1 {
                 firstReading.fulfill()
-                _ = releaseFirstRead.wait(timeout: .now() + 5)
+                XCTAssertEqual(releaseFirstRead.wait(timeout: .now() + failureBound), .success)
                 return .success
             }
             return .invalidUIElement
@@ -606,7 +606,7 @@ final class WindowLifecycleQueryTests: XCTestCase {
         let started = expectation(description: "AX worker busy")
         worker.runInLoopAsync { _ in
             started.fulfill()
-            _ = releaseWorker.wait(timeout: .now() + 5)
+            XCTAssertEqual(releaseWorker.wait(timeout: .now() + failureBound), .success)
         }
         await fulfillment(of: [started], timeout: failureBound)
         let timeouts = LifecycleProbeTimeouts()
@@ -629,38 +629,172 @@ final class WindowLifecycleQueryTests: XCTestCase {
         XCTAssertTrue(timeouts.observed.isEmpty)
     }
 
-    func testStalledAXProbeDoesNotBlockAnotherApplicationsCloseOrApplyItsLateReply() async throws {
+    private func startGatedProbe(
+        _ handler: AXEventHandler, gate: LifecycleQueryGate, invalid: Bool
+    ) async throws -> Task<Void, Never> {
+        let started = expectation(description: "AX probe suspended")
+        handler.lifecycleQueries.probe = { _, _ in
+            started.fulfill()
+            _ = await gate.wait()
+            return invalid
+        }
+        handler.handleCGSEvent(.destroyed(windowId: UInt32(token.windowId), spaceId: 0))
+        let task = try XCTUnwrap(handler.lifecycleQueries.task)
+        await fulfillment(of: [started], timeout: failureBound)
+        return task
+    }
+
+    func testStalledAXProbeHoldsOnlyItsOwnWindowUntilValidationCompletes() async throws {
         let controller = WindowAdmissionTestSupport.controller()
         defer { cleanup(controller) }
         _ = try track(token, controller: controller)
         let other = WindowToken(pid: token.pid + 1, windowId: token.windowId + 1)
         _ = try track(other, controller: controller)
         let handler = controller.axEventHandler
-        let retained = WindowServerInfo(
-            id: UInt32(token.windowId), pid: token.pid, level: 0,
-            frame: CGRect(x: 10, y: 10, width: 800, height: 600), isOrderedIn: false
-        )
+        let retained = info(for: token, orderedIn: false)
+        let otherId = UInt32(other.windowId)
+        let markerId = otherId + 1
+        let gate = LifecycleQueryGate()
+        defer { gate.resume() }
+        let afterClose = expectation(description: "Lifecycle queue advanced past the other close")
+        var queries: [UInt32] = []
+        handler.lifecycleQueries.query = { windowId in
+            queries.append(windowId)
+            if windowId == markerId { afterClose.fulfill() }
+            return queries.count == 1 ? retained : nil
+        }
+        let task = try await startGatedProbe(handler, gate: gate, invalid: false)
+        handler.handleCGSEvent(.orderChanged(windowId: retained.id))
+        handler.handleCGSEvent(.orderChanged(windowId: retained.id))
+        handler.handleCGSEvent(.closed(windowId: retained.id))
+        handler.handleCGSEvent(.closed(windowId: otherId))
+        handler.handleCGSEvent(.orderChanged(windowId: markerId))
+        await fulfillment(of: [afterClose], timeout: failureBound)
+
+        XCTAssertEqual(queries, [retained.id, otherId, markerId])
+        XCTAssertNil(controller.workspaceManager.entry(for: other))
+        XCTAssertNotNil(controller.workspaceManager.entry(for: token))
+        gate.resume()
+        await task.value
+        XCTAssertEqual(queries, [retained.id, otherId, markerId, retained.id, retained.id])
+        XCTAssertNil(controller.workspaceManager.entry(for: token))
+    }
+
+    func testDestructionProbesWaitForTheirOwnAppWorkerWithoutBlockingOtherEvents() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        defer { cleanup(controller) }
+        let sibling = WindowToken(pid: token.pid, windowId: token.windowId + 1)
+        let otherApp = WindowToken(pid: token.pid + 1, windowId: token.windowId + 2)
+        let closing = WindowToken(pid: token.pid, windowId: token.windowId + 3)
+        let retained = [token, sibling, otherApp].map { info(for: $0, orderedIn: false) }
+        for window in [token, sibling, otherApp, closing] { _ = try track(window, controller: controller) }
+
+        let handler = controller.axEventHandler
+        let gate = LifecycleQueryGate()
+        defer { gate.resume() }
+        let otherStarted = expectation(description: "The other app's AX worker accepted its probe")
+        var queries: [Int] = []
+        var probes: [Int] = []
+        handler.lifecycleQueries.query = { windowId in
+            queries.append(Int(windowId))
+            return retained.first { $0.id == windowId }
+        }
+        let task = try await startGatedProbe(handler, gate: gate, invalid: false)
+        handler.lifecycleQueries.probe = { axRef, _ in
+            probes.append(axRef.windowId)
+            if axRef.windowId == otherApp.windowId { otherStarted.fulfill() }
+            return true
+        }
+        handler.handleCGSEvent(.destroyed(windowId: UInt32(sibling.windowId), spaceId: 0))
+        handler.handleCGSEvent(.orderChanged(windowId: UInt32(sibling.windowId)))
+        handler.handleCGSEvent(.closed(windowId: UInt32(closing.windowId)))
+        handler.handleCGSEvent(.destroyed(windowId: UInt32(otherApp.windowId), spaceId: 0))
+        await fulfillment(of: [otherStarted], timeout: failureBound)
+
+        XCTAssertEqual(queries, [token.windowId, closing.windowId, otherApp.windowId])
+        XCTAssertEqual(probes, [otherApp.windowId])
+        XCTAssertNil(controller.workspaceManager.entry(for: closing))
+        XCTAssertNotNil(controller.workspaceManager.entry(for: sibling))
+        gate.resume()
+        await task.value
+        XCTAssertEqual(probes, [otherApp.windowId, sibling.windowId])
+        XCTAssertEqual(queries, [
+            token.windowId, closing.windowId, otherApp.windowId, sibling.windowId, sibling.windowId
+        ])
+        XCTAssertNil(controller.workspaceManager.entry(for: sibling))
+        XCTAssertNil(controller.workspaceManager.entry(for: otherApp))
+        XCTAssertNotNil(controller.workspaceManager.entry(for: token))
+    }
+
+    func testExpiredCloseIntentWaitsForTheAXProbeAfterAnotherQueryFinishes() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        defer { cleanup(controller) }
+        _ = try track(token, controller: controller)
+        let handler = controller.axEventHandler
+        let retained = info(for: token, orderedIn: false)
+        let gate = LifecycleQueryGate()
+        defer { gate.resume() }
+        let drained = expectation(description: "Another window's query finished")
+        handler.lifecycleQueries.query = { windowId in
+            if windowId == retained.id + 2 { drained.fulfill() }
+            return windowId == retained.id ? retained : nil
+        }
+        let task = try await startGatedProbe(handler, gate: gate, invalid: false)
+        let intent = controller.intentLedger.registerSameAppCloseProbe(.init(
+            focusedToken: token, observedToken: WindowToken(pid: token.pid, windowId: token.windowId + 3),
+            source: .focusedWindowChanged, observationGeneration: 1
+        ))
+        handler.handleIntentExpired(intent.id)
+        handler.handleCGSEvent(.orderChanged(windowId: retained.id + 1))
+        handler.handleCGSEvent(.orderChanged(windowId: retained.id + 2))
+        await fulfillment(of: [drained], timeout: failureBound)
+        XCTAssertEqual(handler.lifecycleQueries.deferredCloseProbeExpiration, intent.id)
+        XCTAssertNotNil(controller.intentLedger.openIntent(id: intent.id))
+        gate.resume()
+        await task.value
+        XCTAssertNil(handler.lifecycleQueries.deferredCloseProbeExpiration)
+        XCTAssertNil(controller.intentLedger.openIntent(id: intent.id))
+    }
+
+    func testAXProbeCannotRetireAReplacementWithTheSameToken() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        defer { cleanup(controller) }
+        let workspace = try track(token, controller: controller)
+        let handler = controller.axEventHandler
+        let retained = info(for: token, orderedIn: false)
+        let gate = LifecycleQueryGate()
+        defer { gate.resume() }
+        handler.lifecycleQueries.query = { _ in retained }
+        let task = try await startGatedProbe(handler, gate: gate, invalid: true)
+        XCTAssertTrue(handler.hasQueuedCreateOrDestroy(windowId: retained.id))
+        XCTAssertTrue(handler.hasPendingLifecycleDestruction(token))
+        _ = controller.workspaceManager.removeWindow(pid: token.pid, windowId: token.windowId)
+        _ = WindowAdmissionTestSupport.track(token, in: workspace, controller: controller)
+        let replacement = try XCTUnwrap(controller.workspaceManager.handle(for: token))
+        XCTAssertFalse(handler.hasPendingLifecycleDestruction(token))
+        gate.resume()
+        await task.value
+        XCTAssertTrue(controller.workspaceManager.handle(for: token) === replacement)
+        XCTAssertFalse(handler.hasQueuedCreateOrDestroy(windowId: retained.id))
+    }
+
+    func testTimedOutAXProbeCannotApplyItsLateReply() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        defer { cleanup(controller) }
+        _ = try track(token, controller: controller)
+        let handler = controller.axEventHandler
+        let retained = info(for: token, orderedIn: false)
         let stall = StalledProbe(worker: nativeProbeWorker(), reading: expectation(description: "AX probe suspended"))
         defer { stall.finish() }
-        let otherQueried = expectation(description: "Another application's close was queried")
-        handler.lifecycleQueries.query = { windowId in
-            if windowId == UInt32(other.windowId) {
-                otherQueried.fulfill()
-                return nil
-            }
-            return retained
-        }
+        handler.lifecycleQueries.query = { _ in retained }
         handler.lifecycleQueries.probe = stall.probe
-        handler.handleCGSEvent(.destroyed(windowId: UInt32(token.windowId), spaceId: 0))
+        handler.handleCGSEvent(.destroyed(windowId: retained.id, spaceId: 0))
         let task = try XCTUnwrap(handler.lifecycleQueries.task)
         await fulfillment(of: [stall.reading], timeout: failureBound)
-        handler.handleCGSEvent(.closed(windowId: UInt32(other.windowId)))
-        await fulfillment(of: [otherQueried], timeout: failureBound)
-        XCTAssertNotNil(controller.workspaceManager.entry(for: token))
-        await stall.release()
         await task.value
         XCTAssertNotNil(controller.workspaceManager.entry(for: token))
-        XCTAssertNil(controller.workspaceManager.entry(for: other))
+        await stall.release()
+        XCTAssertNotNil(controller.workspaceManager.entry(for: token))
     }
 
     func testCleanupReleasesLifecycleTaskBeforeTheAXProbeReplies() async throws {
@@ -692,26 +826,37 @@ final class WindowLifecycleQueryTests: XCTestCase {
         XCTAssertNotNil(controller.workspaceManager.entry(for: token))
     }
 
-    func testCleanupDuringAXProbeCannotRetireOrderedOutWindow() async throws {
+    func testCleanupDiscardsLateProbeWithoutDisturbingANewProbeForTheSameWindow() async throws {
         let controller = WindowAdmissionTestSupport.controller()
         defer { cleanup(controller) }
         _ = try track(token, controller: controller)
         let handler = controller.axEventHandler
-        let retained = WindowServerInfo(
-            id: UInt32(token.windowId), pid: token.pid, level: 0,
-            frame: CGRect(x: 10, y: 10, width: 800, height: 600), isOrderedIn: false
-        )
-        let stall = StalledProbe(worker: nativeProbeWorker(), reading: expectation(description: "AX probe suspended"))
-        defer { stall.finish() }
+        let retained = info(for: token, orderedIn: false)
+        let oldGate = LifecycleQueryGate()
+        let newGate = LifecycleQueryGate()
+        defer {
+            oldGate.resume()
+            newGate.resume()
+        }
         handler.lifecycleQueries.query = { _ in retained }
-        handler.lifecycleQueries.probe = stall.probe
-        handler.handleCGSEvent(.destroyed(windowId: UInt32(token.windowId), spaceId: 0))
-        let task = try XCTUnwrap(handler.lifecycleQueries.task)
-        await fulfillment(of: [stall.reading], timeout: failureBound)
+        let oldDrain = try await startGatedProbe(handler, gate: oldGate, invalid: true)
+        let oldProbe = try XCTUnwrap(handler.lifecycleQueries.destructionProbes[retained.id]?.task)
+        handler.handleCGSEvent(.closed(windowId: retained.id))
         handler.cleanup()
-        await stall.release()
-        await task.value
+        XCTAssertTrue(oldProbe.isCancelled)
+        XCTAssertTrue(handler.lifecycleQueries.pending.isEmpty)
+        XCTAssertFalse(handler.hasPendingLifecycleDestruction(token))
+
+        let newDrain = try await startGatedProbe(handler, gate: newGate, invalid: false)
+        oldGate.resume()
+        await oldProbe.value
+        await oldDrain.value
+        XCTAssertTrue(handler.hasPendingLifecycleDestruction(token))
         XCTAssertNotNil(controller.workspaceManager.entry(for: token))
+        newGate.resume()
+        await newDrain.value
+        XCTAssertNotNil(controller.workspaceManager.entry(for: token))
+        XCTAssertFalse(handler.hasPendingLifecycleDestruction(token))
     }
 }
 
@@ -727,7 +872,7 @@ private struct StalledProbe {
                 axRef, on: worker, setTimeout: { _, _ in .success },
                 readRole: { _ in
                     reading.fulfill()
-                    _ = gate.wait(timeout: .now() + 5)
+                    XCTAssertEqual(gate.wait(timeout: .now() + failureBound), .success)
                     return .invalidUIElement
                 }
             )

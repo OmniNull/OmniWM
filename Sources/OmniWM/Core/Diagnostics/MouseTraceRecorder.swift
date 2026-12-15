@@ -6,6 +6,7 @@ import Foundation
 enum MouseTrace {
     struct Record: Sendable {
         let timestamp: Date
+        let uptime: UInt64
         let detail: String
     }
 
@@ -13,11 +14,11 @@ enum MouseTrace {
         sectionTitle: "Mouse Trace",
         capacity: 512
     ) { record in
-        "\(record.timestamp.ISO8601Format()) \(record.detail)"
+        "\(record.timestamp.ISO8601Format()) \(record.detail) t_ns=\(record.uptime)"
     }
 
     static func record(_ detail: @autoclosure () -> String) {
         guard shared.isActive else { return }
-        shared.record(Record(timestamp: Date(), detail: detail()))
+        shared.record(Record(timestamp: Date(), uptime: DispatchTime.now().uptimeNanoseconds, detail: detail()))
     }
 }

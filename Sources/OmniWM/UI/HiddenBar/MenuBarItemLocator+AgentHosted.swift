@@ -34,17 +34,24 @@ extension MenuBarItemLocator {
             self.init(expired: expiry(after: hostedWalkBudget))
         }
 
+        var owners: Set<pid_t> {
+            load()
+            return Set(itemsByPID?.compactMap { $0.value.isEmpty ? nil : $0.key } ?? [])
+        }
+
         func items(for pid: pid_t) -> [MenuBarItemElement]? {
-            if itemsByPID == nil {
-                let entries = walk() ?? []
-                itemsByPID = Dictionary(grouping: entries, by: \.pid).mapValues { owned in
-                    hostedItems(owned, pid: owned[0].pid).map {
-                        MenuBarItemElement(element: $0.element, frame: $0.frame, hosted: true)
-                    }
-                }
-            }
+            load()
             guard let items = itemsByPID?[pid], !items.isEmpty else { return nil }
             return items
+        }
+
+        private func load() {
+            guard itemsByPID == nil else { return }
+            itemsByPID = Dictionary(grouping: walk() ?? [], by: \.pid).mapValues { owned in
+                hostedItems(owned, pid: owned[0].pid).map {
+                    MenuBarItemElement(element: $0.element, frame: $0.frame, hosted: true)
+                }
+            }
         }
     }
 
@@ -99,7 +106,6 @@ extension MenuBarItemLocator {
         hosted ? .unavailable : fallback(for: candidate, frame: frame)
     }
 
-    @MainActor
     static func extrasChildren(
         pid: pid_t,
         environment: MenuExtractorEnvironment,

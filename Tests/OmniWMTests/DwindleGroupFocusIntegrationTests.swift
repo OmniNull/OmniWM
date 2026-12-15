@@ -595,6 +595,41 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
         )
     }
 
+    func testOverlayChecksWaitForGroupRevealAndNativeFocus() throws {
+        let fixture = try makeFixture { _, _ in }
+        let controller = fixture.controller
+        controller.settings.tabRailMode = .overlay
+        let workspace = controller.workspaceManager
+        let reconciler = controller.surfaceReconciler
+        let blocker = try blockLayoutRefresh(controller, workspaceId: fixture.workspaceId)
+        defer {
+            reconciler.cleanup()
+            unblockLayoutRefresh(controller, blocker: blocker)
+        }
+        XCTAssertTrue(workspace.setManagedFocus(fixture.activeToken, in: fixture.workspaceId))
+        let handler = controller.dwindleLayoutHandler
+        let info = try XCTUnwrap(handler.desiredTabRailInfos().first { $0.workspaceId == fixture.workspaceId })
+        handler.selectGroupMember(info: info, visualIndex: 0, expectedToken: fixture.inactiveToken)
+        let pending = try startGroupRevealTransaction(fixture)
+        let refresh = try XCTUnwrap(controller.layoutRefreshController.layoutState.pendingRefresh)
+        let postLayout = try XCTUnwrap(refresh.postLayoutActions.first)
+        postLayout.runIfCurrent(using: workspace)
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertNil(reconciler.overlayOrderCheckTask)
+
+        handler.groupReveals.completePendingGroupRevealTransaction(
+            with: frameResult(token: fixture.inactiveToken, frame: pending.frame),
+            transactionId: pending.transactionId
+        )
+        let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(request.token, fixture.inactiveToken)
+        XCTAssertNil(reconciler.overlayOrderCheckTask)
+        XCTAssertTrue(workspace.confirmManagedFocus(
+            request.token, in: fixture.workspaceId, activateWorkspaceOnMonitor: false, requestId: request.requestId
+        ))
+        XCTAssertNotNil(reconciler.overlayOrderCheckTask)
+    }
+
     func testDwindleTabRailRejectsStaleOwner() throws {
         let fixture = try makeFixture { _, _ in }
         let info = TabRailInfo(
@@ -1463,6 +1498,12 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
             fixture.engine.activateWindowOutcome(fixture.inactiveToken, in: fixture.workspaceId)
         }
         XCTAssertEqual(activation, .activated)
+        return try startGroupRevealTransaction(fixture)
+    }
+
+    private func startGroupRevealTransaction(
+        _ fixture: Fixture
+    ) throws -> (transactionId: UInt64, frame: CGRect) {
         let monitor = try XCTUnwrap(
             fixture.controller.workspaceManager.monitor(for: fixture.workspaceId)
         )

@@ -46,14 +46,20 @@ enum ShellWidgetSettingsModel {
         }
     }
 
-    static func title(_ value: String) -> String {
-        titles[value] ?? ShellBarLayout.title(of: value)
+    static func title(_ value: String, for option: String? = nil) -> String {
+        if option == "clickMode", let mode = StatusItemClickMode(rawValue: value) {
+            return mode == .menu ? "OmniWM" : "Native"
+        }
+        return titles[value] ?? ShellBarLayout.widgetTitle(value)
     }
 
     private static let titles: [String: String] = [
         "icon_and_text": "Icon and Title",
         "icon_only": "Icon Only",
         "text_only": "Title Only",
+        "themed": "Themed Icon and Readout",
+        "mirror": "Live Menu-Bar Capture",
+        "native": "App Popover / Click",
         "meters": "Meters",
         "gauge": "Gauges",
         "graph": "Graphs",
@@ -104,7 +110,7 @@ enum ShellWidgetSettingsModel {
     ]
 
     static func description(_ widget: String) -> String {
-        switch widget {
+        switch ShellSlotID.base(widget) {
         case "workspaces": "Workspaces, app icons, and window navigation."
         case "active-window": "The focused app and window title."
         case "clock": "Local time and an optional date."
@@ -124,6 +130,7 @@ enum ShellWidgetSettingsModel {
         case "app-menu": "Menus for the focused app."
         case "scratchpads": "Your scratchpad windows."
         case "wifi-networks": "Wi-Fi status and nearby networks you can join."
+        case "status-item": "Pin any macOS menu-bar app icon or live readout to the bar."
         case "hidden-bar",
              "hidden-bar-menu": "Show the menu-bar items you have hidden."
         default: "A widget from the selected style or your shell folder."

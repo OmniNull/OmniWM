@@ -139,14 +139,18 @@ extension MouseEventHandler {
         )
     }
 
+    func isTitleBarDoubleClick(on token: WindowToken, at location: CGPoint) -> Bool {
+        guard let controller else { return false }
+        let window = controller.workspaceManager.withEntry(token) { $0.axRef?.element } ?? nil
+        return TitleBarHitTest.isTitleBar(titleBarHitProvider((token.pid, window), location))
+    }
+
     private func fusionDoubleClickTarget(at location: CGPoint, in strip: PressedStrip) -> FusionDoubleClickTarget? {
         guard let candidate = lookUpFusionDoubleClickCandidate(at: location, in: strip),
               let handle = controller?.workspaceManager.handle(for: candidate.hit.window.token),
               let column = candidate.engine.column(of: candidate.hit.window)
         else { return nil }
-        let pid = candidate.hit.window.token.pid
-        let titleBarHit = candidate.hit.zone == .titleBar ? titleBarHitProvider(pid, location) : nil
-        if candidate.hit.zone == .titleBar, !TitleBarHitTest.isTitleBar(titleBarHit) {
+        if candidate.hit.zone == .titleBar, !isTitleBarDoubleClick(on: candidate.hit.window.token, at: location) {
             return nil
         }
         if case .edge = candidate.hit.zone,

@@ -169,11 +169,11 @@ extension NiriLayoutHandler {
             state.fullscreenViewportRestore = nil
         }
 
-        if let alignedNode = state.explicitlyAlignedNodeId,
-           alignedNode != state.selectedNodeId || removal.removedColumn || !removal.removalResult.removedTokens.isEmpty
-           || pass.engine.effectiveSettings(in: pass.wsId).centerFocusedColumn != .always
+        if let alignment = state.explicitAlignment,
+           removal.removedColumn || !removal.removalResult.removedTokens.isEmpty
+           || alignment == .edge && pass.engine.effectiveSettings(in: pass.wsId).centerFocusedColumn != .always
         {
-            state.explicitlyAlignedNodeId = nil
+            state.explicitAlignment = nil
         }
 
         let usesSingleWindowFit = pass.engine.singleWindowLayoutContext(
@@ -239,7 +239,7 @@ extension NiriLayoutHandler {
 
     func resetViewportForSingleWindowFit(state: inout ViewportState) {
         state.preservesGestureOffset = false
-        state.explicitlyAlignedNodeId = nil
+        state.explicitAlignment = nil
         state.activeColumnIndex = 0
         state.jumpOffset(to: 0)
         state.activatePrevColumnOnRemoval = nil
@@ -334,7 +334,7 @@ extension NiriLayoutHandler {
             && controller?.settings.focus.clickFocusWithoutScrolling == true
         if !usesSingleWindowFit,
            !preservesGesture,
-           state.explicitlyAlignedNodeId == nil,
+           !state.hasExplicitAlignment,
            !isGestureOrAnimation,
            !keepsClickedSelectionOffscreen,
            snapshot.isActiveWorkspace,

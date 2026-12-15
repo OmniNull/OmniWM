@@ -7,6 +7,14 @@ import Foundation
 import XCTest
 
 final class SettingsFileModelTests: XCTestCase {
+    func testSettingsWindowFloatsByDefaultAndTilingRoundTrips() throws {
+        var export = SettingsExport.defaults()
+        XCTAssertFalse(export.tileSettingsWindow)
+        export.tileSettingsWindow = true
+        let data = try SettingsLuauDocument.initialSource(export)
+        XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+    }
+
     func testScrollModifierChoicesRoundTripWithOptionShiftDefault() throws {
         var export = SettingsExport.defaults()
         XCTAssertEqual(export.gestures.scrollModifierKey, .optionShift)
@@ -181,6 +189,16 @@ final class SettingsFileModelTests: XCTestCase {
         }
         let result = try SettingsLuauDocument(omitted)
         XCTAssertFalse(result.export.slideWorkspaceSwitches)
+    }
+
+    func testWorkspaceSlideDirectionDefaultsToSwipeAndRoundTrips() throws {
+        var export = SettingsExport.defaults()
+        XCTAssertEqual(export.workspaceSlideDirection, .swipe)
+        for direction in WorkspaceSlideDirection.allCases {
+            export.workspaceSlideDirection = direction
+            let data = try SettingsLuauDocument.initialSource(export)
+            XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+        }
     }
 
     @MainActor

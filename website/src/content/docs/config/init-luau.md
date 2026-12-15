@@ -183,7 +183,7 @@ A callback sees a snapshot of the lists it declares. Shortcuts and palette comma
 | `rules` | Saved window rules in Settings order, with validation results |
 | `workspaceBar` | The workspace bar's displays, workspaces, scratchpads and app pills: one record |
 | `shell` | The published OmniShell report |
-| `inactiveDimming` | **Unreleased.** [Dim Inactive Windows](/features/dim-inactive-windows/): `enabled`, `direction` (`"dark"` or `"light"`) and `strength` (`0` to `1`): one record |
+| `inactiveDimming` | [Dim Inactive Windows](/features/dim-inactive-windows/): `enabled`, `direction` (`"dark"` or `"light"`) and `strength` (`0` to `1`): one record |
 | `placement` | Where the focused window sits: one record, not a list |
 | `focusTarget` | The window the callback's workspace focuses: one record |
 | `dwindle` | The callback's workspace's Dwindle tree: one record |
@@ -442,7 +442,7 @@ Hand-edited rules and one shortcut per action live in `settings.luau` and the Se
 
 `omniwm.rule { … }` takes the same fields as [`appRules`](/config/settings-reference/#apprules) in `settings.luau`.
 - **Matchers:** `bundleId`, `appNameSubstring`, `titleSubstring`, `titleRegex`, `axRole` and `axSubrole`.
-- **Effects:** `layout` (`"auto"`, `"tile"` or `"float"`), `assignToWorkspace`, `assignToWorkspaceForAllWindows`, `initialContainerPrimarySpan`, `minWidth`, `minHeight`, `borderPlacement` (`"above"` or `"below"`), `exemptFromInactiveDimming` (**Unreleased**), `scratchpad` and `passThrough`.
+- **Effects:** `layout` (`"auto"`, `"tile"` or `"float"`), `assignToWorkspace`, `assignToWorkspaceForAllWindows`, `initialContainerPrimarySpan`, `minWidth`, `minHeight`, `borderPlacement` (`"above"` or `"below"`), `exemptFromInactiveDimming`, `scratchpad` and `passThrough`.
 - **`id`:** optional, but it must not repeat an ID from Settings.
 
 A title rule is checked again when a window's title changes.

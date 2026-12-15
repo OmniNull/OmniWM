@@ -140,9 +140,18 @@ extension LayoutRefreshController {
         return requiresVisibleAXTokens
     }
 
-    private func externalFrameTarget(for plan: WindowPositionPlan) -> AXFrameApplicationTarget? {
+    private func externalFrameTarget(for plan: borrowing WindowPositionPlan) -> AXFrameApplicationTarget? {
         guard let axRef = plan.entry.axRef else { return nil }
         return AXFrameApplicationTarget(pid: plan.entry.pid, window: axRef, frame: plan.frame)
+    }
+
+    private static func movableWindowIds(in targets: [SkyLightPositionTarget]) -> Set<Int> {
+        var ids: Set<Int> = []
+        ids.reserveCapacity(targets.count)
+        for target in targets {
+            ids.insert(target.token.windowId)
+        }
+        return ids
     }
 
     func applyParkPositionPlans(
@@ -154,50 +163,59 @@ extension LayoutRefreshController {
         guard let controller, !plans.isEmpty else { return }
         let plans = externalPositionPlans(plans, hidingNative: true)
         guard !plans.isEmpty else { return }
-        let movablePlans = movablePlans.filter {
-            !controller.workspaceManager.isWindowSuppressedByMacOS($0.entry.token) && $0.entry.axRef != nil
+        let movableTargets = movablePlans.indices.compactMap { index -> SkyLightPositionTarget? in
+            let token = movablePlans[index].entry.token
+            guard !controller.workspaceManager.isWindowSuppressedByMacOS(token),
+                  movablePlans[index].entry.axRef != nil else { return nil }
+            return SkyLightPositionTarget(token: token, frame: movablePlans[index].frame)
         }
 
         if animationTick {
-            for plan in plans {
-                guard let axRef = plan.entry.axRef else { continue }
+            for index in plans.indices {
+                guard let axRef = plans[index].entry.axRef else { continue }
                 controller.axManager.markParkPending(.init(
-                    pid: plan.entry.pid,
+                    pid: plans[index].entry.pid,
                     window: axRef,
-                    frame: plan.frame
+                    frame: plans[index].frame
                 ))
             }
         } else {
-            for plan in movablePlans where controller.axManager.verifiedParkFrame(for: plan.entry.windowId) != nil {
-                controller.axManager.markParkPending(for: plan.entry.windowId, pid: plan.entry.pid)
+            for target in movableTargets
+                where controller.axManager.verifiedParkFrame(for: target.token.windowId) != nil
+            {
+                controller.axManager.markParkPending(for: target.token.windowId, pid: target.token.pid)
             }
         }
 
         let waitsForFrameWrites = awaitedWindowIds.contains(where: controller.axManager.isAwaitingFrameWrite)
-        if !movablePlans.isEmpty, !waitsForFrameWrites {
-            controller.axManager.applyPositionsViaSkyLight(
-                movablePlans.map { SkyLightPositionTarget(token: $0.entry.token, frame: $0.frame) },
-                allowInactive: true, tracingPark: true
-            )
+        if !movableTargets.isEmpty, !waitsForFrameWrites {
+            controller.axManager.applyPositionsViaSkyLight(movableTargets, allowInactive: true, tracingPark: true)
         }
 
-        for plan in plans {
-            if animationTick {
-                controller.axManager.recordSkyLightMove(windowId: plan.entry.windowId, origin: plan.frame.origin)
-            }
-            FrameApplyTrace.recordEvent(
-                pid: plan.entry.pid,
-                windowId: plan.entry.windowId,
-                outcome: animationTick ? "outcome=sls-park-intent/animation" : "outcome=sls-park-intent/settled",
-                target: plan.frame
-            )
-        }
-
+        Self.recordParkIntents(plans, animationTick: animationTick, axManager: controller.axManager)
         if animationTick { return }
 
         controller.axManager.applyParkFramesParallel(
-            plans.compactMap { externalFrameTarget(for: $0) },
-            afterFrameWritesOf: awaitedWindowIds
+            plans.indices.compactMap { externalFrameTarget(for: plans[$0]) },
+            afterFrameWritesOf: awaitedWindowIds,
+            movingViaSkyLight: waitsForFrameWrites ? Self.movableWindowIds(in: movableTargets) : nil
         )
+    }
+
+    private static func recordParkIntents(_ plans: [WindowPositionPlan], animationTick: Bool, axManager: AXManager) {
+        guard animationTick || FrameApplyTrace.shared.isActive else { return }
+        for index in plans.indices {
+            let token = plans[index].entry.token
+            let frame = plans[index].frame
+            if animationTick {
+                axManager.recordSkyLightMove(windowId: token.windowId, origin: frame.origin)
+            }
+            FrameApplyTrace.recordEvent(
+                pid: token.pid,
+                windowId: token.windowId,
+                outcome: animationTick ? "outcome=sls-park-intent/animation" : "outcome=sls-park-intent/settled",
+                target: frame
+            )
+        }
     }
 }

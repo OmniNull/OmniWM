@@ -35,6 +35,7 @@ final class MenuBarItemService {
     private var itemThread: Thread?
     private var activationThread: Thread?
     private var hitTestThread: Thread?
+    private var watch: MenuBarMenuWatch?
     private var stopped = true
     private var epoch = 0
     private let inFlightJobs = LockedRunLoopJobSet()
@@ -74,7 +75,9 @@ final class MenuBarItemService {
 
     func activate(
         candidates: [MenuBarItemActivationCandidate],
-        target: ResolvedMenuBarItem
+        target: ResolvedMenuBarItem,
+        settles: Bool = true,
+        dispatched: MenuBarItemDispatch? = nil
     ) async -> MenuBarItemActivation {
         guard !stopped else { return .unavailable }
         let epoch = self.epoch
@@ -83,7 +86,9 @@ final class MenuBarItemService {
         let activation = (try? await worker.runInLoop(timeout: .milliseconds(2200)) { job -> MenuBarItemActivation in
             jobs.insert(job)
             defer { jobs.remove(job) }
-            return try MenuBarItemLocator.activate(candidates: candidates, target: target, job: job)
+            return try MenuBarItemLocator.activate(
+                candidates: candidates, target: target, settles: settles, dispatched: dispatched, job: job
+            )
         }) ?? .unavailable
         guard isCurrent(epoch) else { return .unavailable }
         return activation
@@ -125,6 +130,60 @@ final class MenuBarItemService {
         return menuOpen
     }
 
+    func perform<T: Sendable>(
+        timeout: Duration = .seconds(2),
+        _ body: @Sendable @escaping (RunLoopJob) throws -> T
+    ) async -> T? {
+        guard !stopped else { return nil }
+        let epoch = self.epoch
+        let jobs = inFlightJobs
+        let value = try? await menuItemThread().runInLoop(timeout: timeout) { job -> T in
+            jobs.insert(job)
+            defer { jobs.remove(job) }
+            return try body(job)
+        }
+        guard isCurrent(epoch) else { return nil }
+        return value
+    }
+
+    func watchMenus(
+        of pid: pid_t,
+        watch: MenuBarMenuWatch,
+        arming arm: @escaping @Sendable (MenuBarMenuWatch, pid_t) -> Bool = { $0.arm(pid: $1) }
+    ) async -> Bool {
+        guard !stopped else { return false }
+        let epoch = self.epoch
+        self.watch = watch
+        let armed = (try? await menuItemThread().runInLoop(
+            onUndeliveredSuccess: { if $0 { watch.end() } },
+            { _ in arm(watch, pid) }
+        )) ?? false
+        guard armed, isCurrent(epoch) else {
+            end(watch)
+            return false
+        }
+        return true
+    }
+
+    func bound(_ watch: MenuBarMenuWatch) {
+        onItemThread { watch.bound() }
+    }
+
+    func end(_ watch: MenuBarMenuWatch) {
+        if self.watch === watch { self.watch = nil }
+        onItemThread { watch.end() }
+    }
+
+    func post(_ body: @escaping @Sendable () -> Void) {
+        guard !stopped else { return }
+        menuItemThread().runInLoopAsync { _ in body() }
+    }
+
+    private func onItemThread(_ body: @escaping @Sendable () -> Void) {
+        guard let itemThread else { return body() }
+        itemThread.runInLoopAsync { _ in body() }
+    }
+
     static func menuBarFrame(frame: CGRect, visibleFrame: CGRect, safeAreaTop: CGFloat, thickness: CGFloat) -> CGRect {
         let height = max(thickness, max(safeAreaTop, frame.maxY - visibleFrame.maxY))
         return ScreenCoordinateSpace.toWindowServer(rect: CGRect(
@@ -136,7 +195,13 @@ final class MenuBarItemService {
         guard !stopped else { return }
         stopped = true
         inFlightJobs.cancelAll()
-        let threads = [itemThread, activationThread, hitTestThread].compactMap { $0 }
+        let watch = self.watch
+        self.watch = nil
+        itemThread?.runInLoopAsync { _ in
+            watch?.end()
+            CFRunLoopStop(CFRunLoopGetCurrent())
+        }
+        let threads = [activationThread, hitTestThread].compactMap { $0 }
         itemThread = nil
         activationThread = nil
         hitTestThread = nil

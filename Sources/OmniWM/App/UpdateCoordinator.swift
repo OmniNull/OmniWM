@@ -38,17 +38,16 @@ struct ReleaseVersion: Comparable, Equatable {
     let components: [Int]
     let normalizedString: String
 
-    init?(_ rawValue: String) {
+    static func displayString(_ rawValue: String) -> String {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-
-        let withoutPrefix: String
         if let first = trimmed.first, first == "v" || first == "V" {
-            withoutPrefix = String(trimmed.dropFirst())
-        } else {
-            withoutPrefix = trimmed
+            return String(trimmed.dropFirst())
         }
+        return trimmed
+    }
 
+    init?(_ rawValue: String) {
+        let withoutPrefix = Self.displayString(rawValue)
         guard !withoutPrefix.contains("-"), !withoutPrefix.contains("+") else {
             return nil
         }
@@ -230,7 +229,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
 
     func checkForUpdatesManually() {
         if let knownRelease = currentKnownAvailableRelease() {
-            showUpdatePopup(for: knownRelease, source: .manual)
+            showUpdatePopup(for: knownRelease)
             return
         }
 
@@ -302,15 +301,11 @@ final class UpdateCoordinator: AppUpdateCoordinating {
             return
         }
 
-        showUpdatePopup(for: release, source: source)
+        showUpdatePopup(for: release)
     }
 
-    private func showUpdatePopup(
-        for release: GitHubRelease,
-        source: AutomaticCheckSource
-    ) {
+    private func showUpdatePopup(for release: GitHubRelease) {
         let currentVersion = currentVersionProvider() ?? "Unknown"
-        let latestVersion = release.version?.normalizedString ?? release.tagName
         let publishedDateText = release.publishedAt.map(Self.formattedDate)
         let releaseNotes = release.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "No release notes were provided for this release."
@@ -324,13 +319,13 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         }
 
         windowController.onWindowClosedWithoutAction = { [weak self] in
-            self?.handleNotNow(for: release, source: source)
+            self?.cancelInstall()
         }
         windowController.show(
             configuration: UpdatePopupConfiguration(
                 releaseTitle: release.releaseTitle,
-                currentVersion: currentVersion,
-                latestVersion: latestVersion,
+                currentVersion: ReleaseVersion.displayString(currentVersion),
+                latestVersion: ReleaseVersion.displayString(release.tagName),
                 publishedDateText: publishedDateText,
                 releaseNotes: releaseNotes,
                 openReleasePage: { [weak self] in
@@ -344,7 +339,8 @@ final class UpdateCoordinator: AppUpdateCoordinating {
                     self?.handleSkipThisVersion(for: release)
                 },
                 notNow: { [weak self] in
-                    self?.handleNotNowAndClose(for: release, source: source)
+                    self?.cancelInstall()
+                    self?.windowController.close(markingActionHandled: true)
                 },
                 installUpdate: installUpdate
             )
@@ -389,23 +385,6 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         cancelInstall()
         runtimeState.updaterSkippedReleaseTag = release.skipKey
         windowController.close(markingActionHandled: true)
-    }
-
-    private func handleNotNowAndClose(
-        for release: GitHubRelease,
-        source: AutomaticCheckSource
-    ) {
-        handleNotNow(for: release, source: source)
-        windowController.close(markingActionHandled: true)
-    }
-
-    private func handleNotNow(
-        for release: GitHubRelease,
-        source: AutomaticCheckSource
-    ) {
-        cancelInstall()
-        guard source == .automatic else { return }
-        runtimeState.updaterSkippedReleaseTag = release.skipKey
     }
 
     private func shouldPerformAutomaticCheck() -> Bool {

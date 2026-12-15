@@ -240,9 +240,10 @@ final class NiriEdgePictures {
             else { retirePicture(token)
                 continue
             }
-            if picture.revealFrame != change.frame {
+            let target = change.applicationFrame
+            if picture.revealFrame != target {
                 let startsReveal = picture.revealFrame == nil
-                picture.revealFrame = change.frame
+                picture.revealFrame = target
                 if let handler = observer() {
                     picture.revealObservationFloor = handler.frameObservations.nextGeneration
                     if startsReveal { handler.frameObservations.watchesNiriReveal = true }

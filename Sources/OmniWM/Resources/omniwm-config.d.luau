@@ -188,8 +188,10 @@ export type OmniWMSettings = {
         showSecureInputExplanation: boolean?,
         slideWorkspaceSwitches: boolean?,
         systemHyperTrigger: string?,
+        tileSettingsWindow: boolean?,
         updateChecksEnabled: boolean?,
         workspaceAutoBackAndForth: boolean?,
+        workspaceSlideDirection: ("swipe" | "horizontal" | "vertical")?,
         workspaceSwitchWrapAround: boolean?,
     }?,
     gestures: {
@@ -219,6 +221,7 @@ export type OmniWMSettings = {
     hiddenBar: {
         enabled: boolean?,
         hiddenBundleIDs: { string }?,
+        nativeMenuBundleIDs: { string }?,
         rehideIntervalSeconds: number?,
     }?,
     hotkeys: { {
@@ -494,9 +497,12 @@ export type OmniWMSettings = {
     }?,
     statusBar: {
         enabled: boolean?,
+        pillStyle: boolean?,
+        showAllMonitors: boolean?,
         showAppNames: boolean?,
         showIcon: boolean?,
         showLayout: boolean?,
+        showStateBadges: boolean?,
         showWorkspaceName: boolean?,
         useWorkspaceId: boolean?,
     }?,

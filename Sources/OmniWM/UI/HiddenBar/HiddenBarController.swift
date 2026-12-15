@@ -214,18 +214,13 @@ final class HiddenBarController {
                     self?.iconCache.replaceResolvedItems([key.bundleID: items])
                 }
             },
-            release: { [weak self] disposition in self?.releaseMenuReveal(key.bundleID, disposition: disposition) },
+            release: { [weak self] in self?.releaseMenuReveal(key.bundleID) },
             onOpen: retryingWithMenuAccess(key, onOpen: onOpen)
         )
     }
 
-    private func releaseMenuReveal(
-        _ bundleID: String,
-        disposition: HiddenBarMenuSession.RevealDisposition = .conceal
-    ) {
-        if disposition == .conceal {
-            concealRevealed([bundleID])
-        }
+    private func releaseMenuReveal(_ bundleID: String) {
+        concealRevealed([bundleID])
         if !temporarilyRevealed.isEmpty {
             reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
         }
@@ -303,7 +298,9 @@ extension HiddenBarController {
             runningCandidates: HiddenBarRunningAppsSnapshot.current().candidates
         ) else { return }
         reconcealment.cancel(reason: .cancelled)
+        MouseTrace.record("hidden.reveal pid=\(owner.pid) right=\(button == .right)")
         guard temporarilyReveal(key.bundleID, ownerPID: owner.pid, withMenuAccess: button == .right) else {
+            MouseTrace.record("hidden.revealFailed pid=\(owner.pid)")
             cancelActivationIfInvalid(
                 configured: Set(settings.hiddenBar.hiddenBundleIDs),
                 snapshot: HiddenBarRunningAppsSnapshot.current()
@@ -319,6 +316,7 @@ extension HiddenBarController {
         activationTask?.cancel()
         activationGeneration += 1
         let generation = activationGeneration
+        MouseTrace.record("hidden.revealed pid=\(owner.pid) generation=\(generation)")
         let activation = ActiveActivation(
             bundleID: key.bundleID,
             pid: owner.pid,
@@ -345,11 +343,15 @@ extension HiddenBarController {
         cachedItems: [ResolvedMenuBarItem]?,
         cachedIcons: [MenuBarItemKey: CapturedIcon]
     ) async {
+        defer {
+            MouseTrace.record("hidden.finish generation=\(activation.generation) cancelled=\(Task.isCancelled)")
+        }
         guard let freshItems = await resolveRevealedItems(
             for: key.bundleID,
             owner: owner,
             clicking: key
         ) else {
+            MouseTrace.record("hidden.unresolved generation=\(activation.generation)")
             finishActivation(activation)
             return
         }
@@ -385,13 +387,14 @@ extension HiddenBarController {
             cancelActivationIfCurrent(activation, removeReveal: true)
             return
         }
+        MouseTrace.record("hidden.target generation=\(activation.generation) found=\(target != nil)")
         if let target {
             await forwarder.forward(to: target, button: activation.button)
         }
         finishActivation(activation)
     }
 
-    private func temporarilyReveal(_ bundleID: String, ownerPID: pid_t, withMenuAccess: Bool = false) -> Bool {
+    func temporarilyReveal(_ bundleID: String, ownerPID: pid_t, withMenuAccess: Bool = false) -> Bool {
         guard settings.effectiveHiddenBarEnabled, hider.available else { return false }
         let hidden = Set(settings.hiddenBar.hiddenBundleIDs)
         let snapshot = HiddenBarRunningAppsSnapshot.current()

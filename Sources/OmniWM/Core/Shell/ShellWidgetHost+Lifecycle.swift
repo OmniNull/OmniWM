@@ -79,7 +79,7 @@ extension ShellWidgetHost {
         stopConfiguration()
         feed?.stop()
         feed = nil
-        latestData.publish(ShellWidgetData())
+        latestData.reset()
         observation?.cancel()
         observation = nil
         if let systemColorsObserver {
@@ -115,6 +115,7 @@ extension ShellWidgetHost {
         widgets.removeAll()
         linkApprovals = []
         publishHostDemands(0)
+        publishStatusItemsDemand()
         publishToggleNames()
         bars = [:]
         hasBarComponentPackages = false
@@ -358,10 +359,11 @@ extension ShellWidgetHost {
         if widgets.isEmpty {
             feed?.stop()
             feed = nil
-            latestData.publish(ShellWidgetData())
+            latestData.reset()
         } else if feed == nil {
             let feed = ShellDataFeed(
                 permissions: permissions,
+                stats: resources.stats,
                 appVolumes: resources.appVolumes,
                 media: resources.media,
                 calendar: resources.calendar,
@@ -389,11 +391,13 @@ extension ShellWidgetHost {
         self.locked = locked
         feed?.setPaused(isPaused)
         pauseBarShaders()
+        publishStatusItemsDemand()
     }
 
     func setDisplaysAsleep(_ asleep: Bool) {
         displaysAsleep = asleep
         feed?.setPaused(isPaused)
         pauseBarShaders()
+        publishStatusItemsDemand()
     }
 }

@@ -6,6 +6,7 @@ import Foundation
 
 extension NiriLayoutEngine {
     struct InteractiveResizeTarget {
+        let workspaceId: WorkspaceDescriptor.ID
         let window: NiriWindow
         let column: NiriContainer
         let columnIndex: Int
@@ -152,7 +153,9 @@ extension NiriLayoutEngine {
               let columnIndex = columnIndex(of: column, in: workspaceId)
         else { return nil }
 
-        return InteractiveResizeTarget(window: window, column: column, columnIndex: columnIndex)
+        return InteractiveResizeTarget(
+            workspaceId: workspaceId, window: window, column: column, columnIndex: columnIndex
+        )
     }
 
     func interactiveResizeBegin(
@@ -164,6 +167,19 @@ extension NiriLayoutEngine {
         viewOffset: CGFloat? = nil
     ) -> Bool {
         guard let target = interactiveResizeTarget(windowId: windowId, in: workspaceId) else { return false }
+        beginInteractiveResize(
+            target: target, edges: edges, startLocation: startLocation,
+            orientation: orientation, viewOffset: viewOffset
+        )
+        return true
+    }
+
+    func beginInteractiveResize(
+        target: borrowing InteractiveResizeTarget, edges: ResizeEdge, startLocation: CGPoint,
+        orientation: Monitor.Orientation, viewOffset: CGFloat?
+    ) {
+        let workspaceId = target.workspaceId
+        let columnIndex = target.columnIndex
         let windowNode = target.window
         let column = target.column
 
@@ -179,13 +195,13 @@ extension NiriLayoutEngine {
         case .vertical: edges.contains(.bottom)
         }
         interactiveResize = InteractiveResize(
-            windowId: windowId,
+            windowId: windowNode.id,
             workspaceId: workspaceId,
             originalContainerSpan: baseline.containerSpan,
             originalWindowBaseline: baseline.window,
             edges: edges,
             startMouseLocation: startLocation,
-            columnIndex: target.columnIndex,
+            columnIndex: columnIndex,
             orientation: orientation,
             originalViewOffset: isLeadingPrimaryEdge ? viewOffset : nil
         )
@@ -193,9 +209,8 @@ extension NiriLayoutEngine {
         NiriLayoutTrace.record(
             .resize,
             workspaceId: workspaceId,
-            "begin win=\(windowId) col=\(target.columnIndex) edges=\(String(describing: edges))"
+            "begin win=\(windowNode.id) col=\(columnIndex) edges=\(String(describing: edges))"
         )
-        return true
     }
 
     private func interactiveResizeBaseline(

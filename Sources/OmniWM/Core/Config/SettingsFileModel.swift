@@ -47,10 +47,12 @@ struct SettingsFileModel: Codable, Equatable {
         var defaultLayoutType: LayoutType
         var preventSleepEnabled: Bool
         var updateChecksEnabled: Bool
+        var tileSettingsWindow: Bool?
         var ipcEnabled: Bool
         var animationsEnabled: Bool
         var animationSpeed: Double?
         var slideWorkspaceSwitches: Bool?
+        var workspaceSlideDirection: WorkspaceSlideDirection?
         var focusBorderFadeIn: Bool?
         var focusBorderFadeInDuration: Double?
         var pausePalettePasteDuringSecureInput: Bool?
@@ -79,10 +81,12 @@ extension SettingsFileModel.General {
             defaultLayoutType: export.defaultLayoutType,
             preventSleepEnabled: export.preventSleepEnabled,
             updateChecksEnabled: export.updateChecksEnabled,
+            tileSettingsWindow: export.tileSettingsWindow,
             ipcEnabled: export.ipcEnabled,
             animationsEnabled: export.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(export.animationSpeed),
             slideWorkspaceSwitches: export.slideWorkspaceSwitches,
+            workspaceSlideDirection: export.workspaceSlideDirection,
             focusBorderFadeIn: export.focusBorderFadeIn,
             focusBorderFadeInDuration: FocusBorderFadeDuration.normalized(export.focusBorderFadeInDuration),
             pausePalettePasteDuringSecureInput: export.pausePalettePasteDuringSecureInput,
@@ -94,6 +98,8 @@ extension SettingsFileModel.General {
     }
 
     func applyWorkspaceBehavior(to export: inout SettingsExport) {
+        export.tileSettingsWindow = tileSettingsWindow ?? false
+        export.workspaceSlideDirection = workspaceSlideDirection ?? .swipe
         export.workspaceAutoBackAndForth = workspaceAutoBackAndForth ?? false
         export.workspaceSwitchWrapAround = workspaceSwitchWrapAround ?? true
         export.restoreReopenedAppWindows = restoreReopenedAppWindows ?? false
@@ -314,6 +320,9 @@ extension SettingsFileModel {
         statusBar.showIcon = statusBar.showIcon ?? true
         statusBar.showLayout = statusBar.showLayout ?? false
         statusBar.enabled = statusBar.enabled ?? true
+        statusBar.pillStyle = statusBar.pillStyle ?? false
+        statusBar.showAllMonitors = statusBar.showAllMonitors ?? false
+        statusBar.showStateBadges = statusBar.showStateBadges ?? true
         return statusBar
     }
 

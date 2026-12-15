@@ -43,7 +43,7 @@ final class ColumnModeToastLifecycleTests: XCTestCase {
         defer { toast.destroy() }
         let source = ColumnModeToastController.Source(workspaceId: UUID(), monitorId: Monitor.ID(displayId: 1))
         toast.show(
-            .columnMode(isTabbed: true),
+            .columnMode(isTabbed: true, columnId: NodeId()),
             columnFrame: column,
             visibleFrame: visible,
             motion: .disabled,
@@ -72,7 +72,7 @@ final class ColumnModeToastLifecycleTests: XCTestCase {
         }
         let source = ColumnModeToastController.Source(workspaceId: UUID(), monitorId: Monitor.ID(displayId: 1))
         toast.show(
-            .columnMode(isTabbed: true),
+            .columnMode(isTabbed: true, columnId: NodeId()),
             columnFrame: column,
             visibleFrame: visible,
             motion: .disabled,
@@ -105,7 +105,7 @@ final class ColumnModeToastLifecycleTests: XCTestCase {
         let firstSource = ColumnModeToastController.Source(workspaceId: UUID(), monitorId: Monitor.ID(displayId: 1))
         let secondSource = ColumnModeToastController.Source(workspaceId: UUID(), monitorId: Monitor.ID(displayId: 1))
         toast.show(
-            .columnMode(isTabbed: true),
+            .columnMode(isTabbed: true, columnId: NodeId()),
             columnFrame: column,
             visibleFrame: visible,
             motion: .enabled,
@@ -117,7 +117,7 @@ final class ColumnModeToastLifecycleTests: XCTestCase {
         await firstDismissalTask.value
 
         toast.show(
-            .columnMode(isTabbed: false),
+            .columnMode(isTabbed: false, columnId: NodeId()),
             columnFrame: column,
             visibleFrame: visible,
             motion: .enabled,
@@ -155,7 +155,7 @@ final class ColumnModeToastLifecycleTests: XCTestCase {
         defer { toast.destroy() }
         let source = ColumnModeToastController.Source(workspaceId: sourceWorkspace, monitorId: monitor.id)
         toast.show(
-            .columnMode(isTabbed: true),
+            .columnMode(isTabbed: true, columnId: NodeId()),
             columnFrame: column,
             visibleFrame: visible,
             motion: .disabled,

@@ -378,6 +378,31 @@ final class FullyVisibleHoverFocusTests: XCTestCase {
         }
     }
 
+    func testFallbackAfterFirstHitOnlyReadsBoundsForFullscreenWindows() throws {
+        for fullscreen in [false, true] {
+            try withFixture { fixture in
+                let focused = try XCTUnwrap(fixture.controller.workspaceManager.nativeManagedFocusToken)
+                let mouse = fixture.controller.mouseEventHandler
+                let frame = fixture.monitor.frame
+                if fullscreen { fixture.target.sizingMode = .fullscreen }
+                var reads: [Int] = []
+                mouse.nativeWindowFrameProvider = { ref in
+                    reads.append(ref.windowId)
+                    return frame
+                }
+
+                mouse.dispatchMouseMoved(at: frame.center)
+
+                let target = fixture.target.token
+                XCTAssertEqual(fixture.recorder.tokens, fullscreen ? [target] : [])
+                if !fullscreen { XCTAssertEqual(reads, [focused.windowId]) }
+                reads.removeAll()
+                XCTAssertEqual(mouse.latestFocusFollowsMouseToken(), fullscreen ? target : focused)
+                XCTAssertEqual(reads, fullscreen ? [focused.windowId, target.windowId] : [focused.windowId])
+            }
+        }
+    }
+
     func testMissingAppliedBoundsDoesNotTrustLayoutOrCachedPlacement() throws {
         for exactId in [false, true] {
             try withFixture { fixture in
@@ -422,19 +447,42 @@ final class FullyVisibleHoverFocusTests: XCTestCase {
         }
     }
 
-    func testHoveringTheFocusedExactWindowSkipsTheBoundsQuery() throws {
+    func testHoveringTheFocusedExactWindowSkipsHitTestingAndKeepsTheSample() throws {
         try withFixture { fixture in
             let focused = try XCTUnwrap(fixture.controller.workspaceManager.nativeManagedFocusToken)
-            var queries = 0
-            fixture.controller.mouseEventHandler.nativeWindowFrameProvider = { _ in
-                queries += 1
-                return nil
-            }
-            fixture.controller.mouseEventHandler.dispatchMouseMoved(
-                at: fixture.monitor.frame.center, windowIdUnderPointer: focused.windowId
+            let mouse = fixture.controller.mouseEventHandler
+            let registry = fixture.controller.ownedWindowRegistry
+            let frame = fixture.monitor.frame
+            var hitTests = 0
+            registry.registerWindowNumber(
+                surfaceId: "focused-hover-overlay",
+                policy: SurfacePolicy(
+                    kind: .utility, hitTestPolicy: .interactive,
+                    capturePolicy: .excluded, suppressesManagedFocusRecovery: false
+                ),
+                windowNumber: 986_299,
+                frameProvider: {
+                    hitTests += 1
+                    return .zero
+                },
+                visibilityProvider: { true }
             )
+            defer { registry.unregister(surfaceId: "focused-hover-overlay") }
+            var queries = 0
+            mouse.nativeWindowFrameProvider = { _ in
+                queries += 1
+                return frame
+            }
+            for fullyVisible in [false, true] {
+                fixture.controller.settings.focus.followsMouseOnlyFullyVisible = fullyVisible
+                mouse.dispatchMouseMoved(at: frame.center, windowIdUnderPointer: focused.windowId)
+            }
+            XCTAssertEqual(hitTests, 0)
             XCTAssertEqual(queries, 0)
             XCTAssertTrue(fixture.recorder.tokens.isEmpty)
+            XCTAssertEqual(mouse.latestFocusFollowsMouseToken(), focused)
+            XCTAssertEqual(hitTests, 1)
+            XCTAssertEqual(queries, 1)
         }
     }
 

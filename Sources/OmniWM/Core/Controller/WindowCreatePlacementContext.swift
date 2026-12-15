@@ -4,6 +4,12 @@
 import AppKit
 import Foundation
 
+struct InitialTabAnchor: Equatable {
+    let token: WindowToken
+    let workspaceId: WorkspaceDescriptor.ID
+    var activatingPID: pid_t?
+}
+
 struct WindowCreatePlacementContext: Equatable {
     let nativeSpaceMonitorId: Monitor.ID?
     let pendingFocusedWorkspaceId: WorkspaceDescriptor.ID?
@@ -13,5 +19,5 @@ struct WindowCreatePlacementContext: Equatable {
     let interactionWorkspaceId: WorkspaceDescriptor.ID?
     let interactionMonitorId: Monitor.ID?
     let createdAt: Date
-    var initialPlacementAnchor: WindowToken?
+    var initialPlacementAnchor: InitialTabAnchor?
 }

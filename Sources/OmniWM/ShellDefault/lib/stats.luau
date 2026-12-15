@@ -3,7 +3,7 @@
 
 local look = require("./look")
 
-local stats = {}
+local stats = { interval = 2 }
 local SAMPLES = 30
 local RING = "M12 2.5 A9.5 9.5 0 1 1 12 21.5 A9.5 9.5 0 1 1 12 2.5"
 
@@ -14,8 +14,9 @@ local function history(ctx, key: string): { number }
         ctx.state.history = all
     end
     local cpu = ctx.data.cpu
-    if cpu and all.sampled ~= cpu then
-        all.sampled = cpu
+    local now = ctx.data.seconds
+    if cpu and (all.sampled == nil or now < all.sampled or now - all.sampled >= stats.interval) then
+        all.sampled = now
         for name, value in { cpu = cpu, memory = ctx.data.memory } do
             local list = all[name]
             list[#list + 1] = value
@@ -69,9 +70,9 @@ local function meter(ctx, graph: boolean, key: string, symbol: string, value: nu
         history = if graph then history(ctx, key) else nil }
 end
 
-function stats.state(ctx)
+function stats.state(ctx, sparklines: boolean?)
     local variant = (ctx.data.settings or {}).variant or "meters"
-    local graph = variant == "graph"
+    local graph = variant == "graph" and sparklines ~= false
     return { variant = variant, meters = {
         meter(ctx, graph, "cpu", "cpu", ctx.data.cpu),
         meter(ctx, graph, "memory", "memorychip", ctx.data.memory),

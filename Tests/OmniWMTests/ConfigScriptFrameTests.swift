@@ -301,6 +301,27 @@ final class ConfigScriptFrameTests: XCTestCase {
         )
     }
 
+    func testSettingAnotherFloatingFrameKeepsTheFirstWritePending() throws {
+        let fixture = try ConfigScriptWindowFixture(monitors: [displays[0]])
+        let base = fixture.base
+        base.add([1, 2], to: base.workspace("1"))
+        float(1, at: start, in: fixture)
+        float(2, at: start, in: fixture)
+        let first = base.token(1)
+        let window = try XCTUnwrap(base.manager.entry(for: first)?.axRef)
+        let ax = base.controller.axManager
+        let visible = displays[0].visibleFrame
+        let (left, right) = visible.divided(atDistance: visible.width / 2, from: .minXEdge)
+        XCTAssertNotNil(ax.stageFrameWrite(for: .init(pid: first.pid, window: window, frame: left)))
+
+        XCTAssertEqual(
+            base.controller.performWindowAction(.setFloatingFrame(fields(right)), on: base.token(2)),
+            .executed
+        )
+        XCTAssertEqual(ax.pendingFrameWrite(for: first.windowId), left)
+        XCTAssertEqual(base.manager.floatingState(for: base.token(2))?.lastFrame, right)
+    }
+
     func testSetFloatingFrameNeedsAStandardFloatAndABaseForPartialTables() async throws {
         let fixture = try ConfigScriptWindowFixture(monitors: [displays[0]])
         let base = fixture.base

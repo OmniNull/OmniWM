@@ -28,14 +28,11 @@ extension MenuBarItemKey {
 extension WorkspaceBarManager {
     func showHiddenBarMenu(_ key: MenuBarItemKey, origin: ShellCommandOrigin) {
         guard let hiddenBar = controller?.hiddenBarController else { return }
-        guard let host = shellHost, let anchor = origin.anchor else {
-            hiddenBar.activate(key)
-            return
-        }
+        guard let host = shellHost, let anchor = origin.anchor else { return }
         host.closeHiddenBarMenu()
         let session = hiddenBar.menuSession
         let shown = host.showHiddenBarMenu(
-            Self.hiddenBarMenuMessage("Loading…"),
+            .message("Loading…"),
             anchor: anchor,
             on: origin.monitor,
             onSelect: { [weak host, weak session] id in
@@ -48,7 +45,7 @@ extension WorkspaceBarManager {
                 case .performed:
                     host.closePopout(animated: false)
                 case .unavailable:
-                    host.hiddenBarMenu?.update(page: Self.unavailableHiddenBarMenu)
+                    host.hiddenBarMenu?.update(page: .unavailable)
                 case .ignored:
                     break
                 }
@@ -68,26 +65,12 @@ extension WorkspaceBarManager {
             switch result {
             case .menu:
                 if let page = hiddenBar.menuSession.page { host.hiddenBarMenu?.update(page: page) }
-            case .noMenu:
-                host.closePopout(animated: false)
-                hiddenBar.activate(key)
-            case .unavailable:
-                host.hiddenBarMenu?.update(page: Self.unavailableHiddenBarMenu)
+            case .missingChildren,
+                 .noMenu,
+                 .unavailable:
+                host.hiddenBarMenu?.update(page: .unavailable)
             }
         }
-    }
-
-    private static var unavailableHiddenBarMenu: HiddenBarMenuPage {
-        hiddenBarMenuMessage("Unavailable")
-    }
-
-    private static func hiddenBarMenuMessage(_ message: String) -> HiddenBarMenuPage {
-        HiddenBarMenuPage(title: nil, rows: [
-            HiddenBarMenuRow(
-                id: "", title: message, enabled: false,
-                mark: nil, shortcut: nil, submenu: false, separator: false
-            )
-        ], backID: nil)
     }
 
     func makeShellHiddenBarDrawer() -> HiddenBarShellDrawer {
@@ -163,11 +146,9 @@ extension WorkspaceBarManager {
                 height: glyph.size.height
             )
         }
-        for id in retiredShellHiddenBarBitmaps.subtracting(bitmaps) {
+        for id in shellHiddenBarBitmaps.replace(with: bitmaps) {
             host.resources.setBitmap(nil, for: id)
         }
-        retiredShellHiddenBarBitmaps = shellHiddenBarBitmaps.subtracting(bitmaps)
-        shellHiddenBarBitmaps = bitmaps
         host.updateHiddenBar(ShellHiddenBarData(
             enabled: settings.effectiveHiddenBarEnabled,
             available: controller?.hiddenBarController.isHidingAvailable == true,

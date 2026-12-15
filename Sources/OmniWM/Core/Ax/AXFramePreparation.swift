@@ -86,6 +86,28 @@ struct AXFramePreparation {
         return AXFrameEnqueueDecision()
     }
 
+    func coalescedRetryDecision(
+        _ retry: AXFrameRetryRequest,
+        observers: AXFrameObserverRegistry
+    ) -> AXFrameEnqueueDecision? {
+        guard pendingWrite == nil, retry.pid == target.pid,
+              sameAXWindowIdentity(retry.expectedWindow, target.expectedWindow),
+              retry.components == components, retry.widthPresetGeneration == target.widthPresetGeneration,
+              retry.frame.approximatelyEqual(to: target.frame, tolerance: FrameTolerance.frameWrite)
+        else { return nil }
+        if let observer = options.terminalObserver {
+            observers.register(
+                for: request(id: retry.requestId),
+                replacing: observers.requestId(for: target.windowId),
+                terminalObserver: observer
+            )
+        }
+        if traceRequestId != 0 {
+            record(requestId: 0, outcome: "ledger-coalesced/retry", relatedTraceRequestId: retry.traceRequestId)
+        }
+        return AXFrameEnqueueDecision()
+    }
+
     func refusedDecision(_ failure: AXRecentFrameWriteFailure, requestId: AXFrameRequestId) -> AXFrameEnqueueDecision {
         record(requestId: requestId, outcome: "ledger-refused/\(failure.reason.traceDescription)")
         guard let terminalObserver = options.terminalObserver else { return AXFrameEnqueueDecision() }

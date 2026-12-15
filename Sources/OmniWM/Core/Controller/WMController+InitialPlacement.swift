@@ -3,13 +3,17 @@
 
 struct InitialPlacementContext {
     let rung: WorkspacePlacementRung
-    let focusedWorkspaceId: WorkspaceDescriptor.ID?
-    let focusedToken: WindowToken?
+    let anchor: InitialTabAnchor?
 
     init(_ rung: WorkspacePlacementRung, captured: borrowing WindowCreatePlacementContext) {
         self.rung = rung
-        focusedWorkspaceId = captured.focusedWorkspaceId
-        focusedToken = captured.initialPlacementAnchor
+        anchor = captured.initialPlacementAnchor
+    }
+
+    func tabAnchor(for window: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> WindowToken? {
+        guard let anchor, anchor.workspaceId == workspaceId,
+              anchor.activatingPID == nil || anchor.activatingPID == window.pid else { return nil }
+        return anchor.token
     }
 }
 
@@ -59,7 +63,7 @@ extension WMController {
         if let action = policy.niri, action.otherwise != .default || action.atCountAction != .default,
            manager.activeLayoutKind(for: workspaceId) == .niri
         {
-            let anchor = context.focusedWorkspaceId == workspaceId ? context.focusedToken : nil
+            let anchor = context.tabAnchor(for: token, in: workspaceId)
             niri = NiriInitialPlacement(workspaceId: workspaceId, action: action, anchor: anchor)
         } else {
             niri = nil

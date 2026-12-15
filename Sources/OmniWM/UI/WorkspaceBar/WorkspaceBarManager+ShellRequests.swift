@@ -66,9 +66,15 @@ extension WorkspaceBarManager {
             if origin.event.button == .right {
                 shellHost?.closeHiddenBarMenu()
                 controller.hiddenBarController.activate(key, button: .right)
+            } else if controller.settings.hiddenBar.nativeMenuBundleIDs.contains(key.bundleID) {
+                controller.hiddenBarController.dismissPanel()
+                controller.hiddenBarController.activate(key)
             } else {
                 showHiddenBarMenu(key, origin: origin)
             }
+            return
+        case let .statusItemActivate(target, mode, reanchor):
+            activateStatusItem(target: target, mode: mode, reanchor: reanchor, origin: origin)
             return
         case let .command(command):
             let monitor = useOriginMonitor ? origin.monitor : nil
@@ -160,7 +166,7 @@ extension WorkspaceBarManager {
         )
     }
 
-    private func popupEdge(
+    func popupEdge(
         for origin: ShellCommandOrigin,
         frame: CGRect,
         monitor: Monitor,

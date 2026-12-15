@@ -27,7 +27,7 @@ extension NiriLayoutHandler {
         let rememberedFocusToken = arrival.rememberedFocusToken ?? selection.rememberedFocusToken
         let stripStationary = relayoutStripIsStationary(pass: pass, state: state, snapshot: snapshot)
         let windowAxes = stripStationary ? pass.engine.windowAnimationAxes(in: pass.wsId) : []
-        let isSettled = stripStationary && windowAxes.isEmpty
+        var isSettled = stripStationary && windowAxes.isEmpty
         var (frames, hiddenHandles) = calculateRelayoutFrames(
             pass: pass, state: state, snapshot: snapshot,
             isSettled: isSettled, edgeTuck: stripStationary ? .windowAnimations(windowAxes) : .settledOnly,
@@ -44,11 +44,12 @@ extension NiriLayoutHandler {
         if pass.motion.animationsEnabled, stripStationary
             ? !updatedAxes.isEmpty : pass.engine.hasAnyWindowAnimationsRunning(in: pass.wsId)
         {
+            isSettled = false
             (frames, hiddenHandles) = calculateRelayoutFrames(
                 pass: pass,
                 state: state,
                 snapshot: snapshot,
-                isSettled: false,
+                isSettled: isSettled,
                 edgeTuck: stripStationary ? .windowAnimations(updatedAxes) : .settledOnly,
                 animationTime: pass.engine.animationClock?.now() ?? CACurrentMediaTime()
             )
@@ -201,7 +202,7 @@ extension NiriLayoutHandler {
             diff.visibilityChanges.append(.show(token))
         }
         diff.frameChanges.append(layoutFrameChange(
-            token: token, frame: floating, node: workspace?.nodesByToken[token], context: context
+            token: token, frame: floating, node: workspace?.nodesByToken[token], context: context, isFloating: true
         ))
     }
 
@@ -230,14 +231,21 @@ extension NiriLayoutHandler {
         token: WindowToken,
         frame: CGRect,
         node: NiriWindow?,
-        context: NiriLayoutDiffContext
+        context: NiriLayoutDiffContext,
+        isFloating: Bool = false
     ) -> LayoutFrameChange {
-        settledFrameChange(
+        var change = settledFrameChange(
             token: token, frame: frame, node: node, workspace: (context.workspaceId, context.engine),
             horizontalEdge: context.settledContext.flatMap {
                 $0.monitor.orientation == .horizontal ? ($0.monitor.frame, $0.state) : nil
             }
         )
+        if !isFloating, let monitor = context.settledContext?.monitor, monitor.scale > 1,
+           node?.sizingMode == .normal, monitor.frame.contains(frame)
+        {
+            change.settledColumnAxis = monitor.orientation
+        }
+        return change
     }
 
     func settledFrameChange(
@@ -247,7 +255,7 @@ extension NiriLayoutHandler {
         workspace: (id: WorkspaceDescriptor.ID, engine: NiriLayoutEngine),
         horizontalEdge: (screen: CGRect, state: ViewportState)?
     ) -> LayoutFrameChange {
-        var change = LayoutFrameChange(
+        let change = LayoutFrameChange(
             token: token,
             frame: frame,
             forceApply: node?.sizingMode == .fullscreen
@@ -259,7 +267,6 @@ extension NiriLayoutHandler {
            let column = workspace.engine.column(of: node),
            workspace.engine.columnIndex(of: column, in: workspace.id) != horizontalEdge.state.activeColumnIndex,
            let axManager = controller?.axManager,
-           axManager.animationFrameComponents(for: token.windowId, targetFrame: frame) == .position,
            let nativeFrame = axManager.lastAppliedFrame(for: token.windowId)
         {
             let screenFrame = horizontalEdge.screen
@@ -268,21 +275,22 @@ extension NiriLayoutHandler {
                 screenClampRect: screenFrame,
                 orientation: .horizontal
             )
-            if frame.minX == anchor.minX {
-                let nativePlacement = CGRect(
+            guard frame.minX == anchor.minX else { return change }
+            let tucked = NiriMonitorPlaneGeometry.clampedFrame(
+                CGRect(
                     x: screenFrame.minX - nativeFrame.width,
                     y: frame.maxY - nativeFrame.height,
                     width: nativeFrame.width,
                     height: nativeFrame.height
-                )
-                change = change.writing(
-                    NiriMonitorPlaneGeometry.clampedFrame(
-                        nativePlacement,
-                        screenClampRect: screenFrame,
-                        orientation: .horizontal
-                    ),
-                    components: .position
-                )
+                ),
+                screenClampRect: screenFrame,
+                orientation: .horizontal
+            )
+            let deferShrink = nativeFrame.minX == tucked.minX && nativeFrame.width > frame.width
+            if axManager.animationFrameComponents(
+                for: token.windowId, targetFrame: deferShrink ? nativeFrame : frame
+            ) == .position {
+                return change.writing(tucked, components: .position)
             }
         }
         return change

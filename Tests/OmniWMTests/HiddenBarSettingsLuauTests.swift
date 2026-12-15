@@ -6,6 +6,37 @@ import Foundation
 import XCTest
 
 final class HiddenBarSettingsLuauTests: XCTestCase {
+    func testNativeMenuBundleIDsDefaultToEmptyAndRoundTrip() throws {
+        XCTAssertEqual(SettingsExport.HiddenBar.defaults().nativeMenuBundleIDs, [])
+        var export = SettingsExport.defaults()
+        export.hiddenBar.hiddenBundleIDs = ["com.example.a", "com.example.b"]
+        export.hiddenBar.nativeMenuBundleIDs = ["com.example.b"]
+
+        let decoded = try SettingsLuauFixture.decode(SettingsLuauDocument.initialSource(export))
+
+        XCTAssertEqual(decoded.hiddenBar.nativeMenuBundleIDs, ["com.example.b"])
+        XCTAssertEqual(decoded.hiddenBar.hiddenBundleIDs, ["com.example.a", "com.example.b"])
+    }
+
+    @MainActor
+    func testNativeMenuChoiceTogglesAndAppliesNormalized() {
+        let hiddenBar = HiddenBarSettings()
+        XCTAssertEqual(hiddenBar.nativeMenuBundleIDs, [])
+
+        HiddenBarSettingsEdits.setNativeMenu(true, bundleID: "com.example.a", hiddenBar: hiddenBar)
+        HiddenBarSettingsEdits.setNativeMenu(true, bundleID: "com.example.a", hiddenBar: hiddenBar)
+        XCTAssertEqual(hiddenBar.nativeMenuBundleIDs, ["com.example.a"])
+        XCTAssertEqual(hiddenBar.export().nativeMenuBundleIDs, ["com.example.a"])
+
+        HiddenBarSettingsEdits.setNativeMenu(false, bundleID: "com.example.a", hiddenBar: hiddenBar)
+        XCTAssertEqual(hiddenBar.nativeMenuBundleIDs, [])
+
+        var values = SettingsExport.HiddenBar.defaults()
+        values.nativeMenuBundleIDs = [" com.example.b ", "com.example.b", ""]
+        hiddenBar.apply(values)
+        XCTAssertEqual(hiddenBar.nativeMenuBundleIDs, ["com.example.b"])
+    }
+
     func testRoundTripsAllHiddenBarFields() throws {
         let cases: [([String], Bool, Double)] = [(["com.example.a", "com.example.b"], false, 12), ([], true, 5)]
         for (bundleIDs, enabled, rehideInterval) in cases {

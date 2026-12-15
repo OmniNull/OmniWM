@@ -14,6 +14,9 @@ final class HostedWindowPresentationTests: XCTestCase {
         let hosted = try fixture.add(fixture.notes)
         let external = try fixture.addExternal()
         let process = NSRunningApplication.current
+        XCTAssertEqual(external.pid, process.processIdentifier)
+        XCTAssertEqual(fixture.injectProcessIcon(for: external.pid), [external.pid])
+        let iconData = try XCTUnwrap(fixture.processIcon.tiffRepresentation)
         let cache = fixture.controller.appInfoCache
         var titleReads: [WindowToken] = []
         func title(_ entry: WindowState) -> String {
@@ -30,7 +33,8 @@ final class HostedWindowPresentationTests: XCTestCase {
         XCTAssertEqual(titleReads, [external.token])
         XCTAssertEqual(control.name, process.localizedName)
         XCTAssertEqual(control.title, fixture.externalTitle)
-        XCTAssertEqual(control.icon?.tiffRepresentation, process.icon?.tiffRepresentation)
+        XCTAssertEqual(control.icon?.tiffRepresentation, iconData)
+        XCTAssertTrue(control.icon === fixture.processIcon)
         XCTAssertEqual(cache.info(for: hosted.pid)?.name, process.localizedName)
         XCTAssertEqual(cache.info(for: hosted.pid)?.bundleId, process.bundleIdentifier)
         XCTAssertEqual(cache.presentation(for: external, title: "").title, "")
@@ -81,6 +85,28 @@ final class HostedWindowPresentationTests: XCTestCase {
             XCTAssertEqual(window.title, mark.title)
             XCTAssertEqual(window.pid, getpid())
         }
+    }
+
+    func testIPCWindowFramesUseLocalBoundsForHostedWindows() throws {
+        let fixture = try HostedPresentationFixture()
+        defer { fixture.close() }
+        let hosted = try fixture.add(fixture.notes)
+        let localFrame = try XCTUnwrap(fixture.controller.shellAppWindowManager.frame(for: hosted.token))
+        var batches: [[UInt32]] = []
+        let router = IPCQueryRouter(controller: fixture.controller, appVersion: nil, sessionToken: "hosted-frames")
+        router.windowBoundsProvider = { ids in
+            batches.append(ids)
+            return [:]
+        }
+        let request = IPCQueryRequest(name: .windows, fields: ["window-id", "frame"])
+        let hostedOnly = router.windowsResult(request).windows
+        XCTAssertEqual(hostedOnly.map(\.frame), [IPCRect(localFrame)])
+        XCTAssertTrue(batches.isEmpty)
+
+        let external = try fixture.addExternal()
+        let mixed = router.windowsResult(request).windows
+        XCTAssertEqual(batches, [[UInt32(external.windowId)]])
+        XCTAssertEqual(mixed.first { $0.windowId == hosted.windowId }?.frame, IPCRect(localFrame))
     }
 
     func testSwitcherPresentsDeclaredTitlesAndIconsWithTheExactHandles() throws {

@@ -245,6 +245,7 @@ extension SettingsExport.HiddenBar {
         Self(
             enabled: true,
             hiddenBundleIDs: [],
+            nativeMenuBundleIDs: [],
             rehideIntervalSeconds: 5
         )
     }

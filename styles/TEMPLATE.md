@@ -12,7 +12,7 @@
 
 ## Controls and commands
 
-<How to use its controls and any optional commands. Put installation instructions in the Settings gallery, not shell scripts.>
+<How to use its controls and any optional commands. Point readers to Community for installation.>
 
 ## Credits and licences
 

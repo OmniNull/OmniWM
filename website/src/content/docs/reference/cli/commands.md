@@ -99,6 +99,8 @@ omniwmctl command <command-path> [arguments...]
 
 `command move <direction>` follows the active layout's orientation and configured edge behavior, including optional monitor crossing. The explicit consume-or-expel commands use fixed Niri column order, never wrap or cross monitors, and cannot be assigned as shortcuts.
 
+`command move <direction>` and the four consume and expel commands return `no_change` when the layout stays unchanged. For example, `command move up` on a lone window in a horizontal Niri column has nowhere to go if there is no monitor above it. A successful column swap or monitor transfer returns `executed`.
+
 In Dwindle, `focus left/right` remains spatial. `focus up/down` traverses a group's eligible tabs; at the group edge it tries a spatial neighbor, then the configured monitor transition, and wraps locally only when neither exit succeeds. `move <direction>` joins a singleton with the touching tile or extracts only the active member from a group onto that side. Moving between two existing groups is a two-step extract-then-join operation. Use `move-column <direction>` when the complete tile or group should move instead.
 
 ### Workspace Switching
@@ -226,10 +228,10 @@ See [cycling widths](/features/macos-fusion/#resizing) for how `cycle-size` and 
 | `command toggle-quake-terminal` | — | shared | Toggle the configured Quake terminal |
 | `command toggle-overview` | — | shared | Open Overview when it is closed, or dismiss it onto the current selection when it is open |
 | `command toggle-system-stats` | — | shared | Toggle the system stats popup when a workspace-bar System Stats button is available |
-| `command toggle-inactive-dimming` | — | shared | **Unreleased.** Turn [Dim Inactive Windows](/features/dim-inactive-windows/) on or off and save the setting |
-| `command set-inactive-dimming` | `<on\|off>` | shared | **Unreleased.** Turn Dim Inactive Windows on or off and save the setting |
-| `command set-inactive-dimming direction` | `<dark\|light>` | shared | **Unreleased.** Dim inactive windows toward dark or light and save the setting |
-| `command set-inactive-dimming strength` | `<0-1>` | shared | **Unreleased.** Set how far inactive windows move, from `0` to `1` (`0.05` is 5%), and save the setting |
+| `command toggle-inactive-dimming` | — | shared | Turn [Dim Inactive Windows](/features/dim-inactive-windows/) on or off and save the setting |
+| `command set-inactive-dimming` | `<on\|off>` | shared | Turn Dim Inactive Windows on or off and save the setting |
+| `command set-inactive-dimming direction` | `<dark\|light>` | shared | Dim inactive windows toward dark or light and save the setting |
+| `command set-inactive-dimming strength` | `<0-1>` | shared | Set how far inactive windows move, from `0` to `1` (`0.05` is 5%), and save the setting |
 
 For example, run `omniwmctl command hidden-bar panel` to show or dismiss the Hidden Bar panel.
 

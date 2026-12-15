@@ -246,6 +246,7 @@ extension NiriLayoutHandler {
         let storageIndex = selection.storageIndex
 
         let activeTileChanged = column.activeTileIdx != storageIndex
+        controller.surfaceReconciler.noteTabSelection(target.token)
         controller.workspaceManager.withEngineMutationScope {
             column.setActiveTileIdx(storageIndex)
             engine.updateTabbedColumnVisibility(column: column)

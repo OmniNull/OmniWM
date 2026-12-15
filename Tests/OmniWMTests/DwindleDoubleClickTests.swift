@@ -133,6 +133,31 @@ extension CrossDisplayDragTests {
         XCTAssertEqual(fixture.dwindle.currentFrames(in: fixture.source), frames)
     }
 
+    func testDwindleTitleBarDoubleClickAsksAboutItsOwnWindowAndLeavesAnotherWindowAlone() throws {
+        let fixture = try makeNativeFixture([.dwindle])
+        let token = addWindow(1, to: fixture.source, fixture)
+        _ = addWindow(2, to: fixture.source, fixture)
+        let blocker = prepareDwindleDoubleClicks(fixture)
+        defer { finishDwindleDoubleClicks(fixture, blocker: blocker) }
+        fixture.layout()
+        let point = try dwindleTitleBar(token, fixture)
+        let frames = fixture.dwindle.currentFrames(in: fixture.source)
+        fixture.handler.topmostWindowIdProvider = { _ in token.windowId }
+        let window = try XCTUnwrap(fixture.manager.entry(for: token)?.axRef)
+
+        fixture.handler.titleBarHitProvider = { _, _ in TitleBarHit(role: "AXGroup", placement: .otherWindow) }
+        XCTAssertFalse(dwindleDoubleClick(at: point, fixture))
+        XCTAssertEqual(fixture.dwindle.fullscreenTokens(in: fixture.source), [])
+        XCTAssertEqual(fixture.dwindle.currentFrames(in: fixture.source), frames)
+
+        fixture.handler.titleBarHitProvider = { target, _ in
+            guard target.pid == token.pid, let asked = target.window, CFEqual(asked, window.element) else { return nil }
+            return TitleBarHit(role: "AXGroup")
+        }
+        XCTAssertTrue(dwindleDoubleClick(at: point, fixture))
+        XCTAssertEqual(fixture.dwindle.fullscreenTokens(in: fixture.source), [token])
+    }
+
     func testDwindleDoubleClickTargetsTheUnselectedWindowOnTheOtherDisplay() throws {
         let fixture = try makeNativeFixture(
             [.dwindle, .dwindle],

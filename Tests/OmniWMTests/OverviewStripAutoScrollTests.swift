@@ -142,34 +142,61 @@ final class OverviewStripAutoScrollTests: XCTestCase {
         return OverviewStack(overview: overview, projection: projection, drag: drag)
     }
 
-    func testDraggingThumbnailToRightBandProducesPositiveHorizontalPanAndScrollsStrip() throws {
-        let fixture = try makeFixture(windowCount: 5)
+    func testDraggingThumbnailToEitherEndReachesTheOuterColumnDropZone() throws {
+        let fixture = try makeFixture(windowCount: 6)
         defer { fixture.drag.cancelDrag() }
         let layout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitor.id])
         let section = try XCTUnwrap(layout.workspaceSections.first { $0.workspaceId == fixture.workspaceId })
         XCTAssertGreaterThan(section.hiddenColumnsAfter, 0)
+        let zones = try XCTUnwrap(layout.niriColumnDropZonesByWorkspace[fixture.workspaceId])
+        let leading = try XCTUnwrap(zones.first).frame
+        let trailing = try XCTUnwrap(zones.last).frame
+        let rightTravel = trailing.maxX - section.ribbonFrame.maxX
+        XCTAssertGreaterThan(rightTravel, 0)
 
         fixture.drag.beginDrag(on: fixture.monitor.id, handle: fixture.handle, startPoint: .zero)
         let rightBandPoint = CGPoint(
-            x: section.ribbonFrame.maxX - 10,
+            x: section.ribbonFrame.maxX - trailing.width / 2,
             y: section.ribbonFrame.midY - layout.scrollOffset
         )
         XCTAssertNotNil(layout.workspaceSection(at: rightBandPoint))
         fixture.drag.updateDrag(on: fixture.monitor.id, at: rightBandPoint)
 
-        let autoScroll = try XCTUnwrap(
-            Mirror(reflecting: fixture.drag).children.first(where: { $0.label == "autoScroll" })?.value
-                as? OverviewDragAutoScroll
-        )
-        let horizontalPan = Mirror(reflecting: autoScroll).children
-            .first(where: { $0.label == "horizontalVelocity" })?.value as? CGFloat ?? 0
-        XCTAssertGreaterThan(horizontalPan, 0)
-
-        autoScroll.advance(by: 1.0 / 60)
+        let autoScroll = fixture.drag.autoScroll
+        let rightSpeed = autoScroll.horizontalVelocity
+        XCTAssertGreaterThan(rightSpeed, 0)
+        guard rightSpeed > 0 else { return }
+        let rightDuration = rightTravel / rightSpeed
+        autoScroll.advance(by: rightDuration / 2)
 
         let updatedLayout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitor.id])
         let pan = updatedLayout.stripPanByWorkspace[fixture.workspaceId] ?? 0
         XCTAssertNotEqual(pan, 0)
+
+        autoScroll.advance(by: rightDuration / 2)
+        let columns = try XCTUnwrap(layout.niriColumnsByWorkspace[fixture.workspaceId])
+        XCTAssertEqual(
+            fixture.projection.layoutsByMonitor[fixture.monitor.id]?.dragTarget,
+            .niriColumnInsert(workspaceId: fixture.workspaceId, insertIndex: columns.count)
+        )
+
+        fixture.drag.cancelDrag()
+        let last = try XCTUnwrap(columns.last?.windowHandles.first)
+        fixture.drag.beginDrag(on: fixture.monitor.id, handle: last, startPoint: .zero)
+        let leftBandPoint = CGPoint(x: section.ribbonFrame.minX + leading.width / 2, y: rightBandPoint.y)
+        fixture.drag.updateDrag(on: fixture.monitor.id, at: leftBandPoint)
+        let leftVelocity = autoScroll.horizontalVelocity
+        XCTAssertLessThan(leftVelocity, 0)
+        guard leftVelocity < 0 else { return }
+        let shiftedLayout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitor.id])
+        let shiftedLeading = try XCTUnwrap(shiftedLayout.niriColumnDropZonesByWorkspace[fixture.workspaceId]?.first)
+        let leftTravel = section.ribbonFrame.minX - shiftedLeading.frame.minX
+        XCTAssertGreaterThan(leftTravel, 0)
+        autoScroll.advance(by: leftTravel / -leftVelocity)
+        XCTAssertEqual(
+            fixture.projection.layoutsByMonitor[fixture.monitor.id]?.dragTarget,
+            .niriColumnInsert(workspaceId: fixture.workspaceId, insertIndex: 0)
+        )
     }
 
     func testVerticalStripScrollsAlongItsOwnAxis() {

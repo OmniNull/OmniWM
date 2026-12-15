@@ -69,7 +69,7 @@ extension NiriEdgePictures {
                !hasVerifiedCaptureSize(token, change.frame, using: axManager())
             {
                 discardCapture(token)
-                pendingCaptures[token] = NiriPendingPictureCapture(key: key, targetFrame: change.frame)
+                pendingCaptures[token] = NiriPendingPictureCapture(key: key, targetFrame: change.applicationFrame)
             } else {
                 requestPicture(token, key: key)
             }
@@ -90,8 +90,9 @@ extension NiriEdgePictures {
             return
         }
         if change.components.contains(.size) {
-            if pending.targetFrame != change.frame {
-                pendingCaptures[change.token] = NiriPendingPictureCapture(key: pending.key, targetFrame: change.frame)
+            let target = change.applicationFrame
+            if pending.targetFrame != target {
+                pendingCaptures[change.token] = NiriPendingPictureCapture(key: pending.key, targetFrame: target)
             }
         } else {
             requestPicture(change.token, key: pending.key)

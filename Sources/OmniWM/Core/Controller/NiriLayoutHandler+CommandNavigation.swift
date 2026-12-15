@@ -182,7 +182,7 @@ extension NiriLayoutHandler {
         let isPrimaryNavigation = engine.column(of: currentNode) !== engine.column(of: newNode)
         focusSelectedWindowAndRequestRelayout(
             in: wsId, raisesWindow: !isPrimaryNavigation, defersRetryRaise: isPrimaryNavigation,
-            queuesCoveredFocus: isPrimaryNavigation, checksLandingCoverage: isPrimaryNavigation
+            queuesCoveredFocus: isPrimaryNavigation
         )
     }
 

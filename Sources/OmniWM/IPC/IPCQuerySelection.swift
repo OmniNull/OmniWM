@@ -7,12 +7,15 @@ import OmniWMIPC
 
 @MainActor
 enum IPCQuerySelection {
-    static func matchesWorkspaceSelector(
-        workspaceId: WorkspaceDescriptor.ID,
-        candidate: String,
-        controller: WMController
+    static func matchesWorkspace(
+        _ descriptor: WorkspaceDescriptor, selectors: IPCQuerySelectors, controller: WMController
     ) -> Bool {
-        guard let descriptor = controller.workspaceManager.descriptor(for: workspaceId) else { return false }
+        if let display = selectors.display,
+           !matchesDisplaySelector(monitor: controller.workspaceManager.monitor(for: descriptor.id), candidate: display)
+        {
+            return false
+        }
+        guard let candidate = selectors.workspace else { return true }
         if descriptor.id.uuidString == candidate {
             return true
         }

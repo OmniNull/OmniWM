@@ -64,7 +64,9 @@ extension SettingsLuauDocument {
         if path == ["workspaceBar", "excludedBundleIDs"] {
             return id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
-        if path == ["hiddenBar", "hiddenBundleIDs"] || path.first == "statusMenu" {
+        if path == ["hiddenBar", "hiddenBundleIDs"] || path == ["hiddenBar", "nativeMenuBundleIDs"] ||
+            path.first == "statusMenu"
+        {
             return id.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if path.starts(with: ["shellPermissions", "widgets"]), path.last == "allowed" || path.last == "denied" {

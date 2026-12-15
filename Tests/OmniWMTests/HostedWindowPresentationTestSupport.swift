@@ -24,6 +24,11 @@ final class HostedPresentationFixture {
 
     let externalBundle = "org.omniwm.presentation.external"
     let externalTitle = "External document"
+    let processIcon = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { rect in
+        NSColor.red.setFill()
+        rect.fill()
+        return true
+    }
 
     var controller: WMController {
         management.controller
@@ -63,6 +68,21 @@ final class HostedPresentationFixture {
             )
         )
         return try XCTUnwrap(world.entry(for: token))
+    }
+
+    func injectProcessIcon(for pid: pid_t) -> [pid_t] {
+        let process = NSRunningApplication.current
+        let cache = controller.appInfoCache
+        cache.evict(pid: pid)
+        var requested: [pid_t] = []
+        _ = cache.info(for: pid) { pid in
+            requested.append(pid)
+            return AppInfoCache.AppInfo(
+                name: process.localizedName, bundleId: process.bundleIdentifier,
+                icon: processIcon, activationPolicy: process.activationPolicy
+            )
+        }
+        return requested
     }
 
     func projector(overrides: [String: String] = [:], image: NSImage? = nil) -> WorkspaceBarWindowProjector {

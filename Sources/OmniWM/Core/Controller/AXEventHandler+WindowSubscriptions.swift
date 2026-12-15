@@ -10,6 +10,15 @@ extension AXEventHandler {
         noteWindowSubscriptionIdentityChanged()
     }
 
+    func retainPreparedWindowSubscriptions(_ windowIds: [UInt32]) -> Bool {
+        guard !windowIds.isEmpty else { return true }
+        for windowId in windowIds {
+            preparedWindowSubscriptionRetainCounts[windowId, default: 0] += 1
+        }
+        noteWindowSubscriptionIdentityChanged()
+        return windowIds.allSatisfy(hasSuccessfulWindowSubscription)
+    }
+
     @discardableResult
     func releasePreparedWindowSubscription(_ windowId: UInt32) -> Bool {
         guard let count = preparedWindowSubscriptionRetainCounts[windowId] else { return false }
@@ -65,11 +74,12 @@ extension AXEventHandler {
 
     func desiredWindowSubscriptionIds() -> [UInt32] {
         guard let controller else { return [] }
-        let entries = controller.workspaceManager.allEntries()
-        var ids = Set(preparedWindowSubscriptionRetainCounts.keys)
-        ids.reserveCapacity(ids.count + entries.count)
-        for entry in entries {
-            if let windowId = UInt32(exactly: entry.windowId) {
+        let windows = controller.workspaceManager.windowQueries
+        var ids = Set<UInt32>()
+        ids.reserveCapacity(preparedWindowSubscriptionRetainCounts.count + windows.count)
+        ids.formUnion(preparedWindowSubscriptionRetainCounts.keys)
+        windows.forEachToken { token in
+            if let windowId = UInt32(exactly: token.windowId) {
                 ids.insert(windowId)
             }
         }

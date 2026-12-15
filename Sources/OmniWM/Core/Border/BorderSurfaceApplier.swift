@@ -185,6 +185,11 @@ final class BorderSurfaceApplier {
         borderWindow?.windowId(orderedAbove: target)
     }
 
+    func restoreRingOrdering(above token: WindowToken) {
+        guard applied?.token == token, appliedOrdersAboveTarget else { return }
+        borderWindow?.reorder(relativeTo: token, ordersAboveTarget: true)
+    }
+
     func cancelWorkspaceFade() {
         borderWindow?.cancelWorkspaceFade()
     }

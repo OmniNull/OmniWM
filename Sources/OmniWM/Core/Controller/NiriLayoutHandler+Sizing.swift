@@ -234,33 +234,9 @@ extension NiriLayoutHandler {
         _ resize: (inout ViewportState) -> Void
     ) {
         guard engine.shrinkToFit, let column = column() else { return resize(&state) }
-        var onScreen = engine.onScreenProjectedColumns(
-            in: context.workspaceId, state: state, geometry: context.sizingGeometry
-        )
+        let onScreen = engine.visibleColumnsForShrinkToFit(around: column, context: context, state: state)
         resize(&state)
-        guard !onScreen.isEmpty else { return }
-        Self.keepVisibleContainersRun(
-            in: &onScreen,
-            around: column,
-            visibleCount: engine.effectiveVisibleContainerCount(in: context.workspaceId)
-        )
         engine.shrinkVisibleColumnsToFit(around: column, onScreen: onScreen, context: context, state: &state)
-    }
-
-    private nonisolated static func keepVisibleContainersRun(
-        in onScreen: inout [NiriProjectedColumn],
-        around column: NiriContainer,
-        visibleCount: Int
-    ) {
-        guard onScreen.count > visibleCount, visibleCount > 0 else { return }
-        var index = 0
-        while index < onScreen.count, onScreen[index].column !== column {
-            index += 1
-        }
-        guard index < onScreen.count else { return }
-        let start = min(max(0, index - visibleCount + 1), onScreen.count - visibleCount)
-        onScreen.removeSubrange((start + visibleCount)...)
-        onScreen.removeSubrange(..<start)
     }
 
     @discardableResult

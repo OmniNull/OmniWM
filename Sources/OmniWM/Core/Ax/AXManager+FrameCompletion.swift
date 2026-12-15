@@ -64,6 +64,7 @@ extension AXManager {
     ) {
         guard result.didAttemptWrite,
               isWindowParked?(result.windowId) == true,
+              !hasDeferredPark(for: result.windowId),
               let target = parkLedger.parkTarget(matching: result)
         else { return }
         let position = SkyLightPositionTarget(

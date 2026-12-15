@@ -60,7 +60,7 @@ final class LayoutDiffExecutor {
             }
             guard let axRef else {
                 controller.shellAppWindowManager.setFrame(
-                    change.frame,
+                    change.applicationFrame,
                     for: change.token,
                     components: change.components
                 )
@@ -68,17 +68,15 @@ final class LayoutDiffExecutor {
             }
             let forceNativeFullscreenRestoreApply = refreshController
                 .consumeNativeFullscreenRestoredFrameApply(for: change.token)
-            if change.forceApply {
-                controller.axManager.forceApplyNextFrame(for: change.token.windowId)
-            }
-            if forceNativeFullscreenRestoreApply {
+            if change.forceApply || forceNativeFullscreenRestoreApply {
                 controller.axManager.forceApplyNextFrame(for: change.token.windowId)
             }
             let frameUpdate = AXFrameApplicationTarget(
                 pid: change.token.pid,
                 window: axRef,
-                frame: change.frame,
+                frame: change.applicationFrame,
                 components: change.components,
+                restoresNativeFullscreen: forceNativeFullscreenRestoreApply,
                 allowsPostConfirmationReversion: change.allowsPostConfirmationReversion,
                 widthPresetGeneration: change.widthPresetGeneration
             )

@@ -5,6 +5,11 @@ import CoreGraphics
 import Foundation
 
 enum NiriMonitorPlaneGeometry {
+    static func overlaps(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+        let overlap = lhs.intersection(rhs)
+        return !overlap.isEmpty
+    }
+
     static func sharedHorizontalEdge(of source: CGRect, with other: CGRect) -> AxisHideEdge? {
         guard min(source.maxY, other.maxY) > max(source.minY, other.minY) else { return nil }
         if source.minX == other.maxX { return .minimum }
@@ -15,8 +20,8 @@ enum NiriMonitorPlaneGeometry {
     static func sharedHorizontalOverflowEdge(
         _ frame: CGRect, source: HiddenPlacementMonitorContext, monitors: [HiddenPlacementMonitorContext]
     ) -> AxisHideEdge? {
-        guard !source.frame.contains(frame), !frame.intersection(source.frame).isEmpty else { return nil }
-        for monitor in monitors where monitor.id != source.id && !frame.intersection(monitor.frame).isEmpty {
+        guard !source.frame.contains(frame), overlaps(frame, source.frame) else { return nil }
+        for monitor in monitors where monitor.id != source.id && overlaps(frame, monitor.frame) {
             if let edge = sharedHorizontalEdge(of: source.frame, with: monitor.frame) { return edge }
         }
         return nil

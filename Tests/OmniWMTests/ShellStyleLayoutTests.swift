@@ -616,12 +616,14 @@ final class ShellStyleLayoutTests: XCTestCase {
             XCTAssertTrue(strings.contains("row-hot=cpu:\((value ?? 0) >= 90)"))
             XCTAssertTrue(strings.contains("history=0:nil:nil"))
         }
+        let interval = try ShellRenderedWidget.bundledNumber("module.interval", requiring: "stats", from: "stats")
         for variant in ["gauge", "graph"] {
             widget.set("settings") { ShellServiceValue.object(["variant": .text(variant)]).write(to: &$0) }
             widget.set("gpu") { $0.number(0) }
             widget.set("disk") { $0.number(34) }
             networkFixture(widget)
             for value in 1 ... 35 {
+                widget.set("seconds") { $0.number(Double(value) * interval) }
                 widget.set("cpu") { $0.number(Double(value)) }
                 widget.render(bar)
             }
@@ -795,6 +797,9 @@ final class ShellStyleLayoutTests: XCTestCase {
                             case "input-source": [.inputSource]
                             case "privacy": [.privacy]
                             case "world-clock": [.seconds]
+                            case "stats" where variant == "graph"
+                                && (!vertical || ["wayline", "nocturne", "celestial"].contains(profile)):
+                                [.cpu, .memory, .seconds]
                             case "stats": [.cpu, .memory]
                             default: []
                             }

@@ -4,6 +4,27 @@
 import AppKit
 import OmniWMIPC
 
+struct ShellBitmapSet {
+    private(set) var live: Set<String> = []
+    private var retired: Set<String> = []
+
+    mutating func replace(with bitmaps: Set<String>) -> Set<String> {
+        let stale = retired.subtracting(bitmaps)
+        retired = live.subtracting(bitmaps)
+        live = bitmaps
+        return stale
+    }
+
+    mutating func publish(_ bitmaps: [String: CGImage], to set: (CGImage?, String) -> Void) {
+        for (id, image) in bitmaps where !live.contains(id) {
+            set(image, id)
+        }
+        for id in replace(with: Set(bitmaps.keys)) {
+            set(nil, id)
+        }
+    }
+}
+
 struct ShellDragState: Equatable {
     var sources: Set<WindowToken> = []
     var highlights: [WorkspaceBarDropHighlight] = []

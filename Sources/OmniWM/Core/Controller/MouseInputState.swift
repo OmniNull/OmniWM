@@ -76,6 +76,7 @@ struct MouseInputState {
         var adoptionStartFrame: CGRect?
         var pendingWriteStartFrame: CGRect?
         var lateResize = false
+        var pressFrame: CGRect?
         var liveStartFrame: CGRect?
         var dwindleResizeWorkspaceId: WorkspaceDescriptor.ID?
         var liveDrag = false

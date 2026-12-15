@@ -100,6 +100,7 @@ extension WorkspaceBarManager {
         }
         controller?.appThemeShellIsOff { [weak self] in self?.appThemeFallbackTheme() ?? .native }
         setShellBadgeDemand(false)
+        stopStatusItems()
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()
     }
 
@@ -152,6 +153,7 @@ extension WorkspaceBarManager {
             self?.refreshShellPermissionStyleReceipts(settings.shellPermissions)
         }
         host.onBadgesDemandChange = { [weak self] in self?.setShellBadgeDemand($0) }
+        configureStatusItemBridge(for: host)
         host.onBarWindowLayoutDemandChange = { [weak self] demanded in
             guard let controller = self?.controller else { return }
             controller.barWindowLayoutDemanded = demanded
@@ -257,6 +259,7 @@ extension WorkspaceBarManager {
         }
         host.onConfigChange = { [weak self] config in
             self?.shellConfiguration.adopt(config)
+            self?.statusItemBridge?.updateTargets(from: config)
             self?.updateShellTheme(config)
             NotificationCenter.default.post(name: .shellConfigDidChange, object: nil)
             self?.applyShellProfile(config)
@@ -266,20 +269,6 @@ extension WorkspaceBarManager {
             }
             self?.controller?.mouseEventHandler.reconcileMouseMoveSubscription()
             self?.controller?.commandPaletteController.prewarmShell(from: self)
-        }
-    }
-
-    static func presentReplacedShellDefaults(_ backups: [URL]) {
-        Log.shell.notice("Replaced edited default shell files; kept \(backups.map(\.lastPathComponent))")
-        Task { @MainActor in
-            let alert = NSAlert()
-            alert.messageText = "OmniWM updated its default shell files"
-            alert.informativeText = "Files you had edited in the shell’s default folder were replaced. Your versions are kept next to them with “.edited” in their names."
-            alert.addButton(withTitle: "Show in Finder")
-            alert.addButton(withTitle: "OK")
-            if alert.runModal() == .alertFirstButtonReturn {
-                NSWorkspace.shared.activateFileViewerSelecting(backups)
-            }
         }
     }
 

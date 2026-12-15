@@ -43,7 +43,7 @@ final class AXManager {
     let managedWindowBindings = AXManagedWindowBindings()
     let frameLedger = AXFrameApplicationLedger()
     var workspaceFrameSettlements: [AXFrameSettlement] = []
-    var deferredParkRequests: [AXFrameApplicationRequest] = []
+    var deferredParkRequests: [(request: AXFrameApplicationRequest, moveViaSkyLight: Bool)] = []
     var deferredParkAwaitedWindowIds: Set<Int> = []
     var deferredParkTimeout: Task<Void, Never>?
     private var pendingFrameRetryTasksByWindowId: [Int: Task<Void, Never>] = [:]
@@ -386,6 +386,9 @@ extension AXManager {
         pendingFrameRetryGenerationByWindowId[windowId] = generation
         pendingFrameRetryRequestsByWindowId[windowId] = retry
         pendingFrameRetryTasksByWindowId[windowId] = Task { @MainActor [weak self] in
+            if retry.delay > .zero {
+                try? await Task.sleep(for: retry.delay)
+            }
             guard let self, !Task.isCancelled else { return }
             let currentWindowId = self.frameLedger.resolvedWindowId(for: windowId)
             guard self.pendingFrameRetryGenerationByWindowId[currentWindowId] == generation else { return }

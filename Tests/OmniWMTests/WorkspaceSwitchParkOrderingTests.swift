@@ -14,14 +14,90 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
     private let incomingPid: pid_t = 818_002
     private let incomingWindowId = 818_102
 
+    func testNiriColumnParkWaitsForTheIncomingColumnInTheSameWorkspace() async throws {
+        let created = try await AppAXContextRegistry.getOrCreate(.current, pid: incomingPid)
+        let context = try XCTUnwrap(created)
+        defer { context.destroy() }
+        let controller = WindowAdmissionTestSupport.controller(prefix: "NiriColumnParkOrdering")
+        let manager = controller.workspaceManager
+        let frame = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let monitor = Monitor(
+            id: .init(displayId: displayId), displayId: displayId, frame: frame, visibleFrame: frame,
+            hasNotch: false, name: "NiriColumnParkOrdering"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        XCTAssertTrue(manager.setActiveWorkspace(workspace, on: monitor.id))
+        XCTAssertTrue(controller.isNiriStrip(workspace))
+        let outgoing = WindowToken(pid: outgoingPid, windowId: outgoingWindowId)
+        let incoming = WindowToken(pid: incomingPid, windowId: incomingWindowId)
+        _ = WindowAdmissionTestSupport.track(outgoing, in: workspace, controller: controller)
+        _ = WindowAdmissionTestSupport.track(incoming, in: workspace, controller: controller)
+        let column = frame.insetBy(dx: 32, dy: 16)
+        controller.layoutRefreshController.fastFrameProvider = { _, _ in column }
+        manager.setHiddenState(HiddenState(
+            proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .layoutTransient(.left)
+        ), for: incoming)
+        let snapshot = LayoutMonitorSnapshot(
+            monitorId: monitor.id, displayId: displayId, frame: frame, visibleFrame: frame,
+            workingFrame: column, fullscreenLayoutFrame: frame, scale: 1, orientation: .horizontal
+        )
+        let diff = WorkspaceLayoutDiff(
+            frameChanges: [.init(token: incoming, frame: column, forceApply: false)],
+            visibilityChanges: [.hide(outgoing, side: .right), .show(incoming)]
+        )
+        var plan = WorkspaceLayoutPlan(
+            workspaceId: workspace, monitor: snapshot, sessionPatch: .init(workspaceId: workspace, viewportState: nil),
+            diff: diff
+        )
+        func apply(_ plan: WorkspaceLayoutPlan) {
+            var application = LayoutVisibilityApplication(
+                plan: plan, monitor: monitor, controller: controller,
+                refreshController: controller.layoutRefreshController
+            )
+            application.execute()
+        }
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        apply(plan)
+
+        XCTAssertNil(manager.hiddenState(for: incoming))
+        XCTAssertEqual(controller.axManager.pendingFrameWrite(for: incomingWindowId), column)
+        XCTAssertNotNil(controller.axManager.pendingParkFrameRequest(for: outgoingWindowId))
+
+        let adjusted = column.insetBy(dx: 8, dy: 0)
+        plan.diff.visibilityChanges = [.hide(outgoing, side: .right)]
+        plan.diff.frameChanges = [.init(token: incoming, frame: adjusted, forceApply: false)]
+        apply(plan)
+        XCTAssertEqual(controller.axManager.pendingFrameWrite(for: incomingWindowId), adjusted)
+        XCTAssertFalse(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
+        controller.axManager.releaseDeferredParkFrames(force: true)
+        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
+    }
+
     func testOutgoingParkWaitsForIncomingFrameWrite() throws {
         let staged = try stageWorkspaceSwitch()
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
 
         staged.controller.axManager.handleFrameApplyResults([
             WindowAdmissionTestSupport.successfulFrameResult(request: staged.incomingWrite)
         ])
 
         XCTAssertNil(staged.controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
+        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
+    }
+
+    func testRevealingAWindowCancelsItsDeferredSkyLightMove() throws {
+        let staged = try stageWorkspaceSwitch()
+        let manager = staged.controller.axManager
+        manager.unsuppressFrameWrites([(staged.outgoing.pid, staged.outgoing.windowId)])
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        manager
+            .handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: staged.incomingWrite)])
+        XCTAssertNil(manager.pendingParkFrameRequest(for: staged.outgoing.windowId))
+        XCTAssertFalse(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
     }
 
     func testOutgoingParkKeepsWaitingWhileIncomingWriteRetries() throws {

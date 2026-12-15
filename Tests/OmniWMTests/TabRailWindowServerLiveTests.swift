@@ -95,7 +95,7 @@ import XCTest
             let cachedFrame = window.frame
             assertWindowServerBounds(of: window)
 
-            let ticked = start.offsetBy(dx: 120, dy: 0)
+            let ticked = start.offsetBy(dx: 120.25, dy: 0)
             manager.applyAnimationGeometry([TabRailGeometryCommand(
                 key: key,
                 tileFrame: ticked,

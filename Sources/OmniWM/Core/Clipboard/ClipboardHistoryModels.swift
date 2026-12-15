@@ -92,7 +92,7 @@ struct ClipboardHistoryContent: Codable, Equatable, Sendable {
     let itemIndex: Int
     let type: String
     let kind: ClipboardContentKind
-    let data: Data
+    var data: Data
 }
 
 struct ClipboardHistoryItem: Codable, Identifiable, Equatable, Sendable {

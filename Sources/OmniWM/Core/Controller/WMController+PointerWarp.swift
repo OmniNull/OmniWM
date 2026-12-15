@@ -88,6 +88,31 @@ extension WMController {
         return NSScreen.screens.first(where: { $0.displayId == monitor.displayId })
     }
 
+    func retryDeferredNiriFocusWarp() {
+        guard let warp = deferredNiriFocusWarp else { return }
+        guard workspaceManager.nativeManagedFocusToken == warp.token,
+              workspaceManager.workspace(for: warp.token) == warp.workspaceId,
+              workspaceManager.monitorIdShowingWorkspace(warp.workspaceId) != nil
+        else {
+            deferredNiriFocusWarp = nil
+            return
+        }
+        guard !niriLayoutHandler.hasScrollAnimation(for: warp.workspaceId) else { return }
+        finishNiriFocusWarp(in: warp.workspaceId)
+    }
+
+    func finishNiriFocusWarp(in workspaceId: WorkspaceDescriptor.ID) {
+        guard moveMouseToFocusedWindowEnabled,
+              workspaceManager.pendingFocusedToken == nil,
+              let token = workspaceManager.nativeManagedFocusToken,
+              workspaceManager.workspace(for: token) == workspaceId
+        else { return }
+
+        deferredNiriFocusWarp = nil
+        guard isManagedWindowDisplayable(token), intentLedger.allowsMouseToFocusedWarp(for: token) else { return }
+        moveMouseToWindow(token, preferredFrame: preferredKeyboardFocusFrame(for: token))
+    }
+
     func moveMouseToWindow(_ handle: WindowHandle, preferredFrame: CGRect? = nil) {
         moveMouseToWindow(handle.id, preferredFrame: preferredFrame)
     }

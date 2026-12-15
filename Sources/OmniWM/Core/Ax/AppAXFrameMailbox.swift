@@ -269,7 +269,9 @@ final class AppAXFrameMailbox {
             ]
         )
     }
+}
 
+extension AppAXFrameMailbox {
     func finish(drainId: UInt64, results: [AXFrameApplyResult]) -> Outcome {
         guard let drain = activeDrain, drain.id == drainId else {
             return Outcome(drain: nil, deliveries: [])
@@ -285,7 +287,8 @@ final class AppAXFrameMailbox {
                 : skippedFrameApplyResult(for: items[index].request, reason: .cancelled)
             resolve(items[index], result: result, deliveries: &deliveries)
         }
-        let nextDrain = startDrainIfIdle()
+        let rotates = lane == .ordinary && previousPendingCount > 1 && items.count > 1
+        let nextDrain = startDrainIfIdle(startingWith: rotates ? nextLeader(after: results) : nil)
         AppAXContextRuntimeMetrics.shared.noteDepthChange(
             lane: lane,
             pendingDelta: pendingCount - previousPendingCount,
@@ -330,9 +333,40 @@ final class AppAXFrameMailbox {
         return cancelAll()
     }
 
-    private func startDrainIfIdle() -> Drain? {
+    func nextLeader(after results: [AXFrameApplyResult]) -> Int? {
+        var writer: Int?
+        for index in results.indices where results[index].didAttemptWrite {
+            writer = results[index].windowId
+            break
+        }
+        guard let writer else { return nil }
+        var successor: Int?
+        var first: Int?
+        for index in results.indices {
+            guard !results[index].didAttemptWrite, results[index].writeResult.failureReason == .cancelled else {
+                continue
+            }
+            let id = results[index].windowId
+            guard pendingByWindowId.index(forKey: id) != nil else { continue }
+            if id > writer {
+                successor = min(successor ?? id, id)
+            } else {
+                first = min(first ?? id, id)
+            }
+        }
+        return successor ?? first
+    }
+
+    private func startDrainIfIdle(startingWith windowId: Int? = nil) -> Drain? {
         guard !isStopped, activeDrain == nil, !pendingByWindowId.isEmpty else { return nil }
-        let drain = Drain(id: nextDrainId, items: Array(pendingByWindowId.values))
+        var items = ContiguousArray(pendingByWindowId.values)
+        if let windowId {
+            for index in items.indices where items[index].request.windowId == windowId {
+                items.swapAt(0, index)
+                break
+            }
+        }
+        let drain = Drain(id: nextDrainId, items: Array(items))
         nextDrainId &+= 1
         pendingByWindowId.removeAll(keepingCapacity: true)
         activeDrain = drain

@@ -98,6 +98,23 @@ struct AXRecentFrameWriteFailure {
         return observedFrame
     }
 
+    mutating func recheckDisplayClamp(_ pid: pid_t, _ window: AXWindowRef, _ minimum: CGSize, _ display: CGSize) {
+        guard self.pid == pid, reason == .verificationMismatch, settersSucceeded, components == .all,
+              let observed = enforcedSizeClamp(for: targetFrame),
+              sameAXWindowIdentity(expectedWindow, window)
+        else { return }
+        func refusedAxis(_ actual: CGFloat, _ target: CGFloat, _ learned: CGFloat, _ available: CGFloat) -> Bool {
+            actual > target + FrameTolerance.frameWrite &&
+                abs(actual - learned) < FrameTolerance.frameWrite &&
+                abs(learned - available) < FrameTolerance.frameWrite
+        }
+        if refusedAxis(observed.width, targetFrame.width, minimum.width, display.width)
+            || refusedAxis(observed.height, targetFrame.height, minimum.height, display.height)
+        {
+            isTerminalRefusal = false
+        }
+    }
+
     func retainsTerminalSizeRefusal(
         components: AXFrameComponents,
         enforcedSizeTarget: CGRect? = nil

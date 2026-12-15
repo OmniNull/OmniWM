@@ -7,6 +7,7 @@ import QuartzCore
 
 struct TitleBarHit: Equatable {
     enum BarPlacement: Equatable {
+        case otherWindow
         case windowHasNoBar
         case outsideBar
         case insideBar(elementWithinBar: Bool)
@@ -60,7 +61,8 @@ enum TitleBarHitTest {
         switch hit.placement {
         case .windowHasNoBar:
             return isWindowBackground(role: hit.role)
-        case .outsideBar:
+        case .otherWindow,
+             .outsideBar:
             return false
         case let .insideBar(elementWithinBar):
             return isWindowBackground(role: hit.role)
@@ -68,9 +70,11 @@ enum TitleBarHitTest {
         }
     }
 
-    static func hit(pid: pid_t, at point: CGPoint) -> TitleBarHit? {
+    static func hit(pid: pid_t, at point: CGPoint, expectedWindow: AXUIElement?) -> TitleBarHit? {
         let probe = AccessibilityProbe(deadline: CACurrentMediaTime() + budget)
-        let hit = probe.hit(pid: pid, at: ScreenCoordinateSpace.toWindowServer(point: point))
+        let hit = probe.hit(
+            pid: pid, at: ScreenCoordinateSpace.toWindowServer(point: point), expectedWindow: expectedWindow
+        )
         return probe.ranOutOfTime || probe.readFailed ? nil : hit
     }
 
@@ -95,15 +99,19 @@ private final class AccessibilityProbe {
         self.deadline = deadline
     }
 
-    func hit(pid: pid_t, at location: CGPoint) -> TitleBarHit? {
+    func hit(pid: pid_t, at location: CGPoint, expectedWindow: AXUIElement?) -> TitleBarHit? {
         let app = AXUIElementCreateApplication(pid)
         guard limit(app) else { return nil }
         var found: AXUIElement?
         guard AXUIElementCopyElementAtPosition(app, Float(location.x), Float(location.y), &found) == .success,
               let element = found
         else { return nil }
+        let owner = window(of: element)
+        if let expectedWindow, let owner, !CFEqual(owner, expectedWindow) {
+            return TitleBarHit(role: nil, placement: .otherWindow)
+        }
         let role = string(element, kAXRoleAttribute)
-        guard let bar = window(of: element).flatMap(barFrame(of:)) else {
+        guard let bar = owner.flatMap(barFrame(of:)) else {
             return TitleBarHit(role: role)
         }
         guard bar.contains(location) else {

@@ -8,14 +8,10 @@ struct WorkspaceBarAutoHideTarget {
     let monitorFrame: CGRect
     let activationRegions: [CGRect]
     let retentionRegions: [CGRect]
-    var isVisible: Bool
-    var isPinned: Bool
 
-    init(monitor: Monitor, frames: [CGRect], resolved: ResolvedBarSettings, isVisible: Bool, isPinned: Bool) {
+    init(monitor: Monitor, frames: [CGRect], resolved: ResolvedBarSettings) {
         id = monitor.id
         monitorFrame = monitor.frame
-        self.isVisible = isVisible
-        self.isPinned = isPinned
         let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
         let regions = frames.map { geometry.autoHideRegions(frame: $0, monitor: monitor, resolved: resolved) }
         activationRegions = regions.map(\.activation)
@@ -40,19 +36,48 @@ struct WorkspaceBarAutoHideTarget {
     }
 }
 
-struct WorkspaceBarAutoHideState {
-    private(set) var revealed: Set<Monitor.ID> = []
-
-    func desired(targets: [WorkspaceBarAutoHideTarget], pointer: CGPoint) -> Set<Monitor.ID> {
-        Set(targets.filter { target in
-            target.activates(pointer)
-                || ((revealed.contains(target.id) || target.isVisible)
-                    && (target.isPinned || target.retains(pointer)))
-        }.map(\.id))
+struct WorkspaceBarAutoHideState: ~Copyable {
+    private struct Presentation {
+        var isVisible = false
+        var isPinned = false
     }
 
-    mutating func update(targets: [WorkspaceBarAutoHideTarget], pointer: CGPoint) {
-        revealed = desired(targets: targets, pointer: pointer)
+    private(set) var targets: [WorkspaceBarAutoHideTarget] = []
+    private var presentations: [Presentation] = []
+    private(set) var revealed: Set<Monitor.ID> = []
+
+    mutating func replaceTargets(_ targets: [WorkspaceBarAutoHideTarget]) {
+        self.targets = targets
+        presentations.removeAll(keepingCapacity: true)
+        presentations.append(contentsOf: repeatElement(Presentation(), count: targets.count))
+    }
+
+    mutating func setPresentation(at index: Int, isVisible: Bool, isPinned: Bool) {
+        presentations[index] = Presentation(isVisible: isVisible, isPinned: isPinned)
+    }
+
+    func isVisible(on id: Monitor.ID) -> Bool? {
+        guard let index = targets.firstIndex(where: { $0.id == id }) else { return nil }
+        return presentations[index].isVisible
+    }
+
+    func desired(pointer: CGPoint) -> Set<Monitor.ID> {
+        var desired: Set<Monitor.ID> = []
+        for index in targets.indices {
+            let target = targets[index]
+            let presentation = presentations[index]
+            if target.activates(pointer)
+                || ((revealed.contains(target.id) || presentation.isVisible)
+                    && (presentation.isPinned || target.retains(pointer)))
+            {
+                desired.insert(target.id)
+            }
+        }
+        return desired
+    }
+
+    mutating func update(pointer: CGPoint) {
+        revealed = desired(pointer: pointer)
     }
 
     mutating func setRevealed(_ isRevealed: Bool, for id: Monitor.ID) {

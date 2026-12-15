@@ -48,15 +48,18 @@ extension ShellAppWindowManager {
         to workspace: WorkspaceDescriptor.ID? = nil,
         shouldClose: (() -> Bool)? = nil
     ) -> WindowToken? {
+        let floats = !controller.settings.tileSettingsWindow
         guard let workspace = workspace ?? controller.activeWorkspace()?.id,
               let token = admit(
                   window, metadata: HostedWindowMetadata(
                       appId: HostedWindowMetadata.settingsAppID, title: window.title, minimumSize: window.minSize,
-                      icon: HostedWindowMetadata.settingsIcon, admitsFloating: true
+                      icon: HostedWindowMetadata.settingsIcon, admitsFloating: floats
                   ),
                   to: workspace
               ) else { return nil }
-        controller.workspaceManager.updateFloatingGeometry(frame: window.frame, for: token)
+        if floats {
+            controller.workspaceManager.updateFloatingGeometry(frame: window.frame, for: token)
+        }
         controller.workspaceManager.setWindowMinimized(window.isMiniaturized, token: token, source: .service)
         controller.ownedWindowRegistry.setManagedFocusRecoverySuppressed(false, for: window)
         closeGuards[token] = shouldClose

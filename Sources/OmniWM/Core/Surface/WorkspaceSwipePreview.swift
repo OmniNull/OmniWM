@@ -21,11 +21,7 @@ final class WorkspaceSwipePreview {
             let pixels = WorkspaceSwipeDisplaySnapshot.pixelSize(
                 of: frame, scale: WorkspaceSwipeDisplaySnapshot.captureScale(backingScale)
             )
-            return OverviewPreviewRequest(
-                handle: handle,
-                pixelWidth: pixels.width,
-                pixelHeight: pixels.height
-            )
+            return OverviewPreviewRequest(handle: handle, pixelWidth: pixels.width, pixelHeight: pixels.height)
         }
     }
 
@@ -95,6 +91,7 @@ final class WorkspaceSwipePreview {
     private var destinationLayer: CALayer?
     var contents: [WindowHandle: [Content]] = [:]
     private(set) var isWarming = false
+    var onFrameAvailable: (@MainActor () -> Void)?
 
     var isVisible: Bool {
         panel?.isVisible == true
@@ -125,6 +122,7 @@ final class WorkspaceSwipePreview {
         )
         capture.onPreview = { [weak self] handle, frame in
             self?.updatePreview(frame, for: handle)
+            if frame != nil, let notify = self?.onFrameAvailable { Task { notify() } }
         }
         capture.onReadinessChange = { [weak self] in self?.finishWarmupIfReady() }
     }
@@ -298,6 +296,7 @@ final class WorkspaceSwipePreview {
     }
 
     func stop() {
+        onFrameAvailable = nil
         isWarming = false
         let previous = presentation
         let snapshot = sourceSnapshotLayer == nil ? nil : sourceSnapshot
@@ -388,6 +387,8 @@ extension WorkspaceSwipePreview {
             sourceSnapshot = snapshot
             if let scene, scene.key == key {
                 adoptSourceSnapshot(snapshot, for: scene)
+            } else {
+                onFrameAvailable?()
             }
         }
     }

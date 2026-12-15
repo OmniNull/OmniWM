@@ -10,6 +10,83 @@ import XCTest
 final class DisplayConfigurationTransientSampleTests: XCTestCase {
     private var sampledMonitors: [Monitor] = []
 
+    func testMenuBarTransitionsReconcileOnlyTheStaleTopEdge() {
+        let screen = CGRect(x: 1440, y: 900, width: 1680, height: 1050)
+        let bounds = CGRect(x: 1440, y: -1050, width: 1680, height: 1050)
+        let hidden = CGRect(x: 1480, y: 934, width: 1640, height: 1016)
+        let shown = CGRect(x: 1480, y: 934, width: 1640, height: 986)
+        func window(_ owner: String, _ frame: CGRect) -> [String: Any] {
+            [
+                kCGWindowOwnerName as String: owner,
+                kCGWindowLayer as String: CGWindowLevelForKey(.mainMenuWindow),
+                kCGWindowBounds as String: frame.dictionaryRepresentation
+            ]
+        }
+        let menu = CGRect(origin: bounds.origin, size: CGSize(width: bounds.width, height: 30))
+        let overlay = window("Overlay", CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: 35))
+        let otherDisplay = window("Window Server", menu.offsetBy(dx: -bounds.minX, dy: -bounds.minY))
+        var restoring = MenuBarInsetSample(autoHides: false) {
+            [overlay, otherDisplay, window("Window Server", menu)]
+        }
+        var hiding = MenuBarInsetSample(autoHides: true) {
+            [window("Window Server", menu.offsetBy(dx: 0, dy: -menu.height))]
+        }
+        XCTAssertEqual(restoring.visibleFrame(hidden, screen: screen, safeAreaTop: 0, displayBounds: bounds), shown)
+        XCTAssertEqual(hiding.visibleFrame(shown, screen: screen, safeAreaTop: 0, displayBounds: bounds), hidden)
+        XCTAssertEqual(hiding.visibleFrame(shown, screen: screen, safeAreaTop: 30, displayBounds: bounds), shown)
+        let reserved = shown.insetBy(dx: 0, dy: 5)
+        XCTAssertEqual(hiding.visibleFrame(reserved, screen: screen, safeAreaTop: 0, displayBounds: bounds), reserved)
+
+        var missing = MenuBarInsetSample(autoHides: false) {
+            [overlay, otherDisplay, window("Window Server", menu.offsetBy(dx: 0, dy: -menu.height))]
+        }
+        XCTAssertEqual(missing.visibleFrame(hidden, screen: screen, safeAreaTop: 0, displayBounds: bounds), hidden)
+    }
+
+    func testMissingOrUnrelatedWindowDataKeepsTheReportedFrame() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let bar = CGRect(origin: screen.origin, size: CGSize(width: screen.width, height: 30))
+        let window: [String: Any] = [
+            kCGWindowOwnerName as String: "Window Server",
+            kCGWindowLayer as String: CGWindowLevelForKey(.normalWindow),
+            kCGWindowBounds as String: bar.dictionaryRepresentation
+        ]
+        var menu = window
+        menu[kCGWindowLayer as String] = Int64(CGWindowLevelForKey(.mainMenuWindow))
+        var malformed = menu
+        malformed[kCGWindowBounds as String] = NSNull()
+        var unrelated = MenuBarInsetSample(autoHides: false) { [window, malformed] }
+        var missing = MenuBarInsetSample(autoHides: false) { nil }
+        var matching = MenuBarInsetSample(autoHides: false) { [window, malformed, menu] }
+        var expected = screen
+        expected.size.height -= bar.height
+
+        XCTAssertEqual(unrelated.visibleFrame(screen, screen: screen, safeAreaTop: 0, displayBounds: screen), screen)
+        XCTAssertEqual(missing.visibleFrame(screen, screen: screen, safeAreaTop: 0, displayBounds: screen), screen)
+        XCTAssertEqual(matching.visibleFrame(screen, screen: screen, safeAreaTop: 0, displayBounds: screen), expected)
+    }
+
+    func testWindowInventoryIsLazyAndSharedAcrossDisplaysInOneSample() {
+        var reads = 0
+        var sample = MenuBarInsetSample(autoHides: false) {
+            reads += 1
+            return []
+        }
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 870)
+        XCTAssertEqual(sample.visibleFrame(visible, screen: screen, safeAreaTop: 0, displayBounds: screen), visible)
+        XCTAssertEqual(sample.visibleFrame(screen, screen: screen, safeAreaTop: 30, displayBounds: screen), screen)
+        XCTAssertEqual(reads, 0)
+
+        for display in [screen, screen.offsetBy(dx: screen.width, dy: 0)] {
+            XCTAssertEqual(
+                sample.visibleFrame(display, screen: display, safeAreaTop: 0, displayBounds: display),
+                display
+            )
+        }
+        XCTAssertEqual(reads, 1)
+    }
+
     func testStartingObservationReconcilesMenuBarInsetThatSettledAfterServiceStart() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "DisplayConfigurationTransientSampleTests")
         let lifecycle = controller.serviceLifecycleManager

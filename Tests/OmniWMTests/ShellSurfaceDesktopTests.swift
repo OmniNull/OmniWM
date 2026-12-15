@@ -202,9 +202,6 @@ final class ShellSurfaceDesktopTests: XCTestCase {
         let dialogs = install(desktop, on: manager, settings: fixture.controller.settings)
         let commands = Commands()
         try writeScript(in: root.appendingPathComponent("widgets/\(name)"), name: name, commands: commands)
-        var config = ShellConfig()
-        config.directories = [root]
-        manager.commandPaletteConfigCache = config
         let panel = try fixture.show()
         let presenter = try XCTUnwrap(fixture.palette.presentation.shell)
         let package = try XCTUnwrap(presenter.package)

@@ -40,6 +40,15 @@ struct ShellIslandGeometry: Equatable, Sendable {
 @MainActor
 final class ShellIslandPanel: ShellFocusPanel {
     private var lastEnvelope: (requested: CGRect, observed: CGRect)?
+    var paintedRegions: (@MainActor () -> [CGRect])?
+
+    override var usesAlphaForMousePassThrough: Bool {
+        true
+    }
+
+    override func paintsContent(at point: CGPoint) -> Bool {
+        paintedRegions.map { $0().contains { $0.contains(point) } } ?? true
+    }
 
     init(content: NSView) {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -114,6 +123,7 @@ final class ShellIsland {
         surface.onFocusChange = { [weak self] focused in self?.onFocusChange?(focused) }
         surface.onResourceDropRegistrationChange = { [weak self] in self?.onInputChange?() }
         panel.onBlur = { [weak self] in self?.onBlur?() }
+        panel.paintedRegions = { [weak self] in self?.regions ?? [] }
         register()
         panel.setEnvelope(geometry.frame)
         updateStage()
@@ -190,7 +200,7 @@ final class ShellIsland {
                 capturePolicy: .excluded,
                 suppressesManagedFocusRecovery: panel.acceptsDeclaredFocus
             ),
-            regionProvider: { [weak self] in self?.regions ?? [] }
+            regionProvider: panel.paintedRegions
         )
     }
 
@@ -230,6 +240,7 @@ final class ShellIsland {
         surface.onResourceDragEnd = nil
         surface.onMove = nil
         panel.onBlur = nil
+        panel.paintedRegions = nil
         surface.setVisible(false)
         outsidePresses.removeAll()
         registry.unregister(panel)

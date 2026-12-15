@@ -11,10 +11,21 @@ from typing import NamedTuple, Optional
 
 NS_PER_SECOND = 1_000_000_000
 NS_PER_MS = 1_000_000
+US_PER_MS = 1_000
 TICK_ROUNDING_NS = NS_PER_MS // 2
 RAISE_CASE = "raise-all-floating"
 SLIDE_CASE = "workspace-slide"
 WORKSPACE_TRACE = "Trackpad Scroll Trace"
+FOCUS_TRACE = "Focus Pipeline Timing"
+WRITE_TRACE = "AX Write Latency"
+WRITE_PHASES = {
+    "first attempt queue": "queue_us",
+    "pre-read": "pre_read_us",
+    "size": "size_us",
+    "position": "position_us",
+    "verification": "verification_us",
+    "total": "total_us",
+}
 ENDPOINTS = {
     "reply": "t_reply_ns",
     "focus event": "t_focus_event_ns",
@@ -105,9 +116,52 @@ def rate_window(trials):
     return sum(trial["outcome"] == "verified" for trial in trials), elapsed
 
 
+def focus_fields(raw):
+    kind = raw["kind"]
+    window = None if kind == "ax-fact-read" and raw["win"] == "none" else int(raw["win"])
+    row = {"kind": kind, "pid": int(raw["pid"]), "win": window}
+    if kind == "activation-commit":
+        row["t_ns"] = int(raw["t_ns"])
+    elif kind in {"ax-fact-read", "focus-projection"}:
+        row["t_ns"] = int(raw["start_ns"])
+        row["end_ns"] = int(raw["end_ns"])
+        if row["end_ns"] < row["t_ns"]:
+            raise ValueError("reversed focus span")
+        if kind == "focus-projection":
+            row["event_id"] = raw["event_id"]
+    else:
+        raise ValueError("unknown focus stage")
+    return row
+
+
+def write_fields(raw):
+    if raw["event"] == "batch":
+        return None
+    if raw["event"] != "attempt" or raw["lane"] not in {"ordinary", "park"}:
+        raise ValueError("unknown AX write")
+    row = {key: int(raw[key]) for key in ("pid", "win", "t_ns", "attempt")}
+    row["lane"] = raw["lane"]
+    row["failed"] = raw["outcome"].startswith("failure/")
+    if row["attempt"] < 0 or (not row["failed"] and raw["outcome"] != "success"):
+        raise ValueError("invalid AX attempt")
+    for key in WRITE_PHASES.values():
+        if key == "pre_read_us" and key not in raw:
+            continue
+        value = float(raw[key])
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("invalid AX duration")
+        if key != "queue_us" or row["attempt"] == 1:
+            row[key] = value
+    return row
+
+
 def trace_fields(section, line):
     words = line.split()
     raw = dict(word.split("=", 1) for word in words if "=" in word)
+    if section == FOCUS_TRACE:
+        return focus_fields(raw)
+    if section == WRITE_TRACE:
+        return write_fields(raw)
     if section == WORKSPACE_TRACE:
         if words[1:2] == ["workspace-presentation"] and raw["renderer"] == "preview":
             return {"t_ns": int(raw["observedNs"]), "action": raw["action"]}
@@ -135,7 +189,7 @@ def read_trace(lines):
             section = line[3:-3]
             if section == "Trace Data Truncated":
                 problems.append("trace truncated (byte budget)")
-            if section in TRACE_SECTIONS or section == WORKSPACE_TRACE:
+            if section in TRACE_SECTIONS or section in {WORKSPACE_TRACE, FOCUS_TRACE, WRITE_TRACE}:
                 sections.setdefault(section, [])
         elif line.startswith("incomplete=true "):
             problems.append(f"{section}: {line}")
@@ -175,7 +229,39 @@ def workspace_route(trial, command, sections):
     return "unknown (no destination witness)"
 
 
-def attributable_attempt(trial, sections):
+def focus_event_ids(path):
+    ids = {}
+    if not path.is_file():
+        return ids
+    with path.open(encoding="utf-8") as source:
+        for line in source:
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if event["channel"] == "focus":
+                time = event["t_ns"]
+                ids[time] = event.get("id") if time not in ids else None
+    return ids
+
+
+def focus_samples(rows, trial, event_ids):
+    reads = [trial_duration_ms(row["t_ns"], row["end_ns"]) for row in rows if row["kind"] == "ax-fact-read"]
+    commits = [row["t_ns"] for row in rows if row["kind"] == "activation-commit"]
+    received = trial.get("t_focus_event_ns")
+    event_id = event_ids.get(received) if received is not None else None
+    projections = [row for row in rows if row["kind"] == "focus-projection" and row["event_id"] == event_id]
+    samples = {"AX fact read": reads, "send to activation commit": [],
+               "matched projection": [], "projection end to receipt": []}
+    if len(commits) == 1:
+        samples["send to activation commit"].append(trial_duration_ms(trial["t_send_ns"], commits[0]))
+    if event_id and len(projections) == 1 and projections[0]["end_ns"] <= received <= trial["t_complete_ns"]:
+        projection = projections[0]
+        samples["matched projection"].append(trial_duration_ms(projection["t_ns"], projection["end_ns"]))
+        samples["projection end to receipt"].append(trial_duration_ms(projection["end_ns"], received))
+    return samples
+
+
+def attributable_attempt(trial, sections, event_ids=None):
     start, complete = trial.get("t_send_ns"), trial.get("t_complete_ns")
     if start is None or complete is None or complete < start:
         return None, "missing or invalid trial bounds"
@@ -211,6 +297,9 @@ def attributable_attempt(trial, sections):
             ticks.append(row)
         elif latest >= start and earliest <= end:
             boundary_ticks.append(row)
+    focus = None
+    if FOCUS_TRACE in sections:
+        focus = focus_samples(target_rows(FOCUS_TRACE, "t_ns"), trial, event_ids or {})
     return {
         "queue_ms": trial_duration_ms(command["enqueued_ns"], command["start_ns"]),
         "handler_ms": trial_duration_ms(command["start_ns"], command["end_ns"]),
@@ -220,11 +309,13 @@ def attributable_attempt(trial, sections):
         "boundary_ticks": boundary_ticks,
         "dispatch": target_rows("Window Focus Dispatch", "enqueued_ns"),
         "retry": target_rows("Worker Retry Raise", "posted_ns"),
+        "focus": focus,
+        "writes": target_rows(WRITE_TRACE, "t_ns") if WRITE_TRACE in sections else None,
         "workspace_route": workspace_route(trial, command, sections),
     }, None
 
 
-def read_block_attribution(path, trials):
+def read_block_attribution(path, trials, event_ids=None):
     if not path.is_file():
         return [], ["trace file missing"]
     with path.open(encoding="utf-8") as source:
@@ -235,13 +326,45 @@ def read_block_attribution(path, trials):
     for trial in trials:
         if trial["outcome"] == "invalid":
             continue
-        attempt, reason = attributable_attempt(trial, sections)
+        attempt, reason = attributable_attempt(trial, sections, event_ids)
         if attempt is None:
             skipped[reason] += 1
         else:
             attributed.append(attempt)
     problems = [f"{reason} ({count} attempts)" for reason, count in sorted(skipped.items())]
     return attributed, problems
+
+
+def print_target_timings(attempts):
+    def coverage(key, title):
+        covered = [attempt[key] for attempt in attempts if attempt[key] is not None]
+        if covered:
+            print(f"    {title}: trace coverage {len(covered)}/{len(attempts)} attempts")
+        else:
+            print(f"    {title}: unavailable (section absent)")
+        return covered
+
+    focus = coverage("focus", "target focus pipeline")
+    if focus:
+        for label in focus[0]:
+            values = [value for samples in focus for value in samples[label]]
+            print(f"      {label}: {format_ms(values)}")
+    covered = coverage("writes", "target AX writes")
+    lanes = defaultdict(list)
+    for writes in covered:
+        for row in writes:
+            lanes[row["lane"]].append(row)
+    if covered and not lanes:
+        print("      none observed")
+    for lane, rows in sorted(lanes.items()):
+        writes = [row for row in rows if row["attempt"] > 0]
+        retries = sum(row["attempt"] > 1 for row in writes)
+        failures = sum(row["failed"] for row in writes)
+        print(f"      AX write {lane}: attempts={len(writes)} retries={retries} "
+              f"failures={failures} skipped={len(rows) - len(writes)}")
+        for label, field in WRITE_PHASES.items():
+            values = [row[field] / US_PER_MS for row in writes if field in row]
+            print(f"        {label}: {format_ms(values)}")
 
 
 def print_attribution(attempts):
@@ -297,6 +420,7 @@ def print_attribution(attempts):
         for label, start, end in phases:
             values = [(row[end] - row[start]) / NS_PER_MS for row in rows]
             print(f"      {label}: {format_ms(values)}")
+    print_target_timings(attempts)
 
 
 def load_json(path):
@@ -416,8 +540,14 @@ def print_manifest(manifest):
 def summarize(directory):
     manifest, groups = read_run(directory)
     print_manifest(manifest)
+    event_ids = {}
+    if any(pass_name == "attribution" for _, pass_name in groups):
+        try:
+            event_ids = focus_event_ids(directory / "events.ndjson")
+        except (OSError, KeyError, TypeError, ValueError) as error:
+            print(f"Focus projection matching unavailable: could not read events.ndjson ({error})")
     print("Latency endpoints are command witnesses; p50/p95 use nearest rank on verified samples.")
-    print("Trace spans count by start time. Run-loop busy time counts recorded phases of at least 1 ms.")
+    print("AX writes count by completion, other spans by start. Run-loop busy time counts recorded phases of at least 1 ms.")
     if not groups:
         print("No attempts recorded.")
     for (case, pass_name), blocks in sorted(groups.items()):
@@ -450,7 +580,7 @@ def summarize(directory):
                 metric_blocks += 1
             if pass_name == "attribution":
                 path = directory / "traces" / f"{case}-b{index}.log"
-                attributed, problems = read_block_attribution(path, trials)
+                attributed, problems = read_block_attribution(path, trials, event_ids)
                 print(f"    trace joined: {len(attributed)}/{len(trials)} attempts")
                 for problem in problems:
                     print(f"    attribution unavailable: {problem}")

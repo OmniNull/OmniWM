@@ -46,18 +46,19 @@ actor ShellWidgetSourceLoader {
         }
 
         var componentInstances: [ShellComponentInstance]? {
-            isBarComponent ? [ShellComponentInstance(id: name, widget: name)] : components
+            isBarComponent ? [ShellComponentInstance(id: name, widget: ShellSlotID.base(name))] : components
         }
 
         func resolveComponents() throws -> ShellComponentCatalog.Resolution? {
             guard let instances = componentInstances else { return nil }
+            let base = ShellSlotID.base(name)
             let resolution = try ShellComponentCatalog.resolve(instances, directories: directories)
             guard isBarComponent else { return resolution }
             let folder = sourceURL.deletingLastPathComponent().path
             for descriptor in resolution.descriptors
-                where descriptor.widget == name && descriptor.folder.path == folder && descriptor.views.contains("bar")
+                where descriptor.widget == base && descriptor.folder.path == folder && descriptor.views.contains("bar")
             {
-                var instance = ShellComponentInstance(id: name, widget: name)
+                var instance = ShellComponentInstance(id: name, widget: base)
                 if let settings {
                     guard let saved = try? ShellServiceValue.decode(settings).fields else {
                         throw ShellComponentCatalog.Failure("\(name): its saved options could not be read")
@@ -86,7 +87,7 @@ actor ShellWidgetSourceLoader {
         var principal: ShellWidgetPrincipal {
             ShellWidgetPrincipal(
                 role: isIslandRoot ? .root : .bar,
-                name: name,
+                name: ShellSlotID.base(name),
                 folder: sourceURL.deletingLastPathComponent()
             )
         }
@@ -153,9 +154,11 @@ actor ShellWidgetSourceLoader {
         source.components = resolution?.instances ?? []
         source.componentDescriptors = descriptors
         source.assetPackages = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.widget, $0.folder) })
+        let baseName = ShellSlotID.base(input.name)
         source.assetPackages[input.name] = input.sourceURL.deletingLastPathComponent()
+        source.assetPackages[baseName] = input.sourceURL.deletingLastPathComponent()
         if !input.isBarComponent {
-            let settings = try? ShellRootSettings.load(input.name, folder: input.sourceURL.deletingLastPathComponent())
+            let settings = try? ShellRootSettings.load(baseName, folder: input.sourceURL.deletingLastPathComponent())
             source.network = settings?.network ?? []
             source.purpose = settings?.purpose
         }

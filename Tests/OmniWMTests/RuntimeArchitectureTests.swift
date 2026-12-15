@@ -729,26 +729,207 @@ final class RuntimeArchitectureTests: XCTestCase {
 
     @MainActor
     func testNiriKeyboardConfirmedFocusMovesMouseToFocusedWindowAfterAnimationSettles() throws {
+        try assertNiriFocusWarpAfterScroll(.settled)
+    }
+
+    @MainActor
+    func testMinimizingAnotherWindowDuringNiriScrollFinishesDeferredWarp() throws {
+        try assertNiriFocusWarpAfterScroll(.neighborMinimized)
+    }
+
+    @MainActor
+    func testHidingAnotherAppDuringNiriScrollFinishesDeferredWarp() throws {
+        try assertNiriFocusWarpAfterScroll(.neighborHidden)
+    }
+
+    @MainActor
+    func testInterruptingNiriScrollForResizeDropsDeferredWarp() throws {
+        try assertNiriFocusWarpAfterScroll(.resize)
+    }
+
+    @MainActor
+    func testHidingTheFocusedAppDuringNiriScrollDropsDeferredWarp() throws {
+        try assertNiriFocusWarpAfterScroll(.appHidden)
+    }
+
+    private enum ScrollEnd { case settled, neighborMinimized, neighborHidden, resize, appHidden }
+
+    @MainActor
+    private func addFocusWarpNeighbor(
+        _ controller: WMController,
+        in workspaceId: WorkspaceDescriptor.ID
+    ) -> WindowToken {
+        controller.workspaceManager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(765_714), windowId: 765_814),
+            pid: 765_714, windowId: 765_814, to: workspaceId
+        )
+    }
+
+    @MainActor
+    private func beginFocusWarpResize(_ controller: WMController, entry: WindowState) throws {
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let node = try XCTUnwrap(engine.findNode(for: entry.token, in: entry.workspaceId))
+        let frame = try XCTUnwrap(node.renderedFrame)
+        let began = controller.workspaceManager.withEngineMutationScope(in: entry.workspaceId) {
+            controller.mouseEventHandler.beginNiriResize(
+                window: node, engine: engine, wsId: entry.workspaceId, at: frame.center, source: .mouse(.right)
+            )
+        }
+        XCTAssertTrue(began)
+    }
+
+    @MainActor
+    private func assertNiriFocusWarpAfterScroll(_ end: ScrollEnd) throws {
         let fixture = try Self.managedNiriActivationFixture(
             origin: .keyboardOrProgrammatic,
             pid: 765_703,
             windowId: 765_803
         )
+        let controller = fixture.controller
+        let workspaceId = fixture.entry.workspaceId
+        let token = fixture.entry.token
+        let monitor = try XCTUnwrap(controller.workspaceManager.monitor(for: workspaceId))
+        let node = try XCTUnwrap(controller.niriEngine?.findNode(for: token, in: workspaceId))
+        let movingFrame = try XCTUnwrap(node.renderedFrame).offsetBy(dx: 70, dy: 0)
+        node.renderedFrame = movingFrame
+        XCTAssertTrue(controller.niriLayoutHandler.registerScrollAnimation(workspaceId, on: monitor.displayId))
         var warpedPoints: [CGPoint] = []
-        fixture.controller.warpMouseCursorPosition = { warpedPoints.append($0) }
-        fixture.controller.currentMouseLocation = { CGPoint(x: -10_000, y: -10_000) }
+        controller.warpMouseCursorPosition = { warpedPoints.append($0) }
+        controller.currentMouseLocation = {
+            warpedPoints.last.map { ScreenCoordinateSpace.toAppKit(point: $0) } ?? CGPoint(x: -10_000, y: -10_000)
+        }
 
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: fixture.entry,
+            isWorkspaceActive: true,
+            appFullscreen: false,
+            activeRequestId: fixture.requestId
+        )
+        XCTAssertTrue(warpedPoints.isEmpty)
+
+        XCTAssertEqual(controller.deferredNiriFocusWarp?.token, token)
+        switch end {
+        case .neighborMinimized:
+            let neighbor = addFocusWarpNeighbor(controller, in: workspaceId)
+            XCTAssertTrue(controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId))
+            XCTAssertTrue(controller.axEventHandler.updateWindowMinimizedState(true, token: neighbor))
+        case .neighborHidden:
+            let neighbor = addFocusWarpNeighbor(controller, in: workspaceId)
+            controller.axEventHandler.handleAppHidden(pid: neighbor.pid)
+            XCTAssertTrue(controller.workspaceManager.isAppHidden(neighbor))
+        case .resize:
+            try beginFocusWarpResize(controller, entry: fixture.entry)
+        case .appHidden:
+            controller.axEventHandler.handleAppHidden(pid: token.pid)
+            XCTAssertTrue(controller.workspaceManager.isAppHidden(token))
+            XCTAssertFalse(controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId))
+            XCTAssertNil(controller.deferredNiriFocusWarp)
+            XCTAssertTrue(warpedPoints.isEmpty, "\(warpedPoints)")
+            return
+        case .settled:
+            controller.niriLayoutHandler.tickScrollAnimation(targetTime: 0, displayId: monitor.displayId)
+        }
+        XCTAssertFalse(controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId))
+        XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, token)
+        XCTAssertNil(controller.deferredNiriFocusWarp)
+
+        let settledFrame = try XCTUnwrap(controller.preferredKeyboardFocusFrame(for: token))
+        XCTAssertNotEqual(movingFrame.center, settledFrame.center)
+        XCTAssertEqual(
+            warpedPoints,
+            end == .resize ? [] : [ScreenCoordinateSpace.toWindowServer(point: settledFrame.center)]
+        )
+    }
+
+    @MainActor
+    func testSettlingAnotherNiriWorkspaceDoesNotWarpToFocusedWindow() throws {
+        let fixture = try Self.managedNiriActivationFixture(
+            origin: .keyboardOrProgrammatic,
+            pid: 765_708,
+            windowId: 765_808
+        )
+        let controller = fixture.controller
+        let (left, right) = Self.horizontallyAdjacentUnequalMonitors()
+        controller.workspaceManager.applyMonitorConfigurationChange([left, right])
+        let other = try XCTUnwrap(controller.workspaceManager.activeWorkspaceOrFirst(on: right.id))
+        XCTAssertNotEqual(other.id, fixture.entry.workspaceId)
+        controller.currentMouseLocation = { CGPoint(x: -10_000, y: -10_000) }
+        controller.warpMouseCursorPosition = { _ in XCTFail("Unexpected warp to a different workspace") }
         Self.confirmManagedNiriFocus(
-            controller: fixture.controller,
+            controller: controller,
             entry: fixture.entry,
             requestId: fixture.requestId
         )
-        try Self.settleNiriAnimation(
-            controller: fixture.controller,
-            workspaceId: fixture.entry.workspaceId
-        )
 
-        XCTAssertEqual(warpedPoints.count, 1)
+        try Self.settleNiriAnimation(controller: controller, workspaceId: other.id)
+
+        XCTAssertFalse(controller.niriLayoutHandler.hasScrollAnimation(for: other.id))
+    }
+
+    @MainActor
+    func testSettledNiriWarpWaitsForPendingFocusOnAnotherDisplay() throws {
+        enum Outcome: CaseIterable {
+            case minimized, confirmed, pointerInside, pointerClick, disabled, resize, neighborHidden
+        }
+        for outcome in Outcome.allCases {
+            let fixture = try Self.managedNiriActivationFixture(
+                origin: .keyboardOrProgrammatic, pid: 765_709, windowId: 765_809
+            )
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            let (left, right) = Self.horizontallyAdjacentUnequalMonitors()
+            manager.applyMonitorConfigurationChange([left, right])
+            let workspaceId = fixture.entry.workspaceId
+            let other = try XCTUnwrap(manager.activeWorkspaceOrFirst(on: right.id))
+            let next = manager.addWindow(
+                AXWindowRef(element: AXUIElementCreateApplication(765_713), windowId: 765_813),
+                pid: 765_713, windowId: 765_813, to: other.id
+            )
+            var points: [CGPoint] = []
+            controller.warpMouseCursorPosition = { points.append($0) }
+            controller.currentMouseLocation = { CGPoint(x: -10_000, y: -10_000) }
+            XCTAssertTrue(controller.niriLayoutHandler.registerScrollAnimation(workspaceId, on: left.displayId))
+            controller.axEventHandler.handleManagedAppActivation(
+                entry: fixture.entry, isWorkspaceActive: true, appFullscreen: false, activeRequestId: fixture.requestId
+            )
+            XCTAssertEqual(manager.nativeManagedFocusToken, fixture.entry.token)
+            let request = controller.intentLedger.beginManagedRequest(
+                token: next, workspaceId: other.id, origin: .keyboardOrProgrammatic
+            )
+            XCTAssertTrue(manager.beginManagedFocusRequest(next, in: other.id, requestId: request.requestId))
+            controller.niriLayoutHandler.tickScrollAnimation(targetTime: 0, displayId: left.displayId)
+            XCTAssertFalse(controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId))
+            XCTAssertTrue(points.isEmpty)
+
+            let frame = try XCTUnwrap(controller.preferredKeyboardFocusFrame(for: fixture.entry.token))
+            if outcome == .confirmed {
+                let entry = try XCTUnwrap(manager.entry(for: next))
+                Self.confirmManagedNiriFocus(controller: controller, entry: entry, requestId: request.requestId)
+            } else {
+                if outcome == .pointerInside { controller.currentMouseLocation = { frame.center } }
+                if outcome == .pointerClick { controller.axEventHandler.noteUnmanagedPointerClick() }
+                if outcome == .disabled { controller.setMoveMouseToFocusedWindow(false) }
+                if outcome == .resize {
+                    XCTAssertEqual(controller.deferredNiriFocusWarp?.token, fixture.entry.token)
+                    try beginFocusWarpResize(controller, entry: fixture.entry)
+                    XCTAssertNil(controller.deferredNiriFocusWarp)
+                }
+                if outcome == .neighborHidden {
+                    let neighbor = addFocusWarpNeighbor(controller, in: workspaceId)
+                    XCTAssertEqual(controller.deferredNiriFocusWarp?.token, fixture.entry.token)
+                    controller.axEventHandler.handleAppHidden(pid: neighbor.pid)
+                    XCTAssertTrue(manager.isAppHidden(neighbor))
+                    XCTAssertEqual(controller.deferredNiriFocusWarp?.token, fixture.entry.token)
+                    XCTAssertTrue(points.isEmpty)
+                }
+                XCTAssertTrue(controller.axEventHandler.updateWindowMinimizedState(true, token: next))
+                XCTAssertEqual(manager.nativeManagedFocusToken, fixture.entry.token)
+            }
+            XCTAssertNil(manager.pendingFocusedToken)
+            XCTAssertNil(controller.deferredNiriFocusWarp)
+            let shouldWarp = outcome == .minimized || outcome == .neighborHidden
+            XCTAssertEqual(points, shouldWarp ? [ScreenCoordinateSpace.toWindowServer(point: frame.center)] : [])
+        }
     }
 
     @MainActor

@@ -365,7 +365,20 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
     }
 
     func testTheDraggedWindowsCentreNotThePointerOpensTheHint() throws {
-        let fixture = try makeFixture(pid: 938_090)
+        try checkOffCentreDrop(pid: 938_090)
+    }
+
+    func testTheGrabOffsetSurvivesAFrameChangeBeforeTheFirstTrackedDrag() throws {
+        try checkOffCentreDrop(pid: 938_392, movementBeforeAnnotation: 0)
+    }
+
+    func testTheGrabOffsetSurvivesMovementBeforeTheDragTargetIsKnown() throws {
+        let earlyWindowTranslation: CGFloat = 100
+        try checkOffCentreDrop(pid: 938_393, movementBeforeAnnotation: earlyWindowTranslation)
+    }
+
+    private func checkOffCentreDrop(pid: pid_t, movementBeforeAnnotation: CGFloat? = nil) throws {
+        let fixture = try makeFixture(pid: pid)
         let clock = DragClock()
         fixture.handler.liveDragClock = { clock.now }
         let (dragged, target) = (fixture.tokens[1], fixture.tokens[2])
@@ -374,23 +387,33 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         let start = try fixture.frame(dragged)
         fixture.reported.frame = start
         fixture.handler.nativeWindowFrameProvider = { [reported = fixture.reported] _ in reported.frame }
-        let grab = CGPoint(x: start.minX + 20, y: start.maxY - 10)
+        let grab = CGPoint(x: start.minX + Fixture.titleBarInset * 2, y: start.maxY - Fixture.titleBarInset)
+        let initialMotion = Fixture.titleBarInset / 2
         XCTAssertFalse(fixture.handler.dispatchMouseDown(
             at: grab,
             modifiers: [],
-            windowIdUnderPointer: dragged.windowId
+            windowIdUnderPointer: movementBeforeAnnotation == nil ? dragged.windowId : nil
         ))
-        fixture.drag(to: CGPoint(x: grab.x + 5, y: grab.y))
-        try fixture.macOSMoves(dragged, to: start.offsetBy(dx: 5, dy: 0))
+        if let movementBeforeAnnotation {
+            fixture.reported.frame = start.offsetBy(dx: movementBeforeAnnotation, dy: 0)
+            fixture.handler.dispatchAnnotatedLeftMouseDragged(
+                at: CGPoint(x: grab.x + max(initialMotion, movementBeforeAnnotation), y: grab.y),
+                windowIdUnderPointer: dragged.windowId
+            )
+        } else {
+            fixture.drag(to: CGPoint(x: grab.x + initialMotion, y: grab.y))
+        }
+        let moved = (movementBeforeAnnotation ?? 0) + initialMotion
+        try fixture.macOSMoves(dragged, to: start.offsetBy(dx: moved, dy: 0))
         XCTAssertTrue(fixture.handler.isLiveColumnDragActive)
         let offset = start.midX - grab.x
 
         let targetFrame = try fixture.frame(target)
         let pointer = CGPoint(x: targetFrame.midX - offset, y: targetFrame.maxY - targetFrame.height / 4)
         XCTAssertLessThan(pointer.x, targetFrame.minX + targetFrame.width / 3)
-        XCTAssertEqual(fixture.handler.liveDragReference(pointer).x, targetFrame.midX, accuracy: 0.5)
+        XCTAssertEqual(fixture.handler.liveDragReference(pointer).x, targetFrame.midX)
         fixture.drag(to: pointer)
-        clock.now += 0.2
+        clock.now += MoveConfiguration.liveHoverDelay
         fixture.handler.liveDragSession?.hoverTimer?.fire()
 
         XCTAssertNotNil(fixture.engine.liveColumnMove?.landing)
@@ -1735,12 +1758,12 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
             workspaceId: fixture.workspaceId
         ))
         XCTAssertTrue(layOut(fixture))
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.workspaceId)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
         XCTAssertNil(fixture.controller.columnModeToast.message)
 
         settle(fixture)
         XCTAssertTrue(layOut(fixture))
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.workspaceId)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
 
         XCTAssertNotNil(fixture.controller.columnModeToast.message)
     }
@@ -1939,7 +1962,7 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         settle(fixture)
         checkOverflows(fixture)
         settle(fixture)
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.workspaceId)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
 
         XCTAssertEqual(try column(holding: fixture.tokens[2], in: fixture).windowNodes.count, 1)
         XCTAssertNotNil(fixture.controller.columnModeToast.message)
@@ -2188,7 +2211,7 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         checkOverflows(fixture)
         let panel = try XCTUnwrap(fixture.controller.ownedWindowRegistry.visibleWindows(kind: .columnModeToast).first)
         XCTAssertTrue(layOut(fixture))
-        fixture.controller.niriLayoutHandler.followOverflowMessage(in: fixture.workspaceId)
+        fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
         let before = try XCTUnwrap(column(holding: fixture.tokens[1], in: fixture).renderedFrame)
         XCTAssertEqual(panel.frame.midX, before.midX, accuracy: 1)
 

@@ -23,7 +23,12 @@ struct OverviewWindowLayoutData {
 }
 
 enum OverviewLayoutMetrics {
+    static let searchBarWidth: CGFloat = 520
+    static let searchBarMinimumWidth: CGFloat = 360
     static let searchBarHeight: CGFloat = 44
+    static let searchMinimumFontSize: CGFloat = 13
+    static let searchFontSize: CGFloat = 15
+    static let searchMaximumFontSize: CGFloat = 18
     static let searchBarPadding: CGFloat = 20
     static let workspaceLabelHeight: CGFloat = 32
     static let workspaceSectionPadding: CGFloat = 16

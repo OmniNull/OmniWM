@@ -6,18 +6,44 @@ extension ShellWidgetHost {
     private static let barWindowLayoutDemand = ShellDataKey.barWindowLayout.bit
     private static let visibleContainersDemand = ShellDataKey.visibleContainers.bit
     private static let barDerivedDemand = barWindowLayoutDemand | visibleContainersDemand
+    private static let statusItemsDemand = ShellDataKey.statusItems.bit
 
-    func publishDemand() {
+    @discardableResult
+    func publishDemand() -> Bool {
         var demand: UInt64 = 0
+        var shown: UInt64 = 0
         var readers: [(deps: UInt64, interval: Double?)] = []
         readers.reserveCapacity(widgets.count)
+        let hiding = !hiddenBars.isEmpty
+        let paused = isPaused
+        var shownItemCount = 0
+        var moved = false
         for state in widgets.values {
-            let deps = self.demand(of: state)
-            demand |= deps
-            readers.append((deps, interval(of: state)))
+            let deps = demands(of: state, hiding: hiding)
+            demand |= deps.all
+            shown |= deps.shown
+            readers.append((deps.shown, interval(of: state)))
+            if !paused, deps.all & Self.statusItemsDemand != 0, showsStatusItems(state) {
+                shownItemCount += 1
+                moved = moved || !shownStatusItems.contains(state.name)
+            }
         }
-        feed?.setDemand(demand & ~Self.barDerivedDemand, cadence: ShellDataFeed.Cadence.of(readers))
+        feed?.setDemand(
+            shown & ~Self.barDerivedDemand,
+            held: demand & ~shown,
+            cadence: ShellDataFeed.Cadence.of(readers)
+        )
         publishHostDemands(demand)
+        guard moved || shownItemCount != shownStatusItems.count else { return false }
+        publishStatusItemsDemand()
+        return true
+    }
+
+    func setBar(on monitor: Monitor.ID, hidden: Bool) {
+        let changed = hidden ? hiddenBars.insert(monitor).inserted : hiddenBars.remove(monitor) != nil
+        if changed {
+            publishDemand()
+        }
     }
 
     func publishHostDemands(_ demand: UInt64) {
@@ -31,15 +57,28 @@ extension ShellWidgetHost {
     }
 
     func demand(of state: WidgetState) -> UInt64 {
-        var deps: UInt64 = state.package == nil ? 0 : state.backgroundDemand
+        demands(of: state, hiding: false).all
+    }
+
+    private func demands(of state: WidgetState, hiding: Bool) -> (all: UInt64, shown: UInt64) {
+        var shown: UInt64 = state.package == nil ? 0 : state.backgroundDemand
+        var hidden: UInt64 = 0
         var active = false
         for (key, instance) in state.instances
             where key.placement != .island || islandData[key]?.surface?.visible == true
         {
             active = true
-            deps |= instance.deps | instance.popoutDeps
+            shown |= instance.popoutDeps
+            if hiding, key.placement == .bar, hiddenBars.contains(key.monitor) {
+                hidden |= instance.deps
+            } else {
+                shown |= instance.deps
+            }
         }
-        return active && state.package != nil && state.failures > 0 ? deps | state.failedDeps : deps
+        if active, state.package != nil, state.failures > 0 {
+            shown |= state.failedDeps
+        }
+        return (shown | hidden, shown | hidden & ~ShellDataFeed.statsDetailDemand)
     }
 
     func publishTitleDemand(_ demands: Bool) {
@@ -58,6 +97,38 @@ extension ShellWidgetHost {
         guard demands != demandsVisibleContainers else { return }
         demandsVisibleContainers = demands
         onVisibleContainersDemandChange?(demands)
+    }
+
+    func publishStatusItemsDemand() {
+        var shown: Set<String> = []
+        if !isPaused {
+            for state in widgets.values where showsStatusItems(state) {
+                shown.insert(state.name)
+            }
+        }
+        guard shown != shownStatusItems else { return }
+        shownStatusItems = shown
+        onStatusItemsDemandChange?(shown)
+    }
+
+    private func showsStatusItems(_ state: WidgetState) -> Bool {
+        guard state.package != nil else { return false }
+        for (key, instance) in state.instances
+            where (instance.deps | instance.popoutDeps) & Self.statusItemsDemand != 0
+        {
+            switch key.placement {
+            case .island:
+                if islandData[key]?.surface?.visible == true { return true }
+            case .bar:
+                if !hiddenBars.contains(key.monitor) || presents(state.name, at: key) { return true }
+            }
+        }
+        return false
+    }
+
+    private func presents(_ widget: String, at key: ShellBarKey) -> Bool {
+        if let popout, popout.widget == widget, popout.key == key { return true }
+        return drawer?.sections.contains { $0.widget == widget && $0.key == key } == true
     }
 
     var dataDemand: UInt64 {

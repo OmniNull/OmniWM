@@ -37,6 +37,7 @@ final class CGSEventObserver {
     private(set) var hasFrameNotificationRegistrations = false
     private(set) var hasParkObservationRegistrations = false
     private(set) var lastRegistrationSummary = "not started"
+    var windowEventObserver: (@MainActor (CGSWindowEvent, _ sequence: UInt64) -> Void)?
     private(set) var lastWindowSubscriptionSummary = "not requested"
 
     private init() {}

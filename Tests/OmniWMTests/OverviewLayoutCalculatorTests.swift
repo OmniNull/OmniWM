@@ -7,6 +7,9 @@ import XCTest
 
 @MainActor
 final class OverviewLayoutCalculatorTests: XCTestCase {
+    private let mixedViewport = CGRect(x: -200, y: -100, width: 1000, height: 800)
+    private let mixedZoom: CGFloat = 1.25
+
     func testNotchedDisplayKeepsSearchAndContentBelowSafeAreaAtEveryZoom() throws {
         let viewport = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let safeAreaInset: CGFloat = 32
@@ -25,6 +28,7 @@ final class OverviewLayoutCalculatorTests: XCTestCase {
                     layout.searchBarFrame.maxY,
                     viewport.maxY - safeAreaInset - OverviewLayoutMetrics.searchBarPadding * scale
                 )
+                XCTAssertEqual(layout.searchBarFrame.midX, viewport.midX)
                 XCTAssertLessThan(section.labelFrame.maxY, layout.searchBarFrame.minY)
                 XCTAssertEqual(layout.viewportFrame, viewport)
                 XCTAssertEqual(
@@ -77,8 +81,18 @@ final class OverviewLayoutCalculatorTests: XCTestCase {
         let (layout, handles) = makeMixedLayout()
         let section = try XCTUnwrap(layout.workspaceSections.first)
 
-        XCTAssertEqual(layout.searchBarFrame, CGRect(x: 50, y: 620, width: 500, height: 55))
-        XCTAssertEqual(layout.viewportFrame, CGRect(x: -200, y: -100, width: 1000, height: 800))
+        let fieldWidth = max(
+            OverviewLayoutMetrics.searchBarMinimumWidth,
+            OverviewLayoutMetrics.searchBarWidth * mixedZoom
+        )
+        let fieldHeight = OverviewLayoutMetrics.searchBarHeight * mixedZoom
+        XCTAssertEqual(layout.searchBarFrame, CGRect(
+            x: mixedViewport.midX - fieldWidth / 2,
+            y: mixedViewport.maxY - OverviewLayoutMetrics.searchBarPadding * mixedZoom - fieldHeight,
+            width: fieldWidth,
+            height: fieldHeight
+        ))
+        XCTAssertEqual(layout.viewportFrame, mixedViewport)
         XCTAssertEqual(section.name, "Generic")
         XCTAssertTrue(section.isActive)
         XCTAssertEqual(section.labelFrame, CGRect(x: -170, y: 555, width: 940, height: 40))
@@ -417,8 +431,8 @@ extension OverviewLayoutCalculatorTests {
             )
         }
         let layout = OverviewLayoutCalculator(
-            screenFrame: CGRect(x: -200, y: -100, width: 1000, height: 800),
-            scale: 1.25
+            screenFrame: mixedViewport,
+            scale: mixedZoom
         ).calculateLayout(
             workspaces: [
                 OverviewWorkspaceLayoutItem(id: generic, name: "Generic", isActive: true),

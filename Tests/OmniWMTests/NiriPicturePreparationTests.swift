@@ -60,6 +60,35 @@ final class NiriPicturePreparationTests: XCTestCase {
         }
     }
 
+    func testFirstStackAnimationSampleDoesNotApplySettledColumnEdges() throws {
+        let fixture = try makeFixture()
+        let snapshot = fixture.snapshot()
+        let monitor = try XCTUnwrap(fixture.controller.workspaceManager.monitor(for: fixture.workspaceId))
+        let pass = NiriLayoutHandler.NiriLayoutPass(
+            motion: .enabled, wsId: fixture.workspaceId, engine: fixture.engine, monitor: monitor,
+            orientation: .vertical, insetFrame: fixture.frame, gap: fixture.gap,
+            windows: snapshot.windows, windowTokens: snapshot.windows.map(\.token)
+        )
+        func plan() -> WorkspaceLayoutPlan {
+            fixture.handler.computeLayoutPlan(
+                pass: pass, state: fixture.state, selection: (false, nil),
+                arrival: .init(hasNewWindowArrival: false, shouldStartScrollForNewWindow: false),
+                snapshot: snapshot
+            )
+        }
+        let idle = plan()
+        let first = try XCTUnwrap(idle.diff.frameChanges.first { $0.settledColumnAxis != nil })
+        XCTAssertEqual(idle.diff.picturePreparation?.isSettled, true)
+        fixture.handler.stackFramesBeforeExclusion[fixture.workspaceId] = [
+            first.token: first.frame.offsetBy(dx: 40, dy: 0)
+        ]
+        let moving = plan()
+        XCTAssertTrue(fixture.engine.hasAnyWindowAnimationsRunning(in: fixture.workspaceId))
+        XCTAssertFalse(moving.diff.frameChanges.isEmpty)
+        XCTAssertTrue(moving.diff.frameChanges.allSatisfy { $0.settledColumnAxis == nil })
+        XCTAssertEqual(moving.diff.picturePreparation?.isSettled, false)
+    }
+
     func testWarmRolesUseLogicalFramesAndIncludeOneBottomColumn() throws {
         let fixture = try makeFixture()
         for column in fixture.columns {

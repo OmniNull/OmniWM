@@ -47,6 +47,7 @@ struct SettingsExport: Equatable {
 
     var preventSleepEnabled: Bool
     var updateChecksEnabled: Bool
+    var tileSettingsWindow = false
     var ipcEnabled: Bool
     var gestures: Gestures
     var statusBar: StatusBar
@@ -55,6 +56,7 @@ struct SettingsExport: Equatable {
     var animationsEnabled: Bool
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
+    var workspaceSlideDirection = WorkspaceSlideDirection.swipe
     var focusBorderFadeIn = false
     var focusBorderFadeInDuration = FocusBorderFadeDuration.defaultValue
     var pausePalettePasteDuringSecureInput = true
@@ -232,6 +234,9 @@ struct SettingsExport: Equatable {
         var showIcon: Bool? = true
         var showLayout: Bool? = false
         var enabled: Bool? = true
+        var pillStyle: Bool? = false
+        var showAllMonitors: Bool? = false
+        var showStateBadges: Bool? = true
     }
 
     struct StatusMenu: Codable, Equatable {
@@ -255,6 +260,7 @@ struct SettingsExport: Equatable {
     struct HiddenBar: Codable, Equatable {
         var enabled: Bool
         var hiddenBundleIDs: [String]
+        var nativeMenuBundleIDs: [String]
         var rehideIntervalSeconds: Double
     }
 

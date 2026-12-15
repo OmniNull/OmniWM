@@ -276,6 +276,13 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         XCTAssertFalse(TitleBarHitTest.isTitleBar(nil))
     }
 
+    func testAnotherWindowsBackgroundIsNeverTheTitleBar() {
+        for role in TitleBarHitTest.backgroundRoles {
+            XCTAssertFalse(TitleBarHitTest.isTitleBar(TitleBarHit(role: role, placement: .otherWindow)), role)
+            XCTAssertTrue(TitleBarHitTest.isTitleBar(TitleBarHit(role: role)), role)
+        }
+    }
+
     func testAnAppThatDoesntAnswerIsNotTreatedAsHavingNoBar() {
         for error in [AXError.cannotComplete, .failure, .apiDisabled, .notImplemented] {
             XCTAssertTrue(TitleBarHitTest.isFailedRead(error), "\(error.rawValue)")
@@ -833,6 +840,25 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
             XCTAssertTrue(fixture.doubleClick(at: try fixture.titleBar(token)))
             XCTAssertEqual(try fixture.frame(token).midX, middle, accuracy: 1, "\(step)")
         }
+    }
+
+    func testATitleBarDoubleClickAsksAboutItsOwnWindowAndLeavesAnotherWindowAlone() throws {
+        let fixture = try makeFixture(pid: 941_197)
+        let token = fixture.tokens[1]
+        let column = try fixture.column(token)
+        let width = column.width
+        let window = try XCTUnwrap(fixture.controller.workspaceManager.entry(for: token)?.axRef)
+
+        fixture.handler.titleBarHitProvider = { _, _ in TitleBarHit(role: "AXGroup", placement: .otherWindow) }
+        XCTAssertFalse(fixture.doubleClick(at: try fixture.titleBar(token)))
+        XCTAssertEqual(column.width, width)
+
+        fixture.handler.titleBarHitProvider = { target, _ in
+            guard target.pid == token.pid, let asked = target.window, CFEqual(asked, window.element) else { return nil }
+            return TitleBarHit(role: "AXGroup")
+        }
+        XCTAssertTrue(fixture.doubleClick(at: try fixture.titleBar(token)))
+        XCTAssertEqual(column.width, .proportion(1))
     }
 
     func testAShiftDoubleClickOnTheTitleBarIsLeftToTheApp() throws {

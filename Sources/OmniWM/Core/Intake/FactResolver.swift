@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import ApplicationServices
+import Dispatch
 import Foundation
 
 struct FocusedWindowFact: Sendable {
@@ -76,11 +77,16 @@ final class FactResolver {
     var deferredFactProvider: ((pid_t) async -> FocusedWindowFact?)?
     private(set) var deferredFactTask: Task<Void, Never>?
 
+    private let readFocus: @Sendable (pid_t) -> FocusedWindowFact?
     private var resolverThread: Thread?
     private var inFlightActivationPids: Set<pid_t> = []
     private var pendingActivationRequestsByPid: [pid_t: ActivationFactRequest] = [:]
     private var inFlightConstraintTokens: Set<WindowToken> = []
     private var resolverGeneration: UInt64 = 0
+
+    init(readFocus: @escaping @Sendable (pid_t) -> FocusedWindowFact? = FactResolver.readFocusedWindowFact) {
+        self.readFocus = readFocus
+    }
 
     var activationRequestsInFlight: Int {
         inFlightActivationPids.count
@@ -150,15 +156,14 @@ final class FactResolver {
             return true
         }
         if request.pid == getpid() {
-            completeActivationFactRequest(request, focusedWindow: Self.readActivationFocus(request))
+            completeActivationFactRequest(request, focusedWindow: readActivationFocus(request))
             return true
         }
-        nonisolated(unsafe) let thread = AppAXContextRegistry.contexts[request.pid]?.axThread ?? sharedResolverThread()
-        Task { @MainActor in
-            let focusedWindow = (try? await thread.runInLoop { _ in
-                Self.readActivationFocus(request)
-            }) ?? nil
-            completeActivationFactRequest(request, focusedWindow: focusedWindow)
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let focusedWindow = readActivationFocus(request)
+            scheduleOnMainRunLoop { [self] in
+                completeActivationFactRequest(request, focusedWindow: focusedWindow)
+            }
         }
         return true
     }
@@ -235,15 +240,15 @@ final class FactResolver {
         return thread
     }
 
-    private nonisolated static func readActivationFocus(_ request: ActivationFactRequest) -> FocusedWindowFact? {
+    private nonisolated func readActivationFocus(_ request: ActivationFactRequest) -> FocusedWindowFact? {
         let pid = request.pid
         guard let activation = FocusPipelineTrace.activation(
             source: request.source, origin: request.origin, observationGeneration: request.observationGeneration
-        ) else { return readFocusedWindowFact(pid: pid) }
+        ) else { return readFocus(pid) }
         return FocusPipelineTrace.measureFactRead(
             activation: activation, pid: pid, requestedAtSequence: request.requestedAtSeq
         ) {
-            readFocusedWindowFact(pid: pid)
+            readFocus(pid)
         }
     }
 

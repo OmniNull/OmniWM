@@ -264,6 +264,90 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         )
     }
 
+    func testNiriNativeResizeFitsTheNeighborAndPreservesTheDraggedWidth() throws {
+        for (index, growing) in [true, false].enumerated() {
+            let fixture = try makeFixture(.niri, pid: pid_t(834_012 + index))
+            let controller = fixture.controller
+            controller.motionPolicy.animationsEnabled = false
+            controller.settings.niri.shrinkToFit = true
+            controller.updateNiriConfig(shrinkToFit: true)
+            fixture.manager.withNiriViewportState(for: fixture.workspaceId) { state in
+                state.jumpOffset(to: -controller.innerGap(for: fixture.monitor))
+            }
+            try fixture.confirmLayout()
+            let blocker = blockRefreshes(fixture)
+            defer { unblockRefreshes(fixture, blocker: blocker) }
+
+            let (resized, neighbor) = (fixture.tokens[0], fixture.tokens[1])
+            let before = try fixture.frames()
+            let start = try XCTUnwrap(before[resized])
+            let neighborStart = try XCTUnwrap(before[neighbor])
+            let distance = floor(min(start.width, neighborStart.width) / 4)
+            let delta = growing ? distance : -distance
+            let neighborSpec = try fixture.column(neighbor).width
+            let press = CGPoint(x: start.maxX - FrameTolerance.frameWrite, y: start.midY)
+            let release = CGPoint(x: press.x + delta, y: press.y)
+            let drag = try beginEdgeDrag(fixture, of: resized, at: press, draggedTo: release)
+            XCTAssertTrue(try report(grown(start, right: delta), for: drag, in: fixture))
+            fixture.handler.dispatchMouseUp(at: release)
+
+            let fitted = try fixture.frames()
+            let resizedFrame = try XCTUnwrap(fitted[resized])
+            let neighborFrame = try XCTUnwrap(fitted[neighbor])
+            XCTAssertEqual(resizedFrame.width, start.width + delta, accuracy: FrameTolerance.frameWrite)
+            XCTAssertEqual(neighborFrame.width, neighborStart.width - delta, accuracy: FrameTolerance.frameWrite)
+            XCTAssertEqual(resizedFrame.minX, start.minX, accuracy: FrameTolerance.frameWrite)
+            XCTAssertEqual(neighborFrame.maxX, neighborStart.maxX, accuracy: FrameTolerance.frameWrite)
+            XCTAssertEqual(try fixture.column(neighbor).width, neighborSpec)
+
+            XCTAssertTrue(undo(fixture))
+            XCTAssertEqual(try fixture.frames(), before)
+            XCTAssertTrue(controller.niriLayoutHandler.stepLayoutHistory(.redo))
+            XCTAssertEqual(try fixture.frames(), fitted)
+        }
+    }
+
+    func testNiriRedoReleasesTheOldFitWhenGapsChange() throws {
+        let fixture = try makeFixture(.niri, pid: 834_014)
+        let controller = fixture.controller
+        controller.motionPolicy.animationsEnabled = false
+        controller.settings.niri.shrinkToFit = true
+        controller.updateNiriConfig(shrinkToFit: true)
+        let gap = controller.innerGap(for: fixture.monitor)
+        fixture.manager.withNiriViewportState(for: fixture.workspaceId) { $0.jumpOffset(to: -gap) }
+        try fixture.confirmLayout()
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+
+        let (resized, neighbor) = (fixture.tokens[0], fixture.tokens[1])
+        let start = try fixture.frame(resized)
+        let neighborColumn = try fixture.column(neighbor)
+        let press = CGPoint(x: start.maxX - FrameTolerance.frameWrite, y: start.midY)
+        let distance = floor(start.width / 4)
+        let release = CGPoint(x: press.x - distance, y: press.y)
+        let drag = try beginEdgeDrag(fixture, of: resized, at: press, draggedTo: release)
+        XCTAssertTrue(try report(grown(start, right: -distance), for: drag, in: fixture))
+        fixture.handler.dispatchMouseUp(at: release)
+        let fittedWidth = try XCTUnwrap(neighborColumn.fittedWidth)
+
+        XCTAssertTrue(undo(fixture))
+        _ = try fixture.frames()
+        XCTAssertNil(neighborColumn.fittedWidth)
+        XCTAssertTrue(controller.niriLayoutHandler.stepLayoutHistory(.redo))
+        _ = try fixture.frames()
+        XCTAssertEqual(neighborColumn.fittedWidth, fittedWidth)
+
+        controller.setGapSize(2 * gap, publishChange: false)
+        let frames = try fixture.frames()
+        XCTAssertNil(neighborColumn.fittedWidth)
+        XCTAssertEqual(
+            try XCTUnwrap(frames[resized]).width,
+            start.width - distance,
+            accuracy: FrameTolerance.frameWrite
+        )
+        XCTAssertLessThan(try XCTUnwrap(frames[neighbor]).width, fittedWidth)
+    }
+
     func testPortraitPrimaryEdgesAdopt() throws {
         for (index, top) in [false, true].enumerated() {
             let fixture = try makeFixture(.niri, portrait: true, pid: pid_t(836_401 + index))
@@ -1872,6 +1956,58 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         }
     }
 
+    func testALateWholeDisplayFrameAfterAnInteriorTitleBarClickLeavesTheColumnAlone() throws {
+        let fixture = try makeFixture(.niri, pid: 839_001)
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+        let before = try fixture.frames()
+        let drag = try beginEdgeDrag(fixture, of: fixture.tokens[0])
+        fixture.handler.dispatchMouseUp(at: drag.start.center)
+        XCTAssertEqual(fixture.phase, .awaitingFrameChange)
+
+        _ = try report(fixture.monitor.frame, for: drag, in: fixture)
+
+        XCTAssertEqual(try fixture.frames(), before)
+        XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
+    }
+
+    func testAWholeDisplayFrameShownBeforeAnInteriorTitleBarReleaseLeavesTheColumnAlone() throws {
+        let fixture = try makeFixture(.niri, pid: 839_002)
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+        let before = try fixture.frames()
+        let drag = try beginEdgeDrag(fixture, of: fixture.tokens[0])
+        _ = try report(fixture.monitor.frame, for: drag, in: fixture)
+
+        fixture.handler.dispatchMouseUp(at: drag.start.center)
+
+        XCTAssertEqual(try fixture.frames(), before)
+        XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
+    }
+
+    func testALateWholeDisplayFrameAfterAnEdgePressIsStillAdopted() throws {
+        let fixture = try makeFixture(.niri, pid: 839_003)
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+        let token = fixture.tokens[0]
+        let start = try fixture.frame(token)
+        let press = CGPoint(x: start.maxX - NiriLayoutEngine.doubleClickEdgeInset / 2, y: start.midY)
+        XCTAssertTrue(MouseEventHandler.isNativeResizePress(at: press, in: start))
+        let drag = try beginEdgeDrag(
+            fixture,
+            of: token,
+            at: press,
+            draggedTo: CGPoint(x: (press.x + FrameTolerance.frameWrite).nextUp, y: press.y)
+        )
+        fixture.handler.dispatchMouseUp(at: press)
+        XCTAssertEqual(fixture.phase, .awaitingFrameChange)
+
+        XCTAssertTrue(try report(fixture.monitor.frame, for: drag, in: fixture))
+
+        XCTAssertGreaterThan(try fixture.frame(token).width, start.width + FrameTolerance.frameWrite)
+        XCTAssertEqual(fixture.phase, .awaitingCorrection)
+    }
+
     func testDelayedResizeAfterASettledCorrectionIsCorrected() throws {
         let fixture = try makeFixture(.niri, portrait: true, pid: 834_042)
         let blocker = blockRefreshes(fixture)
@@ -2501,6 +2637,86 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
                 "\(strip)"
             )
             XCTAssertFalse(fixture.controller.axManager.isNativeTitleBarDragActive(for: token), "\(strip)")
+        }
+    }
+
+    func testDwindleResizeKeepsThePressedEdgeWhenTheFirstDragNamesTheNeighbor() throws {
+        let fixture = try makeFixture(.dwindle, pid: 834_301)
+        try checkResizeAcrossNeighbor(fixture, movesRight: true, resizesNeighbor: true)
+    }
+
+    func testNiriResizeKeepsThePressedEdgeWhenTheFirstDragNamesTheNeighbor() throws {
+        let horizontal = try makeFixture(.niri, pid: 834_302)
+        try checkResizeAcrossNeighbor(horizontal, movesRight: true, resizesNeighbor: false)
+        let vertical = try makeFixture(.niri, portrait: true, pid: 834_303)
+        try checkResizeAcrossNeighbor(vertical, movesRight: false, resizesNeighbor: false)
+        let stacked = try makeFixture(.niri, stacked: true, pid: 834_304)
+        try checkResizeAcrossNeighbor(stacked, movesRight: false, resizesNeighbor: true)
+    }
+
+    private func checkResizeAcrossNeighbor(_ fixture: Fixture, movesRight: Bool, resizesNeighbor: Bool) throws {
+        fixture.controller.motionPolicy.animationsEnabled = false
+        let (pressed, neighbor) = try movesRight ? stackedLeftAndRight(fixture) : stackedTopAndBottom(fixture)
+        let start = try fixture.frame(pressed)
+        let other = try fixture.frame(neighbor)
+        let inset = NiriLayoutEngine.doubleClickEdgeInset / 2
+        let down = movesRight
+            ? CGPoint(x: start.maxX - inset, y: start.midY)
+            : CGPoint(x: start.midX, y: start.minY + inset)
+        let crossed = movesRight
+            ? CGPoint(x: other.minX + inset, y: down.y)
+            : CGPoint(x: down.x, y: other.maxY - inset)
+        XCTAssertTrue(start.contains(down))
+        XCTAssertTrue(other.contains(crossed))
+        let delta = movesRight ? crossed.x - down.x : down.y - crossed.y
+        let observed = movesRight ? grown(start, right: delta) : grown(start, bottom: delta)
+
+        let handler = fixture.handler
+        handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+        XCTAssertFalse(handler.receiveTapMouseDown(at: down, modifiers: []))
+        XCTAssertEqual(handler.state.nativeTitleBarDragFallbackToken, pressed)
+        handler.receiveAnnotatedNativeMouseDragged(at: crossed, windowIdUnderPointer: neighbor.windowId)
+        XCTAssertEqual(handler.state.nativeTitleBarDrag?.token, pressed)
+        fixture.nativeFrames[pressed.windowId]?.frame = observed
+        fixture.controller.axEventHandler.handleFrameChanged(windowId: UInt32(pressed.windowId))
+        handler.pressedMouseButtonsProvider = { 0 }
+        handler.receiveTapMouseUp(at: crossed)
+
+        let resized = try fixture.frame(pressed)
+        let adjacent = try fixture.frame(neighbor)
+        func span(_ frame: CGRect) -> CGFloat {
+            movesRight ? frame.width : frame.height
+        }
+        XCTAssertEqual(span(resized), span(observed), accuracy: FrameTolerance.frameWrite)
+        XCTAssertEqual(span(adjacent), span(other) - (resizesNeighbor ? delta : 0), accuracy: FrameTolerance.frameWrite)
+        let gap = movesRight ? other.minX - start.maxX : start.minY - other.maxY
+        let finalGap = movesRight ? adjacent.minX - resized.maxX : resized.minY - adjacent.maxY
+        XCTAssertEqual(finalGap, gap, accuracy: FrameTolerance.frameWrite)
+    }
+
+    func testFirstDragCanSwitchTilesWhenItDoesNotCrossThePressedEdge() throws {
+        let fixture = try makeFixture(.dwindle, pid: 834_305)
+        let (left, right) = try stackedLeftAndRight(fixture)
+        let start = try fixture.frame(left)
+        let other = try fixture.frame(right)
+        let inset = NiriLayoutEngine.doubleClickEdgeInset / 2
+        let title = CGPoint(x: start.midX, y: start.maxY - NiriLayoutEngine.doubleClickTitleBarDepth / 2)
+        let sideways = CGPoint(x: start.midX, y: start.maxY - inset)
+        let edge = CGPoint(x: start.maxX - inset, y: start.midY)
+        let handler = fixture.handler
+        for (press, drag) in [
+            (title, CGPoint(x: other.midX, y: title.y)),
+            (sideways, CGPoint(x: other.midX, y: sideways.y)),
+            (edge, start.center)
+        ] {
+            handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+            XCTAssertFalse(handler.receiveTapMouseDown(at: press, modifiers: []))
+            XCTAssertEqual(handler.state.nativeTitleBarDragFallbackToken, left)
+            XCTAssertEqual(handler.state.nativeResizeStart?.token, left)
+            handler.receiveAnnotatedNativeMouseDragged(at: drag, windowIdUnderPointer: right.windowId)
+            XCTAssertEqual(handler.state.nativeTitleBarDrag?.token, right)
+            handler.pressedMouseButtonsProvider = { 0 }
+            handler.receiveTapMouseUp(at: drag)
         }
     }
 

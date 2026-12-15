@@ -88,12 +88,17 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `cpu`, `memory`, `gpu`, `disk`, `network`, `system` | System statistics and host details, including uptime |
 | `networkHistory` | The last 30 seconds of download and upload speed, and the totals since the Mac started |
 | `thermal` | CPU and GPU temperatures in °C |
+| `cpuDetail` | Busy percent of each CPU core, the user, system and idle split, and the load averages; see [stats detail](#stats-detail) |
+| `memoryDetail` | Memory by kind, swap, page-ins and page-outs, and memory pressure |
+| `diskActivity` | Read and write speed of each disk and of all of them, and the bytes each has moved |
+| `sensors` | Fan speeds, and the power the whole Mac and its power adapter draw |
 | `battery`, `charging` | Battery level |
 | `power` | Power source, minutes until empty or full, Low Power Mode, and battery health, cycles, temperature and watts |
 | `inputSource` | The keyboard input source and the enabled ones, each with a short label |
 | `privacy` | Whether any app is using a microphone or a camera |
 | `wifi` | Wi-Fi power, signal, band, channel and security, and the network name once Location access is allowed |
 | `wifiNetworks` | Known Networks (saved and in range, in macOS auto-join order) and Other Networks (in range, by signal), up to 12 each, plus scan, join and failure state. Each network's `opensSettings` is true when clicking it hands off to Wi-Fi Settings. Reading it starts a scan every 10 seconds, so read it only in a popout; it stays empty until Location access is allowed |
+| `statusItems` | Items requested by visible menu bar widgets, including placeholders for unavailable apps. See [status items](#status-items) |
 | `connection` | How the Mac reaches the network (`wifi`, `ethernet`, `cellular`, `other` or `none`) and the interface name; a VPN reports the Wi-Fi or Ethernet link beneath it |
 | `bluetooth` | Bluetooth power and paired devices with their battery levels, once Bluetooth access is allowed |
 | `volume`, `muted`, `outputs` | Output volume and the audio outputs, each with a device `kind` such as `airpodspro`, `headphones` or `display` |
@@ -225,6 +230,7 @@ Use `reminders authorize` to request access, `reminders settings` to open Remind
 | `shell trigger <widget> <name> [value]` | Call that widget's `trigger(ctx, event)` on each of its instances, as `omniwmctl shell trigger` does |
 | `shell menu` | Open the OmniWM menu at the widget |
 | `hidden-bar activate <id>` | Click a Hidden Bar item |
+| `status-item activate <target> [mode] [anchor]` | Open a [menu bar item](#status-items) |
 | `window <action> <id>` | Any [`omniwmctl window`](/reference/cli/actions/) action on a window |
 
 ## Logging
@@ -389,6 +395,32 @@ Weather supplies current conditions, 24 hourly entries, and seven daily entries;
 
 <LuauDeclaration name="BluetoothDevice" />
 
+## Stats detail
+
+These feeds give a widget the detail of a system monitor such as Stats.
+
+Each feed is sampled on the utility queue, never on the main thread, and only while a widget that reads it can be seen: a bar view on a shown bar, a shown island, an open popout or drawer, or a component activity. While the bar holding a reader is hidden, for example by auto-hide or a full-screen app, the feed keeps its last value and takes no samples; it resumes as soon as the bar shows again. Nothing is sampled while the Mac is locked or its displays sleep. Like the other statistics, they follow the fastest `interval` among their readers, every 2 seconds by default. A feed whose read fails is `nil` rather than an old value until a read works again; `cpuDetail` and `diskActivity` then return with the second sample that works, because they measure between two samples.
+
+`ctx.data.cpuDetail` reads the same kernel counters as `cpu`, once per sample for both. `cores` holds each core's busy percent, numbered as the kernel lists them; OmniWM doesn't label efficiency and performance cores. `user`, `system` and `idle` split the time of all cores and add up to 100; `user` includes low-priority (`nice`) work, and `user + system` is the `cpu` value. `load` holds the 1-, 5- and 15-minute load averages, or is empty when macOS doesn't report them. Percentages are whole numbers. The feed is `nil` until the second sample, because busy time is measured between two samples.
+
+<LuauDeclaration name="CPUDetail" />
+
+`ctx.data.memoryDetail` sizes are in bytes. `usedPercent` is `app`, `wired` and `compressed` together as a whole percent of `total`, the memory Activity Monitor counts as used; it can differ from `ctx.data.memory`, which counts active instead of app memory. A widget that shows only it can read it with `ctx.select("memoryDetail", "usedPercent")` and redraws only when the rounded value changes. `app`, `wired`, `compressed`, `cache` and `free` add up to about `total`, as Stats counts them: `app` is active, inactive and speculative memory less `cache`, the purgeable and file-backed memory macOS can reclaim; `free` is what the kernel holds unused, less the speculative memory it also counts as free, so no page counts twice. `active` and `inactive` are the kernel's page lists. `pageIns` and `pageOuts` count pages moved since the Mac started. `swap` is the swap file use, and `pressure` is Activity Monitor's memory pressure, 0 to 100; either is `nil` when macOS doesn't report it. Reading it doesn't read the disk, unlike `system`.
+
+<LuauDeclaration name="MemoryDetail" />
+
+`ctx.data.diskActivity` reads each disk's own counters from its storage driver. `read` and `write` are bytes per second over the last sample, for all disks together and for each of up to eight disks in `devices`; `readTotal` and `writeTotal` are the bytes each disk has moved since it was connected. `name` is the BSD name, such as `disk0`, and `internal` tells the built-in disk from external ones. Disk images aren't listed, because the disk that holds an image already counts its reads and writes. A disk that appears shows no speed until its second sample, a disk that goes away drops out, and a counter that goes back, for example after a reconnect, adds nothing for that sample, so changes never show a spike. The feed is `nil` until the second sample.
+
+<LuauDeclaration name="DiskActivity" />
+
+<LuauDeclaration name="DiskDevice" />
+
+`ctx.data.sensors` reads the Mac's System Management Controller (SMC). `fans` lists up to four fans with their current, minimum and maximum speed in revolutions per minute; a Mac without fans has none, and a stopped fan reads `0`. `system` is the power the whole Mac draws and `adapter` the power coming in from its power adapter or built-in power supply, both in watts to one decimal; temperatures stay in `thermal`. OmniWM finds the keys once, when the feed starts. The adapter power is the first of `PDTR` and `PD0R` that reads above zero, or else the first one present, which reads `0` while a laptop runs on battery. The system power is `PSTR`. A Mac without a built-in battery that has no `PSTR` or reads zero from it reports its adapter power as the system power instead, since everything it draws comes through its power supply; a laptop doesn't, because its adapter power also includes what charges the battery. A value the Mac doesn't report is `nil`, and a read that fails leaves its value `nil` for that sample only. If the SMC can't be opened, OmniWM tries again the next time a widget starts reading the feed.
+
+<LuauDeclaration name="Sensors" />
+
+<LuauDeclaration name="Fan" />
+
 ## Island snapshots
 
 The panel envelope stays fixed while the Luau content expands or collapses. Coordinates begin at its top-left; size and notch dimensions are in points. `navigation.windows` follows Niri column/row order, then floating windows. `column` is one-based for Niri, zero otherwise. On a Dwindle workspace, `navigation.dwindleSplit` is the orientation of the split that holds the focused window, `horizontal` or `vertical`, and is absent for a lone or floating window. `navigation.dwindlePreselect` is the pending preselect direction, `left`, `right`, `up` or `down`, and is absent when none is set. Titles use cached metadata and can be empty; fall back to `name`. Use `omniwm.run("window focus " .. id)` to focus a window.
@@ -396,3 +428,35 @@ The panel envelope stays fixed while the Luau content expands or collapses. Coor
 <LuauDeclaration name="Island" />
 
 <LuauDeclaration name="IslandNavigation" />
+
+## Status items
+
+<LuauDeclaration name="StatusItems" />
+
+<LuauDeclaration name="StatusItem" />
+
+`ctx.data.statusItems.items` contains the menu bar items requested by the current widgets. Check `running` before using a snapshot. An unavailable app can have a placeholder entry.
+
+| Field | Contents |
+| --- | --- |
+| `id` | The item's ID |
+| `bundle`, `name` | The app's bundle identifier and name |
+| `ordinal` | The item's position among the app's items, counting from 0 |
+| `identifier` | The item's own identifier, or `""` |
+| `title`, `detail` | The item's title and description |
+| `image`, `w`, `h` | The latest snapshot and its size, when one exists |
+| `running` | Whether the app is running |
+
+Set `onClick` to `"status-item activate eu.exelban.Stats#0 native 1"` to forward a click to the first Stats item. Use `bundle#ordinal` or `bundle~identifier` as the target. The mode is `menu` (the default) or `native`, as described in [Menu bar apps](/omnishell/configuration/bars-drawers/#menu-bar-apps). A final `1` asks OmniWM to anchor a recognized popover to the bar item. Use `0` to leave the popover in its original position.
+
+```luau
+function render(ctx: Context)
+    local statusItems = ctx.data.statusItems
+    for _, item in ipairs(statusItems and statusItems.items or {}) do
+        if item.bundle == "eu.exelban.Stats" and item.title ~= "" then
+            return ui.text{ text = item.title }
+        end
+    end
+    return ui.box{ w = 0, h = 0 }
+end
+```

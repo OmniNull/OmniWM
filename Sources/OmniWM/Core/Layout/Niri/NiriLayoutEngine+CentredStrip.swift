@@ -11,14 +11,15 @@ extension NiriLayoutEngine {
     }
 
     func centresWholeStrip(_ columns: [NiriContainer], context: NiriInteractionContext) -> Bool {
-        guard effectiveSettings(in: context.workspaceId).alwaysCenterSingleColumn else { return false }
-        return columns.count == 1
-            || centresFittingStrip(in: context.workspaceId)
-            && ViewportState.centredStripStart(
-                of: columns,
-                context: context,
-                scale: displayScale(in: context.workspaceId)
-            ) != nil
+        if columns.count == 1 { return effectiveSettings(in: context.workspaceId).alwaysCenterSingleColumn }
+        return fittingStripStart(columns, context: context) != nil
+    }
+
+    func fittingStripStart(_ columns: [NiriContainer], context: NiriInteractionContext) -> CGFloat? {
+        guard columns.count > 1, centresFittingStrip(in: context.workspaceId) else { return nil }
+        return ViewportState.centredStripStart(
+            of: columns, context: context, scale: displayScale(in: context.workspaceId)
+        )
     }
 
     func fittingStripDrift(_ strip: [LiveColumnMove.StripColumn], context: NiriInteractionContext) -> CGFloat? {

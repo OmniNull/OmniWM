@@ -170,6 +170,24 @@ export type HiddenBar = {
     menu: HiddenBarMenu?,
 }
 
+export type StatusItem = {
+    id: string,
+    bundle: string,
+    ordinal: number,
+    name: string,
+    identifier: string,
+    title: string,
+    detail: string,
+    image: string?,
+    w: number,
+    h: number,
+    running: boolean,
+}
+
+export type StatusItems = {
+    items: { StatusItem },
+}
+
 export type CommandPaletteBadge = {
     text: string,
     tone: "neutral" | "accent" | "danger" | "warning" | "shortcut" | "shortcutMuted",
@@ -554,6 +572,57 @@ export type Power = {
     adapter: number?,
 }
 
+export type CPUDetail = {
+    cores: { number },
+    user: number,
+    system: number,
+    idle: number,
+    load: { number },
+}
+
+export type MemoryDetail = {
+    total: number,
+    usedPercent: number,
+    free: number,
+    active: number,
+    inactive: number,
+    wired: number,
+    compressed: number,
+    app: number,
+    cache: number,
+    pageIns: number,
+    pageOuts: number,
+    swap: { used: number, total: number }?,
+    pressure: number?,
+}
+
+export type DiskDevice = {
+    name: string,
+    internal: boolean,
+    read: number,
+    write: number,
+    readTotal: number,
+    writeTotal: number,
+}
+
+export type DiskActivity = {
+    read: number,
+    write: number,
+    devices: { DiskDevice },
+}
+
+export type Fan = {
+    rpm: number?,
+    min: number?,
+    max: number?,
+}
+
+export type Sensors = {
+    fans: { Fan },
+    system: number?,
+    adapter: number?,
+}
+
 export type InputSourceEntry = { id: string, name: string, short: string }
 
 export type InputSource = {
@@ -706,6 +775,11 @@ export type Data = {
     wifiNetworks: WiFiNetworks?,
     barWindowLayout: boolean?,
     visibleContainers: number?,
+    cpuDetail: CPUDetail?,
+    memoryDetail: MemoryDetail?,
+    diskActivity: DiskActivity?,
+    sensors: Sensors?,
+    statusItems: StatusItems,
 }
 
 export type Format = {

@@ -82,6 +82,17 @@ def retry(posted, started, waited, raise_start, ended, raised=True):
             f"raise_us={(ended - raise_start) / NS_PER_US:.1f} raised={str(raised).lower()}")
 
 
+def focus(kind, timing, window=WINDOW, pid=PID):
+    return f"capture_gen=2 kind={kind} pid={pid} win={window} {timing}"
+
+
+def write_attempt(number, at=REPLY, lane="ordinary", window=WINDOW, outcome="success"):
+    return (f"scope=ax-ordinary+ax-park closing=excluded skylight-position=excluded t_ns={at} "
+            f"trace=1 request=2 pid={PID} bundle=app context=1 lane={lane} submission=1 drain=1 "
+            f"event=attempt win={window} attempt={number} queue_us={500 if number == 1 else 0}.0 "
+            f"pre_read_us=100.0 size_us=0.0 position_us=350.0 verification_us=50.0 total_us=600.0 outcome={outcome}")
+
+
 def trace(**overrides):
     sections = {
         "Event Intake Timing": [intake()],
@@ -217,6 +228,96 @@ class InteractionBaselineTests(unittest.TestCase):
         self.assertIsNone(matched["queue_ms"])
         sections, _ = BASELINE.read_trace(trace(**{"Event Intake Timing": [known, unknown_queue]}).splitlines())
         self.assertEqual(BASELINE.attributable_attempt(trial(), sections), (None, "ambiguous IPC intake"))
+
+    def attribution_report(self, sections, events=None):
+        directory = self.write_run("attribution", [trial()])
+        (directory / "traces").mkdir()
+        (directory / "traces" / f"{FOCUS_CASE}-b1.log").write_text(trace(**sections), encoding="utf-8")
+        if events is not None:
+            (directory / "events.ndjson").write_text("\n".join(map(json.dumps, events)), encoding="utf-8")
+        output = io.StringIO()
+        with redirect_stdout(output):
+            BASELINE.summarize(directory)
+        return output.getvalue()
+
+    def test_focus_matches_target_and_links_projection_to_received_event(self):
+        read = f"source=focusedWindowChanged origin=probe observation_gen=7 start_ns={ENQUEUED} end_ns={HANDLER_START}"
+        projection = f"start_ns={HANDLER_START} end_ns={REPLY - 500 * NS_PER_US}"
+        report = self.attribution_report({"Focus Pipeline Timing": [
+            focus("ax-fact-read", read), focus("ax-fact-read", read, window="none"),
+            focus("ax-fact-read", read, pid=PID + 1), focus("ax-fact-read", read, window=WINDOW + 1),
+            focus("activation-commit", f"t_ns={SEND - 1}"), focus("activation-commit", f"t_ns={HANDLER_START}"),
+            focus("focus-projection", f"event_id=unrelated start_ns={SEND} end_ns={HANDLER_START}"),
+            focus("focus-projection", f"event_id=target {projection}"),
+        ]}, [{"channel": "focus", "t_ns": REPLY, "id": "target"},
+             {"channel": "response", "t_ns": REPLY, "id": "unrelated"}])
+        self.assertIn("AX fact read: n=1  p50=1.000", report)
+        self.assertIn("send to activation commit: n=1  p50=2.000", report)
+        self.assertIn("matched projection: n=1  p50=1.500", report)
+        self.assertIn("projection end to receipt: n=1  p50=0.500", report)
+
+    def test_no_guessing_between_multiple_commits_or_ambiguous_event_receipts(self):
+        report = self.attribution_report({"Focus Pipeline Timing": [
+            focus("activation-commit", f"t_ns={ENQUEUED}"), focus("activation-commit", f"t_ns={HANDLER_START}"),
+            focus("focus-projection", f"event_id=one start_ns={HANDLER_START} end_ns={REPLY}"),
+        ]}, [{"channel": "focus", "t_ns": REPLY, "id": name} for name in ("one", "two")])
+        self.assertIn("send to activation commit: n=0  unavailable", report)
+        self.assertIn("matched projection: n=0  unavailable", report)
+        self.assertIn("trace joined: 1/1 attempts", report)
+
+    def test_missing_or_damaged_event_log_keeps_other_timings_and_pooled_coverage(self):
+        directory = self.write_run("mixed", [trial(), dict(trial(), block=2)])
+        traces = directory / "traces"
+        traces.mkdir()
+        rows = [focus("activation-commit", f"t_ns={HANDLER_START}"),
+                focus("focus-projection", f"event_id=one start_ns={HANDLER_START} end_ns={REPLY}")]
+        (traces / f"{FOCUS_CASE}-b1.log").write_text(trace(**{"Focus Pipeline Timing": rows}), encoding="utf-8")
+        (traces / f"{FOCUS_CASE}-b2.log").write_text(trace(), encoding="utf-8")
+        for events in (None, "{"):
+            with self.subTest(events=events):
+                if events is not None:
+                    (directory / "events.ndjson").write_text(events, encoding="utf-8")
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    BASELINE.summarize(directory)
+                report = output.getvalue()
+                self.assertEqual("could not read events.ndjson" in report, events is not None)
+                pooled = report.split("  pooled:")[-1]
+                self.assertIn("target focus pipeline: trace coverage 1/2 attempts", pooled)
+                self.assertIn("send to activation commit: n=1  p50=2.000", pooled)
+                self.assertIn("matched projection: n=0  unavailable", pooled)
+
+    def test_ax_write_uses_target_completion_lane_and_first_attempt_queue(self):
+        report = self.attribution_report({"AX Write Latency": [
+            f"t_ns={REPLY} pid={PID} lane=ordinary event=batch count=1 total_us=8000.0",
+            write_attempt(0, outcome="failure/suppressed"), write_attempt(1, at=SEND - 1),
+            write_attempt(1, at=COMPLETE + 1), write_attempt(1, window=WINDOW - 1),
+            write_attempt(1, outcome="failure/sizeWriteFailed(raw=-25205)"), write_attempt(2),
+            write_attempt(1, lane="park").replace(" pre_read_us=100.0", ""),
+        ]})
+        self.assertIn("AX write ordinary: attempts=2 retries=1 failures=1 skipped=1", report)
+        self.assertIn("first attempt queue: n=1  p50=0.500", report)
+        self.assertIn("total: n=2  p50=0.600", report)
+        self.assertIn("position: n=2  p50=0.350", report)
+        self.assertIn("AX write park: attempts=1 retries=0 failures=0 skipped=0", report)
+        self.assertIn("pre-read: n=0  unavailable", report)
+
+    def test_old_traces_join_and_bad_timing_records_fail_closed(self):
+        report = self.attribution_report({})
+        self.assertIn("trace joined: 1/1 attempts", report)
+        self.assertIn("target focus pipeline: unavailable", report)
+        self.assertIn("target AX writes: unavailable", report)
+        for section, row in [
+            ("Focus Pipeline Timing", focus("ax-fact-read", f"start_ns={REPLY} end_ns={SEND}")),
+            ("AX Write Latency", write_attempt(1).replace("600.0", "nan")),
+            ("AX Write Latency", write_attempt(1).replace("500.0", "-1")),
+        ]:
+            with self.subTest(row=row):
+                path = self.directory / "bad.log"
+                path.write_text(trace(**{section: [row]}), encoding="utf-8")
+                attributed, problems = BASELINE.read_block_attribution(path, [trial()])
+                self.assertEqual(attributed, [])
+                self.assertIn(f"{section}: malformed record", problems[0])
 
     def test_truncation_or_ring_eviction_rejects_block_attribution(self):
         truncated = trace() + "\n== Trace Data Truncated ==\nreason=byte_budget\n"

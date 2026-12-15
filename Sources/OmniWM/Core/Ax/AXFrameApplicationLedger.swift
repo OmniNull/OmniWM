@@ -9,7 +9,7 @@ final class AXFrameApplicationLedger {
     private var appliedFrameStates = AXAppliedFrameHistory()
     private var pendingFrameWrites: [Int: AXPendingFrameWrite] = [:]
     private var recentFrameWriteFailures: [Int: AXRecentFrameWriteFailure] = [:]
-    private var retryBudgetByWindowId: [Int: Int] = [:]
+    private var retryBudgetByWindowId: [Int: AXFrameRetryBudget] = [:]
     private(set) var forceApplyWindowIds: Set<Int> = []
     private var rekeyedWindowIds = AXFrameRekeyMap()
     private let observers = AXFrameObserverRegistry()
@@ -57,6 +57,10 @@ final class AXFrameApplicationLedger {
         recentFrameWriteFailures[windowId]?.isTerminalRefusal == true
     }
 
+    func recheckDisplayClamp(for token: WindowToken, window: AXWindowRef, minimum: CGSize, display: CGSize) {
+        recentFrameWriteFailures[token.windowId]?.recheckDisplayClamp(token.pid, window, minimum, display)
+    }
+
     func recentFrameWriteFailureComponents(for windowId: Int) -> AXFrameComponents? {
         recentFrameWriteFailures[windowId]?.components
     }
@@ -85,7 +89,7 @@ final class AXFrameApplicationLedger {
                 appliedFrameStates[windowId]?.appendStateDescription(to: &parts)
                 pendingFrameWrites[windowId]?.appendStateDescription(to: &parts)
                 recentFrameWriteFailures[windowId]?.appendStateDescription(to: &parts)
-                if let retry = retryBudgetByWindowId[windowId] { parts.append("retryBudget=\(retry)") }
+                if let retry = retryBudgetByWindowId[windowId] { parts.append("retryBudget=\(retry.remaining)") }
                 return parts.joined(separator: " ")
             }
             .joined(separator: "\n")
@@ -240,6 +244,7 @@ extension AXFrameApplicationLedger {
         isRetry: Bool,
         verify: Bool = true,
         terminalObserver: AXFrameApplicationTerminalObserver?,
+        pendingRetry: AXFrameRetryRequest? = nil,
         traceOrigin: FrameEffectTraceOrigin = .none,
         parentTraceRequestId: UInt64 = 0
     ) -> AXFrameEnqueueDecision {
@@ -255,6 +260,12 @@ extension AXFrameApplicationLedger {
             cachedState: appliedFrameStates.prepareTarget(target),
             pendingWrite: pendingFrameWrites[target.windowId]
         )
+        if !isRetry, let pendingRetry,
+           pendingRetry.delay > .zero || retryBudgetByWindowId[target.windowId]?.afterNativeFullscreen == true,
+           let decision = preparation.coalescedRetryDecision(pendingRetry, observers: observers)
+        {
+            return decision
+        }
         let shouldForceApply = forceApplyWindowIds.remove(target.windowId) != nil
         if !shouldForceApply, let decision = cachedEnqueueDecision(preparation) {
             return decision
@@ -270,7 +281,7 @@ extension AXFrameApplicationLedger {
         )
         observers.register(for: request, replacing: existingObserverRequestId, terminalObserver: terminalObserver)
         if !isRetry {
-            retryBudgetByWindowId[target.windowId] = 1
+            retryBudgetByWindowId[target.windowId] = .init(afterNativeFullscreen: target.restoresNativeFullscreen)
         }
         preparation.recordPrepared(requestId: request.requestId)
         return AXFrameEnqueueDecision(request: request, deliveries: deliveries, shouldCancelPendingRetry: !isRetry)
@@ -409,10 +420,9 @@ extension AXFrameApplicationLedger {
         outcome: inout AXFrameApplyOutcome
     ) -> Bool {
         let windowId = result.windowId
-        let remainingRetries = retryBudgetByWindowId[windowId] ?? 0
-        guard remainingRetries > 0,
-              result.shouldRetryFrameWrite(resultResolvedThroughRekey: resultResolvedThroughRekey) else { return false }
-        retryBudgetByWindowId[windowId] = remainingRetries - 1
+        guard result.shouldRetryFrameWrite(resultResolvedThroughRekey: resultResolvedThroughRekey),
+              let delay = retryBudgetByWindowId[windowId]?.nextDelay(for: result.writeResult.failureReason)
+        else { return false }
         forceApplyWindowIds.insert(windowId)
 
         outcome.retries.append(
@@ -425,7 +435,8 @@ extension AXFrameApplicationLedger {
                 currentFrameHint: result.currentFrameHint,
                 components: result.writeResult.components,
                 traceRequestId: result.traceRequestId,
-                widthPresetGeneration: result.widthPresetGeneration
+                widthPresetGeneration: result.widthPresetGeneration,
+                delay: delay
             )
         )
         return true

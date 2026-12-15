@@ -13,11 +13,14 @@ enum OverviewRenderStyle {
         static let closeButtonBackground = CGColor(red: 0.9, green: 0.3, blue: 0.3, alpha: 0.9)
         static let closeButtonHover = CGColor(red: 1.0, green: 0.4, blue: 0.4, alpha: 1.0)
         static let closeButtonX = CGColor(gray: 1.0, alpha: 1.0)
-        static let searchBarBackground = CGColor(red: 0.12, green: 0.12, blue: 0.15, alpha: 0.95)
-        static let searchBarBorder = CGColor(red: 0.25, green: 0.25, blue: 0.3, alpha: 1.0)
+        static let searchBarBackground = CGColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 0.96)
+        static let searchBarBorder = CGColor(gray: 1, alpha: 0.14)
+        static let searchPlaceholder = CGColor(gray: 0.60, alpha: 1)
+        static let searchCount = CGColor(gray: 0.68, alpha: 1)
+        static let searchClearBackground = CGColor(gray: 1, alpha: 0.10)
+        static let searchClearMark = CGColor(gray: 0.85, alpha: 1)
         static let textWhite = CGColor(gray: 1.0, alpha: 1.0)
         static let textGray = CGColor(gray: 0.7, alpha: 1.0)
-        static let textDimmed = CGColor(gray: 0.4, alpha: 1.0)
         static let workspaceLabelActive = CGColor(red: 0.3, green: 0.7, blue: 1.0, alpha: 1.0)
         static let workspaceLabelInactive = CGColor(gray: 0.6, alpha: 1.0)
         static let dropTarget = CGColor(red: 0.2, green: 0.8, blue: 1.0, alpha: 1.0)
@@ -38,7 +41,7 @@ enum OverviewRenderStyle {
         static let closeButtonPadding: CGFloat = 6
         static let thumbnailInset: CGFloat = 1
         static let searchBarCornerRadius: CGFloat = 10
-        static let searchBarBorderWidth: CGFloat = 1.5
+        static let searchBarBorderWidth: CGFloat = 1
         static let dropLineHeight: CGFloat = 4
         static let dropOutlineWidth: CGFloat = 3
         static let dropLineWidth: CGFloat = 4

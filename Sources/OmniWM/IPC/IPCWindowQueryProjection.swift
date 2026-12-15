@@ -7,20 +7,38 @@ import OmniWMIPC
 
 @MainActor
 struct IPCWindowQueryProjection {
+    private struct Match {
+        let entry: WindowState
+        let isFullscreen: Bool
+        let isVisible: Bool?
+        let isAppHidden: Bool?
+        let columnIndex: Int?
+        let focusRank: Int?
+
+        var boundsId: UInt32? {
+            switch entry.target {
+            case let .external(reference): UInt32(reference.windowId)
+            case .steamUpdater: UInt32(entry.windowId)
+            case .hosted: nil
+            }
+        }
+    }
+
     private let controller: WMController
     private let sessionToken: String
     private let selectors: IPCQuerySelectors
     private let fields: Set<String>?
     private let sort: IPCQuerySort?
     private let focusedToken: WindowToken?
-    private let visibleWorkspaceIds: Set<WorkspaceDescriptor.ID>
+    private let windowBoundsProvider: ([UInt32]) -> [UInt32: CGRect]
     private let windowOrderedInProvider: (UInt32) -> Bool?
 
     init(
         controller: WMController,
         sessionToken: String,
         request: IPCQueryRequest,
-        windowOrderedInProvider: @escaping (UInt32) -> Bool?
+        windowOrderedInProvider: @escaping (UInt32) -> Bool?,
+        windowBoundsProvider: @escaping ([UInt32]) -> [UInt32: CGRect] = { SkyLight.shared.getWindowBounds($0) }
     ) {
         self.controller = controller
         self.sessionToken = sessionToken
@@ -28,65 +46,110 @@ struct IPCWindowQueryProjection {
         fields = IPCQuerySelection.requestedFieldSet(from: request)
         sort = request.sort
         focusedToken = controller.workspaceManager.nativeManagedFocusToken
-        visibleWorkspaceIds = controller.workspaceManager.visibleWorkspaceIds()
         self.windowOrderedInProvider = windowOrderedInProvider
+        self.windowBoundsProvider = windowBoundsProvider
     }
 
     func result() -> IPCWindowsQueryResult {
+        let matches = matchingWindows()
+        let includesFrame = IPCQuerySelection.include("frame", in: fields)
+        var ids: [UInt32] = []
+        if includesFrame {
+            for match in matches {
+                guard let id = match.boundsId else { continue }
+                if ids.isEmpty { ids.reserveCapacity(matches.count) }
+                ids.append(id)
+            }
+        }
+        let bounds = ids.isEmpty ? [:] : windowBoundsProvider(ids)
+        let windows = matches.map { match in
+            windowSnapshot(match, frame: includesFrame ? windowFrame(match, bounds: bounds) : nil)
+        }
+        return IPCWindowsQueryResult(windows: windows)
+    }
+
+    private func matchingWindows() -> [Match] {
+        let manager = controller.workspaceManager
+        if selectors.window != nil || selectors.focused == true {
+            guard let entry = selectedWindow(),
+                  let workspace = manager.descriptor(for: entry.workspaceId)
+            else { return [] }
+            return matchingWindows(in: [workspace], only: [entry])
+        }
+        return matchingWindows(in: IPCQuerySelection.orderedWorkspaces(controller: controller))
+    }
+
+    private func selectedWindow() -> WindowState? {
+        if let selector = selectors.window {
+            guard case let .valid(pid, windowId) = IPCWindowOpaqueID.validate(
+                selector, expectingSessionToken: sessionToken
+            ) else { return nil }
+            let token = WindowToken(pid: pid, windowId: windowId)
+            guard selectors.focused != true || focusedToken == token else { return nil }
+            return controller.workspaceManager.entry(for: token)
+        }
+        return focusedToken.flatMap { controller.workspaceManager.entry(for: $0) }
+    }
+
+    private func matchingWindows(in workspaces: [WorkspaceDescriptor], only selected: [WindowState] = []) -> [Match] {
         let includesColumnIndex = IPCQuerySelection.include("column-index", in: fields)
         let includesFocusRank = IPCQuerySelection.include("focus-rank", in: fields)
+        let includesVisibility = IPCQuerySelection.include("is-visible", in: fields)
+        let includesAppHidden = IPCQuerySelection.include("is-app-hidden", in: fields)
+        let needsVisibility = selectors.visible == true || includesVisibility
+        let visibleWorkspaceIds = needsVisibility ? controller.workspaceManager.visibleWorkspaceIds() : []
         var focusRanks: [WindowToken: Int] = [:]
         if includesFocusRank || sort == .mru {
             controller.workspaceManager.indexWindowFocusRanks(into: &focusRanks)
         }
-        let ranked = IPCQuerySelection.orderedWorkspaces(controller: controller).flatMap { workspace in
-            let topology = controller.workspaceManager.layoutTopology(for: workspace.id)
-            let columnIndexByToken = includesColumnIndex
-                ? controller.niriLayoutHandler.columnSummary(for: workspace.id)?.columnIndexByToken
-                : nil
-            return WorkspaceEntryOrdering.orderedEntries(
+        var matches: [Match] = []
+        let includesFullscreen = IPCQuerySelection.include("is-fullscreen", in: fields)
+        for workspace in workspaces {
+            guard IPCQuerySelection.matchesWorkspace(workspace, selectors: selectors, controller: controller)
+            else { continue }
+            let workspaceShown = needsVisibility && visibleWorkspaceIds.contains(workspace.id)
+            if selectors.visible == true, !workspaceShown { continue }
+            let topology: LayoutTopology
+            if !selected.isEmpty, !includesFullscreen {
+                topology = LayoutTopology()
+            } else {
+                topology = controller.workspaceManager.layoutTopology(for: workspace.id)
+            }
+            let columnIndexByToken = includesColumnIndex ? columnIndices(in: workspace.id) : nil
+            let entries = selected.isEmpty ? WorkspaceEntryOrdering.orderedEntries(
                 controller.workspaceManager.entries(in: workspace.id),
                 topology: topology
-            )
-            .filter { entry in
-                matchesWindowQuery(entry)
-            }
-            .map { entry in
-                let focusRank = focusRanks[entry.token]
-                return (focusRank, windowSnapshot(
-                    from: entry,
-                    isFullscreen: topology.isFullscreen(entry.token),
+            ) : selected
+            for entry in entries {
+                guard matchesNonVisibilitySelectors(entry) else { continue }
+                let isAppHidden = (needsVisibility || includesAppHidden)
+                    && controller.workspaceManager.isAppHidden(pid: entry.pid)
+                let isVisible = needsVisibility
+                    && entry.isModelVisible(workspaceShown: workspaceShown, appHidden: isAppHidden)
+                    && (windowOrderedInProvider(UInt32(entry.windowId)) ?? true)
+                guard selectors.visible != true || isVisible else { continue }
+                if matches.isEmpty { matches.reserveCapacity(entries.count) }
+                matches.append(Match(
+                    entry: entry,
+                    isFullscreen: includesFullscreen && topology.isFullscreen(entry.token),
+                    isVisible: includesVisibility ? isVisible : nil,
+                    isAppHidden: includesAppHidden ? isAppHidden : nil,
                     columnIndex: columnIndexByToken?[entry.token],
-                    focusRank: includesFocusRank ? focusRank : nil
+                    focusRank: focusRanks[entry.token]
                 ))
             }
         }
-
-        let ordered = switch sort {
-        case .mru:
-            ranked.enumerated().sorted { lhs, rhs in
-                (lhs.element.0 ?? .max, lhs.offset) < (rhs.element.0 ?? .max, rhs.offset)
-            }.map(\.element.1)
-        case nil:
-            ranked.map(\.1)
-        }
-        return IPCWindowsQueryResult(windows: ordered)
+        if sort == .mru { matches.sort { ($0.focusRank ?? .max) < ($1.focusRank ?? .max) } }
+        return matches
     }
 
-    private func windowSnapshot(
-        from entry: WindowState,
-        isFullscreen: Bool,
-        columnIndex: Int?,
-        focusRank: Int?
-    ) -> IPCWindowQuerySnapshot {
-        let workspaceDescriptor = controller.workspaceManager.descriptor(for: entry.workspaceId)
-        let monitor = controller.workspaceManager.monitor(for: entry.workspaceId)
-        let appInfo = controller.appInfoCache.info(for: entry.pid)
+    private func windowSnapshot(_ match: borrowing Match, frame: CGRect?) -> IPCWindowQuerySnapshot {
+        let entry = match.entry
+        let manager = controller.workspaceManager
         let hosted = entry.target.hostedMetadata
-        let hiddenState = controller.workspaceManager.hiddenState(for: entry.token)
-        let isAppHidden = controller.workspaceManager.isAppHidden(pid: entry.pid)
-        let scratchpadIndex = controller.workspaceManager.scratchpadIndex(for: entry.token)
-        let isVisible = isWindowVisible(entry, isAppHidden: isAppHidden)
+        let includesScratchpad = IPCQuerySelection.include("is-scratchpad", in: fields)
+        let includesIndex = IPCQuerySelection.include("scratchpad-index", in: fields)
+        let scratchpadIndex = includesScratchpad || includesIndex ? manager.scratchpadIndex(for: entry.token) : nil
 
         return IPCWindowQuerySnapshot(
             id: IPCQuerySelection.include("id", in: fields) ? IPCWindowOpaqueID.encode(
@@ -95,95 +158,58 @@ struct IPCWindowQueryProjection {
             ) : nil,
             pid: IPCQuerySelection.include("pid", in: fields) ? entry.pid : nil,
             windowId: IPCQuerySelection.include("window-id", in: fields) ? entry.windowId : nil,
-            workspace: IPCQuerySelection.include("workspace", in: fields) ? workspaceDescriptor.map { IPCWorkspaceRef(
-                descriptor: $0,
-                settings: controller.settings
-            ) } : nil,
-            display: IPCQuerySelection.include("display", in: fields) ? monitor.map(IPCDisplayRef.init(monitor:)) : nil,
+            workspace: IPCQuerySelection.include("workspace", in: fields)
+                ? manager.descriptor(for: entry.workspaceId).map { IPCWorkspaceRef(
+                    descriptor: $0, settings: controller.settings
+                ) } : nil,
+            display: IPCQuerySelection.include("display", in: fields)
+                ? manager.monitor(for: entry.workspaceId).map(IPCDisplayRef.init(monitor:)) : nil,
             app: IPCQuerySelection.include("app", in: fields)
-                ? hosted.map { IPCAppRef(name: $0.title, bundleId: $0.appId) } ?? IPCAppRef(appInfo: appInfo) : nil,
+                ? hosted.map { IPCAppRef(name: $0.title, bundleId: $0.appId) }
+                ?? IPCAppRef(appInfo: controller.appInfoCache.info(for: entry.pid)) : nil,
             title: IPCQuerySelection.include("title", in: fields) ? hosted?.title ?? AXWindowService
                 .titlePreferFast(windowId: UInt32(entry.windowId)) : nil,
-            frame: IPCQuerySelection.include("frame", in: fields) ? windowFrame(entry).map(IPCRect.init) : nil,
+            frame: frame.map(IPCRect.init),
             mode: IPCQuerySelection.include("mode", in: fields) ? IPCWindowMode(mode: entry.mode) : nil,
             layoutReason: IPCQuerySelection
                 .include("layout-reason", in: fields) ? IPCLayoutReason(reason: entry.layoutReason) : nil,
             manualOverride: IPCQuerySelection.include("manual-override", in: fields)
-                ? controller.workspaceManager.manualLayoutOverride(for: entry.token)
+                ? manager.manualLayoutOverride(for: entry.token)
                 .map(IPCManualWindowOverride.init(override:))
                 : nil,
             isFocused: IPCQuerySelection.include("is-focused", in: fields) ? (entry.token == focusedToken) : nil,
-            isFullscreen: IPCQuerySelection.include("is-fullscreen", in: fields) ? isFullscreen : nil,
-            isVisible: IPCQuerySelection.include("is-visible", in: fields) ? isVisible : nil,
-            isAppHidden: IPCQuerySelection.include("is-app-hidden", in: fields) ? isAppHidden : nil,
-            isScratchpad: IPCQuerySelection.include("is-scratchpad", in: fields) ? scratchpadIndex != nil : nil,
-            scratchpadIndex: IPCQuerySelection.include("scratchpad-index", in: fields) ? scratchpadIndex?
-                .rawValue : nil,
-            hiddenReason: IPCQuerySelection.include("hidden-reason", in: fields) ? hiddenState.map { hiddenState in
-                IPCHiddenReason(
-                    hiddenState: hiddenState,
-                    isInactiveTabMember: hiddenState.offscreenSide != nil
-                        && controller.workspaceManager.isInactiveTabMember(entry.token, in: entry.workspaceId)
-                )
-            } : nil,
-            columnIndex: columnIndex,
-            focusRank: focusRank
+            isFullscreen: IPCQuerySelection.include("is-fullscreen", in: fields) ? match.isFullscreen : nil,
+            isVisible: match.isVisible,
+            isAppHidden: match.isAppHidden,
+            isScratchpad: includesScratchpad ? scratchpadIndex != nil : nil,
+            scratchpadIndex: includesIndex ? scratchpadIndex?.rawValue : nil,
+            hiddenReason: IPCQuerySelection.include("hidden-reason", in: fields) ? entry.hiddenState
+                .map { hiddenState in
+                    IPCHiddenReason(
+                        hiddenState: hiddenState,
+                        isInactiveTabMember: hiddenState.offscreenSide != nil
+                            && manager.isInactiveTabMember(entry.token, in: entry.workspaceId)
+                    )
+                } : nil,
+            columnIndex: match.columnIndex,
+            focusRank: IPCQuerySelection.include("focus-rank", in: fields) ? match.focusRank : nil
         )
     }
 
-    private func windowFrame(_ entry: WindowState) -> CGRect? {
-        if entry.target == .steamUpdater {
-            return SkyLight.shared.getWindowBounds(UInt32(entry.windowId))
-                .map(ScreenCoordinateSpace.toAppKit(rect:)) ?? entry.observedState.frame
-        }
-        guard let axRef = entry.axRef else { return controller.shellAppWindowManager.frame(for: entry.token) }
-        return AXWindowService.framePreferFast(axRef)
+    private func windowFrame(_ match: borrowing Match, bounds: [UInt32: CGRect]) -> CGRect? {
+        guard let id = match.boundsId else { return controller.shellAppWindowManager.frame(for: match.entry.token) }
+        if let frame = bounds[id] { return ScreenCoordinateSpace.toAppKit(rect: frame) }
+        return match.entry.target == .steamUpdater ? match.entry.observedState.frame : nil
     }
 
-    private func matchesWindowQuery(_ entry: WindowState) -> Bool {
-        if let windowSelector = selectors.window {
-            switch IPCWindowOpaqueID.validate(windowSelector, expectingSessionToken: sessionToken) {
-            case let .valid(pid, windowId):
-                guard entry.pid == pid, entry.windowId == windowId else { return false }
-            case .stale,
-                 .invalid:
-                return false
-            }
-        }
+    private func columnIndices(in workspaceId: WorkspaceDescriptor.ID) -> [WindowToken: Int]? {
+        guard let engine = controller.niriEngine,
+              controller.workspaceManager.activeLayoutKind(for: workspaceId) == .niri
+        else { return nil }
+        return NiriColumnSummary.columnIndices(in: engine.projectedColumns(in: workspaceId))
+    }
 
-        if let workspaceSelector = selectors.workspace,
-           !IPCQuerySelection.matchesWorkspaceSelector(
-               workspaceId: entry.workspaceId,
-               candidate: workspaceSelector,
-               controller: controller
-           )
-        {
-            return false
-        }
-
-        if let displaySelector = selectors.display,
-           !IPCQuerySelection.matchesDisplaySelector(
-               monitor: controller.workspaceManager.monitor(for: entry.workspaceId),
-               candidate: displaySelector
-           )
-        {
-            return false
-        }
-
-        if selectors.focused == true, entry.token != focusedToken {
-            return false
-        }
-
-        if selectors.visible == true {
-            let isAppHidden = controller.workspaceManager.isAppHidden(pid: entry.pid)
-            if !isWindowVisible(
-                entry,
-                isAppHidden: isAppHidden
-            ) {
-                return false
-            }
-        }
-
+    private func matchesNonVisibilitySelectors(_ entry: borrowing WindowState) -> Bool {
         if selectors.floating == true, entry.mode != .floating {
             return false
         }
@@ -195,31 +221,18 @@ struct IPCWindowQueryProjection {
         return matchesApplication(for: entry)
     }
 
-    private func matchesApplication(for entry: WindowState) -> Bool {
+    private func matchesApplication(for entry: borrowing WindowState) -> Bool {
+        let pid = entry.pid
         if let appSelector = selectors.app {
-            let appName = entry.target.hostedMetadata?.title ?? controller.appInfoCache.info(for: entry.pid)?.name
+            let appName = entry.target.hostedMetadata?.title ?? controller.appInfoCache.info(for: pid)?.name
             guard appName?.localizedCaseInsensitiveCompare(appSelector) == .orderedSame else { return false }
         }
 
         if let bundleIdSelector = selectors.bundleId {
-            let bundleId = entry.target.hostedMetadata?.appId ?? controller.appInfoCache.info(for: entry.pid)?.bundleId
+            let bundleId = entry.target.hostedMetadata?.appId ?? controller.appInfoCache.info(for: pid)?.bundleId
             guard bundleId?.localizedCaseInsensitiveCompare(bundleIdSelector) == .orderedSame else { return false }
         }
 
         return true
-    }
-
-    private func isWindowVisible(
-        _ entry: WindowState,
-        isAppHidden: Bool
-    ) -> Bool {
-        guard entry.isModelVisible(
-            workspaceShown: visibleWorkspaceIds.contains(entry.workspaceId),
-            appHidden: isAppHidden
-        )
-        else {
-            return false
-        }
-        return windowOrderedInProvider(UInt32(entry.windowId)) ?? true
     }
 }

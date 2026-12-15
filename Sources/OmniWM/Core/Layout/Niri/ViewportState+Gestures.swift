@@ -15,7 +15,7 @@ extension ViewportState {
         centerMode: CenterFocusedColumn = .never,
         alwaysCenterSingleColumn: Bool = false
     ) {
-        explicitlyAlignedNodeId = nil
+        explicitAlignment = nil
         if currentOffset != Double(viewOffset) || projectedOffset != Double(viewOffset) {
             fullscreenViewportRestore = nil
         }

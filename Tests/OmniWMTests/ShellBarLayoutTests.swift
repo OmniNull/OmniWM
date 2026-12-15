@@ -118,6 +118,17 @@ final class ShellBarLayoutTests: XCTestCase {
         XCTAssertEqual(ShellBarLayout.title(of: "omniwm"), "OmniWM")
     }
 
+    func testOnlyMenuBarItemsStayAddableOnceTheyAreOnTheBar() throws {
+        let folder = shell.appendingPathComponent("default/widgets/status-item", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("function render(ctx) return ui.box{} end\n".utf8)
+            .write(to: folder.appendingPathComponent("init.luau"))
+        var layout = try ShellBarLayout.load(shellDirectory: shell).get()
+        layout.add("status-item", to: .trailing)
+        XCTAssertEqual(layout.trailing, ["clock", "status-item"])
+        XCTAssertEqual(layout.addable.map(\.name), ["mine", "status-item", "weather"])
+    }
+
     func testEditsMoveAddAndRemoveWidgets() throws {
         var layout = try ShellBarLayout.load(shellDirectory: shell).get()
         layout.add("mine", to: .trailing)

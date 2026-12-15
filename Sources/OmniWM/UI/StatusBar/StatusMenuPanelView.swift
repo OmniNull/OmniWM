@@ -98,7 +98,7 @@ final class StatusMenuPresentation {
     private(set) var showsFocusRing = false
 
     func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
-        highlightedBranch == page
+        highlightedBranch == page && (!showsFocusRing || keyboardInSubmenu)
     }
 
     func hasKeyboard(_ page: StatusMenuPage) -> Bool {
@@ -149,6 +149,16 @@ struct StatusMenuHoverFocusAction: Sendable {
     func callAsFunction(_ item: StatusMenuFocusItem, hovered: Bool) {
         handler(item, hovered)
     }
+
+    @MainActor
+    func resumePointerFocus(
+        _ phase: HoverPhase, over item: StatusMenuFocusItem, isEnabled: Bool, keyboardOwnsSelection: Bool,
+        onHover: (Bool) -> Void
+    ) {
+        guard case .active = phase, isEnabled, keyboardOwnsSelection else { return }
+        onHover(true)
+        handler(item, true)
+    }
 }
 
 extension EnvironmentValues {
@@ -174,6 +184,7 @@ struct StatusMenuFocusModifier: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.statusMenuFocus) private var focus
     @Environment(\.statusMenuFocusHoveredItem) private var focusHoveredItem
+    @Environment(\.statusMenuShowsFocusRing) private var showsFocusRing
 
     func body(content: Content) -> some View {
         Group {
@@ -190,10 +201,17 @@ struct StatusMenuFocusModifier: ViewModifier {
                 focusHoveredItem(item, hovered: hovered)
             }
         }
+        .onContinuousHover { phase in
+            focusHoveredItem.resumePointerFocus(
+                phase, over: item, isEnabled: isEnabled, keyboardOwnsSelection: showsFocusRing, onHover: onHover
+            )
+        }
     }
 }
 
 struct StatusMenuPanelView: View {
+    private static let backTab = SwiftUI.KeyEquivalent("\u{19}")
+
     let model: StatusMenuModel
     let page: StatusMenuPage
     let presentation: StatusMenuPresentation
@@ -333,9 +351,11 @@ struct StatusMenuPanelView: View {
             dismissMenu.dismiss()
             return .handled
         }
-        .onKeyPress(keys: [.tab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
-            guard StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers, allowingShift: press.key == .tab)
-            else { return .ignored }
+        .onKeyPress(keys: [.tab, Self.backTab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+            let isBackTab = press.key == Self.backTab || (press.key == .tab && press.modifiers.contains(.shift))
+            guard StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers, allowingShift: isBackTab) else {
+                return .ignored
+            }
             presentation.noteKeyboardUse()
             if press.key == .leftArrow {
                 guard page != .root else { return .ignored }
@@ -352,8 +372,7 @@ struct StatusMenuPanelView: View {
                 return .handled
             }
             guard !focusOrder.isEmpty else { return .ignored }
-            let backwards = press.key == .upArrow
-                || (press.key == .tab && press.modifiers.contains(.shift))
+            let backwards = press.key == .upArrow || isBackTab
             if let next = StatusMenuFocusNavigation.move(from: focusedItem, in: focusOrder, backwards: backwards) {
                 focusedItem = next
                 onFocusMove()

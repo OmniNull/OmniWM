@@ -25,14 +25,12 @@ final class UpdateWindowController: UpdateWindowControlling {
         presenter.present(
             title: "Update Available",
             styleMask: [.titled, .closable, .fullSizeContentView],
-            contentSize: NSSize(width: 720, height: 560),
+            contentSize: UpdatePopupView.size,
             minSize: NSSize(width: 620, height: 460),
             center: centerOnMouseScreen,
             configure: { window in
                 window.titlebarAppearsTransparent = true
                 window.titleVisibility = .hidden
-                window.isOpaque = false
-                window.backgroundColor = .clear
                 window.collectionBehavior = [.moveToActiveSpace]
             },
             onWillClose: { [weak self] in
@@ -71,11 +69,13 @@ final class UpdateWindowController: UpdateWindowControlling {
     }
 }
 
-private struct UpdatePopupView: View {
+struct UpdatePopupView: View {
+    static let size = NSSize(width: 720, height: 560)
+    static let contentPadding: CGFloat = 28
+
     let configuration: UpdatePopupConfiguration
 
     @State private var copiedCommand = false
-    @State private var installing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -84,14 +84,9 @@ private struct UpdatePopupView: View {
             releaseNotesSection
             footer
         }
-        .padding(28)
-        .frame(width: 720, height: 560)
+        .padding(Self.contentPadding)
+        .frame(width: Self.size.width, height: Self.size.height)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.white.opacity(0.08))
-        )
     }
 
     private var header: some View {
@@ -106,6 +101,8 @@ private struct UpdatePopupView: View {
 
             Text(configuration.releaseTitle)
                 .font(.system(size: 16, weight: .semibold))
+                .lineLimit(2)
+                .help(configuration.releaseTitle)
 
             if let publishedDateText = configuration.publishedDateText {
                 Text("Published \(publishedDateText)")
@@ -139,21 +136,33 @@ private struct UpdatePopupView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.white.opacity(0.05))
+        .background(.primary.opacity(0.05))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var commandChip: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Manual update command")
+            Text("Homebrew command")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text(configuration.homebrewUpdateCommand)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.14))
-                .clipShape(Capsule())
+            HStack(spacing: 10) {
+                Text(configuration.homebrewUpdateCommand)
+                    .font(.system(size: 13, weight: .medium, design: .monospaced))
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.primary.opacity(0.08))
+                    .clipShape(Capsule())
+
+                Button(copiedCommand ? "Copied" : "Copy Command") {
+                    configuration.copyCommand()
+                    copiedCommand = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        copiedCommand = false
+                    }
+                }
+                .buttonStyle(.omniGlass)
+            }
         }
     }
 
@@ -170,7 +179,7 @@ private struct UpdatePopupView: View {
                     .textSelection(.enabled)
             }
             .padding(16)
-            .background(.black.opacity(0.08))
+            .background(.primary.opacity(0.05))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .frame(maxHeight: .infinity)
@@ -192,51 +201,36 @@ private struct UpdatePopupView: View {
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
 
-            HStack(spacing: 10) {
-                Button("Skip This Version") {
-                    configuration.skipThisVersion()
-                }
+            UpdatePopupActions(configuration: configuration)
+        }
+    }
+}
+
+struct UpdatePopupActions: View {
+    let configuration: UpdatePopupConfiguration
+    @State private var installing = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button("Skip This Version", action: configuration.skipThisVersion)
                 .buttonStyle(.omniGlass)
 
-                Button("Not Now") {
-                    configuration.notNow()
-                }
+            Button("Not Now", action: configuration.notNow)
+                .keyboardShortcut(.cancelAction)
                 .buttonStyle(.omniGlass)
 
-                Spacer()
+            Spacer()
 
-                Group {
-                    let command = configuration.homebrewUpdateCommand
-                    let title = command == "brew upgrade omniwm"
-                        ? "Copy brew upgrade omniwm" : "Copy"
-                    Button(copiedCommand ? "Copied" : title) {
-                        configuration.copyCommand()
-                        copiedCommand = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            copiedCommand = false
-                        }
-                    }
-                    .buttonStyle(.omniGlass)
+            Button("Open Release Page", action: configuration.openReleasePage)
+                .buttonStyle(configuration.installUpdate == nil ? .omniGlassProminent : .omniGlass)
+
+            if let installUpdate = configuration.installUpdate {
+                Button(installing ? "Installing…" : "Install and Relaunch") {
+                    installing = true
+                    installUpdate()
                 }
-
-                if let installUpdate = configuration.installUpdate {
-                    Button("Open Release Page") {
-                        configuration.openReleasePage()
-                    }
-                    .buttonStyle(.omniGlass)
-
-                    Button(installing ? "Installing…" : "Install and Relaunch") {
-                        installing = true
-                        installUpdate()
-                    }
-                    .disabled(installing)
-                    .buttonStyle(.omniGlassProminent)
-                } else {
-                    Button("Open Release Page") {
-                        configuration.openReleasePage()
-                    }
-                    .buttonStyle(.omniGlassProminent)
-                }
+                .disabled(installing)
+                .buttonStyle(.omniGlassProminent)
             }
         }
     }

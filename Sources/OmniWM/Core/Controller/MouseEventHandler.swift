@@ -40,8 +40,8 @@ final class MouseEventHandler {
         try? AXWindowService.frame($0)
     }
 
-    var titleBarHitProvider: @MainActor (pid_t, CGPoint) -> TitleBarHit? = {
-        TitleBarHitTest.hit(pid: $0, at: $1)
+    var titleBarHitProvider: @MainActor ((pid: pid_t, window: AXUIElement?), CGPoint) -> TitleBarHit? = {
+        TitleBarHitTest.hit(pid: $0.pid, at: $1, expectedWindow: $0.window)
     }
 
     var topmostWindowIdProvider: @MainActor (CGPoint) -> Int? = {

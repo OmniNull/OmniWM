@@ -362,7 +362,11 @@ extension AXEventHandler {
            controller.intentLedger.allowsMouseToFocusedWarp(for: entry.token),
            controller.workspaceManager.nativeManagedFocusToken == entry.token
         {
-            controller.moveMouseToWindow(entry.token, preferredFrame: preferredMouseFrame)
+            if entry.mode == .tiling, controller.niriLayoutHandler.hasScrollAnimation(for: entry.workspaceId) {
+                controller.deferredNiriFocusWarp = (entry.token, entry.workspaceId)
+            } else {
+                controller.moveMouseToWindow(entry.token, preferredFrame: preferredMouseFrame)
+            }
         }
         controller.scratchpadStacking.noteScratchpadStackingAppActivation(pid: entry.pid, source: observation.source)
         if let confirmedRequest {

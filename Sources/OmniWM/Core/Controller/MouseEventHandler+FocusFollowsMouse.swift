@@ -50,6 +50,14 @@ extension MouseEventHandler {
             return
         }
 
+        if !state.isResizing, let windowIdUnderPointer, windowIdUnderPointer > 0,
+           let focused = controller.workspaceManager.nativeManagedFocusToken,
+           focused.windowId == windowIdUnderPointer, controller.workspaceManager.workspace(for: focused) != nil
+        {
+            resetHoveredEdgesIfNeeded()
+            return
+        }
+
         if shouldBlockOwnWindowHover(at: location, windowIdUnderPointer: windowIdUnderPointer) {
             resetHoveredEdgesIfNeeded()
             return
@@ -134,12 +142,6 @@ extension MouseEventHandler {
         guard now.timeIntervalSince(state.lastFocusFollowsMouseTime) >= state.focusFollowsMouseDebounce else {
             return
         }
-        if controller.settings.focus.followsMouseOnlyFullyVisible, let windowIdUnderPointer, windowIdUnderPointer > 0,
-           controller.workspaceManager.nativeManagedFocusToken?.windowId == windowIdUnderPointer
-        {
-            return
-        }
-
         guard let target = resolveFocusFollowsMouseTarget(
             at: location,
             windowIdUnderPointer: windowIdUnderPointer
@@ -225,7 +227,7 @@ extension MouseEventHandler {
                   forWindowId: windowIdUnderPointer,
                   inVisibleWorkspaces: true
               ),
-              controller.isManagedWindowDisplayable(entry.token),
+              controller.isManagedWindowDisplayable(entry),
               let workspace = controller.workspaceManager.descriptor(for: entry.workspaceId)
         else {
             return nil
@@ -288,12 +290,12 @@ extension MouseEventHandler {
     ) -> FocusFollowsMouseTarget? {
         var firstMatch: FocusFollowsMouseTarget?
         for column in engine.projectedColumns(in: workspaceId) {
-            for window in column.windows {
+            for window in column.windows where firstMatch == nil || window.isFullscreen {
                 guard engine.isProjectedFocusableWindow(window, in: workspaceId),
                       let target = niriFocusFollowsMouseTarget(window, in: workspaceId, at: location)
                 else { continue }
                 if window.isFullscreen { return target }
-                if firstMatch == nil { firstMatch = target }
+                firstMatch = target
             }
         }
         return firstMatch

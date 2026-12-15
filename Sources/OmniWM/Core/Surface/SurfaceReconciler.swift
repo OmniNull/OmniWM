@@ -18,16 +18,19 @@ final class SurfaceReconciler {
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
     private(set) var pendingReconcileScope: ReconcileScope?
-    private(set) var borderOrderCheckTask: Task<Void, Never>?
+    var overlayOrderCheckTask: Task<Void, Never>?
+    var pendingOverlaySelection: WindowToken?
+    private(set) var pendingStatusBarBadgeRefresh = false
     private var pendingWorkspaceBorderFadeToken: WindowToken?
     private var pendingWorkspaceBorderFadeWorkspaceId: WorkspaceDescriptor.ID?
     var settledBorderBounds: SettledBorderBounds?
     var frameRegistrationsAvailableForTesting: Bool?
     fileprivate let borderApplier: BorderSurfaceApplier
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
+    private let statusBarSettings: StatusBarSettings
     private let applyTabRails: TabRailApply
     private let applyNativeFullscreenPlaceholders: NativeFullscreenPlaceholderApply
-    private let isWindowBelow: @MainActor (CGWindowID, CGWindowID) -> Bool
+    let overlaysBelow: @MainActor (CGWindowID, CGWindowID?, CGWindowID?) -> (ring: Bool, rail: Bool)?
     let nativeFullscreenState = NativeFullscreenSurfaceState()
     private(set) var appliedScene = DesiredSurfaceScene.empty
     var inactiveDimmer: InactiveWindowDimmer
@@ -53,17 +56,16 @@ final class SurfaceReconciler {
                 forceOrdering: forceOrdering
             )
         },
-        isWindowBelow: @escaping @MainActor (CGWindowID, CGWindowID) -> Bool = { window, target in
-            let windows = CGWindowListCopyWindowInfo(.optionOnScreenBelowWindow, target) as? [[String: Any]]
-            return windows?.contains { $0[kCGWindowNumber as String] as? CGWindowID == window } == true
-        },
+        overlaysBelow: @escaping @MainActor (CGWindowID, CGWindowID?, CGWindowID?) -> (ring: Bool, rail: Bool)? =
+            SurfaceReconciler.liveOverlaysBelow,
         inactiveDimmingSystem: InactiveDimmingSystem = .live
     ) {
         self.controller = controller
         self.borderApplier = borderApplier
+        statusBarSettings = controller.settings.statusBar
         self.applyTabRails = applyTabRails
         self.applyNativeFullscreenPlaceholders = applyNativeFullscreenPlaceholders
-        self.isWindowBelow = isWindowBelow
+        self.overlaysBelow = overlaysBelow
         inactiveDimmer = InactiveWindowDimmer(system: inactiveDimmingSystem)
         borderApplier.onWindowLevelResolved = { [weak self] in
             self?.noteBorderChanged()
@@ -110,17 +112,22 @@ final class SurfaceReconciler {
     func reconcileNow() {
         let scope = pendingReconcileScope ?? .fullScene
         let forceOrdering = forceOrderingOnNextReconcile
+        let refreshStatusBarBadges = pendingStatusBarBadgeRefresh
         reconcileScheduled = false
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
+        pendingStatusBarBadgeRefresh = false
         switch scope {
         case .barsOnly:
             runBarsReconcile()
         case .borderOnly:
             runBorderReconcile(forceOrdering: forceOrdering)
+            if refreshStatusBarBadges, let controller, controller.statusBarShowsWorkspaceBadges {
+                controller.refreshStatusBar()
+            }
         case .bordersAndBars:
             runBorderReconcile(forceOrdering: forceOrdering)
-            runBarsReconcile()
+            runBarsReconcile(refreshStatusBarBadges: refreshStatusBarBadges)
         case .fullScene:
             runFullReconcile(forceOrdering: forceOrdering)
         }
@@ -218,7 +225,9 @@ final class SurfaceReconciler {
         guard reconcileScheduled else { return }
         reconcileNow()
     }
+}
 
+extension SurfaceReconciler {
     private func runFullReconcile(forceOrdering: Bool) {
         BorderOpMetricsRecorder.shared.noteFullScenePass()
         guard let controller else { return }
@@ -338,12 +347,14 @@ extension SurfaceReconciler {
         scheduleReconcile(.bordersAndBars)
     }
 
-    fileprivate func runBarsReconcile() {
+    fileprivate func runBarsReconcile(refreshStatusBarBadges: Bool = false) {
         guard let controller else { return }
         let world = WorldView(controller: controller)
         let bars = world.hasStartedServices ? world.barSurfaces() : []
         controller.workspaceBarManager.apply(bars)
-        controller.publishWorkspaceBarDataChanges(from: appliedScene.bars, to: bars)
+        controller.publishWorkspaceBarDataChanges(
+            from: appliedScene.bars, to: bars, refreshStatusBarBadges: refreshStatusBarBadges
+        )
         appliedScene.bars = bars
     }
 }
@@ -428,17 +439,19 @@ extension SurfaceReconciler {
 
     func cleanupBorder() {
         invalidateBorderBounds()
-        borderOrderCheckTask?.cancel()
-        borderOrderCheckTask = nil
         clearPendingWorkspaceBorderFade()
         borderApplier.cleanup()
         appliedScene.border = nil
     }
 
     func cleanup() {
+        overlayOrderCheckTask?.cancel()
+        overlayOrderCheckTask = nil
+        pendingOverlaySelection = nil
         reconcileScheduled = false
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
+        pendingStatusBarBadgeRefresh = false
         restoreInactiveDimming()
         cleanupBorder()
         parkingEdgeMaskManager.removeAll()
@@ -451,30 +464,8 @@ extension SurfaceReconciler {
         borderApplier.ringWindowId(orderedAbove: target)
     }
 
-    func recheckBorderOrderingAfterMouseUp(at location: CGPoint) {
-        guard let border = appliedScene.border, border.frame.contains(location),
-              controller?.workspaceManager.nativeManagedFocusToken == border.token,
-              let target = CGWindowID(exactly: border.token.windowId),
-              let ring = ringWindowId(orderedAbove: target)
-        else { return }
-
-        borderOrderCheckTask?.cancel()
-        borderOrderCheckTask = Task { [weak self] in
-            defer {
-                if !Task.isCancelled { self?.borderOrderCheckTask = nil }
-            }
-            // The app can raise its focused window after the mouse-up event without sending an order notification.
-            for delay in [Duration.milliseconds(100), .milliseconds(400)] {
-                try? await Task.sleep(for: delay)
-                guard let self, !Task.isCancelled,
-                      let controller, controller.isEnabled, !controller.isLockScreenActive,
-                      controller.workspaceManager.nativeManagedFocusToken == border.token,
-                      appliedScene.border?.token == border.token,
-                      ringWindowId(orderedAbove: target) == ring
-                else { return }
-                if isWindowBelow(ring, target) { noteRestackOccurred() }
-            }
-        }
+    func restoreRingOrdering(above token: WindowToken) {
+        borderApplier.restoreRingOrdering(above: token)
     }
 
     func noteInvalidation(_ scope: SessionSurfaceInvalidationScope) {
@@ -486,10 +477,16 @@ extension SurfaceReconciler {
         case .border:
             noteBorderChanged()
         case .layoutEdge:
-            let needsFullScene = !appliedScene.tabRails.isEmpty
-                || controller?.hasNiriColumnSummaryConsumers == true
-            scheduleReconcile(needsFullScene ? .fullScene : .borderOnly)
+            noteLayoutEdgeChanged(refreshBadges: true)
         }
+    }
+
+    func noteLayoutEdgeChanged(refreshBadges: Bool) {
+        let needsFullScene = !appliedScene.tabRails.isEmpty || controller?.hasNiriColumnSummaryConsumers == true
+        if refreshBadges, !needsFullScene, statusBarSettings.workspaceBadgesEnabled {
+            pendingStatusBarBadgeRefresh = true
+        }
+        scheduleReconcile(needsFullScene ? .fullScene : .borderOnly)
     }
 
     func reapplyParkingEdgeMasks() {

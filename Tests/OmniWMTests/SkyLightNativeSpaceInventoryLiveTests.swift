@@ -29,6 +29,36 @@ import XCTest
             }
         }
 
+        func testLiveBatchedBoundsPreserveOtherFramesWhenAWindowCloses() throws {
+            let sky = SkyLight.shared
+            var windows: [UInt32] = []
+            defer { windows.forEach(sky.releaseBorderWindow) }
+            for width in [10, 20, 30] {
+                let frame = CGRect(x: -9000, y: -9000, width: width, height: 10)
+                let window = sky.createBorderWindow(frame: frame)
+                guard window != 0 else {
+                    throw MissingTestPrerequisite("Unable to create an owned SkyLight test window")
+                }
+                windows.append(window)
+            }
+
+            let closed = windows.remove(at: 1)
+            XCTAssertNotNil(sky.queryWindowBounds(closed))
+            sky.releaseBorderWindow(closed)
+            try synchronizeWindowServer()
+            XCTAssertNil(sky.queryWindowBounds(closed))
+
+            var expected: [UInt32: CGRect] = [:]
+            for window in windows {
+                expected[window] = try XCTUnwrap(sky.queryWindowBounds(window))
+            }
+            for index in 0 ... windows.count {
+                var ids = windows
+                ids.insert(closed, at: index)
+                XCTAssertEqual(sky.queryWindowBounds(ids), expected, "Closed window at index \(index)")
+            }
+        }
+
         func testForeignMoveCannotPoisonBoundsUsedForVerification() async throws {
             if ProcessInfo.processInfo.environment[Self.foreignHelperEnvironmentKey] == "1" {
                 try runForeignPanelHelper()

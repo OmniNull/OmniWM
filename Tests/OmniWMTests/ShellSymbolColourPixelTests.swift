@@ -23,11 +23,11 @@ final class ShellSymbolColourPixelTests: XCTestCase {
                 cell('named', 'foreground'), cell('full', 'foreground/1'), cell('hex', '\(Self.foreground)') }
         end
         """)
-        let peaks = try Self.peaks(widget, keys: ["named", "full", "hex"])
+        let samples = try Self.foregroundColours(widget, keys: ["named", "full", "hex"])
         let expected = try Self.overBlack(Self.colour(Self.foreground))
-        Self.assertRendered(peaks["hex"], expected, "hex symbol")
-        Self.assertRendered(peaks["named"], expected, "named foreground symbol")
-        Self.assertRendered(peaks["full"], expected, "named foreground/1 symbol")
+        Self.assertRendered(samples["hex"], expected, "hex symbol")
+        Self.assertRendered(samples["named"], expected, "named foreground symbol")
+        Self.assertRendered(samples["full"], expected, "named foreground/1 symbol")
     }
 
     func testTranslucentNamedSymbolKeepsTheAlphaAPathAndHexGet() throws {
@@ -46,11 +46,11 @@ final class ShellSymbolColourPixelTests: XCTestCase {
                     fill = '\(named)' }) }
         end
         """)
-        let peaks = try Self.peaks(widget, keys: ["named", "hex", "path"])
+        let samples = try Self.foregroundColours(widget, keys: ["named", "hex", "path"])
         let expected = try Self.overBlack(Self.colour(translucentHex))
-        Self.assertRendered(peaks["path"], expected, "path in \(named)")
-        Self.assertRendered(peaks["named"], expected, "symbol in \(named)")
-        Self.assertRendered(peaks["hex"], expected, "symbol in \(translucentHex)")
+        Self.assertRendered(samples["path"], expected, "path in \(named)")
+        Self.assertRendered(samples["named"], expected, "symbol in \(named)")
+        Self.assertRendered(samples["hex"], expected, "symbol in \(translucentHex)")
     }
 
     func testNativeForegroundSymbolIsAsBrightAsAPathInNativeForeground() throws {
@@ -66,12 +66,12 @@ final class ShellSymbolColourPixelTests: XCTestCase {
                 cell('stroke', ui.path{ d = 'M2 12 H22', w = 24, h = 24, border = 'foreground', borderWidth = 8 }) }
         end
         """)
-        let peaks = try Self.peaks(widget, keys: ["symbol", "fill", "stroke"])
+        let samples = try Self.foregroundColours(widget, keys: ["symbol", "fill", "stroke"])
         let native = ShellPalette(theme: .native, appearance: ShellPalette.darkAppearance)
         let expected = try Self.overBlack(native.color(Color(packed: 0), default: .foreground))
-        Self.assertRendered(peaks["fill"], expected, "path filled in native foreground")
-        Self.assertRendered(peaks["stroke"], expected, "path stroked in native foreground")
-        Self.assertRendered(peaks["symbol"], expected, "symbol in native foreground")
+        Self.assertRendered(samples["fill"], expected, "path filled in native foreground")
+        Self.assertRendered(samples["stroke"], expected, "path stroked in native foreground")
+        Self.assertRendered(samples["symbol"], expected, "symbol in native foreground")
     }
 
     private func render(theme: ShellTheme, source: String) throws -> ShellRenderedWidget {
@@ -103,7 +103,7 @@ final class ShellSymbolColourPixelTests: XCTestCase {
         return components.dropLast().map { Double($0 * alpha) * Double(UInt8.max) }
     }
 
-    private static func peaks(_ widget: ShellRenderedWidget, keys: [String]) throws -> [String: [Int]] {
+    private static func foregroundColours(_ widget: ShellRenderedWidget, keys: [String]) throws -> [String: [Int]] {
         let crop = CGRect(origin: .zero, size: widget.surface.size).integral
         XCTAssertGreaterThan(crop.width, 0)
         let bytes = try VitreusFixture.pixels(widget, crop: crop, scale: scale)
@@ -111,17 +111,20 @@ final class ShellSymbolColourPixelTests: XCTestCase {
         var result: [String: [Int]] = [:]
         for key in keys {
             let cell = try VitreusFixture.frame(widget, key: key)
-            var brightest: [Int] = []
+            var counts: [[Int]: Int] = [:]
+            var highestCount = 0
             for y in Int(cell.minY) * scale ..< Int(cell.maxY) * scale {
                 for x in Int(cell.minX) * scale ..< Int(cell.maxX) * scale {
                     let index = (y * width + x) * 4
                     let rgb = [Int(bytes[index + 2]), Int(bytes[index + 1]), Int(bytes[index])]
-                    if rgb.reduce(0, +) > brightest.reduce(0, +) {
-                        brightest = rgb
+                    guard rgb != [0, 0, 0] else { continue }
+                    counts[rgb, default: 0] += 1
+                    if let count = counts[rgb], count > highestCount {
+                        result[key] = rgb
+                        highestCount = count
                     }
                 }
             }
-            result[key] = brightest
         }
         return result
     }

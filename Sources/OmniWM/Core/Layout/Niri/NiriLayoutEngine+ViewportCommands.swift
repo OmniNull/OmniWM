@@ -44,9 +44,9 @@ extension NiriLayoutEngine {
             if targetOffset != projectedState.viewOffset {
                 projectedState.fullscreenViewportRestore = nil
             }
-            projectedState.explicitlyAlignedNodeId = alignment != .center
-                && effectiveSettings(in: context.workspaceId).centerFocusedColumn == .always
-                ? projectedState.selectedNodeId : nil
+            projectedState.explicitAlignment = projectedState.selectedNodeId == nil ? nil : alignmentToPreserve(
+                alignment, columns: columns, activeIndex: activeIndex, context: context
+            )
             projectedState.animateToOffset(
                 targetOffset,
                 motion: context.motion,
@@ -54,6 +54,16 @@ extension NiriLayoutEngine {
             )
             return true
         } ?? false
+    }
+
+    private func alignmentToPreserve(
+        _ alignment: ColumnAlignment, columns: [NiriContainer], activeIndex: Int, context: NiriInteractionContext
+    ) -> NiriExplicitAlignment? {
+        if alignment == .center {
+            guard let start = fittingStripStart(columns, context: context) else { return nil }
+            return .center(stripStart: start, columnIndex: activeIndex)
+        }
+        return effectiveSettings(in: context.workspaceId).centerFocusedColumn == .always ? .edge : nil
     }
 
     @discardableResult

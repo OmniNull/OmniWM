@@ -40,7 +40,6 @@ final class WorkspaceBarManager {
     var menuMonitorId: Monitor.ID?
     var renameMonitorId: Monitor.ID?
     let dragController = WorkspaceBarDragController()
-    var autoHideTargets: [WorkspaceBarAutoHideTarget] = []
     var autoHideState = WorkspaceBarAutoHideState()
     let autoHideDelays = WorkspaceBarAutoHideDelays()
     var hoverPreview: WorkspaceBarHoverPreviewController?
@@ -84,8 +83,9 @@ final class WorkspaceBarManager {
     let shellSessionToken = UUID().uuidString
     var shellPreview: ShellPreview?
     var shellDrag = ShellDragState()
-    var shellHiddenBarBitmaps: Set<String> = []
-    var retiredShellHiddenBarBitmaps: Set<String> = []
+    var shellHiddenBarBitmaps = ShellBitmapSet()
+    var statusItemBridge: StatusItemBridgeController?
+    var statusItemBitmaps = ShellBitmapSet()
     var menuBarHold: MenuBarAutohideHold?
     var bannerWatcher: NativeNotificationBannerWatcher?
 
@@ -132,6 +132,9 @@ final class WorkspaceBarManager {
         menuBarHiddenByShellBars = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
         let shellHostWasRunning = shellHost != nil
         prepareShell(for: bars, settings: settings)
+        for bar in bars {
+            shellHost?.setBar(on: bar.monitor.id, hidden: !bar.visible)
+        }
         if (shellHost != nil) != shellHostWasRunning {
             let settledMenuBarHidden = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
             if settledMenuBarHidden != menuBarHiddenByShellBars {
@@ -276,7 +279,10 @@ final class WorkspaceBarManager {
 
     func cleanup(keepingShell: Bool = false) {
         autoHideDelays.cancelAll()
-        autoHideTargets = []
+        if !autoHideState.targets.isEmpty {
+            autoHideState.replaceTargets([])
+            controller?.pointerEdgeBarrier.publishBarRevealTargets([])
+        }
         handleAutoHideMouseMoved(at: .zero)
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()
         notificationBadgeTargetsByMonitor.removeAll()
@@ -296,6 +302,7 @@ final class WorkspaceBarManager {
         syncNotificationBadges()
         menuBarOverflow?.setActive(false)
         bannerWatcher?.setActive(false)
+        statusItemBridge?.session.cancel()
         menuBarHold?.update(hiding: false)
     }
 

@@ -86,6 +86,7 @@ final class HotkeySettingsDisplayModelTests: XCTestCase {
         let groups = HotkeySettingsDisplayModel.search("", bindings: bindings, presentationShortcuts: shortcuts)
         XCTAssertEqual(groups.map(\.category), [.commandPalette, .overview])
         XCTAssertEqual(groups.flatMap(\.bindings), bindings)
+        XCTAssertEqual(searchIDs("DeFaUlt", bindings: bindings), bindings.map(\.id))
 
         let revealSpec = try XCTUnwrap(ActionCatalog.spec(for: reveal.command))
         let alias = KeyBinding(keyCode: UInt32(kVK_ANSI_KeypadEnter), modifiers: revealSpec.defaultBinding.modifiers)

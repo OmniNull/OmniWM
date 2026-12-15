@@ -14,6 +14,7 @@ class TabRailWindow: NSPanel {
     private var windowServerPlacement: (appKitFrame: CGRect, frame: CGRect)?
     private var isOrderedOutInWindowServer = false
     private var lastOrderingWindowId: Int?
+    private var visibleTileFrame = CGRect.null
     private var currentInfo: TabRailInfo?
     private var style: TabRailStyle = .compact
     private var animationGeometryNeedsAccessibilityRefresh = false
@@ -108,10 +109,6 @@ class TabRailWindow: NSPanel {
         super.sendEvent(event)
     }
 
-    var isOrderedIn: Bool {
-        isVisible && !isOrderedOutInWindowServer
-    }
-
     var appliedFrame: CGRect {
         guard let windowServerPlacement, windowServerPlacement.appKitFrame == frame else { return frame }
         return windowServerPlacement.frame
@@ -138,11 +135,14 @@ class TabRailWindow: NSPanel {
             for: info.visibleTileFrame, tabCount: info.tabCount, style: style, displayFrame: info.displayFrame
         )
         let placedFrame = appliedFrame
-        if self.style != style || frame != lastFrame || frame != placedFrame || !isOrderedIn {
+        let settledFrame = Self.appKitPlacement(of: frame)
+        let needsPlacement = lastFrame != settledFrame || placedFrame != settledFrame
+        if self.style != style || needsPlacement || !isOrderedIn {
             dismissHover()
         }
         self.style = style
         currentInfo = info
+        visibleTileFrame = info.visibleTileFrame
         let clampedActiveVisualIndex = min(max(0, info.activeVisualIndex), max(0, info.tabCount - 1))
         guard frame.width > 1, frame.height > 1 else {
             railView.update(tabs: info.normalizedTabs, activeVisualIndex: clampedActiveVisualIndex, style: style)
@@ -154,17 +154,15 @@ class TabRailWindow: NSPanel {
             return
         }
 
-        let accessibilityGeometryChanged = animationGeometryNeedsAccessibilityRefresh || placedFrame != frame
-        let settledFrame = Self.appKitPlacement(of: frame)
-        if lastFrame != frame || placedFrame != settledFrame {
+        if needsPlacement {
             if !canKeepWindowServerPlacement(at: settledFrame) || !placeInWindowServer(settledFrame) {
                 setFrameReconcilingWindowServer(frame)
             }
-            lastFrame = frame
+            lastFrame = settledFrame
         }
         railView.update(tabs: info.normalizedTabs, activeVisualIndex: clampedActiveVisualIndex, style: style)
 
-        if accessibilityGeometryChanged {
+        if animationGeometryNeedsAccessibilityRefresh || placedFrame != settledFrame {
             railView.refreshAccessibilityFrames()
         }
         animationGeometryNeedsAccessibilityRefresh = false
@@ -184,10 +182,12 @@ class TabRailWindow: NSPanel {
 
     func updateAnimationGeometry(_ command: TabRailGeometryCommand) {
         guard let currentInfo, currentInfo.key == command.key else { return }
-        let frame = TabRailPlacement.frame(
-            for: command.visibleTileFrame, tabCount: currentInfo.tabCount, style: style,
-            displayFrame: command.displayFrame
+        visibleTileFrame = command.visibleTileFrame
+        let target = TabRailPlacement.frame(
+            for: Self.appKitPlacement(of: command.visibleTileFrame),
+            tabCount: currentInfo.tabCount, style: style, displayFrame: command.displayFrame
         )
+        let frame = Self.appKitPlacement(of: target)
         guard frame.width > 1, frame.height > 1 else {
             dismissHover()
             orderOutOfWindowServer()
@@ -343,6 +343,25 @@ class TabRailWindow: NSPanel {
 }
 
 extension TabRailWindow {
+    var isOrderedIn: Bool {
+        isVisible && !isOrderedOutInWindowServer
+    }
+
+    func isOrderedAbove(_ target: Int, at location: CGPoint?) -> Bool {
+        guard currentInfo?.activeWindowId == target, lastOrderingWindowId == target, isOrderedIn else { return false }
+        guard let location else { return true }
+        return visibleTileFrame.contains(location) || appliedFrame.contains(location)
+    }
+
+    func restoreOrdering(coveredRing: CGWindowID?) {
+        guard isOrderedIn, let target = lastOrderingWindowId.flatMap(CGWindowID.init(exactly:)) else { return }
+        if let ring = ringOrderedAbove?(target), ring != coveredRing {
+            orderDirectly(above: ring)
+        } else {
+            orderDirectly(above: target)
+        }
+    }
+
     func dragTarget(at point: CGPoint) -> (token: WindowToken, visualIndex: Int)? {
         guard isOrderedIn else { return nil }
         let frame = appliedFrame

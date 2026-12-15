@@ -780,6 +780,28 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.layout, .niri)
     }
 
+    func testNativeStatusItemRequestsTheFocusedAppOnlyWhenDisplayed() throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let focused = try addWindow(pid: 700_300, windowId: 701, to: fixture.ws1, fixture: fixture)
+        try select(focused, in: fixture.ws1, fixture: fixture)
+        controller.appInfoCache.evict(pid: focused.id.pid)
+        _ = controller.appInfoCache.info(for: focused.id.pid) { _ in
+            AppInfoCache.AppInfo(name: "Editor", bundleId: nil, icon: nil, activationPolicy: .regular)
+        }
+        let options = controller.settings.statusBar
+        options.showLayout = true
+        options.showAppNames = true
+        XCTAssertNil(controller.activeStatusBarWorkspaceSummary()?.focusedAppName)
+        options.showWorkspaceName = true
+        XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.focusedAppName, "Editor")
+        options.showWorkspaceName = false
+        options.pillStyle = true
+        XCTAssertEqual(controller.activeStatusBarWorkspaceSummary()?.focusedAppName, "Editor")
+        options.showAppNames = false
+        XCTAssertNil(controller.activeStatusBarWorkspaceSummary()?.focusedAppName)
+    }
+
     func testLayoutMutationsRefreshTheNativeStatusItem() async throws {
         let fixture = try makeFixture(followsFocus: false)
         let controller = fixture.controller
@@ -815,6 +837,112 @@ final class WorkspaceBarActionsTests: XCTestCase {
         controller.settings.workspaces.defaultLayoutType = .dwindle
         controller.updateWorkspaceConfig()
         XCTAssertEqual(button.accessibilityValue() as? String, LayoutType.dwindle.localizedDisplayName)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+    }
+
+    func testWorkspacePillsRefreshTheNativeStatusItemWithoutTheWorkspaceBar() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let options = controller.settings.statusBar
+        controller.hotkeysEnabled = false
+        controller.settings.workspaceBar.enabled = false
+        controller.settings.hiddenBar.enabled = false
+        options.pillStyle = true
+        options.showIcon = false
+        let suite = "StatusBarPillTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let statusBar = StatusBarController(
+            settings: controller.settings, controller: controller, hiddenBarController: controller.hiddenBarController,
+            statusItemDefaults: defaults, communityService: CommunityCatalogService()
+        )
+        controller.statusBarController = statusBar
+        defer {
+            statusBar.cleanup()
+            controller.layoutRefreshController.resetState()
+            defaults.removePersistentDomain(forName: suite)
+        }
+        statusBar.setup()
+        let button = try XCTUnwrap(statusBar.statusButton)
+        XCTAssertTrue(controller.statusBarRefreshIsEnabled)
+        XCTAssertTrue(WorldView(controller: controller).barSurfaces().isEmpty)
+        XCTAssertEqual(button.title, "")
+        XCTAssertEqual(button.accessibilityValue() as? String, "Focused workspace 1")
+        let single = try XCTUnwrap(button.image)
+        XCTAssertFalse(single.isTemplate)
+        statusBar.refreshWorkspaces()
+        XCTAssertTrue(button.image === single)
+
+        options.showAllMonitors = true
+        statusBar.refreshWorkspaces()
+        XCTAssertEqual(button.accessibilityValue() as? String, "Focused workspace 1, Workspace 3")
+        XCTAssertGreaterThan(try XCTUnwrap(button.image).size.width, single.size.width)
+
+        XCTAssertTrue(manager.setInteractionMonitor(fixture.sideMonitor.id))
+        XCTAssertEqual(button.accessibilityValue() as? String, "Workspace 1, Focused workspace 3")
+        XCTAssertEqual(controller.commandHandler.setWorkspaceLayout(.dwindle), .executed)
+        XCTAssertEqual(button.accessibilityValue() as? String, "Workspace 1, Focused workspace 3, Dwindle")
+
+        let badged = try XCTUnwrap(button.image)
+        options.showLayout = true
+        statusBar.refreshWorkspaces()
+        XCTAssertTrue(button.image === badged)
+        XCTAssertEqual(button.accessibilityValue() as? String, "Workspace 1, Focused workspace 3, Dwindle")
+        XCTAssertTrue(manager.setInteractionMonitor(fixture.mainMonitor.id))
+        XCTAssertEqual(
+            button.accessibilityValue() as? String,
+            "Focused workspace 1, Workspace 3, Dwindle, " + LayoutType.niri.localizedDisplayName
+        )
+        XCTAssertTrue(manager.setInteractionMonitor(fixture.sideMonitor.id))
+        options.showStateBadges = false
+        statusBar.refreshWorkspaces()
+        XCTAssertEqual(
+            button.accessibilityValue() as? String,
+            "Workspace 1, Focused workspace 3, " + LayoutType.dwindle.localizedDisplayName
+        )
+        options.showStateBadges = true
+        options.showLayout = false
+
+        let pid: pid_t = 55
+        let windowId = 7_005
+        manager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
+            pid: pid, windowId: windowId, to: fixture.ws3, mode: .floating
+        )
+        let reconciler = controller.surfaceReconciler
+        reconciler.reconcileNow()
+        XCTAssertEqual(
+            button.accessibilityValue() as? String,
+            "Workspace 1, Focused workspace 3, Dwindle, Floating window"
+        )
+
+        let token = WindowToken(pid: pid, windowId: windowId)
+        manager.setHiddenState(
+            HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .layoutTransient(.left)),
+            for: token
+        )
+        XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
+        reconciler.reconcileNow()
+        XCTAssertEqual(button.accessibilityValue() as? String, "Workspace 1, Focused workspace 3, Dwindle")
+
+        manager.setHiddenState(nil, for: token)
+        XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
+        reconciler.reconcileNow()
+        XCTAssertEqual(
+            button.accessibilityValue() as? String,
+            "Workspace 1, Focused workspace 3, Dwindle, Floating window"
+        )
+
+        options.showStateBadges = false
+        statusBar.refreshWorkspaces()
+        XCTAssertEqual(button.accessibilityValue() as? String, "Workspace 1, Focused workspace 3")
+
+        options.pillStyle = false
+        options.showWorkspaceName = true
+        statusBar.refreshWorkspaces()
+        XCTAssertEqual(button.title, " 3")
+        XCTAssertEqual(button.imagePosition, .noImage)
+        XCTAssertEqual(button.accessibilityValue() as? String, "Workspace 3")
         await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
     }
 

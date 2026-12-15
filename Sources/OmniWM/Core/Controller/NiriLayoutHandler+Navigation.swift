@@ -129,8 +129,7 @@ extension NiriLayoutHandler {
             in: wsId,
             raisesWindow: !isPrimaryNavigation,
             defersRetryRaise: isPrimaryNavigation,
-            queuesCoveredFocus: isPrimaryNavigation,
-            checksLandingCoverage: isPrimaryNavigation
+            queuesCoveredFocus: isPrimaryNavigation
         )
     }
 

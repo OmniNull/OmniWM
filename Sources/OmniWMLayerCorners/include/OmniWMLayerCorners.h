@@ -34,4 +34,8 @@ static inline CFArrayRef _Nullable omniwm_copy_on_screen_window_ids(void) CF_RET
     return CGWindowListCreate(kCGWindowListOptionOnScreenOnly, kCGNullWindowID);
 }
 
+static inline CFArrayRef _Nullable omniwm_copy_window_ids_below(uint32_t window) CF_RETURNS_RETAINED {
+    return CGWindowListCreate(kCGWindowListOptionOnScreenBelowWindow, window);
+}
+
 NS_ASSUME_NONNULL_END

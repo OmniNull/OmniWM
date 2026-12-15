@@ -43,7 +43,7 @@ import XCTest
                                 "Bar",
                                 "Island", "Drawers"
                             ],
-                            editorFormScrollOffset: state.scrollOffset(dark: windowClass.dark)
+                            editorFormAnchor: state.formAnchor
                         ) { scale in
                             try await self.verifyIslandEditor(
                                 try await ready.value(), state: state, windowClass: windowClass, scale: scale
@@ -129,12 +129,12 @@ import XCTest
                 self == .component || self == .componentOptions || self == .dirtyDraft
             }
 
-            func scrollOffset(dark: Bool) -> CGFloat? {
+            var formAnchor: String? {
                 switch self {
-                case .inspector,
-                     .component: dark ? 415 : 390
-                case .componentOptions: dark ? 570 : 430
-                case .styleDefined: 160
+                case .inspector: "Expanded width"
+                case .component: "Enabled"
+                case .componentOptions: "Options"
+                case .styleDefined: "Placement"
                 default: nil
                 }
             }
@@ -152,8 +152,8 @@ import XCTest
                 let stateLabels = switch self {
                 case .widgets: ["Island Widgets"]
                 case .inspector: ["Appearance", "Expanded width"]
-                case .component: ["Clock", "Enabled", "Placement"]
-                case .componentOptions: ["Options", "London"]
+                case .component: ["Clock", "Enabled"]
+                case .componentOptions: ["Placement", "Options", "London"]
                 case .dirtyDraft: ["Save", "Discard", "Cancel"]
                 case .focusRibbon: ["Focus Ribbon"]
                 case .absent: ["This style has no Dynamic Island."]

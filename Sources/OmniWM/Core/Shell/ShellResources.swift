@@ -15,6 +15,7 @@ final class ShellResources {
     let media: MediaController?
     let calendar: CalendarController?
     let devices = ShellDevices()
+    let stats: ShellStatsReaders
     let notifications: ShellNotificationsController
     var resourceImages: ShellResourceImages?
     let keepAwake: @MainActor (ShellAwakeCommand) -> Void
@@ -35,6 +36,7 @@ final class ShellResources {
         media: MediaController? = nil,
         calendar: CalendarController? = nil,
         notifications: ShellNotificationsController? = nil,
+        stats: ShellStatsReaders = ShellStatsReaders(),
         windowIcon: @escaping @MainActor (String) -> NSImage? = { _ in nil },
         processIcon: @escaping @MainActor (pid_t) -> NSImage? = { NSRunningApplication(processIdentifier: $0)?.icon },
         iconOverride: @escaping @MainActor (String) -> NSImage? = { _ in nil },
@@ -45,6 +47,7 @@ final class ShellResources {
         self.media = media
         self.calendar = calendar
         self.notifications = notifications ?? ShellNotificationsController()
+        self.stats = stats
         self.windowIcon = windowIcon
         self.processIcon = processIcon
         self.iconOverride = iconOverride

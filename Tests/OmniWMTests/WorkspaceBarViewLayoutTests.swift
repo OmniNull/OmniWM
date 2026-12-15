@@ -95,6 +95,41 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         XCTAssertEqual(icons(widget).map(\.paint.opacity), [1, 0.27, 0.27])
     }
 
+    func testHidingInactiveIconsKeepsTheActiveWorkspaceAndReclaimsTheirWidth() throws {
+        let widget = try ShellRenderedWidget("workspaces")
+        let active = ShellBarWorkspace(
+            id: "1", name: "1", focused: true, windows: [item("a", focused: true), item("b")]
+        )
+        let inactiveWindows = [item("c"), item("d", count: 3), item("e", floating: true)]
+        func render(_ windows: [ShellBarItem], hides: Bool, labels: Bool) -> CGSize {
+            widget.set("settings") {
+                $0.map(1)
+                $0.key("hideInactiveIcons")
+                $0.bool(hides)
+            }
+            let inactive = ShellBarWorkspace(id: "2", name: "2", focused: false, windows: windows)
+            widget.render(bar([active, inactive]) { $0.labels = labels })
+            return widget.surface.size
+        }
+
+        for labels in [true, false] {
+            let shown = render(inactiveWindows, hides: false, labels: labels)
+            XCTAssertEqual(icons(widget).count, active.windows.count + inactiveWindows.count, "\(labels)")
+            let empty = render([], hides: false, labels: labels)
+            let hidden = render(inactiveWindows, hides: true, labels: labels)
+            XCTAssertEqual(icons(widget).count, active.windows.count, "\(labels)")
+            XCTAssertEqual(hidden, empty, "\(labels)")
+            XCTAssertLessThan(hidden.width, shown.width, "\(labels)")
+            let tree = widget.tree()
+            XCTAssertTrue(
+                tree.contains { $0.kind == .label && widget.text.string($0.content.text) == "2" }, "\(labels)"
+            )
+            XCTAssertTrue(
+                tree.contains { $0.content.drop && widget.text.string($0.content.target) == "workspace 2" }, "\(labels)"
+            )
+        }
+    }
+
     func testCompactScratchpadsTruncateTheirNameToTheNativeWidth() throws {
         let widget = try ShellRenderedWidget("scratchpads")
         let scratchpad = ShellBarScratchpad(

@@ -84,7 +84,7 @@ extension SkyLight {
                     tags: windowIteratorGetTags(iterator),
                     attributes: attributes,
                     parentId: windowIteratorGetParentID(iterator),
-                    isOrderedIn: includeOrderedIn ? (attributes & 0x2) != 0 : nil
+                    isOrderedIn: includeOrderedIn ? WindowServerInfo.hasVisibleAttribute(attributes) : nil
                 )
             }
             return windowInfoById
@@ -213,7 +213,7 @@ extension SkyLight {
                 let tags = queries.windowIteratorGetTags(iterator)
                 let attributes = queries.windowIteratorGetAttributes(iterator)
 
-                let hasVisibleAttribute = (attributes & 0x2) != 0
+                let hasVisibleAttribute = WindowServerInfo.hasVisibleAttribute(attributes)
                 let hasTagBit54 = (tags & 0x0040_0000_0000_0000) != 0
                 guard hasVisibleAttribute || hasTagBit54 else { continue }
                 let hasDocumentTag = WindowServerInfo.hasDocumentTag(tags)

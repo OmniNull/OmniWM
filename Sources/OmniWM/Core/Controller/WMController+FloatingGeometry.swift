@@ -14,9 +14,11 @@ extension WMController {
               let monitor = workspaceManager.monitorForWorkspace(entry.workspaceId)
         else { return false }
         let targetFrame = FloatingFrameGeometry.clamped(frame, in: monitor.visibleFrame)
-        workspaceManager.updateFloatingGeometry(
-            frame: targetFrame, for: entry.token, referenceMonitor: monitor, restoreToFloating: true
-        )
+        withRuntimeFrameJobCancellationSuppressed {
+            workspaceManager.updateFloatingGeometry(
+                frame: targetFrame, for: entry.token, referenceMonitor: monitor, restoreToFloating: true
+            )
+        }
         guard !workspaceManager.isHiddenInCorner(entry.token),
               shouldApplyFloatingFrameImmediately(for: entry.workspaceId)
         else { return true }

@@ -154,6 +154,9 @@ extension ShellWidgetPackage {
                 next.microphone.map { $0.write(into: &writer) } ?? writer.null()
             }
         }
+        if changed & ShellDataKey.statusItems.bit != 0, let statusItems = latestData?.statusItems {
+            setValue(instance, .statusItems) { statusItems.write(into: &$0) }
+        }
     }
 
     private func updateServices(
@@ -225,6 +228,7 @@ extension ShellWidgetPackage {
         _ changed: UInt64
     ) {
         updateNetworkSources(instance, next, changed)
+        updateStats(instance, next, changed)
         if changed & ShellDataKey.inputSource.bit != 0 {
             setValue(instance, .inputSource) { writer in
                 next.inputSource.map { $0.write(into: &writer) } ?? writer.null()
@@ -254,6 +258,30 @@ extension ShellWidgetPackage {
         }
         if changed & ShellDataKey.spectrum.bit != 0 {
             setValue(instance, .spectrum) { writer in next.spectrum.map { $0.write(into: &writer) } ?? writer.null() }
+        }
+    }
+
+    private func updateStats(
+        _ instance: OpaquePointer,
+        _ next: borrowing ShellWidgetData,
+        _ changed: UInt64
+    ) {
+        guard changed & ShellDataFeed.statsDetailDemand != 0 else { return }
+        if changed & ShellDataKey.cpuDetail.bit != 0 {
+            setValue(instance, .cpuDetail) { writer in next.cpuDetail.map { $0.write(into: &writer) } ?? writer.null() }
+        }
+        if changed & ShellDataKey.memoryDetail.bit != 0 {
+            setValue(instance, .memoryDetail) { writer in
+                next.memoryDetail.map { $0.write(into: &writer) } ?? writer.null()
+            }
+        }
+        if changed & ShellDataKey.diskActivity.bit != 0 {
+            setValue(instance, .diskActivity) { writer in
+                next.diskActivity.map { $0.write(into: &writer) } ?? writer.null()
+            }
+        }
+        if changed & ShellDataKey.sensors.bit != 0 {
+            setValue(instance, .sensors) { writer in next.sensors.map { $0.write(into: &writer) } ?? writer.null() }
         }
     }
 
