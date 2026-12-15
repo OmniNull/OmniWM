@@ -1510,6 +1510,12 @@ final class AXFullRescanBoundaryTests: XCTestCase {
 
     func testModeTransitionUsesCapturedFrameWithoutLiveAXRead() throws {
         let controller = WindowAdmissionTestSupport.controller()
+        let displayFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let monitor = Monitor(
+            id: .init(displayId: 72_022), displayId: 72_022, frame: displayFrame, visibleFrame: displayFrame,
+            hasNotch: false, name: "Floating placement"
+        )
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
         let workspaceId = try XCTUnwrap(
             controller.workspaceManager.workspaceId(for: "1", createIfMissing: true)
         )
