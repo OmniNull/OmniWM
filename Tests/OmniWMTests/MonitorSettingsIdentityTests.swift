@@ -876,6 +876,75 @@ final class MonitorSettingsIdentityTests: XCTestCase {
 }
 
 extension MonitorSettingsIdentityTests {
+    func testMonitorSelectionFollowsThePanelWhenDisplaysSwapRuntimeIDs() {
+        let first = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDA)
+        let second = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDB)
+        let movedFirst = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDA)
+        let movedSecond = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDB)
+        let monitors = [movedFirst, movedSecond]
+
+        XCTAssertEqual(MonitorSettingsTabModel.refreshedSelection(first, monitors: monitors), movedFirst.id)
+        XCTAssertEqual(MonitorSettingsTabModel.refreshedSelection(second, monitors: monitors), movedSecond.id)
+        XCTAssertEqual(MonitorSettingsTabModel.refreshedSelection(nil, monitors: monitors), movedSecond.id)
+        XCTAssertEqual(MonitorSettingsTabModel.refreshedSelection(first, monitors: [movedSecond]), movedSecond.id)
+        XCTAssertNil(MonitorSettingsTabModel.refreshedSelection(first, monitors: []))
+    }
+
+    func testRoutingPreviewUsesTheNumberedDisplayNamesAndStopsAtEdges() {
+        let left = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDA)
+        let right = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDB)
+        let monitors = [left, right]
+        let labels = MonitorSettingsTabModel.displayLabels(for: monitors)
+        let layout = MonitorSettingsTabModel.routingEditorLayout(arrangements: [], monitors: monitors)
+
+        let preview = layout.neighborPreview(from: right.id, monitors: monitors, labels: labels)
+        XCTAssertEqual(preview.map(\.direction), ["Left", "Right", "Up", "Down"])
+        XCTAssertEqual(preview.map(\.name), ["Panel #1", "None", "None", "None"])
+        XCTAssertTrue(layout.neighborPreview(from: nil, monitors: monitors, labels: labels).isEmpty)
+    }
+
+    func testWorkspaceHomeFollowsTheDisplayAcrossDisconnectAndDuplicateNames() {
+        let left = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDA)
+        let right = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDB)
+        let monitors = [right, left]
+        let labels = MonitorSettingsTabModel.displayLabels(for: monitors)
+        let assignment = MonitorAssignment.specificDisplay(OutputId(from: right))
+        let home = WorkspaceHomeSelection(assignment, monitors: monitors)
+        XCTAssertEqual(labels[left.id]?.numberedName, "Panel #1")
+        XCTAssertEqual(home.displayName(labels: labels), "Panel #2")
+        XCTAssertEqual(home.tag(for: left), .specificDisplay(OutputId(from: left)))
+        XCTAssertEqual(home.tag(for: right), assignment)
+
+        let reused = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDA)
+        let offline = WorkspaceHomeSelection(assignment, monitors: [reused])
+        XCTAssertNil(offline.monitor)
+        XCTAssertEqual(
+            offline.displayName(labels: MonitorSettingsTabModel.displayLabels(for: [reused])),
+            "Panel (Disconnected)"
+        )
+        XCTAssertNotEqual(offline.tag(for: reused), assignment)
+
+        let returning = makeMonitor(displayId: 8, name: "Office", displayUUID: displayUUIDB)
+        let reconnected = WorkspaceHomeSelection(assignment, monitors: [reused, returning])
+        let updated = MonitorSettingsTabModel.displayLabels(for: [reused, returning])
+        XCTAssertEqual(reconnected.displayName(labels: updated), "Office")
+        XCTAssertEqual(reconnected.tag(for: returning), assignment)
+        XCTAssertEqual(updated[reused.id]?.numberedName, "Panel")
+    }
+
+    func testWorkspaceHomePickerKeepsTheExactTagForResolvedSessionOnlyDisplays() {
+        let panel = makeMonitor(displayId: 2, name: "Panel", displayUUID: nil)
+        let labels = MonitorSettingsTabModel.displayLabels(for: [panel])
+        let saved = MonitorAssignment.specificDisplay(OutputId(displayId: 2, name: "PANEL"))
+        let home = WorkspaceHomeSelection(saved, monitors: [panel])
+        XCTAssertEqual(home.displayName(labels: labels), "Panel")
+        XCTAssertEqual(home.tag(for: panel), saved)
+
+        let role = WorkspaceHomeSelection(.main, monitors: [panel])
+        XCTAssertEqual(role.displayName(labels: labels), "Main")
+        XCTAssertEqual(role.tag(for: panel), .specificDisplay(OutputId(from: panel)))
+    }
+
     func testOverridePickerFollowsUUIDAcrossDisconnectRenameAndReusedDisplayID() throws {
         let first = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDA)
         let second = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDB)

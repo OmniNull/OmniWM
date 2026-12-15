@@ -69,7 +69,7 @@ struct MonitorRolesSection: View {
         guard let monitor = MonitorRanking.resolve(entry, in: connectedMonitors),
               let label = displayLabels[monitor.id]
         else { return entry.name }
-        return label.badgeText.map { "\(label.name) \($0)" } ?? label.name
+        return label.numberedName
     }
 
     private func setMonitorRanking(_ ranking: [OutputId]) {

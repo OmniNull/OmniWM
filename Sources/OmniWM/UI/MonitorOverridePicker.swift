@@ -29,7 +29,7 @@ struct MonitorOverridePicker: View {
         labels: [Monitor.ID: MonitorDisplayLabel]
     ) -> String {
         if let monitor = choice.monitor {
-            let name = labels[monitor.id]?.badgeText.map { "\(monitor.name) \($0)" } ?? monitor.name
+            let name = labels[monitor.id]?.numberedName ?? monitor.name
             return monitor.isMain ? "\(name) (Main)" : name
         }
         var name = choice.name
