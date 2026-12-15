@@ -218,8 +218,10 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             let path = Self.uniqueTitlePath(of: sender)
             app.activate(options: [])
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.appActivationDelay) {
-                guard app.isActive, !app.isTerminated else { return }
-                self.pressAfterActivation(element, path: path, pid: app.processIdentifier, content: content)
+                self.pressAfterActivation(
+                    element, path: path, pid: app.processIdentifier, content: content,
+                    canPress: { app.isActive && !app.isTerminated }
+                )
             }
         } else {
             performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
@@ -239,9 +241,10 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
 
     func pressAfterActivation(
         _ element: AXUIElement, path: [String]?, pid: pid_t, content: MenuContent,
+        canPress: () -> Bool,
         press: (AXUIElement) -> AXError = { performAXAction($0, kAXPressAction, noteKey: "performPressFailed") }
     ) {
-        guard press(element) == .invalidUIElement, let path, !path.isEmpty else { return }
+        guard canPress(), press(element) == .invalidUIElement, let path, !path.isEmpty else { return }
         var level = menuLoader(pid, content, nil, nil)
         for (index, title) in path.enumerated() {
             guard case let .loaded(items) = level else { return }
@@ -249,7 +252,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             guard matches.count == 1, let item = matches.first, item.isEnabled, !item.isHidden else { return }
             if index == path.count - 1 {
                 guard item.submenu == nil, let value = item.representedObject,
-                      let fresh = AXUIElement.from(value as CFTypeRef), !CFEqual(fresh, element)
+                      let fresh = AXUIElement.from(value as CFTypeRef), !CFEqual(fresh, element), canPress()
                 else { return }
                 _ = press(fresh)
                 return
