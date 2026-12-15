@@ -265,7 +265,7 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
     }
 
     func testNiriNativeResizeFitsTheNeighborAndPreservesTheDraggedWidth() throws {
-        for (index, delta) in [CGFloat(160), -160].enumerated() {
+        for (index, growing) in [true, false].enumerated() {
             let fixture = try makeFixture(.niri, pid: pid_t(834_012 + index))
             let controller = fixture.controller
             controller.motionPolicy.animationsEnabled = false
@@ -282,8 +282,10 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
             let before = try fixture.frames()
             let start = try XCTUnwrap(before[resized])
             let neighborStart = try XCTUnwrap(before[neighbor])
+            let distance = floor(min(start.width, neighborStart.width) / 4)
+            let delta = growing ? distance : -distance
             let neighborSpec = try fixture.column(neighbor).width
-            let press = CGPoint(x: start.maxX - 2, y: start.midY)
+            let press = CGPoint(x: start.maxX - FrameTolerance.frameWrite, y: start.midY)
             let release = CGPoint(x: press.x + delta, y: press.y)
             let drag = try beginEdgeDrag(fixture, of: resized, at: press, draggedTo: release)
             XCTAssertTrue(try report(grown(start, right: delta), for: drag, in: fixture))
@@ -320,10 +322,11 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         let (resized, neighbor) = (fixture.tokens[0], fixture.tokens[1])
         let start = try fixture.frame(resized)
         let neighborColumn = try fixture.column(neighbor)
-        let press = CGPoint(x: start.maxX - 2, y: start.midY)
-        let release = CGPoint(x: press.x - 160, y: press.y)
+        let press = CGPoint(x: start.maxX - FrameTolerance.frameWrite, y: start.midY)
+        let distance = floor(start.width / 4)
+        let release = CGPoint(x: press.x - distance, y: press.y)
         let drag = try beginEdgeDrag(fixture, of: resized, at: press, draggedTo: release)
-        XCTAssertTrue(try report(grown(start, right: -160), for: drag, in: fixture))
+        XCTAssertTrue(try report(grown(start, right: -distance), for: drag, in: fixture))
         fixture.handler.dispatchMouseUp(at: release)
         let fittedWidth = try XCTUnwrap(neighborColumn.fittedWidth)
 
@@ -337,7 +340,11 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         controller.setGapSize(2 * gap, publishChange: false)
         let frames = try fixture.frames()
         XCTAssertNil(neighborColumn.fittedWidth)
-        XCTAssertEqual(try XCTUnwrap(frames[resized]).width, start.width - 160, accuracy: FrameTolerance.frameWrite)
+        XCTAssertEqual(
+            try XCTUnwrap(frames[resized]).width,
+            start.width - distance,
+            accuracy: FrameTolerance.frameWrite
+        )
         XCTAssertLessThan(try XCTUnwrap(frames[neighbor]).width, fittedWidth)
     }
 

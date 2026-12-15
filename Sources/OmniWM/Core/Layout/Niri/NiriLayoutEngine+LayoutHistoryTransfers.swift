@@ -194,7 +194,8 @@ extension NiriLayoutEngine {
         let savedCount = horizontal ? snapshot.manualWidthColumnCount : snapshot.manualHeightColumnCount
         let projected = projectedColumns(in: workspaceId).filter { !$0.windows.isEmpty }
         let currentCount = workspace[keyPath: countKey]
-        let fitIds = workspace.shrinkToFitColumnIds.union(columns.map(\.id))
+        var fitIds = workspace.shrinkToFitColumnIds
+        for column in columns { fitIds.insert(column.id) }
         guard savedCount == projected.count,
               currentCount == nil || currentCount == savedCount,
               workspace.shrinkToFitColumnIds.isEmpty || workspace.shrinkToFitGeometry == geometry,
@@ -207,8 +208,6 @@ extension NiriLayoutEngine {
         workspace.shrinkToFitColumnIds = fitIds
         workspace.shrinkToFitGeometry = geometry
 
-        // Entering single-window mode cleared the surviving column's overrides.
-        // Restore them only for spans that have not changed since the transfer.
         let excluded = projectionExclusions(in: workspaceId).union(away.tokens)
         guard let single = singleWindowLayoutContext(in: workspaceId, excluding: excluded),
               let saved = snapshot.columns.first(where: {

@@ -237,13 +237,14 @@ extension CrossDisplayDragTests {
         fixture.controller.axManager.confirmFrameWrite(for: resized.windowId, frame: frame)
         fixture.controller.hasStartedServices = true
         fixture.handler.nativeWindowFrameProvider = { _ in frame }
-        let press = CGPoint(x: frame.maxX - 2, y: frame.midY)
-        let release = CGPoint(x: press.x - 160, y: press.y)
+        let press = CGPoint(x: frame.maxX - FrameTolerance.frameWrite, y: frame.midY)
+        let distance = floor(frame.width / 4)
+        let release = CGPoint(x: press.x - distance, y: press.y)
         XCTAssertFalse(fixture.handler.dispatchMouseDown(
             at: press, modifiers: [], windowIdUnderPointer: resized.windowId
         ))
         fixture.handler.dispatchMouseDragged(at: release)
-        let observed = CGRect(x: frame.minX, y: frame.minY, width: frame.width - 160, height: frame.height)
+        let observed = CGRect(x: frame.minX, y: frame.minY, width: frame.width - distance, height: frame.height)
         fixture.handler.nativeWindowFrameProvider = { _ in observed }
         XCTAssertTrue(fixture.handler.handleNativeTitleBarDragFrameChanged(
             for: try XCTUnwrap(fixture.manager.entry(for: resized))
