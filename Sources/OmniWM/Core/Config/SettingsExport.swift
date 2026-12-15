@@ -55,6 +55,7 @@ struct SettingsExport: Equatable {
     var animationsEnabled: Bool
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
+    var workspaceSlideDirection = WorkspaceSlideDirection.swipe
     var focusBorderFadeIn = false
     var focusBorderFadeInDuration = FocusBorderFadeDuration.defaultValue
     var pausePalettePasteDuringSecureInput = true

@@ -149,6 +149,10 @@ final class SettingsStore {
         _slideWorkspaceSwitches
     }
 
+    var workspaceSlideDirection = SettingsStore.defaultExport.workspaceSlideDirection {
+        didSet { scheduleSave() }
+    }
+
     var pausePalettePasteDuringSecureInput = SettingsStore.defaultExport.pausePalettePasteDuringSecureInput {
         didSet { scheduleSave() }
     }

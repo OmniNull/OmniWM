@@ -183,6 +183,16 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertFalse(result.export.slideWorkspaceSwitches)
     }
 
+    func testWorkspaceSlideDirectionDefaultsToSwipeAndRoundTrips() throws {
+        var export = SettingsExport.defaults()
+        XCTAssertEqual(export.workspaceSlideDirection, .swipe)
+        for direction in WorkspaceSlideDirection.allCases {
+            export.workspaceSlideDirection = direction
+            let data = try SettingsLuauDocument.initialSource(export)
+            XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+        }
+    }
+
     @MainActor
     func testWorkspaceFocusBorderFadeDefaultsOffAndRoundTrips() throws {
         let settings = makeSettingsStore()

@@ -189,6 +189,7 @@ export type OmniWMSettings = {
         systemHyperTrigger: string?,
         updateChecksEnabled: boolean?,
         workspaceAutoBackAndForth: boolean?,
+        workspaceSlideDirection: ("swipe" | "horizontal" | "vertical")?,
         workspaceSwitchWrapAround: boolean?,
     }?,
     gestures: {

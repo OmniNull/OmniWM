@@ -58,6 +58,7 @@ extension SettingsStore {
     private func exportAppearance(into export: inout SettingsExport) {
         export.tabRailAppIcons = tabRailAppIcons
         export.tabRailMode = tabRailMode
+        export.workspaceSlideDirection = workspaceSlideDirection
     }
 
     func applyServiceSettings(_ export: SettingsExport) {
@@ -71,6 +72,7 @@ extension SettingsStore {
         animationsEnabled = export.animationsEnabled
         animationSpeed = export.animationSpeed
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
+        workspaceSlideDirection = export.workspaceSlideDirection
         pausePalettePasteDuringSecureInput = export.pausePalettePasteDuringSecureInput
         showSecureInputExplanation = export.showSecureInputExplanation
         clipboard.apply(export.clipboard)
