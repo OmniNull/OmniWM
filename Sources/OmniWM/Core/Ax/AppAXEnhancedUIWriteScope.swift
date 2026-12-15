@@ -16,7 +16,7 @@ struct AppAXEnhancedUIOperations: Sendable {
     }
 
     let read: @Sendable (AXUIElement, CFString) -> Bool?
-    let write: @Sendable (AXUIElement, CFString, Bool) -> Void
+    let write: @Sendable (AXUIElement, CFString, Bool) -> Bool
 
     static let live = Self(
         read: { axApp, key in
@@ -31,7 +31,7 @@ struct AppAXEnhancedUIOperations: Sendable {
                 axApp,
                 key,
                 enabled ? kCFBooleanTrue : kCFBooleanFalse
-            )
+            ) == .success
         }
     )
 }
@@ -100,15 +100,17 @@ final class AppAXEnhancedUISession: @unchecked Sendable {
 
     @discardableResult
     func restoreIfCurrent(expectedGeneration: UInt64, axApp: AXUIElement) -> Bool {
-        guard takeRestoreIfCurrentLocked(expectedGeneration: expectedGeneration) else { return false }
-        performRestore(axApp: axApp)
+        guard canRestoreIfCurrentLocked(expectedGeneration: expectedGeneration) else { return false }
+        guard performRestore(axApp: axApp) else { return false }
+        completeRestoreLocked(expectedGeneration: expectedGeneration)
         return true
     }
 
     @discardableResult
     func restoreNow(axApp: AXUIElement) -> Bool {
-        guard takeRestoreNowLocked() else { return false }
-        performRestore(axApp: axApp)
+        guard let generation = currentSuppressedGenerationLocked() else { return false }
+        guard performRestore(axApp: axApp) else { return false }
+        completeRestoreLocked(expectedGeneration: generation)
         return true
     }
 
@@ -152,8 +154,9 @@ final class AppAXEnhancedUISession: @unchecked Sendable {
     ) -> Acquisition {
         let disableStartNs = tracing ? DispatchTime.now().uptimeNanoseconds : 0
         AppAXContextRuntimeMetrics.shared.noteEnhancedUICalls(1)
-        operations.write(axApp, AppAXEnhancedUIOperations.enhancedUIKey, false)
-        recordReasserted(atActivationEpoch: activationEpoch)
+        if operations.write(axApp, AppAXEnhancedUIOperations.enhancedUIKey, false) {
+            recordReasserted(atActivationEpoch: activationEpoch)
+        }
         let disableEndNs = tracing ? DispatchTime.now().uptimeNanoseconds : 0
         return Acquisition(
             wasEnabled: true,
@@ -187,8 +190,9 @@ final class AppAXEnhancedUISession: @unchecked Sendable {
         if enabled {
             let epochBeforeDisable = currentActivationEpoch()
             AppAXContextRuntimeMetrics.shared.noteEnhancedUICalls(1)
-            operations.write(axApp, AppAXEnhancedUIOperations.enhancedUIKey, false)
-            markSuppressed(atActivationEpoch: epochBeforeDisable)
+            if operations.write(axApp, AppAXEnhancedUIOperations.enhancedUIKey, false) {
+                markSuppressed(atActivationEpoch: epochBeforeDisable)
+            }
         }
         let disableEndNs = tracing && enabled ? DispatchTime.now().uptimeNanoseconds : 0
         return Acquisition(
@@ -201,27 +205,30 @@ final class AppAXEnhancedUISession: @unchecked Sendable {
         )
     }
 
-    private func takeRestoreIfCurrentLocked(expectedGeneration: UInt64) -> Bool {
+    private func canRestoreIfCurrentLocked(expectedGeneration: UInt64) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard suppressed, burstGeneration == expectedGeneration else { return false }
-        suppressed = false
-        burstGeneration &+= 1
-        return true
+        return suppressed && burstGeneration == expectedGeneration
     }
 
-    private func takeRestoreNowLocked() -> Bool {
+    private func currentSuppressedGenerationLocked() -> UInt64? {
         lock.lock()
         defer { lock.unlock() }
-        guard suppressed else { return false }
-        suppressed = false
-        burstGeneration &+= 1
-        return true
+        return suppressed ? burstGeneration : nil
     }
 
-    private func performRestore(axApp: AXUIElement) {
+    private func completeRestoreLocked(expectedGeneration: UInt64) {
+        lock.lock()
+        if suppressed, burstGeneration == expectedGeneration {
+            suppressed = false
+            burstGeneration &+= 1
+        }
+        lock.unlock()
+    }
+
+    private func performRestore(axApp: AXUIElement) -> Bool {
         AppAXContextRuntimeMetrics.shared.noteEnhancedUICalls(1)
-        operations.write(axApp, AppAXEnhancedUIOperations.enhancedUIKey, true)
+        return operations.write(axApp, AppAXEnhancedUIOperations.enhancedUIKey, true)
     }
 }
 
@@ -253,7 +260,7 @@ struct AppAXEnhancedUIWriteScope {
         let disableStartNs = tracing && enabled ? DispatchTime.now().uptimeNanoseconds : 0
         if enabled {
             AppAXContextRuntimeMetrics.shared.noteEnhancedUICalls(1)
-            AppAXEnhancedUIOperations.live.write(axApp, key, false)
+            _ = AppAXEnhancedUIOperations.live.write(axApp, key, false)
         }
         let disableEndNs = tracing && enabled ? DispatchTime.now().uptimeNanoseconds : 0
         probeNs = AppAXFrameWriteTrace.elapsedNanoseconds(from: probeStartNs, to: probeEndNs)
@@ -264,7 +271,7 @@ struct AppAXEnhancedUIWriteScope {
         let restoreStartNs = tracing && wasEnabled ? DispatchTime.now().uptimeNanoseconds : 0
         if wasEnabled {
             AppAXContextRuntimeMetrics.shared.noteEnhancedUICalls(1)
-            AppAXEnhancedUIOperations.live.write(axApp, key, true)
+            _ = AppAXEnhancedUIOperations.live.write(axApp, key, true)
         }
         let restoreEndNs = tracing && wasEnabled ? DispatchTime.now().uptimeNanoseconds : 0
         return AppAXEnhancedUITiming(

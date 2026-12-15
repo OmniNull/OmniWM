@@ -392,6 +392,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
                 },
                 write: { _, _, enabled in
                     writes.withLock { $0.append(enabled) }
+                    return true
                 }
             )
         )
@@ -452,6 +453,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
                 read: { _, _ in true },
                 write: { _, _, enabled in
                     writes.withLock { $0.append(enabled) }
+                    return true
                 }
             )
         )
@@ -488,6 +490,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
                 },
                 write: { _, _, enabled in
                     writes.withLock { $0.append(enabled) }
+                    return true
                 }
             )
         )
@@ -521,7 +524,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
         cache.store(true, for: pid)
         let session = AppAXEnhancedUISession(
             cache: cache,
-            operations: .init(read: { _, _ in true }, write: { _, _, _ in })
+            operations: .init(read: { _, _ in true }, write: { _, _, _ in true })
         )
         _ = session.acquire(axApp: axApp, pid: pid, tracing: false)
         let expectedGeneration = session.currentGeneration
@@ -553,6 +556,86 @@ final class AppAXFrameMailboxTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertEqual(restoredGenerations.withLock { $0 }, [expectedGeneration])
+    }
+
+    func testEnhancedUISessionRetriesDisableAndReassertAfterWriteFailure() {
+        let pid = pid_t(410_217)
+        let axApp = AXUIElementCreateApplication(pid)
+        let cache = LockedEnhancedUIStateMap()
+        cache.store(true, for: pid)
+        let outcomes = Mutex<[Bool]>([false, true, false, true])
+        let writes = Mutex<[Bool]>([])
+        let session = AppAXEnhancedUISession(
+            cache: cache,
+            operations: .init(
+                read: { _, _ in true },
+                write: { _, _, enabled in
+                    writes.withLock { $0.append(enabled) }
+                    return outcomes.withLock { values in
+                        values.isEmpty ? true : values.removeFirst()
+                    }
+                }
+            )
+        )
+
+        _ = session.acquire(axApp: axApp, pid: pid, tracing: false)
+        XCTAssertFalse(session.isSuppressed)
+        XCTAssertEqual(writes.withLock { $0 }, [false])
+
+        _ = session.acquire(axApp: axApp, pid: pid, tracing: false)
+        XCTAssertTrue(session.isSuppressed)
+        XCTAssertEqual(writes.withLock { $0 }, [false, false])
+
+        _ = session.acquire(axApp: axApp, pid: pid, tracing: false)
+        XCTAssertEqual(writes.withLock { $0 }, [false, false])
+
+        session.noteExternalActivation()
+        _ = session.acquire(axApp: axApp, pid: pid, tracing: false)
+        XCTAssertEqual(writes.withLock { $0 }, [false, false, false])
+
+        _ = session.acquire(axApp: axApp, pid: pid, tracing: false)
+        XCTAssertEqual(writes.withLock { $0 }, [false, false, false, false])
+
+        _ = session.acquire(axApp: axApp, pid: pid, tracing: false)
+        XCTAssertEqual(writes.withLock { $0 }, [false, false, false, false])
+    }
+
+    func testEnhancedUISessionRetainsRestoreObligationAfterRestoreFailure() {
+        let pid = pid_t(410_218)
+        let axApp = AXUIElementCreateApplication(pid)
+        let cache = LockedEnhancedUIStateMap()
+        cache.store(true, for: pid)
+        let outcomes = Mutex<[Bool]>([true, false, false, true])
+        let writes = Mutex<[Bool]>([])
+        let session = AppAXEnhancedUISession(
+            cache: cache,
+            operations: .init(
+                read: { _, _ in true },
+                write: { _, _, enabled in
+                    writes.withLock { $0.append(enabled) }
+                    return outcomes.withLock { values in
+                        values.isEmpty ? true : values.removeFirst()
+                    }
+                }
+            )
+        )
+
+        _ = session.acquire(axApp: axApp, pid: pid, tracing: false)
+        let generation = session.currentGeneration
+        XCTAssertTrue(session.isSuppressed)
+
+        XCTAssertFalse(session.restoreIfCurrent(expectedGeneration: generation, axApp: axApp))
+        XCTAssertTrue(session.isSuppressed)
+
+        XCTAssertFalse(session.restoreNow(axApp: axApp))
+        XCTAssertTrue(session.isSuppressed)
+
+        XCTAssertTrue(session.restoreNow(axApp: axApp))
+        XCTAssertFalse(session.isSuppressed)
+        XCTAssertEqual(writes.withLock { $0 }, [false, true, true, true])
+
+        XCTAssertFalse(session.restoreNow(axApp: axApp))
+        XCTAssertEqual(writes.withLock { $0 }, [false, true, true, true])
     }
 
     func testTenThousandHeldSubmissionsInBothLanesRemainBoundedAndCompleteExactlyOnce() throws {
