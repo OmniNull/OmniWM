@@ -74,7 +74,7 @@ struct IPCWindowQueryProjection {
             guard let entry = selectedWindow(),
                   let workspace = manager.descriptor(for: entry.workspaceId)
             else { return [] }
-            return matchingWindows(in: [workspace], only: entry)
+            return matchingWindows(in: [workspace], only: [entry])
         }
         return matchingWindows(in: IPCQuerySelection.orderedWorkspaces(controller: controller))
     }
@@ -91,7 +91,7 @@ struct IPCWindowQueryProjection {
         return focusedToken.flatMap { controller.workspaceManager.entry(for: $0) }
     }
 
-    private func matchingWindows(in workspaces: [WorkspaceDescriptor], only selected: WindowState? = nil) -> [Match] {
+    private func matchingWindows(in workspaces: [WorkspaceDescriptor], only selected: [WindowState] = []) -> [Match] {
         let includesColumnIndex = IPCQuerySelection.include("column-index", in: fields)
         let includesFocusRank = IPCQuerySelection.include("focus-rank", in: fields)
         let includesVisibility = IPCQuerySelection.include("is-visible", in: fields)
@@ -109,13 +109,17 @@ struct IPCWindowQueryProjection {
             else { continue }
             let workspaceShown = needsVisibility && visibleWorkspaceIds.contains(workspace.id)
             if selectors.visible == true, !workspaceShown { continue }
-            let topology = selected == nil || includesFullscreen
-                ? controller.workspaceManager.layoutTopology(for: workspace.id) : LayoutTopology()
+            let topology: LayoutTopology
+            if !selected.isEmpty, !includesFullscreen {
+                topology = LayoutTopology()
+            } else {
+                topology = controller.workspaceManager.layoutTopology(for: workspace.id)
+            }
             let columnIndexByToken = includesColumnIndex ? columnIndices(in: workspace.id) : nil
-            let entries = selected.map { [$0] } ?? WorkspaceEntryOrdering.orderedEntries(
+            let entries = selected.isEmpty ? WorkspaceEntryOrdering.orderedEntries(
                 controller.workspaceManager.entries(in: workspace.id),
                 topology: topology
-            )
+            ) : selected
             for entry in entries {
                 guard matchesNonVisibilitySelectors(entry) else { continue }
                 let isAppHidden = (needsVisibility || includesAppHidden)
