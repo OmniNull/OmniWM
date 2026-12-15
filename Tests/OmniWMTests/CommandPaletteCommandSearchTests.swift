@@ -129,6 +129,20 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         )
     }
 
+    func testAbbreviationsRespectCharactersAndKeepDirectMatchesFirst() {
+        let items = [
+            item(id: "abbreviated", title: "Фокус налево"),
+            item(id: "direct", title: "ФН"),
+            item(id: "reversed", title: "Новый фокус"),
+            item(id: "accented", title: "Café Menu")
+        ]
+        XCTAssertEqual(
+            CommandPaletteSearch.filterCommandItems(items, query: "фн").map(\.id),
+            ["direct", "abbreviated"]
+        )
+        XCTAssertEqual(CommandPaletteSearch.filterCommandItems(items, query: "cém").map(\.id), ["accented"])
+    }
+
     func testSearchFoldsCaseInNonASCIITitles() {
         let title = "Фокус налево"
         let unicode = item(id: "unicode", title: title)
