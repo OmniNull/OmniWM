@@ -28,7 +28,7 @@ final class ShellShaderTests: XCTestCase {
     private func compiled(_ name: String, _ source: String) async throws -> ShellShaderProgram {
         try Data(source.utf8).write(to: directory.appendingPathComponent(name))
         let library = ShellShaderLibrary()
-        let completion = expectation(description: "Shader compilation finishes")
+        let completion = XCTestExpectation(description: "Shader compilation finishes")
         library.onChange = { completion.fulfill() }
         defer { library.onChange = nil }
         let program = library.program(source: name, directories: [directory])
