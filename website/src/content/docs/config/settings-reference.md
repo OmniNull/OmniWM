@@ -391,11 +391,16 @@ Extra readouts beside the menu bar icon.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Shows OmniWM's item in the macOS menu bar. When off, the item and its state icons are gone; the OmniWM button on OmniShell bars keeps the same menu, and Settings opens from the command palette, with a shortcut you assign or `omniwmctl command open-settings`, or by opening OmniWM again. |
-| `showWorkspaceName` | boolean | `false` | Shows the active workspace beside the menu bar icon. |
+| `showWorkspaceName` | boolean | `false` | Shows the active workspace as text beside the menu bar icon with the standard style. |
+| `pillStyle` | boolean | `false` | Shows the active workspace as an accent-colored pill. |
+| `showAllMonitors` | boolean | `false` | With workspace pills enabled, shows the active workspace on every display and highlights the focused display. |
+| `showStateBadges` | boolean | `true` | Adds badges for fullscreen, off-screen Niri columns, tabbed columns, Dwindle, and visible floating windows. Applies to workspace pills. |
 | `showLayout` | boolean | `false` | Shows the active workspace’s resolved Niri or Dwindle layout, independently of `showWorkspaceName`. The OmniWM button on OmniShell bars shows the same layout glyph beside its logo, using the layout of the workspace active on that bar’s display. |
 | `showAppNames` | boolean | `false` | Also shows the focused app's name. |
 | `useWorkspaceId` | boolean | `false` | Shows the workspace number instead of its name. |
-| `showIcon` | boolean | `true` | Shows the OmniWM icon beside the workspace or layout. When off, state icons still appear for diagnostics, Secure Input, and keyboard modes. Has no effect while both `showWorkspaceName` and `showLayout` are off. |
+| `showIcon` | boolean | `true` | Shows the OmniWM icon beside the workspace or layout. When off, state icons still appear for diagnostics, Secure Input, and keyboard modes. Has no effect when the menu bar item shows neither a workspace nor a layout. |
+
+Enable **Workspace Pills** in **Settings → Menu Bar → macOS Status Item** to use this style.
 
 If workspace information is unavailable, the item falls back to the OmniWM icon; state icons retain precedence.
 

@@ -314,6 +314,9 @@ extension SettingsFileModel {
         statusBar.showIcon = statusBar.showIcon ?? true
         statusBar.showLayout = statusBar.showLayout ?? false
         statusBar.enabled = statusBar.enabled ?? true
+        statusBar.pillStyle = statusBar.pillStyle ?? false
+        statusBar.showAllMonitors = statusBar.showAllMonitors ?? false
+        statusBar.showStateBadges = statusBar.showStateBadges ?? true
         return statusBar
     }
 
