@@ -78,6 +78,29 @@ final class TabRailWindowPlacementTests: XCTestCase {
         )
     }
 
+    func testAnimatedRailFollowsTheWholePointMovementOfAnOddHeightAppWindow() {
+        let rail = makeRail()
+        defer { rail.close() }
+        var oddTile = tile
+        oddTile.size.height += 1
+        rail.update(info: info(tile: oddTile), forceOrdering: false)
+        let initialFrame = rail.appliedFrame
+        let initialMoves = rail.moves.count
+        let halfPoint: CGFloat = 0.5
+        XCTAssertEqual(oddTile.midY - initialFrame.midY, halfPoint)
+
+        let higher = oddTile.offsetBy(dx: 0, dy: halfPoint)
+        rail.updateAnimationGeometry(.init(key: key, tileFrame: higher, visibleTileFrame: higher))
+        XCTAssertEqual(rail.appliedFrame, initialFrame)
+        XCTAssertEqual(rail.moves.count, initialMoves)
+
+        let lower = oddTile.offsetBy(dx: 0, dy: -halfPoint)
+        rail.updateAnimationGeometry(.init(key: key, tileFrame: lower, visibleTileFrame: lower))
+        let travel = lower.minY.rounded(.down) - oddTile.minY
+        XCTAssertEqual(rail.appliedFrame, initialFrame.offsetBy(dx: 0, dy: travel))
+        XCTAssertEqual(rail.moves.count, initialMoves + 1)
+    }
+
     func testVisibleRailOrdersDirectlyAgainstItsTargetWithoutAppKit() {
         let rail = makeRail()
         defer { rail.close() }

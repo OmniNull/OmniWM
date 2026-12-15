@@ -184,8 +184,8 @@ class TabRailWindow: NSPanel {
         guard let currentInfo, currentInfo.key == command.key else { return }
         visibleTileFrame = command.visibleTileFrame
         let target = TabRailPlacement.frame(
-            for: command.visibleTileFrame, tabCount: currentInfo.tabCount, style: style,
-            displayFrame: command.displayFrame
+            for: Self.appKitPlacement(of: command.visibleTileFrame),
+            tabCount: currentInfo.tabCount, style: style, displayFrame: command.displayFrame
         )
         let frame = Self.appKitPlacement(of: target)
         guard frame.width > 1, frame.height > 1 else {
