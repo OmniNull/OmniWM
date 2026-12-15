@@ -191,10 +191,15 @@ final class TabRailWindowPlacementTests: XCTestCase {
         let moves = rail.moves
         var atEdge = startingTile
         atEdge.origin.x = display.minX
+        atEdge.origin.y = atEdge.minY.rounded(.down) + 0.5
 
         rail.update(info: info(tile: atEdge, activeWindowId: windowId), forceOrdering: false)
 
-        let frame = TabRailPlacement.frame(for: atEdge, tabCount: 2, style: .compact)
+        let nearby = atEdge.offsetBy(dx: 0, dy: 0.25)
+        rail.update(info: info(tile: nearby, activeWindowId: windowId), forceOrdering: false)
+
+        var frame = TabRailPlacement.frame(for: atEdge, tabCount: 2, style: .compact)
+        frame.origin.y.round(.down)
         XCTAssertTrue(display.intersects(frame))
         XCTAssertFalse(displays.contains { $0.contains(frame.center) })
         XCTAssertEqual(rail.frameWrites, writes)

@@ -135,7 +135,9 @@ class TabRailWindow: NSPanel {
             for: info.visibleTileFrame, tabCount: info.tabCount, style: style, displayFrame: info.displayFrame
         )
         let placedFrame = appliedFrame
-        if self.style != style || frame != lastFrame || frame != placedFrame || !isOrderedIn {
+        let settledFrame = Self.appKitPlacement(of: frame)
+        let needsPlacement = lastFrame != settledFrame || placedFrame != settledFrame
+        if self.style != style || needsPlacement || !isOrderedIn {
             dismissHover()
         }
         self.style = style
@@ -152,13 +154,12 @@ class TabRailWindow: NSPanel {
             return
         }
 
-        let accessibilityGeometryChanged = animationGeometryNeedsAccessibilityRefresh || placedFrame != frame
-        let settledFrame = Self.appKitPlacement(of: frame)
-        if lastFrame != frame || placedFrame != settledFrame {
+        let accessibilityGeometryChanged = animationGeometryNeedsAccessibilityRefresh || placedFrame != settledFrame
+        if needsPlacement {
             if !canKeepWindowServerPlacement(at: settledFrame) || !placeInWindowServer(settledFrame) {
                 setFrameReconcilingWindowServer(frame)
             }
-            lastFrame = frame
+            lastFrame = settledFrame
         }
         railView.update(tabs: info.normalizedTabs, activeVisualIndex: clampedActiveVisualIndex, style: style)
 
