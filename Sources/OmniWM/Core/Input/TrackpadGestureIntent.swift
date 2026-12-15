@@ -229,6 +229,7 @@ enum TrackpadGestureIntent {
     }
 
     static let recognitionThreshold: CGFloat = 16
+    static let workspacePreviewThreshold = recognitionThreshold / 4
     static let undecidedDirectionTravelLimit = recognitionThreshold * 4
     static let undecidedDirectionAxisRatio: CGFloat = 2
     static let appScrollFingerCount = GestureFingerCount.two.rawValue

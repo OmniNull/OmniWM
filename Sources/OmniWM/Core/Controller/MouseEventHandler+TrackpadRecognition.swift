@@ -25,7 +25,7 @@ extension MouseEventHandler {
             let travel = translation(surfaceAspectRatio: surfaceAspectRatio)
             let along = abs(axis == .horizontal ? travel.dx : travel.dy)
             let across = abs(axis == .horizontal ? travel.dy : travel.dx)
-            return along >= TrackpadGestureIntent.recognitionThreshold / 4
+            return along >= TrackpadGestureIntent.workspacePreviewThreshold
                 && along > across * TrackpadGestureIntent.undecidedDirectionAxisRatio
         }
 
