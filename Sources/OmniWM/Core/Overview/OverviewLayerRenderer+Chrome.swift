@@ -209,6 +209,14 @@ extension OverviewLayerRenderer {
         }
     }
 
+    struct SearchFieldLayout: Equatable {
+        let frame: CGRect
+        let scale: CGFloat
+        let contentsScale: CGFloat
+        let isEmpty: Bool
+        let status: String
+    }
+
     func updateSearch(_ layout: OverviewLayout, state: OverviewRenderState, caretAnimated: Bool) {
         let isEmpty = state.searchQuery.isEmpty
         let isCompact = layout.searchBarFrame.width < OverviewLayoutMetrics.searchBarMinimumWidth
@@ -225,7 +233,10 @@ extension OverviewLayerRenderer {
         if textChanged { searchText.string = text }
         if needsLayout || textChanged {
             let font = NSFont.systemFont(
-                ofSize: min(18, max(13, 15 * field.scale)),
+                ofSize: min(
+                    OverviewLayoutMetrics.searchMaximumFontSize,
+                    max(OverviewLayoutMetrics.searchMinimumFontSize, OverviewLayoutMetrics.searchFontSize * field.scale)
+                ),
                 weight: isEmpty ? .regular : .medium
             )
             if needsLayout {

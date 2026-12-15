@@ -9,44 +9,52 @@ import XCTest
 @MainActor
 final class OverviewSearchAlignmentTests: XCTestCase {
     func testSearchTextAndCountShareOneCenteredRow() throws {
-        for zoom: CGFloat in [0.5, 1, 1.5] {
-            let height = max(36, 44 * zoom)
+        let viewport = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let fixtures: [(zoom: CGFloat, fontSize: CGFloat)] = [
+            (0.5, OverviewLayoutMetrics.searchMinimumFontSize),
+            (1, OverviewLayoutMetrics.searchFontSize),
+            (1.5, OverviewLayoutMetrics.searchMaximumFontSize)
+        ]
+        for (zoom, fontSize) in fixtures {
+            let field = OverviewLayoutGeometry(screenFrame: viewport, scale: zoom).searchBarFrame
             for scale: CGFloat in [1, 2] {
                 for query in ["", "Safari"] {
                     let renderer = OverviewLayerRenderer()
                     renderer.contentsScale = scale
                     var layout = OverviewLayout()
                     layout.scale = zoom
-                    layout.searchBarFrame = CGRect(x: 0, y: 0, width: 500, height: height)
+                    layout.searchBarFrame = field
                     let state = OverviewRenderState(
                         searchQuery: query,
                         selectedWindowHandle: nil,
                         hoveredWindowHandle: nil,
                         closeButtonHovered: false,
                         progress: 1,
-                        bounds: CGRect(x: 0, y: 0, width: 800, height: 600),
+                        bounds: viewport,
                         palette: .default
                     )
 
                     renderer.updateLayout(layout, state: state, caretAnimated: false, animationsEnabled: false)
 
-                    let inkRows = try renderedInkRows(renderer: renderer, height: height, scale: scale)
-                    XCTAssertGreaterThan(
+                    let font = NSFont.systemFont(ofSize: fontSize, weight: query.isEmpty ? .regular : .medium)
+                    XCTAssertEqual(renderer.searchText.fontSize, fontSize)
+                    let inkRows = try renderedInkRows(renderer: renderer, field: field, scale: scale)
+                    XCTAssertGreaterThanOrEqual(
                         inkRows.count,
-                        3,
+                        Int(ceil(font.capHeight * scale)),
                         "Expected readable search text for query \(query.debugDescription)"
                     )
                     let topMargin = try XCTUnwrap(inkRows.first)
                     let lastInkRow = try XCTUnwrap(inkRows.last)
-                    let bottomMargin = Int(height * scale) - 1 - lastInkRow
+                    let bottomMargin = Int(field.height * scale) - 1 - lastInkRow
                     XCTAssertGreaterThan(min(topMargin, bottomMargin), 0, "Search text should remain inset")
                     XCTAssertLessThanOrEqual(
                         abs(topMargin - bottomMargin),
-                        Int(4 * scale),
-                        "Search text block is vertically offset at height \(height), scale \(scale), query \(query.debugDescription)"
+                        Int(-font.descender * scale),
+                        "Search text block is vertically offset at height \(field.height), scale \(scale), query \(query.debugDescription)"
                     )
 
-                    XCTAssertLessThanOrEqual(lastInkRow - topMargin, Int(18 * scale))
+                    XCTAssertLessThanOrEqual(lastInkRow - topMargin, Int(font.pointSize * scale))
                     XCTAssertEqual(renderer.searchText.alignmentMode, .left)
                     XCTAssertEqual(renderer.searchStatus.alignmentMode, .right)
                     XCTAssertLessThan(renderer.searchText.frame.maxX, renderer.searchStatus.frame.minX)
@@ -96,11 +104,12 @@ final class OverviewSearchAlignmentTests: XCTestCase {
 
     private func renderedInkRows(
         renderer: OverviewLayerRenderer,
-        height: CGFloat,
+        field: CGRect,
         scale: CGFloat
     ) throws -> [Int] {
-        let pixelWidth = 500 * Int(scale)
-        let pixelHeight = Int(height * scale)
+        let pixelWidth = Int(field.width * scale)
+        let pixelHeight = Int(field.height * scale)
+        let antialiasingFloor: UInt8 = 16
         let bytesPerRow = pixelWidth
         let context = try XCTUnwrap(CGContext(
             data: nil,
@@ -120,7 +129,7 @@ final class OverviewSearchAlignmentTests: XCTestCase {
             context.restoreGState()
         }
         return (0 ..< pixelHeight).filter { row in
-            (0 ..< pixelWidth).contains { data[row * bytesPerRow + $0] > 16 }
+            (0 ..< pixelWidth).contains { data[row * bytesPerRow + $0] > antialiasingFloor }
         }
     }
 }

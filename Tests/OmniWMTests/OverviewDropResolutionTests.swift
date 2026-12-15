@@ -49,7 +49,8 @@ final class OverviewDropResolutionTests: XCTestCase {
             XCTAssertEqual(frame.size, size)
             XCTAssertEqual(preview.width, size.width * section.contentScale)
             XCTAssertEqual(preview.midX, point.x)
-            XCTAssertEqual(preview.midY, point.y + layout.scrollOffset, accuracy: 0.0001)
+            let expectedMidY = point.y + layout.scrollOffset
+            XCTAssertEqual(preview.midY, expectedMidY, accuracy: expectedMidY.ulp)
             XCTAssertEqual(result.label, "Place floating window")
         }
     }
