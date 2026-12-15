@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import ApplicationServices
+@testable import OmniWM
+import XCTest
+
+extension AppAXFrameMailboxTests {
+    func testNextLeaderFollowsTheWriterEvenWhenASkippedWindowDrainedFirst() {
+        let mailbox = AppAXFrameMailbox()
+        let generations = LockedWindowGenerationMap()
+        let (low, mid, high, top) = (40, 41, 43, 45)
+        let pid = pid_t(700_000 + mid)
+        let frames = [low, mid, high, top].map {
+            request(id: UInt64($0), windowId: $0, generations: generations, pid: pid)
+        }
+        XCTAssertNotNil(mailbox.enqueue(frames) { _ in }.drain)
+        XCTAssertNil(mailbox.enqueue(frames) { _ in }.drain)
+        XCTAssertEqual(mailbox.pendingCount, frames.count)
+        func drained(_ windowIds: [Int], wrote writer: Int) -> [AXFrameApplyResult] {
+            windowIds.map { windowId in
+                let skipped = skippedFrameApplyResult(
+                    for: request(id: UInt64(windowId), windowId: windowId, generations: generations, pid: pid),
+                    reason: .cancelled
+                )
+                return AXFrameApplyResult(
+                    requestId: skipped.requestId, pid: pid, windowId: windowId,
+                    expectedWindow: skipped.expectedWindow, targetFrame: skipped.targetFrame,
+                    currentFrameHint: nil, writeResult: skipped.writeResult, didAttemptWrite: windowId == writer
+                )
+            }
+        }
+        XCTAssertEqual(mailbox.nextLeader(after: drained([high, mid, top], wrote: mid)), high)
+        XCTAssertEqual(mailbox.nextLeader(after: drained([high, mid, low], wrote: mid)), high)
+        XCTAssertEqual(mailbox.nextLeader(after: drained([mid, top, high], wrote: top)), mid)
+    }
+
+    func testEverySameAppWindowLeadsADrainWhileNewerFramesKeepArriving() throws {
+        for windowIds in [[41, 42], [51, 52, 53]] {
+            try assertEveryWindowLeadsOneContendedRound(windowIds)
+        }
+    }
+
+    private func assertEveryWindowLeadsOneContendedRound(_ windowIds: [Int]) throws {
+        let mailbox = AppAXFrameMailbox()
+        let generations = LockedWindowGenerationMap()
+        let pid = pid_t(700_000 + windowIds[0])
+        var nextRequestId: UInt64 = 0
+        func latestFrames() -> [AppAXFrameWriteRequest] {
+            windowIds.map { windowId in
+                nextRequestId += 1
+                return request(id: nextRequestId, windowId: windowId, generations: generations, pid: pid)
+            }
+        }
+        let opening = latestFrames()
+        var submitted = [opening]
+        var delivered: [[AXFrameApplyResult]] = []
+        var drain = try XCTUnwrap(mailbox.enqueue(opening) { delivered.append($0) }.drain)
+        var leaders: [Int] = []
+
+        func execute(_ item: AppAXFrameMailbox.Item, submitDuringWrite: Bool) -> AXFrameApplyResult {
+            applyFrameWriteRequest(item.request, pid: pid, generations: generations) { _, target, _, components, _ in
+                if submitDuringWrite {
+                    leaders.append(item.request.windowId)
+                    let newer = latestFrames()
+                    submitted.append(newer)
+                    let held = mailbox.enqueue(newer) { delivered.append($0) }
+                    XCTAssertNil(held.drain)
+                    XCTAssertTrue(held.deliveries.isEmpty)
+                }
+                return AXFrameWriteResult(
+                    observedFrame: target,
+                    writeOrder: .sizeThenPosition,
+                    sizeError: .success,
+                    positionError: .success,
+                    failureReason: nil,
+                    components: components
+                )
+            }
+        }
+
+        for _ in windowIds.indices {
+            let results = drain.items.map { execute($0, submitDuringWrite: true) }
+            let finished = mailbox.finish(drainId: drain.id, results: results)
+            finished.deliveries.forEach { $0.deliver() }
+            drain = try XCTUnwrap(finished.drain)
+            let latest = try XCTUnwrap(submitted.last)
+            XCTAssertEqual(Set(drain.items.map(\.request.requestId)), Set(latest.map(\.requestId)))
+        }
+
+        let settled = drain.items.map { execute($0, submitDuringWrite: false) }
+        let final = mailbox.finish(drainId: drain.id, results: settled)
+        final.deliveries.forEach { $0.deliver() }
+        XCTAssertNil(final.drain)
+        XCTAssertEqual(mailbox.pendingCount, 0)
+        XCTAssertEqual(mailbox.inFlightCount, 0)
+        assertDeliveries(delivered, match: submitted, leaders: leaders, windowIds: windowIds)
+    }
+
+    private func assertDeliveries(
+        _ delivered: [[AXFrameApplyResult]],
+        match submitted: [[AppAXFrameWriteRequest]],
+        leaders: [Int],
+        windowIds: [Int]
+    ) {
+        XCTAssertEqual(Set(leaders), Set(windowIds), "\(windowIds)")
+        XCTAssertEqual(delivered.map { $0.map(\.requestId) }, submitted.map { $0.map(\.requestId) })
+        for results in delivered.dropLast() {
+            XCTAssertEqual(results.filter(\.didAttemptWrite).count, 1)
+            XCTAssertTrue(results.allSatisfy { $0.writeResult.failureReason == .cancelled })
+        }
+    }
+}

@@ -588,12 +588,13 @@ final class AppAXFrameMailboxTests: XCTestCase {
         )
     }
 
-    private func request(
+    func request(
         id: UInt64,
         windowId: Int,
-        generations: LockedWindowGenerationMap
+        generations: LockedWindowGenerationMap,
+        pid sharedPid: pid_t? = nil
     ) -> AppAXFrameWriteRequest {
-        let pid = pid_t(700_000 + windowId)
+        let pid = sharedPid ?? pid_t(700_000 + windowId)
         return AppAXFrameWriteRequest(
             requestId: id,
             pid: pid,
