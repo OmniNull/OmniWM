@@ -59,6 +59,34 @@ final class StatusBarLayoutTests: XCTestCase {
         XCTAssertNotEqual(light, dark)
     }
 
+    func testWorkspacePillRendersOutwardFullscreenAndFlankingWings() throws {
+        XCTAssertEqual(StatusBarWorkspacePill.Badge.fullscreen.symbol, "arrow.down.left.and.arrow.up.right")
+        let appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        let plain = StatusBarWorkspacePill(label: "Code", isFocused: true, badges: [])
+        let fullscreen = StatusBarWorkspacePill(label: "Code", isFocused: true, badges: [.fullscreen])
+        let horizontalWings = StatusBarWorkspacePill(
+            label: "Code",
+            isFocused: true,
+            badges: [.before(2, vertical: false), .fullscreen, .after(1, vertical: false)]
+        )
+        let verticalWings = StatusBarWorkspacePill(
+            label: "Code",
+            isFocused: false,
+            badges: [.before(1, vertical: true), .after(2, vertical: true)]
+        )
+
+        let plainImg = StatusBarWorkspacePill.image(pills: [plain], leadingImage: nil, appearance: appearance)
+        let fsImg = StatusBarWorkspacePill.image(pills: [fullscreen], leadingImage: nil, appearance: appearance)
+        let hImg = StatusBarWorkspacePill.image(pills: [horizontalWings], leadingImage: nil, appearance: appearance)
+        let vImg = StatusBarWorkspacePill.image(pills: [verticalWings], leadingImage: nil, appearance: appearance)
+
+        XCTAssertGreaterThan(fsImg.size.width, plainImg.size.width)
+        XCTAssertGreaterThan(hImg.size.width, fsImg.size.width)
+        XCTAssertGreaterThan(vImg.size.width, plainImg.size.width)
+        XCTAssertTrue(try samples(hImg, scale: 2).contains { $0 != 0 })
+        XCTAssertTrue(try samples(vImg, scale: 2).contains { $0 != 0 })
+    }
+
     func testCombinedImagesPreserveBothComponentsAndColors() throws {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let appearance = try XCTUnwrap(NSAppearance(named: name))
