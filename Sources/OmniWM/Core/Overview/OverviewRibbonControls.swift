@@ -208,7 +208,13 @@ extension OverviewLayout {
     }
 
     var searchClearFrame: CGRect {
-        CGRect(x: searchBarFrame.maxX - 62, y: searchBarFrame.minY, width: 62, height: searchBarFrame.height)
+        let width = min(36, searchBarFrame.width)
+        return CGRect(
+            x: searchBarFrame.maxX - width,
+            y: searchBarFrame.minY,
+            width: width,
+            height: searchBarFrame.height
+        )
     }
 
     func searchFeedback(query: String) -> String {

@@ -8,7 +8,7 @@ import QuartzCore
 final class OverviewLayerRenderer {
     typealias Colors = OverviewRenderStyle.Colors
     typealias Metrics = OverviewRenderStyle.Metrics
-    static let searchPlaceholder = "Type to search..."
+    static let searchPlaceholder = "Type to search…"
     static let closeRevealKey = "overview.closeReveal"
 
     let root = CALayer()
@@ -30,9 +30,9 @@ final class OverviewLayerRenderer {
     let dropTarget = CAShapeLayer()
     let selectionOutline = CAShapeLayer()
     let search = CALayer()
-    let searchText = OverviewRenderer.textLayer(size: 16, color: Colors.textDimmed, alignment: .center)
-    let searchStatus = OverviewRenderer.textLayer(size: 11, color: Colors.textGray, alignment: .center)
-    let searchClear = OverviewRenderer.textLayer(size: 12, color: Colors.textWhite, alignment: .center)
+    let searchText = OverviewRenderer.textLayer(size: 15, color: Colors.searchPlaceholder)
+    let searchStatus = OverviewRenderer.textLayer(size: 12, color: Colors.searchCount, alignment: .right)
+    let searchClear = CAShapeLayer()
     let caret = CALayer()
     private(set) var windowLayers: [WindowHandle: OverviewWindowLayer] = [:]
     var previewForHandle: ((WindowHandle) -> OverviewPreviewFrame?)?
@@ -64,14 +64,26 @@ final class OverviewLayerRenderer {
         search.addSublayer(caret)
         search.addSublayer(searchStatus)
         search.addSublayer(searchClear)
-        searchClear.string = "Clear"
+        searchText.truncationMode = .start
+        searchClear.backgroundColor = Colors.searchClearBackground
+        searchClear.cornerRadius = 9
+        searchClear.strokeColor = Colors.searchClearMark
+        searchClear.lineWidth = 1.5
+        searchClear.lineCap = .round
+        let clearMark = CGMutablePath()
+        clearMark.move(to: CGPoint(x: 6, y: 6))
+        clearMark.addLine(to: CGPoint(x: 12, y: 12))
+        clearMark.move(to: CGPoint(x: 12, y: 6))
+        clearMark.addLine(to: CGPoint(x: 6, y: 12))
+        searchClear.path = clearMark
         selectionOutline.fillColor = nil
         selectionOutline.lineWidth = 2
         search.backgroundColor = Colors.searchBarBackground
         search.borderColor = Colors.searchBarBorder
         search.borderWidth = Metrics.searchBarBorderWidth
         search.cornerRadius = Metrics.searchBarCornerRadius
-        caret.backgroundColor = Colors.textWhite
+        search.masksToBounds = true
+        caret.cornerRadius = 1
         dropTarget.fillColor = Colors.dropTarget
         dropTarget.strokeColor = Colors.dropTarget
         dropTarget.lineWidth = Metrics.dropOutlineWidth
