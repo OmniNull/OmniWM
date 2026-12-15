@@ -97,8 +97,26 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         XCTAssertTrue(CommandPaletteSearch.filterCommandItems(items, query: "not-a-real-command-phrase").isEmpty)
     }
 
-    func testSearchRanksTitlePrefixThenSubstringThenMetadataThenShortcut() {
+    func testCommandSearchMatchesAbbreviatedTitlesInOrder() {
+        let items = CommandPaletteSearch.buildCommandItems(from: makeController())
+
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: "Center Column")
+                .contains { $0.id == "alignColumn.center" }
+        )
+        XCTAssertTrue(
+            CommandPaletteSearch.filterCommandItems(items, query: "tog flo")
+                .contains { $0.id == "toggleFocusedWindowFloating" }
+        )
+        XCTAssertFalse(
+            CommandPaletteSearch.filterCommandItems(items, query: "column focused center")
+                .contains { $0.id == "alignColumn.center" }
+        )
+    }
+
+    func testSearchRanksAbbreviationsAfterTitleMetadataAndShortcutMatches() {
         let items = [
+            item(id: "abbreviation", title: "Find Open Custom Settings"),
             item(id: "shortcut", title: "Beta", shortcutSearchTerms: ["focus"]),
             item(id: "keyword", title: "Alpha", keywords: ["focus"]),
             item(id: "substring", title: "Move Focus"),
@@ -107,7 +125,7 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
 
         XCTAssertEqual(
             CommandPaletteSearch.filterCommandItems(items, query: "FOCUS").map(\.id),
-            ["prefix", "substring", "keyword", "shortcut"]
+            ["prefix", "substring", "keyword", "shortcut", "abbreviation"]
         )
     }
 

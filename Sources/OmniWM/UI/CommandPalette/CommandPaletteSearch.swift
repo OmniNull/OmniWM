@@ -241,6 +241,12 @@ enum CommandPaletteSearch {
         for term in keys.categoryTerms where term.contains(query) { return 3 }
         for term in keys.layoutTerms where term.contains(query) { return 4 }
         for term in item.shortcutSearchTerms where term.contains(query) { return 5 }
+
+        var remaining = query[...]
+        for character in keys.title where character == remaining.first {
+            remaining.removeFirst()
+            if remaining.isEmpty { return 6 }
+        }
         return nil
     }
 
