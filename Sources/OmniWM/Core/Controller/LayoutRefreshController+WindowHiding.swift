@@ -249,10 +249,7 @@ extension LayoutRefreshController {
             if routeHostedHide(target, reason: reason, preserveInactive: preserveWorkspaceInactive) { continue }
             let observation = parkBoundsObservation(for: target, epoch: observationEpoch, controller: controller)
             switch resolveHideOperation(
-                for: entry,
-                monitor: target.monitor,
-                side: target.side,
-                reason: reason,
+                for: entry, monitor: target.monitor, side: target.side, reason: reason,
                 hiddenPlacementMonitors: hiddenPlacementMonitors,
                 animationTick: isAnimationTick,
                 trustsKnownFrames: trustsKnownFrames,
@@ -275,8 +272,12 @@ extension LayoutRefreshController {
         }
 
         let positionOnly = isAnimationTick && !requiresNativePark
-        let retainSizes = positionOnly && reason == .layoutTransient && !preserveWorkspaceInactive
-        suppressHiddenJobs(hiddenJobs, using: controller.axManager, preservingSizesFor: retainSizes ? parkPlans : [])
+        if !hiddenJobs.isEmpty {
+            let retainSizes = positionOnly && reason == .layoutTransient && !preserveWorkspaceInactive
+            let preserved = retainSizes ? windowsRetainingSize(in: parkPlans, using: controller.axManager) : nil
+            controller.axManager.cancelPendingFrameJobs(hiddenJobs, reason: "hide-batch")
+            controller.axManager.suppressFrameWrites(hiddenJobs, preservingVerifiedSizes: preserved)
+        }
         beforeParking()
         guard !parkPlans.isEmpty else { return }
         applyParkPositionPlans(
@@ -285,16 +286,12 @@ extension LayoutRefreshController {
         )
     }
 
-    private func suppressHiddenJobs(
-        _ jobs: [(pid: pid_t, windowId: Int)], using manager: AXManager, preservingSizesFor plans: [WindowPositionPlan]
-    ) {
-        guard !jobs.isEmpty else { return }
-        var preservedSizes: Set<Int> = []
+    private func windowsRetainingSize(in plans: [WindowPositionPlan], using manager: AXManager) -> Set<Int> {
+        var ids: Set<Int> = []
         for plan in plans where manager.canRetainSizeWhileParking(plan.entry.token, matching: plan.frame) {
-            preservedSizes.insert(plan.entry.windowId)
+            ids.insert(plan.entry.windowId)
         }
-        manager.cancelPendingFrameJobs(jobs, reason: "hide-batch")
-        manager.suppressFrameWrites(jobs, preservingVerifiedSizes: preservedSizes)
+        return ids
     }
 
     private func noteSettledParkBounds(

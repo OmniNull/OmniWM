@@ -79,7 +79,7 @@ extension AXManager {
     }
 
     func suppressFrameWrites(
-        _ entries: [(pid: pid_t, windowId: Int)], preservingVerifiedSizes: Set<Int> = []
+        _ entries: [(pid: pid_t, windowId: Int)], preservingVerifiedSizes: Set<Int>? = nil
     ) {
         var deliveries: [AXFrameTerminalDelivery] = []
         let entries = AXFrameEntryGrouping.unique(entries)
@@ -88,7 +88,7 @@ extension AXManager {
         }
         for (_, windowId) in entries {
             deliveries.append(contentsOf: frameLedger.suppressFrameWrite(
-                windowId: windowId, preservingVerifiedSize: preservingVerifiedSizes.contains(windowId)
+                windowId: windowId, preservingVerifiedSize: preservingVerifiedSizes?.contains(windowId) == true
             ))
             cancelPendingFrameRetry(for: windowId)
             clearSkyLightLivePosition(for: windowId)
