@@ -680,6 +680,34 @@ final class TrackpadWindowMoveFrameTests: XCTestCase {
         XCTAssertEqual(manager.animationFrameComponents(for: token.windowId, targetFrame: visible), .all)
     }
 
+    func testRepeatedAnimationParkDiscardsVerifiedSizeAfterAnOffscreenResize() throws {
+        let (fixture, token) = try offscreenFixture(.horizontal)
+        let controller = fixture.controller
+        let manager = controller.axManager
+        let refresh = controller.layoutRefreshController
+        let entry = try XCTUnwrap(controller.workspaceManager.entry(for: token))
+        let side = try XCTUnwrap(controller.workspaceManager.hiddenState(for: token)?.offscreenSide)
+        let parked = try XCTUnwrap(manager.verifiedParkFrame(for: token.windowId))
+        let visible = CGRect(origin: fixture.startFrame.origin, size: parked.size)
+        manager.unsuppressFrameWrites([(token.pid, token.windowId)])
+        manager.confirmFrameWrite(for: token.windowId, frame: visible)
+
+        func hide() {
+            refresh.applyLayoutTransientHides(
+                [(entry, side)], monitor: fixture.monitor, isAnimationTick: true, preserveWorkspaceInactive: false
+            )
+        }
+        hide()
+        XCTAssertEqual(manager.animationFrameComponents(for: token.windowId, targetFrame: visible), .position)
+
+        let resized = parked.insetBy(dx: -25, dy: 0)
+        refresh.fastFrameProvider = { candidate, _ in candidate == token ? resized : nil }
+        hide()
+        XCTAssertEqual(manager.parkTargetFrame(for: token.windowId)?.size, resized.size)
+        XCTAssertNil(manager.frameLedger.trustedVerifiedSize(for: token.windowId))
+        XCTAssertEqual(manager.animationFrameComponents(for: token.windowId, targetFrame: visible), .all)
+    }
+
     func testChangedTrackpadPointConfirmsAParkAnAnimationFrameMadeByPositionOnly() throws {
         for kind in MoveKind.allCases {
             let (fixture, hidden) = try offscreenFixture(kind)

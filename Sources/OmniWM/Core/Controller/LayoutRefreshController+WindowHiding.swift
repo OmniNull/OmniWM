@@ -290,7 +290,7 @@ extension LayoutRefreshController {
     ) {
         guard !jobs.isEmpty else { return }
         var preservedSizes: Set<Int> = []
-        for plan in plans where manager.canRetainSizeWhileParking(plan.entry.token) {
+        for plan in plans where manager.canRetainSizeWhileParking(plan.entry.token, matching: plan.frame) {
             preservedSizes.insert(plan.entry.windowId)
         }
         manager.cancelPendingFrameJobs(jobs, reason: "hide-batch")

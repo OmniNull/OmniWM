@@ -71,8 +71,9 @@ extension AXManager {
         )
     }
 
-    func canRetainSizeWhileParking(_ token: WindowToken) -> Bool {
+    func canRetainSizeWhileParking(_ token: WindowToken, matching frame: CGRect) -> Bool {
         frameLedger.canRetainSizeWhileParking(token.windowId)
+            && animationFrameComponents(for: token.windowId, targetFrame: frame) == .position
             && pendingParkFrameRequest(for: token.windowId) == nil
             && inFlightFrameWrite(for: token)?.components.contains(.size) != true
     }
