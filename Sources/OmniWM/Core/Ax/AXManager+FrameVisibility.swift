@@ -78,6 +78,13 @@ extension AXManager {
             && inFlightFrameWrite(for: token)?.components.contains(.size) != true
     }
 
+    func suppressHiddenFrameJobs(
+        _ entries: [(pid: pid_t, windowId: Int)], preservingVerifiedSizes: Set<Int>? = nil
+    ) {
+        cancelPendingFrameJobs(entries, reason: "hide-batch")
+        suppressFrameWrites(entries, preservingVerifiedSizes: preservingVerifiedSizes)
+    }
+
     func suppressFrameWrites(
         _ entries: [(pid: pid_t, windowId: Int)], preservingVerifiedSizes: Set<Int>? = nil
     ) {

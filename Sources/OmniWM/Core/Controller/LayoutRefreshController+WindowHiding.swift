@@ -272,11 +272,11 @@ extension LayoutRefreshController {
         }
 
         let positionOnly = isAnimationTick && !requiresNativePark
-        if !hiddenJobs.isEmpty {
-            let retainSizes = positionOnly && reason == .layoutTransient && !preserveWorkspaceInactive
-            let preserved = retainSizes ? windowsRetainingSize(in: parkPlans, using: controller.axManager) : nil
-            controller.axManager.cancelPendingFrameJobs(hiddenJobs, reason: "hide-batch")
-            controller.axManager.suppressFrameWrites(hiddenJobs, preservingVerifiedSizes: preserved)
+        if positionOnly, reason == .layoutTransient, !preserveWorkspaceInactive, !parkPlans.isEmpty {
+            let preserved = windowsRetainingSize(in: parkPlans, using: controller.axManager)
+            controller.axManager.suppressHiddenFrameJobs(hiddenJobs, preservingVerifiedSizes: preserved)
+        } else if !hiddenJobs.isEmpty {
+            controller.axManager.suppressHiddenFrameJobs(hiddenJobs)
         }
         beforeParking()
         guard !parkPlans.isEmpty else { return }
