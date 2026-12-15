@@ -215,26 +215,10 @@ extension AXEventHandler {
 
     private func appTerminationFallbackPID(
         _ pid: pid_t?,
-        payload: AppTerminationFocusRecoveryPayload
-    ) -> pid_t? {
-        appTerminationFallbackPID(
-            pid,
-            departingToken: payload.departingToken,
-            preferredToken: payload.preferredToken
-        )
-    }
-
-    private func appTerminationFallbackPID(
-        _ pid: pid_t?,
         departingToken: WindowToken,
-        preferredToken: WindowToken
+        preferredToken: WindowToken?
     ) -> pid_t? {
-        guard let pid,
-              pid != departingToken.pid,
-              pid != preferredToken.pid
-        else {
-            return nil
-        }
+        guard let pid, pid != departingToken.pid, pid != preferredToken?.pid else { return nil }
         return pid
     }
 
@@ -317,26 +301,33 @@ extension AXEventHandler {
         controller: WMController
     ) -> (workspaceId: WorkspaceDescriptor.ID, preferredToken: WindowToken)? {
         guard !pending.terminationHandled else { return nil }
+        let preferredToken = if controller.settings.focus.topmostFocusAfterClose {
+            appTerminationFocusCandidate(
+                for: (pending.departingToken, pending.workspaceId),
+                controller: controller
+            )
+        } else {
+            Optional(pending.preferredToken)
+        }
         let resolvedFallbackPID = appTerminationFallbackPID(
             fallbackPID,
-            payload: pending
+            departingToken: pending.departingToken,
+            preferredToken: preferredToken
         ) ?? appTerminationFallbackPID(
             pending.phase.candidatePID,
-            payload: pending
-        )
-        let payload = AppTerminationFocusRecoveryPayload(
             departingToken: pending.departingToken,
-            workspaceId: pending.workspaceId,
-            preferredToken: pending.preferredToken,
-            phase: .recovering(fallbackPID: resolvedFallbackPID),
-            terminationHandled: true
+            preferredToken: preferredToken
         )
+        var payload = pending
+        payload.preferredToken = preferredToken ?? pending.preferredToken
+        payload.phase = .recovering(fallbackPID: resolvedFallbackPID)
+        payload.terminationHandled = true
         let intent = controller.intentLedger.registerAppTerminationFocusRecovery(payload)
         controller.deadlineWheel.schedule(
             intentId: intent.id,
             after: Self.appTerminationFocusRecoveryTimeout
         )
-        return (payload.workspaceId, payload.preferredToken)
+        return preferredToken.map { (payload.workspaceId, $0) }
     }
 
     private func verifyAppTerminationRecovery(

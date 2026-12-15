@@ -134,6 +134,85 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertNil(controller.intentLedger.activeManagedRequest)
     }
 
+    func testTopmostResumeRefreshesCandidateAfterMinimize() throws {
+        let fixture = try makeFixture(suffix: 46)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let first = fixture.fallbackToken
+        let second = fixture.finderToken
+        controller.settings.focus.topmostFocusAfterClose = true
+        controller.axEventHandler.frontToBackWindowProvider = { [first, second] }
+        XCTAssertTrue(controller.axEventHandler.handleAppTerminationFocusActivation(
+            pid: first.pid, source: .workspaceDidActivateApplication, origin: .external, callbackGeneration: nil
+        ))
+        XCTAssertTrue(controller.workspaceManager.setWindowMinimized(true, token: first))
+
+        controller.axEventHandler.handleAppTerminated(pid: fixture.departingToken.pid, frontmostPID: first.pid)
+
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, second)
+    }
+
+    func testTopmostResumeDoesNotTakeFocusFromStatusPanel() throws {
+        let fixture = try makeFixture(suffix: 47)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let candidate = fixture.finderToken
+        controller.settings.focus.topmostFocusAfterClose = true
+        controller.axEventHandler.frontToBackWindowProvider = { [candidate] }
+        XCTAssertTrue(controller.axEventHandler.handleAppTerminationFocusActivation(
+            pid: candidate.pid, source: .workspaceDidActivateApplication, origin: .external, callbackGeneration: nil
+        ))
+        controller.focusPolicyEngine.beginLease(owner: .statusPanel, reason: "status_panel", duration: nil)
+
+        controller.axEventHandler.handleAppTerminated(pid: fixture.departingToken.pid, frontmostPID: candidate.pid)
+
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+    }
+
+    func testFailedWindowListDoesNotMarkFrontmostAppWindowless() throws {
+        let fixture = try makeFixture(suffix: 48)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let departing = fixture.departingToken
+        let sibling = WindowToken(pid: departing.pid, windowId: departing.windowId + 1)
+        _ = addWindow(sibling, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
+        controller.settings.focus.topmostFocusAfterClose = true
+        controller.axEventHandler.frontmostApplicationPIDProvider = { departing.pid }
+        controller.axEventHandler.frontToBackWindowProvider = { nil }
+
+        controller.axEventHandler.handleRemoved(token: departing, evidence: .windowClosed)
+
+        XCTAssertNil(controller.axEventHandler.lastWindowlessClose)
+        XCTAssertNil(controller.workspaceManager.externalFocusIdentity)
+        XCTAssertNotNil(controller.workspaceManager.entry(for: sibling))
+    }
+
+    func testFailedSameAppCloseProbePreservesManagedFocusInTopmostMode() throws {
+        let fixture = try makeFixture(suffix: 49)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let focused = fixture.departingToken
+        let observed = WindowToken(pid: focused.pid, windowId: focused.windowId + 1)
+        let observedRef = addWindow(observed, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
+        controller.settings.focus.topmostFocusAfterClose = true
+        controller.axEventHandler.frontmostApplicationPIDProvider = { focused.pid }
+        controller.factResolver.factProvider = { _ in
+            FocusedWindowFact(axRef: observedRef, isFullscreen: false, isSystemModalSurface: false)
+        }
+        XCTAssertTrue(controller.axEventHandler.handleAppActivation(pid: focused.pid, source: .focusedWindowChanged))
+        controller.eventIntake.drainNow()
+        let probe = try XCTUnwrap(controller.intentLedger.openSameAppCloseProbe())
+        controller.factResolver.factProvider = { _ in nil }
+
+        controller.deadlineWheel.cancel(intentId: probe.intent.id)
+        controller.axEventHandler.handleIntentExpired(probe.intent.id)
+        controller.eventIntake.drainNow()
+
+        XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, focused)
+        XCTAssertNil(controller.workspaceManager.externalFocusIdentity)
+    }
+
     func testTerminationFirstSuppressesNativeFallbackAndPreservesNiriViewport() throws {
         let fixture = try makeFixture(suffix: 1)
         defer { stop(fixture) }

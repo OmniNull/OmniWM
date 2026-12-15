@@ -152,7 +152,7 @@ extension AXEventHandler {
         handleAppActivation(
             pid: payload.observedToken.pid,
             source: payload.source,
-            origin: .probe,
+            origin: controller.settings.focus.topmostFocusAfterClose ? .sameAppCloseProbe : .probe,
             causalObservationGeneration: payload.observationGeneration
         )
     }

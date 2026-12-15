@@ -56,6 +56,7 @@ enum ActivationCallOrigin: String {
     case external
     case probe
     case retry
+    case sameAppCloseProbe
 }
 
 enum ActivationRequestDisposition {

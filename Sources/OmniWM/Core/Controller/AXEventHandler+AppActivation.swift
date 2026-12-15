@@ -150,7 +150,7 @@ extension AXEventHandler {
            managedWindowToken(focusedToken, matchesObservedPid: pid)
         {
             requestTargetedFullRescan(for: [focusedToken.pid])
-            if focusedToken.pid == pid {
+            if focusedToken.pid == pid, origin != .sameAppCloseProbe {
                 _ = controller.workspaceManager.recordExternalFocus(pid: pid, windowId: nil)
                 controller.surfaceReconciler.noteRestackOccurred()
             }
@@ -279,7 +279,7 @@ extension AXEventHandler {
             )
             return
         }
-        guard origin != .probe else {
+        guard origin != .probe, origin != .sameAppCloseProbe else {
             return
         }
         handleActivationRetryExhausted(

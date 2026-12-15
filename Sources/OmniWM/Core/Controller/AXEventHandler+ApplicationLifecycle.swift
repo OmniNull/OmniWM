@@ -48,10 +48,14 @@ extension AXEventHandler {
         )
         if lastWindowlessClose?.token.pid == pid {
             lastWindowlessClose = nil
+            if controller.workspaceManager.nativeFocusOwner == .external(pid: pid, windowId: nil) {
+                controller.workspaceManager.clearNativeFocusOwner()
+            }
         }
         if usesTopmostFocus {
             if let token = focusRecovery?.preferredToken,
                controller.intentLedger.activeManagedRequest == nil,
+               !controller.shouldSuppressManagedFocusRecovery,
                isEligibleTopmostFocusWindow(token, controller: controller)
             {
                 controller.focusWindow(token)
