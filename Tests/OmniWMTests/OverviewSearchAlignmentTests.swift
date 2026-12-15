@@ -57,6 +57,43 @@ final class OverviewSearchAlignmentTests: XCTestCase {
         }
     }
 
+    func testSearchKeepsCaretAndStatusCurrentWhenReusingTheField() {
+        let renderer = OverviewLayerRenderer()
+        var layout = OverviewLayout()
+        layout.scale = 1
+        layout.searchBarFrame = CGRect(
+            x: 0, y: 0, width: OverviewLayoutMetrics.searchBarMinimumWidth,
+            height: OverviewLayoutMetrics.searchBarHeight
+        )
+        func update(_ query: String, blink: Bool) {
+            let state = OverviewRenderState(
+                searchQuery: query, selectedWindowHandle: nil, hoveredWindowHandle: nil,
+                closeButtonHovered: false, progress: 1, bounds: layout.searchBarFrame, palette: .default
+            )
+            renderer.updateSearch(layout, state: state, caretAnimated: blink)
+        }
+
+        update("Safari", blink: true)
+        let typed = renderer.caret.frame
+        XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
+        XCTAssertFalse(renderer.searchClear.isHidden)
+        XCTAssertEqual(renderer.searchStatus.string as? String, "No matching windows")
+        update("Safari", blink: false)
+        XCTAssertNil(renderer.caret.animation(forKey: "blink"))
+        XCTAssertEqual(renderer.caret.frame, typed)
+
+        layout.searchBarFrame.size.width -= 1
+        renderer.contentsScale = 2
+        update("Safari", blink: true)
+        XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
+        XCTAssertEqual(renderer.searchStatus.string as? String, "No matches")
+        XCTAssertEqual(renderer.searchText.contentsScale, renderer.contentsScale)
+        update("", blink: false)
+        XCTAssertTrue(renderer.searchClear.isHidden)
+        XCTAssertTrue(renderer.searchStatus.isHidden)
+        XCTAssertLessThan(renderer.caret.frame.minX, typed.minX)
+    }
+
     private func renderedInkRows(
         renderer: OverviewLayerRenderer,
         height: CGFloat,

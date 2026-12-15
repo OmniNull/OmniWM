@@ -210,28 +210,55 @@ extension OverviewLayerRenderer {
     }
 
     func updateSearch(_ layout: OverviewLayout, state: OverviewRenderState, caretAnimated: Bool) {
-        search.frame = layout.searchBarFrame
         let isEmpty = state.searchQuery.isEmpty
-        let text = isEmpty ? Self.searchPlaceholder : state.searchQuery
-        if searchText.string as? String != text { searchText.string = text }
-        searchText.foregroundColor = isEmpty ? Colors.searchPlaceholder : Colors.textWhite
-
-        let scale = OverviewLayoutCalculator.clampedScale(layout.scale)
-        let queryFont = NSFont.systemFont(ofSize: min(18, max(13, 15 * scale)), weight: isEmpty ? .regular : .medium)
-        let statusFont = NSFont.monospacedDigitSystemFont(ofSize: min(14, max(11, 12 * scale)), weight: .regular)
-        let baselineY = search.bounds.midY - queryFont.capHeight / 2
-        let queryX = min(18, search.bounds.midX)
-        let clearFrame = layout.searchClearFrame.offsetBy(
-            dx: -layout.searchBarFrame.minX,
-            dy: -layout.searchBarFrame.minY
-        )
-        let statusRight = max(queryX, isEmpty ? search.bounds.maxX - 16 : clearFrame.minX - 4)
-        let isCompact = search.bounds.width < OverviewLayoutMetrics.searchBarMinimumWidth
+        let isCompact = layout.searchBarFrame.width < OverviewLayoutMetrics.searchBarMinimumWidth
         let status = isCompact
             ? (!isEmpty && layout.searchResultCount == 0 ? "No matches" : "")
             : layout.searchFeedback(query: state.searchQuery)
+        let field = SearchFieldLayout(
+            frame: layout.searchBarFrame, scale: OverviewLayoutCalculator.clampedScale(layout.scale),
+            contentsScale: contentsScale, isEmpty: isEmpty, status: status
+        )
+        let needsLayout = field != searchFieldLayout
+        let text = isEmpty ? Self.searchPlaceholder : state.searchQuery
+        let textChanged = searchText.string as? String != text
+        if textChanged { searchText.string = text }
+        if needsLayout || textChanged {
+            let font = NSFont.systemFont(
+                ofSize: min(18, max(13, 15 * field.scale)),
+                weight: isEmpty ? .regular : .medium
+            )
+            if needsLayout {
+                searchFieldLayout = field
+                positionSearch(field, clear: layout.searchClearFrame, queryFont: font)
+            }
+            let frame = searchText.frame
+            let width = isEmpty ? 0 : ceil((text as NSString).size(withAttributes: [.font: font]).width)
+            let x = isEmpty ? max(0, frame.minX - 4) : frame.minX + min(width, frame.width) + 2
+            let height = max(14, 18 * field.scale)
+            caret.frame = CGRect(x: x, y: search.bounds.midY - height / 2, width: 2, height: height)
+            caret.isHidden = frame.width <= 0
+        }
+        caret.backgroundColor = state.palette.selectedBorder.copy(alpha: 1)
+        updateSearchCaret(animated: caretAnimated)
+    }
+
+    private func positionSearch(_ field: SearchFieldLayout, clear: CGRect, queryFont: NSFont) {
+        search.frame = field.frame
+        let isEmpty = field.isEmpty
+        let status = field.status
+        let scale = field.scale
+        searchText.foregroundColor = isEmpty ? Colors.searchPlaceholder : Colors.textWhite
+        let statusFont = NSFont.monospacedDigitSystemFont(ofSize: min(14, max(11, 12 * scale)), weight: .regular)
+        let baselineY = search.bounds.midY - queryFont.capHeight / 2
+        let queryX = min(18, search.bounds.midX)
+        let clearFrame = clear.offsetBy(
+            dx: -field.frame.minX,
+            dy: -field.frame.minY
+        )
+        let statusRight = max(queryX, isEmpty ? search.bounds.maxX - 16 : clearFrame.minX - 4)
         let statusWidth = min(
-            ceil((status as NSString).size(withAttributes: [.font: statusFont]).width),
+            status.isEmpty ? 0 : ceil((status as NSString).size(withAttributes: [.font: statusFont]).width),
             max(0, statusRight - queryX - 40)
         )
         let statusX = statusRight - statusWidth
@@ -255,24 +282,10 @@ extension OverviewLayerRenderer {
         searchClear.isHidden = isEmpty || clearFrame.width < 18
         searchClear.frame = CGRect(x: clearFrame.midX - 9, y: clearFrame.midY - 9, width: 18, height: 18)
         searchClear.contentsScale = contentsScale
-        let typedWidth = ceil((state.searchQuery as NSString).size(withAttributes: [.font: queryFont]).width)
-        let caretX = isEmpty ? max(0, queryX - 4) : queryX + min(typedWidth, queryWidth) + 2
-        updateSearchCaret(
-            x: caretX, height: max(14, 18 * scale), visible: queryWidth > 0,
-            color: state.palette.selectedBorder, animated: caretAnimated
-        )
     }
 
-    private func updateSearchCaret(x: CGFloat, height: CGFloat, visible: Bool, color: CGColor, animated: Bool) {
-        caret.frame = CGRect(
-            x: x,
-            y: search.bounds.midY - height / 2,
-            width: 2,
-            height: height
-        )
-        caret.backgroundColor = color.copy(alpha: 1)
-        caret.isHidden = !visible
-        if visible, animated {
+    private func updateSearchCaret(animated: Bool) {
+        if !caret.isHidden, animated {
             if caret.animation(forKey: "blink") == nil {
                 let animation = CABasicAnimation(keyPath: "opacity")
                 animation.fromValue = 1

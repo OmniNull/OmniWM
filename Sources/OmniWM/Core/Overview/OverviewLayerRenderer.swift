@@ -29,6 +29,15 @@ final class OverviewLayerRenderer {
     let overflowPills = CALayer()
     let dropTarget = CAShapeLayer()
     let selectionOutline = CAShapeLayer()
+    struct SearchFieldLayout: Equatable {
+        let frame: CGRect
+        let scale: CGFloat
+        let contentsScale: CGFloat
+        let isEmpty: Bool
+        let status: String
+    }
+
+    var searchFieldLayout: SearchFieldLayout?
     let search = CALayer()
     let searchText = OverviewRenderer.textLayer(size: 15, color: Colors.searchPlaceholder)
     let searchStatus = OverviewRenderer.textLayer(size: 12, color: Colors.searchCount, alignment: .right)
