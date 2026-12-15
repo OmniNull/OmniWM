@@ -163,7 +163,10 @@ extension MouseEventHandler {
         if controller.layoutRefreshController.workspaceSwipe.update(
             cumulative: cumulative,
             timestamp: timestamp
-        ) { return }
+        ) {
+            state.workspaceSwipeFired = true
+            return
+        }
         handleWorkspaceSwipeFrame(axis: axis, cumulative: cumulative, monitorId: monitorId)
     }
 
