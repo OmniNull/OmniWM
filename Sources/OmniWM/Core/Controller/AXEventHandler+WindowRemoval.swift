@@ -171,7 +171,7 @@ extension AXEventHandler {
 
         let windows = frontToBackWindowProvider()
         let frontmostPID = frontmostApplicationPIDProvider()
-        if frontmostPID == entry.pid,
+        if entry.target.hostedMetadata == nil, frontmostPID == entry.pid,
            windows?.contains(where: {
                $0 != entry.token && $0.pid == entry.pid && isEligibleTopmostFocusWindow($0, controller: controller)
            }) != true
@@ -181,7 +181,9 @@ extension AXEventHandler {
             return
         }
 
-        guard !hasRecentMouseFocusIntent(forPID: frontmostPID ?? entry.pid),
+        let hasNewMouseFocus = !hasRecentMouseFocusIntent(for: entry.token)
+            && hasRecentMouseFocusIntent(forPID: frontmostPID ?? entry.pid)
+        guard !hasNewMouseFocus,
               let next = windows?.first(where: {
                   $0 != entry.token && isEligibleTopmostFocusWindow($0, controller: controller)
               })
