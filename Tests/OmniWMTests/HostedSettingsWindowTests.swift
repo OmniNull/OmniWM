@@ -33,6 +33,47 @@ final class HostedSettingsWindowTests: XCTestCase {
         XCTAssertEqual(metadata.icon, HostedWindowMetadata.settingsIcon)
     }
 
+    func testSettingsCanOpenTiledAndKeepTheirModeUntilReopened() throws {
+        for layout in [LayoutType.niri, .dwindle] {
+            let fixture = try HostedSettingsWindowFixture(layout: layout)
+            defer { fixture.close() }
+            let controller = fixture.controller
+            controller.settings.tileSettingsWindow = true
+            let window = fixture.makeWindow()
+            let token = try XCTUnwrap(fixture.admit(window))
+            let entry = try XCTUnwrap(controller.workspaceManager.entry(for: token))
+            XCTAssertEqual(entry.mode, .tiling)
+            XCTAssertEqual(entry.workspaceId, fixture.first)
+            XCTAssertNil(entry.floatingState)
+            XCTAssertEqual(entry.target.hostedMetadata?.admitsFloating, false)
+            XCTAssertEqual(entry.target.hostedMetadata?.minimumSize, fixture.minimumSize)
+
+            controller.settings.tileSettingsWindow = false
+            fixture.manager.showSettingsWindow(window) { true }
+            XCTAssertEqual(controller.workspaceManager.entry(for: token)?.mode, .tiling)
+            XCTAssertTrue(fixture.manager.close(token))
+            XCTAssertNil(controller.workspaceManager.entry(for: token))
+            let reopened = try XCTUnwrap(fixture.admit(fixture.makeWindow()))
+            XCTAssertEqual(controller.workspaceManager.entry(for: reopened)?.mode, .floating)
+        }
+    }
+
+    func testSettingsOpenedBeforeStartupUseTiledAdmissionWhenServicesStart() throws {
+        let fixture = try HostedSettingsWindowFixture()
+        defer { fixture.close() }
+        let controller = fixture.controller
+        controller.settings.tileSettingsWindow = true
+        controller.hasStartedServices = false
+        let settings = fixture.makeSettingsController()
+        settings.show(settings: controller.settings, controller: controller)
+        let window = try XCTUnwrap(settings.window)
+        let token = WindowToken(ownWindow: window)
+        XCTAssertNil(controller.workspaceManager.entry(for: token))
+        controller.hasStartedServices = true
+        fixture.manager.admitPendingSettingsWindow()
+        XCTAssertEqual(controller.workspaceManager.entry(for: token)?.mode, .tiling)
+    }
+
     func testClosingTheSettingsWindowRemovesItsEntry() throws {
         let fixture = try HostedSettingsWindowFixture()
         defer { fixture.close() }

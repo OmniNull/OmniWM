@@ -47,6 +47,7 @@ struct SettingsFileModel: Codable, Equatable {
         var defaultLayoutType: LayoutType
         var preventSleepEnabled: Bool
         var updateChecksEnabled: Bool
+        var tileSettingsWindow: Bool?
         var ipcEnabled: Bool
         var animationsEnabled: Bool
         var animationSpeed: Double?
@@ -80,6 +81,7 @@ extension SettingsFileModel.General {
             defaultLayoutType: export.defaultLayoutType,
             preventSleepEnabled: export.preventSleepEnabled,
             updateChecksEnabled: export.updateChecksEnabled,
+            tileSettingsWindow: export.tileSettingsWindow,
             ipcEnabled: export.ipcEnabled,
             animationsEnabled: export.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(export.animationSpeed),
@@ -96,6 +98,7 @@ extension SettingsFileModel.General {
     }
 
     func applyWorkspaceBehavior(to export: inout SettingsExport) {
+        export.tileSettingsWindow = tileSettingsWindow ?? false
         export.workspaceSlideDirection = workspaceSlideDirection ?? .swipe
         export.workspaceAutoBackAndForth = workspaceAutoBackAndForth ?? false
         export.workspaceSwitchWrapAround = workspaceSwitchWrapAround ?? true

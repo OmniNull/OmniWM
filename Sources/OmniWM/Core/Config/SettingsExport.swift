@@ -47,6 +47,7 @@ struct SettingsExport: Equatable {
 
     var preventSleepEnabled: Bool
     var updateChecksEnabled: Bool
+    var tileSettingsWindow = false
     var ipcEnabled: Bool
     var gestures: Gestures
     var statusBar: StatusBar

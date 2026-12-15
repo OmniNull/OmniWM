@@ -51,19 +51,21 @@ extension SettingsStore {
             shellPermissions: shellPermissions.export()
         )
         workspaces.exportBehavior(into: &export)
-        exportAppearance(into: &export)
+        exportWindowBehavior(into: &export)
         return export
     }
 
-    private func exportAppearance(into export: inout SettingsExport) {
+    private func exportWindowBehavior(into export: inout SettingsExport) {
         export.tabRailAppIcons = tabRailAppIcons
         export.tabRailMode = tabRailMode
+        export.tileSettingsWindow = tileSettingsWindow
         export.workspaceSlideDirection = workspaceSlideDirection
     }
 
     func applyServiceSettings(_ export: SettingsExport) {
         preventSleepEnabled = export.preventSleepEnabled
         updateChecksEnabled = export.updateChecksEnabled
+        tileSettingsWindow = export.tileSettingsWindow
         ipcEnabled = export.ipcEnabled
         gestures.apply(export.gestures)
         statusBar.apply(export.statusBar)

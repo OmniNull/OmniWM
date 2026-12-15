@@ -113,6 +113,10 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    var tileSettingsWindow = SettingsStore.defaultExport.tileSettingsWindow {
+        didSet { scheduleSave() }
+    }
+
     var ipcEnabled = SettingsStore.defaultExport.ipcEnabled {
         didSet { saveChange(\.ipcEnabled, from: oldValue) { onIPCEnabledChanged?($0) } }
     }
@@ -287,7 +291,9 @@ final class SettingsStore {
     var settingsWritesBlocked: Bool {
         persistence.settingsWritesBlocked
     }
+}
 
+extension SettingsStore {
     func permitsWorkspaceLayoutEdit(for id: UUID) -> Bool {
         persistence.permitsWorkspaceLayoutEdit(for: id)
     }

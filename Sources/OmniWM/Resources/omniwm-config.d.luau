@@ -187,6 +187,7 @@ export type OmniWMSettings = {
         showSecureInputExplanation: boolean?,
         slideWorkspaceSwitches: boolean?,
         systemHyperTrigger: string?,
+        tileSettingsWindow: boolean?,
         updateChecksEnabled: boolean?,
         workspaceAutoBackAndForth: boolean?,
         workspaceSlideDirection: ("swipe" | "horizontal" | "vertical")?,

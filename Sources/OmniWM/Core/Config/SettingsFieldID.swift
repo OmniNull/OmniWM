@@ -90,6 +90,7 @@ enum SettingsFieldID: String, CaseIterable {
     case generalShowSecureInputExplanation = "general.showSecureInputExplanation"
     case generalSlideWorkspaceSwitches = "general.slideWorkspaceSwitches"
     case generalSystemHyperTrigger = "general.systemHyperTrigger"
+    case generalTileSettingsWindow = "general.tileSettingsWindow"
     case generalUpdateChecksEnabled = "general.updateChecksEnabled"
     case generalWorkspaceAutoBackAndForth = "general.workspaceAutoBackAndForth"
     case generalWorkspaceSlideDirection = "general.workspaceSlideDirection"
