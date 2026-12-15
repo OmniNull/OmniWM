@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Foundation
+import AppKit
 @testable import OmniWM
+import SwiftUI
 import Synchronization
 import XCTest
 
@@ -340,13 +341,49 @@ final class UpdateCoordinatorTests: XCTestCase {
         let window = WindowStub()
         let shown = expectation(description: "Stable update shown")
         window.onEvent = { shown.fulfill() }
-        let (coordinator, _) = makeCoordinator(window: window, canary: false)
+        let (coordinator, runtime) = makeCoordinator(window: window, canary: false)
 
         coordinator.checkForUpdatesManually()
         await fulfillment(of: [shown], timeout: failureBound)
 
-        XCTAssertEqual(window.configuration?.latestVersion, "0.7.7")
-        XCTAssertEqual(window.configuration?.homebrewUpdateCommand, "brew upgrade omniwm")
+        let configuration = try XCTUnwrap(window.configuration)
+        XCTAssertEqual(configuration.latestVersion, "0.8.0")
+        XCTAssertEqual(configuration.homebrewUpdateCommand, "brew upgrade omniwm")
+        configuration.skipThisVersion()
+        XCTAssertEqual(runtime.updaterSkippedReleaseTag, "0.8")
+    }
+
+    func testInstallActionsFitThePopupWithoutWrappingOnEitherChannel() async throws {
+        _ = NSApplication.shared
+        let availableWidth = UpdatePopupView.size.width - 2 * UpdatePopupView.contentPadding
+        for canary in [false, true] {
+            let window = WindowStub()
+            let (coordinator, _) = makeCoordinator(window: window, canary: canary)
+            await coordinator.startAutomaticChecks { _ in }?.value
+            var configuration = try XCTUnwrap(window.configuration)
+            configuration.installUpdate = {}
+            let row = NSHostingView(rootView: UpdatePopupActions(configuration: configuration).fixedSize())
+            XCTAssertLessThanOrEqual(row.fittingSize.width, availableWidth, configuration.latestVersion)
+        }
+    }
+
+    func testOnlyExplicitSkipSuppressesFutureAutomaticPrompts() async throws {
+        for action in ["not now", "close", "skip"] {
+            let window = WindowStub()
+            let (coordinator, runtime) = makeCoordinator(window: window, canary: false)
+            runtime.updaterSkippedReleaseTag = "0.7.5"
+            await coordinator.startAutomaticChecks { _ in }?.value
+            let configuration = try XCTUnwrap(window.configuration)
+
+            switch action {
+            case "not now": configuration.notNow()
+            case "close": try XCTUnwrap(window.onWindowClosedWithoutAction)()
+            default: configuration.skipThisVersion()
+            }
+
+            XCTAssertNotNil(runtime.updaterLastCheckedAt, action)
+            XCTAssertEqual(runtime.updaterSkippedReleaseTag, action == "skip" ? "0.8" : "0.7.5", action)
+        }
     }
 
     func testMissingPublishedCanaryShowsUpToDateWithoutPopup() async {
@@ -408,7 +445,7 @@ final class UpdateCoordinatorTests: XCTestCase {
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
             runtimeState: runtime, autosaveEnabled: false
         )
-        var release = makeRelease(canary ? nextCanaryTag : "v0.7.7", published: 200)
+        var release = makeRelease(canary ? nextCanaryTag : "v0.8.0", published: 200)
         release.archive = archive
         let service = ReleaseStub(noRelease ? nil : release, expectedCanary: canary)
         return (UpdateCoordinator(
