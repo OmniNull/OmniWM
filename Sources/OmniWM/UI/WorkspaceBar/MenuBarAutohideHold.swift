@@ -107,7 +107,9 @@ final class MenuBarAutohideHold {
         }
         guard let display, !system.hasVisibilityOverride(display) else { return true }
         runtimeState.statusItemMenuDisplay = display
-        guard system.setVisibilityOverride(display, true) else {
+        guard runtimeState.hasPersisted(through: runtimeState.latestRevision),
+              system.setVisibilityOverride(display, true)
+        else {
             runtimeState.statusItemMenuDisplay = nil
             return false
         }

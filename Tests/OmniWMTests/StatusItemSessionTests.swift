@@ -244,7 +244,8 @@ final class StatusItemSessionTests: XCTestCase {
     ) -> StatusItemSession.Request {
         var request = StatusItemSession.Request(
             target: target, candidates: [MenuBarAppCandidate(bundleID: Self.bundle, pid: pid)],
-            displayId: displayId, display: Self.display, button: button, mode: mode, placement: placement
+            displayId: displayId, display: displayId == 7 ? Self.display : Self.otherDisplay,
+            button: button, mode: mode, placement: placement
         )
         request.concealed = concealed
         return request
@@ -558,7 +559,8 @@ final class StatusItemSessionTests: XCTestCase {
     func testANewClickTakesOverAndReleasesTheFirstClicksMenuBar() async {
         let record = Record()
         let (pressed, press) = boundedChanges()
-        let session = session(record, hidden: true, pressed: press)
+        let secondItems = Self.menuItems(pid: Self.pid, on: Self.otherDisplay)
+        let session = session(record, hidden: true, items: { $0 == 1 ? Self.items : secondItems }, pressed: press)
         let first = session.open(request(button: .right), menu: nil) { record.reports.append($0) }
         await pressed.wait("the first click presses") { record.presses.count == 1 }
         record.watches[0].menuOpened()

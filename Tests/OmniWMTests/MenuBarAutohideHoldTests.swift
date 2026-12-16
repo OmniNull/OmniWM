@@ -130,6 +130,19 @@ final class MenuBarAutohideHoldTests: XCTestCase {
         XCTAssertTrue(menuBar.calls.isEmpty)
     }
 
+    func testStatusItemAccessRequiresAPersistedRecoveryRecord() {
+        let menuBar = FakeMenuBarAutohide()
+        let state = RuntimeStateStore(directory: directory) { _, _ in
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: state)
+
+        XCTAssertFalse(hold.setStatusItemMenuAccess(on: 7))
+        XCTAssertNil(state.statusItemMenuDisplay)
+        XCTAssertTrue(menuBar.overrideCalls.isEmpty)
+        XCTAssertTrue(menuBar.calls.isEmpty)
+    }
+
     func testStatusItemAccessRecoversOnlyAnOverrideItApplied() {
         let menuBar = FakeMenuBarAutohide()
         let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: store())
