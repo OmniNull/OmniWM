@@ -24,7 +24,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     private let makeMenu: @MainActor () -> NSMenu
     private let usesNativeSubmenus: @MainActor (NSRunningApplication) -> Bool
     private let openNativeSubmenu: NativeSubmenuOpener
-    private var currentApp: NSRunningApplication?
+    private var currentSource: (NSRunningApplication, MenuContent)?
     private var activeMenu: NSMenu?
     private var selectedNativeSubmenu: AXUIElement?
     private var nativeSubmenuTask: Task<Void, Never>?
@@ -142,7 +142,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         if content == .application, usesNativeSubmenus(app) {
             routeNativeSubmenus(in: menu)
         }
-        currentApp = app
+        currentSource = (app, content)
         activeMenu = menu
 
         onMenuTrackingChanged?(true)
@@ -192,7 +192,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         cleanupMenuItems(menu.items)
         menu.removeAllItems()
         activeMenu = nil
-        currentApp = nil
+        currentSource = nil
         onMenuTrackingChanged?(false)
     }
 
@@ -211,16 +211,54 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     @objc private func menuAction(_ sender: NSMenuItem) {
         guard let representedObject = sender.representedObject,
               let element = AXUIElement.from(representedObject as CFTypeRef),
-              let app = currentApp, !app.isTerminated
+              let (app, content) = currentSource, !app.isTerminated
         else { return }
 
         if !app.isActive {
+            let path = Self.uniqueTitlePath(of: sender)
             app.activate(options: [])
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.appActivationDelay) {
-                performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
+                self.pressAfterActivation(
+                    element, path: path, pid: app.processIdentifier, content: content,
+                    canPress: { app.isActive && !app.isTerminated }
+                )
             }
         } else {
             performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
+        }
+    }
+
+    static func uniqueTitlePath(of item: NSMenuItem) -> [String]? {
+        var path: [String] = []
+        for step in sequence(first: item, next: { $0.parent }) {
+            guard let menu = step.menu, !step.title.isEmpty,
+                  !menu.items.contains(where: { $0 !== step && $0.title == step.title })
+            else { return nil }
+            path.append(step.title)
+        }
+        return path.reversed()
+    }
+
+    func pressAfterActivation(
+        _ element: AXUIElement, path: [String]?, pid: pid_t, content: MenuContent,
+        canPress: () -> Bool,
+        press: (AXUIElement) -> AXError = { performAXAction($0, kAXPressAction, noteKey: "performPressFailed") }
+    ) {
+        guard canPress(), press(element) == .invalidUIElement, let path, !path.isEmpty else { return }
+        var level = menuLoader(pid, content, nil, nil)
+        for (index, title) in path.enumerated() {
+            guard case let .loaded(items) = level else { return }
+            let matches = items.filter { $0.title == title }
+            guard matches.count == 1, let item = matches.first, item.isEnabled, !item.isHidden else { return }
+            if index == path.count - 1 {
+                guard item.submenu == nil, let value = item.representedObject,
+                      let fresh = AXUIElement.from(value as CFTypeRef), !CFEqual(fresh, element), canPress()
+                else { return }
+                _ = press(fresh)
+                return
+            }
+            guard let menu = item.submenu, let root = menu.axRootElement else { return }
+            level = submenuLoader(root, nil, nil, menu.identifier == NSMenu.appleSubmenuIdentifier)
         }
     }
 
