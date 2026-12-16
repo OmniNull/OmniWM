@@ -19,7 +19,6 @@ struct MenuBarHideHold: Codable, Equatable {
 enum MenuBarAccessOwner {
     case hiddenBar
     case notifications
-    case statusItems
 }
 
 @MainActor
@@ -27,6 +26,8 @@ final class MenuBarAutohideHold {
     struct System {
         let preference: @MainActor () -> Bool?
         let apply: @MainActor (Bool?) -> Bool
+        let hasVisibilityOverride: @MainActor (CGDirectDisplayID) -> Bool
+        let setVisibilityOverride: @MainActor (CGDirectDisplayID, Bool) -> Bool
 
         static var live: System {
             System(
@@ -51,6 +52,18 @@ final class MenuBarAutohideHold {
                         deliverImmediately: true
                     )
                     return true
+                },
+                hasVisibilityOverride: { display in
+                    let skyLight = SkyLight.shared
+                    return skyLight.spaces
+                        .getMenuBarVisibilityOverride?(skyLight.getMainConnectionID(), display) == true
+                },
+                setVisibilityOverride: { display, visible in
+                    if !visible, CGDisplayIsOnline(display) == 0 { return true }
+                    let skyLight = SkyLight.shared
+                    return skyLight.spaces.setMenuBarVisibilityOverride?(
+                        skyLight.getMainConnectionID(), display, visible
+                    ) == .success
                 }
             )
         }
@@ -62,10 +75,12 @@ final class MenuBarAutohideHold {
     private var deferredRequest: Bool?
     private var menuAccess: Set<MenuBarAccessOwner> = []
     private var restorePending = false
+    private var statusItemRestorePending = false
 
     init(system: System = .live, runtimeState: RuntimeStateStore) {
         self.system = system
         self.runtimeState = runtimeState
+        setStatusItemMenuAccess(on: nil)
         if runtimeState.menuBarHideHold?.temporarilyVisible == true {
             if apply(hiding: false) == nil { restoreCurrentPreference() }
         }
@@ -75,7 +90,32 @@ final class MenuBarAutohideHold {
         request == true
     }
 
+    var menuBarAutoHides: Bool {
+        system.preference() == true
+    }
+
+    @discardableResult
+    func setStatusItemMenuAccess(on display: CGDirectDisplayID?) -> Bool {
+        if let previous = runtimeState.statusItemMenuDisplay {
+            statusItemRestorePending = false
+            guard previous != display else { return true }
+            guard system.setVisibilityOverride(previous, false) else {
+                statusItemRestorePending = true
+                return false
+            }
+            runtimeState.statusItemMenuDisplay = nil
+        }
+        guard let display, !system.hasVisibilityOverride(display) else { return true }
+        runtimeState.statusItemMenuDisplay = display
+        guard system.setVisibilityOverride(display, true) else {
+            runtimeState.statusItemMenuDisplay = nil
+            return false
+        }
+        return true
+    }
+
     func update(hiding: Bool) {
+        if statusItemRestorePending { setStatusItemMenuAccess(on: nil) }
         if !menuAccess.isEmpty {
             deferredRequest = hiding
             return

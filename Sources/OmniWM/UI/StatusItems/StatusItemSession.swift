@@ -100,6 +100,7 @@ final class StatusItemSession {
     struct Request {
         let target: StatusItemTarget
         let candidates: [MenuBarAppCandidate]
+        let displayId: CGDirectDisplayID
         let display: CGRect
         let button: CGMouseButton
         let mode: StatusItemClickMode
@@ -132,7 +133,7 @@ final class StatusItemSession {
     }
 
     private let backend: StatusItemBackend
-    private let setMenuAccess: (Bool) -> Bool
+    private let setMenuAccess: (CGDirectDisplayID?) -> Bool
     private let menuBarHidden: () -> Bool
     private let covers: (CGPoint) -> Bool
     private let displays: () -> [CGRect]
@@ -151,7 +152,7 @@ final class StatusItemSession {
 
     init(
         backend: StatusItemBackend,
-        setMenuAccess: @escaping (Bool) -> Bool,
+        setMenuAccess: @escaping (CGDirectDisplayID?) -> Bool,
         menuBarHidden: @escaping () -> Bool,
         covers: @escaping (CGPoint) -> Bool = HiddenBarClickForwarder.isCoveredByOwnWindow,
         displays: @escaping () -> [CGRect] = StatusItemSession.activeDisplays,
@@ -214,13 +215,13 @@ final class StatusItemSession {
             leased = request.target.bundleID
         }
         let hidden = menuBarHidden()
-        if hidden, request.button == .right, !takeMenuAccess() { return report("menu_bar_unavailable") }
+        if hidden, request.button == .right, !takeMenuAccess(for: request) { return report("menu_bar_unavailable") }
         if request.button == .left, request.mode == .menu {
             guard let menu else { return report("menu_unavailable") }
             await project(request, menu: menu, hidden: hidden, generation: generation, report: report)
             return
         }
-        switch await locate(request, hidden: hidden, generation: generation) {
+        switch await locate(request, pressingHiddenItem: hidden, generation: generation) {
         case let .found(target, _):
             if let reason = await pressAndWait(target, request: request, hidden: hidden, generation: generation) {
                 report(reason)
@@ -238,8 +239,8 @@ final class StatusItemSession {
     ) async -> String? {
         var pressed = await press(target, request: request, generation: generation)
         if case .refused = pressed, hidden, !holdsMenuAccess {
-            guard takeMenuAccess() else { return "press_failed" }
-            switch await locate(request, generation: generation) {
+            guard takeMenuAccess(for: request) else { return "press_failed" }
+            switch await locate(request, pressingHiddenItem: true, generation: generation) {
             case let .found(found, _): pressed = await press(found, request: request, generation: generation)
             case let .failed(reason): return reason
             case .cancelled: return nil
@@ -275,7 +276,7 @@ final class StatusItemSession {
                 return
             case let .failed(reason):
                 if !recoveringMissingChildren {
-                    guard hidden, !holdsMenuAccess, takeMenuAccess() else { return report(reason) }
+                    guard hidden, !holdsMenuAccess, takeMenuAccess(for: request) else { return report(reason) }
                     continue
                 }
                 failure = reason
@@ -287,10 +288,10 @@ final class StatusItemSession {
                     return
                 }
                 if opened.failedReading, hidden, !holdsMenuAccess {
-                    guard takeMenuAccess() else { return report("menu_bar_hidden") }
+                    guard takeMenuAccess(for: request) else { return report("menu_bar_hidden") }
                     continue
                 }
-                if opened.result == .missingChildren, hidden, !holdsMenuAccess, takeMenuAccess() {
+                if opened.result == .missingChildren, hidden, !holdsMenuAccess, takeMenuAccess(for: request) {
                     recoveringMissingChildren = true
                     continue
                 }
@@ -316,15 +317,20 @@ final class StatusItemSession {
         return true
     }
 
-    private func locate(_ request: Request, hidden: Bool = false, generation: Int) async -> Located {
+    private func locate(_ request: Request, pressingHiddenItem: Bool = false, generation: Int) async -> Located {
         let items = await backend.resolve(request.candidates, revealed)
         guard isCurrent(request, generation) else { return .cancelled }
-        let target = items.flatMap {
-            request.target.item(in: $0, on: request.display, displays: displays())
+        let target = items.flatMap { items -> ResolvedMenuBarItem? in
+            guard let item = request.target.item(in: items, on: request.display, displays: displays()),
+                  !pressingHiddenItem || request.display.contains(item.bounds.center)
+            else { return nil }
+            return item
         }
-        if hidden, !holdsMenuAccess, needsMenuAccess(target) {
-            guard takeMenuAccess() else { return .failed(target == nil ? "item_not_found" : "menu_bar_hidden") }
-            return await locate(request, generation: generation)
+        if pressingHiddenItem, !holdsMenuAccess, needsMenuAccess(target) {
+            guard takeMenuAccess(for: request) else {
+                return .failed(target == nil ? "item_not_found" : "menu_bar_hidden")
+            }
+            return await locate(request, pressingHiddenItem: true, generation: generation)
         }
         guard let target, let items else { return .failed("item_not_found") }
         return .found(target, items)
@@ -394,7 +400,7 @@ final class StatusItemSession {
         }
         if holdsMenuAccess {
             holdsMenuAccess = false
-            _ = setMenuAccess(false)
+            _ = setMenuAccess(nil)
         }
     }
 }
@@ -446,9 +452,9 @@ extension StatusItemSession {
             && displays().contains(request.display)
     }
 
-    private func takeMenuAccess() -> Bool {
+    private func takeMenuAccess(for request: Request) -> Bool {
         if !holdsMenuAccess {
-            holdsMenuAccess = setMenuAccess(true)
+            holdsMenuAccess = setMenuAccess(request.displayId)
         }
         return holdsMenuAccess
     }

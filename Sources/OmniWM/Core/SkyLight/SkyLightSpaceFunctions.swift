@@ -18,6 +18,8 @@ struct SkyLightSpaceFunctions {
     ) -> Unmanaged<CFArray>?
     typealias GetSpaceManagementModeFunc = @convention(c) (Int32) -> Int32
     typealias SetMenuBarAutohideEnabledFunc = @convention(c) (Int32, Bool) -> CGError
+    typealias GetMenuBarVisibilityOverrideFunc = @convention(c) (Int32, CGDirectDisplayID) -> Bool
+    typealias SetMenuBarVisibilityOverrideFunc = @convention(c) (Int32, CGDirectDisplayID, Bool) -> CGError
 
     let copyManagedDisplaySpaces: CopyManagedDisplaySpacesFunc
     let getActiveSpace: GetActiveSpaceFunc
@@ -25,6 +27,8 @@ struct SkyLightSpaceFunctions {
     let copyWindowsWithOptionsAndTags: CopyWindowsWithOptionsAndTagsFunc?
     let getSpaceManagementMode: GetSpaceManagementModeFunc
     let setMenuBarAutohideEnabled: SetMenuBarAutohideEnabledFunc?
+    let getMenuBarVisibilityOverride: GetMenuBarVisibilityOverrideFunc?
+    let setMenuBarVisibilityOverride: SetMenuBarVisibilityOverrideFunc?
 
     init(resolver: inout SkyLightSymbolResolver) {
         copyManagedDisplaySpaces = resolver.resolve(
@@ -41,6 +45,14 @@ struct SkyLightSpaceFunctions {
         setMenuBarAutohideEnabled = resolver.resolveOptional(
             "SLSSetMenuBarAutohideEnabled",
             as: SetMenuBarAutohideEnabledFunc.self
+        )
+        getMenuBarVisibilityOverride = resolver.resolveOptional(
+            "SLSGetMenuBarVisibilityOverrideOnDisplay",
+            as: GetMenuBarVisibilityOverrideFunc.self
+        )
+        setMenuBarVisibilityOverride = resolver.resolveOptional(
+            "SLSSetMenuBarVisibilityOverrideOnDisplay",
+            as: SetMenuBarVisibilityOverrideFunc.self
         )
     }
 }

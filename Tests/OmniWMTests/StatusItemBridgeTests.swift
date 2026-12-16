@@ -577,7 +577,8 @@ final class StatusItemBridgeTests: XCTestCase {
             StatusItemSession.Request(
                 target: StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil),
                 candidates: [MenuBarAppCandidate(bundleID: bundle, pid: pid)],
-                display: CGDisplayBounds(CGMainDisplayID()), button: .left, mode: .native, placement: nil
+                displayId: CGMainDisplayID(), display: CGDisplayBounds(CGMainDisplayID()),
+                button: .left, mode: .native, placement: nil
             ),
             menu: nil
         ) { _ in }

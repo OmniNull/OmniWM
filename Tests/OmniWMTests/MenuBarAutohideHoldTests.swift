@@ -12,6 +12,8 @@ final class FakeMenuBarAutohide {
     var writesWhenFailing = false
     var calls: [Bool?] = []
     var nativeAutohide = false
+    var overrides: Set<CGDirectDisplayID> = []
+    var overrideCalls: [CGDirectDisplayID] = []
 
     var system: MenuBarAutohideHold.System {
         MenuBarAutohideHold.System(
@@ -25,6 +27,13 @@ final class FakeMenuBarAutohide {
                     self.nativeAutohide = value == true
                 }
                 return self.succeeds
+            },
+            hasVisibilityOverride: { self.overrides.contains($0) },
+            setVisibilityOverride: { display, visible in
+                self.overrideCalls.append(display)
+                guard self.succeeds else { return false }
+                if visible { self.overrides.insert(display) } else { self.overrides.remove(display) }
+                return true
             }
         )
     }
@@ -82,6 +91,69 @@ final class MenuBarAutohideHoldTests: XCTestCase {
             XCTAssertEqual(menuBar.calls, [false, preference])
             XCTAssertNil(store().menuBarHideHold)
         }
+    }
+
+    func testStatusItemAccessKeepsGlobalAutohideAndItsOriginalPreference() {
+        let menuBar = FakeMenuBarAutohide()
+        let state = store()
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: state)
+        hold.update(hiding: true)
+
+        XCTAssertTrue(hold.setStatusItemMenuAccess(on: 7))
+        XCTAssertEqual(menuBar.overrides, [7])
+        XCTAssertTrue(menuBar.nativeAutohide)
+        XCTAssertEqual(menuBar.preference, true)
+        XCTAssertEqual(state.menuBarHideHold, MenuBarHideHold(previous: false))
+        XCTAssertTrue(hold.setStatusItemMenuAccess(on: nil))
+        XCTAssertTrue(menuBar.overrides.isEmpty)
+        XCTAssertEqual(menuBar.calls, [true])
+
+        hold.update(hiding: false)
+        XCTAssertEqual(menuBar.preference, false)
+    }
+
+    func testStatusItemsRespectUserAutohideAndExistingVisibilityOverrides() {
+        let menuBar = FakeMenuBarAutohide()
+        menuBar.preference = true
+        menuBar.overrides = [5]
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: store())
+        hold.update(hiding: false)
+
+        XCTAssertTrue(hold.menuBarAutoHides)
+        XCTAssertTrue(hold.setStatusItemMenuAccess(on: 5))
+        XCTAssertTrue(hold.setStatusItemMenuAccess(on: nil))
+        XCTAssertTrue(menuBar.overrideCalls.isEmpty)
+        XCTAssertTrue(hold.setStatusItemMenuAccess(on: 9))
+        XCTAssertEqual(menuBar.overrides, [5, 9])
+        XCTAssertTrue(hold.setStatusItemMenuAccess(on: nil))
+        XCTAssertEqual(menuBar.overrides, [5])
+        XCTAssertTrue(menuBar.calls.isEmpty)
+    }
+
+    func testStatusItemAccessRecoversOnlyAnOverrideItApplied() {
+        let menuBar = FakeMenuBarAutohide()
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: store())
+        menuBar.succeeds = false
+        XCTAssertFalse(hold.setStatusItemMenuAccess(on: 7))
+        XCTAssertNil(store().statusItemMenuDisplay)
+        XCTAssertTrue(menuBar.calls.isEmpty)
+
+        menuBar.succeeds = true
+        XCTAssertTrue(hold.setStatusItemMenuAccess(on: 9))
+        menuBar.succeeds = false
+        XCTAssertFalse(hold.setStatusItemMenuAccess(on: nil))
+        XCTAssertEqual(store().statusItemMenuDisplay, 9)
+
+        menuBar.succeeds = true
+        hold.update(hiding: false)
+        XCTAssertTrue(menuBar.overrides.isEmpty)
+        XCTAssertNil(store().statusItemMenuDisplay)
+
+        XCTAssertTrue(hold.setStatusItemMenuAccess(on: 9))
+        _ = MenuBarAutohideHold(system: menuBar.system, runtimeState: store())
+        XCTAssertTrue(menuBar.overrides.isEmpty)
+        XCTAssertNil(store().statusItemMenuDisplay)
+        XCTAssertTrue(menuBar.calls.isEmpty)
     }
 
     func testMenuAccessStaysRevealedUntilEveryOwnerReleases() {

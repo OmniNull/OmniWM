@@ -9,7 +9,11 @@ import XCTest
 @MainActor
 final class StatusItemSessionTests: XCTestCase {
     private final class Record {
-        var accesses: [Bool] = []
+        var menuDisplays: [CGDirectDisplayID?] = []
+        var accesses: [Bool] {
+            menuDisplays.map { $0 != nil }
+        }
+
         var resolves = 0
         var settledResolves: [Bool] = []
         var presses: [(MenuBarItemKey, CGMouseButton)] = []
@@ -96,7 +100,10 @@ final class StatusItemSessionTests: XCTestCase {
     private static let items = menuItems(pid: pid)
     private static let page = HiddenBarMenuPage(title: nil, rows: [], backID: nil)
 
-    private static func menuItems(pid: pid_t) -> [ResolvedMenuBarItem] {
+    private static func menuItems(
+        pid: pid_t,
+        on display: CGRect = StatusItemSessionTests.display
+    ) -> [ResolvedMenuBarItem] {
         (0 ..< 2).map { ordinal in
             ResolvedMenuBarItem(
                 key: MenuBarItemKey(bundleID: bundle, ordinal: ordinal),
@@ -216,12 +223,12 @@ final class StatusItemSessionTests: XCTestCase {
         return StatusItemSession(
             backend: backend,
             setMenuAccess: {
-                record.accesses.append($0)
-                return !$0 || allowsAccess
+                record.menuDisplays.append($0)
+                return $0 == nil || allowsAccess
             },
             menuBarHidden: { hidden },
             covers: { _ in covered },
-            displays: { [Self.display] },
+            displays: { [Self.display, Self.otherDisplay] },
             notifications: workspace
         )
     }
@@ -229,6 +236,7 @@ final class StatusItemSessionTests: XCTestCase {
     private func request(
         button: CGMouseButton = .left,
         mode: StatusItemClickMode = .native,
+        displayId: CGDirectDisplayID = 7,
         target: StatusItemTarget = StatusItemSessionTests.target,
         pid: pid_t = StatusItemSessionTests.pid,
         placement: StatusItemPopoverAnchor.Placement? = nil,
@@ -236,7 +244,7 @@ final class StatusItemSessionTests: XCTestCase {
     ) -> StatusItemSession.Request {
         var request = StatusItemSession.Request(
             target: target, candidates: [MenuBarAppCandidate(bundleID: Self.bundle, pid: pid)],
-            display: Self.display, button: button, mode: mode, placement: placement
+            displayId: displayId, display: Self.display, button: button, mode: mode, placement: placement
         )
         request.concealed = concealed
         return request
@@ -450,6 +458,22 @@ final class StatusItemSessionTests: XCTestCase {
         }
     }
 
+    func testHiddenNativeItemMustResolveOnTheClickedDisplayBeforePressing() async {
+        let elsewhere = Self.menuItems(pid: Self.pid, on: Self.otherDisplay)
+        for appearsHere in [false, true] {
+            let record = Record()
+            let session = session(
+                record, hidden: true, items: { $0 > 1 && appearsHere ? Self.items : elsewhere },
+                onArm: Self.closeMenu
+            )
+            await finish(session.open(request(), menu: nil) { record.reports.append($0) }, record)
+            XCTAssertEqual(record.menuDisplays, [7, nil])
+            XCTAssertEqual(record.resolves, 2)
+            XCTAssertEqual(record.presses.count, appearsHere ? 1 : 0)
+            XCTAssertEqual(record.reports, appearsHere ? [] : ["item_not_found"])
+        }
+    }
+
     func testTheShownMenuBarStaysUntilTheMenuItOpenedCloses() async {
         let record = Record()
         let (pressed, press) = boundedChanges()
@@ -538,14 +562,14 @@ final class StatusItemSessionTests: XCTestCase {
         let first = session.open(request(button: .right), menu: nil) { record.reports.append($0) }
         await pressed.wait("the first click presses") { record.presses.count == 1 }
         record.watches[0].menuOpened()
-        let second = session.open(request(button: .right), menu: nil) { record.reports.append($0) }
+        let second = session.open(request(button: .right, displayId: 12), menu: nil) { record.reports.append($0) }
         XCTAssertEqual(record.accesses, [true, false])
         await finish(first, record)
         await pressed.wait("the second click presses") { record.presses.count == 2 }
         XCTAssertEqual(record.accesses, [true, false, true])
         Self.closeMenu(record.watches[1])
         await finish(second, record)
-        XCTAssertEqual(record.accesses, [true, false, true, false])
+        XCTAssertEqual(record.menuDisplays, [7, nil, 12, nil])
         XCTAssertEqual(record.reports, [])
     }
 
@@ -778,7 +802,8 @@ final class StatusItemSessionTests: XCTestCase {
     func testAFailedReadWhileHiddenRevealsOnceAndReadsAgain() async {
         let record = Record()
         let (changes, changed) = boundedChanges()
-        let session = session(record, hidden: true, menu: { reads in
+        let elsewhere = Self.menuItems(pid: Self.pid, on: Self.otherDisplay)
+        let session = session(record, hidden: true, items: { _ in elsewhere }, menu: { reads in
             reads == 1 ? .init(result: .unavailable, page: nil, failedReading: true) : .init(
                 result: .menu,
                 page: Self.page
@@ -816,7 +841,7 @@ final class StatusItemSessionTests: XCTestCase {
                 XCTAssertEqual(record.reports, hidden && recovers ? [] : ["no_menu"])
                 record.closed?()
                 await finish(click, record)
-                XCTAssertEqual(record.accesses, hidden ? [true, false] : [])
+                XCTAssertEqual(record.menuDisplays, hidden ? [7, nil] : [])
                 XCTAssertEqual(record.conceals, [Self.bundle])
                 XCTAssertTrue(record.presses.isEmpty)
             }

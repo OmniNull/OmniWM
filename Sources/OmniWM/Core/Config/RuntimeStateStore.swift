@@ -78,6 +78,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var launchOverlayPlayedVersion: String?
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
+    var statusItemMenuDisplay: CGDirectDisplayID?
     var inactiveDimmingRecords: [InactiveDimmingRecord]?
 }
 
@@ -418,6 +419,18 @@ final class RuntimeStateStore {
         } catch {
             Log.config.error("Failed to load \(url.path): \(error.localizedDescription)")
             return RuntimeState()
+        }
+    }
+}
+
+extension RuntimeStateStore {
+    var statusItemMenuDisplay: CGDirectDisplayID? {
+        get { state.statusItemMenuDisplay }
+        set {
+            guard state.statusItemMenuDisplay != newValue else { return }
+            state.statusItemMenuDisplay = newValue
+            scheduleSave()
+            flushNow()
         }
     }
 }

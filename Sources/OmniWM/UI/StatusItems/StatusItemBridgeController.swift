@@ -74,7 +74,7 @@ final class StatusItemBridgeController {
     private var refresh: Task<Void, Never>?
 
     init(
-        setMenuAccess: @escaping (Bool) -> Bool,
+        setMenuAccess: @escaping (CGDirectDisplayID?) -> Bool,
         menuBarHidden: @escaping () -> Bool,
         reveal: @escaping @MainActor (String, pid_t) -> Bool = { _, _ in false },
         conceal: @escaping @MainActor (String) -> Void = { _ in },
