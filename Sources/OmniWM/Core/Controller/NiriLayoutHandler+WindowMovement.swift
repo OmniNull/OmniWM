@@ -54,13 +54,14 @@ extension NiriLayoutHandler {
         return outcome
     }
 
-    private func performWindowMove(
+    func performWindowMove(
         in ctx: NiriOperationContext,
         direction: Direction,
-        state: inout ViewportState
+        state: inout ViewportState,
+        explicitTransfer: Bool = false
     ) -> NiriStructuralMutation? {
-        let allowEdgeWrap = !ctx.controller.settings.focus.moveCrossesMonitorAtEdge
-        let stacksIntoColumn = ctx.controller.settings.niri.moveWindowStacksIntoColumn
+        let allowEdgeWrap = !explicitTransfer && !ctx.controller.settings.focus.moveCrossesMonitorAtEdge
+        let stacksIntoColumn = explicitTransfer || ctx.controller.settings.niri.moveWindowStacksIntoColumn
         let movesAcrossContainers = direction.primaryStep(for: ctx.orientation) != nil
         if !stacksIntoColumn, movesAcrossContainers,
            let column = ctx.engine.findColumn(containing: ctx.windowNode, in: ctx.wsId),
@@ -77,14 +78,15 @@ extension NiriLayoutHandler {
             }
             return NiriStructuralMutation(operation: .columnMoved)
         }
-        let oldFrames = ctx.engine.captureWindowFrames(in: ctx.wsId)
-        let motion = ctx.orientation == .vertical && movesAcrossContainers
-            ? MotionSnapshot.disabled
-            : ctx.motion
+        let oldFrames = movesAcrossContainers
+            ? ctx.captureTransferFrames()
+            : ctx.engine.captureWindowFrames(in: ctx.wsId)
+        var context = ctx.interactionContext(motion: ctx.motion)
+        context.predictsVerticalTransfer = movesAcrossContainers && ctx.orientation == .vertical
         switch ctx.engine.moveWindow(
             ctx.windowNode,
             direction: direction,
-            context: ctx.interactionContext(motion: motion),
+            context: context,
             state: &state,
             allowEdgeWrap: allowEdgeWrap
         ) {
@@ -104,11 +106,7 @@ extension NiriLayoutHandler {
             )
         }
 
-        if ctx.orientation == .vertical {
-            ctx.preparePredictedAnimation(state: state, oldFrames: oldFrames, yContainmentFrame: yContainmentFrame)
-        } else {
-            ctx.preparePredictedSizeAnimation(state: state, oldFrames: oldFrames)
-        }
+        ctx.prepareTransferAnimation(state: state, oldFrames: oldFrames)
         return NiriStructuralMutation(operation: .windowConsumedOrExpelled(token: ctx.windowNode.token))
     }
 

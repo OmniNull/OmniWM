@@ -269,6 +269,7 @@ extension NiriLayoutEngine {
         state: ViewportState,
         workingArea: WorkingAreaContext? = nil,
         animationTime: TimeInterval? = nil,
+        fitSpans: Bool = false,
         viewOffsetOverride: CGFloat? = nil,
         settledVisibilityOffset: CGFloat? = nil,
         isSettled: Bool = false,
@@ -298,6 +299,7 @@ extension NiriLayoutEngine {
             workspaceId: workspaceId,
             geometry: NiriLayoutGeometry(workingArea: area, gaps: gaps, orientation: orientation),
             animationTime: animationTime,
+            fitSpans: fitSpans,
             hiddenPlacementMonitor: hiddenPlacementMonitor,
             hiddenPlacementMonitors: hiddenPlacementMonitors,
             viewOffsetOverride: viewOffsetOverride,
@@ -397,24 +399,6 @@ extension NiriLayoutEngine {
             }
         }
         return anyAnimationStarted
-    }
-
-    func framesIncludingSizeAnimations(
-        _ frames: [WindowToken: CGRect],
-        in workspaceId: WorkspaceDescriptor.ID,
-        at time: TimeInterval
-    ) -> [WindowToken: CGRect] {
-        var drawn = frames
-        for (token, frame) in frames {
-            guard let window = findNode(for: token, in: workspaceId) else { continue }
-            if window.heightAnimation != nil {
-                drawn[token]?.size.height = max(1, frame.height + window.renderHeightOffset(at: time))
-            }
-            if window.widthAnimation != nil {
-                drawn[token]?.size.width = max(1, frame.width + window.renderWidthOffset(at: time))
-            }
-        }
-        return drawn
     }
 
     func hasAnyWindowAnimationsRunning(in workspaceId: WorkspaceDescriptor.ID) -> Bool {

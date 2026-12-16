@@ -11,11 +11,6 @@ extension NiriLayoutEngine {
         let hasProjectionExclusions: Bool
     }
 
-    struct WindowTransferRenderSample {
-        let column: ColumnRenderPosition
-        let secondaryOffset: CGFloat
-    }
-
     struct ColumnRenderSampling {
         let geometry: NiriProjectedGeometrySnapshot
         let time: TimeInterval
@@ -56,20 +51,6 @@ extension NiriLayoutEngine {
         return geometry
     }
 
-    func sampleTransferredWindow(
-        _ window: NiriWindow,
-        in columnAtIndex: (column: NiriContainer, index: Int),
-        columns: [NiriContainer],
-        state: ViewportState,
-        sampling: ColumnRenderSampling
-    ) -> WindowTransferRenderSample {
-        WindowTransferRenderSample(
-            column: sampleColumnPosition(in: columnAtIndex, columns: columns, state: state, sampling: sampling),
-            secondaryOffset: sampling.geometry.secondaryOffset(of: window, in: columnAtIndex.column) ?? sampling.context
-                .gaps
-        )
-    }
-
     func sampleColumnPosition(
         in columnAtIndex: (column: NiriContainer, index: Int),
         columns: [NiriContainer],
@@ -97,7 +78,7 @@ extension NiriLayoutEngine {
             if !snapshot.hasProjectionExclusions {
                 _ = animateColumnsForRemoval(
                     columnIndex: transfer.sourceColumnIndexBeforeCleanup,
-                    context: context, state: &state
+                    context: context.columnTransferContext, state: &state
                 )
             }
             cleanupEmptyColumn(column, in: context.workspaceId, state: &state)

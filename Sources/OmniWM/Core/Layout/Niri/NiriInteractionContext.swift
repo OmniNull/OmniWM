@@ -10,6 +10,8 @@ struct NiriInteractionContext {
     let gaps: CGFloat
     let orientation: Monitor.Orientation
 
+    var predictsVerticalTransfer = false
+
     var primaryOrigin: CGFloat {
         orientation == .horizontal ? workingFrame.minX : workingFrame.minY
     }

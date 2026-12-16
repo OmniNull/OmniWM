@@ -728,9 +728,7 @@ final class NiriLiveStackModeTests: XCTestCase {
         let drawn = CGRect(x: 0, y: 0, width: 400, height: 500 + delta)
         let predicted = CGRect(x: 0, y: 0, width: 400, height: 400)
 
-        let newFrames = fixture.engine.framesIncludingSizeAnimations(
-            [token: predicted], in: fixture.workspaceId, at: now
-        )
+        let newFrames = [token: window.animatedFrame(from: predicted, within: drawn, at: now, orientation: .horizontal)]
         XCTAssertEqual(newFrames, [token: CGRect(
             x: predicted.minX, y: predicted.minY, width: predicted.width, height: predicted.height + delta
         )])

@@ -357,18 +357,25 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         let fixture = try makeFixture(pid: 941_152, stackFirstTwo: true)
         let left = try fixture.window(fixture.tokens[0])
         let full = try fixture.frame(fixture.tokens[2]).height
-        XCTAssertLessThan(try fixture.frame(fixture.tokens[0]).height, full - 1)
+        let initial = try fixture.frame(fixture.tokens[0]).height
+        XCTAssertLessThan(initial, full - fixture.tolerance)
         fixture.controller.motionPolicy.animationsEnabled = true
         let handle = try XCTUnwrap(fixture.controller.workspaceManager.handle(for: fixture.tokens[1]))
 
         _ = fixture.controller.niriLayoutHandler.moveWindow(handle: handle, direction: .right)
         fixture.relayout()
 
-        XCTAssertNotNil(left.heightAnimation)
+        let resize = try XCTUnwrap(left.transferResize)
         XCTAssertFalse(try fixture.column(fixture.tokens[0]).windowNodes.contains { $0.token == fixture.tokens[1] })
-        left.heightAnimation = nil
+        let midpoint = resize.timing.startTime + resize.timing.duration / 2
+        fixture.sampleLayout(at: midpoint)
+        let growing = try fixture.frame(fixture.tokens[0]).height
+        XCTAssertGreaterThan(growing, initial)
+        XCTAssertLessThan(growing, full)
+        _ = left.advanceMoveAnimations(at: resize.timing.startTime + resize.timing.duration)
+        XCTAssertNil(left.transferResize)
         fixture.relayout()
-        XCTAssertEqual(try fixture.frame(fixture.tokens[0]).height, full, accuracy: 1)
+        XCTAssertEqual(try fixture.frame(fixture.tokens[0]).height, full, accuracy: fixture.tolerance)
     }
 
     func testATopOrBottomEdgeDoubleClickOnALoneWindowIsTakenAndChangesNothing() throws {

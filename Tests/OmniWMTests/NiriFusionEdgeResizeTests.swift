@@ -792,13 +792,13 @@ final class NiriFusionEdgeResizeTests: NiriInteractionTestCase {
         let column = try fixture.column(lone)
         let context = try XCTUnwrap(fixture.handler.liveColumnContext(for: fixture.workspaceId))
 
-        let projected = fixture.engine.projectedGeometrySnapshot(
-            in: fixture.workspaceId,
-            workingFrame: context.workingFrame,
-            gaps: context.gaps,
-            orientation: .horizontal
+        let windows = fixture.engine.projectedWindows(in: column, workspaceId: fixture.workspaceId)
+        let node = try fixture.node(lone)
+        let index = try XCTUnwrap(windows.firstIndex { $0 === node })
+        let offsets = fixture.engine.projectedSecondaryOffsets(
+            for: windows, effectiveTabbed: false, gaps: context.gaps, orientation: .horizontal
         )
-        let offset = try XCTUnwrap(projected.secondaryOffset(of: try fixture.node(lone), in: column))
+        let offset = offsets[index]
         XCTAssertEqual(offset - context.gaps, placed.minY - start.minY, accuracy: 1)
         let span = try XCTUnwrap(fixture.engine.liveWindowSpans(in: column, context: context).first)
         XCTAssertEqual(span.minY, placed.minY, accuracy: 1)

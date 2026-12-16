@@ -131,8 +131,8 @@ extension NiriLayoutEngine {
             context: context
         )
         let now = animationClock?.now() ?? CACurrentMediaTime()
-        let sourceSample = sampleTransferredWindow(
-            window, in: (currentColumn, currentIdx), columns: cols, state: state,
+        let sourceSample = sampleColumnPosition(
+            in: (currentColumn, currentIdx), columns: cols, state: state,
             sampling: ColumnRenderSampling(geometry: snapshot.geometry, time: now, context: context)
         )
 
@@ -151,7 +151,7 @@ extension NiriLayoutEngine {
 
         let currentGeometry = completeColumnMutation(from: snapshot, context: context)
         animateConsumedWindow(
-            window, target: (targetColumn, transfer.targetColumnIndexAfterInsert),
+            window, from: currentColumn, target: (targetColumn, transfer.targetColumnIndexAfterInsert),
             sample: WindowTransferAnimationSample(
                 source: sourceSample, geometry: currentGeometry, time: now, context: context
             ), state: state
@@ -245,8 +245,8 @@ extension NiriLayoutEngine {
 
         let snapshot = prepareColumnMutation(context: context)
         let now = animationClock?.now() ?? CACurrentMediaTime()
-        let sourceSample = sampleTransferredWindow(
-            window, in: (sourceColumn, sourceColumnIdx), columns: cols, state: state,
+        let sourceSample = sampleColumnPosition(
+            in: (sourceColumn, sourceColumnIdx), columns: cols, state: state,
             sampling: ColumnRenderSampling(geometry: snapshot.geometry, time: now, context: context)
         )
 
@@ -262,7 +262,7 @@ extension NiriLayoutEngine {
 
         let currentGeometry = completeColumnMutation(from: snapshot, context: context)
         animateConsumedWindow(
-            window, target: (targetColumn, targetColumnIdx),
+            window, from: sourceColumn, target: (targetColumn, targetColumnIdx),
             sample: WindowTransferAnimationSample(
                 source: sourceSample, geometry: currentGeometry, time: now, context: context
             ), state: state

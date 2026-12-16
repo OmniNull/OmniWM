@@ -13,7 +13,6 @@ struct NiriProjectedViewportAnchor {
 struct NiriProjectedColumnGeometry {
     let projectedColumn: NiriProjectedColumn
     let primaryPosition: CGFloat
-    let secondaryOffsets: [CGFloat]
 }
 
 struct NiriProjectedGeometrySnapshot {
@@ -21,16 +20,6 @@ struct NiriProjectedGeometrySnapshot {
 
     func column(containing column: NiriContainer) -> NiriProjectedColumnGeometry? {
         columns.first { $0.projectedColumn.column === column }
-    }
-
-    func secondaryOffset(of window: NiriWindow, in container: NiriContainer) -> CGFloat? {
-        guard let geometry = column(containing: container),
-              let index = geometry.projectedColumn.windows.firstIndex(where: { $0 === window }),
-              geometry.secondaryOffsets.indices.contains(index)
-        else {
-            return nil
-        }
-        return geometry.secondaryOffsets[index]
     }
 }
 
@@ -47,19 +36,10 @@ extension NiriLayoutEngine {
         geometry.reserveCapacity(projectedColumns.count)
 
         for projectedColumn in projectedColumns {
-            let effectiveTabbed = projectedColumn.column.isTabbed && projectedColumn.windows.count > 1
-            geometry.append(
-                NiriProjectedColumnGeometry(
-                    projectedColumn: projectedColumn,
-                    primaryPosition: primaryPosition,
-                    secondaryOffsets: projectedSecondaryOffsets(
-                        for: projectedColumn.windows,
-                        effectiveTabbed: effectiveTabbed,
-                        gaps: gaps,
-                        orientation: orientation
-                    )
-                )
-            )
+            geometry.append(NiriProjectedColumnGeometry(
+                projectedColumn: projectedColumn,
+                primaryPosition: primaryPosition
+            ))
             primaryPosition += projectedPrimarySpan(
                 for: projectedColumn,
                 workingFrame: workingFrame,

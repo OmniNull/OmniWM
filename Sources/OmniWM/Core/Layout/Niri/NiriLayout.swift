@@ -97,6 +97,7 @@ extension NiriLayoutEngine {
         workspaceId: WorkspaceDescriptor.ID,
         geometry: NiriLayoutGeometry,
         animationTime: TimeInterval? = nil,
+        fitSpans: Bool = false,
         hiddenPlacementMonitor: HiddenPlacementMonitorContext? = nil,
         hiddenPlacementMonitors: [HiddenPlacementMonitorContext] = [],
         viewOffsetOverride: CGFloat? = nil,
@@ -128,7 +129,7 @@ extension NiriLayoutEngine {
             in: workspaceId, excluding: excludedTokens, recordsPresentationGeometry: recordsPresentationGeometry
         )
         applyEdgePeekCaps(in: workspaceId, workingFrame: context.area.workingFrame, gap: context.primaryGap)
-        if animationTime == nil {
+        if animationTime == nil || fitSpans {
             reconcilePrimarySpanFit(
                 in: workspaceId,
                 workingFrame: context.area.workingFrame,

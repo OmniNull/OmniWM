@@ -319,20 +319,23 @@ extension NiriLayoutHandler {
             scale: snapshot.monitor.scale
         )
 
+        let sample = controller.map {
+            $0.workspaceManager.animationDriver.plannedRenderSample(
+                in: pass.wsId,
+                localState: state,
+                storeOffset: $0.workspaceManager.niriViewportState(for: pass.wsId).viewOffset,
+                at: animationTime ?? CACurrentMediaTime()
+            )
+        }
         return pass.engine.calculateCombinedLayoutUsingPools(
             in: pass.wsId,
             monitor: pass.monitor,
             gaps: gaps,
             state: state,
             workingArea: area,
-            animationTime: animationTime,
-            viewOffsetOverride: controller.map {
-                $0.workspaceManager.animationDriver.plannedRenderOffset(
-                    in: pass.wsId,
-                    localState: state,
-                    storeOffset: $0.workspaceManager.niriViewportState(for: pass.wsId).viewOffset
-                )
-            },
+            animationTime: sample?.time ?? animationTime,
+            fitSpans: animationTime == nil,
+            viewOffsetOverride: sample?.offset,
             isSettled: isSettled, edgeTuck: edgeTuck,
             excludedTokens: snapshot.excludedTokens, edgePictures: snapshot.edgePictures,
             recordsPresentationGeometry: true,
