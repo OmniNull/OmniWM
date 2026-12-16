@@ -23,64 +23,69 @@ extension ViewportFittingAreas {
         }
     }
 
-    func viewStartShowingEdgePeeks(_ viewStart: CGFloat, spans: [CGFloat], gap: CGFloat) -> CGFloat? {
-        guard let edgePeeks, spans.count > 1 else { return viewStart }
+    func viewStartShowingEdgePeeks(
+        _ viewStart: CGFloat, count: Int, gap: CGFloat, spanAt: (Int) -> CGFloat
+    ) -> CGFloat? {
+        guard let edgePeeks, count > 1 else { return viewStart }
         let pixel = 1.0 / max(scale, 1.0)
-        let missing = missingEdgePeeks(at: viewStart, spans: spans, gap: gap, peeks: edgePeeks)
+        let missing = missingEdgePeeks(at: viewStart, count: count, gap: gap, peeks: edgePeeks, spanAt: spanAt)
         let needsLeading = missing.leading > pixel
         let needsTrailing = missing.trailing > pixel
         guard needsLeading || needsTrailing else { return viewStart }
         guard needsLeading != needsTrailing else { return nil }
         let corrected = needsLeading ? viewStart - missing.leading : viewStart + missing.trailing
-        let remaining = missingEdgePeeks(at: corrected, spans: spans, gap: gap, peeks: edgePeeks)
+        let remaining = missingEdgePeeks(at: corrected, count: count, gap: gap, peeks: edgePeeks, spanAt: spanAt)
         guard remaining.leading <= pixel, remaining.trailing <= pixel else { return nil }
         return corrected
     }
 
     func missingEdgePeeks(
         at viewStart: CGFloat,
-        spans: [CGFloat],
+        count: Int,
         gap: CGFloat,
-        peeks: EdgePeekSpans
+        peeks: EdgePeekSpans,
+        spanAt: (Int) -> CGFloat
     ) -> (leading: CGFloat, trailing: CGFloat) {
         let pixel = 1.0 / max(scale, 1.0)
         let leadingEdge = viewStart + origin(of: parent)
         let trailingEdge = leadingEdge + span(of: parent)
         var leading: CGFloat = 0
-        var trailing: CGFloat?
         var start: CGFloat = 0
-        for span in spans {
+        for index in 0 ..< count {
+            let span = spanAt(index)
             let end = start + span
             if peeks.leading > 0, start < leadingEdge - pixel {
                 leading = max(0, min(peeks.leading, span) - (end - leadingEdge))
             }
-            if peeks.trailing > 0, trailing == nil, end > trailingEdge + pixel {
-                trailing = max(0, min(peeks.trailing, span) - (trailingEdge - start))
+            if peeks.trailing > 0, end > trailingEdge + pixel {
+                return (leading, max(0, min(peeks.trailing, span) - (trailingEdge - start)))
             }
             start = end + gap
         }
-        return (leading, trailing ?? 0)
+        return (leading, 0)
     }
 }
 
 extension ViewportFittingAreas {
-    func nearestViewStartShowingEdgePeeks(
-        _ viewStart: CGFloat,
-        spans: [CGFloat],
-        gap: CGFloat,
-        within range: ClosedRange<CGFloat>
+    private func nearestViewStartShowingEdgePeeks(
+        _ viewStart: CGFloat, count: Int, gap: CGFloat,
+        within range: ClosedRange<CGFloat>, spanAt: (Int) -> CGFloat
     ) -> CGFloat? {
-        if let corrected = viewStartShowingEdgePeeks(viewStart, spans: spans, gap: gap),
+        if let corrected = viewStartShowingEdgePeeks(viewStart, count: count, gap: gap, spanAt: spanAt),
            range.contains(corrected)
         {
             return corrected
         }
-        guard let edgePeeks, let widest = spans.max() else { return nil }
+        guard let edgePeeks else { return nil }
         let pixel = 1.0 / max(scale, 1.0)
+        var widest: CGFloat = 0
+        for index in 0 ..< count {
+            widest = max(widest, spanAt(index))
+        }
         var distance: CGFloat = 1
         while distance <= widest + gap {
             for candidate in [viewStart - distance, viewStart + distance] where range.contains(candidate) {
-                let missing = missingEdgePeeks(at: candidate, spans: spans, gap: gap, peeks: edgePeeks)
+                let missing = missingEdgePeeks(at: candidate, count: count, gap: gap, peeks: edgePeeks, spanAt: spanAt)
                 if missing.leading <= pixel, missing.trailing <= pixel {
                     return candidate
                 }
@@ -89,32 +94,38 @@ extension ViewportFittingAreas {
         }
         return nil
     }
-}
 
-extension ViewportState {
     func viewStartRestoringEdgePeeks(
-        _ viewStart: CGFloat,
-        columns: [NiriContainer],
-        areas: ViewportFittingAreas,
-        gap: CGFloat,
-        sizeKeyPath: KeyPath<NiriContainer, CGFloat>
+        _ viewStart: CGFloat, focusedIndex: Int, count: Int, gap: CGFloat, spanAt: (Int) -> CGFloat
     ) -> CGFloat {
-        areas.viewStartRestoringEdgePeeks(viewStart, spans: columns.map { $0[keyPath: sizeKeyPath] }, gap: gap)
-    }
-}
-
-extension ViewportFittingAreas {
-    func viewStartRestoringEdgePeeks(_ viewStart: CGFloat, spans: [CGFloat], gap: CGFloat) -> CGFloat {
-        guard edgePeeks != nil, spans.count > 1 else { return viewStart }
-        let stripEnd = spans.reduce(0, +) + CGFloat(spans.count - 1) * gap
+        guard edgePeeks != nil, count > 1 else { return viewStart }
+        var targetPosition: CGFloat = 0
+        var stripEnd: CGFloat = 0
+        for index in 0 ..< count {
+            if index == focusedIndex { targetPosition = stripEnd }
+            stripEnd += spanAt(index) + gap
+        }
         let earliest = min(viewStart, -gap)
-        let latest = max(viewStart, earliest, stripEnd + gap - viewSpan)
-        return nearestViewStartShowingEdgePeeks(
-            viewStart,
-            spans: spans,
-            gap: gap,
-            within: earliest ... latest
-        ) ?? viewStart
+        let latest = max(viewStart, earliest, stripEnd - viewSpan)
+        guard let corrected = nearestViewStartShowingEdgePeeks(
+            viewStart, count: count, gap: gap, within: earliest ... latest, spanAt: spanAt
+        ), corrected != viewStart else { return viewStart }
+        guard (0 ..< count).contains(focusedIndex) else { return corrected }
+        let offset = viewStart - targetPosition
+        let slack = span(of: working) - spanAt(focusedIndex)
+        guard offset <= 0, offset >= -slack else { return corrected }
+        let limited = boundedPeekOffset(corrected - targetPosition, from: offset, slack: slack, gap: gap)
+        return targetPosition + limited
+    }
+
+    func gestureViewStart(
+        _ viewStart: CGFloat, focusedIndex: Int, columns: [NiriContainer], gap: CGFloat
+    ) -> CGFloat {
+        let strip = columns.span
+        let horizontal = orientation == .horizontal
+        return viewStartRestoringEdgePeeks(viewStart, focusedIndex: focusedIndex, count: strip.count, gap: gap) {
+            horizontal ? strip[$0].cachedWidth : strip[$0].cachedHeight
+        }
     }
 }
 
@@ -134,12 +145,9 @@ extension ViewportState {
             gap: geometry.gap,
             sizeKeyPath: sizeKeyPath
         )
-        let viewStart = viewStartRestoringEdgePeeks(
+        let viewStart = ViewportFittingAreas(geometry: geometry).gestureViewStart(
             activePosition + CGFloat(landing.finalOffset),
-            columns: columns,
-            areas: ViewportFittingAreas(geometry: geometry),
-            gap: geometry.gap,
-            sizeKeyPath: sizeKeyPath
+            focusedIndex: landing.normalizedActiveColumn, columns: columns, gap: geometry.gap
         )
         return .init(
             finalOffset: Double(viewStart - activePosition),
@@ -149,17 +157,26 @@ extension ViewportState {
 }
 
 extension ViewportFittingAreas {
-}
-
-extension ViewportFittingAreas {
     @inline(__always)
     func offsetShowingEdgePeeks(
-        _ offset: CGFloat, target: ViewportColumnTarget, spans: @autoclosure () -> [CGFloat], gap: CGFloat
+        _ offset: CGFloat, target: ViewportColumnTarget, gap: CGFloat, spanAt: (Int) -> CGFloat
     ) -> CGFloat {
-        guard target.mode == .normal,
-              edgePeeks != nil,
-              let viewStart = viewStartShowingEdgePeeks(target.position + offset, spans: spans(), gap: gap)
+        guard target.mode == .normal, edgePeeks != nil, target.columnCount > 1 else { return offset }
+        let slack = span(of: working) - target.span
+        guard slack > 0 else { return offset }
+        let start = target.position + offset
+        guard let corrected = viewStartShowingEdgePeeks(start, count: target.columnCount, gap: gap, spanAt: spanAt),
+              corrected != start
         else { return offset }
-        return viewStart - target.position
+        return boundedPeekOffset(corrected - target.position, from: offset, slack: slack, gap: gap)
+    }
+
+    private func boundedPeekOffset(
+        _ proposed: CGFloat, from offset: CGFloat, slack: CGFloat, gap: CGFloat
+    ) -> CGFloat {
+        let padding = min(gap, slack / 2)
+        let lower = min(offset, padding - slack)
+        let upper = max(offset, -padding)
+        return proposed.clamped(to: lower ... upper)
     }
 }
