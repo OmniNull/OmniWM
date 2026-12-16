@@ -41,8 +41,13 @@ struct WorkspaceEventObservation {
             guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
                 return
             }
+            let pid = app.processIdentifier
+            LockedEnhancedUIStateMap.shared.invalidateDisabled(pid)
+            MainActor.assumeIsolated {
+                AppAXContextRegistry.contexts[pid]?.noteApplicationActivated()
+            }
             EventIntake.postApplication(
-                .activated(pid: app.processIdentifier),
+                .activated(pid: pid),
                 bundleId: app.bundleIdentifier,
                 name: app.localizedName
             )

@@ -9,17 +9,20 @@ struct AppAXFrameBatchWriter {
     private let suppression: LockedWindowIdSet?
     private let hardSuppression: LockedWindowIdSet?
     private let trace: AppAXFrameWriteTrace
+    private let enhancedUISession: AppAXEnhancedUISession?
 
     init(
         generations: LockedWindowGenerationMap,
         suppression: LockedWindowIdSet?,
         hardSuppression: LockedWindowIdSet?,
-        trace: AppAXFrameWriteTrace
+        trace: AppAXFrameWriteTrace,
+        enhancedUISession: AppAXEnhancedUISession? = nil
     ) {
         self.generations = generations
         self.suppression = suppression
         self.hardSuppression = hardSuppression
         self.trace = trace
+        self.enhancedUISession = enhancedUISession
     }
 
     func execute(
@@ -37,14 +40,21 @@ struct AppAXFrameBatchWriter {
             )
         }
         let batchStartNs = latencyActive ? DispatchTime.now().uptimeNanoseconds : 0
-        let enhancedUI = AppAXEnhancedUIWriteScope(axApp: axApp, pid: trace.context.pid, tracing: latencyActive)
         var activeTrace = latencyActive ? trace : nil
+        if let enhancedUISession {
+            let acquisition = enhancedUISession.acquire(
+                axApp: axApp,
+                pid: trace.context.pid,
+                tracing: latencyActive
+            )
+            activeTrace?.enhancedUI = acquisition.wasEnabled
+            let results = applyRequests(items, trace: activeTrace, isCancelled: isCancelled)
+            activeTrace?.recordBatch(count: items.count, startedNs: batchStartNs, timing: acquisition.timing)
+            return results
+        }
+        let enhancedUI = AppAXEnhancedUIWriteScope(axApp: axApp, pid: trace.context.pid, tracing: latencyActive)
         activeTrace?.enhancedUI = enhancedUI.wasEnabled
-        let results = applyRequests(
-            items,
-            trace: activeTrace,
-            isCancelled: isCancelled
-        )
+        let results = applyRequests(items, trace: activeTrace, isCancelled: isCancelled)
         let timing = enhancedUI.restore()
         activeTrace?.recordBatch(count: items.count, startedNs: batchStartNs, timing: timing)
         return results
