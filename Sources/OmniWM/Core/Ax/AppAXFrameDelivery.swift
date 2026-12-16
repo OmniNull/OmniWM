@@ -8,6 +8,14 @@ import Foundation
 
 @MainActor
 final class AppAXFrameDelivery {
+    private(set) var animationDisplay: CGDirectDisplayID?
+
+    func endAnimation(on display: CGDirectDisplayID) -> Bool {
+        guard animationDisplay == display else { return false }
+        animationDisplay = nil
+        return true
+    }
+
     private var activeFrameBatchJobs: [UUID: RunLoopJob] = [:]
     private var activeParkFrameBatchJob: RunLoopJob?
     private var activeClosingFrameBatchJobs: [UUID: RunLoopJob] = [:]
@@ -18,16 +26,8 @@ final class AppAXFrameDelivery {
     private let parkFrameWriteGenerations = LockedWindowGenerationMap()
     private let closingFrameWriteGenerations = LockedClosingFrameGenerationMap()
     private let frameWriteSuppression = LockedWindowIdSet()
-    let enhancedUISession: AppAXEnhancedUISession
-    private var enhancedUIRestoreTask: Task<Void, Never>?
 
-    nonisolated init(enhancedUISession: AppAXEnhancedUISession = AppAXEnhancedUISession()) {
-        self.enhancedUISession = enhancedUISession
-    }
-
-    var hasActiveFrameDrains: Bool {
-        !activeFrameBatchJobs.isEmpty || activeParkFrameBatchJob != nil
-    }
+    nonisolated init() {}
 
     var runtimeMailboxDepths: AppAXMailboxDepths {
         var depths = frameMailbox.runtimeDepths
@@ -111,10 +111,12 @@ final class AppAXFrameDelivery {
 
     func enqueueFrames(
         _ frames: [AXFrameApplicationRequest],
+        animationDisplay: CGDirectDisplayID? = nil,
         callbackGeneration: UInt64,
         completion: @escaping AppAXFrameMailbox.Completion
     ) -> AppAXFrameMailbox.Outcome {
-        frameMailbox.enqueue(
+        self.animationDisplay = animationDisplay
+        return frameMailbox.enqueue(
             makeFrameWriteRequests(frames, generations: frameWriteGenerations, forceVerification: false),
             callbackGeneration: callbackGeneration,
             completion: completion
@@ -126,7 +128,8 @@ final class AppAXFrameDelivery {
         callbackGeneration: UInt64,
         completion: @escaping AppAXFrameMailbox.Completion
     ) -> AppAXFrameMailbox.Outcome {
-        parkFrameMailbox.enqueue(
+        animationDisplay = nil
+        return parkFrameMailbox.enqueue(
             makeFrameWriteRequests(frames, generations: parkFrameWriteGenerations, forceVerification: true),
             callbackGeneration: callbackGeneration,
             completion: completion
@@ -165,34 +168,8 @@ final class AppAXFrameDelivery {
             generations: trace.lane == .park ? parkFrameWriteGenerations : frameWriteGenerations,
             suppression: trace.lane == .park ? nil : frameWriteSuppression,
             hardSuppression: trace.lane == .park ? frameWriteSuppression : nil,
-            trace: trace,
-            enhancedUISession: enhancedUISession
+            trace: trace
         )
-    }
-
-    func cancelPendingEnhancedUIRestore() {
-        enhancedUIRestoreTask?.cancel()
-        enhancedUIRestoreTask = nil
-    }
-
-    func scheduleEnhancedUIRestoreIfIdle(
-        delay: Duration = AppAXEnhancedUISession.idleRestoreDelay,
-        restore: @escaping @MainActor @Sendable (UInt64) -> Void
-    ) {
-        guard !hasActiveFrameDrains, enhancedUISession.isSuppressed else { return }
-        let expectedGeneration = enhancedUISession.currentGeneration
-        enhancedUIRestoreTask?.cancel()
-        enhancedUIRestoreTask = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(for: delay)
-            } catch {
-                return
-            }
-            guard let self, !Task.isCancelled else { return }
-            self.enhancedUIRestoreTask = nil
-            guard !self.hasActiveFrameDrains else { return }
-            restore(expectedGeneration)
-        }
     }
 
     func closingExecution(metricsToken: AXWriteMetrics.ContextToken) -> AppAXClosingFrameExecution {
@@ -204,7 +181,7 @@ final class AppAXFrameDelivery {
     }
 
     func shutdown() {
-        cancelPendingEnhancedUIRestore()
+        animationDisplay = nil
         for (_, job) in activeFrameBatchJobs {
             job.cancel()
         }

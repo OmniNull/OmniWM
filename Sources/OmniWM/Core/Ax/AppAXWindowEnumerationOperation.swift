@@ -20,7 +20,7 @@ struct AppAXWindowEnumerationOperation: Sendable {
     }
 
     let pid: pid_t
-    let axApp: ThreadGuardedValue<AXUIElement>
+    let axApp: ThreadGuardedValue<AppAXEnhancedUISession>
     let state: AppAXWindowOperationState
     let retryRaiseBinding: AppAXRetryRaiseBinding
     let inspectionContext: AXWindowInspectionContext
@@ -39,7 +39,7 @@ struct AppAXWindowEnumerationOperation: Sendable {
             )
         }
         let windowElements = try AXWindowEnumerationInspector.applicationWindowElements(
-            axApp.value,
+            axApp.value.element,
             deadline: deadline,
             checkCancellation: { try job.checkCancellation() }
         )

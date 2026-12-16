@@ -9,30 +9,29 @@ struct AppAXFrameBatchWriter {
     private let suppression: LockedWindowIdSet?
     private let hardSuppression: LockedWindowIdSet?
     private let trace: AppAXFrameWriteTrace
-    private let enhancedUISession: AppAXEnhancedUISession?
 
     init(
         generations: LockedWindowGenerationMap,
         suppression: LockedWindowIdSet?,
         hardSuppression: LockedWindowIdSet?,
-        trace: AppAXFrameWriteTrace,
-        enhancedUISession: AppAXEnhancedUISession? = nil
+        trace: AppAXFrameWriteTrace
     ) {
         self.generations = generations
         self.suppression = suppression
         self.hardSuppression = hardSuppression
         self.trace = trace
-        self.enhancedUISession = enhancedUISession
     }
 
     func execute(
         _ items: Span<AppAXFrameMailbox.Item>,
-        axApp: AXUIElement,
+        axApp: borrowing AppAXEnhancedUISession,
+        holdEnhancedUI: Bool = false,
         isCancelled: () -> Bool
     ) -> [AXFrameApplyResult] {
         let hasEligibleRequest = hasEligibleRequest(in: items, isCancelled: isCancelled)
         let latencyActive = trace.lane.supportsFrameEffectTracing && AXWriteLatencyTrace.shared.isActive
         guard hasEligibleRequest else {
+            if !holdEnhancedUI { axApp.restoreNow() }
             return skippedResults(
                 for: items,
                 trace: latencyActive ? trace : nil,
@@ -40,23 +39,26 @@ struct AppAXFrameBatchWriter {
             )
         }
         let batchStartNs = latencyActive ? DispatchTime.now().uptimeNanoseconds : 0
+        var enhancedUI = axApp.acquire(
+            pid: trace.context.pid, tracing: latencyActive, confirming: holdEnhancedUI
+        )
         var activeTrace = latencyActive ? trace : nil
-        if let enhancedUISession {
-            let acquisition = enhancedUISession.acquire(
-                axApp: axApp,
-                pid: trace.context.pid,
-                tracing: latencyActive
-            )
-            activeTrace?.enhancedUI = acquisition.wasEnabled
-            let results = applyRequests(items, trace: activeTrace, isCancelled: isCancelled)
-            activeTrace?.recordBatch(count: items.count, startedNs: batchStartNs, timing: acquisition.timing)
-            return results
-        }
-        let enhancedUI = AppAXEnhancedUIWriteScope(axApp: axApp, pid: trace.context.pid, tracing: latencyActive)
         activeTrace?.enhancedUI = enhancedUI.wasEnabled
-        let results = applyRequests(items, trace: activeTrace, isCancelled: isCancelled)
-        let timing = enhancedUI.restore()
-        activeTrace?.recordBatch(count: items.count, startedNs: batchStartNs, timing: timing)
+        let results = applyRequests(
+            items,
+            trace: activeTrace,
+            isCancelled: isCancelled
+        )
+        if !holdEnhancedUI, enhancedUI.wasEnabled {
+            let start = latencyActive ? DispatchTime.now().uptimeNanoseconds : 0
+            axApp.restoreNow(confirming: false)
+            if latencyActive {
+                enhancedUI.timing.restoreNs = AppAXFrameWriteTrace.elapsedNanoseconds(
+                    from: start, to: DispatchTime.now().uptimeNanoseconds
+                )
+            }
+        }
+        activeTrace?.recordBatch(count: items.count, startedNs: batchStartNs, timing: enhancedUI.timing)
         return results
     }
 

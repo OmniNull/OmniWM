@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CoreGraphics
 import Foundation
 
 @MainActor
@@ -100,10 +101,13 @@ final class LayoutDiffExecutor {
         controller: WMController
     ) {
         let preparation = prepareFrameOnlyUpdates(diff.frameChanges, controller: controller)
+        let refreshController = refreshController
         Self.applyFrameUpdates(
             preparation.frameUpdates,
             isAnimationTick: plan.isAnimationTick,
             isInteractiveResize: plan.isInteractiveResize,
+            displayId: monitor.displayId,
+            refreshController: refreshController,
             controller: controller
         )
         refreshController.applyWorkspaceMonitorRelocationFrameUpdates(
@@ -118,6 +122,8 @@ final class LayoutDiffExecutor {
         _ frameUpdates: [AXFrameApplicationTarget],
         isAnimationTick: Bool,
         isInteractiveResize: Bool = false,
+        displayId: CGDirectDisplayID? = nil,
+        refreshController: LayoutRefreshController? = nil,
         controller: WMController
     ) {
         guard !frameUpdates.isEmpty else { return }
@@ -128,7 +134,15 @@ final class LayoutDiffExecutor {
             }
         }
         guard isInteractiveResize else {
-            axManager.applyFramesParallel(frameUpdates, verify: !isAnimationTick)
+            let animationDisplay: CGDirectDisplayID?
+            if isAnimationTick, let displayId, let refreshController,
+               refreshController.layoutState.displayLinksByDisplay.index(forKey: displayId) != nil
+            {
+                animationDisplay = displayId
+            } else {
+                animationDisplay = nil
+            }
+            axManager.applyFramesParallel(frameUpdates, verify: !isAnimationTick, animationDisplay: animationDisplay)
             return
         }
         let moves = frameUpdates.filter { $0.components == .position }

@@ -43,9 +43,6 @@ struct WorkspaceEventObservation {
             }
             let pid = app.processIdentifier
             LockedEnhancedUIStateMap.shared.invalidateDisabled(pid)
-            MainActor.assumeIsolated {
-                AppAXContextRegistry.contexts[pid]?.noteApplicationActivated()
-            }
             EventIntake.postApplication(
                 .activated(pid: pid),
                 bundleId: app.bundleIdentifier,

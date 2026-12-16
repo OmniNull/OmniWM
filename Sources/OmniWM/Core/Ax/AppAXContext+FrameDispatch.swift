@@ -17,23 +17,15 @@ extension AppAXContext {
                     drainId: drainId
                 )
             ),
-            axApp: axApp
+            axApp: axApp,
+            holdEnhancedUI: lane == .ordinary && frameDelivery.animationDisplay != nil
         )
     }
 
-    func noteApplicationActivated() {
-        frameDelivery.enhancedUISession.noteExternalActivation()
-    }
-
-    func restoreEnhancedUINow() {
-        frameDelivery.cancelPendingEnhancedUIRestore()
-        guard let thread = axThread else { return }
-        nonisolated(unsafe) let appThread = thread
-        let axApp = self.axApp
-        let session = frameDelivery.enhancedUISession
-        appThread.runInLoopAsync { _ in
-            guard let axAppElement = axApp.valueIfExists else { return }
-            session.restoreNow(axApp: axAppElement)
+    func endAnimation(on display: CGDirectDisplayID) {
+        guard frameDelivery.endAnimation(on: display), let appThread = axThread else { return }
+        appThread.runInLoopAsync { [axApp] _ in
+            axApp.valueIfExists?.restoreNow()
         }
     }
 
@@ -53,6 +45,7 @@ extension AppAXContext {
 
     func setFramesBatch(
         _ frames: [AXFrameApplicationRequest],
+        animationDisplay: CGDirectDisplayID? = nil,
         completion: @escaping @MainActor ([AXFrameApplyResult]) -> Void
     ) {
         guard let thread = axThread else {
@@ -61,6 +54,7 @@ extension AppAXContext {
         }
         let outcome = frameDelivery.enqueueFrames(
             frames,
+            animationDisplay: animationDisplay,
             callbackGeneration: callbackGeneration,
             completion: completion
         )
@@ -119,7 +113,6 @@ extension AppAXContext {
         _ drain: AppAXFrameMailbox.Drain,
         on thread: Thread
     ) {
-        frameDelivery.cancelPendingEnhancedUIRestore()
         nonisolated(unsafe) let appThread = thread
         let batchId = UUID()
         let execution = makeFrameDrainExecution(drainId: drain.id, lane: .ordinary)
@@ -135,8 +128,6 @@ extension AppAXContext {
                 }
                 if let nextDrain = outcome.drain, let nextThread = self.axThread {
                     scheduleFrameDrain(nextDrain, on: nextThread)
-                } else {
-                    scheduleEnhancedUIRestoreIfIdle()
                 }
             }
         }
@@ -147,7 +138,6 @@ extension AppAXContext {
         _ drain: AppAXFrameMailbox.Drain,
         on thread: Thread
     ) {
-        frameDelivery.cancelPendingEnhancedUIRestore()
         nonisolated(unsafe) let appThread = thread
         let execution = makeFrameDrainExecution(drainId: drain.id, lane: .park)
 
@@ -162,25 +152,10 @@ extension AppAXContext {
                 }
                 if let nextDrain = outcome.drain, let nextThread = self.axThread {
                     scheduleParkFrameDrain(nextDrain, on: nextThread)
-                } else {
-                    scheduleEnhancedUIRestoreIfIdle()
                 }
             }
         }
         frameDelivery.trackParkFrameJob(batchJob)
-    }
-
-    private func scheduleEnhancedUIRestoreIfIdle() {
-        frameDelivery.scheduleEnhancedUIRestoreIfIdle { [weak self] expectedGeneration in
-            guard let self, let thread = self.axThread else { return }
-            nonisolated(unsafe) let appThread = thread
-            let axApp = self.axApp
-            let session = self.frameDelivery.enhancedUISession
-            appThread.runInLoopAsync { _ in
-                guard let axAppElement = axApp.valueIfExists else { return }
-                session.restoreIfCurrent(expectedGeneration: expectedGeneration, axApp: axAppElement)
-            }
-        }
     }
 
     private func scheduleClosingFrameDrain(

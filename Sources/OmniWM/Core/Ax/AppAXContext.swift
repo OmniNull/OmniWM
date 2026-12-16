@@ -21,7 +21,7 @@ final class AppAXContext {
     let pid: pid_t
     let nsApp: NSRunningApplication
 
-    let axApp: ThreadGuardedValue<AXUIElement>
+    let axApp: ThreadGuardedValue<AppAXEnhancedUISession>
     private let windows: ThreadGuardedValue<[Int: AXUIElement]>
     private var thread: Thread?
     var axThread: Thread? {
@@ -55,7 +55,7 @@ final class AppAXContext {
     init(
         _ nsApp: NSRunningApplication,
         pid: pid_t,
-        _ axApp: ThreadGuardedValue<AXUIElement>,
+        _ axApp: ThreadGuardedValue<AppAXEnhancedUISession>,
         _ windows: ThreadGuardedValue<[Int: AXUIElement]>,
         _ observer: ThreadGuardedValue<AXObserver?>,
         _ focusedWindowObserver: ThreadGuardedValue<AXObserver?>,
@@ -212,7 +212,6 @@ final class AppAXContext {
     func prepareForStopRestoration() {
         cancelRetryRaise()
         frameDelivery.shutdown()
-        restoreEnhancedUINow()
     }
 
     func destroy() {
@@ -244,8 +243,7 @@ final class AppAXContext {
         let shutdown = AppAXContextShutdown(
             state: windowOperationState,
             axApp: axApp,
-            focusedWindowObserver: focusedWindowObserver,
-            enhancedUISession: frameDelivery.enhancedUISession
+            focusedWindowObserver: focusedWindowObserver
         )
         let stopWorker: @Sendable () -> Void = {
             appThread?.runInLoopAsync { _ in shutdown.perform() }
