@@ -46,12 +46,14 @@ extension AXEventHandler {
             wasHidden: wasHidden,
             controller: controller
         )
-        if missingFocusCloseCandidate?.pid == pid { missingFocusCloseCandidate = nil }
-        if lastWindowlessClose?.token.pid == pid {
-            lastWindowlessClose = nil
-            if controller.workspaceManager.nativeFocusOwner == .external(pid: pid, windowId: nil) {
-                controller.workspaceManager.clearNativeFocusOwner()
-            }
+        let wasMissingFocus = missingFocusCloseCandidate?.pid == pid
+        let wasWindowless = lastWindowlessClose?.token.pid == pid
+        if wasMissingFocus { missingFocusCloseCandidate = nil }
+        if wasWindowless { lastWindowlessClose = nil }
+        if (wasMissingFocus || wasWindowless),
+           controller.workspaceManager.nativeFocusOwner == .external(pid: pid, windowId: nil)
+        {
+            controller.workspaceManager.clearNativeFocusOwner()
         }
         if usesTopmostFocus {
             if let token = focusRecovery?.preferredToken,

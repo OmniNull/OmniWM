@@ -124,11 +124,18 @@ extension AXEventHandler {
             return (token, entry.workspaceId)
         }
         guard controller.settings.focus.topmostFocusAfterClose,
-              let departure = lastWindowlessClose,
               let external = manager.nativeFocusOwner.externalIdentity,
-              external.pid == departure.token.pid, external.windowId == nil
+              external.windowId == nil
         else { return nil }
-        return departure
+        if let departure = lastWindowlessClose, external.pid == departure.token.pid {
+            return departure
+        }
+        if let token = missingFocusCloseCandidate, external.pid == token.pid,
+           let entry = manager.entry(for: token)
+        {
+            return (token, entry.workspaceId)
+        }
+        return nil
     }
 
     private func appTerminationFocusCandidate(
