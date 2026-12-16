@@ -35,8 +35,12 @@ extension CommandHandler {
                  .moveToSlot: .everyNiriWorkspace
             default: nil
             }
-        case let .sizing(action):
-            action != .undo && action != .redo ? .ownWorkspace : nil
+        case .sizing(.undo),
+             .sizing(.redo),
+             .sizing(.setCenterFocusedColumn):
+            nil
+        case .sizing:
+            .ownWorkspace
         default:
             nil
         }

@@ -888,6 +888,9 @@ export type ConfigCommands = {
     read resizeFocused: (resize_operation: "grow" | "shrink") -> ConfigAction,
     read scratchpad: ((word2: "assign", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction)
         & ((word2: "toggle", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction),
+    read setCenterFocusedColumn: ((word2: "always") -> ConfigAction)
+        & ((word2: "never") -> ConfigAction)
+        & ((word2: "on-overflow") -> ConfigAction),
     read setContainerPrimarySpan: (size_change: string) -> ConfigAction,
     read setInactiveDimming: ((word2: "direction", dimming_direction: "dark" | "light") -> ConfigAction)
         & ((word2: "strength", dimming_strength: number) -> ConfigAction)

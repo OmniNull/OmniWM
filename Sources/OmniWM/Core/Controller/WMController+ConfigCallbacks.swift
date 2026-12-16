@@ -212,6 +212,7 @@ extension HotkeyCommand {
         switch self {
         case .sizing(.undo),
              .sizing(.redo),
+             .sizing(.setCenterFocusedColumn),
              .sizing(.balanceSizes),
              .dwindle(.preselectClear): .none
         case .sizing,

@@ -61,6 +61,9 @@ set-container-primary-span
 set-window-primary-span
 set-window-secondary-span
 set-visible-containers
+set-center-focused-column-never
+set-center-focused-column-always
+set-center-focused-column-on-overflow
 swap-workspace-with-monitor
 balance-sizes
 move-to-root

@@ -56,6 +56,11 @@ extension NiriLayoutEngine {
         refreshEdgePeeksPossible()
     }
 
+    func updateMonitorCentering(_ mode: CenterFocusedColumn, for monitorId: Monitor.ID) {
+        assertSanctionedMutation()
+        monitors[monitorId]?.resolvedSettings?.centerFocusedColumn = mode
+    }
+
     func globalResolvedSettings() -> ResolvedNiriSettings {
         ResolvedNiriSettings(
             visibleContainerCount: visibleContainerCount,

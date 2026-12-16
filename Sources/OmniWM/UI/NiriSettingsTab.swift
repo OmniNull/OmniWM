@@ -117,16 +117,16 @@ private struct GlobalNiriSettingsSection: View {
                     controller.updateNiriConfig(infiniteLoop: newValue)
                 }
 
-            Picker("Center Focused Column", selection: Bindable(settings.niri).centerFocusedColumn) {
+            Picker("Center Focused Column", selection: Binding(
+                get: { settings.niri.centerFocusedColumn },
+                set: { _ = controller.setCenterFocusedColumn($0) }
+            )) {
                 ForEach(CenterFocusedColumn.allCases, id: \.self) { mode in
                     Text(mode.localizedDisplayName).tag(mode)
                 }
             }
             .id("Center Focused Column")
             .settingsField(.niriCenterFocusedColumn)
-            .onChange(of: settings.niri.centerFocusedColumn) { _, newValue in
-                controller.updateNiriConfig(centerFocusedColumn: newValue)
-            }
 
             Toggle("Always Center Single Column", isOn: Bindable(settings.niri).alwaysCenterSingleColumn)
                 .id("Always Center Single Column")

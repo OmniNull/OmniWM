@@ -95,6 +95,10 @@ final class NiriSettings {
         didSet { onChange?() }
     }
 
+    var centerFocusedColumnUntracked: CenterFocusedColumn {
+        _centerFocusedColumn
+    }
+
     var alwaysCenterSingleColumn = NiriSettings.defaults.alwaysCenterSingleColumn {
         didSet { onChange?() }
     }
@@ -230,6 +234,10 @@ final class NiriSettings {
         let override = MonitorSettingsStore.get(for: monitor, in: _monitorOverrides)
         guard override?.fitToVisibleContainerCount ?? _fitToVisibleContainerCount else { return 0 }
         return override?.visibleContainerCount ?? _visibleContainerCount
+    }
+
+    func centerFocusedColumnUntracked(for monitor: Monitor) -> CenterFocusedColumn {
+        MonitorSettingsStore.get(for: monitor, in: _monitorOverrides)?.centerFocusedColumn ?? _centerFocusedColumn
     }
 
     func update(_ settings: MonitorNiriSettings, for monitor: Monitor) {

@@ -574,6 +574,89 @@ final class NiriAlignColumnRelayoutTests: XCTestCase {
         XCTAssertEqual(fixture.state.activeColumnIndex, active)
     }
 
+    func testSwitchingToOnOverflowKeepsTheAlignedPairVisibleUntilAlwaysReturns() throws {
+        let fixture = try makeFixture(center: .always)
+        defer { fixture.stop() }
+        let handler = fixture.controller.commandHandler
+        let active = fixture.state.activeColumnIndex
+        let context = context(of: fixture)
+        let pixel = 1 / max(fixture.engine.displayScale(in: fixture.workspace), 1)
+        func pairIsVisible() -> Bool {
+            let strip = fixture.engine.liveColumnStrip(context: context, state: fixture.state)
+            return strip[active].minX >= context.primaryOrigin - pixel
+                && strip[active + 1].maxX <= context.primaryEnd + pixel
+        }
+
+        XCTAssertFalse(pairIsVisible())
+        XCTAssertEqual(handler.performCommand(.sizing(.setCenterFocusedColumn(.onOverflow))), .executed)
+        perform(.alignColumn(.left), in: fixture)
+        _ = try fixture.reconcile()
+        let aligned = expectedOffset(.left, in: fixture)
+        XCTAssertEqual(fixture.state.viewOffset, aligned, accuracy: pixel)
+        XCTAssertTrue(pairIsVisible())
+        for (action, index) in [(FocusNavigationAction.upOrRight, active + 1), (.downOrLeft, active)] {
+            perform(action, in: fixture)
+            _ = try fixture.reconcile()
+            XCTAssertEqual(fixture.state.activeColumnIndex, index)
+            XCTAssertTrue(pairIsVisible())
+        }
+        XCTAssertEqual(fixture.state.viewOffset, aligned, accuracy: pixel)
+        XCTAssertEqual(handler.performCommand(.sizing(.setCenterFocusedColumn(.always))), .executed)
+        _ = try fixture.reconcile()
+        XCTAssertEqual(fixture.state.viewOffset, expectedOffset(.center, in: fixture), accuracy: pixel)
+    }
+
+    func testModeChangeClearsAnEdgeAlignmentMadeUnderAlways() throws {
+        let fixture = try makeFixture(center: .always)
+        defer { fixture.stop() }
+        perform(.alignColumn(.left), in: fixture)
+        _ = try fixture.reconcile()
+        XCTAssertNotNil(fixture.state.explicitAlignment)
+        for mode in [CenterFocusedColumn.onOverflow, .always] {
+            XCTAssertEqual(fixture.controller.setCenterFocusedColumn(mode), .executed)
+            _ = try fixture.reconcile()
+            XCTAssertNil(fixture.state.explicitAlignment)
+        }
+        let pixel = 1 / max(fixture.engine.displayScale(in: fixture.workspace), 1)
+        XCTAssertEqual(fixture.state.viewOffset, expectedOffset(.center, in: fixture), accuracy: pixel)
+    }
+
+    func testCenterModeRespectsDisplayOverridesAndSkipsHistoryAndRepeatedWork() throws {
+        let fixture = try makeFixture(center: .never)
+        defer { fixture.stop() }
+        let controller = fixture.controller
+        let niri = controller.settings.niri
+        let override = MonitorNiriSettings(monitorName: fixture.monitor.name, centerFocusedColumn: .always)
+        niri.update(override, for: fixture.monitor)
+        controller.updateMonitorNiriSettings()
+        let command = HotkeyCommand.sizing(.setCenterFocusedColumn(.onOverflow))
+        XCTAssertNil(CommandHandler.layoutChangeCoverage(of: command))
+        XCTAssertEqual(controller.commandHandler.performCommand(command), .executed)
+        XCTAssertEqual(niri.centerFocusedColumn, .onOverflow)
+        XCTAssertEqual(fixture.engine.centerFocusedColumn, .onOverflow)
+        XCTAssertEqual(fixture.engine.effectiveSettings(in: fixture.workspace).centerFocusedColumn, .always)
+
+        let refresh = controller.layoutRefreshController
+        refresh.layoutState.pendingRefresh = nil
+        niri.onChange = { XCTFail("Repeated mode attempted to save settings") }
+        XCTAssertEqual(controller.commandHandler.performCommand(command), .noChange)
+        XCTAssertNil(refresh.layoutState.pendingRefresh)
+    }
+
+    func testCenterModeFromLuauNeedsNoSelectionInDwindle() throws {
+        let fixture = try makeFixture(center: .never, layout: .dwindle)
+        defer { fixture.stop() }
+        let controller = fixture.controller
+        let target = controller.configScriptTarget()
+        XCTAssertNil(target.token)
+        XCTAssertEqual(
+            controller.performConfigScriptCommand(.sizing(.setCenterFocusedColumn(.onOverflow)), target: target),
+            .executed
+        )
+        XCTAssertEqual(controller.settings.niri.centerFocusedColumn, .onOverflow)
+        XCTAssertEqual(fixture.engine.centerFocusedColumn, .onOverflow)
+    }
+
     func testConfirmingAPendingFocusMoveKeepsTheNewAlignmentOfThatSameColumn() throws {
         let fixture = try makeFixture(center: .always, windowCount: 7)
         defer { fixture.stop() }
