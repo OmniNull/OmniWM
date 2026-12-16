@@ -11,7 +11,7 @@ import XCTest
 @MainActor
 final class SettingsViewTests: XCTestCase {
     func testAppReactivationRefreshesDiagnosticsFromGeneralSection() async {
-        let root = TestTemporaryDirectory.make(prefix: "SettingsViewTests")
+        let root = TestTemporaryDirectory.makeProcessScoped(prefix: "SettingsViewTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

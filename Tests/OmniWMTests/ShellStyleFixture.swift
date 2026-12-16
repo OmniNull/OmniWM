@@ -12,7 +12,7 @@ enum ShellStyleFixture {
     static let defaults = directory.deletingLastPathComponent()
         .appendingPathComponent("Sources/OmniWM/ShellDefault", isDirectory: true)
 
-    static let temporaryRoot = runnerFixtureRoot ?? FileManager.default.temporaryDirectory
+    static let temporaryRoot = runnerFixtureRoot ?? TestTemporaryDirectory.makeProcessScoped(prefix: "shell")
 
     static func themeFiles(in layer: URL) throws -> [URL] {
         let folder = layer.appendingPathComponent("themes", isDirectory: true)

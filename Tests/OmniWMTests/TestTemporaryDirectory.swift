@@ -6,7 +6,7 @@ import os
 import XCTest
 
 enum TestTemporaryDirectory {
-    private final class Observer: NSObject, XCTestObservation, @unchecked Sendable {
+    private final class Observer: NSObject, XCTestObservation, Sendable {
         func testCaseDidFinish(_: XCTestCase) {
             TestTemporaryDirectory.removeActiveTestDirectories()
         }
@@ -15,7 +15,11 @@ enum TestTemporaryDirectory {
     private static let processRoot: URL = {
         let name = "omniwm-tests-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)"
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        } catch {
+            fatalError("Could not create test directory at \(root.path): \(error)")
+        }
         atexit {
             TestTemporaryDirectory.removeProcessRoot()
         }
@@ -48,7 +52,7 @@ enum TestTemporaryDirectory {
             return drained
         }
         for url in urls {
-            try? FileManager.default.removeItem(at: url)
+            remove(url)
         }
     }
 
@@ -58,6 +62,16 @@ enum TestTemporaryDirectory {
     }
 
     private static func removeProcessRoot() {
-        try? FileManager.default.removeItem(at: processRoot)
+        remove(processRoot)
+    }
+
+    private static func remove(_ url: URL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {
+            return
+        } catch {
+            FileHandle.standardError.write(Data("Could not remove test directory at \(url.path): \(error)\n".utf8))
+        }
     }
 }
