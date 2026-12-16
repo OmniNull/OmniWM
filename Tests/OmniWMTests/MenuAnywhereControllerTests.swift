@@ -390,12 +390,33 @@ final class MenuAnywhereControllerTests: XCTestCase {
                 path: path,
                 pid: 91_700,
                 content: .application,
-                canPress: { true }
+                canRetry: { true }
             ) { element in
                 attempts.append(element)
                 return .invalidUIElement
             }
         XCTAssertEqual(attempts, [stale, fresh])
+    }
+
+    func testPendingActivationStillPressesTheOriginalOnceWithoutReloading() {
+        let original = AXUIElementCreateApplication(91_710)
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in
+                XCTFail("Only the active app can supply a replacement")
+                return .unavailable
+            },
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+        for result in [AXError.success, .invalidUIElement] {
+            var attempts: [AXUIElement] = []
+            controller.pressAfterActivation(
+                original, path: ["Print…"], pid: 91_710, content: .application, canRetry: { false }
+            ) { element in
+                attempts.append(element)
+                return result
+            }
+            XCTAssertEqual(attempts, [original])
+        }
     }
 
     func testActivationStopsIfFocusChangesWhileReloadingTheMenu() {
@@ -412,7 +433,7 @@ final class MenuAnywhereControllerTests: XCTestCase {
         )
         var attempts: [AXUIElement] = []
         controller.pressAfterActivation(
-            stale, path: ["Print…"], pid: 91_700, content: .application, canPress: { active }
+            stale, path: ["Print…"], pid: 91_700, content: .application, canRetry: { active }
         ) { element in
             attempts.append(element)
             return .invalidUIElement
@@ -433,7 +454,7 @@ final class MenuAnywhereControllerTests: XCTestCase {
         for result in [AXError.success, .cannotComplete, .failure] {
             var count = 0
             controller.pressAfterActivation(
-                stale, path: ["Print…"], pid: 91_700, content: .application, canPress: { true }
+                stale, path: ["Print…"], pid: 91_700, content: .application, canRetry: { true }
             ) { _ in
                 count += 1
                 return result
@@ -461,7 +482,7 @@ final class MenuAnywhereControllerTests: XCTestCase {
             )
             var count = 0
             controller.pressAfterActivation(
-                stale, path: ["Print…"], pid: 91_700, content: .application, canPress: { true }
+                stale, path: ["Print…"], pid: 91_700, content: .application, canRetry: { true }
             ) { _ in
                 count += 1
                 return .invalidUIElement

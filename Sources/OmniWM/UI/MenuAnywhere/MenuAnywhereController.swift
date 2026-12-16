@@ -218,9 +218,10 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             let path = Self.uniqueTitlePath(of: sender)
             app.activate(options: [])
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.appActivationDelay) {
+                guard !app.isTerminated else { return }
                 self.pressAfterActivation(
                     element, path: path, pid: app.processIdentifier, content: content,
-                    canPress: { app.isActive && !app.isTerminated }
+                    canRetry: { app.isActive && !app.isTerminated }
                 )
             }
         } else {
@@ -231,28 +232,34 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     static func uniqueTitlePath(of item: NSMenuItem) -> [String]? {
         var path: [String] = []
         for step in sequence(first: item, next: { $0.parent }) {
-            guard let menu = step.menu, !step.title.isEmpty,
-                  !menu.items.contains(where: { $0 !== step && $0.title == step.title })
+            let title = step.title
+            guard let menu = step.menu, !title.isEmpty,
+                  !menu.items.contains(where: { $0 !== step && $0.title == title })
             else { return nil }
-            path.append(step.title)
+            path.append(title)
         }
-        return path.reversed()
+        path.reverse()
+        return path
     }
 
     func pressAfterActivation(
         _ element: AXUIElement, path: [String]?, pid: pid_t, content: MenuContent,
-        canPress: () -> Bool,
+        canRetry: () -> Bool,
         press: (AXUIElement) -> AXError = { performAXAction($0, kAXPressAction, noteKey: "performPressFailed") }
     ) {
-        guard canPress(), press(element) == .invalidUIElement, let path, !path.isEmpty else { return }
+        guard press(element) == .invalidUIElement, let path, !path.isEmpty, canRetry() else { return }
         var level = menuLoader(pid, content, nil, nil)
         for (index, title) in path.enumerated() {
             guard case let .loaded(items) = level else { return }
-            let matches = items.filter { $0.title == title }
-            guard matches.count == 1, let item = matches.first, item.isEnabled, !item.isHidden else { return }
+            var match: NSMenuItem?
+            for candidate in items where candidate.title == title {
+                guard match == nil else { return }
+                match = candidate
+            }
+            guard let item = match, item.isEnabled, !item.isHidden else { return }
             if index == path.count - 1 {
                 guard item.submenu == nil, let value = item.representedObject,
-                      let fresh = AXUIElement.from(value as CFTypeRef), !CFEqual(fresh, element), canPress()
+                      let fresh = AXUIElement.from(value as CFTypeRef), !CFEqual(fresh, element), canRetry()
                 else { return }
                 _ = press(fresh)
                 return
