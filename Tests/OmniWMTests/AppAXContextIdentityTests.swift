@@ -57,7 +57,7 @@ final class AppAXContextIdentityTests: XCTestCase {
             XCTAssertFalse(Thread.isMainThread)
             XCTAssertEqual(appThreadToken?.pid, pid)
             var applicationPID: pid_t = 0
-            XCTAssertEqual(AXUIElementGetPid(enumeration.axApp.value, &applicationPID), .success)
+            XCTAssertEqual(AXUIElementGetPid(enumeration.axApp.value.element, &applicationPID), .success)
             XCTAssertEqual(applicationPID, pid)
             return true
         }

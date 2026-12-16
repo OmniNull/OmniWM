@@ -29,7 +29,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
         }
 
         $appThreadToken.withValue(AppThreadToken(pid: stale.pid)) {
-            let axApp = ThreadGuardedValue(AXUIElementCreateApplication(stale.pid))
+            let axApp = ThreadGuardedValue(AppAXEnhancedUISession(AXUIElementCreateApplication(stale.pid)))
             defer { axApp.destroy() }
             let execution = AppAXFrameDrainExecution(
                 writer: AppAXFrameBatchWriter(
@@ -263,7 +263,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
             )
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
-            axApp: AXUIElementCreateApplication(request.pid),
+            axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(request.pid)),
             isCancelled: { false }
         )
         AppAXContextRuntimeMetrics.shared.endCapture()
@@ -299,7 +299,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
             )
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
-            axApp: AXUIElementCreateApplication(request.pid)
+            axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(request.pid))
         ) {
             cancellationChecks += 1
             return cancellationChecks == 2
@@ -316,24 +316,26 @@ final class AppAXFrameMailboxTests: XCTestCase {
     }
 
     func testEnhancedUICacheExpiryRenewalAndPersistentPromotion() {
+        let lifetime = LockedEnhancedUIStateMap.disabledStateLifetime
+        let instant = Duration.nanoseconds(1)
         let initialNow = ContinuousClock.now
         let now = Mutex(initialNow)
         let cache = LockedEnhancedUIStateMap(clock: { now.withLock { $0 } })
         let pid = pid_t(410_203)
         cache.store(false, for: pid)
         XCTAssertEqual(cache.state(for: pid), false)
-        now.withLock { $0 = initialNow.advanced(by: .milliseconds(999)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime - instant) }
         XCTAssertEqual(cache.state(for: pid), false)
-        now.withLock { $0 = initialNow.advanced(by: .seconds(1)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime) }
         XCTAssertNil(cache.state(for: pid))
         XCTAssertNil(cache.state(for: pid))
         cache.store(false, for: pid)
-        now.withLock { $0 = initialNow.advanced(by: .milliseconds(1_999)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime * 2 - instant) }
         XCTAssertEqual(cache.state(for: pid), false)
-        now.withLock { $0 = initialNow.advanced(by: .seconds(2)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime * 2) }
         XCTAssertNil(cache.state(for: pid))
         cache.store(true, for: pid)
-        now.withLock { $0 = initialNow.advanced(by: .seconds(10_000)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime * 10_000) }
         XCTAssertEqual(cache.state(for: pid), true)
         cache.store(false, for: pid)
         XCTAssertEqual(cache.state(for: pid), true)
@@ -583,7 +585,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
             )
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
-            axApp: AXUIElementCreateApplication(request.pid),
+            axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(request.pid)),
             isCancelled: { false }
         )
     }

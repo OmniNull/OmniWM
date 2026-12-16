@@ -52,6 +52,7 @@ struct MonitorArrangementTile: View {
     }
 
     private var accessibilityName: String {
+        let name = displayLabel?.accessibilityName ?? fallbackName
         guard let identifierNumber else { return name }
         return "Display \(identifierNumber), \(name)"
     }

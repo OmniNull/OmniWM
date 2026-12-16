@@ -513,7 +513,7 @@ import XCTest
             }
             XCTAssertTrue(
                 containsObservations(requiredObservations, in: texts),
-                "\(name): missing individual observations \(requiredObservations); rendered \(texts)"
+                "\(name): missing labels \(requiredObservations); rendered \(texts)"
             )
             for text in forbiddenText {
                 XCTAssertFalse(
@@ -612,8 +612,14 @@ import XCTest
 
         private func containsObservations(_ required: [String], in texts: [String]) -> Bool {
             let observations = Set(texts.map(normalizedText))
-            let combined = normalizedText(required.joined(separator: " "))
-            return required.allSatisfy { observations.contains(normalizedText($0)) || observations.contains(combined) }
+            let labels = required.map(normalizedText)
+            func matches(_ remaining: ArraySlice<String>) -> Bool {
+                if remaining.isEmpty { return true }
+                return remaining.indices.contains { end in
+                    observations.contains(remaining[...end].joined(separator: " ")) && matches(remaining[(end + 1)...])
+                }
+            }
+            return matches(labels[...])
         }
 
         private func normalizedText(_ text: String) -> String {

@@ -208,7 +208,7 @@ final class TabRailInteractionTests: XCTestCase {
     func testSettledUpdatesAfterAnimationMoveInWindowServerAndKeepGeometryReadersCurrent() throws {
         let manager = TabRailManager(motionPolicy: MotionPolicy(animationsEnabled: false))
         defer { manager.removeAll() }
-        let tileFrame = try onScreenTileFrame()
+        let tileFrame = try onScreenTileFrame().offsetBy(dx: 0.25, dy: 0.5)
         var info = replacing(makeInfo(count: 2), tileFrame: tileFrame)
         manager.updateRails([info])
         let window = try XCTUnwrap(manager.existingWindow(for: info.key) as? TabRailWindow)
@@ -218,6 +218,7 @@ final class TabRailInteractionTests: XCTestCase {
 
         let animatedTile = tileFrame.offsetBy(dx: 45, dy: 10)
         manager.applyAnimationGeometry([.init(key: info.key, tileFrame: animatedTile, visibleTileFrame: animatedTile)])
+        XCTAssertEqual(window.appliedFrame, realizedFrame.offsetBy(dx: 45, dy: 10))
         info = replacing(info, tileFrame: animatedTile)
         manager.updateRails([info])
         XCTAssertEqual(window.frame, realizedFrame)

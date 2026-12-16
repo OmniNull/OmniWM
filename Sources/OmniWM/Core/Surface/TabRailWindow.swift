@@ -135,7 +135,9 @@ class TabRailWindow: NSPanel {
             for: info.visibleTileFrame, tabCount: info.tabCount, style: style, displayFrame: info.displayFrame
         )
         let placedFrame = appliedFrame
-        if self.style != style || frame != lastFrame || frame != placedFrame || !isOrderedIn {
+        let settledFrame = Self.appKitPlacement(of: frame)
+        let needsPlacement = lastFrame != settledFrame || placedFrame != settledFrame
+        if self.style != style || needsPlacement || !isOrderedIn {
             dismissHover()
         }
         self.style = style
@@ -152,17 +154,15 @@ class TabRailWindow: NSPanel {
             return
         }
 
-        let accessibilityGeometryChanged = animationGeometryNeedsAccessibilityRefresh || placedFrame != frame
-        let settledFrame = Self.appKitPlacement(of: frame)
-        if lastFrame != frame || placedFrame != settledFrame {
+        if needsPlacement {
             if !canKeepWindowServerPlacement(at: settledFrame) || !placeInWindowServer(settledFrame) {
                 setFrameReconcilingWindowServer(frame)
             }
-            lastFrame = frame
+            lastFrame = settledFrame
         }
         railView.update(tabs: info.normalizedTabs, activeVisualIndex: clampedActiveVisualIndex, style: style)
 
-        if accessibilityGeometryChanged {
+        if animationGeometryNeedsAccessibilityRefresh || placedFrame != settledFrame {
             railView.refreshAccessibilityFrames()
         }
         animationGeometryNeedsAccessibilityRefresh = false
@@ -183,10 +183,11 @@ class TabRailWindow: NSPanel {
     func updateAnimationGeometry(_ command: TabRailGeometryCommand) {
         guard let currentInfo, currentInfo.key == command.key else { return }
         visibleTileFrame = command.visibleTileFrame
-        let frame = TabRailPlacement.frame(
-            for: command.visibleTileFrame, tabCount: currentInfo.tabCount, style: style,
-            displayFrame: command.displayFrame
+        let target = TabRailPlacement.frame(
+            for: Self.appKitPlacement(of: command.visibleTileFrame),
+            tabCount: currentInfo.tabCount, style: style, displayFrame: command.displayFrame
         )
+        let frame = Self.appKitPlacement(of: target)
         guard frame.width > 1, frame.height > 1 else {
             dismissHover()
             orderOutOfWindowServer()

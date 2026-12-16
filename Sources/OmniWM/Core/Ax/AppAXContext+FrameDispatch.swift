@@ -7,6 +7,28 @@ import Dispatch
 import Foundation
 
 extension AppAXContext {
+    func makeFrameDrainExecution(drainId: UInt64, lane: AppAXFrameLane) -> AppAXFrameDrainExecution {
+        AppAXFrameDrainExecution(
+            writer: frameDelivery.writer(
+                trace: .init(
+                    context: writeMetricsToken,
+                    bundleId: AXWriteLatencyTrace.shared.isActive ? nsApp.bundleIdentifier : nil,
+                    lane: lane,
+                    drainId: drainId
+                )
+            ),
+            axApp: axApp,
+            holdEnhancedUI: lane == .ordinary && frameDelivery.animationDisplay != nil
+        )
+    }
+
+    func endAnimation(on display: CGDirectDisplayID) {
+        guard frameDelivery.endAnimation(on: display), let appThread = axThread else { return }
+        appThread.runInLoopAsync { [axApp] _ in
+            axApp.valueIfExists?.restoreNow()
+        }
+    }
+
     func unsuppressFrameWrites(for windowIds: [Int]) {
         guard !windowIds.isEmpty else { return }
         for windowId in windowIds {
@@ -23,6 +45,7 @@ extension AppAXContext {
 
     func setFramesBatch(
         _ frames: [AXFrameApplicationRequest],
+        animationDisplay: CGDirectDisplayID? = nil,
         completion: @escaping @MainActor ([AXFrameApplyResult]) -> Void
     ) {
         guard let thread = axThread else {
@@ -31,6 +54,7 @@ extension AppAXContext {
         }
         let outcome = frameDelivery.enqueueFrames(
             frames,
+            animationDisplay: animationDisplay,
             callbackGeneration: callbackGeneration,
             completion: completion
         )

@@ -87,6 +87,16 @@ struct NiriColumnSummary: Equatable {
         self.viewport = viewport
         self.displayModes = displayModes
     }
+
+    static func columnIndices(in columns: [NiriProjectedColumn]) -> [WindowToken: Int] {
+        var columnIndexByToken: [WindowToken: Int] = [:]
+        for (offset, column) in columns.enumerated() {
+            for window in column.windows {
+                columnIndexByToken[window.token] = offset + 1
+            }
+        }
+        return columnIndexByToken
+    }
 }
 
 extension NiriLayoutEngine {
@@ -96,14 +106,8 @@ extension NiriLayoutEngine {
         geometry: NiriSizingGeometry?
     ) -> NiriColumnSummary {
         let columns = projectedColumns(in: workspaceId)
-        var columnIndexByToken: [WindowToken: Int] = [:]
-        for (offset, column) in columns.enumerated() {
-            for window in column.windows {
-                columnIndexByToken[window.token] = offset + 1
-            }
-        }
         return NiriColumnSummary(
-            columnIndexByToken: columnIndexByToken,
+            columnIndexByToken: NiriColumnSummary.columnIndices(in: columns),
             viewport: geometry.map { viewportRelations(of: columns, in: workspaceId, state: state, geometry: $0) },
             displayModes: columns.map { $0.column.displayMode }
         )

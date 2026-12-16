@@ -108,5 +108,8 @@ OmniWM checks for updates by default:
 
 - On launch, OmniWM polls the latest GitHub release at most once per day.
 - OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app zip from GitHub, checks it against the SHA-256 digest GitHub publishes for it, checks that the new app carries the release's version and is signed and notarized by the same Developer ID as the running copy, swaps the bundle in place and relaunches. If you cancel the quit, the new version starts on the next launch. The button only appears when the release has an app zip and OmniWM can write to its own bundle, so Nix store and other read-only installs keep the manual actions.
-- When a newer release is available, OmniWM shows a centered popup with release notes and actions for `Install and Relaunch` (when available), `Open Release Page`, `Copy brew upgrade omniwm`, `Skip This Version`, and `Not Now`.
+- The update popup shows release notes and lets you install the update (when available), open the release page, or copy the Homebrew command for your channel.
+- `Skip This Version` stops automatic reminders for that release. You can still check for it manually.
 - You can control this from **Settings > General > Updates** or trigger a manual check from the status bar menu with `Check for Updates...`.
+
+**Unreleased** (available when building from `main`). Choose `Not Now`, press Escape, or close the popup to dismiss it until the next check. The `Copy Command` button now sits beside the Homebrew command.

@@ -62,7 +62,7 @@ struct GeneralSettingsTab: View {
                 .disabled(updateCoordinator == nil)
 
                 SettingsCaption(
-                    "OmniWM checks the latest GitHub release once per day on launch. Updates stay manual and the popup includes both the GitHub page and the Homebrew command."
+                    "When enabled, OmniWM checks GitHub on launch at most once a day. You choose whether to install an update."
                 )
             }
             .id("Updates")
