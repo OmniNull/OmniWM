@@ -13,8 +13,7 @@ final class WorkspaceBarManagerTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let root = TestTemporaryDirectory.make()
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

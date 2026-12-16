@@ -37,8 +37,7 @@ enum WindowAdmissionTestSupport {
         ),
         ownedWindowRegistry: OwnedWindowRegistry = .shared
     ) -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: prefix)
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

@@ -679,8 +679,7 @@ final class WorkspaceBarDataSourceTests: XCTestCase {
     }
 
     private func makeSettingsStore() -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMWorkspaceBarDataSourceTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMWorkspaceBarDataSourceTests")
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

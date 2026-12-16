@@ -681,8 +681,7 @@ final class OverviewSelectionUXTests: XCTestCase {
         remoteWindowCount: Int = 0,
         orientation: Monitor.Orientation = .horizontal
     ) throws -> Fixture {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewSelectionUX-\(UUID().uuidString)", isDirectory: true)
+        let directory = TestTemporaryDirectory.make(prefix: "OmniWMOverviewSelectionUX")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
             runtimeState: RuntimeStateStore(directory: directory.appendingPathComponent("state"), deferSaves: false),

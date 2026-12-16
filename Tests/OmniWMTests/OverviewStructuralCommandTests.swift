@@ -1578,8 +1578,7 @@ final class OverviewStructuralCommandTests: XCTestCase {
     }
 
     private func makeFixture(layouts: [LayoutType]) throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewStructuralCommandTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMOverviewStructuralCommandTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

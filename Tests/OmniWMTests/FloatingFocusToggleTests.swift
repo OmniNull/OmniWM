@@ -166,8 +166,7 @@ final class FloatingFocusToggleTests: XCTestCase {
             name: "FloatingFocusToggle 2"
         )
         let monitors = secondMonitor ? [monitor, monitor2] : [monitor]
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("FloatingFocusToggleTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "FloatingFocusToggleTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

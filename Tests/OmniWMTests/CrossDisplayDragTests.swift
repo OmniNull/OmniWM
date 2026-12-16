@@ -1322,8 +1322,7 @@ final class CrossDisplayDragTests: XCTestCase {
         orientations: [Monitor.Orientation]? = nil,
         frames: [CGRect]? = nil
     ) throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("CrossDisplayDragTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "CrossDisplayDragTests")
         let monitors = layouts.indices.map { index in
             let displayId = CGDirectDisplayID(720_000 + index)
             let frame = frames?[index]

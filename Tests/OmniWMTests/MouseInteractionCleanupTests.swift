@@ -98,8 +98,7 @@ final class MouseInteractionCleanupTests: NiriInteractionTestCase {
 
     @MainActor
     private func makeController() -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MouseInteractionTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "MouseInteractionTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config"),

@@ -13,8 +13,7 @@ enum ShellFontFixture {
 
     static let layer: URL? = {
         let source = ShellStyleFixture.directory.appendingPathComponent("vitreus/fonts/\(fileName)")
-        let layer = FileManager.default.temporaryDirectory
-            .appendingPathComponent("omnishell-fonts-\(UUID().uuidString)", isDirectory: true)
+        let layer = TestTemporaryDirectory.makeProcessScoped(prefix: "omnishell-fonts")
         let fonts = layer.appendingPathComponent("fonts", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: fonts, withIntermediateDirectories: true)

@@ -389,11 +389,7 @@ final class NiriInitialContainerPrimarySpanTests: XCTestCase {
 
     @MainActor
     private func makeController() -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "OmniWMNiriInitialContainerPrimarySpanTests-\(UUID().uuidString)",
-                isDirectory: true
-            )
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMNiriInitialContainerPrimarySpanTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

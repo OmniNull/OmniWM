@@ -75,8 +75,7 @@ final class OverviewWorkspaceCreationTests: XCTestCase {
     private func makeFixture(
         workspaceNames: [String], secondaryWorkspaceNames: [String] = []
     ) -> (controller: WMController, monitors: [Monitor]) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewWorkspaceCreation-\(UUID().uuidString)", isDirectory: true)
+        let directory = TestTemporaryDirectory.make(prefix: "OmniWMOverviewWorkspaceCreation")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
             runtimeState: RuntimeStateStore(directory: directory.appendingPathComponent("state"), deferSaves: false),

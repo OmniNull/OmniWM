@@ -213,8 +213,7 @@ final class AppRuleTests: XCTestCase {
 
     @MainActor
     func testAppRulesRevisionChangesOnlyForDistinctRules() {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMRuleRevision-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMRuleRevision")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

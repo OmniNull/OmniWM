@@ -684,8 +684,7 @@ extension WorkspaceMoveFocusBehaviorTests {
         layout: LayoutType,
         followsFocus: Bool
     ) throws -> MonitorMoveFixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("WorkspaceMonitorMoveFocusBehaviorTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "WorkspaceMonitorMoveFocusBehaviorTests")
         let sourceFrame = CGRect(x: 0, y: 0, width: 1600, height: 900)
         let targetFrame = CGRect(x: 1600, y: 0, width: 1600, height: 900)
         let sourceMonitor = Monitor(
@@ -795,8 +794,7 @@ extension WorkspaceMoveFocusBehaviorTests {
         layouts: [LayoutType],
         followsFocus: Bool
     ) throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("WorkspaceMoveFocusBehaviorTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "WorkspaceMoveFocusBehaviorTests")
         let settings = makeSettings(root: root, layouts: layouts, followsFocus: followsFocus)
 
         let focusRecorder = FocusRecorder()

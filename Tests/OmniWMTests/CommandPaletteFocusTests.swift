@@ -1574,7 +1574,7 @@ final class CommandPaletteFocusTests: XCTestCase {
 
 @MainActor
 final class CommandPaletteFocusFixture {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("OmniWMPaletteFocusTests-\(UUID())")
+    let root = TestTemporaryDirectory.make(prefix: "OmniWMPaletteFocusTests")
     let controller: WMController
     let palette: CommandPaletteController
     let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())

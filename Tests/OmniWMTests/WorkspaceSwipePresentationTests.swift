@@ -1994,7 +1994,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     }
 
     private func makeSettings() -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestTemporaryDirectory.make()
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config"),

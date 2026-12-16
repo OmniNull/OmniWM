@@ -44,8 +44,7 @@ final class FullRescanReadmissionTests: XCTestCase {
     }
 
     private func makeManager() -> WorkspaceManager {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMFullRescanTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMFullRescanTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

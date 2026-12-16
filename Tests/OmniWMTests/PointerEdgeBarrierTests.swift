@@ -981,8 +981,7 @@ final class PointerEdgeBarrierTests: XCTestCase {
     }
 
     private func controllerWithFin() -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMPointerEdge-\(UUID().uuidString)")
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMPointerEdge")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config"),

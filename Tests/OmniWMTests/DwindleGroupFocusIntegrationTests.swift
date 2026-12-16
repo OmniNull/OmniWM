@@ -1334,8 +1334,7 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
     private func makeController(
         onFront: @escaping (pid_t, UInt32) -> Void
     ) -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMDwindleGroupFocusTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMDwindleGroupFocusTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

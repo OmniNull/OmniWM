@@ -29,8 +29,7 @@ final class OverviewStripAutoScrollTests: XCTestCase {
         frame: CGRect = CGRect(x: 0, y: 0, width: 1280, height: 900),
         workspaceCount: Int = 1
     ) throws -> Fixture {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewStripAutoScrollTests-\(UUID().uuidString)", isDirectory: true)
+        let directory = TestTemporaryDirectory.make(prefix: "OmniWMOverviewStripAutoScrollTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
             runtimeState: RuntimeStateStore(directory: directory.appendingPathComponent("state"), deferSaves: false),

@@ -117,8 +117,7 @@ final class MonitorNeighborAxesTests: XCTestCase {
 final class ObservedMinSizeCapTests: XCTestCase {
     @MainActor
     func testObservedOversizedMinCannotOverrideNoBleedCap() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMObservedMinCapTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMObservedMinCapTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

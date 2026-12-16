@@ -152,8 +152,7 @@ final class WindowMoveIPCIntegrationTests: XCTestCase {
     }
 
     private func makeFixture(followsFocus: Bool) throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("WindowMoveIPCIntegrationTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "WindowMoveIPCIntegrationTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),
