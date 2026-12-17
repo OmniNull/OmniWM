@@ -37,6 +37,7 @@ extension WMController {
         recovery.sessionAllowsRetry = { [weak self] in
             guard let self else { return false }
             return hasStartedServices && isEnabled && !isLockScreenActive
+                && lockScreenObserver.screenLockedProvider() != true
         }
         recovery.onChange = { [weak self] in self?.refreshInputTapStatus() }
     }

@@ -118,12 +118,17 @@ final class InputTapRecoveryTests: XCTestCase {
                 if attempts == 2 { recovery?.clear() }
             }
             let pending = try XCTUnwrap(recovery.retryTask)
-            controller.isLockScreenActive = true
+            controller.lockScreenObserver.screenLockedProvider = { true }
+            XCTAssertFalse(controller.isLockScreenActive)
             await pending.value
             controller.retryInputTaps()
             XCTAssertEqual(attempts, 0)
             XCTAssertFalse(recovery.needsAttention)
             XCTAssertNil(controller.inputTapIssue)
+            controller.isLockScreenActive = true
+            controller.lockScreenObserver.screenLockedProvider = { false }
+            controller.retryInputTaps()
+            XCTAssertEqual(attempts, 0)
             controller.isLockScreenActive = false
             controller.retryInputTaps()
             XCTAssertEqual(attempts, 1)
@@ -210,6 +215,7 @@ final class InputTapRecoveryTests: XCTestCase {
 
     func testPersistentMouseFailureSurfacesOnceAndClearsAfterManualRetry() async throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "InputTapRecovery")
+        controller.lockScreenObserver.screenLockedProvider = { false }
         let recovery = controller.mouseEventHandler.tapRecovery
         controller.hasStartedServices = true
         defer {
