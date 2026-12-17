@@ -214,18 +214,21 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
               let (app, content) = currentSource, !app.isTerminated
         else { return }
 
-        if !app.isActive {
+        let canRetry = { app.isActive && !app.isTerminated }
+        if app.isActive {
+            pressMenuItem(
+                element, path: Self.uniqueTitlePath(of: sender), pid: app.processIdentifier,
+                content: content, canRetry: canRetry
+            )
+        } else {
             let path = Self.uniqueTitlePath(of: sender)
             app.activate(options: [])
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.appActivationDelay) {
                 guard !app.isTerminated else { return }
-                self.pressAfterActivation(
-                    element, path: path, pid: app.processIdentifier, content: content,
-                    canRetry: { app.isActive && !app.isTerminated }
+                self.pressMenuItem(
+                    element, path: path, pid: app.processIdentifier, content: content, canRetry: canRetry
                 )
             }
-        } else {
-            performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
         }
     }
 
@@ -242,12 +245,12 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         return path
     }
 
-    func pressAfterActivation(
-        _ element: AXUIElement, path: [String]?, pid: pid_t, content: MenuContent,
+    func pressMenuItem(
+        _ element: AXUIElement, path: @autoclosure () -> [String]?, pid: pid_t, content: MenuContent,
         canRetry: () -> Bool,
         press: (AXUIElement) -> AXError = { performAXAction($0, kAXPressAction, noteKey: "performPressFailed") }
     ) {
-        guard press(element) == .invalidUIElement, let path, !path.isEmpty, canRetry() else { return }
+        guard press(element) == .invalidUIElement, canRetry(), let path = path(), !path.isEmpty else { return }
         var level = menuLoader(pid, content, nil, nil)
         for (index, title) in path.enumerated() {
             guard case let .loaded(items) = level else { return }
