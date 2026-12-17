@@ -39,7 +39,8 @@ alt + shift - tab : omniwmctl command window-switcher previous
 - While it is open, more `next` or `previous` calls move the selection in the same session. Hotkey managers such as skhd get the first chance to handle their bindings. The switcher handles `Tab`, the arrow keys, `Return`, `Escape`, `S` and `W` when those keys reach it.
 - If no modifier is held, as in a script, or the key is released before the command arrives, the command switches once and leaves no panel open.
 - An optional third word sets the scope for that opening: `active-workspace`, `visible-workspaces` or `all-workspaces`. Without it, the switcher uses the remembered scope. While it is open, the scope word is ignored.
-- A one-shot call with no target returns `not_found`. A call that leaves the selection or focus unchanged, or is blocked by the open Command Palette, returns `no_change`.
+- A one-shot call with no target returns `not_found`. An unchanged selection, an already focused target with no pending focus change, or an open Command Palette returns `no_change`.
+- For a one-shot switch, `executed` means OmniWM accepted the request. When restoring a minimized window or unhiding an app, OmniWM can return before macOS gives the window focus. If the window does not reappear in time or you move focus elsewhere, the request can expire or be superseded. Scripts that depend on focus can check `omniwmctl query windows --fields id,is-focused` before continuing.
 
 Watching for the modifier release uses OmniWM's input event tap, which needs Input Monitoring permission. Without it, the command switches once.
 

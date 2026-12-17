@@ -203,6 +203,26 @@ final class AppRevealFocusTests: XCTestCase {
         XCTAssertNil(manager.pendingFocusedToken)
     }
 
+    func testExpiredRestoreDoesNotFocusALateReopeningWindow() throws {
+        let fixture = try makeFixture(pid: 91_035, windowId: 91_135)
+        let controller = fixture.controller
+        let handler = makeHandler(controller: controller) { _ in false }
+        let events = controller.axEventHandler
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertTrue(events.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertTrue(handler.focusWindowFromBar(handle: fixture.handle))
+        let intent = try XCTUnwrap(controller.intentLedger.lastIntent {
+            guard case let .appRevealFocus(payload) = $0.kind else { return false }
+            return payload.token == fixture.token
+        })
+
+        controller.deadlineWheel.cancel(intentId: intent.id)
+        events.handleIntentExpired(intent.id)
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(false, token: fixture.token))
+        XCTAssertEqual(controller.intentLedger.intent(id: intent.id)?.phase, .expired)
+        XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+    }
+
     func testBarSelectionLeavesWindowMinimizedWhenRestoreIsRefused() throws {
         let fixture = try makeFixture(pid: 91_031, windowId: 91_131)
         let handler = makeHandler(
