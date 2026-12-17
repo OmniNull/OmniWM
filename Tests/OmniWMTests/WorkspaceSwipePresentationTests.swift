@@ -541,17 +541,25 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let duration = slideDuration(controller)
         let manager = controller.workspaceManager
         let next = try XCTUnwrap(manager.nextWorkspaceInOrder(on: monitor.id, from: source, wrapAround: true))
+        let previous = manager.onSessionStateChanged
+        var previewVisibleAtCommit: Bool?
+        manager.onSessionStateChanged = { scope in
+            defer { previous?(scope) }
+            guard previewVisibleAtCommit == nil, manager.activeWorkspace(on: monitor.id)?.id == next.id else { return }
+            let panel = controller.ownedWindowRegistry.visibleWindows(kind: .workspaceSwipe).first
+            let info = panel.flatMap {
+                CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID($0.windowNumber)) as? [[String: Any]]
+            }
+            previewVisibleAtCommit = info?.first?[kCGWindowIsOnscreen as String] as? Bool ?? false
+        }
 
         XCTAssertTrue(swipe.animateSwitch(to: next.id, on: monitor.id, isNext: true))
+        manager.onSessionStateChanged = previous
 
+        XCTAssertEqual(previewVisibleAtCommit, true)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, next.id)
         let flight = try XCTUnwrap(swipe.flights[monitor.id])
         XCTAssertTrue(flight.isKeyboard)
-        let panel = try XCTUnwrap(controller.ownedWindowRegistry.visibleWindows(kind: .workspaceSwipe).first)
-        let info = CGWindowListCopyWindowInfo(
-            .optionIncludingWindow, CGWindowID(panel.windowNumber)
-        ) as? [[String: Any]]
-        XCTAssertEqual(info?.first?[kCGWindowIsOnscreen as String] as? Bool, true)
         XCTAssertNil(swipe.flight)
         XCTAssertTrue(swipe.hasDisplayWork(monitor.displayId))
 
