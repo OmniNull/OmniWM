@@ -378,6 +378,21 @@ final class AppRuleTests: XCTestCase {
         assertUnrelatedSelectionState(draft)
     }
 
+    func testSelectingAnApplicationWithAnInvalidBundleIdUsesItsName() {
+        let identifier = "Viewer 1.2-arm64"
+        XCTAssertNotNil(AppRuleDraft(bundleId: identifier).bundleIdError)
+
+        var draft = AppRuleDraft(bundleId: "com.example.Previous")
+        draft.layoutAction = .float
+        draft.selectApplication(bundleId: identifier, appName: "Viewer")
+
+        XCTAssertTrue(draft.isValid)
+        let rule = draft.makeRule()
+        XCTAssertEqual(rule.bundleId, "")
+        XCTAssertEqual(rule.appNameSubstring, "Viewer")
+        XCTAssertEqual(rule.layout, .float)
+    }
+
     func testInitialContainerPrimarySpanPercentConversionHandlesFractionsAndExtremeValues() {
         let proportion = 0.5555
         let percent = AppRulePrimarySpanPercent.percent(from: proportion)

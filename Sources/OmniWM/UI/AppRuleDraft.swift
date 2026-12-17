@@ -162,7 +162,7 @@ struct AppRuleDraft: Identifiable, Equatable {
     }
 
     static func guided(from snapshot: WindowDecisionDebugSnapshot) -> AppRuleDraft? {
-        let bundleId = trimmedRuleValue(snapshot.bundleId)
+        let bundleId = matchableBundleId(snapshot.bundleId)
         let appName = trimmedRuleValue(snapshot.appName)
         guard bundleId != nil || appName != nil else { return nil }
 
@@ -246,7 +246,7 @@ struct AppRuleDraft: Identifiable, Equatable {
     }
 
     mutating func selectApplication(bundleId: String?, appName: String) {
-        if let bundleId {
+        if let bundleId = matchableBundleId(bundleId) {
             self.bundleId = bundleId
             appNameMatcherEnabled = false
             appNameSubstring = ""
@@ -334,6 +334,11 @@ enum AppRuleDraftValidation {
     static func titleRegexError(for pattern: String?) -> String? {
         IPCRuleValidator.invalidRegexMessage(for: trimmedRuleValue(pattern))
     }
+}
+
+private func matchableBundleId(_ value: String?) -> String? {
+    guard let id = trimmedRuleValue(value), IPCRuleValidator.bundleIdError(for: id) == nil else { return nil }
+    return id
 }
 
 private func trimmedRuleValue(_ value: String?) -> String? {
