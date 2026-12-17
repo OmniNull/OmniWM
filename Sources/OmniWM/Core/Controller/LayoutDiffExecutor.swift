@@ -107,6 +107,7 @@ final class LayoutDiffExecutor {
             isAnimationTick: plan.isAnimationTick,
             isInteractiveResize: plan.isInteractiveResize,
             displayId: monitor.displayId,
+            workspaceId: plan.workspaceId,
             refreshController: refreshController,
             controller: controller
         )
@@ -123,6 +124,7 @@ final class LayoutDiffExecutor {
         isAnimationTick: Bool,
         isInteractiveResize: Bool = false,
         displayId: CGDirectDisplayID? = nil,
+        workspaceId: WorkspaceDescriptor.ID? = nil,
         refreshController: LayoutRefreshController? = nil,
         controller: WMController
     ) {
@@ -135,10 +137,10 @@ final class LayoutDiffExecutor {
         }
         guard isInteractiveResize else {
             let animationDisplay: CGDirectDisplayID?
-            if isAnimationTick, let displayId, let refreshController,
-               refreshController.layoutState.displayLinksByDisplay.index(forKey: displayId) != nil
-            {
-                animationDisplay = displayId
+            if let displayId, let refreshController {
+                animationDisplay = refreshController.frameAnimationDisplay(
+                    on: displayId, in: workspaceId, isAnimationTick: isAnimationTick
+                )
             } else {
                 animationDisplay = nil
             }

@@ -210,6 +210,8 @@ final class EventInterpreter: EventIntakeSink {
     ) {
         switch event {
         case let .activated(pid):
+            // The app may have timed out at link teardown and activate without another frame.
+            AppAXContextRegistry.contexts[pid]?.restoreEnhancedUIIfIdle()
             controller.axEventHandler.handleAppActivation(
                 pid: pid,
                 source: .workspaceDidActivateApplication
