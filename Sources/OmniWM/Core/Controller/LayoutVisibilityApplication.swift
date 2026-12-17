@@ -72,11 +72,21 @@ struct LayoutVisibilityApplication {
     }
 
     private func incomingColumnWindowIds() -> Set<Int>? {
+        let immediate = plan.monitor.orientation == .horizontal && !controller.motionPolicy.animationsEnabled
         guard !hiddenEntries.isEmpty, plan.isActiveWorkspace,
               !plan.isAnimationTick, !plan.isSlideInFlight, !plan.isInteractiveResize, !plan.isInteractiveMove,
-              !restoreEntries.isEmpty || !controller.axManager.deferredParkRequests.isEmpty,
+              immediate || !restoreEntries.isEmpty || !controller.axManager.deferredParkRequests.isEmpty,
               controller.isNiriStrip(plan.workspaceId) else { return nil }
         var incoming = controller.axManager.deferredParkDependencies(for: hiddenTokens)
+        // A column in the previous reveal margin has a frame change but no restore.
+        // Only outstanding writes to visible targets can hold up a park.
+        if immediate {
+            for (token, frame) in frameChangeByToken
+                where !hiddenTokens.contains(token) && frame.intersects(plan.monitor.workingFrame)
+            {
+                incoming.insert(token.windowId)
+            }
+        }
         for (entry, hidden) in restoreEntries
             where hidden.offscreenSide != nil && entry.axRef != nil && frameChangeByToken[entry.token] != nil
         {

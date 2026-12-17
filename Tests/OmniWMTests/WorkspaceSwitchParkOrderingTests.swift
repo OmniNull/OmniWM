@@ -15,6 +15,14 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
     private let incomingWindowId = 818_102
 
     func testNiriColumnParkWaitsForTheIncomingColumnInTheSameWorkspace() async throws {
+        try await checkColumnPark(incomingWasParked: true)
+    }
+
+    func testImmediateNiriColumnParkWaitsForAnIncomingWindowFromTheRevealMargin() async throws {
+        try await checkColumnPark(incomingWasParked: false)
+    }
+
+    private func checkColumnPark(incomingWasParked: Bool) async throws {
         let created = try await AppAXContextRegistry.getOrCreate(.current, pid: incomingPid)
         let context = try XCTUnwrap(created)
         defer { context.destroy() }
@@ -35,16 +43,22 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         _ = WindowAdmissionTestSupport.track(incoming, in: workspace, controller: controller)
         let column = frame.insetBy(dx: 32, dy: 16)
         controller.layoutRefreshController.fastFrameProvider = { _, _ in column }
-        manager.setHiddenState(HiddenState(
-            proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .layoutTransient(.left)
-        ), for: incoming)
+        var visibility: [LayoutVisibilityChange] = [.hide(outgoing, side: .right)]
+        if incomingWasParked {
+            manager.setHiddenState(HiddenState(
+                proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .layoutTransient(.left)
+            ), for: incoming)
+            visibility.append(.show(incoming))
+        } else {
+            controller.motionPolicy.animationsEnabled = false
+        }
         let snapshot = LayoutMonitorSnapshot(
             monitorId: monitor.id, displayId: displayId, frame: frame, visibleFrame: frame,
             workingFrame: column, fullscreenLayoutFrame: frame, scale: 1, orientation: .horizontal
         )
         let diff = WorkspaceLayoutDiff(
             frameChanges: [.init(token: incoming, frame: column, forceApply: false)],
-            visibilityChanges: [.hide(outgoing, side: .right), .show(incoming)]
+            visibilityChanges: visibility
         )
         var plan = WorkspaceLayoutPlan(
             workspaceId: workspace, monitor: snapshot, sessionPatch: .init(workspaceId: workspace, viewportState: nil),
@@ -64,6 +78,7 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         XCTAssertNil(manager.hiddenState(for: incoming))
         XCTAssertEqual(controller.axManager.pendingFrameWrite(for: incomingWindowId), column)
         XCTAssertNotNil(controller.axManager.pendingParkFrameRequest(for: outgoingWindowId))
+        XCTAssertTrue(controller.axManager.hasDeferredPark(for: outgoingWindowId))
 
         let adjusted = column.insetBy(dx: 8, dy: 0)
         plan.diff.visibilityChanges = [.hide(outgoing, side: .right)]
