@@ -9,6 +9,7 @@ struct WorkspaceBarView: View {
     let model: WorkspaceBarModel
     var slice: WorkspaceBarIslandSlice = .all
     @Bindable var motionPolicy: MotionPolicy
+    var fitsOverflow = false
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
 
@@ -30,6 +31,7 @@ struct WorkspaceBarView: View {
             slice: slice,
             hiddenBarJoinEdge: slice == .secondary ? nil : model.hiddenBarJoinEdge,
             zones: model.zones,
+            fitsOverflow: fitsOverflow,
             animationsEnabled: motionPolicy.animationsEnabled,
             shellSurface: shellSurface,
             shaderBackground: shaderBackground
@@ -73,6 +75,7 @@ private struct WorkspaceBarContentView: View {
     var slice: WorkspaceBarIslandSlice = .all
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
+    var fitsOverflow = false
     let animationsEnabled: Bool
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
@@ -102,9 +105,14 @@ private struct WorkspaceBarContentView: View {
             .environment(\.layoutDirection, .leftToRight)
     }
 
+    private var layoutZones: WorkspaceBarZones? {
+        if let zones { return zones }
+        return fitsOverflow ? WorkspaceBarZones(notch: nil, mode: .off) : nil
+    }
+
     @ViewBuilder
     private var widgets: some View {
-        if let zones {
+        if let zones = layoutZones {
             WorkspaceBarZoneLayout(zones: zones, vertical: snapshot.orientation.isVertical) {
                 slots
             }
@@ -121,7 +129,7 @@ private struct WorkspaceBarContentView: View {
     private var slots: some View {
         ForEach(ShellLane.allCases, id: \.self) { lane in
             ForEach(slice.shellWidgets(in: snapshot, lane: lane)) { widget in
-                ShellWidgetSlot(widget: widget, view: shellSurface?(widget.id), cuttable: zones != nil)
+                ShellWidgetSlot(widget: widget, view: shellSurface?(widget.id), cuttable: layoutZones != nil)
                     .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
                     .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
                     .layoutValue(key: WorkspaceBarZoneLayout.Stops.self, value: widget.stops)

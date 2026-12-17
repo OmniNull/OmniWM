@@ -126,6 +126,43 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         XCTAssertEqual(island.lastAppliedFrame, retargeted)
     }
 
+    func testCrowdedSplitPanelStaysInsideItsAssignedFrame() throws {
+        guard let screen = NSScreen.screens.first else {
+            throw MissingTestPrerequisite("Requires an NSScreen to check the actual panel frame")
+        }
+        let fixture = makeFixture()
+        let instance = fixture.instance
+        let island = instance.primary
+        let panel = island.panel
+        defer { panel.close() }
+        panel.targetScreen = screen
+        let slot = WorkspaceBarShellWidget(
+            id: "workspaces", size: CGSize(width: 1400, height: 20), lane: .leading, island: .secondary
+        )
+        let content = NSView()
+        island.hostingView.rootView = WorkspaceBarView(
+            model: instance.model, slice: .secondary, motionPolicy: MotionPolicy(animationsEnabled: false),
+            shellSurface: { _ in content }
+        )
+        let frame = CGRect(x: screen.frame.midX + 8, y: screen.visibleFrame.maxY - 24, width: 320, height: 24)
+        island.applyFrame(frame) { $0.setFrame($1, display: true) }
+        instance.updateSnapshot(instance.model.snapshot.replacingShellWidgets([slot]))
+        island.applyFrame(frame, fittingWidth: slot.size.width + 8) { _, _ in
+            XCTFail("The panel frame did not change")
+        }
+        panel.layoutIfNeeded()
+        island.hostingView.layoutSubtreeIfNeeded()
+        XCTAssertEqual(panel.frame, frame)
+        XCTAssertEqual(island.hostingView.frame.width, frame.width)
+        let clip = try XCTUnwrap(content.superview as? ShellWidgetClipView)
+        XCTAssertEqual(clip.bounds.width, frame.width - 8)
+        XCTAssertEqual(content.frame.width, slot.size.width)
+        island.applyFrame(frame, fittingWidth: frame.width) { _, _ in
+            XCTFail("The panel frame did not change")
+        }
+        XCTAssertFalse(island.hostingView.rootView.fitsOverflow)
+    }
+
     func testFrameApplicationAllowsSynchronousIslandRead() {
         let fixture = makeFixture()
         let instance = fixture.instance
