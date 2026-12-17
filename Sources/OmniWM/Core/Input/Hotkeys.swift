@@ -66,7 +66,9 @@ final class HotkeyCenter {
     var hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
     private let capsLockHyperRemapper: CapsLockHyperRemapper
     private var capsLockToggler = CapsLockToggler()
-    private(set) var capsLockHyperRemapActive = false
+    var capsLockHyperRemapActive: Bool {
+        capsLockHyperRemapper.hasPendingRestore
+    }
 
     var registrationFailures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
     private(set) var systemHyperTriggerFailure: SystemHyperTriggerFailure?
@@ -83,7 +85,7 @@ final class HotkeyCenter {
         keyboardModeTimer?.cancel()
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
-        restoreCapsLockHyperRemap()
+        capsLockHyperRemapper.restore()
         carbonRegistrations.removeEventHandler()
     }
 
@@ -104,13 +106,13 @@ final class HotkeyCenter {
     }
 
     func stop() {
+        defer { capsLockHyperRemapper.restore() }
         guard isRunning else { return }
         isRunning = false
         tapRecovery.clear()
         setKeyboardMode(.normal)
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
-        restoreCapsLockHyperRemap()
         carbonRegistrations.removeEventHandler()
         DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.stop")
     }
@@ -156,7 +158,7 @@ final class HotkeyCenter {
     private func reconcileEventTap(needsSidedTap: Bool = false) -> Bool {
         resetTapBoundInputState()
         tearDownHyperTriggerTap()
-        restoreCapsLockHyperRemap()
+        capsLockHyperRemapper.restore()
         systemHyperTriggerFailure = nil
         hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
 
@@ -178,7 +180,7 @@ final class HotkeyCenter {
         }
 
         if hyperEnabled {
-            if activateCapsLockHyperRemapIfNeeded() {
+            if !configuration.systemHyperTrigger.requiresCapsLockRemap || capsLockHyperRemapper.apply() {
                 hyperTrigger = HyperTriggerStateMachine(
                     trigger: configuration.systemHyperTrigger,
                     capsLockRemapped: capsLockHyperRemapActive
@@ -245,20 +247,6 @@ final class HotkeyCenter {
                 + "failures=\(registrationFailures.count) sided=\(sideSpecificDispatch.count) "
                 + "mouse=\(mouseButtonDispatch.count)"
         )
-    }
-
-    private func activateCapsLockHyperRemapIfNeeded() -> Bool {
-        guard configuration.systemHyperTrigger.requiresCapsLockRemap else { return true }
-        guard !capsLockHyperRemapActive else { return true }
-        guard capsLockHyperRemapper.apply() else { return false }
-        capsLockHyperRemapActive = true
-        return true
-    }
-
-    private func restoreCapsLockHyperRemap() {
-        guard capsLockHyperRemapActive else { return }
-        capsLockHyperRemapper.restore()
-        capsLockHyperRemapActive = false
     }
 
     private func setupHyperTriggerTapIfNeeded() -> Bool {
