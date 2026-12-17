@@ -52,7 +52,7 @@ final class MouseEventHandler {
     init(controller: WMController) {
         self.controller = controller
         eventIntake = controller.eventIntake
-        tapRecovery.onChange = { [weak controller] in controller?.refreshInputTapStatus() }
+        controller.configureInputTapRecovery(tapRecovery)
     }
 
     @discardableResult

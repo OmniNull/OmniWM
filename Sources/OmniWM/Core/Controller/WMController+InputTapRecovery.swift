@@ -33,8 +33,15 @@ struct InputTapFailure: Equatable {
 }
 
 extension WMController {
+    func configureInputTapRecovery(_ recovery: InputTapRecovery) {
+        recovery.canRetry = { [weak self] in
+            guard let self else { return false }
+            return hasStartedServices && isEnabled && !isLockScreenActive
+        }
+        recovery.onChange = { [weak self] in self?.refreshInputTapStatus() }
+    }
+
     func retryInputTaps() {
-        guard hasStartedServices, isEnabled, !isLockScreenActive else { return }
         hotkeys.tapRecovery.retryNow()
         mouseEventHandler.tapRecovery.retryNow()
     }

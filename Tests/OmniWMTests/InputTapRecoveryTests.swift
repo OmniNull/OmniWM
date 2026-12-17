@@ -74,10 +74,70 @@ final class InputTapRecoveryTests: XCTestCase {
         XCTAssertEqual(recovery.failureCount, 0)
     }
 
+    func testFailedManualRetryPublishesAllShortcutFailuresAfterRebuilding() async throws {
+        let tap = Tap()
+        let center = HotkeyCenter(tapOverride: tap.operations)
+        let sided = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("Left Option+B"))
+        let leader = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("Control+Option+Shift+P"))
+        center.updateBindings([
+            HotkeyBinding(id: "focus.left", command: .focus(.left), binding: sided),
+            HotkeyBinding(id: "prefix", command: .keyboardMode(.beginPrefix), binding: leader),
+            HotkeyBinding(
+                id: "focus.right", command: .focus(.right), trigger: .unassigned,
+                modeKey: KeySymbolMapper.fromHumanReadable("L")
+            )
+        ], systemHyperTrigger: .none)
+        var snapshots: [[HotkeyCommand: HotkeyRegistrationFailureReason]] = []
+        center.tapRecovery.sleep = { _ in }
+        center.tapRecovery.onChange = { [weak center] in
+            if let center { snapshots.append(center.registrationFailures) }
+        }
+        center.start()
+        defer { center.stop() }
+        let task = try XCTUnwrap(center.tapRecovery.retryTask)
+        await task.value
+        let expected: [HotkeyCommand: HotkeyRegistrationFailureReason] = [
+            .focus(.left): .eventTapUnavailable, .keyboardMode(.beginPrefix): .eventTapUnavailable
+        ]
+        XCTAssertEqual(snapshots, [expected])
+        center.tapRecovery.retryNow()
+        XCTAssertEqual(center.registrationFailures, expected)
+        XCTAssertEqual(snapshots, [expected, expected])
+    }
+
+    func testLockedSessionDefersBothRetriesUntilUnlock() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "InputTapLock")
+        controller.hasStartedServices = true
+        defer { controller.hasStartedServices = false }
+        for recovery in [controller.hotkeys.tapRecovery, controller.mouseEventHandler.tapRecovery] {
+            var attempts = 0
+            recovery.sleep = { _ in }
+            recovery.failed { [weak recovery] in
+                attempts += 1
+                if attempts == 2 { recovery?.clear() }
+            }
+            let pending = try XCTUnwrap(recovery.retryTask)
+            controller.isLockScreenActive = true
+            await pending.value
+            controller.retryInputTaps()
+            XCTAssertEqual(attempts, 0)
+            XCTAssertFalse(recovery.needsAttention)
+            XCTAssertNil(controller.inputTapIssue)
+            controller.isLockScreenActive = false
+            controller.retryInputTaps()
+            XCTAssertEqual(attempts, 1)
+            await recovery.retryTask?.value
+            XCTAssertEqual(attempts, 2)
+            XCTAssertNil(recovery.lastFailure)
+        }
+    }
+
     func testPendingRetryCannotReinstallAnUnneededTap() async throws {
         for stop in [false, true] {
             let tap = Tap()
             let center = HotkeyCenter(tapOverride: tap.operations)
+            var changes = 0
+            center.tapRecovery.onChange = { changes += 1 }
             center.tapRecovery.sleep = { _ in }
             center.updateBindings([], systemHyperTrigger: .none)
             center.configureWindowSwitcher(.init(enabled: true))
@@ -93,6 +153,7 @@ final class InputTapRecoveryTests: XCTestCase {
             await task.value
             center.tapRecovery.retryNow()
             XCTAssertEqual(tap.attempts, 1)
+            XCTAssertEqual(changes, 1)
             XCTAssertNil(center.hyperTriggerTap)
             XCTAssertFalse(center.tapRecovery.needsAttention)
         }
