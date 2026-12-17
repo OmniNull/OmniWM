@@ -456,7 +456,34 @@ extension AppAXEnhancedUISessionTests {
         }
     }
 
-    func testOnlyAnimationTicksOnALiveLinkHold() async throws {
+    func testRelayoutHoldsEnhancedUIOnlyWhileTheSameViewportIsMoving() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "EnhancedUIRelayout")
+        let context = try await makeRegisteredContext(pid: 410_343)
+        defer { context.destroy() }
+        let workspace = WorkspaceDescriptor.ID()
+        let refresh = controller.layoutRefreshController
+        let driver = controller.workspaceManager.animationDriver
+        startLink(on: display, in: controller)
+        _ = refresh.niriHandler.registerScrollAnimation(workspace, on: display)
+        defer { refresh.stopScrollAnimation(for: display) }
+        _ = driver.beginGesture(in: workspace, isTrackpad: true)
+
+        applyFrame(step: 0, to: context, isAnimationTick: true, on: display, in: workspace, controller: controller)
+        XCTAssertEqual(context.frameDelivery.animationDisplay, display)
+        applyFrame(step: 1, to: context, isAnimationTick: false, on: display, in: workspace, controller: controller)
+        XCTAssertEqual(context.frameDelivery.animationDisplay, display)
+
+        let other = WorkspaceDescriptor.ID()
+        _ = driver.beginGesture(in: other, isTrackpad: true)
+        applyFrame(step: 2, to: context, isAnimationTick: false, on: display, in: other, controller: controller)
+        XCTAssertNil(context.frameDelivery.animationDisplay)
+
+        driver.removeMotions(for: [workspace, other])
+        applyFrame(step: 3, to: context, isAnimationTick: false, on: display, in: workspace, controller: controller)
+        XCTAssertNil(context.frameDelivery.animationDisplay)
+    }
+
+    func testSettlingWritesAndTicksWithoutALiveLinkReleaseTheHold() async throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "EnhancedUIHoldGate")
         let context = try await makeRegisteredContext(pid: 410_342)
         defer { context.destroy() }
@@ -601,6 +628,7 @@ extension AppAXEnhancedUISessionTests {
         isAnimationTick: Bool,
         isInteractiveResize: Bool = false,
         on display: CGDirectDisplayID?,
+        in workspace: WorkspaceDescriptor.ID? = nil,
         controller: WMController
     ) {
         LayoutDiffExecutor.applyFrameUpdates(
@@ -612,6 +640,7 @@ extension AppAXEnhancedUISessionTests {
             isAnimationTick: isAnimationTick,
             isInteractiveResize: isInteractiveResize,
             displayId: display,
+            workspaceId: workspace,
             refreshController: controller.layoutRefreshController,
             controller: controller
         )

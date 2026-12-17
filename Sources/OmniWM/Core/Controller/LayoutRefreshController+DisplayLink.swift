@@ -154,6 +154,20 @@ extension LayoutRefreshController {
         )
     }
 
+    func frameAnimationDisplay(
+        on displayId: CGDirectDisplayID,
+        in workspaceId: WorkspaceDescriptor.ID?,
+        isAnimationTick: Bool
+    ) -> CGDirectDisplayID? {
+        guard layoutState.displayLinksByDisplay[displayId] != nil else { return nil }
+        if isAnimationTick { return displayId }
+        // Focus changes can request a full layout between two viewport ticks.
+        guard let workspaceId, niriHandler.scrollAnimationByDisplay[displayId] == workspaceId,
+              controller?.workspaceManager.animationDriver.hasMotion(in: workspaceId) == true
+        else { return nil }
+        return displayId
+    }
+
     func startScrollAnimation(for workspaceId: WorkspaceDescriptor.ID, forGesture: Bool = false) {
         guard forGesture || controller?.motionPolicy.animationsEnabled != false else { return }
         guard let controller else { return }

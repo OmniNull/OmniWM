@@ -384,6 +384,7 @@ extension LayoutVisibilityApplication {
             isAnimationTick: plan.isAnimationTick,
             isInteractiveResize: plan.isInteractiveResize,
             displayId: monitor.displayId,
+            workspaceId: plan.workspaceId,
             refreshController: refreshController,
             controller: controller
         )
@@ -422,7 +423,10 @@ extension LayoutVisibilityApplication {
                         with: result,
                         transactionId: transactionId
                     )
-                }
+                },
+                animationDisplay: plan.isInteractiveResize ? nil : refreshController.frameAnimationDisplay(
+                    on: monitor.displayId, in: plan.workspaceId, isAnimationTick: plan.isAnimationTick
+                )
             )
         }
     }
