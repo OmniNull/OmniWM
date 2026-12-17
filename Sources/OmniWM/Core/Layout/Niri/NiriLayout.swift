@@ -103,7 +103,7 @@ extension NiriLayoutEngine {
         viewOffsetOverride: CGFloat? = nil,
         settledVisibilityOffset: CGFloat? = nil,
         isSettled: Bool = false,
-        tucksStationaryEdges: Bool = false,
+        edgeTuck: NiriEdgeTuck = .settledOnly,
         excludedTokens: Set<WindowToken>? = nil,
         edgePictures: NiriEdgePictureState = .none,
         recordsPresentationGeometry: Bool = false,
@@ -152,7 +152,7 @@ extension NiriLayoutEngine {
             sampling: NiriViewportSampling(
                 viewOffset: viewOffsetOverride ?? state.viewOffset,
                 settledVisibilityOffset: settledVisibilityOffset,
-                isSettled: isSettled, tucksStationaryEdges: tucksStationaryEdges
+                isSettled: isSettled, edgeTuck: edgeTuck
             ),
             result: &result
         )

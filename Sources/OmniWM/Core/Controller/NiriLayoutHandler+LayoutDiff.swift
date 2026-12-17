@@ -336,7 +336,9 @@ extension NiriLayoutHandler {
             animationTime: sample?.time ?? animationTime,
             fitSpans: animationTime == nil,
             viewOffsetOverride: sample?.offset,
-            isSettled: isSettled, edgeTuck: edgeTuck,
+            isSettled: isSettled,
+            edgeTuck: isSettled && !pass.motion.animationsEnabled && snapshot.isActiveWorkspace
+                ? .parkFullWidthNeighbors : edgeTuck,
             excludedTokens: snapshot.excludedTokens, edgePictures: snapshot.edgePictures,
             recordsPresentationGeometry: true,
             projection: consume projection

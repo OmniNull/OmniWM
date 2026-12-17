@@ -207,9 +207,13 @@ extension NiriLayoutEngine {
         let viewPosition = activePosition + sampling.viewOffset
         let viewPositions = sampling.settledVisibilityOffset
             .map { [activePosition + $0, viewPosition] } ?? [viewPosition]
-        let revealMargin: CGFloat = switch context.orientation {
-        case .horizontal: context.area.workingFrame.width * 0.25
-        case .vertical: context.area.workingFrame.height * 0.25
+        // A neighbor kept warm for scrolling gets an ordinary frame write. An immediate
+        // full-width switch needs a park so it can wait for the incoming frame.
+        let revealMargin: CGFloat = switch (context.orientation, sampling.edgeTuck) {
+        case (.horizontal, .parkFullWidthNeighbors)
+            where activeColumn.span >= context.area.workingFrame.width - 2 * context.primaryGap: 0
+        case (.horizontal, _): context.area.workingFrame.width * 0.25
+        case (.vertical, _): context.area.workingFrame.height * 0.25
         }
         return NiriColumnLayoutPass(
             context: context,
@@ -221,7 +225,7 @@ extension NiriLayoutEngine {
             viewPosition: viewPosition,
             selectedNodeId: selection.state.selectedNodeId,
             isSettled: sampling.isSettled,
-            tuckContentFrame: sampling.isSettled || sampling.tucksStationaryEdges
+            tuckContentFrame: sampling.isSettled || sampling.edgeTuck.permitsTuck(orientation: context.orientation)
                 ? settledContentFrame(context: context, activeSpan: activeColumn.span) : nil
         )
     }

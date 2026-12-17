@@ -304,7 +304,7 @@ extension NiriLayoutEngine {
             hiddenPlacementMonitors: hiddenPlacementMonitors,
             viewOffsetOverride: viewOffsetOverride,
             settledVisibilityOffset: settledVisibilityOffset,
-            isSettled: isSettled, tucksStationaryEdges: edgeTuck.permitsTuck(orientation: orientation),
+            isSettled: isSettled, edgeTuck: edgeTuck,
             excludedTokens: excludedTokens, edgePictures: edgePictures,
             recordsPresentationGeometry: recordsPresentationGeometry,
             projection: consume projection
