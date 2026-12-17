@@ -10,12 +10,17 @@ final class InputTapRecovery {
     private(set) var retryTask: Task<Void, Never>?
     private var retry: (() -> Void)?
     private var delays: ArraySlice<Int> = []
-    var canRetry: () -> Bool = { true }
+    var sessionAllowsRetry: () -> Bool = { true }
+    var ownerAllowsRetry: () -> Bool = { true }
     var onChange: () -> Void = {}
     var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     var needsAttention: Bool {
         retry != nil && retryTask == nil && delays.isEmpty
+    }
+
+    private var canRetry: Bool {
+        sessionAllowsRetry() && ownerAllowsRetry()
     }
 
     isolated deinit {
@@ -40,7 +45,7 @@ final class InputTapRecovery {
             while let seconds = self?.delays.first {
                 do { try await sleep(.seconds(seconds)) } catch { return }
                 guard let self, !Task.isCancelled else { return }
-                guard canRetry() else {
+                guard canRetry else {
                     retryTask = nil
                     return
                 }
@@ -54,9 +59,14 @@ final class InputTapRecovery {
     }
 
     func retryNow() {
-        guard let retry, canRetry() else { return }
+        guard let retry, canRetry else { return }
         retry()
-        if retryTask == nil, !delays.isEmpty { scheduleRetries() }
+        resumeIfDeferred()
+    }
+
+    func resumeIfDeferred() {
+        guard retryTask == nil, !delays.isEmpty, canRetry else { return }
+        scheduleRetries()
     }
 
     func clear() {

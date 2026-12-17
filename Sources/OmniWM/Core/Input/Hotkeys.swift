@@ -34,6 +34,7 @@ final class HotkeyCenter {
         keyboardModeSleep = sleep
         keyboardModeNow = now
         self.tapOverride = tapOverride
+        tapRecovery.ownerAllowsRetry = { [weak self] in self?.canRetryKeyboardTap == true }
     }
 
     let carbonRegistrations = CarbonHotkeyRegistration()
@@ -343,7 +344,7 @@ extension HotkeyCenter {
             tapRecovery.clear()
         } else {
             tapRecovery.failed { [weak self] in
-                guard let self, isRunning, !windowSwitcherInput.isActive else { return }
+                guard let self, isRunning else { return }
                 refreshCommandHotkeyRegistrations(preservingRegistrations: true)
             }
         }

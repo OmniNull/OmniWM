@@ -14,6 +14,10 @@ extension HotkeyCenter {
         windowSwitcherEnabled && hyperTriggerTap != nil
     }
 
+    var canRetryKeyboardTap: Bool {
+        !windowSwitcherInput.isActive && externalWindowSwitcherTap == nil
+    }
+
     func configureWindowSwitcher(_ settings: SettingsExport.WindowSwitcher) {
         let enabled = settings.enabled && settings.shortcuts.isEnabled
         guard windowSwitcherEnabled != enabled || windowSwitcherInput.shortcuts != settings.shortcuts else { return }
@@ -106,7 +110,8 @@ extension HotkeyCenter {
     }
 
     func releaseExternalWindowSwitcherTapIfIdle() {
-        guard !windowSwitcherInput.holdsKeyboard(for: .external) else { return }
+        guard externalWindowSwitcherTap != nil, !windowSwitcherInput.holdsKeyboard(for: .external) else { return }
         EventTapTeardown.tearDown(tap: &externalWindowSwitcherTap, runLoopSource: &externalWindowSwitcherRunLoopSource)
+        tapRecovery.resumeIfDeferred()
     }
 }

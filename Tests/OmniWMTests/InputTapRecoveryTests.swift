@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 import CoreGraphics
 @testable import OmniWM
 import XCTest
@@ -130,6 +131,38 @@ final class InputTapRecoveryTests: XCTestCase {
             XCTAssertEqual(attempts, 2)
             XCTAssertNil(recovery.lastFailure)
         }
+    }
+
+    func testExternalSwitcherDefersRetriesUntilItsLastKeyUp() async throws {
+        let tap = Tap()
+        let center = HotkeyCenter(tapOverride: tap.operations)
+        center.tapRecovery.sleep = { _ in }
+        center.configureWindowSwitcher(.init(enabled: true))
+        center.start()
+        defer { center.stop() }
+        let pending = try XCTUnwrap(center.tapRecovery.retryTask)
+        let generation = try XCTUnwrap(center.beginExternalWindowSwitcherSession(holding: .maskAlternate) {
+            _, _, _, _, _, _ in CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil)
+        })
+        await pending.value
+        XCTAssertFalse(center.tapRecovery.needsAttention)
+        XCTAssertEqual(tap.attempts, 1)
+        let press = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_W), keyDown: true))
+        press.flags = .maskAlternate
+        XCTAssertTrue(center.handleWindowSwitcherEvent(type: .keyDown, event: press, source: .external))
+        center.cancelWindowSwitcherSession(generation: generation)
+        center.tapRecovery.retryNow()
+        XCTAssertEqual(tap.attempts, 1)
+        XCTAssertNotNil(center.externalWindowSwitcherTap)
+        XCTAssertTrue(center.handleWindowSwitcherEvent(type: .keyUp, event: press, source: .external))
+        center.releaseExternalWindowSwitcherTapIfIdle()
+        XCTAssertNil(center.externalWindowSwitcherTap)
+        await center.tapRecovery.retryTask?.value
+        XCTAssertEqual(tap.attempts, 5)
+        XCTAssertTrue(center.tapRecovery.needsAttention)
+        tap.available = true
+        center.tapRecovery.retryNow()
+        XCTAssertTrue(center.isWindowSwitcherAvailable)
     }
 
     func testPendingRetryCannotReinstallAnUnneededTap() async throws {
