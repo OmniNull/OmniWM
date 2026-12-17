@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import AppKit
+import CoreGraphics
+@testable import OmniWM
+import XCTest
+
+@MainActor
+final class InputTapRecoveryTests: XCTestCase {
+    private final class Tap {
+        var attempts = 0
+        var available = false
+        var enabled = false
+
+        var operations: HotkeyTapOperations {
+            HotkeyTapOperations(
+                create: { _, _, _ in
+                    self.attempts += 1
+                    return self.available ? CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil) : nil
+                },
+                isEnabled: { _ in self.enabled },
+                setEnabled: { _, enabled in self.enabled = enabled }
+            )
+        }
+    }
+
+    func testWindowSwitcherRecoversAfterTransientCreationFailure() async throws {
+        let tap = Tap()
+        let center = HotkeyCenter(tapOverride: tap.operations)
+        center.tapRecovery.sleep = { _ in tap.available = true }
+        center.configureWindowSwitcher(.init(enabled: true))
+        center.start()
+        defer { center.stop() }
+
+        XCTAssertFalse(center.isWindowSwitcherAvailable)
+        let task = try XCTUnwrap(center.tapRecovery.retryTask)
+        await task.value
+        XCTAssertTrue(center.isWindowSwitcherAvailable)
+        XCTAssertTrue(tap.enabled)
+        XCTAssertFalse(center.tapRecovery.needsAttention)
+        center.tapRecovery.retryNow()
+        XCTAssertEqual(tap.attempts, 2)
+    }
+
+    func testRepeatedFailuresShareOneBoundedRetryScheduleAndAllowManualRecovery() async throws {
+        let tap = Tap()
+        let center = HotkeyCenter(tapOverride: tap.operations)
+        let recovery = center.tapRecovery
+        var delays: [Duration] = []
+        var warnings: [Bool] = []
+        recovery.sleep = { delays.append($0) }
+        recovery.onChange = { [weak recovery] in warnings.append(recovery?.needsAttention == true) }
+        center.configureWindowSwitcher(.init(enabled: true))
+        center.start()
+        defer { center.stop() }
+        let task = try XCTUnwrap(recovery.retryTask)
+        center.refreshCommandHotkeyRegistrations()
+        XCTAssertFalse(recovery.needsAttention)
+        await task.value
+
+        XCTAssertEqual(delays, [.seconds(1), .seconds(2), .seconds(5), .seconds(10)])
+        XCTAssertEqual(tap.attempts, 6)
+        XCTAssertEqual(recovery.failureCount, tap.attempts)
+        XCTAssertNotNil(recovery.lastFailure)
+        XCTAssertNil(recovery.retryTask)
+        XCTAssertEqual(warnings, [true])
+
+        tap.available = true
+        recovery.retryNow()
+        XCTAssertTrue(center.isWindowSwitcherAvailable)
+        XCTAssertEqual(warnings, [true, false])
+        XCTAssertNil(recovery.lastFailure)
+        XCTAssertEqual(recovery.failureCount, 0)
+    }
+
+    func testPendingRetryCannotReinstallAnUnneededTap() async throws {
+        for stop in [false, true] {
+            let tap = Tap()
+            let center = HotkeyCenter(tapOverride: tap.operations)
+            center.tapRecovery.sleep = { _ in }
+            center.updateBindings([], systemHyperTrigger: .none)
+            center.configureWindowSwitcher(.init(enabled: true))
+            center.start()
+            defer { center.stop() }
+            let task = try XCTUnwrap(center.tapRecovery.retryTask)
+            tap.available = true
+            if stop {
+                center.stop()
+            } else {
+                center.configureWindowSwitcher(.init(enabled: false))
+            }
+            await task.value
+            center.tapRecovery.retryNow()
+            XCTAssertEqual(tap.attempts, 1)
+            XCTAssertNil(center.hyperTriggerTap)
+            XCTAssertFalse(center.tapRecovery.needsAttention)
+        }
+    }
+
+    func testLastAttemptSuccessPublishesRecoveryOnlyOnce() async throws {
+        let recovery = InputTapRecovery()
+        var attempts = 0
+        var updates = 0
+        recovery.sleep = { _ in }
+        recovery.onChange = { updates += 1 }
+        recovery.failed { [weak recovery] in
+            attempts += 1
+            if attempts == 4 { recovery?.clear() }
+        }
+        let task = try XCTUnwrap(recovery.retryTask)
+        await task.value
+        XCTAssertEqual(updates, 1)
+        XCTAssertFalse(recovery.needsAttention)
+    }
+
+    func testPersistentMouseFailureSurfacesOnceAndClearsAfterManualRetry() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "InputTapRecovery")
+        let recovery = controller.mouseEventHandler.tapRecovery
+        controller.hasStartedServices = true
+        defer {
+            controller.hasStartedServices = false
+            recovery.clear()
+        }
+        var ready = false
+        var attempts = 0
+        let key = NSApp?.keyWindow
+        recovery.sleep = { _ in }
+        recovery.failed { [weak recovery] in
+            attempts += 1
+            if ready { recovery?.clear() }
+        }
+        XCTAssertNil(controller.inputTapIssue)
+        let retry = try XCTUnwrap(recovery.retryTask)
+        await retry.value
+
+        let issue = try XCTUnwrap(controller.inputTapIssue)
+        XCTAssertTrue(controller.diagnosticsIssues.contains(issue))
+        XCTAssertTrue(issue.message.contains("mouse input"))
+        let panel = try XCTUnwrap(controller.inputTapNotice.panel)
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertTrue(key === NSApp?.keyWindow)
+        XCTAssertFalse(controller.ownedWindowRegistry.isCaptureEligible(windowNumber: panel.windowNumber))
+        panel.orderOut(nil)
+        recovery.failed {}
+        XCTAssertFalse(panel.isVisible)
+        ready = true
+        controller.retryInputTaps()
+        XCTAssertEqual(attempts, 5)
+        XCTAssertNil(controller.inputTapNotice.panel)
+        XCTAssertNil(controller.inputTapIssue)
+        XCTAssertFalse(controller.diagnosticsIssues.contains { $0.id == issue.id })
+    }
+
+    func testMouseCleanupCancelsPendingRetry() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "InputTapCleanup")
+        let mouse = controller.mouseEventHandler
+        mouse.tapRecovery.sleep = { _ in }
+        mouse.tapRecovery.failed { XCTFail("Retried after cleanup") }
+        let task = try XCTUnwrap(mouse.tapRecovery.retryTask)
+        mouse.cleanup()
+        await task.value
+        mouse.tapRecovery.retryNow()
+        XCTAssertNil(mouse.tapRecovery.lastFailure)
+    }
+
+    func testOnlyMissingPermissionsLinkToSystemSettings() {
+        for permission: LaunchPermissionKind? in [nil, .accessibility, .inputMonitoring] {
+            let failure = InputTapFailure(
+                keyboardFailures: 3,
+                mouseFailures: 1,
+                lastFailure: .now,
+                missingPermission: permission
+            )
+            let issue = DiagnosticsIssue(kind: .inputTapUnavailable(failure))
+            XCTAssertTrue(issue.localizedMessage.contains("keyboard or mouse"))
+            XCTAssertEqual(issue.systemSettingsURLString, permission?.settingsURL?.absoluteString)
+            XCTAssertEqual(issue.remediation.contains("Permissions appear enabled"), permission == nil)
+        }
+    }
+}

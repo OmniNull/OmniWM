@@ -6,6 +6,7 @@ import SwiftUI
 
 struct DiagnosticsHealthSection: View {
     let issues: [DiagnosticsIssue]
+    var retryInputTaps: () -> Void
 
     @ViewBuilder
     var body: some View {
@@ -27,6 +28,9 @@ struct DiagnosticsHealthSection: View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent {
                 HStack(spacing: 8) {
+                    if case .inputTapUnavailable = issue.kind {
+                        Button("Try Again", action: retryInputTaps)
+                    }
                     if let urlString = issue.systemSettingsURLString {
                         Button("Open Settings") {
                             openSystemSettings(urlString)

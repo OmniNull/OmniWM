@@ -27,7 +27,7 @@ struct HotkeyPlannedRegistration: Equatable {
 enum HotkeyRegistrationFailureReason: Equatable {
     case duplicateBinding
     case systemReserved
-    case requiresInputMonitoring
+    case eventTapUnavailable
 }
 
 enum SystemHyperTriggerFailure: Equatable {

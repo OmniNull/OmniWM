@@ -181,7 +181,7 @@ extension HotkeyCenter {
             for binding in configuration.bindings
                 where Self.needsModeCapture(binding.command) && !binding.binding.isUnassigned
             {
-                registrationFailures[binding.command] = .requiresInputMonitoring
+                registrationFailures[binding.command] = .eventTapUnavailable
             }
         }
         guard keyboardModeInput.kind == .paused || keyboardModeCaptureUnavailable else { return }

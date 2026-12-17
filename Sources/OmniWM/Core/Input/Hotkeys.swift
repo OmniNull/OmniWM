@@ -24,6 +24,7 @@ final class HotkeyCenter {
     let keyboardModeSleep: @MainActor (Duration) async throws -> Void
     let keyboardModeNow: () -> TimeInterval
     let tapOverride: HotkeyTapOperations?
+    let tapRecovery = InputTapRecovery()
 
     init(
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
@@ -33,18 +34,6 @@ final class HotkeyCenter {
         keyboardModeSleep = sleep
         keyboardModeNow = now
         self.tapOverride = tapOverride
-    }
-
-    var isWindowSwitcherAvailable: Bool {
-        windowSwitcherEnabled && hyperTriggerTap != nil
-    }
-
-    func configureWindowSwitcher(_ settings: SettingsExport.WindowSwitcher) {
-        let enabled = settings.enabled && settings.shortcuts.isEnabled
-        guard windowSwitcherEnabled != enabled || windowSwitcherInput.shortcuts != settings.shortcuts else { return }
-        windowSwitcherEnabled = enabled
-        windowSwitcherInput.shortcuts = settings.shortcuts
-        if isRunning { refreshCommandHotkeyRegistrations() }
     }
 
     let carbonRegistrations = CarbonHotkeyRegistration()
@@ -114,6 +103,7 @@ final class HotkeyCenter {
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        tapRecovery.clear()
         setKeyboardMode(.normal)
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
@@ -171,6 +161,7 @@ final class HotkeyCenter {
         guard needsSidedTap || keyboardTapRequiredOutsideModes || !keyboardModeTable.isEmpty || !namedKeyModes.isEmpty
             || heldTapKeys.hasSuppressedKeys
         else {
+            tapRecovery.clear()
             releaseKeyboardModeCapture()
             return
         }
@@ -189,6 +180,7 @@ final class HotkeyCenter {
         }
 
         if setupHyperTriggerTapIfNeeded() {
+            tapRecovery.clear()
             DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.installed")
         } else {
             if hyperEnabled {
@@ -200,6 +192,10 @@ final class HotkeyCenter {
             hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
             heldTapKeys.clear()
             releaseKeyboardModeCapture()
+            tapRecovery.failed { [weak self] in
+                guard let self, isRunning, !windowSwitcherInput.isActive else { return }
+                refreshCommandHotkeyRegistrations(preservingRegistrations: true)
+            }
         }
         updateEventTapEnablement()
     }
@@ -239,7 +235,7 @@ final class HotkeyCenter {
         }
         if hyperTriggerTap == nil {
             for registration in plan.sideSpecificRegistrations {
-                registrationFailures[registration.command] = .requiresInputMonitoring
+                registrationFailures[registration.command] = .eventTapUnavailable
             }
             sideSpecificDispatch = []
         } else if !plan.sideSpecificRegistrations.isEmpty {

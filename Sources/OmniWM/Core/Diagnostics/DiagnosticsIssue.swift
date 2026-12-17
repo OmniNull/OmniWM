@@ -37,6 +37,7 @@ enum DockEdge: String, Equatable {
 struct DiagnosticsIssue: Identifiable, Equatable {
     enum Kind: Equatable {
         case accessibilityNotGranted
+        case inputTapUnavailable(InputTapFailure)
         case hotkeyRegistration(command: String, reason: HotkeyRegistrationFailureReason)
         case hotkeyCoFireAdvisory(actionID: String, command: String, chord: String, advisory: String)
         case hotkeySidedHyper(actionID: String, command: String, chord: String, side: String)
@@ -86,6 +87,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var id: String {
         switch kind {
         case .accessibilityNotGranted: "accessibility"
+        case .inputTapUnavailable: "input-tap"
         case let .hotkeyRegistration(command, _): "hotkey:\(command)"
         case let .hotkeyCoFireAdvisory(actionID, _, _, _): "hotkey-advisory:\(actionID)"
         case let .hotkeySidedHyper(actionID, _, _, _): "hotkey-sided-hyper:\(actionID)"
@@ -108,7 +110,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
              .settingsPersistenceBlocked,
              .settingsTOMLImportFailed:
             .critical
-        case .hotkeyRegistration,
+        case .inputTapUnavailable,
+             .hotkeyRegistration,
              .hotkeyCoFireAdvisory,
              .hotkeySidedHyper,
              .fixedDock,
@@ -126,6 +129,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var title: String {
         switch kind {
         case .accessibilityNotGranted: "Accessibility access required"
+        case .inputTapUnavailable: "Some input features are unavailable"
         case let .hotkeyRegistration(command, _): "Hotkey unavailable: \(command)"
         case let .hotkeyCoFireAdvisory(_, command, _, _): "Hotkey may conflict: \(command)"
         case let .hotkeySidedHyper(_, command, _, _): "Hyper shortcut may not fire: \(command)"
@@ -147,11 +151,13 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         switch kind {
         case .accessibilityNotGranted:
             "OmniWM needs Accessibility access to observe and manage windows."
+        case let .inputTapUnavailable(failure):
+            "\(failure.message) \(failure.details) \(failure.remediation)"
         case let .hotkeyRegistration(_, reason):
             switch reason {
             case .duplicateBinding: "Two OmniWM commands are bound to this shortcut."
             case .systemReserved: "macOS or another app already uses this shortcut."
-            case .requiresInputMonitoring: "This shortcut needs Input Monitoring permission."
+            case .eventTapUnavailable: "OmniWM could not capture input for this shortcut."
             }
         case let .hotkeyCoFireAdvisory(_, _, _, advisory):
             advisory
@@ -189,11 +195,13 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         switch kind {
         case .accessibilityNotGranted:
             "Open System Settings → Privacy & Security → Accessibility and enable OmniWM."
+        case let .inputTapUnavailable(failure):
+            failure.remediation
         case let .hotkeyRegistration(_, reason):
             switch reason {
             case .duplicateBinding: "Assign a unique chord to one of the commands in Hotkeys."
             case .systemReserved: "Reassign this command to a free chord in Hotkeys."
-            case .requiresInputMonitoring: "Grant Input Monitoring in System Settings, or reassign the chord."
+            case .eventTapUnavailable: "Open Diagnostics to retry input capture."
             }
         case .hotkeyCoFireAdvisory:
             "Reassign this command in Hotkeys, or clear the conflicting shortcut in System Settings → Keyboard."
@@ -228,6 +236,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         switch kind {
         case .accessibilityNotGranted:
             "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        case let .inputTapUnavailable(failure):
+            failure.missingPermission?.settingsURL?.absoluteString
         case .fixedDock:
             "x-apple.systempreferences:com.apple.preference.dock"
         case .horizontalDisplayArrangement:
@@ -265,10 +275,13 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     private var configPath: String {
         (configFileURL ?? SettingsFilePersistence.fileURL).path
     }
+}
 
+extension DiagnosticsIssue {
     var localizedTitle: String {
         switch kind {
         case .accessibilityNotGranted: "Accessibility access required"
+        case .inputTapUnavailable: title
         case let .hotkeyRegistration(command, _):
             "Hotkey unavailable: \(localizedCommand(command))"
         case let .hotkeyCoFireAdvisory(actionID, command, _, _):
@@ -299,14 +312,16 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         switch kind {
         case .accessibilityNotGranted:
             return "OmniWM needs Accessibility access to observe and manage windows."
+        case let .inputTapUnavailable(failure):
+            return "\(failure.message) \(failure.details)"
         case let .hotkeyRegistration(_, reason):
             switch reason {
             case .duplicateBinding:
                 return "Two OmniWM commands are bound to this shortcut."
             case .systemReserved:
                 return "macOS or another app already uses this shortcut."
-            case .requiresInputMonitoring:
-                return "This shortcut needs Input Monitoring permission."
+            case .eventTapUnavailable:
+                return "OmniWM could not capture input for this shortcut."
             }
         case let .hotkeyCoFireAdvisory(actionID, _, _, advisory):
             if actionID == "openCommandPalette" {
@@ -346,11 +361,10 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         }
         return title
     }
-}
 
-extension DiagnosticsIssue {
     var localizedRemediation: String {
         switch kind {
+        case .inputTapUnavailable: remediation
         case .accessibilityNotGranted:
             "Open System Settings → Privacy & Security → Accessibility and enable OmniWM."
         case let .hotkeyRegistration(_, reason):
@@ -359,8 +373,8 @@ extension DiagnosticsIssue {
                 "Assign a unique chord to one of the commands in Hotkeys."
             case .systemReserved:
                 "Reassign this command to a free chord in Hotkeys."
-            case .requiresInputMonitoring:
-                "Grant Input Monitoring in System Settings, or reassign the chord."
+            case .eventTapUnavailable:
+                "Open Diagnostics to retry input capture."
             }
         case .hotkeyCoFireAdvisory:
             "Reassign this command in Hotkeys, or clear the conflicting shortcut in System Settings → Keyboard."

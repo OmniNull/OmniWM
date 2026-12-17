@@ -105,45 +105,15 @@ final class SettingsConfigNoticeController {
     private func makeSurface(
         issue: DiagnosticsIssue
     ) -> (panel: NSPanel, hostingView: NSHostingView<SettingsConfigNoticeView>) {
-        let panel = SettingsConfigNoticePanel(
+        let panel = NoticePanel(
             contentRect: CGRect(x: 0, y: 0, width: 440, height: 240),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
+            registry: ownedWindowRegistry,
+            surfaceID: Self.surfaceId
         )
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.level = .popUpMenu
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.animationBehavior = .none
         let hostingView = NSHostingView(rootView: content(issue))
         panel.contentView = hostingView
-        ownedWindowRegistry.register(
-            panel,
-            surfaceId: Self.surfaceId,
-            policy: SurfacePolicy(
-                kind: .utility,
-                hitTestPolicy: .interactive,
-                capturePolicy: .excluded,
-                suppressesManagedFocusRecovery: false
-            )
-        )
         surface = (panel, hostingView)
         return (panel, hostingView)
-    }
-}
-
-private final class SettingsConfigNoticePanel: NSPanel {
-    override var canBecomeKey: Bool {
-        false
-    }
-
-    override var canBecomeMain: Bool {
-        false
     }
 }
 

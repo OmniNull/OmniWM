@@ -189,6 +189,14 @@ extension MouseEventHandler {
         } else {
             FallbackFiringRecorder.shared.note(.input, "mouseTapCreateFailed")
         }
+        if state.eventTap == nil {
+            tapRecovery.failed { [weak self] in
+                guard let self, Self._instance === self, state.eventTap == nil else { return }
+                installSessionTap(annotatedMoveTapInstalled: state.moveTap != nil)
+            }
+        } else {
+            tapRecovery.clear()
+        }
         DiagnosticsEventRecorder.shared.recordLifecycle(
             name: state.eventTap != nil ? "mouse.tap.installed" : "mouse.tap.failed"
         )

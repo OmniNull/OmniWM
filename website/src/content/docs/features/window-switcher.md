@@ -83,3 +83,5 @@ return {
 `order` accepts `"omniLayout"` or `"lastUsed"`. Existing configurations keep Omni layout ordering.
 
 Enabled shortcuts use OmniWM's existing input event tap and require Input Monitoring permission. Close Overview or the command palette before opening the switcher.
+
+If Command-Tab opens the macOS app switcher, OmniWM may have been unable to capture keyboard input at login. OmniWM retries automatically. If the warning persists, open **Settings → Diagnostics** and choose **Try Again**. Check any permission named there. If permissions are enabled and shortcuts still fail, restart OmniWM.

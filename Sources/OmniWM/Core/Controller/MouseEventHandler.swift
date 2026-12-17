@@ -11,6 +11,7 @@ final class MouseEventHandler {
     weak var controller: WMController?
     let eventIntake: EventIntake
     let inputTapThread = InputTapThread()
+    let tapRecovery = InputTapRecovery()
     var livePointer = LiveDragPointer()
     var liveDragSession: LiveDragSession?
     var liveCrossDisplayMove: LiveCrossDisplayMove?
@@ -51,6 +52,7 @@ final class MouseEventHandler {
     init(controller: WMController) {
         self.controller = controller
         eventIntake = controller.eventIntake
+        tapRecovery.onChange = { [weak controller] in controller?.refreshInputTapStatus() }
     }
 
     @discardableResult
@@ -87,6 +89,7 @@ final class MouseEventHandler {
     }
 
     func cleanup() {
+        tapRecovery.clear()
         state.latestFocusFollowsMouseSample = nil
         clearNativeTitleBarDrag()
         state.nativeResizeCorrectionsByWindowId.removeAll()

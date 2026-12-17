@@ -67,7 +67,7 @@ struct DiagnosticsSettingsTab: View {
     var body: some View {
         Form {
             crashBannerSection
-            DiagnosticsHealthSection(issues: controller.diagnosticsIssues)
+            DiagnosticsHealthSection(issues: controller.diagnosticsIssues, retryInputTaps: controller.retryInputTaps)
             privateAPICapabilitySection
             recordingSection
             performanceRecordingSection
