@@ -182,9 +182,10 @@ extension NiriLayoutEngine {
             columns, area: context.area, primaryGap: context.primaryGap,
             time: context.time, orientation: context.orientation
         )
-        let pass = columnLayoutPass(
+        let (pass, parksFullWidthNeighbors) = columnLayoutPass(
             selection: selection, columns: columns, prepared: prepared, context: context, sampling: sampling
         )
+        result.parksFullWidthNeighbors = parksFullWidthNeighbors
         for index in columns.indices {
             layoutProjectedColumn(columns[index], prepared: prepared[index], at: index, pass: pass, result: &result)
         }
@@ -196,7 +197,7 @@ extension NiriLayoutEngine {
         prepared: borrowing [NiriPreparedLayoutColumn],
         context: NiriCalculationContext,
         sampling: NiriViewportSampling
-    ) -> NiriColumnLayoutPass {
+    ) -> (pass: NiriColumnLayoutPass, parksFullWidthNeighbors: Bool) {
         let activeIndex = projectedActiveColumnIndex(
             state: selection.state,
             columns: columns,
@@ -209,13 +210,16 @@ extension NiriLayoutEngine {
             .map { [activePosition + $0, viewPosition] } ?? [viewPosition]
         // A neighbor kept warm for scrolling gets an ordinary frame write. An immediate
         // full-width switch needs a park so it can wait for the incoming frame.
-        let revealMargin: CGFloat = switch (context.orientation, sampling.edgeTuck) {
-        case (.horizontal, .parkFullWidthNeighbors)
-            where activeColumn.span >= context.area.workingFrame.width - 2 * context.primaryGap: 0
-        case (.horizontal, _): context.area.workingFrame.width * 0.25
-        case (.vertical, _): context.area.workingFrame.height * 0.25
+        let parksFullWidthNeighbors = switch (context.orientation, sampling.edgeTuck) {
+        case (.horizontal, .parkFullWidthNeighbors):
+            activeColumn.span >= context.area.workingFrame.width - 2 * context.primaryGap
+        default: false
         }
-        return NiriColumnLayoutPass(
+        let revealMargin: CGFloat = switch context.orientation {
+        case .horizontal: parksFullWidthNeighbors ? 0 : context.area.workingFrame.width * 0.25
+        case .vertical: context.area.workingFrame.height * 0.25
+        }
+        let pass = NiriColumnLayoutPass(
             context: context,
             viewport: NiriLayoutViewport(
                 area: context.area, orientation: context.orientation, workspaceOffset: 0,
@@ -228,6 +232,7 @@ extension NiriLayoutEngine {
             tuckContentFrame: sampling.isSettled || sampling.edgeTuck.permitsTuck(orientation: context.orientation)
                 ? settledContentFrame(context: context, activeSpan: activeColumn.span) : nil
         )
+        return (pass, parksFullWidthNeighbors)
     }
 
     private func settledContentFrame(context: NiriCalculationContext, activeSpan: CGFloat) -> CGRect {

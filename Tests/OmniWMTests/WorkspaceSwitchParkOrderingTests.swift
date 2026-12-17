@@ -49,8 +49,6 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
                 proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .layoutTransient(.left)
             ), for: incoming)
             visibility.append(.show(incoming))
-        } else {
-            controller.motionPolicy.animationsEnabled = false
         }
         let snapshot = LayoutMonitorSnapshot(
             monitorId: monitor.id, displayId: displayId, frame: frame, visibleFrame: frame,
@@ -58,7 +56,8 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         )
         let diff = WorkspaceLayoutDiff(
             frameChanges: [.init(token: incoming, frame: column, forceApply: false)],
-            visibilityChanges: visibility
+            visibilityChanges: visibility,
+            parksFullWidthNeighbors: !incomingWasParked
         )
         var plan = WorkspaceLayoutPlan(
             workspaceId: workspace, monitor: snapshot, sessionPatch: .init(workspaceId: workspace, viewportState: nil),

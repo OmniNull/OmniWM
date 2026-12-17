@@ -9,6 +9,7 @@ struct LayoutResult {
     var frames: [WindowToken: CGRect]
     var hiddenHandles: [WindowToken: HideSide]
     var edgeHiddenFrames: [WindowToken: CGRect] = [:]
+    var parksFullWidthNeighbors = false
 }
 
 struct NiriContainerPlacement {
@@ -110,6 +111,7 @@ extension NiriLayoutEngine {
         projection: consuming [NiriProjectedColumn]? = nil
     ) {
         result.edgeHiddenFrames.removeAll(keepingCapacity: true)
+        result.parksFullWidthNeighbors = false
         if let excludedTokens { setProjectionExclusions(excludedTokens, in: workspaceId) }
         let excludedTokens = projectionExclusions(in: workspaceId)
         let projectedColumns = (consume projection) ?? projectedColumns(in: workspaceId)

@@ -112,6 +112,7 @@ final class NiriSettledEdgeTests: XCTestCase {
             }
 
             let instant = diff(.disabled)
+            XCTAssertTrue(instant.parksFullWidthNeighbors)
             XCTAssertEqual(instant.frameChanges.map(\.token), [incoming])
             XCTAssertEqual(instant.frameChanges.first?.frame.width, working.width - 2 * snapshot.gap)
             XCTAssertTrue(instant.visibilityChanges.contains {
@@ -119,12 +120,15 @@ final class NiriSettledEdgeTests: XCTestCase {
                 return token == outgoing && side == (trailing ? .left : .right)
             })
             let animated = diff(.enabled)
+            XCTAssertFalse(animated.parksFullWidthNeighbors)
             XCTAssertTrue(animated.visibilityChanges.isEmpty)
             XCTAssertTrue(animated.frameChanges.contains { $0.token == outgoing })
 
             let columns = fixture.engine.columns(in: fixture.workspaceId)
             columns[fixture.state.activeColumnIndex].cachedWidth -= 100
-            XCTAssertTrue(diff(.disabled).visibilityChanges.isEmpty)
+            let narrower = diff(.disabled)
+            XCTAssertFalse(narrower.parksFullWidthNeighbors)
+            XCTAssertTrue(narrower.visibilityChanges.isEmpty)
         }
     }
 
