@@ -153,6 +153,60 @@ final class TargetedWindowActionIPCIntegrationTests: XCTestCase {
         assertFocusUnchanged(targeted)
     }
 
+    func testFloatingAParkedColumnRevealsItWithoutMovingFocus() async throws {
+        let fixture = try await makeFlushLeftFixture()
+        let manager = fixture.controller.workspaceManager
+        let target = fixture.windows[0]
+        let before = try XCTUnwrap(fixture.frame(of: fixture.focused))
+        let entry = try XCTUnwrap(manager.entry(for: target.id))
+        let parked = CGRect(x: -499, y: 0, width: 500, height: 800)
+        XCTAssertTrue(fixture.controller.layoutRefreshController.hideWindow(
+            entry, monitor: fixture.monitor, side: .left, reason: .layoutTransient, observedFrame: parked
+        ))
+        XCTAssertNotNil(manager.hiddenState(for: target.id)?.offscreenSide)
+        XCTAssertTrue(fixture.controller.axManager.pendingParkWindowIds.contains(target.id.windowId))
+
+        XCTAssertTrue(fixture.controller.transitionWindowMode(
+            for: target.id, to: .floating, applyFloatingFrame: true, observedFrame: parked
+        ))
+
+        XCTAssertEqual(manager.entry(for: target.id)?.mode, .floating)
+        XCTAssertNil(manager.hiddenState(for: target.id))
+        XCTAssertFalse(fixture.controller.axManager.pendingParkWindowIds.contains(target.id.windowId))
+        let frame = try XCTUnwrap(manager.floatingState(for: target.id)?.lastFrame)
+        XCTAssertTrue(fixture.monitor.frame.contains(frame))
+        fixture.controller.layoutRefreshController.requestRelayout(
+            reason: .windowRuleReevaluation,
+            affectedWorkspaceIds: [fixture.niriWorkspaceId]
+        )
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
+        XCTAssertNil(fixture.engine.findNode(for: target, in: fixture.niriWorkspaceId))
+        assertFocusUnchanged(fixture)
+        XCTAssertEqual(fixture.frame(of: fixture.focused), before)
+    }
+
+    func testFloatingKeepsDeferredAndInactiveWindowsParked() async throws {
+        let fixture = try await makeFlushLeftFixture()
+        let manager = fixture.controller.workspaceManager
+        let parked = CGRect(x: -499, y: 0, width: 500, height: 800)
+        let cases: [(reason: HiddenReason, applyFrame: Bool)] = [
+            (.layoutTransient(.left), false), (.workspaceInactive, true), (.scratchpad, true)
+        ]
+        for (index, test) in cases.enumerated() {
+            let token = fixture.windows[index].id
+            let hidden = HiddenState(
+                proportionalPosition: .zero,
+                referenceMonitorId: fixture.monitor.id,
+                reason: test.reason
+            )
+            manager.setHiddenState(hidden, for: token)
+            XCTAssertTrue(fixture.controller.transitionWindowMode(
+                for: token, to: .floating, applyFloatingFrame: test.applyFrame, observedFrame: parked
+            ))
+            XCTAssertEqual(manager.hiddenState(for: token), hidden)
+        }
+    }
+
     func testFloatingAndScratchpadReleaseOfBackgroundWindowsKeepFocusAndTheFocusedFrame() async throws {
         let fixture = try await makeFlushLeftFixture()
         let manager = fixture.controller.workspaceManager

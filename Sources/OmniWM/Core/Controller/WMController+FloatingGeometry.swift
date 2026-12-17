@@ -207,11 +207,15 @@ extension WMController {
                 referenceMonitor: referenceMonitor,
                 restoreToFloating: true
             )
-            if applyFloatingFrame
-                ?? shouldApplyFloatingFrameImmediately(
-                    for: workspaceManager.workspace(for: token) ?? entry.workspaceId
+            let isActive = shouldApplyFloatingFrameImmediately(for: entry.workspaceId)
+            guard applyFloatingFrame ?? isActive else { return true }
+            if let hidden = entry.hiddenState, hidden.offscreenSide != nil {
+                guard isActive, let referenceMonitor, entry.layoutReason == .standard,
+                      !workspaceManager.isWindowSuppressedByMacOS(entry) else { return true }
+                _ = layoutRefreshController.executeHiddenReveal(
+                    entry, monitor: referenceMonitor, hiddenState: hidden
                 )
-            {
+            } else {
                 applyFloatingWindowFrame(targetFrame, to: entry)
             }
         }
