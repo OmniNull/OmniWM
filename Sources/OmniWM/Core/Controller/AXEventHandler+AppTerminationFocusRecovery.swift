@@ -46,14 +46,13 @@ extension AXEventHandler {
             return handleExistingAppTerminationFocusActivation(pid: pid, open: open, controller: controller)
         }
 
-        guard let departingToken = controller.workspaceManager.nativeManagedFocusToken,
+        let manager = controller.workspaceManager
+        guard let departingToken = manager.nativeManagedFocusToken ?? manager.activeNativeFullscreenFocusOwnerToken,
               departingToken.pid != pid,
-              let departingEntry = controller.workspaceManager.entry(for: departingToken),
-              let monitorId = controller.workspaceManager.monitorId(for: departingEntry.workspaceId),
-              controller.workspaceManager.activeWorkspace(on: monitorId)?.id == departingEntry.workspaceId,
-              let preferredTiledToken = appTerminationFocusTarget(
-                  for: departingEntry, manager: controller.workspaceManager
-              ),
+              let departingEntry = manager.entry(for: departingToken),
+              let monitorId = manager.monitorId(for: departingEntry.workspaceId),
+              manager.activeWorkspace(on: monitorId)?.id == departingEntry.workspaceId,
+              let preferredTiledToken = appTerminationFocusTarget(for: departingEntry, manager: manager),
               preferredTiledToken.pid != pid,
               controller.intentLedger.activeManagedRequest == nil,
               !hasRecentMouseFocusIntent(forPID: pid)
@@ -89,12 +88,11 @@ extension AXEventHandler {
             return resumeAppTerminationFocusRecovery(open.payload, fallbackPID: fallbackPID, controller: controller)
         }
 
-        guard let departingToken = controller.workspaceManager.nativeManagedFocusToken,
+        let manager = controller.workspaceManager
+        guard let departingToken = manager.nativeManagedFocusToken ?? manager.activeNativeFullscreenFocusOwnerToken,
               departingToken.pid == pid,
-              let departingEntry = controller.workspaceManager.entry(for: departingToken),
-              let preferredTiledToken = appTerminationFocusTarget(
-                  for: departingEntry, manager: controller.workspaceManager
-              )
+              let departingEntry = manager.entry(for: departingToken),
+              let preferredTiledToken = appTerminationFocusTarget(for: departingEntry, manager: manager)
         else {
             return nil
         }
