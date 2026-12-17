@@ -145,6 +145,68 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.selectedManagedToken, fixture.fallbackToken)
     }
 
+    func testNativeFullscreenTerminationRecoversThePreviousTileBeforeSwitchingWorkspaces() throws {
+        let fixture = try makeFixture(suffix: 20, departingMode: .tiling)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let events = controller.axEventHandler
+        let other = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        let otherToken = WindowToken(pid: 786_001, windowId: 786_101)
+        addWindow(otherToken, mode: .tiling, workspaceId: other, controller: controller)
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(fixture.departingToken, ownsNativeFocus: false))
+        XCTAssertEqual(manager.nativeManagedFocusToken, fixture.departingToken)
+
+        XCTAssertFalse(events.handleAppActivation(pid: otherToken.pid, source: .workspaceDidActivateApplication))
+        events.handleAppTerminated(pid: fixture.departingToken.pid, frontmostPID: otherToken.pid)
+        controller.eventIntake.drainNow()
+
+        XCTAssertNil(manager.entry(for: fixture.departingToken))
+        XCTAssertFalse(fixture.recorder.factPIDs.contains(otherToken.pid))
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+    }
+
+    func testNativeFullscreenTerminationSkipsTheDepartingAppInTiledHistory() throws {
+        let fixture = try makeFixture(suffix: 22, departingMode: .tiling)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        manager.rememberFocus(fixture.departingToken, in: fixture.workspaceId)
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(fixture.departingToken, ownsNativeFocus: false))
+
+        controller.axEventHandler.handleAppTerminated(
+            pid: fixture.departingToken.pid, frontmostPID: fixture.finderToken.pid
+        )
+        controller.eventIntake.drainNow()
+
+        XCTAssertNil(manager.entry(for: fixture.departingToken))
+        XCTAssertFalse(fixture.recorder.factPIDs.contains(fixture.finderToken.pid))
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+    }
+
+    func testNativeFullscreenProbeReplaysActivationWhenTheAppStaysOpen() throws {
+        let fixture = try makeFixture(suffix: 21, departingMode: .tiling)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let events = controller.axEventHandler
+        events.applicationIsTerminatedProvider = { _ in false }
+        XCTAssertTrue(controller.workspaceManager.markNativeFullscreenSuspended(
+            fixture.departingToken, ownsNativeFocus: false
+        ))
+
+        XCTAssertFalse(events.handleAppActivation(
+            pid: fixture.finderToken.pid,
+            source: .workspaceDidActivateApplication
+        ))
+        let intent = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery()?.intent)
+        controller.deadlineWheel.cancel(intentId: intent.id)
+        events.handleIntentExpired(intent.id)
+        controller.eventIntake.drainNow()
+
+        XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.finderToken)
+        XCTAssertNil(controller.intentLedger.openAppTerminationFocusRecovery())
+    }
+
     func testTerminationRecoversWhenDepartingEntryWasAlreadyRemoved() throws {
         let fixture = try makeFixture(suffix: 9)
         defer { stop(fixture) }
@@ -459,7 +521,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         )
     }
 
-    private func makeFixture(suffix: Int) throws -> Fixture {
+    private func makeFixture(suffix: Int, departingMode: TrackedWindowMode = .floating) throws -> Fixture {
         let recorder = OperationRecorder()
         let controller = WindowAdmissionTestSupport.controller(
             prefix: "OmniWMAppTerminationFocusRecoveryTests\(suffix)",
@@ -499,7 +561,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         )
         _ = addWindow(
             departingToken,
-            mode: .floating,
+            mode: departingMode,
             workspaceId: workspaceId,
             controller: controller
         )
