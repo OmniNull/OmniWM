@@ -29,6 +29,7 @@ private final class ActivationFactsForwardingSink: EventIntakeSink {
 enum WindowAdmissionTestSupport {
     static func controller(
         prefix: String = "OmniWMWindowAdmissionTests",
+        temporaryRoot: URL? = nil,
         bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil,
         windowFocusOperations: WindowFocusOperations = WindowFocusOperations(
             activateApp: { _ in },
@@ -37,7 +38,7 @@ enum WindowAdmissionTestSupport {
         ),
         ownedWindowRegistry: OwnedWindowRegistry = .shared
     ) -> WMController {
-        let root = TestTemporaryDirectory.make(prefix: prefix)
+        let root = temporaryRoot ?? TestTemporaryDirectory.make(prefix: prefix)
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

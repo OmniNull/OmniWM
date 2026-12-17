@@ -33,6 +33,16 @@ final class WindowAdmissionTempCleanupTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: rootDirectory.path))
     }
 
+    func testHostedSettingsDirectorySurvivesActiveTestCleanup() throws {
+        let fixture = try HostedSettingsWindowFixture()
+        defer { fixture.close() }
+        let directory = fixture.controller.settings.settingsFileURL.deletingLastPathComponent()
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path))
+        TestTemporaryDirectory.removeActiveTestDirectories()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path))
+    }
+
     func testProcessScopedDirectorySurvivesActiveTestCleanup() throws {
         let perTestDirectory = TestTemporaryDirectory.make(prefix: "WindowAdmissionPerTestProbe")
         let processScopedDirectory = TestTemporaryDirectory

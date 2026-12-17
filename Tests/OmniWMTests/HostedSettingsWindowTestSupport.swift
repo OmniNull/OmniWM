@@ -43,7 +43,8 @@ final class HostedSettingsWindowFixture {
 
     init(layout: LayoutType = .dwindle) throws {
         controller = WindowAdmissionTestSupport.controller(
-            prefix: "HostedSettingsWindow", ownedWindowRegistry: registry
+            temporaryRoot: TestTemporaryDirectory.makeProcessScoped(prefix: "HostedSettingsWindow"),
+            ownedWindowRegistry: registry
         )
         controller.hasStartedServices = true
         controller.shellAppWindowManager.activateApplication = {}
