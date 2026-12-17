@@ -15,7 +15,7 @@ extension HotkeyCenter {
     }
 
     var canRetryKeyboardTap: Bool {
-        !windowSwitcherInput.isActive && externalWindowSwitcherTap == nil
+        externalWindowSwitcherTap == nil
     }
 
     func configureWindowSwitcher(_ settings: SettingsExport.WindowSwitcher) {

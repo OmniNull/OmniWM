@@ -433,3 +433,48 @@ extension InputTapRecoveryTests {
         }
     }
 }
+
+extension InputTapRecoveryTests {
+    func testRetiredTaskCannotConsumeReplacementAttempts() async throws {
+        let recovery = InputTapRecovery()
+        var replacementStarted = false
+        var cancelled: [Bool] = []
+        var delays: [Duration] = []
+        recovery.sleep = { [weak recovery] _ in
+            guard let recovery, !replacementStarted else { return }
+            replacementStarted = true
+            recovery.clear()
+            recovery.sleep = { delays.append($0) }
+            recovery.failed { cancelled.append(Task.isCancelled) }
+        }
+        recovery.failed { XCTFail("Retired callback ran") }
+        let first = try XCTUnwrap(recovery.retryTask)
+        await first.value
+        await recovery.retryTask?.value
+        XCTAssertEqual(cancelled, [false, false, false, false])
+        XCTAssertEqual(delays, [.seconds(1), .seconds(2), .seconds(5), .seconds(10)])
+    }
+
+    func testLocalSwitcherSessionEndsBeforeFailedReinstallationRetries() async throws {
+        let tap = Tap()
+        tap.available = true
+        let center = HotkeyCenter(tapOverride: tap.operations)
+        center.configureWindowSwitcher(.init(enabled: true))
+        center.tapRecovery.sleep = { _ in tap.available = true }
+        center.start()
+        defer { center.stop() }
+        let key = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Tab), keyDown: true))
+        key.flags = .maskCommand
+        XCTAssertNil(center.handleHyperTriggerEvent(type: .keyDown, event: key))
+        XCTAssertEqual(center.windowSwitcherInput.activeSource, .shortcut)
+        tap.available = false
+        center.refreshCommandHotkeyRegistrations()
+        XCTAssertNil(center.windowSwitcherInput.activeSource)
+        XCTAssertNil(center.externalWindowSwitcherTap)
+        XCTAssertFalse(center.isWindowSwitcherAvailable)
+        let pending = try XCTUnwrap(center.tapRecovery.retryTask)
+        await pending.value
+        XCTAssertEqual(tap.attempts, 3)
+        XCTAssertTrue(center.isWindowSwitcherAvailable)
+    }
+}

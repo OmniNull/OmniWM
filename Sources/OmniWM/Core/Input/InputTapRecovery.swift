@@ -17,19 +17,11 @@ final class InputTapRecovery {
     private(set) var retryTask: Task<Void, Never>?
     private var retry: (() -> Void)?
     private var delays: ArraySlice<Int> = []
-    private var deferredRequest = false
+    private(set) var needsAttention = false
     var sessionAvailability: () -> Availability = { .ready }
     var ownerAllowsRetry: () -> Bool = { true }
     var onChange: () -> Void = {}
     var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
-
-    var needsAttention: Bool {
-        retry != nil && delays.isEmpty && (retryTask == nil || deferredRequest)
-    }
-
-    private var nextDelay: Int? {
-        deferredRequest ? 1 : delays.first
-    }
 
     private var availability: Availability {
         ownerAllowsRetry() ? sessionAvailability() : .suspended
@@ -55,7 +47,7 @@ final class InputTapRecovery {
         let sleep = sleep
         retryTask = Task { [weak self] in
             var checks = Self.backoff.count
-            while let seconds = self?.nextDelay {
+            while let seconds = self?.delays.first {
                 do { try await sleep(.seconds(seconds)) } catch { return }
                 guard let self, !Task.isCancelled else { return }
                 switch availability {
@@ -63,23 +55,17 @@ final class InputTapRecovery {
                     retryTask = nil
                     return
                 case .transitioning:
-                    // A live lock can precede its notification or outlast unlock. A second callback is not guaranteed.
                     checks -= 1
-                    if checks == 0 {
-                        delays = []
-                        deferredRequest = false
-                    }
+                    if checks == 0 { delays = [] }
                 case .ready:
-                    if deferredRequest {
-                        deferredRequest = false
-                    } else {
-                        delays.removeFirst()
-                    }
+                    delays.removeFirst()
+                    needsAttention = false
                     retry?()
                 }
             }
             guard !Task.isCancelled else { return }
             self?.retryTask = nil
+            self?.needsAttention = true
             self?.onChange()
         }
     }
@@ -87,24 +73,22 @@ final class InputTapRecovery {
     func retryNow() {
         guard let retry else { return }
         if availability == .ready {
-            if deferredRequest { cancelSchedule() }
+            if needsAttention { cancelSchedule() }
             retry()
         } else if needsAttention {
-            // Keep one explicit request without replenishing automatic attempts.
-            deferredRequest = true
+            delays = Self.backoff.prefix(1)
         }
         resumeIfDeferred()
     }
 
     func resumeIfDeferred() {
-        guard retryTask == nil, nextDelay != nil, availability != .suspended else { return }
+        guard retryTask == nil, !delays.isEmpty, availability != .suspended else { return }
         scheduleRetries()
     }
 
     private func cancelSchedule() {
         retryTask?.cancel()
         retryTask = nil
-        deferredRequest = false
         delays = []
     }
 
@@ -112,6 +96,7 @@ final class InputTapRecovery {
         guard retry != nil else { return }
         cancelSchedule()
         retry = nil
+        needsAttention = false
         failureCount = 0
         lastFailure = nil
         onChange()
