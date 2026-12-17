@@ -547,6 +547,11 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, next.id)
         let flight = try XCTUnwrap(swipe.flights[monitor.id])
         XCTAssertTrue(flight.isKeyboard)
+        let panel = try XCTUnwrap(controller.ownedWindowRegistry.visibleWindows(kind: .workspaceSwipe).first)
+        let info = CGWindowListCopyWindowInfo(
+            .optionIncludingWindow, CGWindowID(panel.windowNumber)
+        ) as? [[String: Any]]
+        XCTAssertEqual(info?.first?[kCGWindowIsOnscreen as String] as? Bool, true)
         XCTAssertNil(swipe.flight)
         XCTAssertTrue(swipe.hasDisplayWork(monitor.displayId))
 
