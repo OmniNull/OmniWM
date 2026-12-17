@@ -108,12 +108,14 @@ struct WorkspaceBarGeometry: Equatable {
                 width: barHeight, height: length
             )
         }
-        var width = max(fittingLength, Self.minimumIslandWidth)
+        let width = min(
+            max(fittingLength, Self.minimumIslandWidth),
+            availableWidth(monitor: monitor, resolved: resolved)
+        )
         let centerX = effectivePosition == .bottom ? monitor.visibleFrame.midX : monitor.frame.midX
         var x = centerX - width / 2
         if let anchor = rightOfNotchAnchor(monitor: monitor, resolved: resolved) {
             x = anchor
-            width = min(width, availableWidth(monitor: monitor, resolved: resolved))
         }
         var y = originY(for: monitor)
 
