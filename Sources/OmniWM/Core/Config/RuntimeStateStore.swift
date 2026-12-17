@@ -78,6 +78,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var launchOverlayPlayedVersion: String?
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
+    var statusItemDisplay: CGDirectDisplayID?
     var inactiveDimmingRecords: [InactiveDimmingRecord]?
 }
 
@@ -429,6 +430,15 @@ extension RuntimeStateStore {
 
     func hasPersisted(through revision: UInt64) -> Bool {
         persistedRevision >= revision
+    }
+
+    var statusItemDisplay: CGDirectDisplayID? {
+        get { state.statusItemDisplay }
+        set {
+            guard state.statusItemDisplay != newValue else { return }
+            state.statusItemDisplay = newValue
+            scheduleSave()
+        }
     }
 
     var inactiveDimmingRecords: [InactiveDimmingRecord] {

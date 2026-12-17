@@ -57,6 +57,13 @@ final class MenuBarMenuWatch: Sendable {
         }
     }
 
+    var observedMenu: Bool {
+        state.withLock {
+            if case .menus = $0.opened { return true }
+            return false
+        }
+    }
+
     func menuOpened() {
         let first = state.withLock { state -> Bool in
             guard !state.ended else { return false }

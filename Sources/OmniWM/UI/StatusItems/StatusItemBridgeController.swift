@@ -74,8 +74,7 @@ final class StatusItemBridgeController {
     private var refresh: Task<Void, Never>?
 
     init(
-        setMenuAccess: @escaping (Bool) -> Bool,
-        menuBarHidden: @escaping () -> Bool,
+        access: StatusItemSession.MenuAccess,
         reveal: @escaping @MainActor (String, pid_t) -> Bool = { _, _ in false },
         conceal: @escaping @MainActor (String) -> Void = { _ in },
         windows: (@MainActor (MenuBarItemService) -> StatusItemWindows)? = nil,
@@ -90,8 +89,7 @@ final class StatusItemBridgeController {
         live.windows = windows?(itemService)
         session = StatusItemSession(
             backend: backend ?? live,
-            setMenuAccess: setMenuAccess,
-            menuBarHidden: menuBarHidden,
+            access: access,
             notifications: sources.notifications
         )
     }

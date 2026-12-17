@@ -29,8 +29,12 @@ extension WorkspaceBarManager {
             windows = { StatusItemWindows.live(controller: controller, service: $0) }
         }
         let bridge = StatusItemBridgeController(
-            setMenuAccess: { [weak self] in self?.menuBarHold?.setMenuAccess($0, for: .statusItems) ?? false },
-            menuBarHidden: { [weak self] in self?.menuBarHold?.hidesMenuBar == true },
+            access: .init(
+                hiddenByBar: { [weak self] in self?.menuBarHold?.hidesMenuBar == true },
+                autoHides: { [weak self] in self?.menuBarHold?.systemAutoHides == true },
+                reveal: { [weak self] in await self?.menuBarHold?.beginStatusItemAccess(on: $0) == true },
+                release: { [weak self] in self?.menuBarHold?.endStatusItemAccess() }
+            ),
             reveal: { [weak hiddenBar] in hiddenBar?.beginRevealLease($0, ownerPID: $1) == true },
             conceal: { [weak hiddenBar] in hiddenBar?.endRevealLease($0) },
             windows: windows
@@ -67,8 +71,8 @@ extension WorkspaceBarManager {
             return report("monitor_unavailable")
         }
         var request = StatusItemSession.Request(
-            target: target, candidates: candidates, display: CGDisplayBounds(display), button: button, mode: mode,
-            placement: reanchor ? statusItemPlacement(for: origin) : nil
+            target: target, candidates: candidates, displayID: display, display: CGDisplayBounds(display),
+            button: button, mode: mode, placement: reanchor ? statusItemPlacement(for: origin) : nil
         )
         request.concealed = isConcealed(target.bundleID)
         if let isCurrent = origin.isCurrent { request.isSourceCurrent = isCurrent }

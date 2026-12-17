@@ -10,9 +10,12 @@ import XCTest
 final class StatusItemSessionTests: XCTestCase {
     private final class Record {
         var accesses: [Bool] = []
+        var accessDisplays: [CGDirectDisplayID] = []
+        var preferenceReads = 0
         var resolves = 0
         var settledResolves: [Bool] = []
         var presses: [(MenuBarItemKey, CGMouseButton)] = []
+        var pressedFrames: [CGRect] = []
         var settledPresses: [Bool] = []
         var watches: [MenuBarMenuWatch] = []
         var watched: [pid_t] = []
@@ -91,6 +94,7 @@ final class StatusItemSessionTests: XCTestCase {
 
     private static let bundle = "com.example.app"
     private static let pid: pid_t = 42
+    private static let screenID = CGDirectDisplayID(1)
     private static let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private static let target = StatusItemTarget(bundleID: bundle, ordinal: 1, identifier: nil)
     private static let items = menuItems(pid: pid)
@@ -109,6 +113,8 @@ final class StatusItemSessionTests: XCTestCase {
     private func session(
         _ record: Record,
         hidden: Bool = false,
+        autoHides: Bool = false,
+        displays: [CGRect] = [StatusItemSessionTests.display],
         covered: Bool = true,
         allowsAccess: Bool = true,
         items: @escaping (Int) -> [ResolvedMenuBarItem]? = { _ in StatusItemSessionTests.items },
@@ -140,6 +146,7 @@ final class StatusItemSessionTests: XCTestCase {
             },
             press: { item, button, settles, dispatched in
                 record.presses.append((item.key, button))
+                record.pressedFrames.append(item.bounds)
                 record.settledPresses.append(settles)
                 dispatched?.send()
                 let count = record.presses.count
@@ -215,13 +222,21 @@ final class StatusItemSessionTests: XCTestCase {
         )
         return StatusItemSession(
             backend: backend,
-            setMenuAccess: {
-                record.accesses.append($0)
-                return !$0 || allowsAccess
-            },
-            menuBarHidden: { hidden },
+            access: .init(
+                hiddenByBar: { hidden },
+                autoHides: {
+                    record.preferenceReads += 1
+                    return autoHides
+                },
+                reveal: { display in
+                    record.accessDisplays.append(display)
+                    record.accesses.append(true)
+                    return allowsAccess
+                },
+                release: { record.accesses.append(false) }
+            ),
             covers: { _ in covered },
-            displays: { [Self.display] },
+            displays: { displays },
             notifications: workspace
         )
     }
@@ -236,7 +251,7 @@ final class StatusItemSessionTests: XCTestCase {
     ) -> StatusItemSession.Request {
         var request = StatusItemSession.Request(
             target: target, candidates: [MenuBarAppCandidate(bundleID: Self.bundle, pid: pid)],
-            display: Self.display, button: button, mode: mode, placement: placement
+            displayID: Self.screenID, display: Self.display, button: button, mode: mode, placement: placement
         )
         request.concealed = concealed
         return request
@@ -388,6 +403,158 @@ final class StatusItemSessionTests: XCTestCase {
     private static func closeMenu(_ watch: MenuBarMenuWatch) {
         watch.menuOpened()
         watch.menuClosed()
+    }
+
+    private static let remoteItems = items.map {
+        ResolvedMenuBarItem(
+            key: $0.key, pid: $0.pid,
+            bounds: $0.bounds.offsetBy(dx: otherDisplay.minX - display.minX, dy: otherDisplay.minY - display.minY)
+        )
+    }
+
+    func testMenuOpenedDuringAPressPreventsASecondPressOnLateFailure() async {
+        let record = Record()
+        let gate = Gate()
+        defer { gate.open() }
+        let (changes, changed) = boundedChanges()
+        let session = session(
+            record, hidden: true, covered: true, pressResults: [false, true],
+            stallingFirstPress: gate, pressed: changed
+        )
+        let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
+        await changes.wait("press is waiting for the application's reply") { gate.press != nil }
+        let watch = record.watches.first
+        XCTAssertNotNil(watch)
+        watch?.menuOpened()
+        watch?.menuClosed()
+        gate.open()
+        await finish(task, record)
+        XCTAssertEqual(record.pressedFrames, [Self.pressed])
+        XCTAssertEqual(record.settledResolves, [false])
+        XCTAssertTrue(record.accesses.isEmpty)
+        XCTAssertTrue(record.reports.isEmpty)
+    }
+
+    func testLocalNativeClickNeverRequestsSystemVisibilityOrAnOverride() async {
+        for items in [Self.items, Self.remoteItems + Self.items] {
+            let record = Record()
+            let session = session(
+                record, autoHides: true, displays: [Self.display, Self.otherDisplay],
+                covered: false, items: { _ in items }
+            )
+            await finish(session.open(request(), menu: nil) { record.reports.append($0) }, record)
+            XCTAssertEqual(record.pressedFrames, [Self.items[Self.target.ordinal].bounds])
+            XCTAssertEqual(record.settledResolves, [false])
+            XCTAssertEqual(record.preferenceReads, 0)
+            XCTAssertTrue(record.accesses.isEmpty)
+            XCTAssertTrue(record.reports.isEmpty)
+        }
+    }
+
+    func testRevealOnlyPressesTheClickedDisplaysCopy() async {
+        for appears in [false, true] {
+            let record = Record()
+            let session = session(
+                record, autoHides: true, displays: [Self.display, Self.otherDisplay], covered: false,
+                items: { read in appears && read > 1 ? Self.items : Self.remoteItems },
+                onArm: Self.closeMenu
+            )
+            await finish(session.open(request(), menu: nil) { record.reports.append($0) }, record)
+            XCTAssertEqual(record.pressedFrames, appears ? [Self.items[Self.target.ordinal].bounds] : [])
+            XCTAssertEqual(record.settledResolves, [false, true])
+            XCTAssertEqual(record.accessDisplays, [Self.screenID])
+            XCTAssertEqual(record.accesses, [true, false])
+            XCTAssertEqual(record.reports, appears ? [] : ["item_not_found"])
+        }
+    }
+
+    func testMenuOpeningDuringRelookupAlsoPreventsASecondPress() async {
+        let record = Record()
+        let session = session(
+            record, hidden: true,
+            items: { read in
+                if read > 1, let watch = record.watches.first { Self.closeMenu(watch) }
+                return Self.items
+            },
+            pressResults: [false, true]
+        )
+        let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
+        await finish(task, record)
+        XCTAssertEqual(record.pressedFrames, [Self.pressed])
+        XCTAssertEqual(record.settledResolves, [false, true])
+        XCTAssertEqual(record.accesses, [true, false])
+        XCTAssertTrue(record.reports.isEmpty)
+    }
+
+    func testAnEarlierMenuCannotConfirmTheNextPress() async {
+        let record = Record()
+        let session = session(record, pressResults: [false], onArm: Self.closeMenu)
+        let task = session.open(request(placement: Self.placement), menu: nil) { record.reports.append($0) }
+        await finish(task, record)
+        XCTAssertEqual(record.pressedFrames, [Self.pressed])
+        XCTAssertEqual(record.reports, ["press_failed"])
+    }
+
+    func testNativeIdentifierRequiresOneMatchOnTheRequestedDisplay() {
+        let identity = MenuBarItemSemanticIdentity(
+            identifier: "unique",
+            title: nil,
+            accessibilityDescription: nil,
+            help: nil
+        )
+        let target = StatusItemTarget(bundleID: Self.bundle, ordinal: 0, identifier: identity.identifier)
+        let items = (Self.remoteItems + Self.items).map {
+            ResolvedMenuBarItem(key: $0.key, pid: $0.pid, bounds: $0.bounds, semanticIdentity: identity)
+        }
+        XCTAssertNil(target.nativeItem(in: items, on: Self.display))
+        let oneLocal = Array(items.dropLast())
+        XCTAssertEqual(target.nativeItem(in: oneLocal, on: Self.display)?.bounds, Self.items.first?.bounds)
+        XCTAssertNil(target.nativeItem(in: oneLocal, on: Self.otherDisplay))
+    }
+
+    func testNativePressNeverUsesAnItemOnTheOtherDisplay() async {
+        for button in [CGMouseButton.left, .right] {
+            let record = Record()
+            let session = session(
+                record, displays: [Self.display, Self.otherDisplay], items: { _ in Self.remoteItems }
+            )
+            await finish(session.open(request(button: button), menu: nil) { record.reports.append($0) }, record)
+            XCTAssertTrue(record.presses.isEmpty)
+            XCTAssertEqual(record.reports, ["item_not_found"])
+            XCTAssertTrue(record.accesses.isEmpty)
+        }
+    }
+
+    func testRefusedPressCannotRetryOnAnotherDisplay() async {
+        let record = Record()
+        let session = session(
+            record, hidden: true, displays: [Self.display, Self.otherDisplay],
+            items: { $0 == 1 ? Self.items : Self.remoteItems },
+            pressResults: [false, true], onArm: Self.closeMenu
+        )
+        await finish(session.open(request(), menu: nil) { record.reports.append($0) }, record)
+        XCTAssertEqual(record.pressedFrames, [Self.items[Self.target.ordinal].bounds])
+        XCTAssertEqual(record.reports, ["item_not_found"])
+        XCTAssertEqual(record.accesses, [true, false])
+    }
+
+    func testProjectedMenuCanReadASharedItemWithoutAPhysicalPress() async {
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let session = session(
+            record, displays: [Self.display, Self.otherDisplay],
+            items: { _ in Self.remoteItems }, menu: { _ in .init(result: .menu, page: Self.page) }
+        )
+        let task = session.open(request(mode: .menu), menu: menu(record, changed: changed)) {
+            record.reports.append($0)
+        }
+        await changes.wait("the shared menu appears") { !record.menus.isEmpty }
+        record.closed?()
+        await finish(task, record)
+        XCTAssertEqual(record.menus, [Self.page])
+        XCTAssertTrue(record.accesses.isEmpty)
+        XCTAssertTrue(record.presses.isEmpty)
+        XCTAssertTrue(record.reports.isEmpty)
     }
 
     func testAVisibleMenuBarPressesTheItemWithTheClickedButtonAndWaitsForNothing() async {
