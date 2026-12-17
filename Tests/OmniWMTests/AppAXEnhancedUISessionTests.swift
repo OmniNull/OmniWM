@@ -355,6 +355,29 @@ extension AppAXEnhancedUISessionTests {
         }
     }
 
+    func testActivationRetriesAFailedLinkEndRestoreWithoutAnotherFrame() {
+        let app = SimulatedApp(pid: 410_344, isEnabled: true)
+        withContext(for: app) { context in
+            wait(for: [sendFrame(for: app, to: context, animatedOn: display)], timeout: failureBound)
+            context.restoreEnhancedUIIfIdle()
+            finishQueuedWork()
+            XCTAssertEqual(app.writes, [false])
+
+            app.respond(applying: false, returning: .cannotComplete)
+            context.endAnimation(on: display)
+            finishQueuedWork()
+            XCTAssertFalse(app.isEnabled)
+            XCTAssertEqual(app.writes, [false, true])
+
+            app.respond(applying: true, returning: .success)
+            context.restoreEnhancedUIIfIdle()
+            context.restoreEnhancedUIIfIdle()
+            finishQueuedWork()
+            XCTAssertTrue(app.isEnabled)
+            XCTAssertEqual(app.writes, [false, true, true])
+        }
+    }
+
     func testFramePendingWhenTheLinkEndsDoesNotHold() {
         let app = SimulatedApp(pid: 410_334, isEnabled: true)
         withContext(for: app) { context in

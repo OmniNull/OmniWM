@@ -23,7 +23,12 @@ extension AppAXContext {
     }
 
     func endAnimation(on display: CGDirectDisplayID) {
-        guard frameDelivery.endAnimation(on: display), let appThread = axThread else { return }
+        guard frameDelivery.endAnimation(on: display) else { return }
+        restoreEnhancedUIIfIdle()
+    }
+
+    func restoreEnhancedUIIfIdle() {
+        guard frameDelivery.animationDisplay == nil, let appThread = axThread else { return }
         appThread.runInLoopAsync { [axApp] _ in
             axApp.valueIfExists?.restoreNow()
         }
