@@ -185,6 +185,36 @@ final class AppRevealFocusTests: XCTestCase {
         XCTAssertEqual(controller.workspaceManager.pendingFocusedToken, fixture.token)
     }
 
+    func testRestoringAHiddenMinimizedWindowWaitsForBothNotificationsInEitherOrder() async throws {
+        for unhideFirst in [true, false] {
+            let fixture = try makeFixture(pid: 91_036, windowId: 91_136)
+            let controller = fixture.controller
+            let handler = makeHandler(controller: controller) { _ in true }
+            let events = controller.axEventHandler
+            XCTAssertTrue(events.updateWindowNativeWithdrawalState(true, token: fixture.token, requestRefresh: false))
+            XCTAssertTrue(events.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false))
+            controller.workspaceManager.setAppHidden(true, pid: fixture.token.pid, source: .service)
+
+            XCTAssertTrue(handler.focusWindowFromBar(handle: fixture.handle))
+            let ledger = controller.intentLedger
+            let id = try XCTUnwrap(ledger.openAppRevealFocusIntent(pid: fixture.token.pid)?.intent.id)
+            for unhide in [unhideFirst, !unhideFirst] {
+                if unhide {
+                    events.handleAppUnhidden(pid: fixture.token.pid, source: .service)
+                } else {
+                    XCTAssertTrue(events.updateWindowNativeWithdrawalState(false, token: fixture.token))
+                }
+                await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+                if unhide == unhideFirst {
+                    XCTAssertEqual(ledger.intent(id: id)?.phase, .pending)
+                    XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+                }
+            }
+            XCTAssertEqual(ledger.intent(id: id)?.phase, .confirmed)
+            XCTAssertEqual(ledger.activeManagedRequest?.token, fixture.token)
+        }
+    }
+
     func testReopeningAfterAMinimizedSelectionRespectsANewerWorkspaceChoice() throws {
         let fixture = try makeFixture(pid: 91_034, windowId: 91_134)
         let controller = fixture.controller

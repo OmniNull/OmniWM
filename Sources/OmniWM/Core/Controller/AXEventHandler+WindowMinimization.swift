@@ -87,7 +87,7 @@ extension AXEventHandler {
         )
         if !withdrawn, let intent = controller.intentLedger.lastIntent(where: { intent in
             guard intent.phase == .pending, case let .appRevealFocus(payload) = intent.kind else { return false }
-            return payload.token == token && payload.coordinatedAppGenerations.isEmpty
+            return payload.token == token && payload.pendingAppPIDs.isEmpty
         }) {
             controller.windowActionHandler.completeAppRevealFocus(intentId: intent.id)
         }
