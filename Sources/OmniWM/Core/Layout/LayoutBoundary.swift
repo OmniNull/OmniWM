@@ -280,6 +280,7 @@ struct WorkspaceLayoutDiff {
     var deferredHides: [LayoutDeferredHide] = []
     var edgeHiddenFrames: [WindowToken: CGRect] = [:]
     var showsSharedEdgePreviews = false
+    var parksFullWidthNeighbors = false
     var picturePreparation: NiriPicturePreparation?
     var nativeFullscreenSlots: [WindowToken: NativeFullscreenSlotProjection] = [:]
     var tabRailGeometryCommands: [TabRailGeometryCommand] = []

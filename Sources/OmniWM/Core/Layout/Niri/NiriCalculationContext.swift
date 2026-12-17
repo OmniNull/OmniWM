@@ -42,11 +42,13 @@ struct NiriCalculationContext {
 
 enum NiriEdgeTuck {
     case settledOnly
+    case parkFullWidthNeighbors
     case windowAnimations(NiriWindow.AnimationAxes)
 
     func permitsTuck(orientation: Monitor.Orientation) -> Bool {
         switch self {
-        case .settledOnly: false
+        case .settledOnly,
+             .parkFullWidthNeighbors: false
         case let .windowAnimations(windowAxes): !windowAxes.contains(.primary(for: orientation))
         }
     }
@@ -56,7 +58,7 @@ struct NiriViewportSampling {
     let viewOffset: CGFloat
     let settledVisibilityOffset: CGFloat?
     let isSettled: Bool
-    let tucksStationaryEdges: Bool
+    let edgeTuck: NiriEdgeTuck
 }
 
 struct NiriViewportSelection {

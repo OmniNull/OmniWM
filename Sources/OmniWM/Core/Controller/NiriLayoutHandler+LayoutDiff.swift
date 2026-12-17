@@ -104,6 +104,7 @@ extension NiriLayoutHandler {
             )
         )
         diff.showsSharedEdgePreviews = snapshot.showsSharedEdgePreviews
+        diff.parksFullWidthNeighbors = pass.engine.layoutPool.parksFullWidthNeighbors
         diff.edgeHiddenFrames = edgeHiddenFrames(engine: pass.engine, snapshot: snapshot)
         if snapshot.edgePictures.isAvailable {
             diff.picturePreparation = picturePreparation(
@@ -336,7 +337,9 @@ extension NiriLayoutHandler {
             animationTime: sample?.time ?? animationTime,
             fitSpans: animationTime == nil,
             viewOffsetOverride: sample?.offset,
-            isSettled: isSettled, edgeTuck: edgeTuck,
+            isSettled: isSettled,
+            edgeTuck: isSettled && !pass.motion.animationsEnabled && snapshot.isActiveWorkspace
+                ? .parkFullWidthNeighbors : edgeTuck,
             excludedTokens: snapshot.excludedTokens, edgePictures: snapshot.edgePictures,
             recordsPresentationGeometry: true,
             projection: consume projection
