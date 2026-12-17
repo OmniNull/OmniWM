@@ -231,7 +231,11 @@ final class WorkspaceBarSplitGeometryTests: XCTestCase {
         let monitor = makeMonitor()
         let resolved = makeResolved(notchMode: .off, position: .belowMenuBar)
         let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
-        let frame = geometry.frame(fittingLength: monitor.frame.width + 69, monitor: monitor, resolved: resolved)
+        let frame = geometry.frame(
+            fittingLength: monitor.frame.width + WorkspaceBarGeometry.minimumIslandWidth,
+            monitor: monitor,
+            resolved: resolved
+        )
         XCTAssertEqual(frame.width, monitor.frame.width)
         XCTAssertEqual(frame.midX, monitor.frame.midX)
     }

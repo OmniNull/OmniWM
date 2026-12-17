@@ -369,7 +369,6 @@ extension StatusBarController {
         manager.menuBarIsDark = statusButton.map { WorkspaceBarManager.isDark($0.effectiveAppearance) }
             ?? WMController.effectiveAppearanceUsesDarkAqua
         manager.refreshMenuBarAppearance()
-        // Updating the status item can notify effectiveAppearance again without changing it.
         if let cached = workspacePillImageCache, let button = statusButton,
            cached.key.appearance != button.effectiveAppearance.name
         {

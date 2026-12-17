@@ -101,7 +101,6 @@ struct AppRevealCompletion {
             return nil
         }
         if case .scratchpad = payload.destination { return handle }
-        // App unhide can arrive before order-in. Keep the request pending until both are ready.
         if entry.observedState.isNativeWithdrawn,
            !controller.isManagedWindowSuspendedForNativeFullscreen(entry.token)
         {

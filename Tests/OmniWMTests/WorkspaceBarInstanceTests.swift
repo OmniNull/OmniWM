@@ -144,10 +144,18 @@ final class WorkspaceBarInstanceTests: XCTestCase {
             model: instance.model, slice: .secondary, motionPolicy: MotionPolicy(animationsEnabled: false),
             shellSurface: { _ in content }
         )
-        let frame = CGRect(x: screen.frame.midX + 8, y: screen.visibleFrame.maxY - 24, width: 320, height: 24)
+        let zones = WorkspaceBarZones(notch: nil, mode: .off)
+        let edgeInsets = 2 * WorkspaceBarZoneLayout(zones: zones, vertical: false).inset
+        let panelSize = CGSize(width: 320, height: 24)
+        let frame = CGRect(
+            x: screen.frame.midX + edgeInsets,
+            y: screen.visibleFrame.maxY - panelSize.height,
+            width: panelSize.width,
+            height: panelSize.height
+        )
         island.applyFrame(frame) { $0.setFrame($1, display: true) }
         instance.updateSnapshot(instance.model.snapshot.replacingShellWidgets([slot]))
-        island.applyFrame(frame, fittingWidth: slot.size.width + 8) { _, _ in
+        island.applyFrame(frame, fittingWidth: slot.size.width + edgeInsets) { _, _ in
             XCTFail("The panel frame did not change")
         }
         panel.layoutIfNeeded()
@@ -155,7 +163,7 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         XCTAssertEqual(panel.frame, frame)
         XCTAssertEqual(island.hostingView.frame.width, frame.width)
         let clip = try XCTUnwrap(content.superview as? ShellWidgetClipView)
-        XCTAssertEqual(clip.bounds.width, frame.width - 8)
+        XCTAssertEqual(clip.bounds.width, frame.width - edgeInsets)
         XCTAssertEqual(content.frame.width, slot.size.width)
         island.applyFrame(frame, fittingWidth: frame.width) { _, _ in
             XCTFail("The panel frame did not change")

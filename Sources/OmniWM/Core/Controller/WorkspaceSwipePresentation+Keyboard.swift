@@ -103,7 +103,6 @@ extension WorkspaceSwipePresentation {
         }
         controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: now)
-        // Submit the preview before the workspace commit can bring real windows forward.
         CATransaction.flush()
         commit(flight)
         guard isCurrent(flight), flight.committing else { return false }
