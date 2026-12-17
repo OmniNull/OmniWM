@@ -159,7 +159,7 @@ extension LayoutRefreshController {
         in workspaceId: WorkspaceDescriptor.ID?,
         isAnimationTick: Bool
     ) -> CGDirectDisplayID? {
-        guard layoutState.displayLinksByDisplay[displayId] != nil else { return nil }
+        guard layoutState.displayLinksByDisplay.index(forKey: displayId) != nil else { return nil }
         if isAnimationTick { return displayId }
         // Focus changes can request a full layout between two viewport ticks.
         guard let workspaceId, niriHandler.scrollAnimationByDisplay[displayId] == workspaceId,
