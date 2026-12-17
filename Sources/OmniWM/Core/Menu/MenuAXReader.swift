@@ -46,7 +46,7 @@ struct MenuItemSnapshot {
 
 struct MenuAXReader {
     static let itemAttributeKeys = [
-        "AXTitle", "AXRole", "AXRoleDescription", "AXEnabled",
+        "AXTitle", "AXRole", "AXRoleDescription", "AXEnabled", "AXIdentifier",
         "AXMenuItemMarkChar", "AXMenuItemCmdChar", "AXMenuItemCmdModifiers", "AXChildren"
     ]
 
