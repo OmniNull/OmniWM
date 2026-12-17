@@ -165,7 +165,7 @@ extension WindowSwitcherController {
 
     private func buildItems(controller: WMController) -> [WindowSwitcherItem] {
         return controller.workspaceManager.allEntries().compactMap { entry -> WindowSwitcherItem? in
-            guard !entry.observedState.isNativeWithdrawn,
+            guard !entry.observedState.isNativeWithdrawn || entry.observedState.isMinimized,
                   entry.target.hostedMetadata?.role.isSheet != true,
                   let handle = controller.workspaceManager.handle(for: entry.token),
                   let workspace = controller.workspaceManager.descriptor(for: entry.workspaceId)
@@ -198,7 +198,7 @@ extension WindowSwitcherController {
         }
         .flatMap { workspace in
             orderedEntries(in: workspace.id, manager: manager).compactMap { entry -> WindowSwitcherItem? in
-                guard !entry.observedState.isNativeWithdrawn,
+                guard !entry.observedState.isNativeWithdrawn || entry.observedState.isMinimized,
                       var item = byToken[entry.token],
                       manager.handle(for: entry.token) === item.handle
                 else { return nil }
