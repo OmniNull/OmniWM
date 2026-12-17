@@ -275,8 +275,7 @@ extension AXEventHandler {
         let animationDriver = controller.workspaceManager.animationDriver
         let preserveViewport = animationDriver.hasUserMotion(in: wsId)
             || preservesEchoViewport
-            || (preservesAppTerminationRecoveryViewport(for: entry.token)
-                && preferredFrame.map { monitor.frame.contains($0) } == true)
+            || preservesAppTerminationRecoveryViewport(for: entry.token, frame: preferredFrame, in: monitor.frame)
         let clickFocusWithoutScrolling = controller.settings.focus.clickFocusWithoutScrolling
             && hasRecentMouseFocusIntent(for: entry.token)
             && engine.effectiveSettings(in: wsId).centerFocusedColumn != .always

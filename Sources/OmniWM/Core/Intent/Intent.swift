@@ -60,6 +60,7 @@ struct AppTerminationFocusRecoveryPayload: Equatable, Sendable {
     var departingToken: WindowToken
     let workspaceId: WorkspaceDescriptor.ID
     var preferredTiledToken: WindowToken
+    let departedFromFloating: Bool
     var phase: AppTerminationFocusRecoveryPhase
     var terminationHandled = false
 

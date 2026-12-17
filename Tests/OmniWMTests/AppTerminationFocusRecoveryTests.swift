@@ -185,6 +185,32 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
     }
 
+    func testFloatingQuitKeepsTheViewportWhenThePreviousTileIsPartlyVisible() throws {
+        let fixture = try makeFixture(suffix: 24, departingMode: .floating)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let workspace = fixture.workspaceId
+        let frame = try XCTUnwrap(manager.monitor(for: workspace)).frame
+        let events = controller.axEventHandler
+
+        events.handleAppTerminated(pid: fixture.departingToken.pid)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+        manager.withNiriViewportState(for: workspace) {
+            $0.activeColumnIndex = 0
+            $0.viewOffset = 0
+        }
+        let before = manager.niriViewportState(for: workspace)
+        fixture.fallbackNode.renderedFrame = frame.offsetBy(dx: frame.width / 2, dy: 0)
+        XCTAssertTrue(events.handleAppActivation(pid: fixture.fallbackToken.pid, source: .focusedWindowChanged))
+        controller.eventIntake.drainNow()
+
+        let recovered = manager.niriViewportState(for: workspace)
+        XCTAssertEqual(recovered.selectedNodeId, fixture.fallbackNode.id)
+        XCTAssertEqual(recovered.activeColumnIndex, before.activeColumnIndex)
+        XCTAssertEqual(recovered.viewOffset, before.viewOffset)
+    }
+
     func testNativeFullscreenQuitRevealsThePreviousTileOutsideTheRemainingViewport() throws {
         let fixture = try makeFixture(suffix: 23, departingMode: .tiling)
         defer { stop(fixture) }
@@ -197,7 +223,6 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let events = controller.axEventHandler
         events.handleAppTerminated(pid: fixture.departingToken.pid)
         XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
-        // Model the viewport left by removal when it reveals a different column.
         manager.withNiriViewportState(for: workspace) {
             $0.activeColumnIndex = 0
             $0.viewOffset = 0
