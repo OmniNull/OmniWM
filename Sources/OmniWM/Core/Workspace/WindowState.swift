@@ -17,6 +17,7 @@ struct ManagedReplacementMetadata: Equatable, Sendable {
     var frame: CGRect?
     var transientWindowServerEvidence = false
     var degradedWindowServerChildEvidence = false
+    var isModal: Bool?
     var readOnlyAdmissionFrame: CGRect?
 
     func mergingNonNilValues(from overlay: ManagedReplacementMetadata) -> ManagedReplacementMetadata {
@@ -32,7 +33,8 @@ struct ManagedReplacementMetadata: Equatable, Sendable {
             frame: overlay.frame ?? frame,
             transientWindowServerEvidence: transientWindowServerEvidence || overlay.transientWindowServerEvidence,
             degradedWindowServerChildEvidence: degradedWindowServerChildEvidence
-                || overlay.degradedWindowServerChildEvidence
+                || overlay.degradedWindowServerChildEvidence,
+            isModal: overlay.isModal ?? isModal
         )
     }
 }

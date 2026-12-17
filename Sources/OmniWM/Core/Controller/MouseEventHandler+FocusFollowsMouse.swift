@@ -219,15 +219,33 @@ extension MouseEventHandler {
         }
     }
 
+    private struct HoverCandidate {
+        let token: WindowToken
+        let workspaceId: WorkspaceDescriptor.ID
+        let mode: TrackedWindowMode
+    }
+
+    private func hoverCandidate(
+        forWindowId windowId: Int, controller: WMController
+    ) -> HoverCandidate? {
+        let manager = controller.workspaceManager
+        return manager.withEntry(forWindowId: windowId) { entry in
+            if entry.mode == .floating, entry.managedReplacementMetadata?.isModal == true,
+               !controller.settings.focus.raiseOnMouseFocusUntracked, manager.nativeManagedFocusToken?.pid == entry.pid
+            {
+                return nil
+            }
+            guard controller.isManagedWindowDisplayable(entry) else { return nil }
+            return HoverCandidate(token: entry.token, workspaceId: entry.workspaceId, mode: entry.mode)
+        } ?? nil
+    }
+
     private func routedFocusFollowsMouseTarget(
         _ windowIdUnderPointer: Int, at location: CGPoint, controller: WMController
     ) -> FocusFollowsMouseTarget? {
         guard windowIdUnderPointer > 0,
-              let entry = controller.workspaceManager.entry(
-                  forWindowId: windowIdUnderPointer,
-                  inVisibleWorkspaces: true
-              ),
-              controller.isManagedWindowDisplayable(entry),
+              let entry = hoverCandidate(forWindowId: windowIdUnderPointer, controller: controller),
+              controller.workspaceManager.monitorIdShowingWorkspace(entry.workspaceId) != nil,
               let workspace = controller.workspaceManager.descriptor(for: entry.workspaceId)
         else {
             return nil

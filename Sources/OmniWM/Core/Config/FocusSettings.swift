@@ -72,6 +72,10 @@ final class FocusSettings {
         didSet { onChange?() }
     }
 
+    var raiseOnMouseFocusUntracked: Bool {
+        _raiseOnMouseFocus
+    }
+
     var lockModifier = FocusSettings.defaults.lockModifier {
         didSet { onChange?() }
     }

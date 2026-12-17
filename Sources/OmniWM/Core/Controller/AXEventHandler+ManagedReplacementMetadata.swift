@@ -24,6 +24,7 @@ extension AXEventHandler {
             frame: facts.windowServer?.frame,
             transientWindowServerEvidence: facts.windowServer?.hasTransientSurfaceEvidence ?? false,
             degradedWindowServerChildEvidence: facts.degradedWindowServerChildEvidence,
+            isModal: facts.ax.isModal,
             readOnlyAdmissionFrame: readOnlyAdmissionFrame
         )
     }

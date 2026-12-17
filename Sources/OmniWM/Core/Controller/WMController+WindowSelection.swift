@@ -11,10 +11,9 @@ extension WMController {
         return isManagedWindowDisplayable(entry)
     }
 
-    func isManagedWindowDisplayable(_ entry: WindowState) -> Bool {
-        !workspaceManager.isWindowSuppressedByMacOS(entry)
-            && entry.layoutReason == .standard
-            && entry.hiddenState == nil
+    func isManagedWindowDisplayable(_ entry: borrowing WindowState) -> Bool {
+        guard !workspaceManager.isWindowSuppressedByMacOS(entry), entry.layoutReason == .standard else { return false }
+        return entry.hiddenState == nil
     }
 
     func isManagedWindowSuppressedByMacOS(_ token: WindowToken) -> Bool {

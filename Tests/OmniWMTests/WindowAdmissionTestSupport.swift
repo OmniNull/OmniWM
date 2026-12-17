@@ -115,6 +115,16 @@ enum WindowAdmissionTestSupport {
         controller.eventIntake.drainNow()
     }
 
+    static func dialogEvidence(isModal: Bool?) -> AXWindowDecisionEvidence {
+        let ax = AXWindowFacts(
+            role: kAXWindowRole as String, subrole: kAXDialogSubrole as String, title: "Name Manager",
+            hasCloseButton: true, hasFullscreenButton: false, fullscreenButtonEnabled: false,
+            hasZoomButton: false, hasMinimizeButton: false, appPolicy: .regular, bundleId: nil,
+            attributeFetchSucceeded: true, isMain: true, isModal: isModal
+        )
+        return AXWindowDecisionEvidence(facts: ax, sizeConstraints: .unconstrained)
+    }
+
     static func axRef(for token: WindowToken) -> AXWindowRef {
         AXWindowRef(
             element: AXUIElementCreateApplication(token.pid),
