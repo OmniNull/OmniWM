@@ -355,11 +355,62 @@ extension AppAXEnhancedUISessionTests {
         }
     }
 
+    func testActivationWithoutARestoreFailureSchedulesNoWorkerJob() {
+        let app = SimulatedApp(pid: 410_346, isEnabled: true)
+        withContext(for: app) { context in
+            XCTAssertFalse(context.restoreEnhancedUIIfIdle())
+            finishQueuedWork()
+            wait(for: [sendFrame(for: app, to: context, animatedOn: display)], timeout: failureBound)
+            context.endAnimation(on: display)
+            finishQueuedWork()
+            XCTAssertTrue(app.isEnabled)
+            XCTAssertFalse(context.restoreEnhancedUIIfIdle())
+            finishQueuedWork()
+            XCTAssertEqual(app.writes, [false, true])
+        }
+    }
+
+    func testActivationDuringAnUnfinishedRestoreRetriesAfterItFails() async throws {
+        let app = SimulatedApp(pid: 410_347, isEnabled: true)
+        let context = try await makeRegisteredContext(pid: app.pid)
+        defer { context.destroy() }
+        let worker = try XCTUnwrap(context.axThread)
+        let session = context.axApp
+        let restore = context.enhancedUIRestore
+        try await worker.runInLoop(timeout: .seconds(failureBound)) { _ in
+            session.value = app.makeSession(restore: restore)
+        }
+        let held = sendFrame(for: app, to: context, animatedOn: display)
+        await fulfillment(of: [held], timeout: failureBound)
+        XCTAssertEqual(app.writes, [false])
+
+        let writing = expectation(description: "Restore write started")
+        let resume = DispatchSemaphore(value: 0)
+        defer { resume.signal() }
+        app.respond(applying: false, returning: .cannotComplete)
+        app.interruptNextWrite {
+            writing.fulfill()
+            resume.wait()
+        }
+        context.endAnimation(on: display)
+        guard await XCTWaiter.fulfillment(of: [writing], timeout: failureBound) == .completed else {
+            XCTFail("The link-end restore did not start")
+            return
+        }
+        XCTAssertTrue(context.restoreEnhancedUIIfIdle())
+        app.respond(applying: true, returning: .success)
+        resume.signal()
+        let restored = try await worker.runInLoop(timeout: .seconds(failureBound)) { _ in app.isEnabled }
+        XCTAssertTrue(restored)
+        XCTAssertEqual(app.writes, [false, true, true])
+        XCTAssertFalse(context.restoreEnhancedUIIfIdle())
+    }
+
     func testActivationRetriesAFailedLinkEndRestoreWithoutAnotherFrame() {
         let app = SimulatedApp(pid: 410_344, isEnabled: true)
         withContext(for: app) { context in
             wait(for: [sendFrame(for: app, to: context, animatedOn: display)], timeout: failureBound)
-            context.restoreEnhancedUIIfIdle()
+            XCTAssertFalse(context.restoreEnhancedUIIfIdle())
             finishQueuedWork()
             XCTAssertEqual(app.writes, [false])
 
@@ -370,11 +421,13 @@ extension AppAXEnhancedUISessionTests {
             XCTAssertEqual(app.writes, [false, true])
 
             app.respond(applying: true, returning: .success)
-            context.restoreEnhancedUIIfIdle()
+            XCTAssertTrue(context.restoreEnhancedUIIfIdle())
             context.restoreEnhancedUIIfIdle()
             finishQueuedWork()
             XCTAssertTrue(app.isEnabled)
             XCTAssertEqual(app.writes, [false, true, true])
+            XCTAssertFalse(context.restoreEnhancedUIIfIdle())
+            finishQueuedWork()
         }
     }
 
@@ -604,7 +657,8 @@ extension AppAXEnhancedUISessionTests {
             let subscriptions = ThreadGuardedValue<[Int: AppAXWindowSubscription]>([:])
             let removals = ThreadGuardedValue<[AppAXPendingNotificationRemoval]>([])
             let context = AppAXContext(
-                .current, pid: app.pid, session, windows, observer, focusedObserver, subscriptions, removals,
+                .current, pid: app.pid, session, enhancedUIRestore: session.value.restore,
+                windows, observer, focusedObserver, subscriptions, removals,
                 nil, nil, UInt64(app.pid), Thread.current
             )
             defer {
@@ -739,6 +793,7 @@ private final class SimulatedApp: Sendable {
         var writeResult = AXError.success
         var calls: [Call] = []
         var readInterruption: (@Sendable () -> Void)?
+        var writeInterruption: (@Sendable () -> Void)?
     }
 
     let pid: pid_t
@@ -769,9 +824,10 @@ private final class SimulatedApp: Sendable {
         }
     }
 
-    func makeSession() -> AppAXEnhancedUISession {
+    func makeSession(restore: AppAXEnhancedUIRestore = AppAXEnhancedUIRestore()) -> AppAXEnhancedUISession {
         AppAXEnhancedUISession(
             AXUIElementCreateApplication(pid),
+            restore: restore,
             cache: cache,
             operations: .init(
                 read: { [self] _, _ in read() },
@@ -810,11 +866,18 @@ private final class SimulatedApp: Sendable {
         return sample
     }
 
+    func interruptNextWrite(_ interruption: @escaping @Sendable () -> Void) {
+        state.withLock { $0.writeInterruption = interruption }
+    }
+
     private func write(_ enabled: Bool) -> AXError {
-        state.withLock { state -> AXError in
+        let result = state.withLock { state -> AXError in
             state.calls.append(.write(enabled))
             if state.appliesWrites { state.isEnabled = enabled }
             return state.writeResult
         }
+        let interruption = state.withLock { $0.writeInterruption.take() }
+        interruption?()
+        return result
     }
 }

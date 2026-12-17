@@ -28,6 +28,7 @@ final class AppAXContext {
         thread
     }
 
+    let enhancedUIRestore: AppAXEnhancedUIRestore
     let frameDelivery = AppAXFrameDelivery()
     private var retryRaiseQueue: DispatchQueue?
     private var pendingRetryRaise: PendingRetryRaise?
@@ -56,6 +57,7 @@ final class AppAXContext {
         _ nsApp: NSRunningApplication,
         pid: pid_t,
         _ axApp: ThreadGuardedValue<AppAXEnhancedUISession>,
+        enhancedUIRestore: AppAXEnhancedUIRestore,
         _ windows: ThreadGuardedValue<[Int: AXUIElement]>,
         _ observer: ThreadGuardedValue<AXObserver?>,
         _ focusedWindowObserver: ThreadGuardedValue<AXObserver?>,
@@ -69,6 +71,7 @@ final class AppAXContext {
         self.nsApp = nsApp
         self.pid = pid
         self.axApp = axApp
+        self.enhancedUIRestore = enhancedUIRestore
         self.windows = windows
         axObserver = observer
         self.focusedWindowObserver = focusedWindowObserver

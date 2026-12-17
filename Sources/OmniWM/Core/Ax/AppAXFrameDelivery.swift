@@ -117,7 +117,6 @@ final class AppAXFrameDelivery {
         completion: @escaping AppAXFrameMailbox.Completion
     ) -> AppAXFrameMailbox.Outcome {
         if animationDisplay != nil {
-            // A new hold can begin before the worker runs the previous link's restore.
             replaceEnhancedUIRestore(with: nil)
         }
         self.animationDisplay = animationDisplay

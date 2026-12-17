@@ -3,6 +3,7 @@
 
 import ApplicationServices
 import Foundation
+import Synchronization
 
 struct AppAXEnhancedUITiming {
     let probeNs: UInt64
@@ -36,6 +37,18 @@ struct AppAXEnhancedUIOperations: Sendable {
     )
 }
 
+final class AppAXEnhancedUIRestore: Sendable {
+    private let owed = Atomic(false)
+
+    var isOwed: Bool {
+        owed.load(ordering: .relaxed)
+    }
+
+    fileprivate func setOwed(_ value: Bool) {
+        owed.store(value, ordering: .relaxed)
+    }
+}
+
 final class AppAXEnhancedUISession {
     struct Acquisition {
         let wasEnabled: Bool
@@ -46,14 +59,16 @@ final class AppAXEnhancedUISession {
     private let cache: LockedEnhancedUIStateMap
     private let operations: AppAXEnhancedUIOperations
     private var disabledAtActivation: UInt64?
-    private var owesRestore = false
+    let restore: AppAXEnhancedUIRestore
 
     init(
         _ element: AXUIElement,
+        restore: AppAXEnhancedUIRestore = AppAXEnhancedUIRestore(),
         cache: LockedEnhancedUIStateMap = .shared,
         operations: AppAXEnhancedUIOperations = .live
     ) {
         self.element = element
+        self.restore = restore
         self.cache = cache
         self.operations = operations
     }
@@ -62,7 +77,7 @@ final class AppAXEnhancedUISession {
         let start = tracing ? DispatchTime.now().uptimeNanoseconds : 0
         let observation = cache.observation(for: pid)
         let enabled: Bool
-        if owesRestore {
+        if restore.isOwed {
             enabled = true
         } else if let cached = observation.enabled {
             enabled = cached
@@ -79,7 +94,7 @@ final class AppAXEnhancedUISession {
             restoreNs: 0
         )
         if enabled, disabledAtActivation != observation.activation {
-            owesRestore = true
+            restore.setOwed(true)
             disabledAtActivation = write(false, confirming: confirming) ? observation.activation : nil
             if tracing {
                 timing.disableNs = AppAXFrameWriteTrace.elapsedNanoseconds(
@@ -90,12 +105,21 @@ final class AppAXEnhancedUISession {
         return Acquisition(wasEnabled: enabled, timing: timing)
     }
 
+    static func restoreIfOwed(in app: ThreadGuardedValue<AppAXEnhancedUISession>) {
+        guard app.valueIfExists?.restore.isOwed == true else { return }
+        _ = app.valueIfExists?.restoreEnabledState(confirming: true)
+    }
+
     @discardableResult
     func restoreNow(confirming: Bool = true) -> Bool {
-        guard owesRestore else { return false }
+        guard restore.isOwed else { return false }
+        return restoreEnabledState(confirming: confirming)
+    }
+
+    private func restoreEnabledState(confirming: Bool) -> Bool {
         disabledAtActivation = nil
         guard write(true, confirming: confirming) else { return false }
-        owesRestore = false
+        restore.setOwed(false)
         return true
     }
 

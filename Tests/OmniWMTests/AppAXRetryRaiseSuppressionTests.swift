@@ -215,7 +215,8 @@ final class AppAXRetryRaiseSuppressionTests: XCTestCase {
             let subscriptions = ThreadGuardedValue<[Int: AppAXWindowSubscription]>([:])
             let removals = ThreadGuardedValue<[AppAXPendingNotificationRemoval]>([])
             let context = AppAXContext(
-                .current, pid: pid, app, windows, observer, focusedObserver, subscriptions, removals,
+                .current, pid: pid, app, enhancedUIRestore: app.value.restore,
+                windows, observer, focusedObserver, subscriptions, removals,
                 nil, nil, UInt64(pid), Thread.current
             )
             defer {

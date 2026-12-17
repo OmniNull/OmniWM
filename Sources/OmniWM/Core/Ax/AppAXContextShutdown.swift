@@ -30,7 +30,7 @@ struct AppAXContextShutdown: Sendable {
         if let focusObs = focusedWindowObserver.valueIfExists.flatMap({ $0 }) {
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(focusObs), .defaultMode)
         }
-        axApp.valueIfExists?.restoreNow()
+        AppAXEnhancedUISession.restoreIfOwed(in: axApp)
         state.subscribedWindows.destroy()
         state.pendingNotificationRemovals.destroy()
         state.axObserver.destroy()

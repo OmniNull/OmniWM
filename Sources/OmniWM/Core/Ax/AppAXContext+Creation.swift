@@ -57,14 +57,13 @@ extension AppAXContext {
 
                     let (observer, focusObserver) = installContextObservers(pid: pid, axApp: axApp)
 
-                    let guardedAxApp = ThreadGuardedValue(AppAXEnhancedUISession(axApp))
+                    let restore = AppAXEnhancedUIRestore()
+                    let guardedAxApp = ThreadGuardedValue(AppAXEnhancedUISession(axApp, restore: restore))
                     let guardedWindows = ThreadGuardedValue([Int: AXUIElement]())
                     let guardedObserver = ThreadGuardedValue(observer)
                     let guardedFocusedWindowObserver = ThreadGuardedValue(focusObserver)
                     let guardedSubscribedWindows = ThreadGuardedValue([Int: AppAXWindowSubscription]())
-                    let guardedPendingNotificationRemovals = ThreadGuardedValue(
-                        [AppAXPendingNotificationRemoval]()
-                    )
+                    let guardedRemovals = ThreadGuardedValue([AppAXPendingNotificationRemoval]())
                     let observerCallbackKey = observer.map(axCallbackObserverKey)
                     let focusedWindowObserverCallbackKey = focusObserver.map(axCallbackObserverKey)
                     let currentThread = Thread.current
@@ -76,11 +75,12 @@ extension AppAXContext {
                             nsApp,
                             pid: pid,
                             guardedAxApp,
+                            enhancedUIRestore: restore,
                             guardedWindows,
                             guardedObserver,
                             guardedFocusedWindowObserver,
                             guardedSubscribedWindows,
-                            guardedPendingNotificationRemovals,
+                            guardedRemovals,
                             observerCallbackKey,
                             focusedWindowObserverCallbackKey,
                             callbackGeneration,
