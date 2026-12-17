@@ -105,7 +105,7 @@ final class MenuExtractor {
 
         for child in children {
             autoreleasepool {
-                guard let itemData = child.getMultipleAttributes(MenuAXReader.itemAttributeKeys) else { return }
+                guard let itemData = child.getMultipleAttributes(MenuAXReader.paletteAttributeKeys) else { return }
 
                 let title = itemData["AXTitle"] as? String ?? ""
                 let role = itemData["AXRole"] as? String ?? ""

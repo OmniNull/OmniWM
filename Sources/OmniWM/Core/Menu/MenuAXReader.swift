@@ -45,10 +45,11 @@ struct MenuItemSnapshot {
 }
 
 struct MenuAXReader {
-    static let itemAttributeKeys = [
-        "AXTitle", "AXRole", "AXRoleDescription", "AXEnabled", "AXIdentifier",
+    static let paletteAttributeKeys = [
+        "AXTitle", "AXRole", "AXRoleDescription", "AXEnabled",
         "AXMenuItemMarkChar", "AXMenuItemCmdChar", "AXMenuItemCmdModifiers", "AXChildren"
     ]
+    static let itemAttributeKeys = paletteAttributeKeys + ["AXIdentifier"]
 
     private let environment: MenuExtractorEnvironment
     private let submenuTimeout: TimeInterval
