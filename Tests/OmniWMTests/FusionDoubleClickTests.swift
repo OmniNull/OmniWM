@@ -319,6 +319,33 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         XCTAssertFalse(TitleBarHitTest.isTitleBar(TitleBarHit(role: "AXRadioButton", subrole: "AXTabButton")))
     }
 
+    func testTabStripOverlayOnlyExcludesTheButtonUnderThePointer() {
+        struct Element {
+            let role: String
+            let frame: CGRect
+            var children: [Element] = []
+        }
+
+        let close = Element(role: "AXButton", frame: CGRect(x: 374, y: 46, width: 28, height: 28))
+        let tab = Element(
+            role: "AXRadioButton",
+            frame: CGRect(x: 160, y: 40, width: 256, height: 41),
+            children: [close]
+        )
+        let strip = Element(role: "AXTabGroup", frame: CGRect(x: 154, y: 40, width: 1210, height: 41), children: [tab])
+        let overlay = Element(role: "AXGroup", frame: CGRect(x: 154, y: 40, width: 1218, height: 41))
+        func hitsControl(x: CGFloat) -> Bool {
+            TitleBarHitTest.hitsTabControl(
+                at: CGPoint(x: x, y: 60), among: [overlay, strip],
+                role: { $0.role }, frame: { $0.frame }, children: { $0.children }
+            )
+        }
+
+        XCTAssertTrue(hitsControl(x: 382))
+        XCTAssertFalse(hitsControl(x: 220))
+        XCTAssertFalse(hitsControl(x: 470))
+    }
+
     func testAControlReachingBelowTheBarIsContentUnderItAndCountsAsTheTitleBar() {
         XCTAssertTrue(TitleBarHitTest.isTitleBar(inBar("AXTextArea", elementWithinBar: false)))
         XCTAssertFalse(TitleBarHitTest.isTitleBar(inBar("AXTextArea", elementWithinBar: true)))
