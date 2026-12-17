@@ -229,13 +229,17 @@ final class WindowActionHandler {
     @discardableResult
     func navigateToExplicitlySelectedWindow(
         handle: WindowHandle,
+        restoringMinimizedWindow: Bool = false,
         focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
     ) -> Bool {
         guard let controller else { return false }
         let destination: AppRevealFocusDestination = controller.workspaceManager
             .scratchpadIndex(for: handle.id)
             .map { .scratchpadWindow(index: $0, monitorId: nil) } ?? .window
-        return appReveal.requestIfNeeded(handle: handle, destination: destination, focusOrigin: focusOrigin)
+        return appReveal.requestIfNeeded(
+            handle: handle, destination: destination,
+            restoringMinimizedWindow: restoringMinimizedWindow, focusOrigin: focusOrigin
+        )
     }
 
     @discardableResult
@@ -318,10 +322,13 @@ final class WindowActionHandler {
         handle: WindowHandle,
         focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
     ) -> Bool {
-        guard restoreMinimizedWindowIfNeeded(handle) else { return false }
-        let navigated = navigateToExplicitlySelectedWindow(handle: handle, focusOrigin: focusOrigin)
+        guard let controller, let entry = controller.workspaceManager.entry(for: handle),
+              restoreMinimizedWindowIfNeeded(entry, controller: controller)
+        else { return false }
+        let navigated = navigateToExplicitlySelectedWindow(
+            handle: handle, restoringMinimizedWindow: entry.observedState.isMinimized, focusOrigin: focusOrigin
+        )
         if navigated,
-           let controller,
            let originalToken = AppRevealActions.suspendedNativeFullscreenOriginalToken(
                for: handle.id,
                controller: controller
@@ -357,10 +364,7 @@ extension WindowActionHandler {
         }
     }
 
-    private func restoreMinimizedWindowIfNeeded(_ handle: WindowHandle) -> Bool {
-        guard let controller,
-              let entry = controller.workspaceManager.entry(for: handle)
-        else { return true }
+    private func restoreMinimizedWindowIfNeeded(_ entry: WindowState, controller: WMController) -> Bool {
         if entry.target.hostedMetadata != nil {
             return controller.shellAppWindowManager.restoreFamilyIfMinimized(for: entry.token)
         }

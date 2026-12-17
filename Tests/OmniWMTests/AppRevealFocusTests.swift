@@ -164,6 +164,45 @@ final class AppRevealFocusTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.entry(for: fixture.token)?.observedState.isMinimized, false)
     }
 
+    func testSelectingABackgroundMinimizedWindowWaitsForOrderInBeforeFocusing() async throws {
+        let fixture = try makeFixture(pid: 91_033, windowId: 91_133)
+        let controller = fixture.controller
+        let handler = makeHandler(controller: controller) { _ in
+            XCTFail("The application is already visible")
+            return false
+        }
+        let events = controller.axEventHandler
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertTrue(events.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false))
+
+        XCTAssertTrue(handler.focusWindowFromBar(handle: fixture.handle))
+        XCTAssertTrue(controller.axManager.isWindowNativeSuppressed(fixture.token))
+        XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(false, token: fixture.token))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertFalse(controller.axManager.isWindowNativeSuppressed(fixture.token))
+        XCTAssertEqual(controller.workspaceManager.pendingFocusedToken, fixture.token)
+    }
+
+    func testReopeningAfterAMinimizedSelectionRespectsANewerWorkspaceChoice() throws {
+        let fixture = try makeFixture(pid: 91_034, windowId: 91_134)
+        let controller = fixture.controller
+        let handler = makeHandler(controller: controller) { _ in false }
+        let events = controller.axEventHandler
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertFalse(handler.focusWindowFromBar(handle: fixture.handle))
+        XCTAssertTrue(events.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertTrue(handler.focusWindowFromBar(handle: fixture.handle))
+
+        let manager = controller.workspaceManager
+        let other = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        XCTAssertNotNil(manager.focusWorkspace(id: other))
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(false, token: fixture.token))
+        XCTAssertEqual(manager.activeWorkspace(on: fixture.monitor.id)?.id, other)
+        XCTAssertNil(manager.pendingFocusedToken)
+    }
+
     func testBarSelectionLeavesWindowMinimizedWhenRestoreIsRefused() throws {
         let fixture = try makeFixture(pid: 91_031, windowId: 91_131)
         let handler = makeHandler(

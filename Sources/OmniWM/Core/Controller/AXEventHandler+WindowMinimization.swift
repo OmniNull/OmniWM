@@ -85,6 +85,12 @@ extension AXEventHandler {
             reason: withdrawn ? .windowWithdrawn : .windowReopened,
             requestRefresh: requestRefresh
         )
+        if !withdrawn, let intent = controller.intentLedger.lastIntent(where: { intent in
+            guard intent.phase == .pending, case let .appRevealFocus(payload) = intent.kind else { return false }
+            return payload.token == token && payload.coordinatedAppGenerations.isEmpty
+        }) {
+            controller.windowActionHandler.completeAppRevealFocus(intentId: intent.id)
+        }
         return true
     }
 

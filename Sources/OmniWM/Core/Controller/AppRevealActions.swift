@@ -20,6 +20,7 @@ final class AppRevealActions {
     func requestIfNeeded(
         handle: WindowHandle,
         destination: AppRevealFocusDestination,
+        restoringMinimizedWindow: Bool = false,
         focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
     ) -> Bool {
         let trace = AppRevealRequestTrace(handle: handle, destination: destination)
@@ -41,7 +42,7 @@ final class AppRevealActions {
             targetPID: entry.pid,
             destination: destination
         )
-        guard !pendingApps.isEmpty else {
+        guard !pendingApps.isEmpty || (restoringMinimizedWindow && entry.observedState.isNativeWithdrawn) else {
             return performAppRevealDestination(
                 destination,
                 token: handle.id,
