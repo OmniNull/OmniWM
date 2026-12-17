@@ -68,7 +68,6 @@ extension LayoutRefreshController {
         hiddenState: HiddenState
     ) -> HiddenRevealOperation {
         if entry.mode == .floating,
-           hiddenState.restoresViaFloatingState,
            let controller,
            let frame = controller.workspaceManager.resolvedFloatingFrame(
                for: entry.token,

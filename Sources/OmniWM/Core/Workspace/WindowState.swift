@@ -98,16 +98,6 @@ struct HiddenState: Equatable {
         return false
     }
 
-    var restoresViaFloatingState: Bool {
-        switch reason {
-        case .workspaceInactive,
-             .scratchpad:
-            true
-        case .layoutTransient:
-            false
-        }
-    }
-
     init(
         proportionalPosition: CGPoint,
         referenceMonitorId: Monitor.ID?,

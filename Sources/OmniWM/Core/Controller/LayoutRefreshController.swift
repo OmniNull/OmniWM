@@ -258,9 +258,7 @@ extension LayoutRefreshController {
         for entry: WindowState,
         hiddenState: HiddenState
     ) -> Bool {
-        entry.axRef != nil && !hiddenState.workspaceInactive
-            && entry.mode == .floating
-            && hiddenState.restoresViaFloatingState
+        entry.axRef != nil && entry.mode == .floating && hiddenState.isScratchpad
     }
 
     func beginPendingRevealTransaction(
