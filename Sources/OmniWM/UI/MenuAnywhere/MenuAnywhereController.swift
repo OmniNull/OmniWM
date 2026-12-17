@@ -11,6 +11,7 @@ enum MenuSubmenuLoadResult {
 
 @MainActor
 final class MenuAnywhereController: NSObject, NSMenuDelegate {
+    typealias Selection = (path: [String], identifier: NSUserInterfaceItemIdentifier?)
     typealias SubmenuLoader = @MainActor (AXUIElement, AnyObject?, Selector?, Bool) -> MenuSubmenuLoadResult
     typealias MenuLoader = @MainActor (pid_t, MenuContent, AnyObject?, Selector?) -> MenuSubmenuLoadResult
     typealias MenuPresenter = @MainActor (NSMenu, CGPoint) -> Void
@@ -214,22 +215,27 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
               let (app, content) = currentSource, !app.isTerminated
         else { return }
 
-        if !app.isActive {
-            let path = Self.uniqueTitlePath(of: sender)
+        let canRetry = { app.isActive && !app.isTerminated }
+        if app.isActive {
+            pressMenuItem(
+                element, selection: Self.uniqueSelection(of: sender), pid: app.processIdentifier,
+                content: content, canRetry: canRetry
+            )
+        } else {
+            let selection = Self.uniqueSelection(of: sender, allowMissingIdentifier: true)
             app.activate(options: [])
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.appActivationDelay) {
                 guard !app.isTerminated else { return }
-                self.pressAfterActivation(
-                    element, path: path, pid: app.processIdentifier, content: content,
-                    canRetry: { app.isActive && !app.isTerminated }
+                self.pressMenuItem(
+                    element, selection: selection, pid: app.processIdentifier,
+                    content: content, canRetry: canRetry
                 )
             }
-        } else {
-            performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
         }
     }
 
-    static func uniqueTitlePath(of item: NSMenuItem) -> [String]? {
+    static func uniqueSelection(of item: NSMenuItem, allowMissingIdentifier: Bool = false) -> Selection? {
+        guard allowMissingIdentifier || item.identifier != nil else { return nil }
         var path: [String] = []
         for step in sequence(first: item, next: { $0.parent }) {
             let title = step.title
@@ -239,17 +245,18 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             path.append(title)
         }
         path.reverse()
-        return path
+        return (path, item.identifier)
     }
 
-    func pressAfterActivation(
-        _ element: AXUIElement, path: [String]?, pid: pid_t, content: MenuContent,
+    func pressMenuItem(
+        _ element: AXUIElement, selection: @autoclosure () -> Selection?, pid: pid_t, content: MenuContent,
         canRetry: () -> Bool,
         press: (AXUIElement) -> AXError = { performAXAction($0, kAXPressAction, noteKey: "performPressFailed") }
     ) {
-        guard press(element) == .invalidUIElement, let path, !path.isEmpty, canRetry() else { return }
+        guard press(element) == .invalidUIElement, canRetry(), let selection = selection(),
+              !selection.path.isEmpty else { return }
         var level = menuLoader(pid, content, nil, nil)
-        for (index, title) in path.enumerated() {
+        for (index, title) in selection.path.enumerated() {
             guard case let .loaded(items) = level else { return }
             var match: NSMenuItem?
             for candidate in items where candidate.title == title {
@@ -257,8 +264,9 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
                 match = candidate
             }
             guard let item = match, item.isEnabled, !item.isHidden else { return }
-            if index == path.count - 1 {
-                guard item.submenu == nil, let value = item.representedObject,
+            if index == selection.path.count - 1 {
+                guard item.submenu == nil, item.identifier == selection.identifier,
+                      let value = item.representedObject,
                       let fresh = AXUIElement.from(value as CFTypeRef), !CFEqual(fresh, element), canRetry()
                 else { return }
                 _ = press(fresh)

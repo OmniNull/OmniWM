@@ -361,8 +361,11 @@ final class MenuAnywhereControllerTests: XCTestCase {
         let submenu = rootedMenu()
         file.submenu = submenu
         let selected = submenu.addItem(withTitle: "Print…", action: nil, keyEquivalent: "")
-        let path = try XCTUnwrap(MenuAnywhereController.uniqueTitlePath(of: selected))
-        XCTAssertEqual(path, ["File", "Print…"])
+        let selection = try XCTUnwrap(MenuAnywhereController.uniqueSelection(
+            of: selected,
+            allowMissingIdentifier: true
+        ))
+        XCTAssertEqual(selection.path, ["File", "Print…"])
         submenu.removeAllItems()
         menu.removeAllItems()
 
@@ -385,9 +388,9 @@ final class MenuAnywhereControllerTests: XCTestCase {
         )
         var attempts: [AXUIElement] = []
         controller
-            .pressAfterActivation(
+            .pressMenuItem(
                 stale,
-                path: path,
+                selection: selection,
                 pid: 91_700,
                 content: .application,
                 canRetry: { true }
@@ -409,8 +412,8 @@ final class MenuAnywhereControllerTests: XCTestCase {
         )
         for result in [AXError.success, .invalidUIElement] {
             var attempts: [AXUIElement] = []
-            controller.pressAfterActivation(
-                original, path: ["Print…"], pid: 91_710, content: .application, canRetry: { false }
+            controller.pressMenuItem(
+                original, selection: (["Print…"], nil), pid: 91_710, content: .application, canRetry: { false }
             ) { element in
                 attempts.append(element)
                 return result
@@ -432,14 +435,69 @@ final class MenuAnywhereControllerTests: XCTestCase {
             submenuLoader: { _, _, _, _ in .unavailable }
         )
         var attempts: [AXUIElement] = []
-        controller.pressAfterActivation(
-            stale, path: ["Print…"], pid: 91_700, content: .application, canRetry: { active }
+        controller.pressMenuItem(
+            stale, selection: (["Print…"], nil), pid: 91_700, content: .application, canRetry: { active }
         ) { element in
             attempts.append(element)
             return .invalidUIElement
         }
         XCTAssertFalse(active)
         XCTAssertEqual(attempts, [stale])
+    }
+
+    func testActiveMenuResolvesTheSelectionOnlyAfterAnInvalidPress() {
+        let stale = AXUIElementCreateApplication(91_711)
+        let fresh = AXUIElementCreateApplication(91_712)
+        let menu = NSMenu()
+        let selected = menu.addItem(withTitle: "Save", action: nil, keyEquivalent: "")
+        selected.identifier = NSUserInterfaceItemIdentifier("save:")
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in
+                let item = NSMenuItem(title: "Save", action: nil, keyEquivalent: "")
+                item.representedObject = fresh
+                item.identifier = selected.identifier
+                return .loaded([item])
+            },
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+        var attempts: [AXUIElement] = []
+        func selection() -> MenuAnywhereController.Selection? {
+            XCTAssertEqual(attempts, [stale])
+            return MenuAnywhereController.uniqueSelection(of: selected)
+        }
+        controller.pressMenuItem(
+            stale, selection: selection(), pid: 91_710, content: .application, canRetry: { true }
+        ) { element in
+            attempts.append(element)
+            return CFEqual(element, stale) ? .invalidUIElement : .success
+        }
+        XCTAssertEqual(attempts, [stale, fresh])
+    }
+
+    func testForegroundRetryRequiresTheSameCommandIdentifierEvenAtAUniquePath() {
+        let stale = AXUIElementCreateApplication(91_713)
+        let menu = NSMenu()
+        let selected = menu.addItem(withTitle: "Save", action: nil, keyEquivalent: "")
+        XCTAssertNil(MenuAnywhereController.uniqueSelection(of: selected))
+        selected.identifier = NSUserInterfaceItemIdentifier("save:")
+        let replacement = NSMenuItem(title: "Save", action: nil, keyEquivalent: "")
+        replacement.representedObject = AXUIElementCreateApplication(91_714)
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in .loaded([replacement]) },
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+        for identifier in [nil, NSUserInterfaceItemIdentifier("saveAs:")] {
+            replacement.identifier = identifier
+            var attempts: [AXUIElement] = []
+            controller.pressMenuItem(
+                stale, selection: MenuAnywhereController.uniqueSelection(of: selected),
+                pid: 91_710, content: .application, canRetry: { true }
+            ) { element in
+                attempts.append(element)
+                return .invalidUIElement
+            }
+            XCTAssertEqual(attempts, [stale])
+        }
     }
 
     func testActivationDoesNotRepeatSuccessfulOrIndeterminatePresses() {
@@ -453,8 +511,8 @@ final class MenuAnywhereControllerTests: XCTestCase {
         )
         for result in [AXError.success, .cannotComplete, .failure] {
             var count = 0
-            controller.pressAfterActivation(
-                stale, path: ["Print…"], pid: 91_700, content: .application, canRetry: { true }
+            controller.pressMenuItem(
+                stale, selection: (["Print…"], nil), pid: 91_700, content: .application, canRetry: { true }
             ) { _ in
                 count += 1
                 return result
@@ -469,7 +527,7 @@ final class MenuAnywhereControllerTests: XCTestCase {
         let first = menu.addItem(withTitle: "Print…", action: nil, keyEquivalent: "")
         first.representedObject = AXUIElementCreateApplication(91_706)
         let second = menu.addItem(withTitle: "Print…", action: nil, keyEquivalent: "")
-        XCTAssertNil(MenuAnywhereController.uniqueTitlePath(of: first))
+        XCTAssertNil(MenuAnywhereController.uniqueSelection(of: first, allowMissingIdentifier: true))
         let disabled = NSMenuItem(title: "Print…", action: nil, keyEquivalent: "")
         disabled.isEnabled = false
         disabled.representedObject = AXUIElementCreateApplication(91_707)
@@ -481,8 +539,8 @@ final class MenuAnywhereControllerTests: XCTestCase {
                 submenuLoader: { _, _, _, _ in .unavailable }
             )
             var count = 0
-            controller.pressAfterActivation(
-                stale, path: ["Print…"], pid: 91_700, content: .application, canRetry: { true }
+            controller.pressMenuItem(
+                stale, selection: (["Print…"], nil), pid: 91_700, content: .application, canRetry: { true }
             ) { _ in
                 count += 1
                 return .invalidUIElement
