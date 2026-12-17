@@ -208,8 +208,6 @@ extension NiriLayoutEngine {
         let viewPosition = activePosition + sampling.viewOffset
         let viewPositions = sampling.settledVisibilityOffset
             .map { [activePosition + $0, viewPosition] } ?? [viewPosition]
-        // A neighbor kept warm for scrolling gets an ordinary frame write. An immediate
-        // full-width switch needs a park so it can wait for the incoming frame.
         let parksFullWidthNeighbors = switch (context.orientation, sampling.edgeTuck) {
         case (.horizontal, .parkFullWidthNeighbors):
             activeColumn.span >= context.area.workingFrame.width - 2 * context.primaryGap

@@ -78,8 +78,6 @@ struct LayoutVisibilityApplication {
                   .isEmpty,
               controller.isNiriStrip(plan.workspaceId) else { return nil }
         var incoming = controller.axManager.deferredParkDependencies(for: hiddenTokens)
-        // A column in the previous reveal margin has a frame change but no restore.
-        // Only outstanding writes to visible targets can hold up a park.
         if diff.parksFullWidthNeighbors {
             for (token, frame) in frameChangeByToken
                 where !hiddenTokens.contains(token) && frame.intersects(plan.monitor.workingFrame)
