@@ -135,6 +135,44 @@ final class InputTapRecoveryTests: XCTestCase {
 }
 
 extension InputTapRecoveryTests {
+    func testUnlockAfterExhaustionRechecksOnceWithoutRenewingCreationAttempts() async throws {
+        let recovery = InputTapRecovery()
+        var attempts = 0
+        var checks = 0
+        var state = InputTapRecovery.Availability.ready
+        recovery.sessionAvailability = { state }
+        recovery.sleep = { _ in }
+        recovery.failed { attempts += 1 }
+        let initial = try XCTUnwrap(recovery.retryTask)
+        await initial.value
+        XCTAssertEqual(attempts, 4)
+        XCTAssertTrue(recovery.needsAttention)
+
+        state = .transitioning
+        recovery.sleep = { _ in
+            checks += 1
+            if checks == 2 { state = .ready }
+        }
+        recovery.retryNow()
+        recovery.retryNow()
+        XCTAssertEqual(attempts, 4)
+        XCTAssertTrue(recovery.needsAttention)
+        await recovery.retryTask?.value
+        XCTAssertEqual(checks, 2)
+        XCTAssertEqual(attempts, 5)
+        XCTAssertTrue(recovery.needsAttention)
+        XCTAssertNil(recovery.retryTask)
+
+        state = .transitioning
+        recovery.retryNow()
+        let pending = try XCTUnwrap(recovery.retryTask)
+        state = .ready
+        recovery.retryNow()
+        await pending.value
+        XCTAssertEqual(attempts, 6)
+        XCTAssertNil(recovery.retryTask)
+    }
+
     func testLiveLockRechecksWithoutAnotherUnlockNotification() async throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "InputTapTransition")
         controller.hasStartedServices = true
