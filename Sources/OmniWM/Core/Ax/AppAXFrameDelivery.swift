@@ -17,6 +17,7 @@ final class AppAXFrameDelivery {
     }
 
     private var activeFrameBatchJobs: [UUID: RunLoopJob] = [:]
+    private var pendingEnhancedUIRestore: RunLoopJob?
     private var activeParkFrameBatchJob: RunLoopJob?
     private var activeClosingFrameBatchJobs: [UUID: RunLoopJob] = [:]
     private let frameMailbox = AppAXFrameMailbox()
@@ -115,6 +116,10 @@ final class AppAXFrameDelivery {
         callbackGeneration: UInt64,
         completion: @escaping AppAXFrameMailbox.Completion
     ) -> AppAXFrameMailbox.Outcome {
+        if animationDisplay != nil {
+            // A new hold can begin before the worker runs the previous link's restore.
+            replaceEnhancedUIRestore(with: nil)
+        }
         self.animationDisplay = animationDisplay
         return frameMailbox.enqueue(
             makeFrameWriteRequests(frames, generations: frameWriteGenerations, forceVerification: false),
@@ -134,6 +139,11 @@ final class AppAXFrameDelivery {
             callbackGeneration: callbackGeneration,
             completion: completion
         )
+    }
+
+    func replaceEnhancedUIRestore(with job: RunLoopJob?) {
+        pendingEnhancedUIRestore?.cancel()
+        pendingEnhancedUIRestore = job
     }
 
     func trackFrameJob(_ job: RunLoopJob, batchId: UUID) {

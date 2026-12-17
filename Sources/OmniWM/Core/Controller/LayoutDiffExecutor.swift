@@ -136,8 +136,13 @@ final class LayoutDiffExecutor {
             }
         }
         guard isInteractiveResize else {
-            let animationDisplay = displayId.flatMap {
-                refreshController?.frameAnimationDisplay(on: $0, in: workspaceId, isAnimationTick: isAnimationTick)
+            let animationDisplay: CGDirectDisplayID?
+            if let displayId, let refreshController {
+                animationDisplay = refreshController.frameAnimationDisplay(
+                    on: displayId, in: workspaceId, isAnimationTick: isAnimationTick
+                )
+            } else {
+                animationDisplay = nil
             }
             axManager.applyFramesParallel(frameUpdates, verify: !isAnimationTick, animationDisplay: animationDisplay)
             return

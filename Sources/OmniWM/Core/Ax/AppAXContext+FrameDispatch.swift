@@ -29,9 +29,10 @@ extension AppAXContext {
 
     func restoreEnhancedUIIfIdle() {
         guard frameDelivery.animationDisplay == nil, let appThread = axThread else { return }
-        appThread.runInLoopAsync { [axApp] _ in
+        let restore = appThread.runInLoopAsync { [axApp] _ in
             axApp.valueIfExists?.restoreNow()
         }
+        frameDelivery.replaceEnhancedUIRestore(with: restore)
     }
 
     func unsuppressFrameWrites(for windowIds: [Int]) {

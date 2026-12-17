@@ -378,6 +378,22 @@ extension AppAXEnhancedUISessionTests {
         }
     }
 
+    func testQueuedRestoreDoesNotInterruptANewHoldOnAnotherDisplay() {
+        let app = SimulatedApp(pid: 410_345, isEnabled: true)
+        withContext(for: app) { context in
+            wait(for: [sendFrame(for: app, to: context, animatedOn: display)], timeout: failureBound)
+            context.endAnimation(on: display)
+            context.restoreEnhancedUIIfIdle()
+            let next = sendFrame(for: app, to: context, animatedOn: otherDisplay)
+            wait(for: [next], timeout: failureBound)
+            XCTAssertEqual(app.writes, [false])
+
+            context.endAnimation(on: otherDisplay)
+            finishQueuedWork()
+            XCTAssertEqual(app.writes, [false, true])
+        }
+    }
+
     func testFramePendingWhenTheLinkEndsDoesNotHold() {
         let app = SimulatedApp(pid: 410_334, isEnabled: true)
         withContext(for: app) { context in
