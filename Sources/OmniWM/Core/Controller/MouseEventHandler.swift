@@ -11,7 +11,12 @@ final class MouseEventHandler {
     weak var controller: WMController?
     let eventIntake: EventIntake
     let inputTapThread = InputTapThread()
-    let tapRecovery = InputTapRecovery()
+    private(set) lazy var tapRecovery: InputTapRecovery = {
+        let recovery = InputTapRecovery()
+        controller?.configureInputTapRecovery(recovery)
+        return recovery
+    }()
+
     var livePointer = LiveDragPointer()
     var liveDragSession: LiveDragSession?
     var liveCrossDisplayMove: LiveCrossDisplayMove?
@@ -52,7 +57,6 @@ final class MouseEventHandler {
     init(controller: WMController) {
         self.controller = controller
         eventIntake = controller.eventIntake
-        controller.configureInputTapRecovery(tapRecovery)
     }
 
     @discardableResult
