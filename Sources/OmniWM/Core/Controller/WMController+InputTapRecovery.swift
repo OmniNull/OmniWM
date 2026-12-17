@@ -34,10 +34,9 @@ struct InputTapFailure: Equatable {
 
 extension WMController {
     func configureInputTapRecovery(_ recovery: InputTapRecovery) {
-        recovery.sessionAllowsRetry = { [weak self] in
-            guard let self else { return false }
-            return hasStartedServices && isEnabled && !isLockScreenActive
-                && lockScreenObserver.screenLockedProvider() != true
+        recovery.sessionAvailability = { [weak self] in
+            guard let self, hasStartedServices, isEnabled, !isLockScreenActive else { return .suspended }
+            return lockScreenObserver.screenLockedProvider() == true ? .transitioning : .ready
         }
         recovery.onChange = { [weak self] in self?.refreshInputTapStatus() }
     }

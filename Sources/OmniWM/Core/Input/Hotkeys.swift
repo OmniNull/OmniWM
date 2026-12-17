@@ -29,10 +29,12 @@ final class HotkeyCenter {
     init(
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        capsLockHyperRemapper: CapsLockHyperRemapper = CapsLockHyperRemapper(),
         tapOverride: HotkeyTapOperations? = nil
     ) {
         keyboardModeSleep = sleep
         keyboardModeNow = now
+        self.capsLockHyperRemapper = capsLockHyperRemapper
         self.tapOverride = tapOverride
         tapRecovery.ownerAllowsRetry = { [weak self] in self?.canRetryKeyboardTap == true }
     }
@@ -62,7 +64,7 @@ final class HotkeyCenter {
     var externalWindowSwitcherTap: CFMachPort?
     var externalWindowSwitcherRunLoopSource: CFRunLoopSource?
     var hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
-    private let capsLockHyperRemapper = CapsLockHyperRemapper()
+    private let capsLockHyperRemapper: CapsLockHyperRemapper
     private var capsLockToggler = CapsLockToggler()
     private(set) var capsLockHyperRemapActive = false
 
@@ -166,6 +168,15 @@ final class HotkeyCenter {
             return true
         }
 
+        guard setupHyperTriggerTapIfNeeded() else {
+            if hyperEnabled { systemHyperTriggerFailure = .eventTapUnavailable }
+            DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.failed")
+            FallbackFiringRecorder.shared.note(.input, "hyperTapSetupFailed")
+            heldTapKeys.clear()
+            releaseKeyboardModeCapture()
+            return false
+        }
+
         if hyperEnabled {
             if activateCapsLockHyperRemapIfNeeded() {
                 hyperTrigger = HyperTriggerStateMachine(
@@ -179,22 +190,9 @@ final class HotkeyCenter {
             }
         }
 
-        let installed = setupHyperTriggerTapIfNeeded()
-        if installed {
-            DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.installed")
-        } else {
-            if hyperEnabled {
-                systemHyperTriggerFailure = .eventTapUnavailable
-            }
-            DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.failed")
-            FallbackFiringRecorder.shared.note(.input, "hyperTapSetupFailed")
-            restoreCapsLockHyperRemap()
-            hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
-            heldTapKeys.clear()
-            releaseKeyboardModeCapture()
-        }
+        DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.installed")
         updateEventTapEnablement()
-        return installed
+        return true
     }
 
     func refreshCommandHotkeyRegistrations(preservingRegistrations: Bool = false) {

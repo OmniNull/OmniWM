@@ -106,13 +106,99 @@ final class InputTapRecoveryTests: XCTestCase {
         XCTAssertEqual(snapshots, [expected, expected])
     }
 
+    func testFailedTapCreationNeverWritesCapsLockMappings() async throws {
+        let tap = Tap()
+        var writes = 0
+        let remapper = CapsLockHyperRemapper(
+            readUserKeyMapping: { nil },
+            writeUserKeyMapping: { _ in
+                writes += 1
+                return true
+            }
+        )
+        let center = HotkeyCenter(capsLockHyperRemapper: remapper, tapOverride: tap.operations)
+        center.tapRecovery.sleep = { _ in }
+        center.updateBindings([], systemHyperTrigger: .key(UInt32(kVK_CapsLock)))
+        center.start()
+        let task = try XCTUnwrap(center.tapRecovery.retryTask)
+        await task.value
+        XCTAssertEqual(tap.attempts, 5)
+        XCTAssertEqual(writes, 0)
+        XCTAssertFalse(center.capsLockHyperRemapActive)
+        tap.available = true
+        center.tapRecovery.retryNow()
+        XCTAssertTrue(center.capsLockHyperRemapActive)
+        XCTAssertEqual(writes, 1)
+        center.stop()
+        XCTAssertEqual(writes, 2)
+    }
+}
+
+extension InputTapRecoveryTests {
+    func testLiveLockRechecksWithoutAnotherUnlockNotification() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "InputTapTransition")
+        controller.hasStartedServices = true
+        defer { controller.hasStartedServices = false }
+        for recorded in [false, true] {
+            let recovery = controller.hotkeys.tapRecovery
+            var locked = true
+            var attempts = 0
+            var waits = 0
+            controller.isLockScreenActive = recorded
+            controller.lockScreenObserver.screenLockedProvider = { locked }
+            recovery.sleep = { _ in
+                waits += 1
+                if waits == 2 { locked = false }
+            }
+            recovery.failed { [weak recovery] in
+                XCTAssertFalse(locked)
+                attempts += 1
+                recovery?.clear()
+            }
+            let task = try XCTUnwrap(recovery.retryTask)
+            await task.value
+            if recorded {
+                XCTAssertEqual(attempts, 0)
+                controller.isLockScreenActive = false
+                controller.retryInputTaps()
+                await recovery.retryTask?.value
+            }
+            XCTAssertEqual(attempts, 1)
+            XCTAssertNil(recovery.lastFailure)
+            recovery.clear()
+        }
+    }
+
+    func testPersistentLockDisagreementStopsRecheckingAndOffersRetry() async throws {
+        let recovery = InputTapRecovery()
+        var waits = 0
+        var changes = 0
+        recovery.sleep = { _ in waits += 1 }
+        recovery.onChange = { changes += 1 }
+        recovery.sessionAvailability = { .transitioning }
+        recovery.failed { [weak recovery] in recovery?.clear() }
+        let task = try XCTUnwrap(recovery.retryTask)
+        await task.value
+        XCTAssertEqual(waits, 4)
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(recovery.needsAttention)
+        XCTAssertEqual(recovery.failureCount, 1)
+        recovery.sessionAvailability = { .ready }
+        recovery.retryNow()
+        XCTAssertFalse(recovery.needsAttention)
+    }
+
     func testLockedSessionDefersBothRetriesUntilUnlock() async throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "InputTapLock")
         controller.hasStartedServices = true
         defer { controller.hasStartedServices = false }
         for recovery in [controller.hotkeys.tapRecovery, controller.mouseEventHandler.tapRecovery] {
             var attempts = 0
-            recovery.sleep = { _ in }
+            var waits = 0
+            recovery.sleep = { [weak controller] _ in
+                waits += 1
+                if waits == 2 { controller?.isLockScreenActive = true }
+            }
             recovery.failed { [weak recovery] in
                 attempts += 1
                 if attempts == 2 { recovery?.clear() }
@@ -125,7 +211,7 @@ final class InputTapRecoveryTests: XCTestCase {
             XCTAssertEqual(attempts, 0)
             XCTAssertFalse(recovery.needsAttention)
             XCTAssertNil(controller.inputTapIssue)
-            controller.isLockScreenActive = true
+            XCTAssertTrue(controller.isLockScreenActive)
             controller.lockScreenObserver.screenLockedProvider = { false }
             controller.retryInputTaps()
             XCTAssertEqual(attempts, 0)

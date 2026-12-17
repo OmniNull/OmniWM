@@ -5,12 +5,19 @@ import Foundation
 
 @MainActor
 final class InputTapRecovery {
+    enum Availability {
+        case ready
+        case suspended
+        case transitioning
+    }
+
+    private static let backoff = [1, 2, 5, 10]
     private(set) var failureCount = 0
     private(set) var lastFailure: Date?
     private(set) var retryTask: Task<Void, Never>?
     private var retry: (() -> Void)?
     private var delays: ArraySlice<Int> = []
-    var sessionAllowsRetry: () -> Bool = { true }
+    var sessionAvailability: () -> Availability = { .ready }
     var ownerAllowsRetry: () -> Bool = { true }
     var onChange: () -> Void = {}
     var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -19,8 +26,8 @@ final class InputTapRecovery {
         retry != nil && retryTask == nil && delays.isEmpty
     }
 
-    private var canRetry: Bool {
-        sessionAllowsRetry() && ownerAllowsRetry()
+    private var availability: Availability {
+        ownerAllowsRetry() ? sessionAvailability() : .suspended
     }
 
     isolated deinit {
@@ -35,22 +42,29 @@ final class InputTapRecovery {
             return
         }
         self.retry = retry
-        delays = [1, 2, 5, 10]
+        delays = Self.backoff[...]
         scheduleRetries()
     }
 
     private func scheduleRetries() {
         let sleep = sleep
         retryTask = Task { [weak self] in
+            var checks = Self.backoff.count
             while let seconds = self?.delays.first {
                 do { try await sleep(.seconds(seconds)) } catch { return }
                 guard let self, !Task.isCancelled else { return }
-                guard canRetry else {
+                switch availability {
+                case .suspended:
                     retryTask = nil
                     return
+                case .transitioning:
+                    // A live lock can precede its notification or outlast unlock. A second callback is not guaranteed.
+                    checks -= 1
+                    if checks == 0 { delays = [] }
+                case .ready:
+                    delays.removeFirst()
+                    retry?()
                 }
-                delays.removeFirst()
-                retry?()
             }
             guard !Task.isCancelled else { return }
             self?.retryTask = nil
@@ -59,13 +73,13 @@ final class InputTapRecovery {
     }
 
     func retryNow() {
-        guard let retry, canRetry else { return }
-        retry()
+        guard let retry else { return }
+        if availability == .ready { retry() }
         resumeIfDeferred()
     }
 
     func resumeIfDeferred() {
-        guard retryTask == nil, !delays.isEmpty, canRetry else { return }
+        guard retryTask == nil, !delays.isEmpty, availability != .suspended else { return }
         scheduleRetries()
     }
 
