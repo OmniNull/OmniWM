@@ -261,7 +261,7 @@ extension AXEventHandler {
         let wsId = entry.workspaceId
         guard let engine = controller.niriEngine,
               let node = engine.findNode(for: entry.token, in: wsId),
-              controller.workspaceManager.monitor(for: wsId) != nil
+              let monitor = controller.workspaceManager.monitor(for: wsId)
         else { return nil }
         let preferredFrame = node.renderedFrame ?? node.frame
         var state = controller.workspaceManager.niriViewportState(for: wsId)
@@ -275,7 +275,7 @@ extension AXEventHandler {
         let animationDriver = controller.workspaceManager.animationDriver
         let preserveViewport = animationDriver.hasUserMotion(in: wsId)
             || preservesEchoViewport
-            || preservesAppTerminationRecoveryViewport(for: entry.token)
+            || preservesAppTerminationRecoveryViewport(for: entry.token, frame: preferredFrame, in: monitor.frame)
         let clickFocusWithoutScrolling = controller.settings.focus.clickFocusWithoutScrolling
             && hasRecentMouseFocusIntent(for: entry.token)
             && engine.effectiveSettings(in: wsId).centerFocusedColumn != .always

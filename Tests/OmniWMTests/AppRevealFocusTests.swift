@@ -164,6 +164,95 @@ final class AppRevealFocusTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.entry(for: fixture.token)?.observedState.isMinimized, false)
     }
 
+    func testSelectingABackgroundMinimizedWindowWaitsForOrderInBeforeFocusing() async throws {
+        let fixture = try makeFixture(pid: 91_033, windowId: 91_133)
+        let controller = fixture.controller
+        let handler = makeHandler(controller: controller) { _ in
+            XCTFail("The application is already visible")
+            return false
+        }
+        let events = controller.axEventHandler
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertTrue(events.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false))
+
+        XCTAssertTrue(handler.focusWindowFromBar(handle: fixture.handle))
+        XCTAssertTrue(controller.axManager.isWindowNativeSuppressed(fixture.token))
+        XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(false, token: fixture.token))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertFalse(controller.axManager.isWindowNativeSuppressed(fixture.token))
+        XCTAssertEqual(controller.workspaceManager.pendingFocusedToken, fixture.token)
+    }
+
+    func testRestoringAHiddenMinimizedWindowWaitsForBothNotificationsInEitherOrder() async throws {
+        for unhideFirst in [true, false] {
+            let fixture = try makeFixture(pid: 91_036, windowId: 91_136)
+            let controller = fixture.controller
+            let handler = makeHandler(controller: controller) { _ in true }
+            let events = controller.axEventHandler
+            XCTAssertTrue(events.updateWindowNativeWithdrawalState(true, token: fixture.token, requestRefresh: false))
+            XCTAssertTrue(events.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false))
+            controller.workspaceManager.setAppHidden(true, pid: fixture.token.pid, source: .service)
+
+            XCTAssertTrue(handler.focusWindowFromBar(handle: fixture.handle))
+            let ledger = controller.intentLedger
+            let id = try XCTUnwrap(ledger.openAppRevealFocusIntent(pid: fixture.token.pid)?.intent.id)
+            for unhide in [unhideFirst, !unhideFirst] {
+                if unhide {
+                    events.handleAppUnhidden(pid: fixture.token.pid, source: .service)
+                } else {
+                    XCTAssertTrue(events.updateWindowNativeWithdrawalState(false, token: fixture.token))
+                }
+                await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+                if unhide == unhideFirst {
+                    XCTAssertEqual(ledger.intent(id: id)?.phase, .pending)
+                    XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+                }
+            }
+            XCTAssertEqual(ledger.intent(id: id)?.phase, .confirmed)
+            XCTAssertEqual(ledger.activeManagedRequest?.token, fixture.token)
+        }
+    }
+
+    func testReopeningAfterAMinimizedSelectionRespectsANewerWorkspaceChoice() throws {
+        let fixture = try makeFixture(pid: 91_034, windowId: 91_134)
+        let controller = fixture.controller
+        let handler = makeHandler(controller: controller) { _ in false }
+        let events = controller.axEventHandler
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertFalse(handler.focusWindowFromBar(handle: fixture.handle))
+        XCTAssertTrue(events.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertTrue(handler.focusWindowFromBar(handle: fixture.handle))
+
+        let manager = controller.workspaceManager
+        let other = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        XCTAssertNotNil(manager.focusWorkspace(id: other))
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(false, token: fixture.token))
+        XCTAssertEqual(manager.activeWorkspace(on: fixture.monitor.id)?.id, other)
+        XCTAssertNil(manager.pendingFocusedToken)
+    }
+
+    func testExpiredRestoreDoesNotFocusALateReopeningWindow() throws {
+        let fixture = try makeFixture(pid: 91_035, windowId: 91_135)
+        let controller = fixture.controller
+        let handler = makeHandler(controller: controller) { _ in false }
+        let events = controller.axEventHandler
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertTrue(events.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false))
+        XCTAssertTrue(handler.focusWindowFromBar(handle: fixture.handle))
+        let intent = try XCTUnwrap(controller.intentLedger.lastIntent {
+            guard case let .appRevealFocus(payload) = $0.kind else { return false }
+            return payload.token == fixture.token
+        })
+
+        controller.deadlineWheel.cancel(intentId: intent.id)
+        events.handleIntentExpired(intent.id)
+        XCTAssertTrue(events.updateWindowNativeWithdrawalState(false, token: fixture.token))
+        XCTAssertEqual(controller.intentLedger.intent(id: intent.id)?.phase, .expired)
+        XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+    }
+
     func testBarSelectionLeavesWindowMinimizedWhenRestoreIsRefused() throws {
         let fixture = try makeFixture(pid: 91_031, windowId: 91_131)
         let handler = makeHandler(
@@ -911,8 +1000,7 @@ final class AppRevealFocusTests: XCTestCase {
     }
 
     private func makeSettingsStore() -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMAppRevealFocusTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMAppRevealFocusTests")
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

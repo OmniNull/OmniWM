@@ -36,6 +36,30 @@ final class SettingsFormulaTests: XCTestCase {
         }
     }
 
+    func testCenterModeCommandKeepsTheEngineInSyncWhileAFormulaNeedsApproval() throws {
+        let source = """
+        local mode = "never"
+        return { niri = { centerFocusedColumn = mode } }
+        """
+        let fixture = try Fixture(source)
+        defer { fixture.close() }
+        let controller = WMController(settings: fixture.settings)
+        defer { controller.layoutRefreshController.resetState() }
+        controller.enableNiriLayout(centerFocusedColumn: .never)
+        controller.layoutRefreshController.resetState()
+        fixture.storage.confirmation.canPresent = nil
+        XCTAssertEqual(controller.setCenterFocusedColumn(.always), .workspaceStateConflict)
+        XCTAssertNil(fixture.storage.confirmation.question)
+        fixture.storage.confirmation.canPresent = { true }
+        XCTAssertEqual(controller.setCenterFocusedColumn(.always), .noChange)
+        let question = try fixture.question
+        XCTAssertEqual(fixture.settings.niri.centerFocusedColumn, .never)
+        XCTAssertEqual(controller.niriEngine?.centerFocusedColumn, .never)
+        XCTAssertNil(controller.layoutRefreshController.layoutState.pendingRefresh)
+        fixture.storage.confirmation.answer(question.id, replace: false)
+        XCTAssertEqual(try fixture.source, source)
+    }
+
     func testDragOffersOneReplacementOnReleaseAndCancelPreservesLiveStateAndEveryByte() throws {
         let source = "-- gap 🚲\r\nreturn { gaps = { size = (4 * 2), -- keep this comment\r\n} }\r\n"
         let fixture = try Fixture(source)

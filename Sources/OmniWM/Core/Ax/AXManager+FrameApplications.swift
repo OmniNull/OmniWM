@@ -13,27 +13,31 @@ extension AXManager {
     func applyFramesParallel(
         _ frames: [AXFrameApplicationTarget],
         terminalObserver: FrameApplicationTerminalObserver? = nil,
-        verify: Bool = true
+        verify: Bool = true,
+        animationDisplay: CGDirectDisplayID? = nil
     ) {
         let writable = framesAllowedToWrite(frames)
         guard !writable.isEmpty else { return }
         applyWritableFramesParallel(
             writable,
             terminalObserver: terminalObserver,
-            verify: verify
+            verify: verify,
+            animationDisplay: animationDisplay
         )
     }
 
     func applyWritableFramesParallel(
         _ writable: [AXFrameApplicationTarget],
         terminalObserver: FrameApplicationTerminalObserver? = nil,
-        verify: Bool
+        verify: Bool,
+        animationDisplay: CGDirectDisplayID? = nil
     ) {
         enqueueFrameApplications(
             writable,
             isRetry: false,
             verify: verify,
-            terminalObserver: terminalObserver
+            terminalObserver: terminalObserver,
+            animationDisplay: animationDisplay
         )
     }
 

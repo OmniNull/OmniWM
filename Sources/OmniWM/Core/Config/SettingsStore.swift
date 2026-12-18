@@ -295,7 +295,11 @@ final class SettingsStore {
 
 extension SettingsStore {
     func permitsWorkspaceLayoutEdit(for id: UUID) -> Bool {
-        persistence.permitsWorkspaceLayoutEdit(for: id)
+        persistence.permitsEdit(of: .workspaces, inRow: id, leaves: ["layoutType"])
+    }
+
+    func permitsCenterFocusedColumnEdit() -> Bool {
+        !settingsWritesBlocked && persistence.permitsEdit(of: .niriCenterFocusedColumn)
     }
 
     func recordFailedIPCStart() {

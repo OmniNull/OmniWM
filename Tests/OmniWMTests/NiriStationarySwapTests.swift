@@ -98,6 +98,330 @@ final class NiriStationarySwapTests: XCTestCase {
         }
     }
 
+    func testTransferSizeFollowsSquaredClearance() throws {
+        for entering in [true, false] {
+            let fixture = try makeFixture(
+                orientation: .horizontal,
+                transfer: entering ? .consume : .expelFirst,
+                next: true
+            )
+            let pair = fixture.engine.columns(in: fixture.workspace).flatMap(\.windowNodes)
+            let before = try fixture.plan(settled: true)
+            let command: WindowMovementAction = entering ? .consumeIntoColumn : .expelFromColumn
+            XCTAssertEqual(fixture.controller.commandHandler.performCommand(.windowMovement(command)), .executed)
+            let timing = try XCTUnwrap(pair.first?.transferResize?.timing)
+            let interval = 1 / fixture.engine.displayRefreshRate(in: fixture.workspace)
+            let sample = try fixture.plan(at: timing.startTime + interval)
+            let end = try fixture.plan(at: timing.startTime + timing.duration + interval)
+            let scale = fixture.engine.displayScale(in: fixture.workspace)
+            let pixel = 1 / scale
+            let response = interval * sqrt(fixture.engine.windowMovementAnimationConfig.stiffness)
+            let remaining = (1 + response) * exp(-response)
+            let separation = entering ? remaining : 1 - remaining
+            for node in pair {
+                let first = try XCTUnwrap(before.diff.frameChanges.first { $0.token == node.token }?.frame)
+                let last = try XCTUnwrap(end.diff.frameChanges.first { $0.token == node.token }?.frame)
+                let actual = try XCTUnwrap(sample.diff.frameChanges.first { $0.token == node.token }?.frame)
+                let stacked = entering ? last : first
+                let full = entering ? first : last
+                let growth = (full.height - stacked.height) * separation * separation
+                XCTAssertGreaterThan(full.height, stacked.height)
+                XCTAssertEqual(actual.height, stacked.height + growth, accuracy: pixel)
+                let fixedEdge: KeyPath<CGRect, CGFloat> = stacked.minY == full.minY ? \.minY : \.maxY
+                XCTAssertEqual(actual[keyPath: fixedEdge], full[keyPath: fixedEdge], accuracy: pixel)
+                XCTAssertTrue(fixture.controller.isSizeAnimating(node.token, in: fixture.workspace))
+                _ = node.advanceMoveAnimations(at: timing.startTime + timing.duration + interval)
+                XCTAssertNil(node.transferResize)
+            }
+        }
+    }
+
+    func testDisabledMotionSkipsTransferResize() throws {
+        let fixture = try makeFixture(orientation: .horizontal, transfer: .consume, next: true)
+        _ = try fixture.plan(settled: true)
+        fixture.controller.motionPolicy.animationsEnabled = false
+        XCTAssertEqual(try performTransfer(.move, in: fixture, next: true), .executed)
+        let windows = fixture.engine.columns(in: fixture.workspace).flatMap(\.windowNodes)
+        XCTAssertFalse(windows.isEmpty)
+        XCTAssertTrue(windows.allSatisfy { $0.transferResize == nil })
+    }
+
+    func testStandaloneVerticalExpelStillSlidesTheFollowingColumn() throws {
+        let fixture = try makeFixture(orientation: .vertical)
+        _ = try fixture.plan(settled: true)
+        let following = try XCTUnwrap(fixture.engine.columns(in: fixture.workspace).last)
+        XCTAssertFalse(following.hasMoveAnimationRunning)
+        XCTAssertEqual(fixture.controller.commandHandler.performCommand(.windowMovement(.expelFromColumn)), .executed)
+        XCTAssertTrue(following.hasMoveAnimationRunning)
+    }
+
+    func testConsumeAndExpelStartFromThePreCommandLayout() throws {
+        for orientation: Monitor.Orientation in [.horizontal, .vertical] {
+            for command in [TransferCommand.move, .consumeOrExpel] {
+                for next in [false, true] {
+                    for transfer in [Transfer.expelFirst, .expelLast, .consume] {
+                        try checkTransferStart(
+                            orientation: orientation,
+                            command: command,
+                            next: next,
+                            transfer: transfer
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    func testStandaloneExpelAndPlacementStartFromThePreCommandLayout() throws {
+        for orientation: Monitor.Orientation in [.horizontal, .vertical] {
+            for transfer in [Transfer.expelFirst, .expelLast] {
+                try checkTransferStart(orientation: orientation, command: .expel, next: true, transfer: transfer)
+                for next in [false, true] {
+                    try checkTransferStart(orientation: orientation, command: .place, next: next, transfer: transfer)
+                }
+            }
+        }
+    }
+
+    func testCrossingWindowsResizeAtTheirSignedSeparation() throws {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            for next in [true, false] {
+                try checkCrossing(orientation: orientation, next: next, interruptAtStart: true)
+                try checkCrossing(orientation: orientation, next: next, interruptAtStart: false)
+            }
+        }
+    }
+
+    func testCrossingKeepsItsTimingWithAMinimizedWindow() throws {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            for next in [true, false] {
+                try checkCrossing(orientation: orientation, next: next, interruptAtStart: false, minimized: true)
+            }
+        }
+    }
+
+    private func checkCrossing(
+        orientation: Monitor.Orientation,
+        next: Bool,
+        interruptAtStart: Bool,
+        minimized: Bool = false
+    ) throws {
+        let fixture = try makeFixture(orientation: orientation, transfer: .consume, next: next, minimized: minimized)
+        _ = try fixture.plan(settled: true)
+        let windows = fixture.engine.projectedColumns(in: fixture.workspace).flatMap(\.windows)
+        XCTAssertEqual(windows.count, 2)
+        XCTAssertEqual(fixture.engine.projectionExclusions(in: fixture.workspace).isEmpty, !minimized)
+        let horizontal = orientation == .horizontal
+        let position: KeyPath<CGRect, CGFloat> = horizontal ? \.minX : \.minY
+        let span: KeyPath<CGRect, CGFloat> = horizontal ? \.height : \.width
+        let edge: KeyPath<CGRect, CGFloat> = horizontal ? \.minY : \.minX
+        let interval = 1 / fixture.engine.displayRefreshRate(in: fixture.workspace)
+        let pixel = 1 / fixture.engine.displayScale(in: fixture.workspace)
+        let detail = "\(orientation) next=\(next) start=\(interruptAtStart)"
+        func frames(at time: TimeInterval) throws -> [CGRect] {
+            _ = try fixture.plan(at: time)
+            return try windows.map { try XCTUnwrap($0.renderedFrame) }
+        }
+        let original = try windows.map { try XCTUnwrap($0.renderedFrame) }
+        let distance = original[1][keyPath: position] - original[0][keyPath: position]
+        let full = original[0][keyPath: span]
+        let stacked = (full - Self.innerGap) / CGFloat(windows.count)
+        XCTAssertEqual(try performTransfer(.move, in: fixture, next: next), .executed)
+        let consume = try XCTUnwrap(windows[0].transferResize?.timing)
+        let responseTime = 1 / sqrt(fixture.engine.windowMovementAnimationConfig.stiffness)
+        if !interruptAtStart {
+            let moving = try XCTUnwrap(
+                windows.first { horizontal ? $0.moveXAnimation != nil : $0.moveYAnimation != nil },
+                detail
+            )
+            let current = try XCTUnwrap(horizontal ? moving.moveXAnimation : moving.moveYAnimation)
+            let movingSpring = SpringAnimation(
+                from: 1, to: 0, startTime: consume.startTime - responseTime,
+                config: fixture.engine.windowMovementAnimationConfig
+            )
+            let earlier = MoveAnimation(animation: movingSpring, fromOffset: current.fromOffset)
+            if horizontal {
+                moving.moveXAnimation = earlier
+            } else {
+                moving.moveYAnimation = earlier
+            }
+            XCTAssertLessThan(movingSpring.startTime, consume.startTime)
+            XCTAssertNotEqual(earlier.currentVelocity(at: consume.startTime), 0)
+        }
+        let incoming = try frames(at: consume.startTime + (interruptAtStart ? 0 : responseTime))
+        let stackedFrames = try windows.map { try XCTUnwrap($0.frame) }
+        let start = incoming[1][keyPath: position] - incoming[0][keyPath: position]
+        XCTAssertGreaterThan(start, 0, detail)
+        if interruptAtStart { XCTAssertEqual(start, distance, detail) }
+        XCTAssertEqual(try performTransfer(.move, in: fixture, next: next), .executed)
+        let expel = try XCTUnwrap(windows[0].transferResize?.timing)
+        if !interruptAtStart {
+            let mover = windows[next ? 0 : 1]
+            let slide = try XCTUnwrap(horizontal ? mover.moveXAnimation : mover.moveYAnimation, detail)
+            XCTAssertEqual(slide.animation.startTime, expel.startTime, detail)
+        }
+        let first = try frames(at: expel.startTime)
+        XCTAssertEqual(first.map(\.size), incoming.map(\.size), detail)
+        var closest = distance
+        var shrink = full
+        for elapsed in stride(from: interval, through: expel.duration, by: interval) {
+            let drawn = try frames(at: expel.startTime + elapsed)
+            let separation = drawn[1][keyPath: position] - drawn[0][keyPath: position]
+            if abs(separation) < closest {
+                closest = abs(separation)
+                shrink = drawn[0][keyPath: span]
+            }
+            let reference = separation > 0 ? start : distance
+            let ratio = separation / reference
+            for index in drawn.indices {
+                let frame = drawn[index]
+                let extent = separation > 0 ? incoming[index][keyPath: span] : full
+                let expected = stacked + (extent - stacked) * ratio * ratio
+                let rounding = pixel + (extent - stacked) * pixel * (2 * abs(separation) + pixel) /
+                    (reference * reference)
+                XCTAssertEqual(frame[keyPath: span], expected, accuracy: rounding, "\(detail) separation=\(separation)")
+                let fixed = stackedFrames[index][keyPath: edge] == original[0][keyPath: edge]
+                    ? frame[keyPath: edge] : frame[keyPath: edge] + frame[keyPath: span] - full
+                XCTAssertEqual(fixed, original[0][keyPath: edge], accuracy: pixel, detail)
+            }
+        }
+        XCTAssertLessThan(shrink, incoming[0][keyPath: span], detail)
+        let final = try frames(at: expel.startTime + expel.duration + interval)
+        XCTAssertEqual(final.map(\.size), original.map(\.size), detail)
+        XCTAssertEqual(final[0][keyPath: position] - final[1][keyPath: position], distance, detail)
+    }
+
+    func testConsecutiveConsumesAndExpelsUseTheNewTransferTime() throws {
+        for orientation: Monitor.Orientation in [.horizontal, .vertical] {
+            for next in [false, true] {
+                let fixture = try makeFixture(orientation: orientation, transfer: .consume, next: next)
+                let pair = fixture.engine.columns(in: fixture.workspace).flatMap(\.windowNodes)
+                _ = try fixture.plan(settled: true)
+                XCTAssertEqual(try performTransfer(.move, in: fixture, next: next), .executed)
+                let incoming = try XCTUnwrap(pair.first?.transferResize?.timing)
+                let interval = 1 / fixture.engine.displayRefreshRate(in: fixture.workspace)
+                let sample = try fixture.plan(at: incoming.startTime + interval)
+                let previous = try pair.map { node in
+                    try XCTUnwrap(sample.diff.frameChanges.first { $0.token == node.token }?.frame)
+                }
+                XCTAssertEqual(try performTransfer(.move, in: fixture, next: next), .executed)
+                let outgoing = try XCTUnwrap(pair.first?.transferResize?.timing)
+                XCTAssertGreaterThan(outgoing.startTime, incoming.startTime, "\(orientation) next=\(next)")
+                let first = try fixture.plan(at: outgoing.startTime)
+                let shown = try pair.map { node in
+                    try XCTUnwrap(first.diff.frameChanges.first { $0.token == node.token }?.frame)
+                }
+                XCTAssertEqual(shown.map(\.size), previous.map(\.size), "\(orientation) next=\(next)")
+            }
+        }
+    }
+
+    func testReversingAnExpelStartsFromTheLastDrawnFrames() throws {
+        for orientation: Monitor.Orientation in [.horizontal, .vertical] {
+            for command in TransferCommand.allCases {
+                let fixture = try makeFixture(orientation: orientation, transfer: .expelFirst, next: true)
+                let pair = fixture.engine.columns(in: fixture.workspace).flatMap(\.windowNodes)
+                let before = try fixture.plan(settled: true)
+                for change in before.diff.frameChanges {
+                    fixture.controller.axManager.confirmFrameWrite(for: change.token.windowId, frame: change.frame)
+                }
+                let outward = try performTransfer(command, in: fixture, next: true)
+                XCTAssertEqual(outward, .executed)
+                let outgoing = try XCTUnwrap(pair[0].transferResize)
+                let interval = 1 / fixture.engine.displayRefreshRate(in: fixture.workspace)
+                let sample = try fixture.plan(at: outgoing.timing.startTime + interval)
+                let drawn = try pair.map { node in
+                    try XCTUnwrap(sample.diff.frameChanges.first { $0.token == node.token }?.frame)
+                }
+                XCTAssertNotEqual(drawn.first, before.diff.frameChanges.first { $0.token == pair[0].token }?.frame)
+                let inward = try performTransfer(command == .move ? .move : .consumeOrExpel, in: fixture, next: false)
+                XCTAssertEqual(inward, .executed)
+                XCTAssertEqual(fixture.engine.columns(in: fixture.workspace).count, 1)
+                let returning = try XCTUnwrap(pair[0].transferResize)
+                let reversed = try fixture.plan(at: returning.timing.startTime)
+                XCTAssertEqual(
+                    pair.map { node in reversed.diff.frameChanges.first { $0.token == node.token }?.frame },
+                    drawn,
+                    "\(orientation) \(command)"
+                )
+            }
+        }
+    }
+
+    private enum Transfer {
+        case expelFirst
+        case expelLast
+        case consume
+    }
+
+    private enum TransferCommand: CaseIterable {
+        case move
+        case consumeOrExpel
+        case expel
+        case place
+    }
+
+    private func performTransfer(
+        _ command: TransferCommand, in fixture: Fixture, next: Bool
+    ) throws -> ExternalCommandResult {
+        let commands = fixture.controller.commandHandler
+        switch command {
+        case .move:
+            let direction: Direction = fixture.orientation == .horizontal
+                ? (next ? .right : .left) : (next ? .up : .down)
+            return commands.performCommand(.move(direction))
+        case .consumeOrExpel:
+            return commands.performCommand(.windowMovement(next ? .consumeOrExpelRight : .consumeOrExpelLeft))
+        case .expel:
+            return commands.performCommand(.windowMovement(.expelFromColumn))
+        case .place:
+            let state = fixture.controller.workspaceManager.niriViewportState(for: fixture.workspace)
+            let selected = try XCTUnwrap(fixture.stack.windowNodes.first { $0.id == state.selectedNodeId })
+            let slot = state.activeColumnIndex + 1
+            return fixture.controller.performWindowAction(.placeInOwnColumn(next ? slot + 1 : slot), on: selected.token)
+        }
+    }
+
+    private func checkTransferStart(
+        orientation: Monitor.Orientation, command: TransferCommand, next: Bool, transfer: Transfer
+    ) throws {
+        let fixture = try makeFixture(orientation: orientation, transfer: transfer, next: next)
+        let pair = fixture.engine.columns(in: fixture.workspace).flatMap(\.windowNodes)
+        let context = "\(orientation) \(command) \(next ? "next" : "previous") \(transfer)"
+        let before = try fixture.plan(settled: true)
+        for change in before.diff.frameChanges {
+            fixture.controller.axManager.confirmFrameWrite(for: change.token.windowId, frame: change.frame)
+        }
+        let expected = pair.map { node in before.diff.frameChanges.first { $0.token == node.token }?.frame }
+        XCTAssertFalse(expected.contains(nil), context)
+        for frame in expected.compactMap(\.self) {
+            XCTAssertTrue(fixture.monitor.frame.contains(frame), context)
+        }
+        let columnCount = fixture.engine.columns(in: fixture.workspace).count
+        let result = try performTransfer(command, in: fixture, next: next)
+        XCTAssertEqual(result, .executed, context)
+        let columnDelta = transfer == .consume ? -1 : 1
+        XCTAssertEqual(fixture.engine.columns(in: fixture.workspace).count, columnCount + columnDelta, context)
+
+        let firstPass = try XCTUnwrap(fixture.controller.workspaceManager.withBatchedLayoutBuild {
+            fixture.handler.layoutWithNiriEngine(activeWorkspaces: [fixture.workspace])
+        }.first, context)
+        for node in pair {
+            XCTAssertFalse(firstPass.diff.visibilityChanges.contains { change in
+                if case let .hide(token, _) = change { return token == node.token }
+                return false
+            }, context)
+            XCTAssertNotNil(firstPass.diff.frameChanges.first { $0.token == node.token }, context)
+        }
+        let start = try XCTUnwrap(pair.first?.transferResize?.timing.startTime, context)
+        let atStart = try fixture.plan(at: start)
+        XCTAssertEqual(
+            pair.map { node in atStart.diff.frameChanges.first { $0.token == node.token }?.frame },
+            expected,
+            context
+        )
+    }
+
     private func checkSwap(orientation: Monitor.Orientation, direction: Direction) throws {
         let fixture = try makeFixture(orientation: orientation)
         let initial = try fixture.plan(settled: true)
@@ -166,7 +490,9 @@ final class NiriStationarySwapTests: XCTestCase {
         return try XCTUnwrap(plans.first)
     }
 
-    private func makeFixture(orientation: Monitor.Orientation) throws -> Fixture {
+    private func makeFixture(
+        orientation: Monitor.Orientation, transfer: Transfer? = nil, next: Bool = true, minimized: Bool = false
+    ) throws -> Fixture {
         let controller = WindowAdmissionTestSupport.controller(prefix: "NiriStationarySwapTests")
         let displayID: CGDirectDisplayID = 95_200
         let frame = orientation == .horizontal
@@ -185,18 +511,33 @@ final class NiriStationarySwapTests: XCTestCase {
         let engine = try XCTUnwrap(controller.niriEngine)
         engine.animationClock = AnimationClock(time: CACurrentMediaTime())
         let working = controller.niriWorkingFrame(for: monitor)
-        let span = orientation == .horizontal ? working.width : working.height
+        let available = orientation == .horizontal ? working.width : working.height
+        let pairSize = 2
+        let span = transfer == nil ? available : (available - Self.innerGap) / CGFloat(pairSize)
+        let count = transfer == nil ? pairSize + 2 : pairSize + (minimized ? 1 : 0)
         let pid: pid_t = 95_201
-        let tokens = (0 ..< 4).map { WindowToken(pid: pid, windowId: Int(pid) + $0) }
+        let tokens = (0 ..< count).map { WindowToken(pid: pid, windowId: Int(pid) + $0) }
         let nodes = tokens.map { token in
             _ = WindowAdmissionTestSupport.track(token, in: workspace, controller: controller)
             return engine.addWindow(token: token, to: workspace, afterSelection: nil)
         }
+        if minimized {
+            manager.setWindowMinimized(true, token: tokens[pairSize])
+        }
         let columns = engine.columns(in: workspace)
-        let stack = columns[1]
+        let active = switch transfer {
+        case nil: 1
+        case .expelFirst,
+             .expelLast: 0
+        case .consume: next ? 0 : 1
+        }
+        let stack = columns[active]
+        let selected = transfer == .expelLast ? nodes[1] : nodes[active]
         manager.withEngineMutationScope(in: workspace) {
-            stack.appendChild(nodes[2])
-            columns[2].remove()
+            if transfer != .consume {
+                stack.appendChild(nodes[active + 1])
+                columns[active + 1].remove()
+            }
             for column in engine.columns(in: workspace) {
                 switch orientation {
                 case .horizontal: column.width = .fixed(span)
@@ -206,27 +547,33 @@ final class NiriStationarySwapTests: XCTestCase {
             }
         }
         manager.withNiriViewportState(for: workspace) {
-            $0.activeColumnIndex = 1
-            $0.selectedNodeId = nodes[1].id
+            $0.activeColumnIndex = active
+            $0.selectedNodeId = selected.id
+            if transfer == .consume {
+                $0.jumpOffset(to: -CGFloat(active) * (span + Self.innerGap))
+            }
         }
-        _ = manager.commitWorkspaceSelection(nodeId: nodes[1].id, focusedToken: tokens[1], in: workspace)
+        _ = manager.commitWorkspaceSelection(nodeId: selected.id, focusedToken: selected.token, in: workspace)
         controller.layoutRefreshController.displayLinkActivationForTests = { _ in true }
         controller.layoutRefreshController.layoutState.hasCompletedInitialRefresh = true
         registerCleanup(controller)
         return Fixture(
             controller: controller, workspace: workspace, monitor: monitor, engine: engine, stack: stack,
-            neighbours: [nodes[0], nodes[3]], orientation: orientation
+            neighbours: transfer == nil ? [nodes[0], nodes[3]] : [], orientation: orientation
         )
     }
 
+    private static let innerGap: CGFloat = 12
+
     private func configureSwapGeometry(_ controller: WMController, monitor: Monitor) {
-        let innerGap = 12.0
+        let innerGap = Double(Self.innerGap)
         let untuckedContact = 5.0
         let outerGap = innerGap + untuckedContact
         controller.settings.gaps.update(.init(
             monitorName: monitor.name, monitorDisplayId: monitor.displayId, innerGap: innerGap,
             outerGapLeft: outerGap, outerGapRight: outerGap, outerGapTop: outerGap, outerGapBottom: outerGap
         ), for: monitor)
+        controller.settings.niri.moveWindowStacksIntoColumn = true
         controller.motionPolicy.animationsEnabled = true
         controller.settings.borders.enabled = false
         controller.settings.workspaceBar.enabled = false

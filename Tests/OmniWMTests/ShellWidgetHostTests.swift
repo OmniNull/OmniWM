@@ -272,6 +272,38 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         manager.cleanup()
     }
 
+    func testIPCToggleRejectsABarOnlyWidgetWithoutOpeningAPopout() async throws {
+        executionTimeAllowance = failureBound
+        let display = try XCTUnwrap(Monitor.current().first { $0.displayId == CGMainDisplayID() })
+        let manager = makeManager()
+        let desired = barSurface(on: display)
+        manager.apply([desired])
+        await waitForShellWidgets(manager, on: display, count: 1, loaded: "test")
+        let primary = try XCTUnwrap(manager.barsByMonitor[display.id]?.primary)
+        let frame = display.visibleFrame.divided(atDistance: desired.snapshot.barHeight, from: .maxYEdge).slice
+        primary.panel.setFrame(frame, display: false)
+        primary.hostingView.layoutSubtreeIfNeeded()
+        let host = try XCTUnwrap(manager.shellHost)
+        let widget = try XCTUnwrap(host.widgets["test"])
+        let anchor = try XCTUnwrap(widget.instances[ShellBarKey(monitor: display.id)]?.surface?.screenAnchor)
+        XCTAssertTrue(display.frame.contains(anchor.frame.center))
+        XCTAssertFalse(widget.declaration.hasPopout)
+        XCTAssertNil(widget.lastFailure)
+
+        let bar = controller.workspaceBarManager
+        bar.shellHost = host
+        bar.lastBars = manager.lastBars
+        defer { bar.shellHost = nil }
+        let response = await IPCApplicationBridge.shellResponse(
+            for: .toggle(widget: widget.name), id: widget.name, controller: controller
+        )
+
+        XCTAssertEqual(response.code, .notFound)
+        XCTAssertNil(host.popout)
+        XCTAssertNil(widget.lastFailure)
+        XCTAssertEqual(host.slots(for: display.id).map(\.id), [widget.name])
+    }
+
     func testTheHostWatchesTheFontsFolderOfEveryLayer() async throws {
         executionTimeAllowance = failureBound
         let manager = makeManager()
@@ -1182,12 +1214,14 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         count: Int,
         loaded widget: String? = nil
     ) async {
-        let widgets = { manager.barsByMonitor[monitor.id]?.model.snapshot.shellWidgets.count }
+        let widgets = { manager.barsByMonitor[monitor.id]?.model.snapshot.shellWidgets ?? [] }
         await waitForBarModel(
-            of: manager, on: monitor, "\(count) shell widgets on \(monitor.name), have \(String(describing: widgets()))"
+            of: manager, on: monitor, "\(count) shell widgets on \(monitor.name), have \(widgets().map(\.id))"
         ) {
-            if let widget, manager.shellHost?.widgets[widget]?.package == nil { return false }
-            return (widgets() ?? 0) >= count
+            let slots = widgets()
+            guard slots.count >= count else { return false }
+            guard let widget else { return true }
+            return manager.shellHost?.widgets[widget]?.package != nil && slots.contains { $0.id == widget }
         }
     }
 
@@ -4422,11 +4456,14 @@ final class ShellWidgetClickTests: XCTestCase {
             try await layoutChanges.change()
         }
         XCTAssertEqual(harness.host.toggleNames, ["pop"])
+        XCTAssertTrue(harness.host.toggle("pop", on: main))
+        let popout = try XCTUnwrap(harness.host.popout)
+        XCTAssertFalse(harness.host.toggle("test", on: main))
+        XCTAssertIdentical(harness.host.popout, popout)
+
         harness.host.config.island = ShellIslandConfig(root: "test")
         harness.host.config.island?.displays = .all
         XCTAssertEqual(harness.host.toggleNames, ["pop", "test"])
-        XCTAssertTrue(harness.host.toggle("pop", on: main))
-        let popout = try XCTUnwrap(harness.host.popout)
         XCTAssertFalse(harness.host.toggle("test", on: main))
         XCTAssertIdentical(harness.host.popout, popout)
         harness.host.desiredIslands = [DesiredIslandSurface(monitor: Monitor(

@@ -91,7 +91,7 @@ final class SpringAnimation {
     private let initialVelocity: Double
     let startTime: TimeInterval
     let config: SpringConfig
-    private let displayRefreshRate: Double
+    private(set) var latestTickTime: TimeInterval
 
     private var displacement: Double
     private(set) var duration: TimeInterval
@@ -116,9 +116,7 @@ final class SpringAnimation {
         self.from = finiteFrom
         target = finiteTarget
         self.startTime = startTime.isFinite ? startTime : 0
-        self.displayRefreshRate = displayRefreshRate.isFinite && displayRefreshRate > 0
-            ? displayRefreshRate
-            : 60
+        latestTickTime = self.startTime
         self.initialVelocity = initialVelocity.isFinite ? initialVelocity : 0
 
         self.config = config
@@ -157,6 +155,10 @@ final class SpringAnimation {
         } else {
             return value.clamped(to: targetLimit ... fromLimit)
         }
+    }
+
+    func advanceTick(to time: TimeInterval) {
+        latestTickTime = max(latestTickTime, time)
     }
 
     func isComplete(at time: TimeInterval) -> Bool {
@@ -355,5 +357,39 @@ final class SpringAnimation {
         }
 
         return max(0, x1)
+    }
+}
+
+extension SpringAnimation {
+    struct UnitDecay {
+        let startTime: TimeInterval
+        let duration: TimeInterval
+        private let initialVelocity: Double
+        private let config: SpringConfig
+
+        init(startTime: TimeInterval, config: SpringConfig, initialVelocity: Double = 0) {
+            self.startTime = startTime
+            self.config = config
+            self.initialVelocity = initialVelocity
+            duration = SpringAnimation.duration(
+                from: 1, target: 0, initialVelocity: initialVelocity, config: config
+            )
+        }
+
+        init(_ spring: SpringAnimation) {
+            startTime = spring.startTime
+            duration = spring.duration
+            initialVelocity = spring.initialVelocity
+            config = spring.config
+        }
+
+        func remaining(at time: TimeInterval) -> CGFloat {
+            guard time.isFinite, time < startTime + duration else { return 0 }
+            guard time > startTime else { return 1 }
+            let value = SpringAnimation.oscillate(
+                time - startTime, from: 1, target: 0, initialVelocity: initialVelocity, config: config
+            )
+            return value.clamped(to: 0 ... 1)
+        }
     }
 }

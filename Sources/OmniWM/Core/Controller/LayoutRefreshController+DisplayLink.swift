@@ -154,6 +154,19 @@ extension LayoutRefreshController {
         )
     }
 
+    func frameAnimationDisplay(
+        on displayId: CGDirectDisplayID,
+        in workspaceId: WorkspaceDescriptor.ID?,
+        isAnimationTick: Bool
+    ) -> CGDirectDisplayID? {
+        guard layoutState.displayLinksByDisplay.index(forKey: displayId) != nil else { return nil }
+        if isAnimationTick { return displayId }
+        guard let workspaceId, niriHandler.scrollAnimationByDisplay[displayId] == workspaceId,
+              controller?.workspaceManager.animationDriver.hasMotion(in: workspaceId) == true
+        else { return nil }
+        return displayId
+    }
+
     func startScrollAnimation(for workspaceId: WorkspaceDescriptor.ID, forGesture: Bool = false) {
         guard forGesture || controller?.motionPolicy.animationsEnabled != false else { return }
         guard let controller else { return }
@@ -352,6 +365,9 @@ extension LayoutRefreshController {
     ) {
         guard let link = layoutState.displayLinksByDisplay.removeValue(forKey: displayId) else { return }
         link.invalidate()
+        for context in AppAXContextRegistry.contexts.values {
+            context.endAnimation(on: displayId)
+        }
         layoutState.lastTickTimestampByDisplay.removeValue(forKey: displayId)
         performanceCounters?.displayLinksInvalidated &+= 1
         performanceCounters?.activeDisplayLinks = layoutState.displayLinksByDisplay.count

@@ -16,12 +16,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  # Shared with the release workflow so a canary never interleaves with a
-  # stable release on the same runner and Apple account.
-  group: release
-  cancel-in-progress: false
-
 env:
   OMNIWM_RELEASE_SIGNING_IDENTITY: "${{ vars.OMNIWM_RELEASE_SIGNING_IDENTITY || 'Developer ID Application: Oliver Nikolic (VF8LDJRGFM)' }}"
   OMNIWM_RELEASE_NOTARIZE_PROFILE: ${{ vars.OMNIWM_RELEASE_NOTARIZE_PROFILE || 'OmniWM-Notarize' }}
@@ -57,11 +51,66 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  canary:
-    name: Build and publish a canary
+  candidate:
+    name: Check canary candidate
     needs: prereq
     # Scheduled workflows also fire on forks; only the upstream repo signs.
     if: github.repository == 'OmniNull/OmniWM' && github.ref == 'refs/heads/main' && needs.prereq.outputs.ready == 'true'
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 125
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      commit: ${{ steps.checkout.outputs.commit }}
+      should_skip: ${{ steps.check.outputs.should_skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        id: checkout
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - &check-canary
+        name: Decide whether main has anything new to canary
+        id: check
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          FORCE_ARG=""
+          if [[ "$FORCE" == "true" ]]; then
+            FORCE_ARG="--force"
+          fi
+          python3 Scripts/canary_release.py check --github-output "$GITHUB_OUTPUT" $FORCE_ARG
+      - name: Wait for CI on the checked-out commit
+        id: wait
+        if: steps.check.outputs.should_skip == 'false'
+        timeout-minutes: 120
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Scripts/canary_release.py verify-ci --wait
+      - name: Summarize a skipped or blocked candidate
+        if: always() && (steps.check.outputs.should_skip == 'true' || steps.wait.outcome == 'failure')
+        env:
+          SKIP_REASON: ${{ steps.check.outputs.skip_reason }}
+        run: |
+          if [[ -n "$SKIP_REASON" ]]; then
+            printf '## Canary skipped\n\n%s\n' "$SKIP_REASON" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '## Canary blocked\n\nCI did not pass for the checked-out commit. See the wait step.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  canary:
+    name: Build and publish a canary
+    needs: candidate
+    if: needs.candidate.outputs.should_skip == 'false' && needs.candidate.outputs.commit != ''
+    concurrency:
+      # Shared with the release workflow so a canary never interleaves with a
+      # stable release on the same runner and Apple account.
+      group: release
+      cancel-in-progress: false
     runs-on: blacksmith-6vcpu-macos-27
     timeout-minutes: 60
     # Deliberately not release-signing: that environment requires the owner
@@ -75,7 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: main
+          ref: ${{ needs.candidate.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
       - name: Assert canonical token-free origin
@@ -86,17 +135,7 @@ jobs:
             echo '::error::origin must be the canonical token-free checkout URL.'
             exit 1
           fi
-      - name: Decide whether main has anything new to canary
-        id: check
-        env:
-          FORCE: ${{ inputs.force }}
-        run: |
-          set -euo pipefail
-          FORCE_ARG=""
-          if [[ "$FORCE" == "true" ]]; then
-            FORCE_ARG="--force"
-          fi
-          python3 Scripts/canary_release.py check --github-output "$GITHUB_OUTPUT" $FORCE_ARG
+      - *check-canary
       - name: Require passing CI for the checked-out commit
         id: verify
         if: steps.check.outputs.should_skip != 'true'

@@ -397,6 +397,59 @@ class CanaryCITests(unittest.TestCase):
         self.responses[self.runs_path] = [{"workflow_runs": [self.run]}, {"workflow_runs": [older]}]
         self.assertEqual(canary_release.verify_ci("checkout", self.repository), self.run)
 
+    def test_wait_watches_the_selected_run_then_verifies_its_completed_jobs(self):
+        for status in ("queued", "pending", "in_progress", "waiting", "requested"):
+            with self.subTest(status=status):
+                self.api.reset_mock()
+                self.responses[self.runs_path] = [{"workflow_runs": [{**self.run, "status": status, "conclusion": None}]}]
+
+                def complete(command, **kwargs):
+                    self.responses[self.runs_path] = [{"workflow_runs": [self.run]}]
+                    return subprocess.CompletedProcess(command, 0)
+
+                with patch.object(canary_release.subprocess, "run", side_effect=complete) as watch:
+                    self.assertEqual(canary_release.verify_ci("checkout", self.repository, wait=True), self.run)
+                watch.assert_called_once()
+                self.assertEqual(watch.call_args.args[0], [
+                    "gh", "run", "watch", str(self.run["id"]), "--repo", self.repository,
+                    "--exit-status", "--interval", str(canary_release.CI_WATCH_INTERVAL_SECONDS),
+                ])
+                self.assertEqual([call.args[0] for call in self.api.call_args_list],
+                                 [self.runs_path, self.runs_path, self.jobs_path])
+
+    def test_completed_ci_never_starts_a_watch(self):
+        with patch.object(canary_release.subprocess, "run") as watch:
+            self.assertEqual(canary_release.verify_ci("checkout", self.repository, wait=True), self.run)
+            for result in ("cancelled", "failure", "skipped"):
+                self.run["conclusion"] = result
+                with self.assertRaisesRegex(canary_release.CanaryError, "has not succeeded"):
+                    canary_release.verify_ci("checkout", self.repository, wait=True)
+            watch.assert_not_called()
+
+    def test_watch_failure_blocks_even_if_the_refreshed_run_passed(self):
+        pending = {**self.run, "status": "in_progress", "conclusion": None}
+        self.api.side_effect = [[{"workflow_runs": [pending]}], self.responses[self.runs_path]]
+        with patch.object(canary_release.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)):
+            with self.assertRaisesRegex(canary_release.CanaryError, "CI watch failed"):
+                canary_release.verify_ci("checkout", self.repository, wait=True)
+
+    def test_watch_success_cannot_override_the_latest_run_or_missing_jobs(self):
+        pending = {**self.run, "status": "in_progress", "conclusion": None}
+        for latest, reason in (
+            (pending, "has not succeeded"),
+            ({**self.run, "conclusion": "cancelled"}, "has not succeeded"),
+            ({**self.run, "head_sha": "b" * 40}, "does not match"),
+            (self.run, "Tests must complete"),
+        ):
+            with self.subTest(latest=latest):
+                self.api.side_effect = [
+                    [{"workflow_runs": [pending]}], [{"workflow_runs": [latest]}],
+                    [{"jobs": [job for job in self.jobs if job["name"] != "Tests"]}],
+                ]
+                with patch.object(canary_release.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+                    with self.assertRaisesRegex(canary_release.CanaryError, reason):
+                        canary_release.verify_ci("checkout", self.repository, wait=True)
+
     def test_required_jobs_must_complete_successfully(self):
         for name in ("Verify", "Tests"):
             for status, conclusion in (("in_progress", None), ("completed", "failure"), ("completed", "skipped")):
@@ -472,6 +525,24 @@ class CanaryWorkflowTests(unittest.TestCase):
             "steps.check.outputs.should_skip != 'true'",
         ])
         self.assertIn("        run: python3 Scripts/canary_release.py verify-ci", gate.splitlines())
+
+    def test_wait_precedes_signing_and_the_mac_rechecks_the_pinned_checkout(self):
+        workflow = (SOURCE / ".github/workflows/canary.yml").read_text()
+        candidate, signing = workflow.split("\n  candidate:\n", 1)[1].split("\n  canary:\n", 1)
+        self.assertIn("ref: main", candidate)
+        self.assertIn("commit: ${{ steps.checkout.outputs.commit }}", candidate)
+        self.assertNotIn("environment:", candidate)
+        self.assertNotIn(": write", candidate)
+        self.assertNotIn("secrets.", candidate)
+        wait = self.step("Wait for CI on the checked-out commit")
+        self.assertIn(wait, candidate)
+        self.assertIn("if: steps.check.outputs.should_skip == 'false'", wait)
+        self.assertIn("run: python3 Scripts/canary_release.py verify-ci --wait", wait)
+        self.assertIn("needs: candidate", signing)
+        self.assertIn("ref: ${{ needs.candidate.outputs.commit }}", signing)
+        self.assertNotIn("ref: main", signing)
+        self.assertLess(signing.index("*check-canary"), signing.index("verify-ci"))
+        self.assertLess(signing.index("verify-ci"), signing.index("Import signing"))
 
     def test_summary_reports_ci_gate_failure(self):
         self.assertIn("        id: verify", self.step("Require passing CI for the checked-out commit").splitlines())

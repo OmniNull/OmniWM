@@ -105,8 +105,9 @@ final class StatusItemBridgeTests: XCTestCase {
     ) -> StatusItemBridgeController {
         let processes = processes ?? Processes(running)
         let bridge = StatusItemBridgeController(
-            setMenuAccess: { _ in true },
-            menuBarHidden: { false },
+            access: .init(
+                hiddenByBar: { false }, autoHides: { false }, reveal: { _ in true }, release: {}
+            ),
             backend: Self.inert,
             sources: .init(
                 running: { bundles in processes.byBundle.filter { bundles.contains($0.key) } },
@@ -577,7 +578,8 @@ final class StatusItemBridgeTests: XCTestCase {
             StatusItemSession.Request(
                 target: StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil),
                 candidates: [MenuBarAppCandidate(bundleID: bundle, pid: pid)],
-                display: CGDisplayBounds(CGMainDisplayID()), button: .left, mode: .native, placement: nil
+                displayID: CGMainDisplayID(), display: CGDisplayBounds(CGMainDisplayID()),
+                button: .left, mode: .native, placement: nil
             ),
             menu: nil
         ) { _ in }

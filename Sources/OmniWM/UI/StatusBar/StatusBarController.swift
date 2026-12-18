@@ -369,7 +369,11 @@ extension StatusBarController {
         manager.menuBarIsDark = statusButton.map { WorkspaceBarManager.isDark($0.effectiveAppearance) }
             ?? WMController.effectiveAppearanceUsesDarkAqua
         manager.refreshMenuBarAppearance()
-        if settings.statusBar.pillStyle { refreshWorkspaces() }
+        if let cached = workspacePillImageCache, let button = statusButton,
+           cached.key.appearance != button.effectiveAppearance.name
+        {
+            refreshWorkspaces()
+        }
     }
 }
 
@@ -393,7 +397,7 @@ extension StatusBarController {
         )
         if let cached = workspacePillImageCache, cached.key == key { return cached.image }
         let leadingImage = icon.hasStateIcon || icon.showIcon || icon.layout != nil ? statusIconImage(icon) : nil
-        let image = StatusBarWorkspacePill.image(pills: pills, leadingImage: leadingImage, appearance: appearance)
+        let image = StatusBarWorkspacePill.image(pills: pills, leadingImage: leadingImage)
         workspacePillImageCache = (key, image)
         return image
     }

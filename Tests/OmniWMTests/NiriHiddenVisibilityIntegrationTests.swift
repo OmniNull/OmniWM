@@ -336,8 +336,7 @@ final class NiriHiddenVisibilityIntegrationTests: XCTestCase {
     }
 
     private func makeController() -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NiriHiddenVisibilityIntegrationTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "NiriHiddenVisibilityIntegrationTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

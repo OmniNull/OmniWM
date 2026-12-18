@@ -227,6 +227,19 @@ final class WorkspaceBarSplitGeometryTests: XCTestCase {
         XCTAssertEqual(degenerate.midX, monitor.frame.midX)
     }
 
+    func testOversizedCenteredBarFitsTheDisplay() {
+        let monitor = makeMonitor()
+        let resolved = makeResolved(notchMode: .off, position: .belowMenuBar)
+        let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
+        let frame = geometry.frame(
+            fittingLength: monitor.frame.width + WorkspaceBarGeometry.minimumIslandWidth,
+            monitor: monitor,
+            resolved: resolved
+        )
+        XCTAssertEqual(frame.width, monitor.frame.width)
+        XCTAssertEqual(frame.midX, monitor.frame.midX)
+    }
+
     func testSplitReturnsNilForNonSplitModes() {
         XCTAssertNil(splitLayout(activeWidth: 100, resolved: makeResolved(notchMode: .off)))
         XCTAssertNil(splitLayout(activeWidth: 100, resolved: makeResolved(notchMode: .moveBelowMenuBar)))

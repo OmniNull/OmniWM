@@ -139,8 +139,7 @@ final class DiagnosticsIssueAggregatorTests: XCTestCase {
     }
 
     private func makeSettingsStore() -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMDiagnosticsAggregatorTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMDiagnosticsAggregatorTests")
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

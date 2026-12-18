@@ -109,6 +109,38 @@ final class NiriWindow: NiriNode {
     }
 
     private var sizeAnimations: SizeAnimations?
+    private(set) var transferResize: TransferResize?
+
+    func updateCrossingTiming(_ timing: SpringAnimation.UnitDecay) {
+        transferResize?.timing = timing
+    }
+
+    func beginTransferResize(
+        timing: SpringAnimation.UnitDecay,
+        curve: CGFloat,
+        orientation: Monitor.Orientation,
+        crossing: TransferCrossing?
+    ) {
+        guard let previous = renderedFrame, sizingMode == .normal else { return }
+        let horizontal = orientation == .horizontal
+        if horizontal {
+            moveYAnimation = nil
+            moveYContainmentFrame = nil
+            if heightAnimation != nil { heightAnimation = nil }
+        } else {
+            moveXAnimation = nil
+            if widthAnimation != nil { widthAnimation = nil }
+        }
+        let stack = crossing == nil ? CGRect.zero : frame ?? previous
+        transferResize = TransferResize(
+            timing: timing, curve: curve, orientation: orientation,
+            origin: horizontal ? previous.minY : previous.minX,
+            span: horizontal ? previous.height : previous.width,
+            crossing: crossing,
+            stackedOrigin: horizontal ? stack.minY : stack.minX,
+            stackedSpan: horizontal ? stack.height : stack.width
+        )
+    }
 
     var heightAnimation: MoveAnimation? {
         get {
@@ -176,7 +208,8 @@ final class NiriWindow: NiriNode {
         displacement: CGPoint,
         yContainmentFrame: CGRect? = nil,
         leavingColumnIn orientation: Monitor.Orientation? = nil,
-        clock: AnimationClock?,
+        clock: AnimationClock? = nil,
+        startTime: TimeInterval? = nil,
         config: SpringConfig = .default,
         displayRefreshRate: Double = 60.0,
         animated: Bool
@@ -186,7 +219,7 @@ final class NiriWindow: NiriNode {
             return
         }
 
-        let now = clock?.now() ?? CACurrentMediaTime()
+        let now = startTime ?? clock?.now() ?? CACurrentMediaTime()
         let currentOffset = renderOffset(at: now)
         let currentVelX = moveXAnimation?.currentVelocity(at: now) ?? 0
         let currentVelY = moveYAnimation?.currentVelocity(at: now) ?? 0
@@ -285,12 +318,13 @@ final class NiriWindow: NiriNode {
             moveYAnimation = nil
         }
         sizeAnimations = nil
+        transferResize = nil
         moveYContainmentFrame = nil
         columnExitOrientation = nil
     }
 
     var hasMoveAnimationsRunning: Bool {
-        moveXAnimation != nil || moveYAnimation != nil || sizeAnimations != nil
+        moveXAnimation != nil || moveYAnimation != nil || sizeAnimations != nil || transferResize != nil
     }
 
     var hasAnyAnimationRunning: Bool {
@@ -314,6 +348,7 @@ extension NiriWindow {
         var axes = Self.sizeAnimationAxes(sizeAnimations)
         if moveXAnimation != nil { axes.insert(.horizontal) }
         if moveYAnimation != nil { axes.insert(.vertical) }
+        if let transferResize { axes.insert(transferResize.axis) }
         return axes
     }
 
@@ -330,8 +365,17 @@ extension NiriWindow {
         !advanceMoveAnimations(at: time).isEmpty
     }
 
+    private func advanceTransferResize(at time: TimeInterval) -> AnimationAxes {
+        guard let transferResize else { return [] }
+        guard time.isFinite, time < transferResize.timing.startTime + transferResize.timing.duration else {
+            self.transferResize = nil
+            return []
+        }
+        return transferResize.axis
+    }
+
     func advanceMoveAnimations(at time: TimeInterval) -> AnimationAxes {
-        var running: AnimationAxes = []
+        var running = advanceTransferResize(at: time)
         let sizeCompletion = sizeAnimations?.completion(at: time)
         if let widthComplete = sizeCompletion?.width {
             if widthComplete {
@@ -384,6 +428,9 @@ extension NiriWindow {
     }
 
     private func setSizeAnimation(_ animation: consuming MoveAnimation?, width: Bool) {
+        if let transferResize, width == (transferResize.orientation == .vertical) {
+            self.transferResize = nil
+        }
         var previous: SizeAnimations?
         swap(&sizeAnimations, &previous)
         switch consume previous {

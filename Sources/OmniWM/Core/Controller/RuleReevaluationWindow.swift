@@ -44,7 +44,8 @@ struct RuleReevaluationWindow {
                 || self.evaluation.facts.windowServer?.hasTransientSurfaceEvidence == true,
             degradedWindowServerChildEvidence: self.existingEntry?.managedReplacementMetadata?
                 .degradedWindowServerChildEvidence == true
-                || self.evaluation.facts.degradedWindowServerChildEvidence
+                || self.evaluation.facts.degradedWindowServerChildEvidence,
+            isModal: self.evaluation.facts.ax.isModal ?? self.existingEntry?.managedReplacementMetadata?.isModal
         )
     }
 
@@ -70,7 +71,8 @@ struct RuleReevaluationWindow {
                 || self.evaluation.facts.windowServer?.hasTransientSurfaceEvidence == true,
             degradedWindowServerChildEvidence: updatedEntry.managedReplacementMetadata?
                 .degradedWindowServerChildEvidence == true
-                || self.evaluation.facts.degradedWindowServerChildEvidence
+                || self.evaluation.facts.degradedWindowServerChildEvidence,
+            isModal: self.evaluation.facts.ax.isModal ?? updatedEntry.managedReplacementMetadata?.isModal
         )
     }
 }

@@ -15,10 +15,4 @@ extension WindowModel {
     func entry(forPid pid: pid_t, windowId: Int) -> WindowState? {
         entry(for: WindowToken(pid: pid, windowId: windowId))
     }
-
-    func entry(forWindowId windowId: Int, inVisibleWorkspaces visibleIds: Set<WorkspaceDescriptor.ID>) -> WindowState? {
-        guard let entry = entry(forWindowId: windowId),
-              visibleIds.contains(entry.workspaceId) else { return nil }
-        return entry
-    }
 }

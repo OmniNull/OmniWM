@@ -4,6 +4,7 @@
 import ApplicationServices
 import CoreGraphics
 @testable import OmniWM
+import QuartzCore
 import XCTest
 
 @MainActor
@@ -316,5 +317,46 @@ final class NiriPicturePreparationTests: XCTestCase {
             controller: controller, engine: engine, workspaceId: workspaceId, frame: frame, gap: gap,
             nodes: nodes, visibleRowCount: visibleRowCount
         )
+    }
+}
+
+extension NiriPicturePreparationTests {
+    func testRelayoutDuringScrollKeepsTheTickPositionAndSize() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let monitor = try XCTUnwrap(manager.monitor(for: fixture.workspaceId))
+        var state = fixture.state
+        let distance = fixture.columns[0].settledHeight + fixture.gap
+        state.springOffset(to: distance)
+        let start = CACurrentMediaTime()
+        manager.animationDriver.reconcileViewportCommit(
+            workspaceId: fixture.workspaceId, previous: fixture.state, next: state,
+            transition: state.offsetTransition, at: start
+        )
+        state.clearOffsetTransition()
+        let snapshot = fixture.snapshot(state: state)
+        let target = start + 1 / Double(snapshot.displayRefreshRate)
+        let node = fixture.nodes[1]
+        node.animateWidthFrom(delta: -fixture.frame.width / 2, clock: fixture.engine.animationClock, animated: true)
+        XCTAssertTrue(fixture.handler.registerScrollAnimation(fixture.workspaceId, on: monitor.displayId))
+        fixture.handler.tickScrollAnimation(targetTime: target, displayId: monitor.displayId)
+        let tick = fixture.handler.buildOnDemandLayoutPlan(
+            snapshot: snapshot, engine: fixture.engine, monitor: monitor, animationTime: target, settlesAnimation: false
+        )
+        let pass = NiriLayoutHandler.NiriLayoutPass(
+            motion: .enabled, wsId: fixture.workspaceId, engine: fixture.engine, monitor: monitor,
+            orientation: .vertical, insetFrame: fixture.frame, gap: fixture.gap,
+            windows: snapshot.windows, windowTokens: snapshot.windows.map(\.token)
+        )
+        let extra = fixture.handler.computeLayoutPlan(
+            pass: pass, state: state, selection: (false, nil),
+            arrival: .init(hasNewWindowArrival: false, shouldStartScrollForNewWindow: false),
+            snapshot: snapshot
+        )
+        let drawn = try XCTUnwrap(tick.diff.frameChanges.first { $0.token == node.token }?.frame)
+        let next = try XCTUnwrap(extra.diff.frameChanges.first { $0.token == node.token }?.frame)
+        XCTAssertLessThan(drawn.width, fixture.frame.width)
+        XCTAssertLessThanOrEqual(next.minY, drawn.minY)
+        XCTAssertGreaterThanOrEqual(next.width, drawn.width)
     }
 }

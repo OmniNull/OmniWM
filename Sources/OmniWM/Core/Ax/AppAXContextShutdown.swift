@@ -8,7 +8,7 @@ import Foundation
 
 struct AppAXContextShutdown: Sendable {
     let state: AppAXWindowOperationState
-    let axApp: ThreadGuardedValue<AXUIElement>
+    let axApp: ThreadGuardedValue<AppAXEnhancedUISession>
     let focusedWindowObserver: ThreadGuardedValue<AXObserver?>
 
     func perform() {
@@ -30,6 +30,7 @@ struct AppAXContextShutdown: Sendable {
         if let focusObs = focusedWindowObserver.valueIfExists.flatMap({ $0 }) {
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(focusObs), .defaultMode)
         }
+        AppAXEnhancedUISession.restoreIfOwed(in: axApp)
         state.subscribedWindows.destroy()
         state.pendingNotificationRemovals.destroy()
         state.axObserver.destroy()

@@ -755,6 +755,28 @@ final class WorkspaceMonitorMoveStateTests: XCTestCase {
         XCTAssertEqual(manager.entry(for: token)?.layoutReason, .nativeFullscreen)
     }
 
+    func testNativeFullscreenTransitionsDiscardThePreviousSpaceTitle() throws {
+        let fixture = makeFixture(assignments: [("1", 0)])
+        let manager = fixture.manager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(named: "1"))
+        let token = addWindow(pid: 971_042, windowId: 971_142, workspaceId: workspaceId, manager: manager)
+        let windowId = UInt32(token.windowId)
+        let otherWindowId = windowId + 1
+        defer { AXWindowService.invalidateCachedTitles(windowIds: [windowId, otherWindowId]) }
+
+        AXWindowService.storeTitleCacheEntry(windowId: otherWindowId, title: "Other window")
+        AXWindowService.storeTitleCacheEntry(windowId: windowId, title: "Windowed")
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        XCTAssertNil(AXWindowService.cachedTitle(windowId: windowId))
+
+        AXWindowService.storeTitleCacheEntry(windowId: windowId, title: "Playing full screen")
+        XCTAssertFalse(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        XCTAssertEqual(AXWindowService.cachedTitle(windowId: windowId), "Playing full screen")
+        XCTAssertTrue(manager.restoreNativeFullscreenRecord(for: token))
+        XCTAssertNil(AXWindowService.cachedTitle(windowId: windowId))
+        XCTAssertEqual(AXWindowService.cachedTitle(windowId: otherWindowId), "Other window")
+    }
+
     func testNativeFullscreenTransitionTimeoutOwnershipFollowsRecordState() throws {
         let fixture = makeFixture(assignments: [("1", 0)])
         let manager = fixture.manager

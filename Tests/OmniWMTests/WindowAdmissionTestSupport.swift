@@ -29,6 +29,7 @@ private final class ActivationFactsForwardingSink: EventIntakeSink {
 enum WindowAdmissionTestSupport {
     static func controller(
         prefix: String = "OmniWMWindowAdmissionTests",
+        temporaryRoot: URL? = nil,
         bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil,
         windowFocusOperations: WindowFocusOperations = WindowFocusOperations(
             activateApp: { _ in },
@@ -37,8 +38,7 @@ enum WindowAdmissionTestSupport {
         ),
         ownedWindowRegistry: OwnedWindowRegistry = .shared
     ) -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
+        let root = temporaryRoot ?? TestTemporaryDirectory.make(prefix: prefix)
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),
@@ -114,6 +114,16 @@ enum WindowAdmissionTestSupport {
         controller.eventIntake.open(sink: controller.eventInterpreter)
         withExtendedLifetime(sink) {}
         controller.eventIntake.drainNow()
+    }
+
+    static func dialogEvidence(isModal: Bool?) -> AXWindowDecisionEvidence {
+        let ax = AXWindowFacts(
+            role: kAXWindowRole as String, subrole: kAXDialogSubrole as String, title: "Name Manager",
+            hasCloseButton: true, hasFullscreenButton: false, fullscreenButtonEnabled: false,
+            hasZoomButton: false, hasMinimizeButton: false, appPolicy: .regular, bundleId: nil,
+            attributeFetchSucceeded: true, isMain: true, isModal: isModal
+        )
+        return AXWindowDecisionEvidence(facts: ax, sizeConstraints: .unconstrained)
     }
 
     static func axRef(for token: WindowToken) -> AXWindowRef {

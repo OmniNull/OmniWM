@@ -116,7 +116,8 @@ final class SettingsDomainOwnerTests: XCTestCase {
         focus.followsMouseOnlyFullyVisible = true
         XCTAssertTrue(
             try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
-                .focus.followsMouseOnlyFullyVisible
+                .focus.followsMouseOnlyFullyVisible,
+            "Settings notice: \(String(describing: settings.configNotice))"
         )
     }
 

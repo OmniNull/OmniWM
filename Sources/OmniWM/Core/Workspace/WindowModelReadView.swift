@@ -37,13 +37,6 @@ extension WindowModel {
             model.entry(forWindowId: windowId)
         }
 
-        func entry(
-            forWindowId windowId: Int,
-            inVisibleWorkspaces visibleIds: Set<WorkspaceDescriptor.ID>
-        ) -> WindowState? {
-            model.entry(forWindowId: windowId, inVisibleWorkspaces: visibleIds)
-        }
-
         func entries(forPid pid: pid_t) -> [WindowState] {
             model.entries(forPid: pid)
         }

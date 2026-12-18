@@ -258,12 +258,15 @@ extension ViewportState {
         gap: CGFloat,
         sizeKeyPath: KeyPath<NiriContainer, CGFloat>
     ) -> CGFloat {
-        var pos: CGFloat = 0
+        containerPosition(at: min(index, containers.count), gap: gap) { containers[$0][keyPath: sizeKeyPath] }
+    }
+
+    private func containerPosition(at index: Int, gap: CGFloat, spanAt: (Int) -> CGFloat) -> CGFloat {
+        var position: CGFloat = 0
         for i in 0 ..< index {
-            guard i < containers.count else { break }
-            pos += containers[i][keyPath: sizeKeyPath] + gap
+            position += spanAt(i) + gap
         }
-        return pos
+        return position
     }
 
     func totalSpan(containers: [NiriContainer], gap: CGFloat, sizeKeyPath: KeyPath<NiriContainer, CGFloat>) -> CGFloat {
@@ -333,7 +336,12 @@ extension ViewportState {
     ) -> CGFloat {
         guard !containers.isEmpty, containerIndex >= 0, containerIndex < containers.count else { return 0 }
 
-        let sizeKeyPath = context.orientation.settledSpanKeyPath
+        let columns = containers.span
+        let horizontal = context.orientation == .horizontal
+        func span(at index: Int) -> CGFloat {
+            horizontal ? columns[index].settledWidth : columns[index].settledHeight
+        }
+
         let geometry = NiriViewportGeometry(
             gap: context.gaps,
             viewportSpan: context.primarySpan,
@@ -342,23 +350,17 @@ extension ViewportState {
             viewFrame: viewFrame,
             scale: scale
         )
-        let position = containerPosition(
-            at: containerIndex, containers: containers, gap: context.gaps, sizeKeyPath: sizeKeyPath
-        )
+        let position = containerPosition(at: containerIndex, gap: context.gaps, spanAt: span)
         return geometry.visibleOffset(
             NiriViewportVisibility(
-                index: containerIndex, count: containers.count, position: position, fromIndex: fromContainerIndex,
+                index: containerIndex, count: columns.count, position: position, fromIndex: fromContainerIndex,
                 viewStart: currentViewStart,
-                centerMode: alwaysCenterSingleColumn && containers.count == 1 ? .always : centerMode,
+                centerMode: alwaysCenterSingleColumn && columns.count == 1 ? .always : centerMode,
                 edges: edges
             ),
-            mode: containers[containerIndex].effectiveSizingMode,
-            positionAt: {
-                containerPosition(
-                    at: $0, containers: containers, gap: context.gaps, sizeKeyPath: sizeKeyPath
-                )
-            },
-            spanAt: { containers[$0][keyPath: sizeKeyPath] }
+            mode: columns[containerIndex].effectiveSizingMode,
+            positionAt: { containerPosition(at: $0, gap: context.gaps, spanAt: span) },
+            spanAt: span
         )
     }
 

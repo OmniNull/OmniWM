@@ -8115,8 +8115,7 @@ final class RuntimeArchitectureTests: XCTestCase {
         file _: StaticString = #filePath,
         line _: UInt = #line
     ) -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

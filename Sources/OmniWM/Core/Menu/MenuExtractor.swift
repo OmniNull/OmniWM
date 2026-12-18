@@ -105,7 +105,7 @@ final class MenuExtractor {
 
         for child in children {
             autoreleasepool {
-                guard let itemData = child.getMultipleAttributes(MenuAXReader.itemAttributeKeys) else { return }
+                guard let itemData = child.getMultipleAttributes(MenuAXReader.paletteAttributeKeys) else { return }
 
                 let title = itemData["AXTitle"] as? String ?? ""
                 let role = itemData["AXRole"] as? String ?? ""
@@ -299,6 +299,9 @@ final class MenuExtractor {
 
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.representedObject = snapshot.element
+        if let identifier = itemData["AXIdentifier"] as? String, !identifier.isEmpty {
+            item.identifier = NSUserInterfaceItemIdentifier(identifier)
+        }
 
         item.isEnabled = itemData["AXEnabled"] as? Bool ?? true
 

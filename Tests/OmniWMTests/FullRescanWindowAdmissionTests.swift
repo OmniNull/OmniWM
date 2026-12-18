@@ -557,6 +557,49 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
         XCTAssertTrue(progress.seenKeys.contains(token))
     }
 
+    func testRescanAndRuleReevaluationPreserveUnknownModalityAndApplyExplicitChanges() throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        defer {
+            controller.layoutRefreshController.resetState()
+            controller.axManager.cleanup()
+        }
+        let manager = controller.workspaceManager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        let token = WindowToken(pid: 467_324, windowId: 25_246)
+        let axRef = WindowAdmissionTestSupport.axRef(for: token)
+        manager.addWindow(axRef, pid: token.pid, windowId: token.windowId, to: workspaceId, mode: .floating)
+        let geometry = WindowAdmissionGeometryEvidence(isSizeSettable: true, frame: try replacementAppKitFrame())
+
+        for (observed, expected): (Bool?, Bool) in [(true, true), (nil, true), (false, false)] {
+            let evidence = WindowAdmissionTestSupport.dialogEvidence(isModal: observed)
+            let entry = try XCTUnwrap(manager.entry(for: token))
+            let evaluation = controller.evaluateWindowDisposition(
+                token: token, evidence: evidence, appFullscreen: false, windowInfo: nil, admissionGeometry: geometry
+            )
+            let rule = RuleReevaluationWindow(
+                token: token, axRef: axRef, existingEntry: entry, evaluation: evaluation,
+                ruleEffects: .none, admissionHints: .none, admission: WindowAdmission(mode: .floating),
+                placementOrigin: .discovery, scratchpadRelease: nil, createPlacementContext: nil,
+                scratchpadAdmission: nil
+            )
+            XCTAssertEqual(rule.admissionMetadata(workspaceId: workspaceId).isModal, expected)
+            XCTAssertEqual(rule.updatedMetadata(for: entry).isModal, expected)
+            if let previous = entry.managedReplacementMetadata {
+                let overlay = controller.axEventHandler.makeManagedReplacementMetadata(
+                    bundleId: nil, workspaceId: workspaceId, mode: .floating, facts: evaluation.facts
+                )
+                XCTAssertEqual(previous.mergingNonNilValues(from: overlay).isModal, expected)
+            }
+
+            let window = candidate(
+                pid: token.pid, windowId: token.windowId, axRef: axRef,
+                decisionEvidence: evidence, admissionGeometry: geometry
+            )
+            _ = reconcileCapturedWindow(window, focusedWorkspace: workspaceId, controller: controller)
+            XCTAssertEqual(manager.managedReplacementMetadata(for: token)?.isModal, expected)
+        }
+    }
+
     func testFullRescanPreservesUnknownMinimizationAndAppliesCapturedRestore() throws {
         let controller = WindowAdmissionTestSupport.controller()
         defer {

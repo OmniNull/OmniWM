@@ -9,6 +9,7 @@ struct LayoutResult {
     var frames: [WindowToken: CGRect]
     var hiddenHandles: [WindowToken: HideSide]
     var edgeHiddenFrames: [WindowToken: CGRect] = [:]
+    var parksFullWidthNeighbors = false
 }
 
 struct NiriContainerPlacement {
@@ -97,18 +98,20 @@ extension NiriLayoutEngine {
         workspaceId: WorkspaceDescriptor.ID,
         geometry: NiriLayoutGeometry,
         animationTime: TimeInterval? = nil,
+        fitSpans: Bool = false,
         hiddenPlacementMonitor: HiddenPlacementMonitorContext? = nil,
         hiddenPlacementMonitors: [HiddenPlacementMonitorContext] = [],
         viewOffsetOverride: CGFloat? = nil,
         settledVisibilityOffset: CGFloat? = nil,
         isSettled: Bool = false,
-        tucksStationaryEdges: Bool = false,
+        edgeTuck: NiriEdgeTuck = .settledOnly,
         excludedTokens: Set<WindowToken>? = nil,
         edgePictures: NiriEdgePictureState = .none,
         recordsPresentationGeometry: Bool = false,
         projection: consuming [NiriProjectedColumn]? = nil
     ) {
         result.edgeHiddenFrames.removeAll(keepingCapacity: true)
+        result.parksFullWidthNeighbors = false
         if let excludedTokens { setProjectionExclusions(excludedTokens, in: workspaceId) }
         let excludedTokens = projectionExclusions(in: workspaceId)
         let projectedColumns = (consume projection) ?? projectedColumns(in: workspaceId)
@@ -128,7 +131,7 @@ extension NiriLayoutEngine {
             in: workspaceId, excluding: excludedTokens, recordsPresentationGeometry: recordsPresentationGeometry
         )
         applyEdgePeekCaps(in: workspaceId, workingFrame: context.area.workingFrame, gap: context.primaryGap)
-        if animationTime == nil {
+        if animationTime == nil || fitSpans {
             reconcilePrimarySpanFit(
                 in: workspaceId,
                 workingFrame: context.area.workingFrame,
@@ -151,7 +154,7 @@ extension NiriLayoutEngine {
             sampling: NiriViewportSampling(
                 viewOffset: viewOffsetOverride ?? state.viewOffset,
                 settledVisibilityOffset: settledVisibilityOffset,
-                isSettled: isSettled, tucksStationaryEdges: tucksStationaryEdges
+                isSettled: isSettled, edgeTuck: edgeTuck
             ),
             result: &result
         )

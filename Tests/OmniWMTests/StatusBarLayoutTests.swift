@@ -46,18 +46,30 @@ final class StatusBarLayoutTests: XCTestCase {
             StatusBarWorkspacePill(label: "Code", isFocused: true, badges: [.after(2, vertical: false), .tabbed]),
             StatusBarWorkspacePill(label: "Chat", isFocused: false, badges: [.floating])
         ]
-        let images = try [NSAppearance.Name.aqua, .darkAqua].map { name in
-            StatusBarWorkspacePill.image(
-                pills: pills, leadingImage: nil, appearance: try XCTUnwrap(NSAppearance(named: name))
-            )
+        let light = try XCTUnwrap(NSAppearance(named: .aqua))
+        let dark = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        let first = StatusBarWorkspacePill.image(pills: pills, leadingImage: nil)
+        let second = StatusBarWorkspacePill.image(pills: pills, leadingImage: nil)
+        XCTAssertFalse(first.isTemplate)
+        XCTAssertEqual(first.size, second.size)
+
+        func draw(_ image: NSImage, in appearance: NSAppearance) throws -> [UInt8] {
+            var result: Result<[UInt8], Error>?
+            appearance.performAsCurrentDrawingAppearance {
+                result = Result { try self.samples(image, scale: 2) }
+            }
+            return try XCTUnwrap(result).get()
         }
-        XCTAssertFalse(images[0].isTemplate)
-        XCTAssertEqual(images[0].size, images[1].size)
-        let light = try samples(images[0], scale: 2)
-        let dark = try samples(images[1], scale: 2)
-        XCTAssertTrue(light.contains { $0 != 0 })
-        XCTAssertTrue(dark.contains { $0 != 0 })
-        XCTAssertNotEqual(light, dark)
+
+        let firstLight = try draw(first, in: light)
+        let firstDark = try draw(first, in: dark)
+        let secondDark = try draw(second, in: dark)
+        let secondLight = try draw(second, in: light)
+        XCTAssertTrue(firstLight.contains { $0 != 0 })
+        XCTAssertTrue(secondDark.contains { $0 != 0 })
+        XCTAssertNotEqual(firstLight, secondDark)
+        XCTAssertTrue(firstLight.elementsEqual(secondLight))
+        XCTAssertTrue(firstDark.elementsEqual(secondDark))
     }
 
     func testCombinedImagesPreserveBothComponentsAndColors() throws {
@@ -269,6 +281,29 @@ final class StatusBarLayoutTests: XCTestCase {
         XCTAssertNotNil(button.image)
         XCTAssertEqual(button.title, "")
         XCTAssertEqual(button.imagePosition, .imageOnly)
+    }
+
+    func testWorkspacePillsIgnoreRepeatedAppearanceNotificationsButRedrawForANewAppearance() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarPillAppearance")
+        controller.settings.statusBar.pillStyle = true
+        let (statusBar, button) = try makeStatusBar(for: controller, showIcon: true)
+        let initial = try XCTUnwrap(button.image)
+        let writes = Mutex(0)
+        let observation = button.observe(\.imagePosition) { _, _ in writes.withLock { $0 += 1 } }
+        defer { observation.invalidate() }
+
+        statusBar.updateMenuBarAppearance()
+        statusBar.updateMenuBarAppearance()
+        XCTAssertEqual(writes.withLock { $0 }, 0)
+        XCTAssertTrue(button.image === initial)
+
+        let next: NSAppearance.Name = button.effectiveAppearance.name == .darkAqua ? .aqua : .darkAqua
+        button.appearance = try XCTUnwrap(NSAppearance(named: next))
+        statusBar.updateMenuBarAppearance()
+        let updated = try XCTUnwrap(button.image)
+        XCTAssertFalse(updated === initial)
+        statusBar.updateMenuBarAppearance()
+        XCTAssertTrue(button.image === updated)
     }
 
     func testRefreshingAnUnchangedLayoutKeepsTheSameImage() throws {

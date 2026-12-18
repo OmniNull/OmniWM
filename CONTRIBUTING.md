@@ -80,7 +80,11 @@ swift test
 
 `make verify` checks formatting, lint, and the build. **It does not run tests.** See [verification](#verification) for runtime changes and website checks.
 
-Commit your change, push your branch to your fork, and open a pull request targeting **`OmniNull/OmniWM:main`**. A draft PR is welcome when you want early feedback. Explain the problem, the resulting behavior, and what you verified; say what you could not check and why.
+Commit your change, push your branch to your fork, and open a draft pull request targeting **`OmniNull/OmniWM:main`**. Explain the problem, the resulting behavior, and what you verified. Say what you could not check and why.
+
+If you open a PR as ready, GitHub Actions converts it to a draft shortly after you open it. When your changes are complete, click **Ready for review**.
+
+Please pause pushes during review. Add requested fixes as new commits so reviewers can see what changed. Avoid force-pushing or rebasing while a review is in progress. If you need to keep working, convert the PR back to a draft and mark it ready again when you finish.
 
 ## Everyday Commands
 
@@ -224,7 +228,9 @@ For canaries, configure **canary-signing** with no required reviewers and a sele
 
 The daily **OmniWM canary** workflow skips a build when the checked-out commit is already contained in a stable or canary tag, or when only documentation changed since the newest ancestor tag. For this check, documentation means root-level `.md` files and everything under `docs/` or `website/`; Markdown elsewhere still counts as an app change. Documentation-only commits are also omitted from canary release notes. The manual `force` option bypasses both skip checks.
 
-When a build is needed, the workflow requires the latest **OmniWM CI** push run on `main` to pass, including both **Verify** and **Tests**. It starts from the actual checkout rather than the scheduled event's commit, before dependency setup or importing Apple credentials. Documentation-only pushes don't start CI, so it uses the newest commit that has a run, looking from the checked-out commit down through documentation-only commits to the first app commit. A failed or unfinished run there, or no run at all, stops the canary; wait for CI to pass and rerun the workflow. The manual `force` option cannot bypass CI.
+When a build is needed, the workflow checks the latest **OmniWM CI** push run for the commit it checked out from `main`. Documentation-only pushes don't start CI, so the search continues through documentation-only commits to the first app commit and stops at the first commit with a run. The workflow waits up to 120 minutes for an unfinished run. A missing, failed, cancelled or timed-out run blocks the build.
+
+The macOS job checks out the same commit and verifies CI again before setting up dependencies or importing Apple credentials. Both **Verify** and **Tests** must pass. The manual `force` option cannot bypass CI.
 
 ### Maintainer CI Rollout
 

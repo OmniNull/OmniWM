@@ -17,26 +17,8 @@ extension NiriLayoutHandler {
     ) -> StructuralMutationOutcome {
         guard direction == .left || direction == .right else { return .unchanged }
         return performStructuralMutation(handle: handle) { ctx, state in
-            switch ctx.engine.consumeOrExpelWindow(
-                ctx.windowNode,
-                direction: direction,
-                context: .init(
-                    workspaceId: ctx.wsId,
-                    motion: ctx.motion,
-                    workingFrame: ctx.workingFrame,
-                    gaps: ctx.gaps,
-                    orientation: ctx.orientation
-                ),
-                state: &state,
-                allowEdgeWrap: false
-            ) {
-            case .changed:
-                NiriStructuralMutation(operation: .windowConsumedOrExpelled(token: ctx.windowNode.token))
-            case let .lacksRoom(neighbor):
-                swapColumn(withColumnAt: neighbor, in: ctx, state: &state)
-            case .unchanged:
-                nil
-            }
+            let movement: Direction = ctx.orientation == .horizontal ? direction : (direction == .left ? .down : .up)
+            return performWindowMove(in: ctx, direction: movement, state: &state, explicitTransfer: true)
         }
     }
 
@@ -55,6 +37,7 @@ extension NiriLayoutHandler {
                   projectedColumns.indices.contains(projectedIndex + 1),
                   let movedToken = projectedColumns[projectedIndex + 1].windows.last?.token
             else { return nil }
+            let oldFrames = ctx.captureTransferFrames()
             switch ctx.engine.consumeWindowIntoColumn(
                 focusedColumn: column,
                 context: .init(
@@ -67,6 +50,7 @@ extension NiriLayoutHandler {
                 state: &state
             ) {
             case .changed:
+                ctx.prepareTransferAnimation(state: state, oldFrames: oldFrames)
                 return NiriStructuralMutation(operation: .windowConsumedOrExpelled(token: movedToken))
             case let .lacksRoom(neighbor):
                 return swapColumn(withColumnAt: neighbor, in: ctx, state: &state)
@@ -111,23 +95,13 @@ extension NiriLayoutHandler {
             guard let column = ctx.engine.findColumn(containing: ctx.windowNode, in: ctx.wsId) else {
                 return nil
             }
-            guard let movedToken = ctx.engine.projectedWindows(
-                in: column,
-                workspaceId: ctx.wsId
-            ).first?.token else { return nil }
+            let visible = ctx.engine.projectedWindows(in: column, workspaceId: ctx.wsId)
+            guard visible.count > 1, let movedToken = visible.first?.token else { return nil }
+            let oldFrames = ctx.captureTransferFrames()
             guard ctx.engine.expelWindowFromColumn(
-                focusedColumn: column,
-                context: .init(
-                    workspaceId: ctx.wsId,
-                    motion: ctx.motion,
-                    workingFrame: ctx.workingFrame,
-                    gaps: ctx.gaps,
-                    orientation: ctx.orientation
-                ),
-                state: &state
-            ) else {
-                return nil
-            }
+                focusedColumn: column, context: ctx.interactionContext(motion: ctx.motion), state: &state
+            ) else { return nil }
+            ctx.prepareTransferAnimation(state: state, oldFrames: oldFrames)
             return NiriStructuralMutation(
                 operation: .windowConsumedOrExpelled(token: movedToken)
             )
@@ -232,24 +206,32 @@ extension NiriLayoutHandler {
     }
 
     func placeWindowInOwnColumn(containing handle: WindowHandle, at slot: Int) -> Bool {
-        var placed = false
-        withNiriWindowContext(.window(handle)) { engine, windowNode, context, state in
-            let workspaceId = context.workspaceId
-            guard let column = engine.findColumn(containing: windowNode, in: workspaceId) else { return }
+        guard let controller,
+              let workspaceId = controller.workspaceManager.entry(for: handle.id)?.workspaceId,
+              let engine = controller.niriEngine,
+              let windowNode = engine.findNode(for: handle, in: workspaceId),
+              let ctx = operationContext(
+                  controller: controller, engine: engine, workspaceId: workspaceId, windowNode: windowNode
+              )
+        else { return false }
+        return controller.workspaceManager.withNiriViewportState(for: workspaceId) { state in
+            _ = engine.reconcileProjectedSelection(state: &state, in: workspaceId)
+            guard let column = engine.findColumn(containing: windowNode, in: workspaceId) else { return false }
+            let context = ctx.interactionContext(motion: ctx.motion)
             guard column.windowNodes.count > 1 else {
-                placed = moveColumnPreservingFocus(
+                return moveColumnPreservingFocus(
                     column, target: .index(slot), engine: engine, context: context, state: &state
                 )
-                return
             }
+            let oldFrames = ctx.captureTransferFrames()
             guard engine.expelWindow(windowNode, toProjectedPosition: slot - 1, context: context, state: &state)
-            else { return }
+            else { return false }
+            ctx.prepareTransferAnimation(state: state, oldFrames: oldFrames)
             recordLayoutOperation(.windowConsumedOrExpelled(token: handle.id), in: workspaceId)
             requestLayoutCommandRelayout(in: workspaceId)
             startScrollAnimationIfNeeded(for: workspaceId, state: state, engine: engine)
-            placed = true
+            return true
         }
-        return placed
     }
 
     private func moveColumnPreservingFocus(

@@ -1010,8 +1010,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
     }
 
     private func makeFixture(followsFocus: Bool) throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("WorkspaceBarActionsTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "WorkspaceBarActionsTests")
         let mainMonitor = Monitor(
             id: .init(displayId: 700_000), displayId: 700_000,
             frame: CGRect(x: 0, y: 0, width: 1600, height: 900),

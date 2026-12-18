@@ -125,6 +125,23 @@ extension WMController {
         return true
     }
 
+    func setCenterFocusedColumn(_ mode: CenterFocusedColumn) -> ExternalCommandResult {
+        guard settings.niri.centerFocusedColumnUntracked != mode else { return .noChange }
+        guard settings.permitsCenterFocusedColumnEdit() else { return .workspaceStateConflict }
+        let niri = settings.niri
+        niri.centerFocusedColumn = mode
+        guard niri.centerFocusedColumnUntracked == mode else { return .noChange }
+        guard let engine = niriEngine else { return .executed }
+        workspaceManager.withEngineMutationScope {
+            engine.updateConfiguration(centerFocusedColumn: mode)
+            for monitor in workspaceManager.monitors {
+                engine.updateMonitorCentering(niri.centerFocusedColumnUntracked(for: monitor), for: monitor.id)
+            }
+        }
+        layoutRefreshController.requestRelayout(reason: .layoutConfigChanged)
+        return .executed
+    }
+
     func rebalanceNiriSizesForVisibleContainerCountChange(on monitorId: Monitor.ID? = nil) {
         niriLayoutHandler.balanceSizesAllWorkspaces(on: monitorId, onlyAutomaticSpans: true)
     }

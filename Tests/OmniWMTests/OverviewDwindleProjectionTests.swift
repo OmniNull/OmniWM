@@ -407,8 +407,7 @@ final class OverviewDwindleProjectionTests: XCTestCase {
 
     @MainActor
     private func makeOverviewFixture() throws -> OverviewFixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewDwindleProjectionTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMOverviewDwindleProjectionTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

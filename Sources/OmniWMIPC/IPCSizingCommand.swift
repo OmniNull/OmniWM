@@ -22,7 +22,10 @@ extension IPCSizingCommand {
              .cycleWindowSecondarySpanBackward,
              .toggleContainerFullPrimarySpan,
              .expandContainerToAvailablePrimarySpan,
-             .resetWindowSecondarySpan:
+             .resetWindowSecondarySpan,
+             .setCenterFocusedColumnNever,
+             .setCenterFocusedColumnAlways,
+             .setCenterFocusedColumnOnOverflow:
             break
         }
     }

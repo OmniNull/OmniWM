@@ -103,6 +103,7 @@ extension WorkspaceSwipePresentation {
         }
         controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: now)
+        CATransaction.flush()
         commit(flight)
         guard isCurrent(flight), flight.committing else { return false }
         prefetchChainTargets(after: flight)

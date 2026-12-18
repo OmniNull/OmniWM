@@ -213,8 +213,7 @@ final class AppRuleTests: XCTestCase {
 
     @MainActor
     func testAppRulesRevisionChangesOnlyForDistinctRules() {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMRuleRevision-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMRuleRevision")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),
@@ -377,6 +376,68 @@ final class AppRuleTests: XCTestCase {
         XCTAssertTrue(draft.appNameMatcherEnabled)
         XCTAssertEqual(draft.appNameSubstring, "Bundleless")
         assertUnrelatedSelectionState(draft)
+    }
+
+    func testSelectingAnApplicationWithAnInvalidBundleIdUsesItsName() {
+        let identifier = "Viewer 1.2-arm64"
+        XCTAssertNotNil(AppRuleDraft(bundleId: identifier).bundleIdError)
+
+        var draft = AppRuleDraft(bundleId: "com.example.Previous")
+        draft.layoutAction = .float
+        draft.selectApplication(bundleId: identifier, appName: "Viewer")
+
+        XCTAssertTrue(draft.isValid)
+        let rule = draft.makeRule()
+        XCTAssertEqual(rule.bundleId, "")
+        XCTAssertEqual(rule.appNameSubstring, "Viewer")
+        XCTAssertEqual(rule.layout, .float)
+    }
+
+    func testGuidedRulePrefersAMatchableIdentifierAndKeepsWindowFiltersOnFallback() throws {
+        func snapshot(_ bundleId: String, name: String?) -> WindowDecisionDebugSnapshot {
+            WindowDecisionDebugSnapshot(
+                token: nil,
+                appName: name,
+                bundleId: bundleId,
+                title: "Document",
+                axRole: "AXWindow",
+                axSubrole: "AXStandardWindow",
+                appFullscreen: false,
+                manualOverride: nil,
+                disposition: .managed,
+                source: .heuristic,
+                layoutDecisionKind: .fallbackLayout,
+                deferredReason: nil,
+                admissionOutcome: .trackedTiling,
+                workspaceName: nil,
+                scratchpad: nil,
+                minWidth: nil,
+                minHeight: nil,
+                borderPlacement: nil,
+                exemptFromInactiveDimming: false,
+                initialNiriContainerPrimarySpan: nil,
+                ruleProvenance: .none,
+                heuristicReasons: [],
+                attributeFetchSucceeded: true
+            )
+        }
+
+        let name = "Viewer"
+        let invalid = "Viewer 1.2-arm64"
+        XCTAssertNotNil(AppRuleDraft(bundleId: invalid).bundleIdError)
+        let window = snapshot(invalid, name: name)
+        let fallback = try XCTUnwrap(AppRuleDraft.guided(from: window)).makeRule()
+        XCTAssertEqual(fallback.bundleId, "")
+        XCTAssertEqual(fallback.appNameSubstring, name)
+        XCTAssertEqual(fallback.titleSubstring, window.title)
+        XCTAssertEqual(fallback.axRole, window.axRole)
+        XCTAssertEqual(fallback.axSubrole, window.axSubrole)
+        XCTAssertNil(AppRuleDraft.guided(from: snapshot(invalid, name: nil)))
+
+        let valid = "com.example.Viewer"
+        let identified = try XCTUnwrap(AppRuleDraft.guided(from: snapshot(valid, name: name))).makeRule()
+        XCTAssertEqual(identified.bundleId, valid)
+        XCTAssertNil(identified.appNameSubstring)
     }
 
     func testInitialContainerPrimarySpanPercentConversionHandlesFractionsAndExtremeValues() {

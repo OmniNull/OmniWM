@@ -126,6 +126,51 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         XCTAssertEqual(island.lastAppliedFrame, retargeted)
     }
 
+    func testCrowdedSplitPanelStaysInsideItsAssignedFrame() throws {
+        guard let screen = NSScreen.screens.first else {
+            throw MissingTestPrerequisite("Requires an NSScreen to check the actual panel frame")
+        }
+        let fixture = makeFixture()
+        let instance = fixture.instance
+        let island = instance.primary
+        let panel = island.panel
+        defer { panel.close() }
+        panel.targetScreen = screen
+        let slot = WorkspaceBarShellWidget(
+            id: "workspaces", size: CGSize(width: 1400, height: 20), lane: .leading, island: .secondary
+        )
+        let content = NSView()
+        island.hostingView.rootView = WorkspaceBarView(
+            model: instance.model, slice: .secondary, motionPolicy: MotionPolicy(animationsEnabled: false),
+            shellSurface: { _ in content }
+        )
+        let zones = WorkspaceBarZones(notch: nil, mode: .off)
+        let edgeInsets = 2 * WorkspaceBarZoneLayout(zones: zones, vertical: false).inset
+        let panelSize = CGSize(width: 320, height: 24)
+        let frame = CGRect(
+            x: screen.frame.midX + edgeInsets,
+            y: screen.visibleFrame.maxY - panelSize.height,
+            width: panelSize.width,
+            height: panelSize.height
+        )
+        island.applyFrame(frame) { $0.setFrame($1, display: true) }
+        instance.updateSnapshot(instance.model.snapshot.replacingShellWidgets([slot]))
+        island.applyFrame(frame, fittingWidth: slot.size.width + edgeInsets) { _, _ in
+            XCTFail("The panel frame did not change")
+        }
+        panel.layoutIfNeeded()
+        island.hostingView.layoutSubtreeIfNeeded()
+        XCTAssertEqual(panel.frame, frame)
+        XCTAssertEqual(island.hostingView.frame.width, frame.width)
+        let clip = try XCTUnwrap(content.superview as? ShellWidgetClipView)
+        XCTAssertEqual(clip.bounds.width, frame.width - edgeInsets)
+        XCTAssertEqual(content.frame.width, slot.size.width)
+        island.applyFrame(frame, fittingWidth: frame.width) { _, _ in
+            XCTFail("The panel frame did not change")
+        }
+        XCTAssertFalse(island.hostingView.rootView.fitsOverflow)
+    }
+
     func testFrameApplicationAllowsSynchronousIslandRead() {
         let fixture = makeFixture()
         let instance = fixture.instance

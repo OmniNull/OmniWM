@@ -8,6 +8,39 @@ import XCTest
 
 @MainActor
 final class OverviewDwindleControlsTests: XCTestCase {
+    func testTabMotionLayersKeepEachControlWithItsDirectChildrenAndMask() {
+        let renderer = OverviewLayerRenderer()
+        XCTAssertTrue(renderer.tabMotionLayers.isEmpty)
+
+        let handles = Fixture(count: 4).handles
+        let segmented = CALayer()
+        let first = CALayer()
+        let second = CALayer()
+        first.addSublayer(CALayer())
+        segmented.sublayers = [first, second]
+        let mask = CALayer()
+        segmented.mask = mask
+        let compact = CALayer()
+        let label = CALayer()
+        compact.addSublayer(label)
+        let empty = CALayer()
+        let masked = CALayer()
+        let standaloneMask = CALayer()
+        masked.mask = standaloneMask
+        renderer.tabControlLayers = [
+            handles[0]: segmented, handles[1]: compact, handles[2]: empty, handles[3]: masked
+        ]
+
+        let groups = [
+            handles[0]: [segmented, first, second, mask],
+            handles[1]: [compact, label],
+            handles[2]: [empty],
+            handles[3]: [masked, standaloneMask]
+        ]
+        let expected = renderer.tabControlLayers.keys.flatMap { groups[$0] ?? [] }
+        XCTAssertEqual(renderer.tabMotionLayers.map(ObjectIdentifier.init), expected.map(ObjectIdentifier.init))
+    }
+
     func testDwindleControlThresholdsPreserveNiriGeometry() throws {
         let fixture = Fixture()
         for (size, style) in [

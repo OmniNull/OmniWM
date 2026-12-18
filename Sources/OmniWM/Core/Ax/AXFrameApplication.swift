@@ -25,6 +25,7 @@ func axFrameMatches(
 }
 
 enum AXFrameWriteOrder {
+    case positionWithMatchingSize
     case sizeThenPosition
     case positionThenSize
 }

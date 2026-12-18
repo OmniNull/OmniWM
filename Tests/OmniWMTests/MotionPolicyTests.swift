@@ -38,8 +38,7 @@ final class MotionPolicyTests: XCTestCase {
     }
 
     func testControllerPersistsUserPreferenceUnderSystemReduceMotion() {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMMotionPolicyTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMMotionPolicyTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

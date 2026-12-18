@@ -104,6 +104,7 @@ extension NiriLayoutHandler {
             )
         )
         diff.showsSharedEdgePreviews = snapshot.showsSharedEdgePreviews
+        diff.parksFullWidthNeighbors = pass.engine.layoutPool.parksFullWidthNeighbors
         diff.edgeHiddenFrames = edgeHiddenFrames(engine: pass.engine, snapshot: snapshot)
         if snapshot.edgePictures.isAvailable {
             diff.picturePreparation = picturePreparation(
@@ -319,21 +320,26 @@ extension NiriLayoutHandler {
             scale: snapshot.monitor.scale
         )
 
+        let sample = controller.map {
+            $0.workspaceManager.animationDriver.plannedRenderSample(
+                in: pass.wsId,
+                localState: state,
+                storeOffset: $0.workspaceManager.niriViewportState(for: pass.wsId).viewOffset,
+                at: animationTime ?? CACurrentMediaTime()
+            )
+        }
         return pass.engine.calculateCombinedLayoutUsingPools(
             in: pass.wsId,
             monitor: pass.monitor,
             gaps: gaps,
             state: state,
             workingArea: area,
-            animationTime: animationTime,
-            viewOffsetOverride: controller.map {
-                $0.workspaceManager.animationDriver.plannedRenderOffset(
-                    in: pass.wsId,
-                    localState: state,
-                    storeOffset: $0.workspaceManager.niriViewportState(for: pass.wsId).viewOffset
-                )
-            },
-            isSettled: isSettled, edgeTuck: edgeTuck,
+            animationTime: sample?.time ?? animationTime,
+            fitSpans: animationTime == nil,
+            viewOffsetOverride: sample?.offset,
+            isSettled: isSettled,
+            edgeTuck: isSettled && !pass.motion.animationsEnabled && snapshot.isActiveWorkspace
+                ? .parkFullWidthNeighbors : edgeTuck,
             excludedTokens: snapshot.excludedTokens, edgePictures: snapshot.edgePictures,
             recordsPresentationGeometry: true,
             projection: consume projection

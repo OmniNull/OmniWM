@@ -173,7 +173,7 @@ struct MonitorNiriSettings: MonitorSettingsType {
 struct ResolvedNiriSettings: Equatable {
     let visibleContainerCount: Int
     let defaultContainerPrimarySpan: Double?
-    let centerFocusedColumn: CenterFocusedColumn
+    var centerFocusedColumn: CenterFocusedColumn
     let alwaysCenterSingleColumn: Bool
     let singleWindowFit: SingleWindowFit
     let infiniteLoop: Bool

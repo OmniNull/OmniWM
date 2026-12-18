@@ -175,10 +175,7 @@ final class LayoutDiffFrameOnlyTests: XCTestCase {
 
     @MainActor
     private func makeController() -> WMController {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "OmniWMLayoutDiffFrameOnlyTests-\(UUID().uuidString)",
-            isDirectory: true
-        )
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMLayoutDiffFrameOnlyTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

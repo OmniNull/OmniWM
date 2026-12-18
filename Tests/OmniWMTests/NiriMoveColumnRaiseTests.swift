@@ -48,8 +48,7 @@ final class NiriMoveColumnRaiseTests: XCTestCase {
     }
 
     private func makeController(raiseWindow: @escaping (AXUIElement) -> Void) -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NiriMoveColumnRaiseTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "NiriMoveColumnRaiseTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

@@ -14,6 +14,7 @@ struct AXFrameBatchOptions {
     let verify: Bool
     let terminalObserver: AXFrameApplicationTerminalObserver?
     let parentTraceRequestId: UInt64
+    var animationDisplay: CGDirectDisplayID?
 }
 
 extension AXManager {
@@ -34,7 +35,8 @@ extension AXManager {
         isRetry: Bool,
         verify: Bool = true,
         terminalObserver: FrameApplicationTerminalObserver? = nil,
-        parentTraceRequestId: UInt64 = 0
+        parentTraceRequestId: UInt64 = 0,
+        animationDisplay: CGDirectDisplayID? = nil
     ) {
         frameBatchBuffer.withBuffer(targetCount: frames.count) { framesByPid in
             enqueueFrameApplicationsUsingBuffer(
@@ -43,7 +45,8 @@ extension AXManager {
                     isRetry: isRetry,
                     verify: verify,
                     terminalObserver: terminalObserver,
-                    parentTraceRequestId: parentTraceRequestId
+                    parentTraceRequestId: parentTraceRequestId,
+                    animationDisplay: animationDisplay
                 ),
                 framesByPid: &framesByPid
             )
@@ -117,14 +120,17 @@ extension AXManager {
             framesByPid[pid, default: []].append(request)
         }
 
-        dispatchFrameApplications(framesByPid)
+        dispatchFrameApplications(framesByPid, animationDisplay: options.animationDisplay)
 
         for delivery in deferredDeliveries {
             delivery.deliver()
         }
     }
 
-    private func dispatchFrameApplications(_ framesByPid: [pid_t: [AXFrameApplicationRequest]]) {
+    private func dispatchFrameApplications(
+        _ framesByPid: [pid_t: [AXFrameApplicationRequest]],
+        animationDisplay: CGDirectDisplayID?
+    ) {
         for (pid, appFrames) in framesByPid where !appFrames.isEmpty {
             #if OMNIWM_SCRIPT_ARC_AUDIT
                 if script_arc_placement_frame_mailbox(UInt32(appFrames.count), false) { continue }
@@ -152,7 +158,7 @@ extension AXManager {
                 continue
             }
             noteBorderFrameWrites(appFrames, pid: pid)
-            context.setFramesBatch(appFrames) { [weak self] results in
+            context.setFramesBatch(appFrames, animationDisplay: animationDisplay) { [weak self] results in
                 self?.handleFrameApplyResults(results)
             }
         }

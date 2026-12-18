@@ -15,6 +15,7 @@ from pathlib import Path
 CANARY_GLOB = "canary-*"
 STABLE_GLOB = "v[0-9]*"
 TAG_GLOBS = (CANARY_GLOB, STABLE_GLOB)
+CI_WATCH_INTERVAL_SECONDS = 60
 
 
 class CanaryError(Exception):
@@ -123,9 +124,7 @@ def ci_candidates(repo, head):
     return candidates or [head]
 
 
-def verify_ci(repo, repository):
-    require(repository, "--repository or GITHUB_REPOSITORY is required for verify-ci")
-    head = git(repo, "rev-parse", "HEAD")
+def latest_ci_run(repo, repository, head):
     commit, runs = head, []
     for commit in ci_candidates(repo, head):
         pages = github_api(
@@ -151,9 +150,30 @@ def verify_ci(repo, repository):
         all(latest.get(key) == value for key, value in expected.items()),
         f"Latest CI run does not match main commit {commit}.",
     )
+    return latest
+
+
+def verify_ci(repo, repository, *, wait=False):
+    require(repository, "--repository or GITHUB_REPOSITORY is required for verify-ci")
+    head = git(repo, "rev-parse", "HEAD")
+    latest = latest_ci_run(repo, repository, head)
+    if wait and latest["status"] != "completed":
+        print(f"Waiting for OmniWM CI: {latest['html_url']}", flush=True)
+        watch = subprocess.run(
+            ["gh", "run", "watch", str(latest["id"]), "--repo", repository,
+             "--exit-status", "--interval", str(CI_WATCH_INTERVAL_SECONDS)],
+            stdout=subprocess.DEVNULL,
+            check=False,
+        )
+        latest = latest_ci_run(repo, repository, head)
+        require(
+            watch.returncode == 0,
+            f"CI watch failed (exit {watch.returncode}). Latest run: {latest['html_url']} "
+            f"({latest.get('status')}/{latest.get('conclusion')}).",
+        )
     require(
         latest.get("status") == "completed" and latest.get("conclusion") == "success",
-        f"Latest OmniWM CI run for {commit} has not succeeded: {latest['html_url']} "
+        f"Latest OmniWM CI run for {latest['head_sha']} has not succeeded: {latest['html_url']} "
         f"({latest.get('status')}/{latest.get('conclusion')}); wait for CI and retry the canary.",
     )
     pages = github_api(f"repos/{repository}/actions/runs/{latest['id']}/jobs?filter=latest&per_page=100")
@@ -162,7 +182,7 @@ def verify_ci(repo, repository):
         matching = [job for job in jobs if job.get("name") == name]
         require(
             matching and all(job.get("status") == "completed" and job.get("conclusion") == "success" for job in matching),
-            f"{name} must complete successfully for {commit}: {latest['html_url']}",
+            f"{name} must complete successfully for {latest['head_sha']}: {latest['html_url']}",
         )
     return latest
 
@@ -247,6 +267,7 @@ def main(argv=None):
     ci_parser = subparsers.add_parser("verify-ci", help="require passing main push CI for the checked-out commit")
     ci_parser.add_argument("--repo", default=".")
     ci_parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY"))
+    ci_parser.add_argument("--wait", action="store_true", help="watch unfinished CI before verifying the latest result")
 
     notes_parser = subparsers.add_parser("notes", help="print canary release notes")
     notes_parser.add_argument("--repo", default=".")
@@ -262,7 +283,7 @@ def main(argv=None):
             if values["skip_reason"]:
                 print(values["skip_reason"], file=sys.stderr)
         elif args.command == "verify-ci":
-            ci_run = verify_ci(args.repo, args.repository)
+            ci_run = verify_ci(args.repo, args.repository, wait=args.wait)
             print(f"OmniWM CI passed for {ci_run['head_sha']}: {ci_run['html_url']}")
         else:
             text = notes(args.repo)

@@ -105,6 +105,22 @@ final class WindowSwitcherControllerTests: XCTestCase {
         }
     }
 
+    func testMinimizedCardSurvivesAnEarlierOrderOutWhileWithdrawnOnlyWindowsStayExcluded() throws {
+        let fixture = try makePresentationFixture(windowCount: 3)
+        defer { fixture.close() }
+        let handler = fixture.controller.axEventHandler
+        for token in fixture.tokens.dropFirst() {
+            XCTAssertTrue(handler.updateWindowNativeWithdrawalState(true, token: token, requestRefresh: false))
+        }
+        let minimized = fixture.tokens[1]
+        XCTAssertTrue(handler.updateWindowMinimizedState(true, token: minimized, requestRefresh: false))
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+
+        XCTAssertEqual(try fixture.cardTokens(), Array(fixture.tokens.prefix(2)))
+        XCTAssertEqual(try fixture.selectedTokens(), [minimized])
+    }
+
     func testSingleWindowScopeCanExpandToWindowsOnAnotherWorkspace() throws {
         let fixture = try makePresentationFixture(windowCount: 1)
         defer {

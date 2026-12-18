@@ -14,7 +14,13 @@ extension OverviewLayerRenderer {
     }
 
     var tabMotionLayers: [CALayer] {
-        tabControlLayers.values.flatMap { [$0] + ($0.sublayers ?? []) + ($0.mask.map { [$0] } ?? []) }
+        var layers: [CALayer] = []
+        for control in tabControlLayers.values {
+            layers.append(control)
+            if let children = control.sublayers { layers.append(contentsOf: children) }
+            if let mask = control.mask { layers.append(mask) }
+        }
+        return layers
     }
 
     var isReflowing: Bool {

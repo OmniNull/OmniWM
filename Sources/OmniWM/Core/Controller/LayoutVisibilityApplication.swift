@@ -74,9 +74,17 @@ struct LayoutVisibilityApplication {
     private func incomingColumnWindowIds() -> Set<Int>? {
         guard !hiddenEntries.isEmpty, plan.isActiveWorkspace,
               !plan.isAnimationTick, !plan.isSlideInFlight, !plan.isInteractiveResize, !plan.isInteractiveMove,
-              !restoreEntries.isEmpty || !controller.axManager.deferredParkRequests.isEmpty,
+              diff.parksFullWidthNeighbors || !restoreEntries.isEmpty || !controller.axManager.deferredParkRequests
+                  .isEmpty,
               controller.isNiriStrip(plan.workspaceId) else { return nil }
         var incoming = controller.axManager.deferredParkDependencies(for: hiddenTokens)
+        if diff.parksFullWidthNeighbors {
+            for (token, frame) in frameChangeByToken
+                where !hiddenTokens.contains(token) && frame.intersects(plan.monitor.workingFrame)
+            {
+                incoming.insert(token.windowId)
+            }
+        }
         for (entry, hidden) in restoreEntries
             where hidden.offscreenSide != nil && entry.axRef != nil && frameChangeByToken[entry.token] != nil
         {
@@ -383,6 +391,9 @@ extension LayoutVisibilityApplication {
             frameUpdates,
             isAnimationTick: plan.isAnimationTick,
             isInteractiveResize: plan.isInteractiveResize,
+            displayId: monitor.displayId,
+            workspaceId: plan.workspaceId,
+            refreshController: refreshController,
             controller: controller
         )
         refreshController.applyWorkspaceMonitorRelocationFrameUpdates(
@@ -420,7 +431,10 @@ extension LayoutVisibilityApplication {
                         with: result,
                         transactionId: transactionId
                     )
-                }
+                },
+                animationDisplay: plan.isInteractiveResize ? nil : refreshController.frameAnimationDisplay(
+                    on: monitor.displayId, in: plan.workspaceId, isAnimationTick: plan.isAnimationTick
+                )
             )
         }
     }

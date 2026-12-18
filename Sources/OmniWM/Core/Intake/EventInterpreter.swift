@@ -210,6 +210,7 @@ final class EventInterpreter: EventIntakeSink {
     ) {
         switch event {
         case let .activated(pid):
+            AppAXContextRegistry.contexts[pid]?.restoreEnhancedUIIfIdle()
             controller.axEventHandler.handleAppActivation(
                 pid: pid,
                 source: .workspaceDidActivateApplication

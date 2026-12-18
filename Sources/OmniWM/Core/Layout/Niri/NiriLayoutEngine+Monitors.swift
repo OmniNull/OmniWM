@@ -56,6 +56,11 @@ extension NiriLayoutEngine {
         refreshEdgePeeksPossible()
     }
 
+    func updateMonitorCentering(_ mode: CenterFocusedColumn, for monitorId: Monitor.ID) {
+        assertSanctionedMutation()
+        monitors[monitorId]?.resolvedSettings?.centerFocusedColumn = mode
+    }
+
     func globalResolvedSettings() -> ResolvedNiriSettings {
         ResolvedNiriSettings(
             visibleContainerCount: visibleContainerCount,
@@ -86,8 +91,10 @@ extension NiriLayoutEngine {
         monitorForWorkspace(workspaceId)?.scale ?? 2.0
     }
 
+    static let fallbackDisplayRefreshRate = 60.0
+
     func displayRefreshRate(in workspaceId: WorkspaceDescriptor.ID) -> Double {
-        monitorForWorkspace(workspaceId)?.refreshRate ?? 60.0
+        monitorForWorkspace(workspaceId)?.refreshRate ?? Self.fallbackDisplayRefreshRate
     }
 
     func effectiveVisibleContainerCount(in workspaceId: WorkspaceDescriptor.ID) -> Int {

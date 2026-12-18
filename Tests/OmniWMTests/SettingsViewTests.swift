@@ -11,9 +11,7 @@ import XCTest
 @MainActor
 final class SettingsViewTests: XCTestCase {
     func testAppReactivationRefreshesDiagnosticsFromGeneralSection() async {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SettingsViewTests-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = TestTemporaryDirectory.makeProcessScoped(prefix: "SettingsViewTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

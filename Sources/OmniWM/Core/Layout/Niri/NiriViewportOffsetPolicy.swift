@@ -54,7 +54,7 @@ extension NiriViewportGeometry {
             offset = (request.position + offset).clamped(to: range) - request.position
         }
         return areas.offsetShowingEdgePeeks(
-            offset, target: target, spans: (0 ..< request.count).map(spanAt), gap: gap
+            offset, target: target, gap: gap, spanAt: spanAt
         )
     }
 

@@ -344,8 +344,7 @@ import XCTest
         }
 
         private func fileFixture(words: [String]) -> CommandPaletteFocusFixture {
-            let directory = FileManager.default.temporaryDirectory
-                .appendingPathComponent("OmniWMPaletteLatencyFiles", isDirectory: true)
+            let directory = TestTemporaryDirectory.make(prefix: "OmniWMPaletteLatencyFiles")
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let files = (0 ..< Self.itemCount).map { index in
                 let name = words[index % words.count] + " \(index).txt"

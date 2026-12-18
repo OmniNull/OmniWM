@@ -730,8 +730,7 @@ final class FloatingMonitorRebindFocusTests: XCTestCase {
     }
 
     private func makeFixture(sourceLayout: LayoutType = .niri) throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("FloatingMonitorRebindFocusTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "FloatingMonitorRebindFocusTests")
         let sourceFrame = CGRect(x: 0, y: 0, width: 1600, height: 900)
         let targetFrame = CGRect(x: 1600, y: 0, width: 1600, height: 900)
         let sourceMonitor = Monitor(

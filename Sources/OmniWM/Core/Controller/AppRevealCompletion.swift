@@ -100,6 +100,12 @@ struct AppRevealCompletion {
             _ = reject(.ineligibleLayout)
             return nil
         }
+        if case .scratchpad = payload.destination { return handle }
+        if entry.observedState.isNativeWithdrawn,
+           !controller.isManagedWindowSuspendedForNativeFullscreen(entry.token)
+        {
+            return nil
+        }
         return handle
     }
 

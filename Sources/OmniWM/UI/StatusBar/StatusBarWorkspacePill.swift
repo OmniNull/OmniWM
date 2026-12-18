@@ -51,30 +51,28 @@ struct StatusBarWorkspacePill: Equatable {
     }
 
     @MainActor
-    static func image(pills: [Self], leadingImage: NSImage?, appearance: NSAppearance) -> NSImage {
+    static func image(pills: [Self], leadingImage: NSImage?) -> NSImage {
         let drawings = pills.map(PillDrawing.init)
         let height = max(PillDrawing.height, leadingImage?.size.height ?? 0)
         let leadingWidth = leadingImage.map { $0.size.width + 4 } ?? 0
         let spacing: CGFloat = 3
         let width = drawings.reduce(leadingWidth) { $0 + $1.width } + CGFloat(max(0, drawings.count - 1)) * spacing
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
-            appearance.performAsCurrentDrawingAppearance {
-                if let leadingImage {
-                    let rect = NSRect(
-                        x: 0, y: (height - leadingImage.size.height) / 2,
-                        width: leadingImage.size.width, height: leadingImage.size.height
-                    )
-                    leadingImage.draw(in: rect)
-                    if leadingImage.isTemplate {
-                        NSColor.labelColor.setFill()
-                        rect.fill(using: .sourceAtop)
-                    }
+            if let leadingImage {
+                let rect = NSRect(
+                    x: 0, y: (height - leadingImage.size.height) / 2,
+                    width: leadingImage.size.width, height: leadingImage.size.height
+                )
+                leadingImage.draw(in: rect)
+                if leadingImage.isTemplate {
+                    NSColor.labelColor.setFill()
+                    rect.fill(using: .sourceAtop)
                 }
-                var x = leadingWidth
-                for drawing in drawings {
-                    drawing.draw(x: x, y: (height - PillDrawing.height) / 2)
-                    x += drawing.width + spacing
-                }
+            }
+            var x = leadingWidth
+            for drawing in drawings {
+                drawing.draw(x: x, y: (height - PillDrawing.height) / 2)
+                x += drawing.width + spacing
             }
             return true
         }

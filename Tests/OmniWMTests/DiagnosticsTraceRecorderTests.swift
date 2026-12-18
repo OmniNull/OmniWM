@@ -222,7 +222,7 @@ final class DiagnosticsTraceRecorderTests: XCTestCase {
             trace: .init(context: .init(pid: pid, callbackGeneration: 0), bundleId: nil, lane: .ordinary, drainId: 0)
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
-            axApp: AXUIElementCreateApplication(pid),
+            axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(pid)),
             isCancelled: { false }
         )
 

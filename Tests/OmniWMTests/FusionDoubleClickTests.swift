@@ -319,6 +319,33 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         XCTAssertFalse(TitleBarHitTest.isTitleBar(TitleBarHit(role: "AXRadioButton", subrole: "AXTabButton")))
     }
 
+    func testTabStripOverlayOnlyExcludesTheButtonUnderThePointer() {
+        struct Element {
+            let role: String
+            let frame: CGRect
+            var children: [Element] = []
+        }
+
+        let close = Element(role: "AXButton", frame: CGRect(x: 374, y: 46, width: 28, height: 28))
+        let tab = Element(
+            role: "AXRadioButton",
+            frame: CGRect(x: 160, y: 40, width: 256, height: 41),
+            children: [close]
+        )
+        let strip = Element(role: "AXTabGroup", frame: CGRect(x: 154, y: 40, width: 1210, height: 41), children: [tab])
+        let overlay = Element(role: "AXGroup", frame: CGRect(x: 154, y: 40, width: 1218, height: 41))
+        func hitsControl(x: CGFloat) -> Bool {
+            TitleBarHitTest.hitsTabControl(
+                at: CGPoint(x: x, y: 60), among: [overlay, strip],
+                role: { $0.role }, frame: { $0.frame }, children: { $0.children }
+            )
+        }
+
+        XCTAssertTrue(hitsControl(x: 382))
+        XCTAssertFalse(hitsControl(x: 220))
+        XCTAssertFalse(hitsControl(x: 470))
+    }
+
     func testAControlReachingBelowTheBarIsContentUnderItAndCountsAsTheTitleBar() {
         XCTAssertTrue(TitleBarHitTest.isTitleBar(inBar("AXTextArea", elementWithinBar: false)))
         XCTAssertFalse(TitleBarHitTest.isTitleBar(inBar("AXTextArea", elementWithinBar: true)))
@@ -357,18 +384,25 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         let fixture = try makeFixture(pid: 941_152, stackFirstTwo: true)
         let left = try fixture.window(fixture.tokens[0])
         let full = try fixture.frame(fixture.tokens[2]).height
-        XCTAssertLessThan(try fixture.frame(fixture.tokens[0]).height, full - 1)
+        let initial = try fixture.frame(fixture.tokens[0]).height
+        XCTAssertLessThan(initial, full - fixture.tolerance)
         fixture.controller.motionPolicy.animationsEnabled = true
         let handle = try XCTUnwrap(fixture.controller.workspaceManager.handle(for: fixture.tokens[1]))
 
         _ = fixture.controller.niriLayoutHandler.moveWindow(handle: handle, direction: .right)
         fixture.relayout()
 
-        XCTAssertNotNil(left.heightAnimation)
+        let resize = try XCTUnwrap(left.transferResize)
         XCTAssertFalse(try fixture.column(fixture.tokens[0]).windowNodes.contains { $0.token == fixture.tokens[1] })
-        left.heightAnimation = nil
+        let midpoint = resize.timing.startTime + resize.timing.duration / 2
+        fixture.sampleLayout(at: midpoint)
+        let growing = try fixture.frame(fixture.tokens[0]).height
+        XCTAssertGreaterThan(growing, initial)
+        XCTAssertLessThan(growing, full)
+        _ = left.advanceMoveAnimations(at: resize.timing.startTime + resize.timing.duration)
+        XCTAssertNil(left.transferResize)
         fixture.relayout()
-        XCTAssertEqual(try fixture.frame(fixture.tokens[0]).height, full, accuracy: 1)
+        XCTAssertEqual(try fixture.frame(fixture.tokens[0]).height, full, accuracy: fixture.tolerance)
     }
 
     func testATopOrBottomEdgeDoubleClickOnALoneWindowIsTakenAndChangesNothing() throws {

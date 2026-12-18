@@ -140,8 +140,7 @@ final class InactiveWindowDimmingTests: XCTestCase {
         dimmingEvents.withLock { $0.removeAll() }
         recordSavesFail.withLock { $0 = false }
         processStarts.withLock { $0.removeAll() }
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("InactiveWindowDimmingTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "InactiveWindowDimmingTests")
         let runtimeState = RuntimeStateStore(
             directory: root.appendingPathComponent("state", isDirectory: true),
             deferSaves: deferSaves,

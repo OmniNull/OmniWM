@@ -217,7 +217,10 @@ extension IPCJSONWriter {
              .cycleWindowSecondarySpanBackward,
              .toggleContainerFullPrimarySpan,
              .expandContainerToAvailablePrimarySpan,
-             .resetWindowSecondarySpan:
+             .resetWindowSecondarySpan,
+             .setCenterFocusedColumnNever,
+             .setCenterFocusedColumnAlways,
+             .setCenterFocusedColumnOnOverflow:
             break
         }
     }

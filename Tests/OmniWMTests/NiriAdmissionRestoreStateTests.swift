@@ -527,8 +527,7 @@ final class NiriAdmissionRestoreStateTests: XCTestCase {
     }
 
     func testMatchedPersistedRestoreHydratesDetachedSizing() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMTests")
         let token = WindowToken(pid: 804, windowId: 94)
         let placeholderWorkspaceId = WorkspaceDescriptor.ID()
         let metadata = ManagedReplacementMetadata(
@@ -612,8 +611,7 @@ final class NiriAdmissionRestoreStateTests: XCTestCase {
     }
 
     func testTiledModePersistsAcrossRestartWithRememberedFloatingGeometry() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMTests")
         let runtimeDirectory = root.appendingPathComponent("state", isDirectory: true)
         let configDirectory = root.appendingPathComponent("config", isDirectory: true)
         let firstSettings = SettingsStore(
@@ -751,8 +749,7 @@ final class NiriAdmissionRestoreStateTests: XCTestCase {
     }
 
     func testPersistedFloatingHydrationPreservesFullPlacementUntilTiling() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMTests")
         let token = WindowToken(pid: 810, windowId: 101)
         let placeholderWorkspaceId = WorkspaceDescriptor.ID()
         let metadata = ManagedReplacementMetadata(
@@ -1187,8 +1184,7 @@ final class NiriAdmissionRestoreStateTests: XCTestCase {
         if let settings {
             return configuredController(settings: settings)
         }
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

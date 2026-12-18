@@ -733,8 +733,7 @@ final class OverviewRendererTests: XCTestCase {
     private func makeAnimationFixture(
         installer: OverviewAnimator.AnimationInstaller? = nil
     ) -> (controller: WMController, overview: OverviewController, animator: OverviewAnimator) {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewRendererTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMOverviewRendererTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

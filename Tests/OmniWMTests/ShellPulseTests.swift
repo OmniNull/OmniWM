@@ -235,17 +235,20 @@ final class ShellPulseTests: XCTestCase {
     }
 
     func testRenderedPulseComposesRotationScaleAndOffsetsAndReturnsToTheModel() throws {
-        let root = CALayer()
+        let scale = 1.2
+        let grow = 0.2
+        let offset = CGPoint(x: 6, y: -4)
+        let radius = hypot(Self.bar.width, Self.bar.height) / 2 * scale * (1 + grow)
+        let zoom: CGFloat = 4
+        let side = Int(2 * ceil(radius + max(abs(offset.x), abs(offset.y))) * zoom)
+        let root = renderRoot(side: side, zoom: zoom)
         let begin = 1000.0
-        root.frame = CGRect(x: 0, y: 0, width: 256, height: 256)
-        root.isGeometryFlipped = true
         root.speed = 0
         root.timeOffset = begin
         let scene = ShellLayerScene(container: root, scale: 1)
         let renderer = try ShellLayerScene.engineQueue.sync {
-            try ShellOffscreenRenderer(root: root, width: 256, height: 256)
+            try ShellOffscreenRenderer(root: root, width: side, height: side)
         }
-        let scale = 1.2
         let rotation = 20 * Double.pi / 180
         var paint = paint(scale: scale)
         paint.rotation = rotation
@@ -255,7 +258,10 @@ final class ShellPulseTests: XCTestCase {
             .paint(slot: 0, paint, animation: nil),
             .frame(slot: 0, rect: Self.bar, animation: nil)
         ], to: scene)
-        let beforePulse = try ShellLayerScene.engineQueue.sync { try renderer.render(paused: begin) }
+        let beforePulse = try ShellLayerScene.engineQueue.sync {
+            try XCTUnwrap(scene.layers[0]).edgeAntialiasingMask = []
+            return try renderer.render(paused: begin)
+        }
         paint.pulse = try recipe()
         submit([.paint(slot: 0, paint, animation: nil)], to: scene)
 
@@ -267,9 +273,14 @@ final class ShellPulseTests: XCTestCase {
             let bytes = try ShellLayerScene.engineQueue.sync { try renderer.render(paused: begin + elapsed) }
             let reference = try plainRender(
                 model: model, share: 1 - abs(elapsed - duration / 2) / (duration / 2),
-                rotate: 30, grow: 0.2, offset: CGPoint(x: 6, y: -4)
+                rotate: 30, grow: grow, offset: offset, side: side, zoom: zoom
             )
             XCTAssertEqual(bytes, reference, "\(elapsed)")
+            if elapsed == 0 {
+                XCTAssertEqual(bytes, beforePulse)
+            } else {
+                XCTAssertNotEqual(bytes, beforePulse, "\(elapsed)")
+            }
         }
         let afterPulse = try ShellLayerScene.engineQueue.sync { try renderer.render(paused: begin + 1.001) }
         XCTAssertEqual(afterPulse, beforePulse)
@@ -288,15 +299,30 @@ final class ShellPulseTests: XCTestCase {
         return term
     }
 
+    private func renderRoot(side: Int, zoom: CGFloat) -> CALayer {
+        let root = CALayer()
+        root.frame = CGRect(x: 0, y: 0, width: side, height: side)
+        root.isGeometryFlipped = true
+        if zoom != 1 {
+            let center = CGFloat(side) / (2 * zoom)
+            root.anchorPoint = .zero
+            root.position = .zero
+            root.sublayerTransform = CATransform3DTranslate(
+                CATransform3DMakeScale(zoom, zoom, 1), center - Self.bar.midX, center - Self.bar.midY, 0
+            )
+        }
+        return root
+    }
+
     private func plainRender(
-        model: CATransform3D, share: Double, rotate: Double, grow: Double = 0, offset: CGPoint = .zero
+        model: CATransform3D, share: Double, rotate: Double, grow: Double = 0, offset: CGPoint = .zero,
+        side: Int = 256, zoom: CGFloat = 1
     ) throws -> [UInt8] {
         let rotation = keyframed({ CATransform3DMakeRotation(rotate * $0 * .pi / 180, 0, 0, 1) }, share: share)
         let growth = keyframed({ CATransform3DMakeScale(1 + grow * $0, 1 + grow * $0, 1) }, share: share)
-        let root = CALayer()
-        root.frame = CGRect(x: 0, y: 0, width: 256, height: 256)
-        root.isGeometryFlipped = true
+        let root = renderRoot(side: side, zoom: zoom)
         let layer = CALayer()
+        if zoom != 1 { layer.edgeAntialiasingMask = [] }
         layer.anchorPoint = .zero
         layer.backgroundColor = CGColor(gray: 1, alpha: 1)
         layer.position = CGPoint(x: Self.bar.minX + offset.x * share, y: Self.bar.minY + offset.y * share)
@@ -304,7 +330,7 @@ final class ShellPulseTests: XCTestCase {
         layer.transform = CATransform3DConcat(CATransform3DConcat(model, rotation), growth)
         root.addSublayer(layer)
         let bytes = try ShellLayerScene.engineQueue.sync {
-            try ShellOffscreenRenderer(root: root, width: 256, height: 256).render()
+            try ShellOffscreenRenderer(root: root, width: side, height: side).render()
         }
         XCTAssertTrue(bytes.contains { $0 > 0 })
         return bytes

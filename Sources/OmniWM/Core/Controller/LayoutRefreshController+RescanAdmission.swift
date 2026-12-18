@@ -130,7 +130,8 @@ extension LayoutRefreshController {
                 || evaluation.facts.windowServer?.hasTransientSurfaceEvidence == true,
             degradedWindowServerChildEvidence: refreshedEntry?.managedReplacementMetadata?
                 .degradedWindowServerChildEvidence == true
-                || evaluation.facts.degradedWindowServerChildEvidence
+                || evaluation.facts.degradedWindowServerChildEvidence,
+            isModal: evaluation.facts.ax.isModal ?? refreshedEntry?.managedReplacementMetadata?.isModal
         )
     }
 

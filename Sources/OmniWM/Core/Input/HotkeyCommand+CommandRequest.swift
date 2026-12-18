@@ -191,6 +191,12 @@ extension HotkeyCommand {
             self = .sizing(.setWindowSecondarySpan(NiriSizeChange(ipc: change)))
         case let .setVisibleContainers(count):
             self = .sizing(.setVisibleContainers(count))
+        case .setCenterFocusedColumnNever:
+            self = .sizing(.setCenterFocusedColumn(.never))
+        case .setCenterFocusedColumnAlways:
+            self = .sizing(.setCenterFocusedColumn(.always))
+        case .setCenterFocusedColumnOnOverflow:
+            self = .sizing(.setCenterFocusedColumn(.onOverflow))
         }
     }
 

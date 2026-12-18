@@ -80,6 +80,9 @@ extension NiriWindow {
         if widthAnimation != nil {
             offsetFrame.size.width = max(1, offsetFrame.width + renderWidthOffset(at: time))
         }
+        if let transferResize, transferResize.orientation == orientation {
+            transferResize.apply(to: &offsetFrame, at: time)
+        }
         switch orientation {
         case .horizontal:
             let minY = containerRect.minY
@@ -105,5 +108,54 @@ extension NiriWindow {
             }
         }
         return offsetFrame
+    }
+}
+
+extension NiriWindow {
+    struct TransferCrossing {
+        let leadingIndex: Int
+        let trailingIndex: Int
+        let distance: CGFloat
+        let turn: CGFloat
+    }
+
+    struct TransferResize {
+        var timing: SpringAnimation.UnitDecay
+        let curve: CGFloat
+        let orientation: Monitor.Orientation
+        let origin: CGFloat
+        let span: CGFloat
+        let crossing: TransferCrossing?
+        let stackedOrigin: CGFloat
+        let stackedSpan: CGFloat
+
+        var axis: AnimationAxes {
+            orientation == .horizontal ? .vertical : .horizontal
+        }
+
+        func apply(to frame: inout CGRect, at time: TimeInterval) {
+            let remaining = timing.remaining(at: time)
+            let horizontal = orientation == .horizontal
+            var position = horizontal ? frame.minY : frame.minX
+            var size = horizontal ? frame.height : frame.width
+            if let crossing {
+                let incoming = remaining > crossing.turn
+                let separation = (remaining - crossing.turn) / (incoming ? 1 - crossing.turn : crossing.turn)
+                let growth = separation * separation
+                position = stackedOrigin + ((incoming ? origin : position) - stackedOrigin) * growth
+                size = stackedSpan + ((incoming ? span : size) - stackedSpan) * growth
+            } else {
+                let fraction = remaining * (1 - curve * (1 - remaining))
+                position += (origin - position) * fraction
+                size += (span - size) * fraction
+            }
+            if horizontal {
+                frame.origin.y = position
+                frame.size.height = size
+            } else {
+                frame.origin.x = position
+                frame.size.width = size
+            }
+        }
     }
 }

@@ -782,9 +782,10 @@ final class NiriEdgePeekTests: XCTestCase {
         let areas = ViewportFittingAreas(geometry: geometry(edgePeek: peek))
         let missing = areas.missingEdgePeeks(
             at: viewStart,
-            spans: widths,
+            count: widths.count,
             gap: landingGap,
-            peeks: EdgePeekSpans(leading: peek, trailing: peek)
+            peeks: EdgePeekSpans(leading: peek, trailing: peek),
+            spanAt: { widths[$0] }
         )
         XCTAssertEqual(missing.leading, 0)
         XCTAssertEqual(missing.trailing, 0)
@@ -851,9 +852,13 @@ final class NiriEdgePeekTests: XCTestCase {
     func testWithoutPeeksAnOffsetComesBackExactlyAsItWas() {
         let frame = CGRect(x: 0, y: 0, width: 1_500, height: 900)
         let areas = ViewportFittingAreas(working: frame, parent: frame, orientation: .horizontal, scale: 2)
-        let target = ViewportColumnTarget(index: 1, position: 0.1, span: 400, mode: .normal)
+        let target = ViewportColumnTarget(index: 1, position: 0.1, span: 400, mode: .normal, columnCount: 2)
 
-        XCTAssertEqual(areas.offsetShowingEdgePeeks(0.2, target: target, spans: [], gap: 12), 0.2)
+        let offset = areas.offsetShowingEdgePeeks(0.2, target: target, gap: 12) { _ in
+            XCTFail("Disabled peeks should not read column sizes")
+            return target.span
+        }
+        XCTAssertEqual(offset, 0.2)
     }
 
     func testWithoutPeeksAScrollEndsWhereItLands() {
@@ -1015,6 +1020,72 @@ final class NiriEdgePeekTests: XCTestCase {
             ) + state.viewOffset
             XCTAssertEqual(viewStart, expected)
             XCTAssertEqual(state.offsetTransition.kind, .deceleration)
+        }
+    }
+
+    func testPeeksYieldToFittedColumnsAtBothEndsOfAnInsetDisplay() {
+        let displaySpan: CGFloat = 1512
+        let bar: CGFloat = 32
+        let inset: CGFloat = 2
+        let gap: CGFloat = 4
+        let viewport = displaySpan - bar - 2 * inset
+        let focused: CGFloat = 505
+        let neighbour = viewport - focused - 3 * gap
+        let beyond: CGFloat = 703
+        let share: CGFloat = 0.03
+        let peek = (displaySpan * share).rounded()
+        let peeks = EdgePeekSpans(leading: peek, trailing: peek)
+        let display = CGRect(x: 0, y: 0, width: displaySpan, height: displaySpan)
+
+        let engine = NiriLayoutEngine()
+        engine.edgePeekShare = share
+        let source = HiddenPlacementMonitorContext(id: .init(displayId: 95), frame: display, visibleFrame: display)
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            for first in [true, false] {
+                let start = first ? inset : inset + bar
+                let working = orientation == .horizontal
+                    ? CGRect(x: start, y: 0, width: viewport, height: displaySpan)
+                    : CGRect(x: 0, y: start, width: displaySpan, height: viewport)
+                let geometry = NiriViewportGeometry(
+                    gap: gap, viewportSpan: viewport, orientation: orientation,
+                    workingArea: working, viewFrame: display, edgePeeks: peeks
+                )
+                let spans = first ? [focused, neighbour, beyond] : [beyond, neighbour, focused]
+                let positions: [CGFloat] = [0, spans[0] + gap, spans[0] + gap + neighbour + gap]
+                let index = first ? spans.startIndex : spans.count - 1
+                let expected = first ? -gap : focused + gap - viewport
+                let request = NiriViewportVisibility(
+                    index: index, count: spans.count, position: positions[index], fromIndex: 1,
+                    viewStart: positions[index] + expected, centerMode: .never,
+                    edges: ViewportEdgeRules(keepsStripEndsOnScreen: true, peeks: peeks)
+                )
+                let offset = geometry.visibleOffset(
+                    request, mode: .normal, positionAt: { positions[$0] }, spanAt: { spans[$0] }
+                )
+
+                XCTAssertEqual(offset, expected)
+
+                let settled = engine.settledCoverageOffset(for: .init(
+                    containerSpans: spans, selectedIndex: index, activeIndex: index, semanticOffset: expected,
+                    gap: gap, workingFrame: working, sourceMonitor: source, monitors: [source],
+                    orientation: orientation, scale: geometry.scale
+                ))
+                XCTAssertEqual(settled, expected, "settled")
+
+                let strip = columns(spans, orientation: orientation)
+                for snaps in [true, false] {
+                    var state = ViewportState()
+                    state.activeColumnIndex = snaps ? 1 : index
+                    let landing = positions[index] + expected - positions[state.activeColumnIndex]
+                    state.endGesture(
+                        currentOffset: Double(landing + (first ? gap : -gap)),
+                        projectedOffset: Double(landing), columns: strip,
+                        geometry: geometry, motion: .disabled, snapToColumn: snaps
+                    )
+                    XCTAssertEqual(state.activeColumnIndex, index)
+                    XCTAssertEqual(state.viewOffset, expected, "snap \(snaps)")
+                }
+            }
         }
     }
 

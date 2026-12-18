@@ -127,7 +127,9 @@ extension ShellSurfaceDesktopTests {
         monitor: Monitor.ID, testsKeyboard: Bool = false
     ) async throws {
         try setCommandMonitors(controller.workspaceManager, origin: monitor, window: surface.window)
-        try await rendered("monitor", on: surface) { try surface.click("monitor") }
+        try await expectPackageCommandLog(on: surface) {
+            try await rendered("monitor", on: surface) { try surface.click("monitor") }
+        }
         XCTAssertEqual(controller.workspaceManager.interactionMonitorId, monitor)
 
         try await expectPackageCommandLog(on: surface) {
@@ -149,7 +151,9 @@ extension ShellSurfaceDesktopTests {
     func exerciseCallbackCommand(on surface: Surface, controller: WMController) async throws {
         let monitor = try surface.screenMonitor()
         try setCommandMonitors(controller.workspaceManager, origin: monitor, window: surface.window)
-        try await rendered("clipboard-command", on: surface) { try surface.click("clipboard-command") }
+        try await expectPackageCommandLog(on: surface) {
+            try await rendered("clipboard-command", on: surface) { try surface.click("clipboard-command") }
+        }
         XCTAssertEqual(controller.workspaceManager.interactionMonitorId, monitor)
     }
 

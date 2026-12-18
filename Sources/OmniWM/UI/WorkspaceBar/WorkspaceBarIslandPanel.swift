@@ -69,8 +69,13 @@ final class WorkspaceBarIslandPanel {
 
     func applyFrame(
         _ frame: NSRect,
+        fittingWidth: CGFloat = 0,
         using frameApplier: (WorkspaceBarPanel, NSRect) -> Void
     ) {
+        let fitsOverflow = fittingWidth > frame.width
+        if hostingView.rootView.fitsOverflow != fitsOverflow {
+            hostingView.rootView.fitsOverflow = fitsOverflow
+        }
         guard lastAppliedFrame != frame || lastObservedFrame != panel.frame else { return }
         frameApplier(panel, frame)
         panel.layoutIfNeeded()

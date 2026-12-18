@@ -227,13 +227,13 @@ enum MenuBarItemLocator {
                     else { return .unavailable }
                     if usesAXPress(for: candidate, hosted: item.hosted) {
                         dispatched?.send()
-                        if performAXAction(
+                        let result = performAXAction(
                             item.element,
                             "AXPress" as CFString,
                             noteKey: "hiddenBarAXPressFailed"
-                        ) == .success {
-                            return .axPressed
-                        }
+                        )
+                        MouseTrace.record("status.axPress pid=\(target.pid) result=\(result.rawValue)")
+                        if result == .success { return .axPressed }
                     }
                     return fallback(for: candidate, frame: item.frame, hosted: item.hosted)
                 }

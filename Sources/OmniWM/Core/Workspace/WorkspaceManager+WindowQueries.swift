@@ -83,13 +83,6 @@ extension WorkspaceManager {
         windowQueries.entry(forWindowId: windowId)
     }
 
-    func entry(forWindowId windowId: Int, inVisibleWorkspaces: Bool) -> WindowState? {
-        guard inVisibleWorkspaces else {
-            return windowQueries.entry(forWindowId: windowId)
-        }
-        return windowQueries.entry(forWindowId: windowId, inVisibleWorkspaces: visibleWorkspaceIds())
-    }
-
     func allEntries() -> [WindowState] {
         windowQueries.allEntries()
     }

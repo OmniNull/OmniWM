@@ -332,7 +332,9 @@ final class WorkspaceBarManager {
             if instance.model.zones != zones {
                 instance.model.zones = zones
             }
-            instance.primary.applyFrame(frame, using: frameApplier)
+            instance.primary.applyFrame(
+                frame, fittingWidth: snapshot.orientation.isVertical ? 0 : length, using: frameApplier
+            )
         }
         if !resolved.systemStatsButton {
             closeShellSystemStats(on: instance.monitorId)
@@ -462,12 +464,20 @@ extension WorkspaceBarManager {
         instance: WorkspaceBarInstance
     ) {
         updateIslandView(instance.primary, model: instance.model, slice: .active, monitorId: instance.monitorId)
-        instance.primary.applyFrame(split.activeFrame, using: frameApplier)
+        instance.primary.applyFrame(
+            split.activeFrame,
+            fittingWidth: instance.measuredLength(for: instance.model.snapshot, slice: .active),
+            using: frameApplier
+        )
         if let secondaryFrame = split.secondaryFrame,
            let secondary = instance.secondary ?? makeSecondaryPanel(for: instance, resolved: resolved)
         {
             updateIslandView(secondary, model: instance.model, slice: .secondary, monitorId: instance.monitorId)
-            secondary.applyFrame(secondaryFrame, using: frameApplier)
+            secondary.applyFrame(
+                secondaryFrame,
+                fittingWidth: instance.measuredLength(for: instance.model.snapshot, slice: .secondary),
+                using: frameApplier
+            )
             instance.secondary = secondary
         } else {
             removeSecondaryPanel(from: instance)

@@ -8,10 +8,17 @@ import Foundation
 
 struct AppAXFrameDrainExecution: Sendable {
     let writer: AppAXFrameBatchWriter
-    let axApp: ThreadGuardedValue<AXUIElement>
+    let axApp: ThreadGuardedValue<AppAXEnhancedUISession>
+
+    var holdEnhancedUI = false
 
     func execute(_ drain: AppAXFrameMailbox.Drain, job: RunLoopJob) -> [AXFrameApplyResult] {
-        writer.execute(drain.items.span, axApp: axApp.value, isCancelled: { job.isCancelled })
+        writer.execute(
+            drain.items.span,
+            axApp: axApp.value,
+            holdEnhancedUI: holdEnhancedUI,
+            isCancelled: { job.isCancelled }
+        )
     }
 }
 

@@ -1574,7 +1574,7 @@ final class CommandPaletteFocusTests: XCTestCase {
 
 @MainActor
 final class CommandPaletteFocusFixture {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("OmniWMPaletteFocusTests-\(UUID())")
+    let root = TestTemporaryDirectory.makeProcessScoped(prefix: "OmniWMPaletteFocusTests")
     let controller: WMController
     let palette: CommandPaletteController
     let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
@@ -1670,7 +1670,6 @@ final class CommandPaletteFocusFixture {
             panel.contentView = nil
             panel.delegate = nil
         }
-        try? FileManager.default.removeItem(at: root)
     }
 }
 

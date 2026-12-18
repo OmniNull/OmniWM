@@ -1,0 +1,46 @@
+name: Start pull requests as drafts
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  draft:
+    if: github.repository == 'OmniNull/OmniWM' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Convert to draft unless already marked ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_ID: ${{ github.event.pull_request.node_id }}
+          CHECK_PR: |
+            query($id: ID!) {
+              node(id: $id) {
+                ... on PullRequest {
+                  state
+                  isDraft
+                  timelineItems(first: 1, itemTypes: [READY_FOR_REVIEW_EVENT]) {
+                    nodes { __typename }
+                  }
+                }
+              }
+            }
+          CONVERT_PR: |
+            mutation($id: ID!) {
+              convertPullRequestToDraft(input: {pullRequestId: $id}) {
+                pullRequest { isDraft }
+              }
+            }
+        shell: bash
+        run: |
+          pending="$(gh api graphql -f id="$PR_ID" -f query="$CHECK_PR" \
+            --jq '.data.node | .state == "OPEN" and .isDraft == false and .timelineItems.nodes == []')"
+          if [[ "$pending" == true ]]; then
+            gh api graphql -f id="$PR_ID" -f query="$CONVERT_PR" \
+              | jq -e '.data.convertPullRequestToDraft.pullRequest.isDraft == true'
+          fi

@@ -207,8 +207,11 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Center Focused Column | `Unassigned` | `Niri` |
 | Align Focused Column Left / Right | `Unassigned` | `Niri` |
 | Center Visible Columns | `Unassigned` | `Niri` |
+| Center Focused Column: Never / Always / On Overflow | `Unassigned` | `Shared` |
 
 The Align Focused Column shortcuts move the selected column once. They work with **Center Focused Column** set to **Always**. In a vertical strip, left aligns to the bottom and right aligns to the top.
+
+**Unreleased** (available when building from `main`). The three mode shortcuts change the saved global Niri setting. See the [Luau recipe for keeping two columns side by side](/config/init-luau/#recipes).
 
 Niri grow/shrink actions use a configurable increment, defaulting to 5% instead of 10%. Change **Resize Increment** in Niri settings or `niri.resizeStepPercent` in `settings.luau` (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
 

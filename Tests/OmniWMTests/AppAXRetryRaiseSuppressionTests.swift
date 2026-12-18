@@ -208,14 +208,15 @@ final class AppAXRetryRaiseSuppressionTests: XCTestCase {
         let pid: pid_t = 831_009
         let window = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 831_109)
         $appThreadToken.withValue(AppThreadToken(pid: pid)) {
-            let app = ThreadGuardedValue(window.element)
+            let app = ThreadGuardedValue(AppAXEnhancedUISession(window.element))
             let windows = ThreadGuardedValue([window.windowId: window.element])
             let observer = ThreadGuardedValue<AXObserver?>(nil)
             let focusedObserver = ThreadGuardedValue<AXObserver?>(nil)
             let subscriptions = ThreadGuardedValue<[Int: AppAXWindowSubscription]>([:])
             let removals = ThreadGuardedValue<[AppAXPendingNotificationRemoval]>([])
             let context = AppAXContext(
-                .current, pid: pid, app, windows, observer, focusedObserver, subscriptions, removals,
+                .current, pid: pid, app, enhancedUIRestore: app.value.restore,
+                windows, observer, focusedObserver, subscriptions, removals,
                 nil, nil, UInt64(pid), Thread.current
             )
             defer {

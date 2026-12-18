@@ -55,6 +55,7 @@ constexpr std::array commandGroups{
     CommandGroup{"resizeDirection", 16, false},
     CommandGroup{"resizeFocused", 14, false},
     CommandGroup{"scratchpad", 10, false},
+    CommandGroup{"setCenterFocusedColumn", 25, false},
     CommandGroup{"setContainerPrimarySpan", 26, false},
     CommandGroup{"setInactiveDimming", 20, true},
     CommandGroup{"setVisibleContainers", 22, false},

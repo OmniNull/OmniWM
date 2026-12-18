@@ -414,7 +414,7 @@ final class MenuExtractorTests: XCTestCase {
                 (apple, menuAttributes(title: "Apple", root: appleRoot)),
                 (about, [
                     "AXTitle": "About This Mac", "AXRole": "AXMenuItem", "AXEnabled": false,
-                    "AXMenuItemMarkChar": "✓", "AXMenuItemCmdChar": "a",
+                    "AXIdentifier": "about:", "AXMenuItemMarkChar": "✓", "AXMenuItemCmdChar": "a",
                     "AXMenuItemCmdModifiers": Int(AXMenuItemModifiers.noCommand.rawValue)
                 ]),
                 (recent, menuAttributes(title: "Recent Items", root: recentRoot))
@@ -427,6 +427,7 @@ final class MenuExtractorTests: XCTestCase {
         XCTAssertEqual(items.map(\.title), ["About This Mac", "Recent Items"])
         XCTAssertFalse(items[0].isEnabled)
         XCTAssertEqual(items[0].state, .on)
+        XCTAssertEqual(items[0].identifier?.rawValue, "about:")
         XCTAssertEqual(items[0].keyEquivalent, "a")
         XCTAssertEqual(items[0].keyEquivalentModifierMask, [])
         XCTAssertNil(items[0].target)

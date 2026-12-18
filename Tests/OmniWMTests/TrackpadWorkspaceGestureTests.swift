@@ -947,8 +947,7 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
     }
 
     private func makeSettings() -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("TrackpadWorkspaceGestureTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "TrackpadWorkspaceGestureTests")
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),
@@ -1613,9 +1612,18 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
             controller.setAnimationsEnabled(true)
             let fingers = workspaceFingers.rawValue
             let shared = fingers == controller.settings.gestures.fingerCount.rawValue
+            let wallpaper = OverviewWallpaperCache { frame in
+                CGContext(
+                    data: nil, width: Int(frame.width), height: Int(frame.height), bitsPerComponent: 8,
+                    bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+                )?.makeImage()
+            }
+            wallpaper.desktopImageURL = { _ in nil }
             var requests = 0
             let preview = WorkspaceSwipePreview(
                 ownedWindowRegistry: controller.ownedWindowRegistry,
+                backdrop: WorkspaceSwipeBackdrop(wallpaperCache: wallpaper),
                 hasCaptureAccess: { true },
                 captureDisplay: { _, _ in
                     requests += 1

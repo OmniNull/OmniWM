@@ -279,8 +279,7 @@ final class WorkspaceBarAppearanceSettingsTests: XCTestCase {
 private extension WorkspaceBarAppearanceSettingsTests {
     @MainActor
     func makeSettingsStore() -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMBarAppearanceTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMBarAppearanceTests")
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

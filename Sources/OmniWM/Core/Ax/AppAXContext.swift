@@ -21,13 +21,14 @@ final class AppAXContext {
     let pid: pid_t
     let nsApp: NSRunningApplication
 
-    private let axApp: ThreadGuardedValue<AXUIElement>
+    let axApp: ThreadGuardedValue<AppAXEnhancedUISession>
     private let windows: ThreadGuardedValue<[Int: AXUIElement]>
     private var thread: Thread?
     var axThread: Thread? {
         thread
     }
 
+    let enhancedUIRestore: AppAXEnhancedUIRestore
     let frameDelivery = AppAXFrameDelivery()
     private var retryRaiseQueue: DispatchQueue?
     private var pendingRetryRaise: PendingRetryRaise?
@@ -55,7 +56,8 @@ final class AppAXContext {
     init(
         _ nsApp: NSRunningApplication,
         pid: pid_t,
-        _ axApp: ThreadGuardedValue<AXUIElement>,
+        _ axApp: ThreadGuardedValue<AppAXEnhancedUISession>,
+        enhancedUIRestore: AppAXEnhancedUIRestore,
         _ windows: ThreadGuardedValue<[Int: AXUIElement]>,
         _ observer: ThreadGuardedValue<AXObserver?>,
         _ focusedWindowObserver: ThreadGuardedValue<AXObserver?>,
@@ -69,6 +71,7 @@ final class AppAXContext {
         self.nsApp = nsApp
         self.pid = pid
         self.axApp = axApp
+        self.enhancedUIRestore = enhancedUIRestore
         self.windows = windows
         axObserver = observer
         self.focusedWindowObserver = focusedWindowObserver
@@ -207,20 +210,6 @@ final class AppAXContext {
             cancelRetryRaise(for: windowId)
         }
         frameDelivery.setWindowNativeSuppressed(suppressed, for: windowId)
-    }
-
-    func makeFrameDrainExecution(drainId: UInt64, lane: AppAXFrameLane) -> AppAXFrameDrainExecution {
-        AppAXFrameDrainExecution(
-            writer: frameDelivery.writer(
-                trace: .init(
-                    context: writeMetricsToken,
-                    bundleId: AXWriteLatencyTrace.shared.isActive ? nsApp.bundleIdentifier : nil,
-                    lane: lane,
-                    drainId: drainId
-                )
-            ),
-            axApp: axApp
-        )
     }
 
     func prepareForStopRestoration() {

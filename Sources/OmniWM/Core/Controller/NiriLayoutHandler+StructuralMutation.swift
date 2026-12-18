@@ -104,15 +104,21 @@ extension NiriLayoutHandler {
               controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) == .niri,
               let engine = controller.niriEngine,
               !engine.isExcludedFromProjection(handle.id, in: entry.workspaceId),
-              let windowNode = engine.findNode(for: handle, in: entry.workspaceId),
-              let monitor = controller.workspaceManager.monitor(for: entry.workspaceId)
+              let windowNode = engine.findNode(for: handle, in: entry.workspaceId)
         else {
             return nil
         }
+        return operationContext(
+            controller: controller, engine: engine, workspaceId: entry.workspaceId, windowNode: windowNode
+        )
+    }
 
-        let workspaceId = entry.workspaceId
-        let workingFrame = controller.niriWorkingFrame(for: monitor)
-        let gaps = controller.innerGap(for: monitor)
+    func operationContext(
+        controller: WMController, engine: NiriLayoutEngine,
+        workspaceId: WorkspaceDescriptor.ID, windowNode: NiriWindow
+    ) -> NiriOperationContext? {
+        guard let monitor = controller.workspaceManager.monitor(for: workspaceId) else { return nil }
+        let geometry = controller.niriInteractionGeometry(for: monitor)
         let orientation = resolvedOrientation(
             for: workspaceId,
             monitor: monitor,
@@ -126,8 +132,9 @@ extension NiriLayoutHandler {
             windowNode: windowNode,
             monitor: monitor,
             orientation: orientation,
-            workingFrame: workingFrame,
-            gaps: gaps
+            workingFrame: geometry.workingFrame,
+            gaps: geometry.innerGap,
+            layoutScale: geometry.scale
         )
     }
 

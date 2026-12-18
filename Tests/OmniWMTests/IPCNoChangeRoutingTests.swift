@@ -255,8 +255,7 @@ final class IPCNoChangeRoutingTests: XCTestCase {
             hasNotch: false,
             name: "NoChange"
         )
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IPCNoChangeRoutingTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "IPCNoChangeRoutingTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

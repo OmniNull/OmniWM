@@ -54,6 +54,9 @@ struct AXAppliedFrameState {
         } else {
             var retained = priorState?.verifiedComponents ?? []
             retained.subtract(writeResult.components)
+            if writeResult.writeOrder == .positionWithMatchingSize {
+                retained.insert(.size)
+            }
             verifiedComponents = retained
             var composedFrame = confirmedFrame
             if !writeResult.components.contains(.position), let priorState {

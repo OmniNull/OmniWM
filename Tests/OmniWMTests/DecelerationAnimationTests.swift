@@ -47,10 +47,25 @@ final class DecelerationAnimationTests: XCTestCase {
     }
 
     func testNonfiniteRebaseEndsAnimation() {
-        let animation = DecelerationAnimation(from: 0, velocity: 300, startTime: 0)
+        let velocity = 300.0
+        let animation = DecelerationAnimation(from: 0, velocity: velocity, startTime: 0)
         animation.offsetBy(.nan)
 
         XCTAssertTrue(animation.isComplete(at: 0))
         XCTAssertTrue(animation.value(at: 0).isFinite)
+
+        let translation = -velocity / decay
+        animation.offsetBy(translation)
+        XCTAssertTrue(animation.isComplete(at: 0))
+        XCTAssertEqual(animation.value(at: 0), translation + translation)
+    }
+
+    func testNonfiniteProjectionSettlesAtTheOrigin() {
+        let origin = Double.greatestFiniteMagnitude
+        let animation = DecelerationAnimation(from: origin, velocity: origin, startTime: 0)
+
+        XCTAssertTrue(animation.isComplete(at: 0))
+        XCTAssertEqual(animation.restingOffset, origin)
+        XCTAssertEqual(animation.value(at: 0), origin)
     }
 }
