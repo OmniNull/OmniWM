@@ -24,6 +24,7 @@ struct ShellCommandOrigin {
     var widget: String?
     var command: String?
     var island = false
+    var popout: ShellPopoutOrigin?
     var isCurrent: (@MainActor @Sendable () -> Bool)?
     var report: (@MainActor @Sendable (String) -> Void)?
 }
@@ -432,6 +433,7 @@ final class ShellWidgetHost {
     var reportedMissing: Set<String> = []
     var ownWidgets: Set<String> = []
     var headless: (widget: String, key: ShellBarKey)?
+    var popoutOpener: ShellBarKey?
     private(set) lazy var tooltip = ShellTooltip()
 
     init(

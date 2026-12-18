@@ -1024,6 +1024,80 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         XCTAssertNil(host.popout)
     }
 
+    func testAShellToggleClickedInTheBarOpensThePanelBesideTheClick() async throws {
+        executionTimeAllowance = failureBound
+        guard let screen = NSScreen.screens.first(where: { $0.displayId == CGMainDisplayID() }) else {
+            throw MissingTestPrerequisite("popouts need the main display")
+        }
+        let display = Monitor(
+            id: .init(displayId: CGMainDisplayID()),
+            displayId: CGMainDisplayID(),
+            frame: screen.frame,
+            visibleFrame: screen.visibleFrame,
+            hasNotch: false,
+            name: "Main"
+        )
+        let shell = controller.settings.settingsFileURL.deletingLastPathComponent().appendingPathComponent("shell")
+        let panel = shell.appendingPathComponent("widgets/panel", isDirectory: true)
+        try FileManager.default.createDirectory(at: panel, withIntermediateDirectories: true)
+        try Data("""
+        function render(ctx) return ui.box{ w = 10, h = 10 } end
+        function popout(ctx) return ui.box{ w = 50, h = 30 } end
+        """.utf8).write(to: panel.appendingPathComponent("init.luau"))
+        let clicker = shell.appendingPathComponent("widgets/clicker", isDirectory: true)
+        try FileManager.default.createDirectory(at: clicker, withIntermediateDirectories: true)
+        try Data("""
+        function render(ctx) return ui.box{ w = 10, h = 10, onClick = "shell toggle panel" } end
+        """.utf8).write(to: clicker.appendingPathComponent("init.luau"))
+        try Data("return { profiles = { default = { trailing = { \"clicker\", \"panel\" } } } }\n".utf8)
+            .write(to: shell.appendingPathComponent("shell.luau"))
+        let manager = makeManager()
+        defer { manager.cleanup() }
+        manager.apply([barSurface(on: display)])
+        await waitForShellWidgets(manager, on: display, count: 2, loaded: "panel")
+        await waitForShellWidgets(manager, on: display, count: 2, loaded: "clicker")
+        let primary = try XCTUnwrap(manager.barsByMonitor[display.id]).primary
+        primary.panel.setFrame(
+            CGRect(x: display.visibleFrame.minX + 100, y: display.visibleFrame.maxY - 24, width: 200, height: 24),
+            display: false
+        )
+        primary.hostingView.layoutSubtreeIfNeeded()
+        let host = try XCTUnwrap(manager.shellHost)
+        let clicked = try XCTUnwrap(host.widgets["clicker"])
+        let bar = ShellBarKey(monitor: display.id)
+        func slot() throws -> CGRect {
+            try XCTUnwrap(
+                host.widgets["panel"]?.instances[bar]?.surface?.screenAnchor?.frame
+            )
+        }
+        let button = ShellAnchor(
+            frame: CGRect(x: screen.frame.midX, y: screen.frame.midY, width: 20, height: 20),
+            level: .statusBar
+        )
+        XCTAssertNotEqual(button.frame, try slot())
+        let action = try XCTUnwrap(clicked.text.strings.firstIndex(of: "shell toggle panel"))
+        let click = ShellClick(
+            action: UInt32(action),
+            opensPopout: false,
+            anchor: button,
+            event: ShellEvent(button: .left, modifiers: [])
+        )
+
+        host.perform(click, view: .bar, key: bar, for: clicked)
+        XCTAssertEqual(host.popout?.widget, "panel")
+        XCTAssertEqual(host.popout?.anchor.frame, button.frame)
+        XCTAssertEqual(host.popoutOpener, bar)
+        host.perform(click, view: .bar, key: bar, for: clicked)
+        XCTAssertNil(host.popout)
+
+        host.perform(click, view: .popout, key: bar, for: clicked)
+        XCTAssertEqual(host.popout?.widget, "panel")
+        XCTAssertEqual(host.popout?.anchor.frame, try slot())
+        XCTAssertNil(host.popoutOpener)
+        host.closePopout()
+        XCTAssertNil(clicked.lastFailure)
+    }
+
     private func makeManager() -> WorkspaceBarManager {
         let manager = WorkspaceBarManager(
             configDirectory: controller.settings.settingsFileURL.deletingLastPathComponent(),

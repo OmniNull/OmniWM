@@ -21,7 +21,8 @@ extension ShellWidgetHost {
         let next = islandPlacements(desiredIslands)
         guard next != islandData else { return false }
         islandData = next
-        if let popout, popout.key.placement == .island, next[popout.key]?.surface?.visible != true {
+        let opener = popoutOpener ?? popout?.key
+        if let opener, opener.placement == .island, next[opener]?.surface?.visible != true {
             closePopout()
         }
         return true
