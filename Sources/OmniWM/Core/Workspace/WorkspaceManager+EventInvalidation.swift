@@ -111,10 +111,18 @@ extension WorkspaceManager {
             noteGeometryTransition(for: token, in: workspaceId ?? windowQueries.entry(for: token)?.workspaceId)
 
         case let .nativeFullscreenTransition(token, workspaceId, _, _, _):
-            noteGeometryTransition(for: token, in: workspaceId)
+            noteNativeFullscreenInvalidation(for: token, in: workspaceId)
 
         default: preconditionFailure("Expected a Window event")
         }
+    }
+
+    private func noteNativeFullscreenInvalidation(for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) {
+        // A window can keep its ID across Spaces without sending a title change notification.
+        if let windowId = UInt32(exactly: token.windowId) {
+            AXWindowService.invalidateCachedTitle(windowId: windowId)
+        }
+        noteGeometryTransition(for: token, in: workspaceId)
     }
 
     private func invalidateWindowGeometry(for token: WindowToken) {
