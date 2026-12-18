@@ -14,7 +14,12 @@ extension ShellWidgetSurface {
         let timer = DispatchWorkItem { [weak self] in
             guard let self, tooltipTarget == target, layout.core.contains(target) else { return }
             tooltipTimer = nil
-            showTooltip(ShellTooltipEvent(text: layout.core.content(of: target).help, location: location))
+            let text = layout.core.content(of: target).help
+            guard text != 0 else {
+                hideTooltip()
+                return
+            }
+            showTooltip(ShellTooltipEvent(text: text, location: location))
         }
         tooltipTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.tooltipDelay, execute: timer)

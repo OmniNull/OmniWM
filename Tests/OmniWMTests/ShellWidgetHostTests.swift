@@ -1923,6 +1923,59 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertNil(harness.host.tooltip.text)
     }
 
+    func testHelpThatEndsDuringTheTooltipDelayKeepsTheTooltipHidden() async throws {
+        executionTimeAllowance = failureBound
+        UserDefaults.standard.set(60000, forKey: "NSInitialToolTipDelay")
+        defer { UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay") }
+        let harness = try harness("""
+        function render(ctx)
+            local level = ctx.state.level or 0
+            return ui.box{ w = 20 + level, h = 10, help = if level == 1 then nil else "Volume " .. level,
+                onScroll = function(ctx, event) ctx.state.level = (ctx.state.level or 0) + event.dy end }
+        end
+        """)
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        try await layoutChanges.change()
+        let surface = try harness.barSurface()
+        let point = CGPoint(x: 5, y: 5)
+        var event = ShellEvent(button: .none)
+        event.dy = 1
+        surface.hover(at: point)
+        let timer = try XCTUnwrap(surface.tooltipTimer)
+        defer { timer.cancel() }
+        XCTAssertTrue(surface.scroll(at: point, event: event))
+        try await layoutChanges.change()
+        timer.perform()
+        XCTAssertNil(harness.host.tooltip.text)
+        XCTAssertTrue(surface.scroll(at: point, event: event))
+        try await layoutChanges.change()
+        XCTAssertNil(harness.host.tooltip.text)
+    }
+
+    func testHidingASurfaceHidesItsTooltip() async throws {
+        executionTimeAllowance = failureBound
+        UserDefaults.standard.set(1, forKey: "NSInitialToolTipDelay")
+        defer { UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay") }
+        let harness =
+            try harness("function render(ctx) return ui.box{ w = 20, h = 10, help = \"Focus workspace\" } end")
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        try await layoutChanges.change()
+        let surface = try harness.barSurface()
+        let (tooltips, tooltipChanged) = boundedChanges()
+        let showTooltip = surface.onTooltip
+        surface.onTooltip = {
+            showTooltip?($0)
+            tooltipChanged.yield()
+        }
+        surface.hover(at: CGPoint(x: 5, y: 5))
+        await tooltips.wait { harness.host.tooltip.text != nil }
+        surface.setVisible(false)
+        XCTAssertNil(harness.host.tooltip.text)
+        XCTAssertNil(surface.shownTooltip)
+    }
+
     func testSlidersReportBeganChangedAndEndedValues() async throws {
         executionTimeAllowance = failureBound
         let harness = try harness("""

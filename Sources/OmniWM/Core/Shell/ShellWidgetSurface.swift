@@ -418,6 +418,7 @@ extension ShellWidgetSurface {
             cancelResourceDrop()
             pointer = nil
             updatePreview()
+            hideTooltip()
             cancelInput()
             finishSettle()
             finishReveals()
