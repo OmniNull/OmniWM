@@ -35,6 +35,53 @@ extension AppAXFrameMailboxTests {
         XCTAssertEqual(mailbox.nextLeader(after: drained([mid, top, high], wrote: top)), mid)
     }
 
+    func testPartialReplacementPreservesResultOrderAcrossBatchSizes() throws {
+        let mailbox = AppAXFrameMailbox()
+        let generations = LockedWindowGenerationMap()
+        let pid = pid_t(700_000)
+        var nextId: UInt64 = 0
+        func frame(_ windowId: Int) -> AppAXFrameWriteRequest {
+            nextId += 1
+            return request(id: nextId, windowId: windowId, generations: generations, pid: pid)
+        }
+
+        let (left, middle, right) = (41, 42, 43)
+        for windows in [[left, middle, right], [left, middle]] {
+            let active = frame(left)
+            let first = try XCTUnwrap(mailbox.enqueue([active]) { _ in }.drain)
+            let pending = windows.map(frame)
+            var original: [[AXFrameApplyResult]] = []
+            var replacement: [[AXFrameApplyResult]] = []
+            let queued = mailbox.enqueue(pending) { original.append($0) }
+            let newer = frame(middle)
+            let replaced = mailbox.enqueue([newer]) { replacement.append($0) }
+            XCTAssertNil(queued.drain)
+            XCTAssertNil(replaced.drain)
+            XCTAssertTrue(queued.deliveries.isEmpty)
+            XCTAssertTrue(replaced.deliveries.isEmpty)
+
+            let finished = mailbox.finish(
+                drainId: first.id,
+                results: [skippedFrameApplyResult(for: active, reason: .suppressed)]
+            )
+            finished.deliveries.forEach { $0.deliver() }
+            XCTAssertTrue(original.isEmpty)
+            XCTAssertTrue(replacement.isEmpty)
+            let next = try XCTUnwrap(finished.drain)
+            let results = next.items.map { skippedFrameApplyResult(for: $0.request, reason: .suppressed) }
+            let settled = mailbox.finish(drainId: next.id, results: results)
+            settled.deliveries.forEach { $0.deliver() }
+
+            XCTAssertNil(settled.drain)
+            XCTAssertEqual(original.map { $0.map(\.requestId) }, [pending.map(\.requestId)])
+            XCTAssertEqual(replacement.map { $0.map(\.requestId) }, [[newer.requestId]])
+            XCTAssertEqual(
+                original.first?.map(\.writeResult.failureReason),
+                windows.map { $0 == middle ? .cancelled : .suppressed }
+            )
+        }
+    }
+
     func testEverySameAppWindowLeadsADrainWhileNewerFramesKeepArriving() throws {
         for windowIds in [[41, 42], [51, 52, 53]] {
             try assertEveryWindowLeadsOneContendedRound(windowIds)

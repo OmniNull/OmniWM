@@ -62,23 +62,43 @@ final class AppAXFrameMailbox {
     }
 
     private struct Submission {
-        var results: [AXFrameApplyResult?]
+        private var slots = InlineArray<2, AXFrameApplyResult?>(repeating: nil)
+        private var overflow: [AXFrameApplyResult?]
+        private let count: Int
+        private var remaining: Int
         let completion: Completion
 
-        mutating func record(_ result: AXFrameApplyResult, at index: Int) -> Bool? {
-            guard results.indices.contains(index), results[index] == nil else { return nil }
-            results[index] = result
-            for slot in results.indices where results[slot] == nil {
-                return false
-            }
-            return true
+        init(count: Int, completion: @escaping Completion) {
+            self.count = count
+            remaining = count
+            self.completion = completion
+            overflow = count > 2 ? Array(repeating: nil, count: count) : []
         }
 
-        func completedResults() -> [AXFrameApplyResult] {
+        mutating func record(_ result: AXFrameApplyResult, at index: Int) -> Bool? {
+            guard index >= 0, index < count else { return nil }
+            if count <= slots.count {
+                guard slots[index] == nil else { return nil }
+                slots[index] = result
+            } else {
+                guard overflow[index] == nil else { return nil }
+                overflow[index] = result
+            }
+            remaining -= 1
+            return remaining == 0
+        }
+
+        mutating func takeResults() -> [AXFrameApplyResult] {
             var completed: [AXFrameApplyResult] = []
-            completed.reserveCapacity(results.count)
-            for index in results.indices {
-                if let result = results[index] { completed.append(result) }
+            completed.reserveCapacity(count)
+            if count <= slots.count {
+                for index in 0 ..< count {
+                    completed.append(slots[index].take()!)
+                }
+            } else {
+                for index in overflow.indices {
+                    completed.append(overflow[index].take()!)
+                }
             }
             return completed
         }
@@ -87,7 +107,8 @@ final class AppAXFrameMailbox {
     private var nextSubmissionId: UInt64 = 1
     private var nextDrainId: UInt64 = 1
     private var submissions: [UInt64: Submission] = [:]
-    private var pendingByWindowId: [Int: Item] = [:]
+    private var pendingByWindowId: [Int: Int] = [:]
+    private var queuedItems = ContiguousArray<Item?>(repeating: nil, count: 2)
     private var activeDrain: Drain?
     private var isStopped = false
     private let lane: AppAXFrameLane
@@ -179,6 +200,23 @@ final class AppAXFrameMailbox {
         return Outcome(drain: drain, deliveries: deliveries)
     }
 
+    private func replacePending(_ item: consuming Item) -> Item? {
+        let windowId = item.request.windowId
+        if let index = pendingByWindowId[windowId] {
+            let prior = queuedItems[index].take()
+            queuedItems[index] = item
+            return prior
+        }
+        let index = pendingByWindowId.count
+        pendingByWindowId[windowId] = index
+        if index == queuedItems.count {
+            queuedItems.append(item)
+        } else {
+            queuedItems[index] = item
+        }
+        return nil
+    }
+
     private func enqueuePendingRequests(
         _ requests: [AppAXFrameWriteRequest],
         callbackGeneration: UInt64,
@@ -188,7 +226,7 @@ final class AppAXFrameMailbox {
         let submissionId = nextSubmissionId
         nextSubmissionId &+= 1
         submissions[submissionId] = Submission(
-            results: Array(repeating: nil, count: requests.count),
+            count: requests.count,
             completion: completion
         )
         let capturesEnqueueTime = lane.supportsFrameEffectTracing
@@ -198,14 +236,13 @@ final class AppAXFrameMailbox {
             let enqueuedAt = capturesEnqueueTime
                 ? DispatchTime.now().uptimeNanoseconds
                 : nil
-            if let superseded = pendingByWindowId.updateValue(
+            if let superseded = replacePending(
                 Item(
                     submissionId: submissionId,
                     index: index,
                     request: request,
                     enqueuedAt: enqueuedAt
-                ),
-                forKey: request.windowId
+                )
             ) {
                 AppAXContextRuntimeMetrics.shared.noteReplaced(lane: lane)
                 if frameTraceActive {
@@ -310,7 +347,8 @@ extension AppAXFrameMailbox {
                 )
             }
         }
-        for item in pendingByWindowId.values {
+        for index in pendingByWindowId.values {
+            let item = queuedItems[index].take()!
             resolve(
                 item,
                 result: skippedFrameApplyResult(for: item.request, reason: .cancelled),
@@ -359,14 +397,18 @@ extension AppAXFrameMailbox {
 
     private func startDrainIfIdle(startingWith windowId: Int? = nil) -> Drain? {
         guard !isStopped, activeDrain == nil, !pendingByWindowId.isEmpty else { return nil }
-        var items = ContiguousArray(pendingByWindowId.values)
+        var items: [Item] = []
+        items.reserveCapacity(pendingByWindowId.count)
+        for index in pendingByWindowId.values {
+            items.append(queuedItems[index].take()!)
+        }
         if let windowId {
             for index in items.indices where items[index].request.windowId == windowId {
                 items.swapAt(0, index)
                 break
             }
         }
-        let drain = Drain(id: nextDrainId, items: Array(items))
+        let drain = Drain(id: nextDrainId, items: items)
         nextDrainId &+= 1
         pendingByWindowId.removeAll(keepingCapacity: true)
         activeDrain = drain
@@ -388,107 +430,7 @@ extension AppAXFrameMailbox {
             cancelled: result.writeResult.failureReason == .cancelled
         )
         guard isComplete else { return }
-        let submission = submissions.remove(at: slot).value
-        deliveries.append(Delivery(results: submission.completedResults(), completion: submission.completion))
-    }
-}
-
-@MainActor
-final class AppAXClosingFrameMailbox {
-    struct Drain: Sendable {
-        let id: UInt64
-        let requests: [AppAXClosingFrameWriteRequest]
-    }
-
-    private var nextDrainId: UInt64 = 1
-    private var pendingByAnimationId: [UUID: AppAXClosingFrameWriteRequest] = [:]
-    private var activeDrainId: UInt64?
-    private var activeDrainCount = 0
-
-    var pendingCount: Int {
-        pendingByAnimationId.count
-    }
-
-    var inFlightCount: Int {
-        activeDrainCount
-    }
-
-    var runtimeDepths: AppAXMailboxDepths {
-        AppAXMailboxDepths(
-            closingPending: pendingCount,
-            closingInFlight: inFlightCount
-        )
-    }
-
-    func enqueue(_ requests: [AppAXClosingFrameWriteRequest]) -> Drain? {
-        let previousPendingCount = pendingCount
-        let previousInFlightCount = inFlightCount
-        AppAXContextRuntimeMetrics.shared.noteSubmitted(requests.count, lane: .closing)
-        for request in requests {
-            let wasReplaced = pendingByAnimationId.updateValue(
-                request,
-                forKey: request.target.animationId
-            ) != nil
-            guard wasReplaced else { continue }
-            AppAXContextRuntimeMetrics.shared.noteReplaced(lane: .closing)
-            AppAXContextRuntimeMetrics.shared.noteCompleted(lane: .closing, cancelled: true)
-        }
-        let drain = startDrainIfIdle()
-        AppAXContextRuntimeMetrics.shared.noteDepthChange(
-            lane: .closing,
-            pendingDelta: pendingCount - previousPendingCount,
-            inFlightDelta: inFlightCount - previousInFlightCount
-        )
-        return drain
-    }
-
-    func finish(drainId: UInt64, cancelledCount: Int) -> Drain? {
-        guard activeDrainId == drainId else { return nil }
-        let previousPendingCount = pendingCount
-        let previousInFlightCount = inFlightCount
-        for index in 0 ..< activeDrainCount {
-            AppAXContextRuntimeMetrics.shared.noteCompleted(
-                lane: .closing,
-                cancelled: index < cancelledCount
-            )
-        }
-        activeDrainId = nil
-        activeDrainCount = 0
-        let drain = startDrainIfIdle()
-        AppAXContextRuntimeMetrics.shared.noteDepthChange(
-            lane: .closing,
-            pendingDelta: pendingCount - previousPendingCount,
-            inFlightDelta: inFlightCount - previousInFlightCount
-        )
-        return drain
-    }
-
-    func cancelAll() {
-        let previousPendingCount = pendingCount
-        let previousInFlightCount = inFlightCount
-        for _ in 0 ..< activeDrainCount {
-            AppAXContextRuntimeMetrics.shared.noteCompleted(lane: .closing, cancelled: true)
-        }
-        for _ in pendingByAnimationId.values {
-            AppAXContextRuntimeMetrics.shared.noteCompleted(lane: .closing, cancelled: true)
-        }
-        activeDrainId = nil
-        activeDrainCount = 0
-        pendingByAnimationId.removeAll(keepingCapacity: false)
-        AppAXContextRuntimeMetrics.shared.noteDepthChange(
-            lane: .closing,
-            pendingDelta: -previousPendingCount,
-            inFlightDelta: -previousInFlightCount
-        )
-    }
-
-    private func startDrainIfIdle() -> Drain? {
-        guard activeDrainId == nil, !pendingByAnimationId.isEmpty else { return nil }
-        let drain = Drain(id: nextDrainId, requests: Array(pendingByAnimationId.values))
-        nextDrainId &+= 1
-        pendingByAnimationId.removeAll(keepingCapacity: true)
-        activeDrainId = drain.id
-        activeDrainCount = drain.requests.count
-        return drain
+        var submission = submissions.remove(at: slot).value
+        deliveries.append(Delivery(results: submission.takeResults(), completion: submission.completion))
     }
 }
