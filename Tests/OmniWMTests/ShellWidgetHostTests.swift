@@ -1889,6 +1889,40 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertNil(harness.host.tooltip.text)
     }
 
+    func testAShownTooltipFollowsItsHelpAcrossRenders() async throws {
+        executionTimeAllowance = failureBound
+        UserDefaults.standard.set(1, forKey: "NSInitialToolTipDelay")
+        defer { UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay") }
+        let harness = try harness("""
+        function render(ctx)
+            local level = ctx.state.level or 0
+            return ui.box{ w = 20, h = 10, help = if level < 10 then "Volume " .. level else nil,
+                onScroll = function(ctx, event) ctx.state.level = (ctx.state.level or 0) + event.dy end }
+        end
+        """)
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        try await layoutChanges.change()
+        let surface = try harness.barSurface()
+        let (tooltips, tooltipChanged) = boundedChanges()
+        let showTooltip = surface.onTooltip
+        surface.onTooltip = {
+            showTooltip?($0)
+            tooltipChanged.yield()
+        }
+        surface.hover(at: CGPoint(x: 5, y: 5))
+        await tooltips.wait { harness.host.tooltip.text != nil }
+        XCTAssertEqual(harness.host.tooltip.text, "Volume 0")
+        var event = ShellEvent(button: .none)
+        event.dy = 5
+        XCTAssertTrue(surface.scroll(at: CGPoint(x: 5, y: 5), event: event))
+        await tooltips.wait { harness.host.tooltip.text == "Volume 5" }
+        XCTAssertEqual(harness.host.tooltip.text, "Volume 5")
+        XCTAssertTrue(surface.scroll(at: CGPoint(x: 5, y: 5), event: event))
+        await tooltips.wait { harness.host.tooltip.text == nil }
+        XCTAssertNil(harness.host.tooltip.text)
+    }
+
     func testSlidersReportBeganChangedAndEndedValues() async throws {
         executionTimeAllowance = failureBound
         let harness = try harness("""
