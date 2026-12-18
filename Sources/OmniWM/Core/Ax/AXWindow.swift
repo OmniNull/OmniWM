@@ -220,7 +220,7 @@ enum AXWindowService {
 
     @MainActor
     static func invalidateCachedTitle(windowId: UInt32) {
-        titleCache.removeValue(forKey: windowId)
+        guard titleCache.removeValue(forKey: windowId) != nil else { return }
         titleInsertionOrder.removeAll { $0 == windowId }
     }
 
