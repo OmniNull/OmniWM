@@ -5,18 +5,34 @@ import Darwin
 import Foundation
 
 enum SettingsFileObservationDirectories {
+    struct LinkEntry: Hashable, Sendable {
+        let url: URL
+        let target: String?
+
+        var isCurrent: Bool {
+            if let target {
+                return (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) == target
+            }
+            var status = stat()
+            return Darwin.lstat(url.path, &status) != 0 && errno == ENOENT
+        }
+    }
+
     static func paths(for fileURL: URL) -> Set<URL> {
         var walk = DirectoryWalk()
         return walk.directories(for: fileURL, linksOnly: false)
     }
 
     static func linkParents(for fileURLs: some Sequence<URL>) -> Set<URL> {
+        Set(linkEntries(for: fileURLs).keys)
+    }
+
+    static func linkEntries(for fileURLs: some Sequence<URL>) -> [URL: Set<LinkEntry>] {
         var walk = DirectoryWalk()
-        var parents: Set<URL> = []
         for fileURL in fileURLs {
-            parents.formUnion(walk.directories(for: fileURL, linksOnly: true))
+            _ = walk.directories(for: fileURL, linksOnly: true)
         }
-        return parents
+        return walk.linkEntries
     }
 }
 
@@ -34,6 +50,7 @@ private struct DirectoryWalk {
     }
 
     private var entries: [EntryKey: Entry] = [:]
+    private(set) var linkEntries: [URL: Set<SettingsFileObservationDirectories.LinkEntry>] = [:]
 
     mutating func directories(for fileURL: URL, linksOnly: Bool) -> Set<URL> {
         var directory = URL(fileURLWithPath: "/", isDirectory: true)
@@ -55,11 +72,9 @@ private struct DirectoryWalk {
 
             switch entry(named: component, in: directory) {
             case .missing:
-                if linksOnly { directories.insert(directory) }
                 return directories
             case let .link(target):
                 guard followedLinks < MAXSYMLINKS, let target else { return directories }
-                if linksOnly { directories.insert(directory) }
                 followedLinks += 1
                 if target.hasPrefix("/") {
                     directory = URL(fileURLWithPath: "/", isDirectory: true)
@@ -95,6 +110,14 @@ private struct DirectoryWalk {
             .other
         }
         entries[key] = entry
+        switch entry {
+        case .missing:
+            linkEntries[directory, default: []].insert(.init(url: url, target: nil))
+        case let .link(target?):
+            linkEntries[directory, default: []].insert(.init(url: url, target: target))
+        default:
+            break
+        }
         return entry
     }
 }

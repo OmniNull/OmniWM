@@ -9,6 +9,33 @@ import XCTest
 
 @MainActor
 final class ShellDirectoryObservationTests: XCTestCase {
+    func testLinkParentIgnoresUnrelatedWritesButDetectsRetargetingAndMissingEntries() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = try directory("home", in: root)
+        let first = try directory("first", in: root)
+        let second = try directory("second", in: root)
+        let config = home.appendingPathComponent(".config")
+        let other = home.appendingPathComponent("other")
+        let missing = home.appendingPathComponent("missing")
+        try FileManager.default.createSymbolicLink(atPath: config.path, withDestinationPath: "../first")
+        try FileManager.default.createSymbolicLink(at: other, withDestinationURL: first)
+        let paths = [config, other, missing]
+        let parents = SettingsFileObservationDirectories.linkEntries(for: paths)
+        let entries = try XCTUnwrap(parents.first { $0.key.path == home.path }?.value)
+
+        try Data().write(to: home.appendingPathComponent("unrelated.lock"))
+        XCTAssertTrue(entries.allSatisfy(\.isCurrent))
+
+        let replacement = home.appendingPathComponent("replacement")
+        try FileManager.default.createSymbolicLink(at: replacement, withDestinationURL: second)
+        XCTAssertEqual(rename(replacement.path, config.path), 0)
+        XCTAssertEqual(entries.filter { !$0.isCurrent }.map { $0.url.path }, [config.path])
+
+        try FileManager.default.createDirectory(at: missing, withIntermediateDirectories: false)
+        XCTAssertEqual(Set(entries.filter { !$0.isCurrent }.map { $0.url.path }), [config.path, missing.path])
+    }
+
     func testLinkedShellContentNeverRecursivelyWatchesAncestors() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }

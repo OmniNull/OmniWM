@@ -10,14 +10,19 @@ final class ShellDirectoryObservation {
     static let maximumDescriptorCost = 32
     private static let reservedDescriptorCount = 64
 
-    private struct FileIdentity: Equatable {
+    private struct FileIdentity: Equatable, Sendable {
         let deviceID: UInt64
         let inode: UInt64
     }
 
+    private struct LinkDirectory: Equatable, Sendable {
+        let identity: FileIdentity
+        var entries: Set<SettingsFileObservationDirectories.LinkEntry>
+    }
+
     private struct DirectoryWatch {
         let source: DispatchSourceFileSystemObject
-        let identity: FileIdentity
+        let directory: LinkDirectory
     }
 
     private struct CanonicalPaths {
@@ -62,7 +67,6 @@ final class ShellDirectoryObservation {
     private var roots: [String] = []
     private var rootIdentities: [String: FileIdentity] = [:]
     private var directoryWatches: [String: DirectoryWatch] = [:]
-    private var directoryIdentities: [String: FileIdentity] = [:]
     var onNativeObservationReady: (@MainActor () -> Void)?
 
     var isUsingNativeObservation: Bool {
@@ -102,13 +106,12 @@ final class ShellDirectoryObservation {
         let next = Self.directoryRoots(for: recursivePaths, canonical: &canonical)
         let identities = Self.identities(for: next)
         let directories = shallowDirectories(roots: next, canonical: &canonical)
-        directoryIdentities = directories
         if next != roots || identities != rootIdentities {
             stopStream()
             roots = next
             rootIdentities = identities
         }
-        for path in directoryWatches.keys where directories[path] != directoryWatches[path]?.identity {
+        for path in directoryWatches.keys where directories[path] != directoryWatches[path]?.directory {
             directoryWatches.removeValue(forKey: path)?.source.cancel()
         }
         let opening = directories.keys.filter { directoryWatches[$0] == nil }.count
@@ -120,8 +123,8 @@ final class ShellDirectoryObservation {
             retry()
             return
         }
-        for (path, _) in directories where directoryWatches[path] == nil {
-            guard let watch = makeDirectoryWatch(path) else {
+        for (path, directory) in directories where directoryWatches[path] == nil {
+            guard let watch = makeDirectoryWatch(path, directory: directory) else {
                 Log.shell.error("Failed to watch shell link directory \(path)")
                 continue
             }
@@ -149,7 +152,6 @@ final class ShellDirectoryObservation {
         watchedPaths = []
         roots = []
         rootIdentities = [:]
-        directoryIdentities = [:]
     }
 
     private func cancelDirectoryWatches() {
@@ -239,24 +241,19 @@ final class ShellDirectoryObservation {
         onChange()
     }
 
-    private func receiveDirectoryChange() {
-        var canonical = CanonicalPaths()
-        let next = Self.directoryRoots(for: recursivePaths, canonical: &canonical)
-        guard next != roots || Self.identities(for: next) != rootIdentities
-            || shallowDirectories(roots: next, canonical: &canonical) != directoryIdentities
-        else { return }
-        sync(paths: paths, recursivePaths: recursivePaths)
-        onChange()
-    }
-
-    private func shallowDirectories(roots: [String], canonical: inout CanonicalPaths) -> [String: FileIdentity] {
+    private func shallowDirectories(roots: [String], canonical: inout CanonicalPaths) -> [String: LinkDirectory] {
         guard watchLinks else { return [:] }
-        let parents = SettingsFileObservationDirectories.linkParents(for: Set(recursivePaths))
-        let candidates = Set(parents.map { canonical.path(for: $0) })
-        return Self.identities(for: candidates.filter { !Self.contains($0, in: roots) })
+        let parents = SettingsFileObservationDirectories.linkEntries(for: Set(recursivePaths))
+        var directories: [String: LinkDirectory] = [:]
+        for (parent, entries) in parents {
+            let path = canonical.path(for: parent)
+            guard !Self.contains(path, in: roots), let identity = Self.identity(for: path) else { continue }
+            directories[path, default: LinkDirectory(identity: identity, entries: [])].entries.formUnion(entries)
+        }
+        return directories
     }
 
-    private func makeDirectoryWatch(_ path: String) -> DirectoryWatch? {
+    private func makeDirectoryWatch(_ path: String, directory: LinkDirectory) -> DirectoryWatch? {
         let descriptor = openDirectory(path)
         guard descriptor >= 0 else { return nil }
         var status = stat()
@@ -264,24 +261,32 @@ final class ShellDirectoryObservation {
             close(descriptor)
             return nil
         }
+        let identity = FileIdentity(deviceID: UInt64(status.st_dev), inode: UInt64(status.st_ino))
         let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: descriptor, eventMask: [.write, .delete, .rename], queue: .main
+            fileDescriptor: descriptor, eventMask: [.write, .delete, .rename], queue: .global(qos: .utility)
         )
-        source.setEventHandler { [weak self] in self?.receiveDirectoryChange() }
-        source.setCancelHandler { close(descriptor) }
+        source.setEventHandler { @Sendable [weak self] in
+            guard Self.identity(for: path) != identity || !directory.entries.allSatisfy(\.isCurrent) else { return }
+            Task { @MainActor [weak self] in
+                guard let self, directoryWatches[path]?.directory == directory else { return }
+                sync(paths: paths, recursivePaths: recursivePaths)
+                onChange()
+            }
+        }
+        source.setCancelHandler { @Sendable in close(descriptor) }
         source.resume()
-        return DirectoryWatch(
-            source: source, identity: FileIdentity(deviceID: UInt64(status.st_dev), inode: UInt64(status.st_ino))
-        )
+        return DirectoryWatch(source: source, directory: directory)
+    }
+
+    private nonisolated static func identity(for path: String) -> FileIdentity? {
+        var status = stat()
+        guard fstatat(AT_FDCWD, path, &status, 0) == 0, status.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return FileIdentity(deviceID: UInt64(status.st_dev), inode: UInt64(status.st_ino))
     }
 
     private static func identities(for paths: some Sequence<String>) -> [String: FileIdentity] {
         var identities: [String: FileIdentity] = [:]
-        for path in paths {
-            var status = stat()
-            guard fstatat(AT_FDCWD, path, &status, 0) == 0, status.st_mode & S_IFMT == S_IFDIR else { continue }
-            identities[path] = FileIdentity(deviceID: UInt64(status.st_dev), inode: UInt64(status.st_ino))
-        }
+        for path in paths { identities[path] = identity(for: path) }
         return identities
     }
 
