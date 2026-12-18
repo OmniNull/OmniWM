@@ -36,6 +36,84 @@ final class ShellDirectoryObservationTests: XCTestCase {
         XCTAssertEqual(Set(entries.filter { !$0.isCurrent }.map { $0.url.path }), [config.path, missing.path])
     }
 
+    func testRepairingAFileBlockingTheLinkedDirectoryStartsObservation() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let link = root.appendingPathComponent("apps")
+        let blocker = root.appendingPathComponent("storage")
+        try Data().write(to: blocker)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "storage/apps")
+        let ready = expectation(description: "Repaired apps directory is watched")
+        let observation = ShellDirectoryObservation(watchLinks: true) {}
+        observation.onNativeObservationReady = { ready.fulfill() }
+        defer { observation.cancel() }
+        observation.sync(paths: [link], recursivePaths: [link])
+        XCTAssertNil(observation.retryTimer)
+        XCTAssertFalse(observation.isUsingNativeObservation)
+
+        try FileManager.default.moveItem(at: blocker, to: root.appendingPathComponent("previous"))
+        _ = try directory("storage/apps", in: root)
+        await fulfillment(of: [ready], timeout: failureBound)
+        XCTAssertTrue(observation.isUsingNativeObservation)
+    }
+
+    func testRetargetBetweenResolutionAndOpeningParentStartsTheCurrentStream() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try directory("first", in: root)
+        let second = try directory("second", in: root)
+        let link = root.appendingPathComponent("current")
+        let replacement = root.appendingPathComponent("replacement")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: first)
+        try FileManager.default.createSymbolicLink(at: replacement, withDestinationURL: second)
+        let ready = expectation(description: "Retarget during watch setup is not lost")
+        var switched = false
+        let observation = ShellDirectoryObservation(watchLinks: true, startStream: { stream in
+            let started = FSEventStreamStart(stream)
+            if started, FSEventStreamCopyPathsBeingWatched(stream) as? [String] == [second.path] { ready.fulfill() }
+            return started
+        }, openDirectory: { path in
+            if !switched, path == root.path {
+                switched = true
+                XCTAssertEqual(rename(replacement.path, link.path), 0)
+            }
+            return Darwin.open(path, O_EVTONLY)
+        }) {}
+        defer { observation.cancel() }
+        observation.sync(paths: [link], recursivePaths: [link])
+        await fulfillment(of: [ready], timeout: failureBound)
+        XCTAssertTrue(observation.isUsingNativeObservation)
+    }
+
+    func testResyncReopensAParentReplacedDuringOpen() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let content = try directory("content", in: root)
+        let other = try directory("other", in: root)
+        let link = root.appendingPathComponent("current")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: content)
+        var attempts = 0
+        let observation = ShellDirectoryObservation(watchLinks: true, openDirectory: { path in
+            attempts += 1
+            return Darwin.open(attempts == 1 ? other.path : path, O_EVTONLY)
+        }) {}
+        defer { observation.cancel() }
+
+        observation.sync(paths: [link], recursivePaths: [link])
+        observation.sync(paths: [link], recursivePaths: [link])
+        XCTAssertEqual(attempts, 2)
+    }
+
+    func testStableLookupFailureDoesNotInvalidateParent() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let child = try directory("child", in: root)
+        XCTAssertEqual(chmod(root.path, 0o600), 0)
+        defer { XCTAssertEqual(chmod(root.path, 0o700), 0) }
+        let entries = SettingsFileObservationDirectories.linkEntries(for: [child])
+        XCTAssertTrue(entries.values.joined().allSatisfy(\.isCurrent))
+    }
+
     func testLinkedShellContentNeverRecursivelyWatchesAncestors() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }

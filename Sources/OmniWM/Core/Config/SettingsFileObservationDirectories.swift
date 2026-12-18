@@ -5,16 +5,33 @@ import Darwin
 import Foundation
 
 enum SettingsFileObservationDirectories {
+    enum LinkKind: Hashable, Sendable {
+        case unavailable(Int32)
+        case directory
+        case link(String?)
+        case other
+    }
+
     struct LinkEntry: Hashable, Sendable {
         let url: URL
-        let target: String?
+        let kind: LinkKind
+
+        init(url: URL) {
+            self.url = url
+            kind = url.withUnsafeFileSystemRepresentation { path in
+                guard let path else { return .unavailable(EINVAL) }
+                var status = stat()
+                guard Darwin.lstat(path, &status) == 0 else { return .unavailable(errno) }
+                switch status.st_mode & S_IFMT {
+                case S_IFDIR: return .directory
+                case S_IFLNK: return .link(try? FileManager.default.destinationOfSymbolicLink(atPath: url.path))
+                default: return .other
+                }
+            }
+        }
 
         var isCurrent: Bool {
-            if let target {
-                return (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) == target
-            }
-            var status = stat()
-            return Darwin.lstat(url.path, &status) != 0 && errno == ENOENT
+            Self(url: url).kind == kind
         }
     }
 
@@ -37,12 +54,7 @@ enum SettingsFileObservationDirectories {
 }
 
 private struct DirectoryWalk {
-    private enum Entry {
-        case missing
-        case directory(URL)
-        case link(target: String?)
-        case other
-    }
+    private typealias Entry = SettingsFileObservationDirectories.LinkEntry
 
     private struct EntryKey: Hashable {
         let directory: URL
@@ -70,20 +82,24 @@ private struct DirectoryWalk {
                 break
             }
 
-            switch entry(named: component, in: directory) {
-            case .missing:
+            let entry = entry(named: component, in: directory)
+            switch entry.kind {
+            case .unavailable:
+                if linksOnly { linkEntries[directory, default: []].insert(entry) }
                 return directories
             case let .link(target):
+                if linksOnly { linkEntries[directory, default: []].insert(entry) }
                 guard followedLinks < MAXSYMLINKS, let target else { return directories }
                 followedLinks += 1
                 if target.hasPrefix("/") {
                     directory = URL(fileURLWithPath: "/", isDirectory: true)
                 }
                 components.append(contentsOf: (target as NSString).pathComponents.reversed())
-            case let .directory(url):
-                directory = url
+            case .directory:
+                directory.appendPathComponent(component, isDirectory: true)
                 if !linksOnly { directories.insert(directory) }
             case .other:
+                if linksOnly, !components.isEmpty { linkEntries[directory, default: []].insert(entry) }
                 return directories
             }
         }
@@ -94,30 +110,8 @@ private struct DirectoryWalk {
     private mutating func entry(named component: String, in directory: URL) -> Entry {
         let key = EntryKey(directory: directory, component: component)
         if let entry = entries[key] { return entry }
-        let url = directory.appendingPathComponent(component, isDirectory: false)
-        var status = stat()
-        let result = url.withUnsafeFileSystemRepresentation { path in
-            path.map { Darwin.lstat($0, &status) } ?? -1
-        }
-        let entry: Entry = switch result == 0 ? status.st_mode & S_IFMT : nil {
-        case nil:
-            .missing
-        case S_IFDIR:
-            .directory(directory.appendingPathComponent(component, isDirectory: true))
-        case S_IFLNK:
-            .link(target: try? FileManager.default.destinationOfSymbolicLink(atPath: url.path))
-        default:
-            .other
-        }
+        let entry = Entry(url: directory.appendingPathComponent(component, isDirectory: false))
         entries[key] = entry
-        switch entry {
-        case .missing:
-            linkEntries[directory, default: []].insert(.init(url: url, target: nil))
-        case let .link(target?):
-            linkEntries[directory, default: []].insert(.init(url: url, target: target))
-        default:
-            break
-        }
         return entry
     }
 }

@@ -101,11 +101,12 @@ final class ShellDirectoryObservation {
         }
         self.paths = paths
         self.recursivePaths = recursivePaths
+        let parents = watchLinks ? SettingsFileObservationDirectories.linkEntries(for: Set(recursivePaths)) : [:]
         var canonical = CanonicalPaths()
         watchedPaths = Set(Set(paths).map { canonical.path(for: $0) })
         let next = Self.directoryRoots(for: recursivePaths, canonical: &canonical)
         let identities = Self.identities(for: next)
-        let directories = shallowDirectories(roots: next, canonical: &canonical)
+        let directories = shallowDirectories(parents, roots: next, canonical: &canonical)
         if next != roots || identities != rootIdentities {
             stopStream()
             roots = next
@@ -240,10 +241,13 @@ final class ShellDirectoryObservation {
         sync(paths: self.paths, recursivePaths: recursivePaths)
         onChange()
     }
+}
 
-    private func shallowDirectories(roots: [String], canonical: inout CanonicalPaths) -> [String: LinkDirectory] {
-        guard watchLinks else { return [:] }
-        let parents = SettingsFileObservationDirectories.linkEntries(for: Set(recursivePaths))
+extension ShellDirectoryObservation {
+    private func shallowDirectories(
+        _ parents: [URL: Set<SettingsFileObservationDirectories.LinkEntry>],
+        roots: [String], canonical: inout CanonicalPaths
+    ) -> [String: LinkDirectory] {
         var directories: [String: LinkDirectory] = [:]
         for (parent, entries) in parents {
             let path = canonical.path(for: parent)
@@ -262,20 +266,24 @@ final class ShellDirectoryObservation {
             return nil
         }
         let identity = FileIdentity(deviceID: UInt64(status.st_dev), inode: UInt64(status.st_ino))
+        let opened = LinkDirectory(identity: identity, entries: directory.entries)
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor, eventMask: [.write, .delete, .rename], queue: .global(qos: .utility)
         )
-        source.setEventHandler { @Sendable [weak self] in
-            guard Self.identity(for: path) != identity || !directory.entries.allSatisfy(\.isCurrent) else { return }
+        let check = { @Sendable [weak self] (replaced: Bool) in
+            guard replaced || Self.identity(for: path) != identity || !opened.entries.allSatisfy(\.isCurrent)
+            else { return }
             Task { @MainActor [weak self] in
-                guard let self, directoryWatches[path]?.directory == directory else { return }
+                guard let self, directoryWatches[path]?.directory == opened else { return }
                 sync(paths: paths, recursivePaths: recursivePaths)
                 onChange()
             }
         }
+        source.setRegistrationHandler { @Sendable in check(identity != directory.identity) }
+        source.setEventHandler { @Sendable in check(false) }
         source.setCancelHandler { @Sendable in close(descriptor) }
         source.resume()
-        return DirectoryWatch(source: source, directory: directory)
+        return DirectoryWatch(source: source, directory: opened)
     }
 
     private nonisolated static func identity(for path: String) -> FileIdentity? {
