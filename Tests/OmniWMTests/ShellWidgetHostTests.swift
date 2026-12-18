@@ -1041,7 +1041,7 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         let panel = shell.appendingPathComponent("widgets/panel", isDirectory: true)
         try FileManager.default.createDirectory(at: panel, withIntermediateDirectories: true)
         try Data("""
-        function render(ctx) return ui.box{ w = 10, h = 10 } end
+        function render(ctx) return ui.box{ w = 80, h = 10 } end
         function popout(ctx) return ui.box{ w = 50, h = 30 } end
         """.utf8).write(to: panel.appendingPathComponent("init.luau"))
         let clicker = shell.appendingPathComponent("widgets/clicker", isDirectory: true)
@@ -1070,24 +1070,36 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
                 host.widgets["panel"]?.instances[bar]?.surface?.screenAnchor?.frame
             )
         }
-        let button = ShellAnchor(
-            frame: CGRect(x: screen.frame.midX, y: screen.frame.midY, width: 20, height: 20),
-            level: .statusBar
-        )
-        XCTAssertNotEqual(button.frame, try slot())
+        let surface = try XCTUnwrap(clicked.instances[bar]?.surface)
+        let handle = surface.element(at: CGPoint(x: 5, y: 5)) { _ in true }
+        XCTAssertNotEqual(handle, .none)
+        let button = surface.anchor(of: handle)
+        XCTAssertGreaterThan(abs(button.frame.midX - (try slot().midX)), 2)
         let action = try XCTUnwrap(clicked.text.strings.firstIndex(of: "shell toggle panel"))
-        let click = ShellClick(
+        var click = ShellClick(
             action: UInt32(action),
             opensPopout: false,
             anchor: button,
             event: ShellEvent(button: .left, modifiers: [])
         )
+        click.source = handle
 
         host.perform(click, view: .bar, key: bar, for: clicked)
         XCTAssertEqual(host.popout?.widget, "panel")
-        XCTAssertEqual(host.popout?.anchor.frame, button.frame)
         XCTAssertEqual(host.popoutOpener, bar)
+        let shown = try XCTUnwrap(host.popout)
+        await waitForApply(to: [shown.surface]) { shown.panel.isVisible }
+        let opened = shown.panel.frame
+        XCTAssertEqual(opened.midX, button.frame.midX, accuracy: 1)
+        primary.panel.setFrame(primary.panel.frame.offsetBy(dx: 300, dy: 0), display: false)
+        shown.refreshAnchor()
+        XCTAssertEqual(shown.panel.frame.midX, opened.midX + 300, accuracy: 1)
         host.perform(click, view: .bar, key: bar, for: clicked)
+        XCTAssertNil(host.popout)
+
+        host.perform(click, view: .bar, key: bar, for: clicked)
+        host.popoutOpener = ShellBarKey(monitor: display.id, island: .secondary)
+        host.removeSurfaces(for: display.id, island: .secondary)
         XCTAssertNil(host.popout)
 
         host.perform(click, view: .popout, key: bar, for: clicked)

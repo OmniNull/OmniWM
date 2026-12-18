@@ -83,6 +83,7 @@ extension ShellWidgetHost {
             let key = ShellBarKey(monitor: monitor.id, placement: .island)
             guard let data = islandData[key]?.surface, let instance = state.instances[key] else { continue }
             if let existing = islandWindows[monitor.id], existing.surface.scale != monitor.backingScale {
+                if popoutOpener == key { closePopout() }
                 releaseIslandFocus(on: monitor.id, restore: true)
                 existing.close()
                 islandWindows[monitor.id] = nil
