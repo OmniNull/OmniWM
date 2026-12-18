@@ -248,10 +248,12 @@ final class ShellDirectoryObservation {
 
 extension ShellDirectoryObservation {
     private func validateRoots() {
+        let entries = directoryWatches.values.flatMap { $0.directory.entries }
         DispatchQueue.global(qos: .utility).async { [weak self, recursivePaths, roots, rootIdentities, generation] in
+            let entriesMatch = entries.allSatisfy(\.isCurrent)
             var canonical = CanonicalPaths()
             let current = Self.directoryRoots(for: recursivePaths, canonical: &canonical)
-            guard current != roots || Self.identities(for: current) != rootIdentities else { return }
+            guard !entriesMatch || current != roots || Self.identities(for: current) != rootIdentities else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.generation == generation, self.recursivePaths == recursivePaths else { return }
                 sync(paths: paths, recursivePaths: recursivePaths)
