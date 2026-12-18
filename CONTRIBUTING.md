@@ -80,7 +80,11 @@ swift test
 
 `make verify` checks formatting, lint, and the build. **It does not run tests.** See [verification](#verification) for runtime changes and website checks.
 
-Commit your change, push your branch to your fork, and open a pull request targeting **`OmniNull/OmniWM:main`**. A draft PR is welcome when you want early feedback. Explain the problem, the resulting behavior, and what you verified; say what you could not check and why.
+Commit your change, push your branch to your fork, and open a draft pull request targeting **`OmniNull/OmniWM:main`**. Explain the problem, the resulting behavior, and what you verified. Say what you could not check and why.
+
+If you open a PR as ready, GitHub Actions converts it to a draft shortly after you open it. When your changes are complete, click **Ready for review**.
+
+Please pause pushes during review. Add requested fixes as new commits so reviewers can see what changed. Avoid force-pushing or rebasing while a review is in progress. If you need to keep working, convert the PR back to a draft and mark it ready again when you finish.
 
 ## Everyday Commands
 
