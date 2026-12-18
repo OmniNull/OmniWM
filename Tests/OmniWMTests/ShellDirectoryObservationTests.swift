@@ -114,6 +114,23 @@ final class ShellDirectoryObservationTests: XCTestCase {
         XCTAssertTrue(entries.values.joined().allSatisfy(\.isCurrent))
     }
 
+    func testBlockedHelperDoesNotWidenTheRecursiveWatch() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = try directory("shell", in: root)
+        try Data().write(to: root.appendingPathComponent("storage"))
+        try Data("return require('../storage/helper')".utf8).write(to: shell.appendingPathComponent("shell.luau"))
+
+        XCTAssertThrowsError(try ShellConfigurationInputs.load(in: shell)) { error in
+            guard let failure = error as? ShellBarLayout.Unreadable else { return XCTFail(error.localizedDescription) }
+            XCTAssertTrue(failure.helperFiles.contains { $0.path.hasSuffix("/storage/helper.luau") })
+            let recovery = ShellConfigurationInputs.recoveryPaths(
+                shell, config: ShellConfig(), previous: nil, attempted: failure.helperFiles
+            )
+            XCTAssertFalse(recovery.recursivePaths.contains { $0.path == root.path })
+        }
+    }
+
     func testLinkedShellContentNeverRecursivelyWatchesAncestors() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }

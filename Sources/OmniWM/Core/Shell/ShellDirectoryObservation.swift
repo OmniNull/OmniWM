@@ -99,6 +99,7 @@ final class ShellDirectoryObservation {
             cancel()
             return
         }
+        let inputsChanged = self.recursivePaths != recursivePaths
         self.paths = paths
         self.recursivePaths = recursivePaths
         let parents = watchLinks ? SettingsFileObservationDirectories.linkEntries(for: Set(recursivePaths)) : [:]
@@ -107,7 +108,8 @@ final class ShellDirectoryObservation {
         let next = Self.directoryRoots(for: recursivePaths, canonical: &canonical)
         let identities = Self.identities(for: next)
         let directories = shallowDirectories(parents, roots: next, canonical: &canonical)
-        if next != roots || identities != rootIdentities {
+        let rootsChanged = next != roots || identities != rootIdentities
+        if rootsChanged {
             stopStream()
             roots = next
             rootIdentities = identities
@@ -131,6 +133,7 @@ final class ShellDirectoryObservation {
             }
             directoryWatches[path] = watch
         }
+        if !directoryWatches.isEmpty, inputsChanged || rootsChanged || opening > 0 { validateRoots() }
         if roots.isEmpty {
             if directoryWatches.isEmpty {
                 retry()
@@ -244,6 +247,19 @@ final class ShellDirectoryObservation {
 }
 
 extension ShellDirectoryObservation {
+    private func validateRoots() {
+        DispatchQueue.global(qos: .utility).async { [weak self, recursivePaths, roots, rootIdentities, generation] in
+            var canonical = CanonicalPaths()
+            let current = Self.directoryRoots(for: recursivePaths, canonical: &canonical)
+            guard current != roots || Self.identities(for: current) != rootIdentities else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == generation, self.recursivePaths == recursivePaths else { return }
+                sync(paths: paths, recursivePaths: recursivePaths)
+                onChange()
+            }
+        }
+    }
+
     private func shallowDirectories(
         _ parents: [URL: Set<SettingsFileObservationDirectories.LinkEntry>],
         roots: [String], canonical: inout CanonicalPaths
@@ -292,7 +308,7 @@ extension ShellDirectoryObservation {
         return FileIdentity(deviceID: UInt64(status.st_dev), inode: UInt64(status.st_ino))
     }
 
-    private static func identities(for paths: some Sequence<String>) -> [String: FileIdentity] {
+    private nonisolated static func identities(for paths: some Sequence<String>) -> [String: FileIdentity] {
         var identities: [String: FileIdentity] = [:]
         for path in paths { identities[path] = identity(for: path) }
         return identities
@@ -319,7 +335,7 @@ extension ShellDirectoryObservation {
         return false
     }
 
-    private static func directoryRoots(for paths: [URL], canonical: inout CanonicalPaths) -> [String] {
+    private nonisolated static func directoryRoots(for paths: [URL], canonical: inout CanonicalPaths) -> [String] {
         let directories = Set(Set(paths).compactMap { url -> String? in
             guard let resolved = canonical.url(for: url) else { return nil }
             var isDirectory: ObjCBool = false
@@ -337,7 +353,7 @@ extension ShellDirectoryObservation {
         return roots
     }
 
-    private static func contains(_ path: String, in roots: [String]) -> Bool {
+    private nonisolated static func contains(_ path: String, in roots: [String]) -> Bool {
         roots.contains { path == $0 || path.hasPrefix($0 + "/") }
     }
 }
