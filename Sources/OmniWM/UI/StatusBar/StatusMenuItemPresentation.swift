@@ -16,6 +16,7 @@ extension StatusMenuItem {
         case .diagnostics: "Diagnostics"
         case .helpLinks: "Help & Links"
         case .sponsors: "Omni Sponsors"
+        case .relaunch: "Relaunch OmniWM"
         }
     }
 
@@ -31,6 +32,7 @@ extension StatusMenuItem {
         case .diagnostics: "stethoscope"
         case .helpLinks: "questionmark.circle"
         case .sponsors: "sparkles"
+        case .relaunch: "arrow.clockwise"
         }
     }
 }

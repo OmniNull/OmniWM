@@ -224,6 +224,9 @@ final class AppSelfUpdaterTests: XCTestCase {
             )
             let relaunching = try XCTUnwrap(updater)
             try relaunching.relaunch()
+            let pending = relaunching.suspendedRelaunch
+            try relaunching.relaunch()
+            XCTAssertEqual(relaunching.suspendedRelaunch, pending)
             XCTAssertEqual(getpgid(relaunching.suspendedRelaunch), relaunching.suspendedRelaunch)
             relaunchReturned.value = true
             await fulfillment(of: [quitReturned], timeout: failureBound)

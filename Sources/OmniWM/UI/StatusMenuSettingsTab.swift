@@ -20,7 +20,7 @@ struct StatusMenuSettingsTab: View {
                     .settingsField(.statusMenuShowMenuItems)
                     .id("Show OmniWM Items")
                 SettingsCaption(
-                    "Show Controls is the master switch for the controls grid. OmniWM Items are Settings, App Rules, updates, and the Advanced, Diagnostics, and Help pages; Quit always stays available."
+                    "Show Controls toggles the controls grid. Show OmniWM Items toggles menu actions like Settings and Relaunch OmniWM. Quit OmniWM always stays available."
                 )
             }
             Section("Controls") {

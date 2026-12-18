@@ -127,15 +127,14 @@ final class AppSelfUpdater: AppUpdateInstalling {
     }
 
     func relaunch() throws {
+        guard relaunchObserver == nil else { return }
         suspendedRelaunch = try Self.spawnSuspended(
             opener, arguments: ["-n", bundleURL.path, "--args", AppRelaunch.argument, String(processIdentifier)]
         )
-        if relaunchObserver == nil {
-            relaunchObserver = NotificationCenter.default.addObserver(
-                forName: NSApplication.willTerminateNotification, object: nil, queue: nil
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.resumeRelaunch() }
-            }
+        relaunchObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resumeRelaunch() }
         }
         scheduleOnMainRunLoop { [self] in
             terminate()
