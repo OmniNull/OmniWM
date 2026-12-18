@@ -1214,12 +1214,14 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         count: Int,
         loaded widget: String? = nil
     ) async {
-        let widgets = { manager.barsByMonitor[monitor.id]?.model.snapshot.shellWidgets.count }
+        let widgets = { manager.barsByMonitor[monitor.id]?.model.snapshot.shellWidgets ?? [] }
         await waitForBarModel(
-            of: manager, on: monitor, "\(count) shell widgets on \(monitor.name), have \(String(describing: widgets()))"
+            of: manager, on: monitor, "\(count) shell widgets on \(monitor.name), have \(widgets().map(\.id))"
         ) {
-            if let widget, manager.shellHost?.widgets[widget]?.package == nil { return false }
-            return (widgets() ?? 0) >= count
+            let slots = widgets()
+            guard slots.count >= count else { return false }
+            guard let widget else { return true }
+            return manager.shellHost?.widgets[widget]?.package != nil && slots.contains { $0.id == widget }
         }
     }
 
