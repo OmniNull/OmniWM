@@ -116,6 +116,7 @@ extension ShellWidgetHost {
 
     func closeIslands() {
         if let monitor = focusedIsland { releaseIslandFocus(on: monitor, restore: true) }
+        if popoutOpener?.placement == .island { closePopout() }
         for island in islandWindows.values { island.close() }
         islandWindows.removeAll()
         updateIslandInputMonitoring()

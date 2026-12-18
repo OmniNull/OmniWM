@@ -1102,6 +1102,11 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         host.removeSurfaces(for: display.id, island: .secondary)
         XCTAssertNil(host.popout)
 
+        host.perform(click, view: .bar, key: bar, for: clicked)
+        host.popoutOpener = ShellBarKey(monitor: display.id, placement: .island)
+        host.closeIslands()
+        XCTAssertNil(host.popout)
+
         host.perform(click, view: .popout, key: bar, for: clicked)
         XCTAssertEqual(host.popout?.widget, "panel")
         XCTAssertEqual(host.popout?.anchor.frame, try slot())
