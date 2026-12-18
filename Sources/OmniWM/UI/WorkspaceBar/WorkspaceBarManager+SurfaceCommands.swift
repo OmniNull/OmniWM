@@ -50,7 +50,7 @@ extension WorkspaceBarManager {
                 performShellRequest(command, origin: origin, useOriginMonitor: true)
             case let .toggle(target):
                 if shellHost?.toggle(target, on: origin.monitor) != true {
-                    report("shell toggle: no widget or drawer named \"\(target)\"")
+                    report("shell toggle: no available drawer, island or popout named \"\(target)\"")
                 }
             case let .trigger(target, name, value):
                 if shellHost?.trigger(target, name: name, value: value) != true {

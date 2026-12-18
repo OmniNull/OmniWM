@@ -129,7 +129,7 @@ extension ShellWidgetHost {
         case let .notifications(command): perform(command)
         case let .toggle(widget):
             if !toggle(widget, on: origin.monitor) {
-                reportMissing("shell toggle: no widget or drawer named \"\(widget)\"", for: state)
+                reportMissing("shell toggle: no available drawer, island or popout named \"\(widget)\"", for: state)
             }
         case let .trigger(widget, name, value):
             if !trigger(widget, name: name, value: value) {
@@ -276,7 +276,7 @@ extension ShellWidgetHost {
         anchor explicit: ShellAnchor? = nil,
         drawer: ShellPopoutDrawer? = nil
     ) -> Bool {
-        guard let state = widgets[name] else { return false }
+        guard let state = widgets[name], state.declaration.hasPopout else { return false }
         if popout?.widget == name {
             closePopout()
             return true
