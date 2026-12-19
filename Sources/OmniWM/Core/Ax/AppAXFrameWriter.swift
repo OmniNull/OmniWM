@@ -19,6 +19,9 @@ func applyClosingFrameWriteRequest(
         AXWindowService.setFrame($0, frame: $1, currentFrameHint: $2, verify: $3)
     }
 ) -> AXClosingFrameWriteOutcome {
+    if ExternalClaimGate.shared.claims(window: request.target.expectedWindow) {
+        return .ineligible
+    }
     guard !isCancelled(),
           generations.isCurrent(request.generation, for: request.target.animationId)
     else {

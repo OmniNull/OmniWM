@@ -151,6 +151,9 @@ struct AppAXFrameBatchWriter {
         for request: AppAXFrameWriteRequest,
         isCancelled: () -> Bool
     ) -> AXFrameWriteFailureReason? {
+        if ExternalClaimGate.shared.claims(window: request.expectedWindow) {
+            return .suppressed
+        }
         if isCancelled() || !generations.isCurrent(request.generation, for: request.windowId) {
             return .cancelled
         }
