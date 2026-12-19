@@ -24,7 +24,8 @@ enum ShellHostCommit {
     private static var awaiting: Set<ObjectIdentifier> = []
     private static var expired = false
     private static var reopened = false
-    private static var generation = 0
+    private static var waited = false
+    private(set) static var generation = 0
     static let hostWait: CFTimeInterval = 0.05
     static var run: (@escaping @Sendable () -> Void) -> Void = { ShellLayerScene.engineQueue.async(execute: $0) }
     static func holds(_ scene: ShellLayerScene) -> Bool {
@@ -48,13 +49,16 @@ enum ShellHostCommit {
         if let scene {
             holding.insert(ObjectIdentifier(scene))
             if awaitingHost {
-                if expired, !reopened {
-                    reopened = true
-                    expired = false
-                    generation &+= 1
-                } else if awaiting.isEmpty, !expired {
+                if expired || (awaiting.isEmpty && waited) {
+                    if !reopened {
+                        reopened = true
+                        expired = false
+                        generation &+= 1
+                    }
+                } else if awaiting.isEmpty {
                     generation &+= 1
                 }
+                waited = true
                 awaiting.insert(ObjectIdentifier(scene))
                 let held = generation
                 DispatchQueue.main.asyncAfter(deadline: .now() + hostWait) {
@@ -100,6 +104,7 @@ enum ShellHostCommit {
         awaiting = []
         expired = false
         reopened = false
+        waited = false
         let items = work
         work = []
         holding = []

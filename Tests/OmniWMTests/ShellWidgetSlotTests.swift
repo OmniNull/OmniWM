@@ -285,6 +285,15 @@ final class ShellWidgetSlotTests: XCTestCase {
         placed.widget.render(ShellBarData())
         XCTAssertTrue(ShellHostCommit.releases, "a wait reopens once, so renders can't defer it forever")
         ShellHostCommit.flush()
+        placed.widget.render(ShellBarData())
+        placed.clip.setFrameOrigin(CGPoint(x: placed.clip.frame.minX, y: placed.clip.frame.minY - 1))
+        placed.widget.render(ShellBarData())
+        let reopened = ShellHostCommit.generation
+        placed.clip.setFrameOrigin(CGPoint(x: placed.clip.frame.minX, y: placed.clip.frame.minY - 1))
+        placed.widget.render(ShellBarData())
+        XCTAssertTrue(ShellHostCommit.awaitsHost(scene))
+        XCTAssertEqual(ShellHostCommit.generation, reopened, "a move and a render can't restart the deadline twice")
+        ShellHostCommit.flush()
         XCTAssertFalse(ShellHostCommit.holds(scene))
 
         let leading = try placedSurface(animate: "spring", width: "40 + n", lane: .leading)
