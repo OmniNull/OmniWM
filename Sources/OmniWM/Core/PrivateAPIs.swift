@@ -132,6 +132,9 @@ func makeKeyWindow(psn: inout ProcessSerialNumber, windowId: UInt32) -> Bool {
 }
 
 func focusWindow(pid: pid_t, windowId: UInt32) {
+    guard !ExternalClaimGate.shared.claims(
+        windowID: windowId, ownerPID: pid
+    ) else { return }
     var psn = ProcessSerialNumber()
     guard getProcessForPID(pid, &psn) == noErr else {
         FallbackFiringRecorder.shared.note(.skylight, "getProcessForPIDFailed")
@@ -146,6 +149,9 @@ func focusWindow(pid: pid_t, windowId: UInt32) {
 
 @discardableResult
 func deactivateSameAppWindow(pid: pid_t, windowId: UInt32) -> Bool {
+    guard !ExternalClaimGate.shared.claims(
+        windowID: windowId, ownerPID: pid
+    ) else { return false }
     var psn = ProcessSerialNumber()
     guard getProcessForPID(pid, &psn) == noErr else {
         FallbackFiringRecorder.shared.note(.skylight, "getProcessForPIDFailed")
@@ -165,6 +171,9 @@ func activateAndFocusSameAppWindow(
     windowId: UInt32,
     windowRef _: AXUIElement
 ) -> Bool {
+    guard !ExternalClaimGate.shared.claims(
+        windowID: windowId, ownerPID: pid
+    ) else { return false }
     var psn = ProcessSerialNumber()
     guard getProcessForPID(pid, &psn) == noErr else {
         FallbackFiringRecorder.shared.note(.skylight, "getProcessForPIDFailed")

@@ -143,5 +143,10 @@ final class ExternalClaimGateTests: XCTestCase {
         XCTAssertEqual(result.failureReason, .suppressed)
         XCTAssertFalse(AXWindowService.unminimize(axRef))
         XCTAssertFalse(AXWindowService.setNativeFullscreen(axRef, fullscreen: true))
+        XCTAssertFalse(deactivateSameAppWindow(pid: pid, windowId: UInt32(token.windowId)))
+        XCTAssertFalse(activateAndFocusSameAppWindow(
+            pid: pid, windowId: UInt32(token.windowId), windowRef: axRef.element
+        ))
+        focusWindow(pid: pid, windowId: UInt32(token.windowId))
     }
 }
