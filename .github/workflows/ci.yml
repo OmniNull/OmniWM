@@ -271,7 +271,7 @@ jobs:
     name: Tests (${{ matrix.name }})
     needs: [changes, verify]
     if: ${{ !cancelled() && needs.changes.outputs.tests == 'true' && needs.verify.result == 'success' }}
-    runs-on: *macos-runner
+    runs-on: ${{ matrix.unlocked && 'blacksmith-12vcpu-macos-26' || 'blacksmith-12vcpu-macos-27' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -282,6 +282,7 @@ jobs:
           ref: ${{ needs.changes.outputs.source-sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup-audio
+        if: matrix.unlocked != true
       - uses: ./.github/actions/setup-swift
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -298,7 +299,22 @@ jobs:
           echo "$PWD/.cache/flake-tools/bin" >> "$GITHUB_PATH"
           .cache/flake-tools/bin/fish --version
           .cache/flake-tools/bin/nu --version
+      - name: Require the unlocked desktop cases on macOS 26
+        if: matrix.unlocked
+        timeout-minutes: 5
+        shell: bash
+        env:
+          PATTERN: ${{ matrix.pattern }}
+        run: |
+          set -euo pipefail
+          runtime="$(~/.swiftly/bin/swift -print-target-info |
+            python3 -c 'import json, sys; print(json.load(sys.stdin)["paths"]["runtimeResourcePath"])')/macosx"
+          test -f "$runtime/libswift_Concurrency.dylib"
+          DYLD_LIBRARY_PATH="$runtime" ~/.swiftly/bin/swift test --skip-build --build-system swiftbuild \
+            --arch arm64 --scratch-path .build/ci --filter "$PATTERN" 2>&1 | tee "$RUNNER_TEMP/desktop.log"
+          python3 Scripts/ci_test_plan.py verify-unlocked < "$RUNNER_TEMP/desktop.log"
       - name: Run the test group
+        if: matrix.unlocked != true
         id: suite
         env:
           FLAG: ${{ matrix.flag }}

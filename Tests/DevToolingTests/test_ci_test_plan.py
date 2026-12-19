@@ -73,6 +73,46 @@ class CITestPlanTests(unittest.TestCase):
         self.assertEqual(self.plan("Tests/OmniWMTests/AlphaTests.swift", "Package.swift"), plan_module.full(self.root))
         self.assertEqual(self.plan("Tests/OmniWMTests/Fixtures/a.json"), plan_module.full(self.root))
 
+    def test_push_keeps_every_shard_and_repeats_only_the_desktop_cases(self):
+        result = subprocess.run(
+            [sys.executable, SCRIPT, "push"], input="", capture_output=True, text=True, check=True
+        )
+        outputs = dict(line.split("=", 1) for line in result.stdout.splitlines())
+        *regular, desktop = json.loads(outputs["matrix"])["include"]
+        self.assertEqual(regular, plan_module.full())
+        self.assertIs(desktop["unlocked"], True)
+        self.assertFalse(desktop["shells"])
+        self.assertEqual(desktop["flag"], "--filter")
+        for case in plan_module.UNLOCKED_TESTS:
+            self.assertRegex(case, desktop["pattern"])
+            self.assertNotRegex(case + "Extra", desktop["pattern"])
+            self.assertNotRegex(case.replace(".", "_"), desktop["pattern"])
+            self.assertNotRegex(case.split("/")[0] + "/testUnrelated", desktop["pattern"])
+
+    def test_only_relevant_selections_add_the_desktop_group(self):
+        for groups in ([], self.plan("Tests/OmniWMTests/AlphaTests.swift")):
+            self.assertEqual(plan_module.with_unlocked_desktop(groups), groups)
+        for suite in ("StatusMenuPanelTests", "ShellSurfaceDesktopTests"):
+            path = f"Tests/OmniWMTests/{suite}.swift"
+            (self.root / path).write_text(f"final class {suite}: XCTestCase {{}}\n")
+            groups = self.plan(path)
+            *regular, desktop = plan_module.with_unlocked_desktop(groups)
+            self.assertEqual(regular, groups)
+            self.assertTrue(desktop["unlocked"])
+
+    def test_desktop_run_requires_both_unlocked_markers_and_each_pass_once(self):
+        widget = "Hidden menu Flex delivery, desktop locked=false"
+        menu = "Status menu reentry after Escape, session allows key window=true"
+        cases = [f"Test Case '-[{case.replace('/', ' ')}]' passed (" for case in plan_module.UNLOCKED_TESTS]
+        plan_module.verify_unlocked("\n".join([widget, menu, *reversed(cases)]))
+        for markers in ([widget], [menu], [widget.replace("false", "true"), menu],
+                        [widget, menu.replace("true", "false")], [widget, menu, widget.replace("false", "true")]):
+            with self.assertRaisesRegex(SystemExit, "unlocked desktop"):
+                plan_module.verify_unlocked("\n".join([*markers, *cases]))
+        for wrong in (cases[1:], [*cases, cases[0]], [*cases[1:], cases[-1]], [*cases[1:], "Test Case '-[Other test]' passed ("]):
+            with self.assertRaisesRegex(SystemExit, "exactly"):
+                plan_module.verify_unlocked("\n".join([widget, menu, *wrong]))
+
     def test_test_only_changes_run_the_suites_that_reach_them(self):
         self.assertEqual(self.selected("Tests/OmniWMTests/AlphaTests.swift"), r"OmniWMTests\.(AlphaTests|BetaTests)/")
         self.assertEqual(self.selected("Tests/OmniWMTests/GammaTests.swift"), r"OmniWMTests\.(GammaTests)/")
@@ -160,6 +200,8 @@ class CITestPlanTests(unittest.TestCase):
             "Tests (shard 1)\tRun\t2026Z \t Executed 2 tests, with 1 failure (0 unexpected) in 0.2 (0.2) seconds",
             "Tests (shard 1)\tRun\t2026Z Test Suite 'OmniWMPackageTests.xctest' passed at 2026-11-01 14:21:40.",
             "Tests (shard 1)\tRun\t2026Z \t Executed 8 tests, with 1 failure (0 unexpected) in 12.54 (12.6) seconds",
+            f"Tests ({plan_module.UNLOCKED_GROUP})\tRun\t2026Z Test Suite 'AlphaTests' passed at 2026-11-01 14:21:39.",
+            f"Tests ({plan_module.UNLOCKED_GROUP})\tRun\t2026Z \t Executed 1 test, with 0 failures in 0.2 (0.2) seconds",
         ])
         self.assertEqual(plan_module.measured_seconds(log), {"AlphaTests": 12.3, "BetaTests": 0.2})
 

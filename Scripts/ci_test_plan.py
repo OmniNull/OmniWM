@@ -17,6 +17,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TEST_TARGETS = ("OmniWMTests", "OmniWMCatalogTests")
 SHARDS = 4
+UNLOCKED_GROUP = "unlocked desktop"
+UNLOCKED_TESTS = (
+    "OmniWMTests.ShellSurfaceDesktopTests/testHiddenMenuDesktopActionsReachItsOwnPopoutAndStore",
+    "OmniWMTests.StatusMenuPanelTests/testHardwareArrowKeyMovesMenuFocus",
+    "OmniWMTests.StatusMenuPanelTests/testPointerFocusSwitchesLevelsWithoutMovingKeyStatus",
+    "OmniWMTests.StatusMenuPanelTests/testArrowKeysMoveTheKeyboardBetweenLevelsOfTheKeyPanel",
+    "OmniWMTests.StatusMenuPanelTests/testEscapeFromAClickedSubmenuRestoresFocusOnlyWhenKey",
+)
 SHELL_SUITES = {
     "OmniWMTests.CLICompletionSelectorTests", "OmniWMTests.CLICompletionTemplateTests",
     "OmniWMTests.LauncherExecutionTests", "OmniWMTests.LauncherTerminalLiveTests",
@@ -169,10 +177,31 @@ def plan(paths, event, root=ROOT):
     return selected(names, cases)
 
 
+def with_unlocked_desktop(groups):
+    if not any(group["flag"] == "--skip" or any(re.search(group["pattern"], case) for case in UNLOCKED_TESTS)
+               for group in groups):
+        return groups
+    exact = "^(" + "|".join(map(re.escape, UNLOCKED_TESTS)) + ")$"
+    return [*groups, {"name": UNLOCKED_GROUP, "flag": "--filter", "pattern": exact,
+                      "shells": False, "unlocked": True}]
+
+
+def verify_unlocked(log):
+    locked = re.findall(r"Hidden menu Flex delivery, desktop locked=(\w+)", log)
+    key = re.findall(r"Status menu reentry after Escape, session allows key window=(\w+)", log)
+    if locked != ["false"] or key != ["true"]:
+        raise SystemExit("The macOS 26 runner did not confirm an unlocked desktop for both menu and widget tests.")
+    passes = re.findall(r"Test Case '-\[([^ ]+) ([^\]]+)\]' passed \(", log)
+    if sorted(f"{suite}/{test}" for suite, test in passes) != sorted(UNLOCKED_TESTS):
+        raise SystemExit("The unlocked desktop run did not pass exactly the required test cases.")
+
+
 def measured_seconds(log):
     measured = {}
     suite = None
     for line in log.splitlines():
+        if line.startswith(f"Tests ({UNLOCKED_GROUP})\t"):
+            continue
         if match := SUITE_END.search(line):
             suite = match[1]
         elif suite and (match := EXECUTED.search(line)):
@@ -187,6 +216,9 @@ def refreshed(existing, log):
 
 
 def main():
+    if sys.argv[1:] == ["verify-unlocked"]:
+        verify_unlocked(sys.stdin.read())
+        return
     if sys.argv[1:] == ["seconds"]:
         path = ROOT / "Scripts/ci-suite-seconds.json"
         staged = path.with_suffix(".tmp")
@@ -194,6 +226,7 @@ def main():
         staged.replace(path)
         return
     groups = plan(sys.stdin.read().splitlines(), sys.argv[1] if len(sys.argv) > 1 else "pull_request")
+    groups = with_unlocked_desktop(groups)
     print(f"tests={'true' if groups else 'false'}")
     print(f"matrix={json.dumps({'include': groups or full()})}")
 
