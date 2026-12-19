@@ -14,6 +14,12 @@ final class ExternalClaimCoordinator {
         let originalState: WindowState?
     }
 
+    private struct PendingAdoption {
+        let releasedAt: UInt64
+        var lastFrame: CGRect?
+        var lastFrameChangeAt: UInt64
+    }
+
     private weak var controller: WMController?
     private let store: ExternalClaimStore
     private let watcher: ExternalClaimWatcher
@@ -31,6 +37,8 @@ final class ExternalClaimCoordinator {
     private(set) var unresolvedReservationReasons: [UUID: String] = [:]
     private var acknowledgedGenerations: [UUID: UInt64] = [:]
     private var acknowledgementTask: Task<Void, Never>?
+    private var pendingAdoptions: [WindowToken: PendingAdoption] = [:]
+    private var adoptionTask: Task<Void, Never>?
 
     init(controller: WMController, store: ExternalClaimStore = ExternalClaimStore()) {
         self.controller = controller
@@ -85,6 +93,10 @@ final class ExternalClaimCoordinator {
         installResolvedGate(snapshot)
     }
 
+    var pendingAdoptionCount: Int {
+        pendingAdoptions.count
+    }
+
     func setEnabled(_ enabled: Bool) {
         if enabled {
             start()
@@ -97,6 +109,7 @@ final class ExternalClaimCoordinator {
         guard !isEnabled else { return }
         do {
             cancelAcknowledgementWork()
+            cancelAdoptionWork()
             let snapshot = try store.start()
             ExternalClaimGate.shared.install(snapshot)
             do {
@@ -126,12 +139,14 @@ final class ExternalClaimCoordinator {
     func stop() {
         guard isEnabled else { return }
         cancelAcknowledgementWork()
+        cancelAdoptionWork()
         watcher.stop()
         let snapshot = store.stop()
         displayResolver.reset(session: nil)
         resolvedDisplayClaims = []
         unresolvedReservationReasons = [:]
         clearWindowBindings()
+        pendingAdoptions = [:]
         ExternalClaimGate.shared.install(snapshot)
         isEnabled = false
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
@@ -278,6 +293,7 @@ final class ExternalClaimCoordinator {
 
         for entry in claimed {
             guard let axRef = entry.axRef else { continue }
+            pendingAdoptions.removeValue(forKey: entry.token)
             heldWindows[entry.token] = HeldWindow(
                 token: entry.token,
                 axRef: axRef,
@@ -314,20 +330,99 @@ final class ExternalClaimCoordinator {
     }
 
     func restoreReleasedHeldWindowsIfNeeded() {
+        guard controller != nil else { return }
+        for (token, held) in heldWindows {
+            if ExternalClaimGate.shared.claims(window: held.axRef) {
+                pendingAdoptions.removeValue(forKey: token)
+                continue
+            }
+            if pendingAdoptions[token] == nil {
+                let now = DispatchTime.now().uptimeNanoseconds
+                pendingAdoptions[token] = PendingAdoption(
+                    releasedAt: now,
+                    lastFrame: AXWindowService.fastFrame(held.axRef),
+                    lastFrameChangeAt: now
+                )
+            }
+        }
+        startAdoptionTaskIfNeeded()
+    }
+
+    private func startAdoptionTaskIfNeeded() {
+        guard adoptionTask == nil, !pendingAdoptions.isEmpty else { return }
+        adoptionTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if self.pendingAdoptions.isEmpty {
+                    self.adoptionTask = nil
+                    return
+                }
+                self.adoptReadyWindows()
+                do {
+                    try await Task.sleep(for: .milliseconds(100))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func adoptReadyWindows() {
         guard let controller else { return }
-        let released = heldWindows.filter { _, held in
-            !ExternalClaimGate.shared.claims(window: held.axRef)
-        }
-        guard !released.isEmpty else { return }
-        for token in released.keys {
-            heldWindows.removeValue(forKey: token)
-        }
-        for (token, held) in released {
+        let now = DispatchTime.now().uptimeNanoseconds
+        let eligibleMonitors = Monitor.current()
+        var adoptedAny = false
+
+        for (token, var adoption) in pendingAdoptions {
+            guard let held = heldWindows[token] else {
+                pendingAdoptions.removeValue(forKey: token)
+                continue
+            }
+            if ExternalClaimGate.shared.claims(window: held.axRef) {
+                pendingAdoptions.removeValue(forKey: token)
+                continue
+            }
+            if controller.workspaceManager.entry(for: token) != nil {
+                pendingAdoptions.removeValue(forKey: token)
+                heldWindows.removeValue(forKey: token)
+                continue
+            }
+            guard let frame = AXWindowService.fastFrame(held.axRef) else {
+                pendingAdoptions.removeValue(forKey: token)
+                heldWindows.removeValue(forKey: token)
+                continue
+            }
+            if adoption.lastFrame != frame {
+                adoption.lastFrame = frame
+                adoption.lastFrameChangeAt = now
+            }
+            pendingAdoptions[token] = adoption
+            let center = CGPoint(x: frame.midX, y: frame.midY)
+            let centerOnEligibleDisplay = eligibleMonitors.contains {
+                $0.frame.contains(center)
+            }
+            let stableDuration = now &- adoption.lastFrameChangeAt
+            let releasedDuration = now &- adoption.releasedAt
+            let frameIsStable = stableDuration >= 100_000_000
+            let fallbackElapsed = releasedDuration >= 1_000_000_000 && frameIsStable
+            guard (centerOnEligibleDisplay && frameIsStable) || fallbackElapsed else { continue }
+
             if let originalState = held.originalState {
                 pendingRestores[token] = originalState
             }
+            pendingAdoptions.removeValue(forKey: token)
+            heldWindows.removeValue(forKey: token)
+            adoptedAny = true
         }
-        controller.layoutRefreshController.requestFullRescan(reason: .staleFullRescan)
+        if adoptedAny {
+            controller.layoutRefreshController.requestFullRescan(reason: .staleFullRescan)
+        }
+    }
+
+    private func cancelAdoptionWork() {
+        adoptionTask?.cancel()
+        adoptionTask = nil
+        pendingAdoptions = [:]
     }
 
     private func installResolvedGate(_ snapshot: ExternalClaimSnapshot) {
