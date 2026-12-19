@@ -74,8 +74,23 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 ## GitHub Releases
 
 1. On macOS 26, download `OmniWM-v0.9.0.zip` from the [v0.9.0 release](https://github.com/OmniNull/OmniWM/releases/tag/v0.9.0). On macOS 27 or later, download the OmniWM app ZIP from the [latest release](https://github.com/OmniNull/OmniWM/releases/latest). New archives end in `-macos.zip`.
-2. Extract and move `OmniWM.app` to `/Applications`.
+2. Extract the ZIP. If you're replacing an existing copy, [verify the update](#verify-a-manual-update) first. Move `OmniWM.app` to `/Applications`.
 3. Continue with the first-launch setup.
+
+### Verify a manual update
+
+Keep your installed copy in `/Applications`. In Terminal, open the folder containing the newly extracted `OmniWM.app` and run these commands in zsh. They check the download against the installed app's signing requirement, require notarization and print the signed release version or Canary tag.
+
+```zsh
+requirement=$(codesign -d -r- /Applications/OmniWM.app | sed -n 's/^designated => //p')
+plist=./OmniWM.app/Contents/Info.plist
+test -n "$requirement" &&
+  codesign --verify --deep --strict -R="($requirement) and notarized" ./OmniWM.app &&
+  (plutil -extract OMNIWMCanaryTag raw -o - "$plist" 2>/dev/null ||
+   plutil -extract CFBundleShortVersionString raw -o - "$plist")
+```
+
+Replace the installed app only if the check succeeds and the printed value matches the release you chose. Ignore the leading `v` on stable release tags. For Canary, match the entire `canary-…` tag.
 
 ## First-launch setup
 
@@ -96,7 +111,7 @@ Stable releases are recommended for everyday use. Canary builds let you try rece
 To try one with a Homebrew or GitHub Releases install:
 
 1. Back up your OmniWM config folder, normally `~/.config/omniwm/`.
-2. Quit OmniWM, then download the newest [canary build](https://github.com/OmniNull/OmniWM/releases?q=canary) and replace `OmniWM.app` in `/Applications` with the app from its ZIP.
+2. Quit OmniWM, then download the newest [canary build](https://github.com/OmniNull/OmniWM/releases?q=canary). Extract the ZIP and [verify the update](#verify-a-manual-update) before replacing `OmniWM.app` in `/Applications`.
 3. Relaunch OmniWM. For a build using Luau settings, follow the [upgrade note](#upgrading) above.
 
 Canary builds check only for newer published Canary releases. Stable builds continue to check only stable releases. Use `Install and Relaunch` in the update popup, download from the release page, or use `brew upgrade --cask omniwm@canary` if you installed that Homebrew cask and its new version is available. Older Canary builds need one manual update to gain Canary update checks.
@@ -109,7 +124,7 @@ OmniWM checks for updates by default:
 
 - On launch, OmniWM polls the latest GitHub release at most once per day.
 - OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app ZIP from GitHub and verifies its SHA-256 digest, OmniWM version, Developer ID signature and notarization. In builds that require macOS 27, the updater also checks the new app's minimum macOS version before replacing the installed copy. If you cancel the quit, the new version starts on the next launch. The button is available only when the updater recognizes the app ZIP and can write to the installed bundle.
-- To move from an older build to a build that requires macOS 27, use **Open Release Page** to download and install the first update manually. On macOS 26, use the published v0.9.0 release.
+- To move from an older build to a build that requires macOS 27, use **Open Release Page** to download the first update and [verify it](#verify-a-manual-update) before replacing the installed copy. On macOS 26, use the published v0.9.0 release.
 - The update popup shows release notes and lets you install the update (when available), open the release page, or copy the Homebrew command for your channel.
 - `Skip This Version` stops automatic reminders for that release. You can still check for it manually.
 - You can control this from **Settings > General > Updates** or trigger a manual check from the status bar menu with `Check for Updates...`.
