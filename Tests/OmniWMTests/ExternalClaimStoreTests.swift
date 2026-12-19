@@ -283,6 +283,13 @@ final class ExternalClaimStoreTests: XCTestCase {
         XCTAssertFalse(store.writeAcknowledgement(producerID: producer.id, generation: 4))
         XCTAssertTrue(store.writeAcknowledgement(producerID: producer.id, generation: 5))
 
+        ExternalClaimFiles.removeFile(paths.claim(producerID: producer.id))
+        _ = store.refreshNow()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.acknowledgement(producerID: producer.id).path))
+        try publish(document(producer: producer, session: session, generation: 5))
+        _ = store.refreshNow()
+        XCTAssertTrue(store.writeAcknowledgement(producerID: producer.id, generation: 5))
+
         store.stop()
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.acknowledgement(producerID: producer.id).path))
     }

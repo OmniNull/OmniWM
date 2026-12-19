@@ -283,6 +283,23 @@ final class ExternalClaimStore: @unchecked Sendable {
             acceptedByProducer.removeValue(forKey: producerID)
         }
 
+        let liveProducerIDs = Set(acceptedByProducer.keys)
+        if canReadDirectory {
+            for name in ExternalClaimFiles.regularFileNames(
+                in: paths.acknowledgementsDirectory,
+                suffix: ".json"
+            ) {
+                let stem = String(name.dropLast(".json".count))
+                if let producerID = UUID(uuidString: stem),
+                   !liveProducerIDs.contains(producerID)
+                {
+                    ExternalClaimFiles.removeFile(
+                        paths.acknowledgementsDirectory.appending(path: name)
+                    )
+                }
+            }
+        }
+
         return replaceSnapshotIfChanged()
     }
 

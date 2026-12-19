@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CoreGraphics
 import Foundation
 import OmniWMExternalClaims
 import os
@@ -28,6 +29,8 @@ final class ExternalClaimCoordinator {
     private var retiredWindowKeys: Set<ExternalClaimWindowKey> = []
     private(set) var resolvedDisplayClaims: [ExternalClaimDisplay] = []
     private(set) var unresolvedReservationReasons: [UUID: String] = [:]
+    private var acknowledgedGenerations: [UUID: UInt64] = [:]
+    private var acknowledgementTask: Task<Void, Never>?
 
     init(controller: WMController, store: ExternalClaimStore = ExternalClaimStore()) {
         self.controller = controller
@@ -93,6 +96,7 @@ final class ExternalClaimCoordinator {
     private func start() {
         guard !isEnabled else { return }
         do {
+            cancelAcknowledgementWork()
             let snapshot = try store.start()
             ExternalClaimGate.shared.install(snapshot)
             do {
@@ -121,6 +125,7 @@ final class ExternalClaimCoordinator {
 
     func stop() {
         guard isEnabled else { return }
+        cancelAcknowledgementWork()
         watcher.stop()
         let snapshot = store.stop()
         displayResolver.reset(session: nil)
@@ -133,6 +138,7 @@ final class ExternalClaimCoordinator {
     }
 
     func applyAcceptedSnapshot(_ snapshot: ExternalClaimSnapshot) {
+        cancelAcknowledgementWork()
         refreshWindowBindings(snapshot)
         installResolvedGate(snapshot)
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
@@ -145,11 +151,106 @@ final class ExternalClaimCoordinator {
         }
         restoreReleasedHeldWindowsIfNeeded()
         controller?.reconcileExternalClaimTopology()
+        if isEnabled {
+            scheduleAcknowledgements()
+        }
     }
 
     func refreshDisplayResolution() {
         guard isEnabled else { return }
         installResolvedGate(store.snapshot)
+    }
+
+    private func cancelAcknowledgementWork() {
+        acknowledgementTask?.cancel()
+        acknowledgementTask = nil
+    }
+
+    func scheduleAcknowledgements() {
+        acknowledgementTask?.cancel()
+        acknowledgementTask = nil
+        guard isEnabled, controller?.hasStartedServices == true else { return }
+        let revision = store.snapshot.revision
+        acknowledgementTask = Task { @MainActor [weak self] in
+            for _ in 0 ..< 200 {
+                guard let self, !Task.isCancelled, self.isEnabled else { return }
+                let snapshot = self.store.snapshot
+                guard snapshot.revision == revision else { return }
+                self.refreshWindowBindings(snapshot)
+                self.installResolvedGate(snapshot)
+                let waiting = self.writeReadyAcknowledgements(snapshot)
+                if !waiting { return }
+                do {
+                    try await Task.sleep(for: .milliseconds(50))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    @discardableResult
+    func writeReadyAcknowledgements(_ snapshot: ExternalClaimSnapshot) -> Bool {
+        guard store.currentSession != nil, let controller else { return false }
+        let mainDisplayID = CGMainDisplayID()
+        var anyWaiting = false
+
+        for producer in snapshot.producers {
+            if acknowledgedGenerations[producer.identity.id] == producer.generation {
+                continue
+            }
+            var skipped: [ExternalClaimSkippedResource] = []
+            var waiting = false
+
+            for display in producer.displays where display.id == mainDisplayID {
+                skipped.append(ExternalClaimSkippedResource(
+                    kind: .display, id: display.id, reason: "mainDisplay"
+                ))
+            }
+            for reservation in producer.displayReservations {
+                if let reason = unresolvedReservationReasons[reservation.token] {
+                    skipped.append(ExternalClaimSkippedResource(
+                        kind: .reservation, token: reservation.token, reason: reason
+                    ))
+                }
+            }
+            for window in producer.windows {
+                let key = ExternalClaimWindowKey(id: window.id, ownerPID: window.ownerPID)
+                if windowBindings[key] == nil {
+                    if pendingWindowKeys.contains(key) {
+                        waiting = true
+                        continue
+                    }
+                    skipped.append(ExternalClaimSkippedResource(
+                        kind: .window, id: window.id, ownerPID: window.ownerPID,
+                        reason: "windowNotPresent"
+                    ))
+                    continue
+                }
+                let token = WindowToken(pid: window.ownerPID, windowId: Int(window.id))
+                if controller.axManager.isAwaitingFrameWrite(Int(window.id))
+                    || WindowFocusDispatcher.shared.hasPendingSubmission(
+                        ownerPID: window.ownerPID, windowID: Int(window.id)
+                    )
+                    || controller.intentLedger.activeManagedRequest(for: token) != nil
+                {
+                    waiting = true
+                }
+            }
+
+            if waiting {
+                anyWaiting = true
+                continue
+            }
+            if store.writeAcknowledgement(
+                producerID: producer.identity.id,
+                generation: producer.generation,
+                skipped: skipped
+            ) {
+                acknowledgedGenerations[producer.identity.id] = producer.generation
+            }
+        }
+        return anyWaiting
     }
 
     @discardableResult
