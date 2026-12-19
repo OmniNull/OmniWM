@@ -65,7 +65,7 @@ extension ShellWidgetSurface {
         gesturePointer = point
         if updateGesture(at: point, timestamp: timestamp, event: pressCapture?.event ?? ShellEvent()) { return }
         if let capture = pressCapture, capture.content.hasPressEffect, layout.core.contains(capture.handle) {
-            let inside = pressContains(capture.handle, point)
+            let inside = visibleBounds?.contains(point) != false && pressContains(capture.handle, point)
             if inside != pressInside { setPressed(capture.handle, inside: inside) }
         }
         guard let start = dragStart, layout.core.contains(start.handle) else { return }
@@ -297,15 +297,26 @@ extension ShellWidgetSurface {
         onScroll?()
     }
 
-    func releaseFromMouse(at point: CGPoint, event: ShellEvent, timestamp: TimeInterval) {
-        release(at: point, event: event, timestamp: timestamp, nativeMouse: true)
+    func releaseFromMouse(visiblePoint: CGPoint, at point: CGPoint?, event: ShellEvent, timestamp: TimeInterval) {
+        release(
+            at: point ?? visiblePoint, event: event, timestamp: timestamp, nativeMouse: true,
+            visible: point != nil && visibleBounds?.contains(visiblePoint) != false
+        )
     }
 
     func release(at point: CGPoint, event: ShellEvent = ShellEvent(), timestamp: TimeInterval = CACurrentMediaTime()) {
-        release(at: point, event: event, timestamp: timestamp, nativeMouse: false)
+        release(
+            at: point,
+            event: event,
+            timestamp: timestamp,
+            nativeMouse: false,
+            visible: visibleBounds?.contains(point) != false
+        )
     }
 
-    private func release(at point: CGPoint, event: ShellEvent, timestamp: TimeInterval, nativeMouse: Bool) {
+    private func release(
+        at point: CGPoint, event: ShellEvent, timestamp: TimeInterval, nativeMouse: Bool, visible: Bool
+    ) {
         if pointerGesture?.source == .pointer,
            finishGesture(at: point, timestamp: timestamp, event: event) { return }
         if sliding.slot >= 0, event.button == .left {
@@ -314,10 +325,10 @@ extension ShellWidgetSurface {
             finishPress(at: point, event: event, cancelled: false)
             return
         }
-        let visible = visibleBounds?.contains(point) != false
         let target = visible ? element(at: point) { event.acts(on: $0) } : .none
         let capture = pressCapture
-        let inside = capture.map { layout.core.contains($0.handle) && pressContains($0.handle, point) } ?? false
+        let inside = visible &&
+            (capture.map { layout.core.contains($0.handle) && pressContains($0.handle, point) } ?? false)
         let wasPressed = pressed
         finishPress(at: point, event: event, cancelled: !inside || pressedButton != event.button)
         guard target.slot >= 0, target == wasPressed, pressedButton == event.button else { return }
@@ -339,7 +350,6 @@ extension ShellWidgetSurface {
     }
 
     private func pressContains(_ handle: ElementHandle, _ point: CGPoint) -> Bool {
-        guard visibleBounds?.contains(point) != false else { return false }
         let presentation = presentation
         let local = layoutPoint(point, in: handle, presentation: presentation)
         return CGRect(presentedFrame(of: handle, in: presentation)).contains(point)

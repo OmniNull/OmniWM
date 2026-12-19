@@ -9,9 +9,10 @@ struct ShellWidgetSlot: View {
     let widget: WorkspaceBarShellWidget
     let view: NSView?
     var cuttable = false
+    var resizeAnchor: CGPoint?
 
     var body: some View {
-        ShellWidgetSlotHost(widget: widget, view: view, cuttable: cuttable)
+        ShellWidgetSlotHost(widget: widget, view: view, cuttable: cuttable, resizeAnchor: resizeAnchor)
             .id(view.map(ObjectIdentifier.init))
     }
 }
@@ -45,6 +46,7 @@ private struct ShellWidgetSlotHost: NSViewRepresentable {
     let widget: WorkspaceBarShellWidget
     let view: NSView?
     let cuttable: Bool
+    let resizeAnchor: CGPoint?
 
     func makeNSView(context _: Context) -> ShellWidgetClipView {
         ShellWidgetClipView(content: view)
@@ -65,6 +67,7 @@ private struct ShellWidgetSlotHost: NSViewRepresentable {
     }
 
     private func update(_ clip: ShellWidgetClipView) {
+        (view as? ShellSurfaceView)?.barAnchor = resizeAnchor
         clip.update(
             surface: widget.size,
             badge: widget.failure.map { ShellWidgetFailureBadge(name: widget.id, failure: $0) },
@@ -197,6 +200,7 @@ final class ShellWidgetClipView: NSView {
             size: surface
         )
         if let content, let shell {
+            shell.placeBarContent()
             let shown = content.bounds.intersection(content.convert(bounds, from: self))
             shell.setRootLimit(isCut && shell.layout.limit(showing: shown) != nil ? shown.size : nil)
             shell.setVisibleBounds(isCut ? shown : nil)

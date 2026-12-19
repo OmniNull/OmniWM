@@ -217,6 +217,113 @@ final class ShellWidgetSlotTests: XCTestCase {
         container.setFrameOrigin(CGPoint(x: container.frame.minX + size.width, y: container.frame.minY))
         XCTAssertEqual(moves.count, 1)
     }
+
+    func testTrailingResizeOffsetsOnlyTheSceneUntilTheSlotCatchesUp() throws {
+        let unit: CGFloat = 24
+        let widget = try ShellRenderedWidget(name: "resize", source: """
+        function render(ctx)
+            return ui.row{ animate = "spring", gap = 0,
+                ui.box{ key = "pad", w = ctx.data.width, h = \(unit), animate = "spring" },
+                ui.input{ key = "field", w = \(unit), h = \(unit), onChange = function() end } }
+        end
+        """, resources: ShellResources(motion: MotionPolicy()))
+        let surface = widget.surface
+        let scene = surface.scene
+        let zones = WorkspaceBarZones(notch: nil, mode: .off)
+        func slot() -> ShellWidgetSlot {
+            ShellWidgetSlot(
+                widget: WorkspaceBarShellWidget(id: "resize", size: surface.size, lane: .trailing),
+                view: surface.view, cuttable: true, resizeAnchor: zones.resizeAnchor(for: .trailing, vertical: false)
+            )
+        }
+        widget.set("width") { $0.number(unit) }
+        widget.render(ShellBarData())
+        let host = NSHostingView(rootView: slot())
+        host.frame = CGRect(origin: .zero, size: surface.size)
+        host.layoutSubtreeIfNeeded()
+        let input = try XCTUnwrap(surface.textInputs.values.first)
+        let root = surface.layout.core.rootHandle.slot
+        let child = input.handle.slot
+
+        let wider = unit * 2
+        widget.set("width") { $0.number(wider) }
+        widget.render(ShellBarData())
+        let delta = wider - unit
+        try ShellLayerScene.engineQueue.sync {
+            XCTAssertEqual(try XCTUnwrap(scene.layers[root]).position.x, -delta)
+            XCTAssertEqual(try XCTUnwrap(scene.layers[child]).position.x, wider)
+        }
+        XCTAssertEqual(scene.container.position, .zero)
+        host.rootView = slot()
+        host.frame.size = surface.size
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(scene.container.position, CGPoint(x: delta, y: 0))
+        XCTAssertTrue(CATransform3DIsIdentity(try XCTUnwrap(surface.view.layer).sublayerTransform))
+        XCTAssertTrue(input.view.superview === surface.view)
+        XCTAssertEqual(input.view.frame, CGRect(x: wider, y: 0, width: unit, height: unit))
+    }
+
+    func testResizingWidgetYieldsToANativeControlAtTheVisiblePoint() throws {
+        let motion = MotionPolicy()
+        let widget = try ShellRenderedWidget(name: "button", source: """
+        function render(ctx)
+            return ui.box{ w = ctx.data.width, h = 20, animate = "spring", onClick = "focus left" }
+        end
+        """, resources: ShellResources(motion: motion))
+        let width: CGFloat = 40
+        widget.set("width") { $0.number(width) }
+        widget.render(ShellBarData())
+        let size = widget.surface.size
+        let view = widget.surface.view
+        let snapshot = WorkspaceBarSnapshot(
+            projection: WorkspaceBarProjection(items: [], scratchpads: []),
+            backgroundOpacity: 1, barHeight: size.height * 2,
+            shellWidgets: [WorkspaceBarShellWidget(id: "button", size: size, lane: .trailing)]
+        )
+        let model = WorkspaceBarModel(snapshot: snapshot)
+        model.zones = WorkspaceBarZones(notch: nil, mode: .off)
+        let host = WorkspaceBarHostingView(rootView: WorkspaceBarView(
+            model: model, motionPolicy: motion, shellSurface: { _ in view }
+        ))
+        let panel = WorkspaceBarPanel.defaultPanel()
+        panel.setContentSize(CGSize(width: width * 4, height: snapshot.barHeight))
+        host.sizingOptions = []
+        panel.contentView = host
+        defer { panel.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let control = NSButton(frame: view.bounds)
+        view.addSubview(control)
+        let point = view.convert(CGPoint(x: size.width / 2, y: size.height / 2), to: host.superview)
+        XCTAssertTrue(host.hitTest(point) === control)
+
+        widget.set("width") { $0.number(width * 2) }
+        widget.render(ShellBarData())
+        XCTAssertTrue(view.isResizingBar)
+        XCTAssertTrue(host.hitTest(point) === control)
+    }
+
+    func testReleaseChecksTheVisiblePointBeforeMappingTheAnimatedButton() throws {
+        let widget = try ShellRenderedWidget(name: "button", source: """
+        function render(ctx)
+            return ui.box{ w = 80, h = 20, onClick = "focus left" }
+        end
+        """)
+        widget.render(ShellBarData())
+        let surface = widget.surface
+        let bounds = CGRect(origin: .zero, size: surface.size)
+        let clip = bounds.divided(atDistance: bounds.width / 2, from: .maxXEdge)
+        surface.setVisibleBounds(clip.slice)
+        let visible = CGPoint(x: clip.slice.midX, y: bounds.midY)
+        let hidden = CGPoint(x: clip.remainder.midX, y: bounds.midY)
+        let event = ShellEvent(button: .left)
+
+        surface.press(at: visible)
+        surface.releaseFromMouse(visiblePoint: hidden, at: visible, event: event, timestamp: 0)
+        XCTAssertTrue(widget.clicks.isEmpty)
+        surface.press(at: hidden)
+        surface.releaseFromMouse(visiblePoint: visible, at: hidden, event: event, timestamp: 0)
+        XCTAssertEqual(widget.clicks.map(\.action), ["focus left"])
+    }
 }
 
 @MainActor

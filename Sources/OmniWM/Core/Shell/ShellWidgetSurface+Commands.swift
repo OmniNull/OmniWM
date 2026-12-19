@@ -151,7 +151,12 @@ extension ShellWidgetSurface {
     }
 
     private func frameCommand(_ handle: ElementHandle, _ rect: OmniWMShellCore.Rect) -> ShellLayerCommand {
-        .frame(slot: handle.slot, rect: CGRect(rect), animation: geometryAnimation(for: handle))
+        var frame = CGRect(rect)
+        if handle == layout.core.rootHandle {
+            frame.origin.x -= view.barOffset.x
+            frame.origin.y -= view.barOffset.y
+        }
+        return .frame(slot: handle.slot, rect: frame, animation: geometryAnimation(for: handle))
     }
 
     private func valueCommand(_ handle: ElementHandle, value: UInt32, color: Color) -> ShellLayerCommand {

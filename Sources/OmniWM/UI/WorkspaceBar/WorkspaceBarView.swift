@@ -129,10 +129,13 @@ private struct WorkspaceBarContentView: View {
     private var slots: some View {
         ForEach(ShellLane.allCases, id: \.self) { lane in
             ForEach(slice.shellWidgets(in: snapshot, lane: lane)) { widget in
-                ShellWidgetSlot(widget: widget, view: shellSurface?(widget.id), cuttable: layoutZones != nil)
-                    .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
-                    .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
-                    .layoutValue(key: WorkspaceBarZoneLayout.Stops.self, value: widget.stops)
+                ShellWidgetSlot(
+                    widget: widget, view: shellSurface?(widget.id), cuttable: layoutZones != nil,
+                    resizeAnchor: layoutZones?.resizeAnchor(for: lane, vertical: snapshot.orientation.isVertical)
+                )
+                .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
+                .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
+                .layoutValue(key: WorkspaceBarZoneLayout.Stops.self, value: widget.stops)
             }
         }
     }

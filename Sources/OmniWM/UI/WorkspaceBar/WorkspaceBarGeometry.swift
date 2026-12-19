@@ -11,6 +11,22 @@ struct WorkspaceBarSplitLayout: Equatable {
 struct WorkspaceBarZones: Equatable {
     let notch: ClosedRange<CGFloat>?
     let mode: WorkspaceBarFullWidthNotchMode
+
+    func resizeAnchor(for lane: ShellLane, vertical: Bool) -> CGPoint? {
+        let fraction: CGFloat
+        switch lane {
+        case .leading: fraction = 0
+        case .trailing: fraction = 1
+        case .center:
+            switch mode {
+            case .leftOfNotch where notch != nil: fraction = 1
+            case .rightOfNotch where notch != nil: fraction = 0
+            case .splitAroundNotch where notch != nil: return nil
+            default: fraction = 0.5
+            }
+        }
+        return vertical ? CGPoint(x: 0, y: fraction) : CGPoint(x: fraction, y: 0)
+    }
 }
 
 struct WorkspaceBarSplitAvailableWidths: Equatable {

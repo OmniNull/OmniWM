@@ -8,6 +8,9 @@ import OmniWMShellCore
 final class ShellSurfaceView: NSView {
     weak var surface: ShellWidgetSurface?
     var cursorState = ShellCursorState()
+    var barAnchor: CGPoint?
+    var barOffset = CGPoint.zero
+    private(set) var isResizingBar = false
 
     override var isFlipped: Bool {
         true
@@ -29,6 +32,11 @@ final class ShellSurfaceView: NSView {
 
     required init?(coder: NSCoder) {
         nil
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if isResizingBar { endBarResize() }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func viewDidMoveToWindow() {
@@ -79,7 +87,9 @@ final class ShellSurfaceView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         if let hit = super.hitTest(point), hit !== self,
            surface?.allowsNativeHit(hit, at: convert(point, from: superview)) != false { return hit }
-        return surface?.hasAction(at: convert(point, from: superview)) == true ? self : nil
+        let raw = convert(point, from: superview)
+        guard let surface, let location = barLocation(raw), surface.hasAction(at: location) else { return nil }
+        return self
     }
 
     override var acceptsFirstResponder: Bool {
@@ -114,21 +124,22 @@ final class ShellSurfaceView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         traceInput(event) {
+            guard let point = barLocation(location(of: event)) else { return }
             let option = event.modifierFlags.contains(.option)
             if event.modifierFlags.contains(.control),
-               surface?.openContextMenu(at: location(of: event), option: option) == true
+               surface?.openContextMenu(at: point, option: option) == true
             {
                 return
             }
-            surface?.press(at: location(of: event), event: inputEvent(event, button: .left), timestamp: event.timestamp)
-            if surface?.routeNativeInput(event, at: location(of: event)) == true { return }
-            surface?.prepareResourceDrag(at: location(of: event))
+            surface?.press(at: point, event: inputEvent(event, button: .left), timestamp: event.timestamp)
+            if surface?.routeNativeInput(event, at: point) == true { return }
+            surface?.prepareResourceDrag(at: point)
         }
     }
 
     override func rightMouseDown(with event: NSEvent) {
         traceInput(event) {
-            let point = location(of: event)
+            guard let point = barLocation(location(of: event)) else { return }
             if surface?.openContextMenu(at: point, option: event.modifierFlags.contains(.option)) != true {
                 surface?.press(
                     at: point,
@@ -142,11 +153,7 @@ final class ShellSurfaceView: NSView {
 
     override func rightMouseUp(with event: NSEvent) {
         traceInput(event) {
-            surface?.releaseFromMouse(
-                at: location(of: event),
-                event: inputEvent(event, button: .right),
-                timestamp: event.timestamp
-            )
+            release(event, button: .right)
         }
     }
 
@@ -178,22 +185,18 @@ final class ShellSurfaceView: NSView {
 
     override func otherMouseDown(with event: NSEvent) {
         guard event.buttonNumber == 2 else { return }
-        traceInput(event) { surface?.press(
-            at: location(of: event),
-            button: .middle,
-            event: inputEvent(event, button: .middle),
-            timestamp: event.timestamp
-        ) }
+        traceInput(event) {
+            guard let point = barLocation(location(of: event)) else { return }
+            surface?.press(
+                at: point, button: .middle, event: inputEvent(event, button: .middle), timestamp: event.timestamp
+            )
+        }
     }
 
     override func otherMouseUp(with event: NSEvent) {
         guard event.buttonNumber == 2 else { return }
         traceInput(event) {
-            surface?.releaseFromMouse(
-                at: location(of: event),
-                event: inputEvent(event, button: .middle),
-                timestamp: event.timestamp
-            )
+            release(event, button: .middle)
         }
     }
 
@@ -228,12 +231,16 @@ final class ShellSurfaceView: NSView {
             if surface?.endDrag(at: screenLocation(of: event)) == true {
                 return
             }
-            surface?.releaseFromMouse(
-                at: location(of: event),
-                event: inputEvent(event, button: .left),
-                timestamp: event.timestamp
-            )
+            release(event, button: .left)
         }
+    }
+
+    private func release(_ event: NSEvent, button: ShellEvent.Button) {
+        let raw = location(of: event)
+        let mapped = barLocation(raw)
+        surface?.releaseFromMouse(
+            visiblePoint: raw, at: mapped, event: inputEvent(event, button: button), timestamp: event.timestamp
+        )
     }
 
     private func inputEvent(_ event: NSEvent, button: ShellEvent.Button) -> ShellEvent {
@@ -317,10 +324,51 @@ final class ShellSurfaceView: NSView {
     }
 
     func command(at event: NSEvent) -> String? {
-        surface?.command(at: location(of: event))
+        guard let point = barLocation(location(of: event)) else { return nil }
+        return surface?.command(at: point)
     }
 
     private func location(of event: NSEvent) -> CGPoint {
         convert(event.locationInWindow, from: nil)
+    }
+
+    func resizeBar(from prior: CGSize, to size: CGSize, alignment: CGPoint) {
+        barOffset.x += (size.width - prior.width) * alignment.x
+        barOffset.y += (size.height - prior.height) * alignment.y
+        if !isResizingBar {
+            isResizingBar = true
+            (window?.contentView as? WorkspaceBarHostingView)?.trackResize(of: self)
+        }
+    }
+
+    private func endBarResize() {
+        isResizingBar = false
+        (window?.contentView as? WorkspaceBarHostingView)?.endResize(of: self)
+    }
+
+    func hitsResizingWidget(at raw: CGPoint) -> Bool {
+        guard let point = barLocation(raw), isResizingBar else { return false }
+        return surface?.hasAction(at: point) == true
+    }
+
+    private func barLocation(_ raw: CGPoint) -> CGPoint? {
+        guard isResizingBar, let surface, let top = window?.contentView,
+              let stage = top.layer?.presentation(), let container = surface.scene.container.presentation(),
+              let root = container.sublayers?.first else { return raw }
+        if root.bounds.size == surface.size, bounds.size == surface.size, container.position == barOffset {
+            endBarResize()
+            return raw
+        }
+        let point = container.convert(top.convert(raw, from: self), from: stage)
+        guard let hit = root.hitTest(point), !hit.bounds.isEmpty else { return nil }
+        let local = hit.convert(point, from: container)
+        let model = hit.model()
+        let from = hit.bounds
+        let to = model.bounds
+        let mapped = CGPoint(
+            x: to.minX + (local.x - from.minX) * to.width / from.width,
+            y: to.minY + (local.y - from.minY) * to.height / from.height
+        )
+        return model.convert(mapped, to: root.model())
     }
 }
