@@ -59,6 +59,16 @@ final class ExternalClaimGateTests: XCTestCase {
         XCTAssertFalse(gate.hasWindowClaims(ownerPID: 2))
     }
 
+    func testResolvedReservationDisplaysParticipateInTheGate() {
+        let uuid = UUID()
+        let gate = ExternalClaimGate()
+        gate.install(.empty, reservedDisplays: [ExternalClaimDisplay(id: 42, uuid: uuid)])
+        XCTAssertTrue(gate.claims(displayID: 42, uuid: uuid, mainDisplayID: 1))
+        XCTAssertFalse(gate.claims(displayID: 42, uuid: uuid, mainDisplayID: 42))
+        gate.install(.empty)
+        XCTAssertFalse(gate.claims(displayID: 42, uuid: uuid, mainDisplayID: 1))
+    }
+
     func testExternalClaimsSettingDefaultsOffAndRoundTrips() throws {
         var export = SettingsExport.defaults()
         XCTAssertFalse(export.externalClaimsEnabled)

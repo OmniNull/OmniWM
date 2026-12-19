@@ -78,6 +78,9 @@ struct Monitor: Identifiable, Hashable {
 
     let name: String
     let displayUUID: String?
+    let vendorID: UInt32
+    let productID: UInt32
+    let serialNumber: UInt32
 
     init(
         id: ID,
@@ -91,6 +94,9 @@ struct Monitor: Identifiable, Hashable {
         physicalSize: CGSize? = nil,
         name: String,
         displayUUID: String? = nil,
+        vendorID: UInt32 = 0,
+        productID: UInt32 = 0,
+        serialNumber: UInt32 = 0,
         isMain: Bool? = nil
     ) {
         self.id = id
@@ -104,6 +110,9 @@ struct Monitor: Identifiable, Hashable {
         self.physicalSize = physicalSize
         self.name = name
         self.displayUUID = DisplayUUID.canonical(displayUUID)
+        self.vendorID = vendorID
+        self.productID = productID
+        self.serialNumber = serialNumber
         self.isMain = isMain ?? Self.isMain(displayId: displayId, frame: frame, mainDisplayId: Self.mainDisplayId())
     }
 
@@ -151,6 +160,9 @@ struct Monitor: Identifiable, Hashable {
                 physicalSize: physicalSize(reported: CGDisplayScreenSize(displayId), logical: screen.frame.size),
                 name: screen.localizedName,
                 displayUUID: SkyLight.displayUUID(for: displayId),
+                vendorID: CGDisplayVendorNumber(displayId),
+                productID: CGDisplayModelNumber(displayId),
+                serialNumber: CGDisplaySerialNumber(displayId),
                 isMain: isMain(displayId: displayId, frame: screen.frame, mainDisplayId: mainDisplayId)
             )
         }
@@ -210,6 +222,9 @@ struct Monitor: Identifiable, Hashable {
                 backingScale: monitor.backingScale,
                 physicalSize: monitor.physicalSize,
                 name: monitor.name,
+                vendorID: monitor.vendorID,
+                productID: monitor.productID,
+                serialNumber: monitor.serialNumber,
                 isMain: monitor.isMain
             )
         }

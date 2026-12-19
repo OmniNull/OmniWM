@@ -33,6 +33,7 @@ struct MonitorConfigurationHandler {
     }
 
     func handle(_ event: DisplayConfigurationObserver.DisplayEvent) {
+        controller?.externalClaimCoordinator.refreshDisplayResolution()
         let currentMonitors = currentMonitorsProvider()
         if case let .disconnected(monitorId) = event,
            Monitor.isUsableConfiguration(currentMonitors),

@@ -16,10 +16,13 @@ final class ExternalClaimCoordinator {
     private weak var controller: WMController?
     private let store: ExternalClaimStore
     private let watcher: ExternalClaimWatcher
+    private var displayResolver = ExternalClaimDisplayResolver()
     private let logger = Logger(subsystem: "com.barut.OmniWM", category: "ExternalClaims")
 
     private(set) var isEnabled = false
     private var heldWindows: [WindowToken: HeldWindow] = [:]
+    private(set) var resolvedDisplayClaims: [ExternalClaimDisplay] = []
+    private(set) var unresolvedReservationReasons: [UUID: String] = [:]
 
     init(controller: WMController, store: ExternalClaimStore = ExternalClaimStore()) {
         self.controller = controller
@@ -62,8 +65,14 @@ final class ExternalClaimCoordinator {
                 throw error
             }
             isEnabled = true
+            displayResolver.reset(session: store.currentSession)
+            installResolvedGate(snapshot)
         } catch {
             isEnabled = false
+            displayResolver.reset(session: nil)
+            resolvedDisplayClaims = []
+            unresolvedReservationReasons = [:]
+            ExternalClaimGate.shared.install(.empty)
             logger.error("Could not start external claims")
         }
     }
@@ -72,13 +81,16 @@ final class ExternalClaimCoordinator {
         guard isEnabled else { return }
         watcher.stop()
         let snapshot = store.stop()
+        displayResolver.reset(session: nil)
+        resolvedDisplayClaims = []
+        unresolvedReservationReasons = [:]
         ExternalClaimGate.shared.install(snapshot)
         isEnabled = false
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
     }
 
     private func snapshotDidChange(_ snapshot: ExternalClaimSnapshot) {
-        ExternalClaimGate.shared.install(snapshot)
+        installResolvedGate(snapshot)
         pruneHeldWindows()
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
     }
@@ -86,6 +98,11 @@ final class ExternalClaimCoordinator {
     func handleClaimsChanged(revision: UInt64) {
         guard isEnabled, revision == store.snapshot.revision else { return }
         controller?.reconcileExternalClaimTopology()
+    }
+
+    func refreshDisplayResolution() {
+        guard isEnabled else { return }
+        installResolvedGate(store.snapshot)
     }
 
     @discardableResult
@@ -110,6 +127,18 @@ final class ExternalClaimCoordinator {
             )
         }
     }
+
+    private func installResolvedGate(_ snapshot: ExternalClaimSnapshot) {
+        let rawDisplays = Monitor.rawCurrent().map(ExternalClaimRawDisplay.init(monitor:))
+        let resolution = displayResolver.update(
+            snapshot: snapshot,
+            rawDisplays: rawDisplays,
+            session: store.currentSession
+        )
+        resolvedDisplayClaims = resolution.boundDisplays
+        unresolvedReservationReasons = resolution.unresolvedReservations
+        ExternalClaimGate.shared.install(snapshot, reservedDisplays: resolution.boundDisplays)
+    }
 }
 
 extension WMController {
@@ -123,6 +152,7 @@ extension WMController {
 
     func reconcileExternalClaimTopology() {
         guard hasStartedServices else { return }
+        externalClaimCoordinator.refreshDisplayResolution()
         let current = Monitor.current()
         serviceLifecycleManager.monitorConfiguration.applyMonitorConfigurationChanged(
             currentMonitors: current
