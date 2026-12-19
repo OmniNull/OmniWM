@@ -80,7 +80,8 @@ extension AXWindowService {
     }
 
     static func setNativeFullscreen(_ window: AXWindowRef, fullscreen: Bool) -> Bool {
-        MainThreadAXSpanTrace.measure(.setNativeFullscreen, windowId: window.windowId) {
+        guard !ExternalClaimGate.shared.claims(window: window) else { return false }
+        return MainThreadAXSpanTrace.measure(.setNativeFullscreen, windowId: window.windowId) {
             let fullScreenAttribute = "AXFullScreen" as CFString
             let result = AXUIElementSetAttributeValue(
                 window.element,

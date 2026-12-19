@@ -58,6 +58,14 @@ extension AXWindowService {
     ) -> AXFrameWriteResult {
         let currentFrameHint = options.currentFrameHint
         let components = options.components
+        if ExternalClaimGate.shared.claims(window: window) {
+            return .skipped(
+                targetFrame: frame,
+                currentFrameHint: currentFrameHint,
+                failureReason: .suppressed,
+                components: components
+            )
+        }
         let verify = options.verify
         precondition(!components.isEmpty)
         var currentFrame = currentFrameHint

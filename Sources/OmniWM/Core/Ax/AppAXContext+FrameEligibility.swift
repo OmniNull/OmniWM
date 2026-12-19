@@ -23,6 +23,7 @@ extension AppAXContext {
         isSuppressed: () -> Bool,
         raiseWindow: (AXUIElement) -> Bool
     ) -> Bool {
+        guard !ExternalClaimGate.shared.claims(window: window) else { return false }
         let canRaise = !job.isCancelled && !isSuppressed()
         guard let boundWindow = binding.claim(matching: window, for: job, canRaise: canRaise) else { return false }
         return raiseWindow(boundWindow.element)

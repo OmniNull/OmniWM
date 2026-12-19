@@ -126,4 +126,22 @@ final class ExternalClaimGateTests: XCTestCase {
         )
         XCTAssertFalse(placement.frame(for: size).intersects(claimed.frame))
     }
+
+    func testLowestAXMutationPrimitivesSuppressAClaimedWindow() {
+        let pid = getpid()
+        let token = WindowToken(pid: pid, windowId: 999)
+        let axRef = AXWindowRef(
+            element: AXUIElementCreateApplication(pid), windowId: token.windowId
+        )
+        let gate = ExternalClaimGate.shared
+        gate.install(.empty, windowBindings: [
+            ExternalClaimWindowKey(id: UInt32(token.windowId), ownerPID: pid): axRef
+        ], pendingWindowKeys: [])
+        defer { gate.install(.empty) }
+
+        let result = AXWindowService.setFrame(axRef, frame: .zero, verify: false)
+        XCTAssertEqual(result.failureReason, .suppressed)
+        XCTAssertFalse(AXWindowService.unminimize(axRef))
+        XCTAssertFalse(AXWindowService.setNativeFullscreen(axRef, fullscreen: true))
+    }
 }

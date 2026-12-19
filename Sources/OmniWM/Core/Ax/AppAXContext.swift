@@ -123,7 +123,9 @@ final class AppAXContext {
         },
         completion: @escaping @MainActor @Sendable () -> Void
     ) -> Bool {
-        guard let thread, !job.isCancelled else { return false }
+        guard let thread, !job.isCancelled,
+              !ExternalClaimGate.shared.claims(window: window)
+        else { return false }
         cancelRetryRaise()
         pendingRetryRaise = PendingRetryRaise(
             window: window, job: job, allowsLayoutHiddenWindow: allowsLayoutHiddenWindow, completion: completion

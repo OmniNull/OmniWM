@@ -22,7 +22,8 @@ extension AXWindowService {
     }
 
     static func unminimize(_ window: AXWindowRef) -> Bool {
-        MainThreadAXSpanTrace.measure(.unminimize, windowId: window.windowId) {
+        guard !ExternalClaimGate.shared.claims(window: window) else { return false }
+        return MainThreadAXSpanTrace.measure(.unminimize, windowId: window.windowId) {
             AXUIElementSetAttributeValue(window.element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) ==
                 .success
         } succeeded: { $0 }
