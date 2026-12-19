@@ -18,25 +18,28 @@ struct HotkeySettingsPage<Content: View>: View {
                             .font(.headline)
                             .padding(.bottom, 8)
                     }
-                    ForEach(section.content) { row in
-                        let first = row.id == section.content.first?.id
-                        let last = row.id == section.content.last?.id
-                        row
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background {
-                                UnevenRoundedRectangle(
-                                    topLeadingRadius: first ? 10 : 0,
-                                    bottomLeadingRadius: last ? 10 : 0,
-                                    bottomTrailingRadius: last ? 10 : 0,
-                                    topTrailingRadius: first ? 10 : 0
-                                )
-                                .fill(Color(nsColor: .controlBackgroundColor))
-                            }
-                            .overlay(alignment: .bottom) {
-                                if !last { Divider().padding(.horizontal, 12) }
-                            }
-                            .padding(.bottom, last ? 20 : 0)
+                    // Let the outer stack estimate one body per section as the search results change.
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(section.content) { row in
+                            let first = row.id == section.content.first?.id
+                            let last = row.id == section.content.last?.id
+                            row
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .background {
+                                    UnevenRoundedRectangle(
+                                        topLeadingRadius: first ? 10 : 0,
+                                        bottomLeadingRadius: last ? 10 : 0,
+                                        bottomTrailingRadius: last ? 10 : 0,
+                                        topTrailingRadius: first ? 10 : 0
+                                    )
+                                    .fill(Color(nsColor: .controlBackgroundColor))
+                                }
+                                .overlay(alignment: .bottom) {
+                                    if !last { Divider().padding(.horizontal, 12) }
+                                }
+                                .padding(.bottom, last ? 20 : 0)
+                        }
                     }
                 }
             }
