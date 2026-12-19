@@ -272,6 +272,16 @@ final class ExternalClaimCoordinator {
 
     @discardableResult
     func holdIfClaimed(token: WindowToken, axRef: AXWindowRef) -> Bool {
+        let key = ExternalClaimWindowKey(
+            id: UInt32(axRef.windowId), ownerPID: token.pid
+        )
+        if let bound = windowBindings[key], !sameAXWindowIdentity(bound, axRef) {
+            windowBindings.removeValue(forKey: key)
+            pendingWindowKeys.remove(key)
+            retiredWindowKeys.insert(key)
+            installResolvedGate(store.snapshot)
+            return false
+        }
         guard ExternalClaimGate.shared.claims(window: axRef)
         else { return false }
         if let held = heldWindows[token], sameAXWindowIdentity(held.axRef, axRef) {
