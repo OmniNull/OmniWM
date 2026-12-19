@@ -11,6 +11,11 @@ struct ExternalClaimParkingObstacle: Equatable, Sendable {
     let frame: CGRect
 }
 
+struct ExternalClaimWindowKey: Hashable, Sendable {
+    let id: UInt32
+    let ownerPID: pid_t
+}
+
 /// The synchronous read barrier for claim-sensitive decisions. The store
 /// remains the source of truth; this gate only publishes an immutable snapshot.
 final class ExternalClaimGate: @unchecked Sendable {
@@ -20,16 +25,30 @@ final class ExternalClaimGate: @unchecked Sendable {
     private var snapshotValue: ExternalClaimSnapshot = .empty
     private var reservedDisplayClaims: [ExternalClaimDisplay] = []
     private var parkingObstacles: [ExternalClaimParkingObstacle] = []
+    private var boundWindows: [ExternalClaimWindowKey: AXWindowRef] = [:]
+    private var pendingWindowKeys: Set<ExternalClaimWindowKey> = []
+    private var usesResolvedWindows = false
 
     func install(
         _ snapshot: ExternalClaimSnapshot,
         reservedDisplays: [ExternalClaimDisplay] = [],
-        parkingObstacles: [ExternalClaimParkingObstacle] = []
+        parkingObstacles: [ExternalClaimParkingObstacle] = [],
+        windowBindings: [ExternalClaimWindowKey: AXWindowRef]? = nil,
+        pendingWindowKeys: Set<ExternalClaimWindowKey>? = nil
     ) {
         lock.lock()
         snapshotValue = snapshot
         reservedDisplayClaims = reservedDisplays
         self.parkingObstacles = parkingObstacles
+        if let windowBindings {
+            usesResolvedWindows = true
+            boundWindows = windowBindings
+            self.pendingWindowKeys = pendingWindowKeys ?? []
+        } else {
+            usesResolvedWindows = false
+            boundWindows = [:]
+            self.pendingWindowKeys = []
+        }
         lock.unlock()
     }
 
@@ -48,15 +67,33 @@ final class ExternalClaimGate: @unchecked Sendable {
     }
 
     func claims(windowID: UInt32, ownerPID: Int32) -> Bool {
-        snapshot().claims(windowID: windowID, ownerPID: ownerPID)
+        lock.lock()
+        defer { lock.unlock() }
+        if usesResolvedWindows {
+            let key = ExternalClaimWindowKey(id: windowID, ownerPID: ownerPID)
+            return boundWindows[key] != nil || pendingWindowKeys.contains(key)
+        }
+        return snapshotValue.claims(windowID: windowID, ownerPID: ownerPID)
     }
 
     func claimsAnyWindow(windowID: UInt32) -> Bool {
-        snapshot().windows.contains { $0.id == windowID }
+        lock.lock()
+        defer { lock.unlock() }
+        if usesResolvedWindows {
+            return boundWindows.keys.contains { $0.id == windowID }
+                || pendingWindowKeys.contains { $0.id == windowID }
+        }
+        return snapshotValue.windows.contains { $0.id == windowID }
     }
 
     func hasWindowClaims(ownerPID: pid_t) -> Bool {
-        snapshot().windows.contains { $0.ownerPID == ownerPID }
+        lock.lock()
+        defer { lock.unlock() }
+        if usesResolvedWindows {
+            return boundWindows.keys.contains { $0.ownerPID == ownerPID }
+                || pendingWindowKeys.contains { $0.ownerPID == ownerPID }
+        }
+        return snapshotValue.windows.contains { $0.ownerPID == ownerPID }
     }
 
     func parkingObstacles(excluding excludedID: Monitor.ID? = nil) -> [ExternalClaimParkingObstacle] {
@@ -66,15 +103,45 @@ final class ExternalClaimGate: @unchecked Sendable {
     }
 
     func claims(window: AXWindowRef) -> Bool {
-        claims(element: window.element)
+        lock.lock()
+        defer { lock.unlock() }
+        let hasWindowClaims = usesResolvedWindows
+            ? !boundWindows.isEmpty || !pendingWindowKeys.isEmpty
+            : !snapshotValue.windows.isEmpty
+        guard hasWindowClaims else { return false }
+        var ownerPID: pid_t = 0
+        guard AXUIElementGetPid(window.element, &ownerPID) == .success else { return true }
+        if usesResolvedWindows {
+            let key = ExternalClaimWindowKey(id: UInt32(window.windowId), ownerPID: ownerPID)
+            if let bound = boundWindows[key] {
+                return sameAXWindowIdentity(bound, window)
+            }
+            return pendingWindowKeys.contains(key)
+        }
+        return snapshotValue.claims(windowID: UInt32(window.windowId), ownerPID: ownerPID)
     }
 
     func claims(element: AXUIElement) -> Bool {
-        guard !snapshot().windows.isEmpty else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        let hasWindowClaims = usesResolvedWindows
+            ? !boundWindows.isEmpty || !pendingWindowKeys.isEmpty
+            : !snapshotValue.windows.isEmpty
+        guard hasWindowClaims else { return false }
         var windowID: CGWindowID = 0
         guard _AXUIElementGetWindow(element, &windowID) == .success else { return true }
         var ownerPID: pid_t = 0
         guard AXUIElementGetPid(element, &ownerPID) == .success else { return true }
-        return claims(windowID: windowID, ownerPID: ownerPID)
+        if usesResolvedWindows {
+            let key = ExternalClaimWindowKey(id: windowID, ownerPID: ownerPID)
+            if let bound = boundWindows[key] {
+                return sameAXWindowIdentity(
+                    bound,
+                    AXWindowRef(element: element, windowId: Int(windowID))
+                )
+            }
+            return pendingWindowKeys.contains(key)
+        }
+        return snapshotValue.claims(windowID: windowID, ownerPID: ownerPID)
     }
 }

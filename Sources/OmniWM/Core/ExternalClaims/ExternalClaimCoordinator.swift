@@ -22,6 +22,10 @@ final class ExternalClaimCoordinator {
     private(set) var isEnabled = false
     private var heldWindows: [WindowToken: HeldWindow] = [:]
     private var pendingRestores: [WindowToken: WindowState] = [:]
+    private var windowBindings: [ExternalClaimWindowKey: AXWindowRef] = [:]
+    private var pendingWindowKeys: Set<ExternalClaimWindowKey> = []
+    private var previouslyClaimedWindowKeys: Set<ExternalClaimWindowKey> = []
+    private var retiredWindowKeys: Set<ExternalClaimWindowKey> = []
     private(set) var resolvedDisplayClaims: [ExternalClaimDisplay] = []
     private(set) var unresolvedReservationReasons: [UUID: String] = [:]
 
@@ -43,6 +47,16 @@ final class ExternalClaimCoordinator {
         heldWindows.count
     }
 
+    var boundWindowClaimCount: Int {
+        windowBindings.count
+    }
+
+    var unboundWindowClaims: [ExternalClaimWindow] {
+        snapshot.windows.filter {
+            windowBindings[ExternalClaimWindowKey(id: $0.id, ownerPID: $0.ownerPID)] == nil
+        }
+    }
+
     func heldWindow(for token: WindowToken) -> HeldWindow? {
         heldWindows[token]
     }
@@ -56,6 +70,16 @@ final class ExternalClaimCoordinator {
 
     func consumeRestoreHint(for token: WindowToken) {
         pendingRestores.removeValue(forKey: token)
+    }
+
+    func bindWindowForTesting(
+        _ key: ExternalClaimWindowKey,
+        axRef: AXWindowRef,
+        snapshot: ExternalClaimSnapshot
+    ) {
+        windowBindings[key] = axRef
+        pendingWindowKeys.remove(key)
+        installResolvedGate(snapshot)
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -82,12 +106,14 @@ final class ExternalClaimCoordinator {
             }
             isEnabled = true
             displayResolver.reset(session: store.currentSession)
+            refreshWindowBindings(snapshot)
             installResolvedGate(snapshot)
         } catch {
             isEnabled = false
             displayResolver.reset(session: nil)
             resolvedDisplayClaims = []
             unresolvedReservationReasons = [:]
+            clearWindowBindings()
             ExternalClaimGate.shared.install(.empty)
             logger.error("Could not start external claims")
         }
@@ -100,12 +126,14 @@ final class ExternalClaimCoordinator {
         displayResolver.reset(session: nil)
         resolvedDisplayClaims = []
         unresolvedReservationReasons = [:]
+        clearWindowBindings()
         ExternalClaimGate.shared.install(snapshot)
         isEnabled = false
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
     }
 
     func applyAcceptedSnapshot(_ snapshot: ExternalClaimSnapshot) {
+        refreshWindowBindings(snapshot)
         installResolvedGate(snapshot)
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
     }
@@ -126,7 +154,7 @@ final class ExternalClaimCoordinator {
 
     @discardableResult
     func holdIfClaimed(token: WindowToken, axRef: AXWindowRef) -> Bool {
-        guard ExternalClaimGate.shared.claims(windowID: UInt32(axRef.windowId), ownerPID: token.pid)
+        guard ExternalClaimGate.shared.claims(window: axRef)
         else { return false }
         if let held = heldWindows[token], sameAXWindowIdentity(held.axRef, axRef) {
             return true
@@ -142,9 +170,8 @@ final class ExternalClaimCoordinator {
     func withholdManagedWindowsIfNeeded() {
         guard let controller, isEnabled else { return }
         let claimed = controller.workspaceManager.allEntries().filter { entry in
-            ExternalClaimGate.shared.claims(
-                windowID: UInt32(entry.windowId), ownerPID: entry.pid
-            ) && entry.axRef != nil
+            guard let axRef = entry.axRef else { return false }
+            return ExternalClaimGate.shared.claims(window: axRef)
         }
         guard !claimed.isEmpty else { return }
 
@@ -187,10 +214,8 @@ final class ExternalClaimCoordinator {
 
     func restoreReleasedHeldWindowsIfNeeded() {
         guard let controller else { return }
-        let released = heldWindows.filter { token, held in
-            !ExternalClaimGate.shared.claims(
-                windowID: UInt32(held.axRef.windowId), ownerPID: token.pid
-            )
+        let released = heldWindows.filter { _, held in
+            !ExternalClaimGate.shared.claims(window: held.axRef)
         }
         guard !released.isEmpty else { return }
         for token in released.keys {
@@ -219,8 +244,54 @@ final class ExternalClaimCoordinator {
             reservedDisplays: resolution.boundDisplays,
             parkingObstacles: rawMonitors.map {
                 ExternalClaimParkingObstacle(id: $0.id, frame: $0.frame)
-            }
+            },
+            windowBindings: windowBindings,
+            pendingWindowKeys: pendingWindowKeys
         )
+    }
+
+    private func refreshWindowBindings(_ snapshot: ExternalClaimSnapshot) {
+        let keys = Set(snapshot.windows.map {
+            ExternalClaimWindowKey(id: $0.id, ownerPID: $0.ownerPID)
+        })
+        let removed = previouslyClaimedWindowKeys.subtracting(keys)
+        retiredWindowKeys.subtract(removed)
+        windowBindings = windowBindings.filter { keys.contains($0.key) }
+        pendingWindowKeys.formIntersection(keys)
+        previouslyClaimedWindowKeys = keys
+
+        for key in keys where !retiredWindowKeys.contains(key) {
+            let info = SkyLight.shared.queryWindowInfo(key.id)
+            guard let info, info.pid == key.ownerPID else {
+                if windowBindings[key] != nil || pendingWindowKeys.contains(key) {
+                    windowBindings.removeValue(forKey: key)
+                    pendingWindowKeys.remove(key)
+                    retiredWindowKeys.insert(key)
+                }
+                continue
+            }
+            guard let axRef = AXWindowService.axWindowRef(
+                for: key.id, pid: key.ownerPID
+            ) else {
+                pendingWindowKeys.insert(key)
+                continue
+            }
+            if let existing = windowBindings[key], !sameAXWindowIdentity(existing, axRef) {
+                windowBindings.removeValue(forKey: key)
+                pendingWindowKeys.remove(key)
+                retiredWindowKeys.insert(key)
+                continue
+            }
+            windowBindings[key] = axRef
+            pendingWindowKeys.remove(key)
+        }
+    }
+
+    private func clearWindowBindings() {
+        windowBindings = [:]
+        pendingWindowKeys = []
+        previouslyClaimedWindowKeys = []
+        retiredWindowKeys = []
     }
 }
 

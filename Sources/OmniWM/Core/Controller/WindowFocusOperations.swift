@@ -63,8 +63,8 @@ struct WindowFocusOperations {
                 }
             }
         },
-        focusSpecificWindow: { pid, windowId, _ in
-            guard !ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: pid) else { return }
+        focusSpecificWindow: { pid, windowId, element in
+            guard !ExternalClaimGate.shared.claims(element: element) else { return }
             WindowFocusDispatcher.shared.drain()
             MainThreadAXSpanTrace.measure(.privateFocus, pid: pid, windowId: Int(windowId)) {
                 OmniWM.focusWindow(pid: pid, windowId: windowId)
@@ -82,7 +82,7 @@ struct WindowFocusOperations {
             } succeeded: { $0 }
         },
         activateAndFocusSameAppWindow: { pid, windowId, element in
-            guard !ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: pid) else { return false }
+            guard !ExternalClaimGate.shared.claims(element: element) else { return false }
             WindowFocusDispatcher.shared.drain()
             return MainThreadAXSpanTrace.measure(.sameAppHandoff, pid: pid, windowId: Int(windowId)) {
                 OmniWM.activateAndFocusSameAppWindow(

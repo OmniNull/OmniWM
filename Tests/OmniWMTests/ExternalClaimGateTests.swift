@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import ApplicationServices
 import Foundation
 import OmniWMExternalClaims
 import XCTest
@@ -57,6 +58,28 @@ final class ExternalClaimGateTests: XCTestCase {
         XCTAssertFalse(gate.claims(windowID: 1, ownerPID: 2))
         XCTAssertFalse(gate.claimsAnyWindow(windowID: 1))
         XCTAssertFalse(gate.hasWindowClaims(ownerPID: 2))
+    }
+
+    func testResolvedWindowBindingsAndPendingKeysControlTheGate() {
+        let key = ExternalClaimWindowKey(id: 42, ownerPID: getpid())
+        let element = AXUIElementCreateApplication(getpid())
+        let bound = AXWindowRef(element: element, windowId: 42)
+        let gate = ExternalClaimGate()
+        gate.install(
+            snapshot(windows: [ExternalClaimWindow(id: 42, ownerPID: getpid())]),
+            windowBindings: [key: bound],
+            pendingWindowKeys: []
+        )
+        XCTAssertTrue(gate.claims(windowID: 42, ownerPID: getpid()))
+        XCTAssertFalse(gate.claims(windowID: 43, ownerPID: getpid()))
+
+        gate.install(.empty, windowBindings: [:], pendingWindowKeys: [key])
+        XCTAssertTrue(gate.claims(windowID: 42, ownerPID: getpid()))
+        XCTAssertTrue(gate.claimsAnyWindow(windowID: 42))
+
+        gate.install(.empty, windowBindings: [:], pendingWindowKeys: [])
+        XCTAssertFalse(gate.claims(windowID: 42, ownerPID: getpid()))
+        XCTAssertFalse(gate.claimsAnyWindow(windowID: 42))
     }
 
     func testResolvedReservationDisplaysParticipateInTheGate() {

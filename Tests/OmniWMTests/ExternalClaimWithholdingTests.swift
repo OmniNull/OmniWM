@@ -43,6 +43,12 @@ final class ExternalClaimWithholdingTests: XCTestCase {
         )
         let snapshot = store.refreshNow()
         coordinator.applyAcceptedSnapshot(snapshot)
+        let axRef = try XCTUnwrap(fixture.manager.entry(for: token)?.axRef)
+        coordinator.bindWindowForTesting(
+            ExternalClaimWindowKey(id: UInt32(token.windowId), ownerPID: token.pid),
+            axRef: axRef,
+            snapshot: snapshot
+        )
         coordinator.withholdManagedWindowsIfNeeded()
         return (store, coordinator, root)
     }

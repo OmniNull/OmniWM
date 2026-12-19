@@ -52,8 +52,8 @@ extension IPCQueryRouter {
                     name: $0.name
                 )
             },
-            boundWindowClaimCount: 0,
-            notYetBoundWindows: snapshot.windows.map {
+            boundWindowClaimCount: coordinator.boundWindowClaimCount,
+            notYetBoundWindows: coordinator.unboundWindowClaims.map {
                 IPCExternalClaimWindowEntry(id: Int($0.id), ownerPID: $0.ownerPID)
             }
         )
