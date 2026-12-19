@@ -249,9 +249,9 @@ extension AXEventHandler {
     private func appTerminationFallbackPID(
         _ pid: pid_t?,
         departingToken: WindowToken,
-        preferredToken: WindowToken?
+        preferredToken: WindowToken
     ) -> pid_t? {
-        guard let pid, pid != departingToken.pid, pid != preferredToken?.pid else { return nil }
+        guard let pid, pid != departingToken.pid, pid != preferredToken.pid else { return nil }
         return pid
     }
 
@@ -342,17 +342,17 @@ extension AXEventHandler {
         } else {
             Optional(pending.preferredToken)
         }
-        let resolvedFallbackPID = appTerminationFallbackPID(
-            fallbackPID,
-            departingToken: pending.departingToken,
-            preferredToken: preferredToken
-        ) ?? appTerminationFallbackPID(
-            pending.phase.candidatePID,
-            departingToken: pending.departingToken,
-            preferredToken: preferredToken
-        )
         var payload = pending
         payload.preferredToken = preferredToken ?? pending.preferredToken
+        let resolvedFallbackPID = appTerminationFallbackPID(
+            fallbackPID,
+            departingToken: payload.departingToken,
+            preferredToken: payload.preferredToken
+        ) ?? appTerminationFallbackPID(
+            pending.phase.candidatePID,
+            departingToken: payload.departingToken,
+            preferredToken: payload.preferredToken
+        )
         payload.phase = .recovering(fallbackPID: resolvedFallbackPID)
         payload.terminationHandled = true
         let intent = controller.intentLedger.registerAppTerminationFocusRecovery(payload)

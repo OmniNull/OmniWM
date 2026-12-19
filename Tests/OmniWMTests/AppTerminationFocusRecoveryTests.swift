@@ -185,6 +185,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let controller = fixture.controller
         let candidate = fixture.finderToken
         controller.settings.focus.topmostFocusAfterClose = true
+        controller.axEventHandler.frontmostApplicationPIDProvider = { candidate.pid }
         controller.axEventHandler.frontToBackWindowProvider = { [candidate] }
         XCTAssertTrue(controller.axEventHandler.handleAppTerminationFocusActivation(
             pid: candidate.pid, source: .workspaceDidActivateApplication, origin: .external, callbackGeneration: nil
@@ -193,6 +194,12 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
 
         controller.axEventHandler.handleAppTerminated(pid: fixture.departingToken.pid, frontmostPID: candidate.pid)
 
+        let recovery = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery())
+        controller.deadlineWheel.cancel(intentId: recovery.intent.id)
+        controller.axEventHandler.handleIntentExpired(recovery.intent.id)
+        controller.eventIntake.drainNow()
+
+        XCTAssertTrue(fixture.recorder.factPIDs.isEmpty)
         XCTAssertNil(controller.intentLedger.activeManagedRequest)
         XCTAssertTrue(fixture.recorder.operations.isEmpty)
     }
