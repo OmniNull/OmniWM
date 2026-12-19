@@ -22,7 +22,7 @@ enum ShellHostCommit {
     private static var holding: Set<ObjectIdentifier> = []
     private static var observer: CFRunLoopObserver?
     private static var awaiting: Set<ObjectIdentifier> = []
-    private static var awaitingSince: CFTimeInterval = 0
+    private static var expired = false
     private static var generation = 0
     static let hostWait: CFTimeInterval = 0.05
     static var run: (@escaping @Sendable () -> Void) -> Void = { ShellLayerScene.engineQueue.async(execute: $0) }
@@ -47,11 +47,11 @@ enum ShellHostCommit {
         if let scene {
             holding.insert(ObjectIdentifier(scene))
             if awaitingHost {
-                if awaiting.isEmpty { awaitingSince = CACurrentMediaTime() }
+                if awaiting.isEmpty { generation &+= 1 }
                 awaiting.insert(ObjectIdentifier(scene))
                 let held = generation
                 DispatchQueue.main.asyncAfter(deadline: .now() + hostWait) {
-                    if generation == held { flush() }
+                    if generation == held { expire() }
                 }
             }
         }
@@ -63,7 +63,7 @@ enum ShellHostCommit {
             nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 2_000_001
         ) { _, _ in
             MainActor.assumeIsolated {
-                if awaiting.isEmpty || CACurrentMediaTime() - awaitingSince >= hostWait { flush() }
+                if awaiting.isEmpty || expired { flush() }
             }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
@@ -78,11 +78,16 @@ enum ShellHostCommit {
         awaiting.remove(ObjectIdentifier(scene))
     }
 
+    static func expire() {
+        expired = true
+    }
+
     static func flush() {
         if let observer { CFRunLoopObserverInvalidate(observer) }
         observer = nil
         generation &+= 1
         awaiting = []
+        expired = false
         let items = work
         work = []
         holding = []

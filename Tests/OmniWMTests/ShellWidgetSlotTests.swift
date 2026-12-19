@@ -271,6 +271,8 @@ final class ShellWidgetSlotTests: XCTestCase {
         placed.clip.setFrameOrigin(CGPoint(x: placed.clip.frame.minX, y: placed.clip.frame.minY - 1))
         XCTAssertFalse(ShellHostCommit.awaitsHost(scene))
         XCTAssertTrue(ShellHostCommit.holds(scene), "held until the commit that carries the move")
+        ShellHostCommit.expire()
+        XCTAssertTrue(ShellHostCommit.holds(scene), "a timeout still waits for the commit that carries the move")
         ShellHostCommit.flush()
         XCTAssertFalse(ShellHostCommit.holds(scene))
 
