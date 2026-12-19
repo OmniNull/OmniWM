@@ -19,7 +19,11 @@ extension WMController {
         let token = workspaceManager.entry(for: token)?.target.hostedMetadata == nil
             ? token : shellAppWindowManager.activeSheet(for: token) ?? token
         guard let entry = focusableEntry(for: token, origin: origin) else { return nil }
-        let handoff = prepareFocusHandoff(for: token)
+        let active = intentLedger.activeManagedRequest
+        if origin == .focusFollowsMouse, let active, isPendingHover(active, for: entry) {
+            return active
+        }
+        let handoff = prepareFocusHandoff(for: token, activeRequest: active)
         let isSameAppFocus = (defersRetryRaise || gestureLandingOrientation != nil)
             && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid
         let needsWorkerRaise = if !raisesWindow, !requiresWorkerRaise, let gestureLandingOrientation {
@@ -140,11 +144,24 @@ extension WMController {
         return entry
     }
 
-    private func prepareFocusHandoff(for token: WindowToken) -> FocusHandoffSelection {
+    private func isPendingHover(_ request: ManagedFocusRequest, for entry: borrowing WindowState) -> Bool {
+        guard request.origin == .focusFollowsMouse, request.phase == .awaitingConfirmation,
+              request.token == entry.token, request.workspaceId == entry.workspaceId,
+              !settings.focus.raiseOnMouseFocusUntracked, workspaceManager.renderableFocusToken?.pid == entry.pid
+        else { return false }
+        return workspaceManager.pendingManagedFocusMatches(
+            token: entry.token, workspaceId: entry.workspaceId, requestId: request.requestId
+        )
+    }
+
+    private func prepareFocusHandoff(
+        for token: WindowToken,
+        activeRequest: ManagedFocusRequest?
+    ) -> FocusHandoffSelection {
         var promotedHandoffSourceToken: WindowToken?
         var supersededHandoff: (request: ManagedFocusRequest, sourceToken: WindowToken)?
         var preferredSameAppSourceToken: WindowToken?
-        if let activeRequest = intentLedger.activeManagedRequest {
+        if let activeRequest {
             switch activeRequest.phase {
             case let .awaitingSameAppActivation(sourceToken, _):
                 if activeRequest.token == token {

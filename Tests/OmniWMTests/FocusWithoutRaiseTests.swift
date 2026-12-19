@@ -1253,6 +1253,22 @@ final class FocusWithoutRaiseTests: XCTestCase {
         )
         XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.phase, .awaitingConfirmation)
         XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.retryCount, 0)
+
+        let ledger = fixture.controller.intentLedger
+        let issued = ledger.issuanceWatermark()
+        let pending = try XCTUnwrap(ledger.activeManagedRequest)
+        let repeated = fixture.controller.focusWindow(target, origin: .focusFollowsMouse)
+
+        XCTAssertEqual(repeated, pending)
+        XCTAssertEqual(ledger.issuanceWatermark(), issued)
+        XCTAssertEqual(ledger.activeManagedRequest, pending)
+        XCTAssertEqual(fixture.recorder.operations, [.deactivate(source), .activateSameApp(target)])
+
+        fixture.controller.axEventHandler.handleIntentExpired(request.requestId)
+        XCTAssertEqual(
+            ledger.activeManagedRequest?.phase,
+            .awaitingSameAppActivation(sourceToken: source, isRetry: true)
+        )
     }
 
     func testSameAppTargetActivationPrecedesConfirmationPhaseAndSettleRearm() throws {
