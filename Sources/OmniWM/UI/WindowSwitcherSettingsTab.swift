@@ -39,7 +39,7 @@ struct WindowSwitcherSettingsTab: View {
                    !controller.windowSwitcherInputAvailable
                 {
                     SettingsCaption(
-                        "The window switcher could not capture keyboard input. Check Input Monitoring permission and restart OmniWM."
+                        "Window Switcher shortcuts are unavailable. If this continues, open Diagnostics to retry."
                     )
                 }
                 SettingsCaption(

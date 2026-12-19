@@ -184,11 +184,8 @@ struct HotkeyBindingRow: View {
             return "Failed to register: this key combination is already assigned to another OmniWM command"
         case .systemReserved:
             return "Failed to register: this key combination may be reserved by the system"
-        case .requiresInputMonitoring:
-            if case .keyboardMode = binding.command {
-                return "Prefix and Window mode need Input Monitoring permission to work"
-            }
-            return "Left/Right-specific shortcuts need Input Monitoring permission to work"
+        case .eventTapUnavailable:
+            return "OmniWM could not capture input. If this continues, open Diagnostics to retry."
         }
     }
 

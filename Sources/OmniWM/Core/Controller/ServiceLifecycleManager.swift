@@ -237,6 +237,7 @@ final class ServiceLifecycleManager {
 
     func handleUnlockDetected() {
         guard let controller else { return }
+        controller.retryInputTaps()
         controller.axEventHandler.reconcileHiddenApplications()
         topologyInventory.schedule(reason: .unlock)
         controller.mouseEventHandler.requestMultitouchRevalidation(.unlock)
@@ -244,6 +245,7 @@ final class ServiceLifecycleManager {
 
     func handleSystemWake() {
         guard let controller else { return }
+        controller.retryInputTaps()
         _ = controller.workspaceManager.recordReconcileEvent(.systemWake(source: .service))
         controller.axEventHandler.reconcileHiddenApplications()
         controller.workspaceBarManager.cleanup(keepingShell: true)

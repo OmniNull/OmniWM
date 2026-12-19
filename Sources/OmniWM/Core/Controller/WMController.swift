@@ -8,7 +8,6 @@ import OmniWMIPC
 @MainActor @Observable
 final class WMController {
     var isEnabled: Bool = true
-
     var hotkeysEnabled: Bool = true
     private(set) var desiredEnabled: Bool = true
     private(set) var desiredHotkeysEnabled: Bool = true
@@ -19,6 +18,8 @@ final class WMController {
     private var displaySpacesAlertShown = false
     var pendingCrashReport: FatalCapture.PendingCrashReport?
     var diagnosticsIssues: [DiagnosticsIssue] = []
+    var inputTapIssue: DiagnosticsIssue?
+    @ObservationIgnored lazy var inputTapNotice = InputTapNotice(ownedWindowRegistry: ownedWindowRegistry)
 
     let settings: SettingsStore
     @ObservationIgnored

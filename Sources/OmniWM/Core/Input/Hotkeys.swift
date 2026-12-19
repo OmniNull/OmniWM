@@ -24,27 +24,19 @@ final class HotkeyCenter {
     let keyboardModeSleep: @MainActor (Duration) async throws -> Void
     let keyboardModeNow: () -> TimeInterval
     let tapOverride: HotkeyTapOperations?
+    let tapRecovery = InputTapRecovery()
 
     init(
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        capsLockHyperRemapper: CapsLockHyperRemapper = CapsLockHyperRemapper(),
         tapOverride: HotkeyTapOperations? = nil
     ) {
         keyboardModeSleep = sleep
         keyboardModeNow = now
+        self.capsLockHyperRemapper = capsLockHyperRemapper
         self.tapOverride = tapOverride
-    }
-
-    var isWindowSwitcherAvailable: Bool {
-        windowSwitcherEnabled && hyperTriggerTap != nil
-    }
-
-    func configureWindowSwitcher(_ settings: SettingsExport.WindowSwitcher) {
-        let enabled = settings.enabled && settings.shortcuts.isEnabled
-        guard windowSwitcherEnabled != enabled || windowSwitcherInput.shortcuts != settings.shortcuts else { return }
-        windowSwitcherEnabled = enabled
-        windowSwitcherInput.shortcuts = settings.shortcuts
-        if isRunning { refreshCommandHotkeyRegistrations() }
+        tapRecovery.ownerAllowsRetry = { [weak self] in self?.canRetryKeyboardTap == true }
     }
 
     let carbonRegistrations = CarbonHotkeyRegistration()
@@ -72,9 +64,11 @@ final class HotkeyCenter {
     var externalWindowSwitcherTap: CFMachPort?
     var externalWindowSwitcherRunLoopSource: CFRunLoopSource?
     var hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
-    private let capsLockHyperRemapper = CapsLockHyperRemapper()
+    private let capsLockHyperRemapper: CapsLockHyperRemapper
     private var capsLockToggler = CapsLockToggler()
-    private(set) var capsLockHyperRemapActive = false
+    var capsLockHyperRemapActive: Bool {
+        capsLockHyperRemapper.hasPendingRestore
+    }
 
     var registrationFailures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
     private(set) var systemHyperTriggerFailure: SystemHyperTriggerFailure?
@@ -91,7 +85,7 @@ final class HotkeyCenter {
         keyboardModeTimer?.cancel()
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
-        restoreCapsLockHyperRemap()
+        capsLockHyperRemapper.restore()
         carbonRegistrations.removeEventHandler()
     }
 
@@ -112,12 +106,13 @@ final class HotkeyCenter {
     }
 
     func stop() {
+        defer { capsLockHyperRemapper.restore() }
         guard isRunning else { return }
         isRunning = false
+        tapRecovery.clear()
         setKeyboardMode(.normal)
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
-        restoreCapsLockHyperRemap()
         carbonRegistrations.removeEventHandler()
         DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.stop")
     }
@@ -160,10 +155,10 @@ final class HotkeyCenter {
         }
     }
 
-    private func reconcileEventTap(needsSidedTap: Bool = false) {
+    private func reconcileEventTap(needsSidedTap: Bool = false) -> Bool {
         resetTapBoundInputState()
         tearDownHyperTriggerTap()
-        restoreCapsLockHyperRemap()
+        capsLockHyperRemapper.restore()
         systemHyperTriggerFailure = nil
         hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
 
@@ -172,11 +167,20 @@ final class HotkeyCenter {
             || heldTapKeys.hasSuppressedKeys
         else {
             releaseKeyboardModeCapture()
-            return
+            return true
+        }
+
+        guard setupHyperTriggerTapIfNeeded() else {
+            if hyperEnabled { systemHyperTriggerFailure = .eventTapUnavailable }
+            DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.failed")
+            FallbackFiringRecorder.shared.note(.input, "hyperTapSetupFailed")
+            heldTapKeys.clear()
+            releaseKeyboardModeCapture()
+            return false
         }
 
         if hyperEnabled {
-            if activateCapsLockHyperRemapIfNeeded() {
+            if !configuration.systemHyperTrigger.requiresCapsLockRemap || capsLockHyperRemapper.apply() {
                 hyperTrigger = HyperTriggerStateMachine(
                     trigger: configuration.systemHyperTrigger,
                     capsLockRemapped: capsLockHyperRemapActive
@@ -188,23 +192,14 @@ final class HotkeyCenter {
             }
         }
 
-        if setupHyperTriggerTapIfNeeded() {
-            DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.installed")
-        } else {
-            if hyperEnabled {
-                systemHyperTriggerFailure = .eventTapUnavailable
-            }
-            DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.failed")
-            FallbackFiringRecorder.shared.note(.input, "hyperTapSetupFailed")
-            restoreCapsLockHyperRemap()
-            hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
-            heldTapKeys.clear()
-            releaseKeyboardModeCapture()
-        }
+        DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.installed")
         updateEventTapEnablement()
+        return true
     }
 
     func refreshCommandHotkeyRegistrations(preservingRegistrations: Bool = false) {
+        var tapReady = true
+        defer { updateTapRecovery(tapReady: tapReady) }
         let plan = commandRegistrationPlan
         registrationFailures = plan.failures
         if preservingRegistrations, !commandHotkeysSuspended {
@@ -219,7 +214,7 @@ final class HotkeyCenter {
         guard !commandHotkeysSuspended else {
             sideSpecificDispatch = []
             mouseButtonDispatch = [:]
-            reconcileEventTap()
+            tapReady = reconcileEventTap()
             DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.suspended")
             return
         }
@@ -235,11 +230,11 @@ final class HotkeyCenter {
         }
         mouseButtonDispatch = plan.mouseButtonRegistrations
         if !preservingRegistrations || hyperTriggerTap == nil {
-            reconcileEventTap(needsSidedTap: !plan.sideSpecificRegistrations.isEmpty)
+            tapReady = reconcileEventTap(needsSidedTap: !plan.sideSpecificRegistrations.isEmpty)
         }
         if hyperTriggerTap == nil {
             for registration in plan.sideSpecificRegistrations {
-                registrationFailures[registration.command] = .requiresInputMonitoring
+                registrationFailures[registration.command] = .eventTapUnavailable
             }
             sideSpecificDispatch = []
         } else if !plan.sideSpecificRegistrations.isEmpty {
@@ -252,20 +247,6 @@ final class HotkeyCenter {
                 + "failures=\(registrationFailures.count) sided=\(sideSpecificDispatch.count) "
                 + "mouse=\(mouseButtonDispatch.count)"
         )
-    }
-
-    private func activateCapsLockHyperRemapIfNeeded() -> Bool {
-        guard configuration.systemHyperTrigger.requiresCapsLockRemap else { return true }
-        guard !capsLockHyperRemapActive else { return true }
-        guard capsLockHyperRemapper.apply() else { return false }
-        capsLockHyperRemapActive = true
-        return true
-    }
-
-    private func restoreCapsLockHyperRemap() {
-        guard capsLockHyperRemapActive else { return }
-        capsLockHyperRemapper.restore()
-        capsLockHyperRemapActive = false
     }
 
     private func setupHyperTriggerTapIfNeeded() -> Bool {
@@ -344,6 +325,17 @@ final class HotkeyCenter {
 }
 
 extension HotkeyCenter {
+    private func updateTapRecovery(tapReady: Bool) {
+        if tapReady {
+            tapRecovery.clear()
+        } else {
+            tapRecovery.failed { [weak self] in
+                guard let self, isRunning else { return }
+                refreshCommandHotkeyRegistrations(preservingRegistrations: true)
+            }
+        }
+    }
+
     func handleHyperTriggerEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .keyDown || type == .keyUp, isRunning, !heldTapKeys.isEmpty,
            heldTapKeys.contains(UInt32(event.getIntegerValueField(.keyboardEventKeycode)))

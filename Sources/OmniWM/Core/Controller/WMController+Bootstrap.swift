@@ -7,6 +7,7 @@ import OmniWMIPC
 
 extension WMController {
     func configureInputRouting() {
+        configureInputTapRecovery(hotkeys.tapRecovery)
         presentationShortcutCache.layoutObserver.observe { [weak self] in
             self?.presentationShortcutLayoutDidChange(KeyboardLayoutKeyCode.charactersByKeyCode())
         }

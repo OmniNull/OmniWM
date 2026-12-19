@@ -183,6 +183,7 @@ final class StatusBarController: NSObject {
         let icon = StatusIconKey(
             profile: controller?.traceCaptureStatus.profile,
             secureInput: controller?.isSecureInputIndicated == true,
+            inputUnavailable: controller?.inputTapIssue != nil,
             mode: controller?.keyboardModeKind ?? .normal,
             modeName: controller?.keyboardModeName,
             layout: hasLayoutBadge ? nil : layout,
@@ -264,7 +265,7 @@ final class StatusBarController: NSObject {
             name: controller?.keyboardModeName
         )
         let hasStateIcon = controller?.traceCaptureStatus.profile != nil || controller?.isSecureInputIndicated == true
-            || modeTitle != nil
+            || controller?.inputTapIssue != nil || modeTitle != nil
         updateButtonAppearance(
             button,
             controller: controller,
@@ -409,6 +410,7 @@ extension StatusBarController {
     struct StatusIconKey: Equatable {
         let profile: TraceCaptureProfile?
         let secureInput: Bool
+        var inputUnavailable = false
         let mode: KeyboardModeKind
         let modeName: String?
         let layout: ActiveLayoutKind?
@@ -428,6 +430,7 @@ extension StatusBarController {
         case .performance: return "OmniWM — measuring performance (auto-stops in 10 min)"
         case nil: break
         }
+        if icon.inputUnavailable { return "Some input features are unavailable. Open Diagnostics for details." }
         if icon.secureInput { return "Secure Input is on: Option shortcuts are paused" }
         if icon.mode != .normal { return keyboardModeToolTip(icon.mode, name: icon.modeName) }
         return icon.layout.map(layoutDisplayName)
@@ -446,6 +449,12 @@ extension StatusBarController {
                 description: "OmniWM, measuring performance"
             )
         case nil: break
+        }
+        if icon.inputUnavailable {
+            return stateSymbol(
+                "exclamationmark.triangle.fill", color: .systemOrange,
+                description: "OmniWM, some input features are unavailable"
+            )
         }
         if icon.secureInput {
             let image = OmniWMBrandMark.secureInputStatusImage(pointSize: statusIconPointSize, tint: .labelColor)

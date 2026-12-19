@@ -10,6 +10,22 @@ extension HotkeyCenter {
         UnsafeMutableRawPointer?
     ) -> CFMachPort?
 
+    var isWindowSwitcherAvailable: Bool {
+        windowSwitcherEnabled && hyperTriggerTap != nil
+    }
+
+    var canRetryKeyboardTap: Bool {
+        externalWindowSwitcherTap == nil
+    }
+
+    func configureWindowSwitcher(_ settings: SettingsExport.WindowSwitcher) {
+        let enabled = settings.enabled && settings.shortcuts.isEnabled
+        guard windowSwitcherEnabled != enabled || windowSwitcherInput.shortcuts != settings.shortcuts else { return }
+        windowSwitcherEnabled = enabled
+        windowSwitcherInput.shortcuts = settings.shortcuts
+        if isRunning { refreshCommandHotkeyRegistrations() }
+    }
+
     func beginExternalWindowSwitcherSession(
         holding flags: CGEventFlags,
         createTap: WindowSwitcherTapFactory = CGEvent.tapCreate
@@ -94,7 +110,8 @@ extension HotkeyCenter {
     }
 
     func releaseExternalWindowSwitcherTapIfIdle() {
-        guard !windowSwitcherInput.holdsKeyboard(for: .external) else { return }
+        guard externalWindowSwitcherTap != nil, !windowSwitcherInput.holdsKeyboard(for: .external) else { return }
         EventTapTeardown.tearDown(tap: &externalWindowSwitcherTap, runLoopSource: &externalWindowSwitcherRunLoopSource)
+        tapRecovery.resumeIfDeferred()
     }
 }

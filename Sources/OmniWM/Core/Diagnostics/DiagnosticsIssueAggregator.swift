@@ -14,8 +14,12 @@ enum DiagnosticsIssueAggregator {
         if !controller.accessibilityPermissionGranted {
             issues.append(DiagnosticsIssue(kind: .accessibilityNotGranted))
         }
+        if let issue = controller.inputTapIssue {
+            issues.append(issue)
+        }
 
         let hotkeyIssues = controller.hotkeyRegistrationFailures
+            .filter { $0.value != .eventTapUnavailable }
             .sorted { $0.key.displayName < $1.key.displayName }
             .map { failure in
                 DiagnosticsIssue(kind: .hotkeyRegistration(command: failure.key.displayName, reason: failure.value))
