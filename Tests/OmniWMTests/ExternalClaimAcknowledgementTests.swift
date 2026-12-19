@@ -21,6 +21,10 @@ final class ExternalClaimAcknowledgementTests: XCTestCase {
             ExternalClaimGate.shared.install(.empty)
             try? FileManager.default.removeItem(at: root)
         }
+        coordinator.applyAcceptedSnapshot(ExternalClaimSnapshot(
+            revision: store.snapshot.revision + 1, producers: []
+        ))
+        XCTAssertEqual(ExternalClaimGate.shared.snapshot(), store.snapshot)
         let session = try XCTUnwrap(coordinator.currentSession)
         let producerID = UUID()
         let document = ExternalClaimDocument(

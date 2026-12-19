@@ -155,6 +155,7 @@ final class ExternalClaimCoordinator {
     }
 
     func applyAcceptedSnapshot(_ snapshot: ExternalClaimSnapshot) {
+        guard snapshot.revision == store.snapshot.revision else { return }
         cancelAcknowledgementWork()
         refreshWindowBindings(snapshot)
         installResolvedGate(snapshot)
