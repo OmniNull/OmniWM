@@ -254,6 +254,7 @@ jobs:
         timeout-minutes: 1
         shell: bash
         run: |
+          sudo -n /usr/sbin/DevToolsSecurity -enable
           /usr/sbin/DevToolsSecurity -status
           probe="$RUNNER_TEMP/arc-debugger-probe"
           printf 'int main(void) { return 0; }\n' | ~/.swiftly/bin/clang -x c - -o "$probe"
