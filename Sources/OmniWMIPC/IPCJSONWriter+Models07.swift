@@ -4,6 +4,173 @@
 import Foundation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing [IPCWindowGatherActionDescriptor]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCWindowMarkActionName) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCWindowMarkActionDescriptor) throws {
+        begin(123)
+        var first = true
+        self.key("arguments", &first)
+        try self.value(value.arguments)
+        self.key("name", &first)
+        try self.value(value.name)
+        self.key("path", &first)
+        try self.value(value.path)
+        self.key("summary", &first)
+        try self.value(value.summary)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCWindowMarkActionDescriptor]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCWorkspaceActionName) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCWorkspaceActionDescriptor) throws {
+        begin(123)
+        var first = true
+        self.key("actionWords", &first)
+        try self.value(value.actionWords)
+        self.key("arguments", &first)
+        try self.value(value.arguments)
+        self.key("name", &first)
+        try self.value(value.name)
+        self.key("optionalFlags", &first)
+        try self.value(value.optionalFlags)
+        self.key("path", &first)
+        try self.value(value.path)
+        self.key("summary", &first)
+        try self.value(value.summary)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCWorkspaceActionDescriptor]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCCommandsQueryResult) throws {
+        begin(123)
+        var first = true
+        self.key("commands", &first)
+        try self.value(value.commands)
+        self.key("dwindleActions", &first)
+        try self.value(value.dwindleActions)
+        self.key("shellActions", &first)
+        try self.value(value.shellActions)
+        self.key("windowActions", &first)
+        try self.value(value.windowActions)
+        self.key("windowGatherActions", &first)
+        try self.value(value.windowGatherActions)
+        self.key("windowMarkActions", &first)
+        try self.value(value.windowMarkActions)
+        self.key("workspaceActions", &first)
+        try self.value(value.workspaceActions)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCSubscriptionChannel) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCSubscriptionDescriptor) throws {
+        begin(123)
+        var first = true
+        self.key("channel", &first)
+        try self.value(value.channel)
+        self.key("resultKind", &first)
+        try self.value(value.resultKind)
+        self.key("summary", &first)
+        try self.value(value.summary)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCSubscriptionDescriptor]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCSubscriptionsQueryResult) throws {
+        begin(123)
+        var first = true
+        self.key("subscriptions", &first)
+        try self.value(value.subscriptions)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCCaptureActionName) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCCaptureActionDescriptor) throws {
+        begin(123)
+        var first = true
+        self.key("arguments", &first)
+        try self.value(value.arguments)
+        self.key("name", &first)
+        try self.value(value.name)
+        self.key("path", &first)
+        try self.value(value.path)
+        self.key("summary", &first)
+        try self.value(value.summary)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCCaptureActionDescriptor]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
     mutating func value(_ value: borrowing IPCCapabilitiesQueryResult) throws {
         begin(123)
         var first = true
@@ -92,169 +259,5 @@ extension IPCJSONWriter {
             index += 1
         }
         end(93)
-    }
-
-    mutating func value(_ value: borrowing IPCWindowMarksResult) throws {
-        begin(123)
-        var first = true
-        self.key("marks", &first)
-        try self.value(value.marks)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCWindowGatherOutcome) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCWindowGatherReason) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCWindowGatherWindowStatus) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCWindowGatherWindowResult) throws {
-        begin(123)
-        var first = true
-        if let fieldValue = value.reason {
-            self.key("reason", &first)
-            try self.value(fieldValue)
-        }
-        self.key("status", &first)
-        try self.value(value.status)
-        self.key("windowId", &first)
-        try self.value(value.windowId)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing [IPCWindowGatherWindowResult]) throws {
-        begin(91)
-        var first = true
-        let span = value.span
-        var index = 0
-        while index < span.count {
-            item(&first)
-            try self.value(span[index])
-            index += 1
-        }
-        end(93)
-    }
-
-    mutating func value(_ value: borrowing IPCWindowGatherResult) throws {
-        begin(123)
-        var first = true
-        self.key("outcome", &first)
-        try self.value(value.outcome)
-        if let fieldValue = value.reason {
-            self.key("reason", &first)
-            try self.value(fieldValue)
-        }
-        self.key("windows", &first)
-        try self.value(value.windows)
-        if let fieldValue = value.workspace {
-            self.key("workspace", &first)
-            try self.value(fieldValue)
-        }
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCAXWriteMetricsBucket) throws {
-        begin(123)
-        var first = true
-        if let fieldValue = value.app {
-            self.key("app", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.bundleId {
-            self.key("bundleId", &first)
-            try self.value(fieldValue)
-        }
-        self.key("context", &first)
-        try self.value(value.context)
-        self.key("count", &first)
-        try self.value(value.count)
-        self.key("failureCount", &first)
-        try self.value(value.failureCount)
-        self.key("lane", &first)
-        try self.value(value.lane)
-        self.key("maxMicroseconds", &first)
-        try self.value(value.maxMicroseconds)
-        self.key("meanMicroseconds", &first)
-        try self.value(value.meanMicroseconds)
-        self.key("pid", &first)
-        try self.value(value.pid)
-        self.key("totalMicroseconds", &first)
-        try self.value(value.totalMicroseconds)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing [IPCAXWriteMetricsBucket]) throws {
-        begin(91)
-        var first = true
-        let span = value.span
-        var index = 0
-        while index < span.count {
-            item(&first)
-            try self.value(span[index])
-            index += 1
-        }
-        end(93)
-    }
-
-    mutating func value(_ value: borrowing IPCAXWriteMetrics) throws {
-        begin(123)
-        var first = true
-        self.key("byApp", &first)
-        try self.value(value.byApp)
-        self.key("count", &first)
-        try self.value(value.count)
-        self.key("failureCount", &first)
-        try self.value(value.failureCount)
-        self.key("maxMicroseconds", &first)
-        try self.value(value.maxMicroseconds)
-        self.key("meanMicroseconds", &first)
-        try self.value(value.meanMicroseconds)
-        self.key("totalMicroseconds", &first)
-        try self.value(value.totalMicroseconds)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCDisplayTickMetrics) throws {
-        begin(123)
-        var first = true
-        self.key("completionPastTargetCount", &first)
-        try self.value(value.completionPastTargetCount)
-        self.key("longTimestampGapCount", &first)
-        try self.value(value.longTimestampGapCount)
-        self.key("maxIntervalMicroseconds", &first)
-        try self.value(value.maxIntervalMicroseconds)
-        self.key("maxWorkMicroseconds", &first)
-        try self.value(value.maxWorkMicroseconds)
-        self.key("meanWorkMicroseconds", &first)
-        try self.value(value.meanWorkMicroseconds)
-        self.key("minCompletionSlackMicroseconds", &first)
-        try self.value(value.minCompletionSlackMicroseconds)
-        self.key("minEntrySlackMicroseconds", &first)
-        try self.value(value.minEntrySlackMicroseconds)
-        self.key("tickCount", &first)
-        try self.value(value.tickCount)
-        self.key("timingAnomalyCount", &first)
-        try self.value(value.timingAnomalyCount)
-        self.key("timingAnomalyPercent", &first)
-        try self.value(value.timingAnomalyPercent)
-        self.key("workExceededNominalPeriodCount", &first)
-        try self.value(value.workExceededNominalPeriodCount)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCLayoutBuildMetrics) throws {
-        begin(123)
-        var first = true
-        self.key("completedRelayoutCycles", &first)
-        try self.value(value.completedRelayoutCycles)
-        self.key("totalBuilds", &first)
-        try self.value(value.totalBuilds)
-        end(125)
     }
 }

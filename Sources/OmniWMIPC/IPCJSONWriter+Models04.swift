@@ -29,13 +29,13 @@ extension IPCJSONWriter {
             self.key("hasNotch", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields1(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.id {
             self.key("id", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields1(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.innerGap {
             self.key("innerGap", &first)
             try self.value(fieldValue)
@@ -56,13 +56,13 @@ extension IPCJSONWriter {
             self.key("name", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields2(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.notch {
             self.key("notch", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields2(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.orientation {
             self.key("orientation", &first)
             try self.value(fieldValue)
@@ -83,13 +83,13 @@ extension IPCJSONWriter {
             self.key("outerGapTop", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields3(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.reservedInsets {
             self.key("reservedInsets", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields3(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.uuid {
             self.key("uuid", &first)
             try self.value(fieldValue)
@@ -131,15 +131,19 @@ extension IPCJSONWriter {
         end(125)
     }
 
-    mutating func value(_ value: borrowing IPCRuleBorderPlacement) throws {
-        try self.value(value.rawValue)
+    mutating func value(_ value: borrowing IPCExternalClaimDisplayEntry) throws {
+        begin(123)
+        var first = true
+        self.key("id", &first)
+        try self.value(value.id)
+        if let fieldValue = value.uuid {
+            self.key("uuid", &first)
+            try self.value(fieldValue)
+        }
+        end(125)
     }
 
-    mutating func value(_ value: borrowing IPCRuleLayout) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing [String]) throws {
+    mutating func value(_ value: borrowing [IPCExternalClaimDisplayEntry]) throws {
         begin(91)
         var first = true
         let span = value.span
@@ -152,103 +156,81 @@ extension IPCJSONWriter {
         end(93)
     }
 
-    mutating func fields0(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
-        if let fieldValue = value.appNameSubstring {
-            self.key("appNameSubstring", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.assignToWorkspace {
-            self.key("assignToWorkspace", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.assignToWorkspaceForAllWindows {
-            self.key("assignToWorkspaceForAllWindows", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.axRole {
-            self.key("axRole", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.axSubrole {
-            self.key("axSubrole", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.borderPlacement {
-            self.key("borderPlacement", &first)
-            try self.value(fieldValue)
-        }
-    }
-
-    mutating func fields1(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
-        self.key("bundleId", &first)
-        try self.value(value.bundleId)
-        if let fieldValue = value.exemptFromInactiveDimming {
-            self.key("exemptFromInactiveDimming", &first)
-            try self.value(fieldValue)
-        }
-        self.key("id", &first)
-        try self.value(value.id)
-        if let fieldValue = value.initialContainerPrimarySpan {
-            self.key("initialContainerPrimarySpan", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.invalidRegexMessage {
-            self.key("invalidRegexMessage", &first)
-            try self.value(fieldValue)
-        }
-        self.key("isValid", &first)
-        try self.value(value.isValid)
-    }
-
-    mutating func fields2(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
-        self.key("layout", &first)
-        try self.value(value.layout)
-        if let fieldValue = value.minHeight {
-            self.key("minHeight", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.minWidth {
-            self.key("minWidth", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.passThrough {
-            self.key("passThrough", &first)
-            try self.value(fieldValue)
-        }
-        self.key("position", &first)
-        try self.value(value.position)
-        if let fieldValue = value.scratchpad {
-            self.key("scratchpad", &first)
-            try self.value(fieldValue)
-        }
-    }
-
-    mutating func fields3(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
-        self.key("specificity", &first)
-        try self.value(value.specificity)
-        if let fieldValue = value.titleRegex {
-            self.key("titleRegex", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.titleSubstring {
-            self.key("titleSubstring", &first)
-            try self.value(fieldValue)
-        }
-        self.key("validationMessages", &first)
-        try self.value(value.validationMessages)
-    }
-
-    mutating func value(_ value: borrowing IPCRuleSnapshot) throws {
+    mutating func value(_ value: borrowing IPCExternalClaimWindowEntry) throws {
         begin(123)
         var first = true
-        try fields0(value, &first)
-        try fields1(value, &first)
-        try fields2(value, &first)
-        try fields3(value, &first)
+        self.key("id", &first)
+        try self.value(value.id)
+        self.key("ownerPID", &first)
+        try self.value(value.ownerPID)
         end(125)
     }
 
-    mutating func value(_ value: borrowing [IPCRuleSnapshot]) throws {
+    mutating func value(_ value: borrowing [IPCExternalClaimWindowEntry]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCExternalClaimProducerSummary) throws {
+        begin(123)
+        var first = true
+        self.key("displayCount", &first)
+        try self.value(value.displayCount)
+        self.key("generation", &first)
+        try self.value(value.generation)
+        self.key("id", &first)
+        try self.value(value.id)
+        if let fieldValue = value.name {
+            self.key("name", &first)
+            try self.value(fieldValue)
+        }
+        self.key("pid", &first)
+        try self.value(value.pid)
+        self.key("reservationCount", &first)
+        try self.value(value.reservationCount)
+        self.key("windowCount", &first)
+        try self.value(value.windowCount)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCExternalClaimProducerSummary]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCExternalClaimReservationEntry) throws {
+        begin(123)
+        var first = true
+        self.key("name", &first)
+        try self.value(value.name)
+        self.key("productID", &first)
+        try self.value(value.productID)
+        self.key("serialNumber", &first)
+        try self.value(value.serialNumber)
+        self.key("token", &first)
+        try self.value(value.token)
+        self.key("vendorID", &first)
+        try self.value(value.vendorID)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCExternalClaimReservationEntry]) throws {
         begin(91)
         var first = true
         let span = value.span
