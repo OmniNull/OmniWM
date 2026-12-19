@@ -16,5 +16,6 @@ The documentation now lives at [omniwm.app](https://omniwm.app) — user guides,
 - [Publish to Community](https://omniwm.app/omnishell/guides/publish/)
 - [Architecture Guide](https://omniwm.app/developers/architecture/)
 - [CLI & IPC Reference](https://omniwm.app/reference/cli/overview/)
+- [External Claims](external-claims.md)
 - [Contributing](https://omniwm.app/developers/contributing/)
 - [Latest Release](https://github.com/OmniNull/OmniWM/releases/latest)
