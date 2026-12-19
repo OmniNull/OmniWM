@@ -21,6 +21,7 @@ final class ExternalClaimCoordinator {
 
     private(set) var isEnabled = false
     private var heldWindows: [WindowToken: HeldWindow] = [:]
+    private var pendingRestores: [WindowToken: WindowState] = [:]
     private(set) var resolvedDisplayClaims: [ExternalClaimDisplay] = []
     private(set) var unresolvedReservationReasons: [UUID: String] = [:]
 
@@ -44,6 +45,17 @@ final class ExternalClaimCoordinator {
 
     func heldWindow(for token: WindowToken) -> HeldWindow? {
         heldWindows[token]
+    }
+
+    func restoreHint(for token: WindowToken) -> WindowState? {
+        guard let state = pendingRestores[token],
+              controller?.workspaceManager.descriptor(for: state.workspaceId) != nil
+        else { return nil }
+        return state
+    }
+
+    func consumeRestoreHint(for token: WindowToken) {
+        pendingRestores.removeValue(forKey: token)
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -183,6 +195,11 @@ final class ExternalClaimCoordinator {
         guard !released.isEmpty else { return }
         for token in released.keys {
             heldWindows.removeValue(forKey: token)
+        }
+        for (token, held) in released {
+            if let originalState = held.originalState {
+                pendingRestores[token] = originalState
+            }
         }
         controller.layoutRefreshController.requestFullRescan(reason: .staleFullRescan)
     }

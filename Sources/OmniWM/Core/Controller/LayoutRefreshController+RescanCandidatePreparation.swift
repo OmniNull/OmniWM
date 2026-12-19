@@ -139,7 +139,9 @@ extension LayoutRefreshController {
             controller: controller
         )
         let effectiveTrackedMode: TrackedWindowMode?
-        if shouldPreservePreFullscreenState {
+        if let restoreHint = controller.externalClaimCoordinator.restoreHint(for: token) {
+            effectiveTrackedMode = restoreHint.mode
+        } else if shouldPreservePreFullscreenState {
             effectiveTrackedMode = existingEntry?.mode
         } else {
             effectiveTrackedMode = controller.trackedModePreservingAutomaticFallbackState(

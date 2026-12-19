@@ -18,6 +18,13 @@ extension LayoutRefreshController {
         let decision = window.decision.evaluation.decision
         let deferredTrackedEntry = window.decision.deferredTrackedEntry
         let shouldPreservePreFullscreenState = window.decision.shouldPreservePreFullscreenState
+        if let restoreHint = controller.externalClaimCoordinator.restoreHint(for: window.identity.token) {
+            return .init(
+                workspaceId: restoreHint.workspaceId,
+                ruleEffects: restoreHint.ruleEffects,
+                admissionHints: restoreHint.admissionHints
+            )
+        }
         if let existingEntry {
             if shouldPreservePreFullscreenState {
                 controller.workspaceManager.restoreNativeFullscreenRecord(for: existingEntry.token)

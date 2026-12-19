@@ -75,6 +75,8 @@ final class ExternalClaimWithholdingTests: XCTestCase {
         coordinator.applyAcceptedSnapshot(.empty)
         coordinator.restoreReleasedHeldWindowsIfNeeded()
         XCTAssertEqual(coordinator.heldWindowCount, 0)
+        XCTAssertEqual(coordinator.restoreHint(for: token)?.workspaceId, workspace)
+        XCTAssertEqual(coordinator.restoreHint(for: token)?.mode, .tiling)
     }
 
     func testClaimedDwindleWindowLeavesLayoutAndWorkspaceModel() throws {
