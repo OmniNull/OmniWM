@@ -15,5 +15,6 @@ enum ExternalCommandResult: Equatable, Sendable, Error {
     case noChange
     case attachedWindow
     case windowActionFailed
+    case windowExternallyClaimed
     case invalidArguments
 }

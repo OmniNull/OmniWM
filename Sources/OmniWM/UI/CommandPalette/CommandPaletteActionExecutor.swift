@@ -74,6 +74,8 @@ final class CommandPaletteActionExecutor {
                     "The target window is no longer available."
                 case .attachedWindow:
                     "Attached windows stay floating and follow their parent."
+                case .windowExternallyClaimed:
+                    "The window is controlled by another tool."
                 case .workspaceAssignmentConflict,
                      .workspaceStateConflict,
                      .windowActionFailed,

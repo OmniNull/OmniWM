@@ -275,6 +275,8 @@ actor IPCApplicationBridge {
             return .failure(id: id, kind: kind, code: .attachedWindow)
         case .windowActionFailed:
             return .failure(id: id, kind: kind, code: .windowActionFailed)
+        case .windowExternallyClaimed:
+            return .failure(id: id, kind: kind, code: .windowExternallyClaimed)
         case .invalidArguments:
             return .failure(id: id, kind: kind, code: .invalidArguments)
         }

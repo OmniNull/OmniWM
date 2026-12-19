@@ -96,6 +96,7 @@ public enum IPCErrorCode: String, Codable, Equatable, Sendable, Error {
     case noChange = "no_change"
     case attachedWindow = "attached_window_follows_parent"
     case windowActionFailed = "window_action_failed"
+    case windowExternallyClaimed = "window_externally_claimed"
     case workspaceAssignmentConflict = "workspace_assignment_conflict"
     case workspaceStateConflict = "workspace_state_conflict"
     case captureStateConflict = "capture_state_conflict"

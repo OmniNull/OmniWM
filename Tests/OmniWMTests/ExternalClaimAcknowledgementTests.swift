@@ -5,10 +5,20 @@ import CoreGraphics
 import Foundation
 @testable import OmniWM
 import OmniWMExternalClaims
+import OmniWMIPC
 import XCTest
 
 @MainActor
 final class ExternalClaimAcknowledgementTests: XCTestCase {
+    func testWithheldWindowErrorIsExposedOnTheIPCContract() {
+        XCTAssertEqual(IPCErrorCode.windowExternallyClaimed.rawValue, "window_externally_claimed")
+        let response = IPCApplicationBridge.response(
+            for: .windowExternallyClaimed, id: "withheld", kind: .window
+        )
+        XCTAssertEqual(response.code, .windowExternallyClaimed)
+        XCTAssertFalse(response.ok)
+    }
+
     func testAcknowledgementReportsAppliedAndSkippedResources() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "external-claim-ack")
         let root = FileManager.default.temporaryDirectory
