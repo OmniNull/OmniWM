@@ -6,6 +6,7 @@ import Foundation
 
 extension SkyLight {
     func orderWindow(_ wid: UInt32, relativeTo targetWid: UInt32, order: SkyLightWindowOrder = .above) {
+        guard !ExternalClaimGate.shared.claimsAnyWindow(windowID: wid) else { return }
         let cid = getMainConnectionID()
         guard let transaction = transactions.transactionCreate(cid)?.takeRetainedValue() else {
             FallbackFiringRecorder.shared.note(.skylight, "transactionCreateNil")
@@ -25,6 +26,7 @@ extension SkyLight {
     }
 
     func moveWindow(_ wid: UInt32, to point: CGPoint) -> Bool {
+        guard !ExternalClaimGate.shared.claimsAnyWindow(windowID: wid) else { return false }
         let cid = getMainConnectionID()
         guard cid != 0 else { return false }
         var pt = point
@@ -55,12 +57,14 @@ extension SkyLight {
 
     @discardableResult
     func transactionMove(_ wid: UInt32, origin: CGPoint) -> Bool {
-        withTransaction { transaction in
+        guard !ExternalClaimGate.shared.claimsAnyWindow(windowID: wid) else { return false }
+        return withTransaction { transaction in
             transactions.transactionMoveWindowWithGroup(transaction, wid, origin)
         }
     }
 
     func transactionReshape(_ wid: UInt32, origin: CGPoint, size: CGSize) -> Bool {
+        guard !ExternalClaimGate.shared.claimsAnyWindow(windowID: wid) else { return false }
         guard let setShape = surfaces.transactionSetWindowShape else { return false }
         var region: CFTypeRef?
         var rect = CGRect(origin: .zero, size: size)
@@ -79,6 +83,7 @@ extension SkyLight {
         relativeTo targetWid: UInt32,
         order: SkyLightWindowOrder
     ) {
+        guard !ExternalClaimGate.shared.claimsAnyWindow(windowID: wid) else { return }
         withTransaction { transaction in
             transactions.transactionMoveWindowWithGroup(transaction, wid, origin)
             surfaces.transactionSetWindowLevel(transaction, wid, level)
@@ -91,7 +96,8 @@ extension SkyLight {
     }
 
     func transactionOrder(_ wid: UInt32, _ order: SkyLightWindowOrder) -> Bool {
-        withTransaction { transaction in
+        guard !ExternalClaimGate.shared.claimsAnyWindow(windowID: wid) else { return false }
+        return withTransaction { transaction in
             transactions.transactionOrderWindow(transaction, wid, order.rawValue, 0)
         }
     }

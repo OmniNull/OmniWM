@@ -38,6 +38,7 @@ extension AXEventHandler {
         case identityRebindPending
         case pending(token: WindowToken?, axRef: AXWindowRef?, reason: WindowAdmissionPendingReason)
         case ignored(token: WindowToken?, reason: WindowAdmissionRejectionReason)
+        case externallyHeld(token: WindowToken, axRef: AXWindowRef)
     }
 
     enum WindowDestroyEvidence {

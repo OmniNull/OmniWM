@@ -12,6 +12,12 @@ extension LayoutRefreshController {
     ) {
         guard let identity = prepareFullRescanCandidateIdentity(candidate, context: context, progress: &progress)
         else { return }
+        if context.controller.externalClaimCoordinator.holdIfClaimed(
+            token: identity.token, axRef: candidate.axRef
+        ) {
+            progress.seenKeys.insert(identity.token)
+            return
+        }
         let decision = prepareFullRescanWindowDecision(candidate, identity: identity, context: context)
         let window = FullRescanEvaluatedWindow(candidate: candidate, identity: identity, decision: decision)
         let scratchpadAdmission = identity.isTracked

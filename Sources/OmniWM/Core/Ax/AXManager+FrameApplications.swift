@@ -48,6 +48,9 @@ extension AXManager {
 
         for frame in frames where !macOSHiddenAppPIDs.contains(frame.pid)
             && !isWindowNativeSuppressed(WindowToken(pid: frame.pid, windowId: frame.windowId))
+            && !ExternalClaimGate.shared.claims(
+                windowID: UInt32(frame.windowId), ownerPID: frame.pid
+            )
         {
             framesByPID[frame.pid, default: []].append(frame)
         }
@@ -151,6 +154,9 @@ extension AXManager {
     private func isFrameAllowedToWrite(_ target: AXFrameApplicationTarget) -> Bool {
         !macOSHiddenAppPIDs.contains(target.pid)
             && !isWindowNativeSuppressed(WindowToken(pid: target.pid, windowId: target.windowId))
+            && !ExternalClaimGate.shared.claims(
+                windowID: UInt32(target.windowId), ownerPID: target.pid
+            )
             && !excludeFrameWriteForNativeTitleBarDrag(
                 pid: target.pid,
                 windowId: target.windowId

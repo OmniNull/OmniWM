@@ -23,13 +23,16 @@ final class WindowFocusDispatcher {
     }
 
     func submit(pid: pid_t, windowId: UInt32) {
+        guard !ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: pid) else { return }
         submittedCount &+= 1
         let tracing = WindowFocusDispatchTrace.shared.isActive
         let enqueuedNs = tracing ? DispatchTime.now().uptimeNanoseconds : 0
         let focus = focus
         queue.async { [weak self] in
             let startedNs = tracing ? DispatchTime.now().uptimeNanoseconds : 0
-            focus(pid, windowId)
+            if !ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: pid) {
+                focus(pid, windowId)
+            }
             let endedNs = tracing ? DispatchTime.now().uptimeNanoseconds : 0
             scheduleOnMainRunLoop {
                 if tracing {

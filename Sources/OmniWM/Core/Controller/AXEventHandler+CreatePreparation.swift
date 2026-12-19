@@ -53,6 +53,9 @@ extension AXEventHandler {
         else {
             return .pending(token: token, axRef: nil, reason: .axWindowMissing)
         }
+        if controller.externalClaimCoordinator.holdIfClaimed(token: token, axRef: axRef) {
+            return .externallyHeld(token: token, axRef: axRef)
+        }
         if let existingEntry = controller.workspaceManager.entry(forWindowId: Int(windowId)) {
             return prepareExistingCreateIdentity(
                 existingEntry: existingEntry, identity: .init(token: token, axRef: axRef),
@@ -135,6 +138,8 @@ extension AXEventHandler {
             discardCreatePlacementContext(windowId: windowId)
             finishAdmissionRetryAfterTracking(windowId: windowId)
         case .identityRebindPending:
+            break
+        case .externallyHeld:
             break
         case let .pending(token, axRef, reason):
             WindowAdmissionTrace.record(

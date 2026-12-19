@@ -52,6 +52,9 @@ extension WMController {
         pid: pid_t,
         windowId: Int
     ) -> Bool {
+        guard !ExternalClaimGate.shared.claims(
+            windowID: UInt32(windowId), ownerPID: pid
+        ) else { return false }
         guard !isLockScreenActive else { return false }
         if hasStartedServices, isFrontmostAppLockScreen() {
             return false

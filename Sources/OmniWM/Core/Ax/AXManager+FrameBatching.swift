@@ -90,6 +90,11 @@ extension AXManager {
         for target in frames {
             let pid = target.pid
             let windowId = target.windowId
+            if ExternalClaimGate.shared.claims(windowID: UInt32(windowId), ownerPID: pid) {
+                rejectInWorkspaceFrameSettlements(target)
+                cancelPendingFrameRetry(for: windowId)
+                continue
+            }
             if inactiveWorkspaceWindowIds.contains(windowId) {
                 rejectInWorkspaceFrameSettlements(target)
                 continue

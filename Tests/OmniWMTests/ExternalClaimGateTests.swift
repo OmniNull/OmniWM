@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import Foundation
+import OmniWMExternalClaims
+import XCTest
+@testable import OmniWM
+
+final class ExternalClaimGateTests: XCTestCase {
+    private func snapshot(
+        displays: [ExternalClaimDisplay] = [],
+        windows: [ExternalClaimWindow] = []
+    ) -> ExternalClaimSnapshot {
+        let producer = ExternalClaimProducerState(
+            identity: ExternalClaimProducerIdentity(
+                id: UUID(),
+                pid: getpid(),
+                startTime: ExternalClaimStartTime(seconds: 1, microseconds: 2)
+            ),
+            generation: 1,
+            displayReservations: [],
+            displays: displays,
+            windows: windows
+        )
+        return ExternalClaimSnapshot(revision: 1, producers: [producer])
+    }
+
+    func testDisplayClaimsMatchUUIDAndNeverExcludeMainDisplay() {
+        let uuid = UUID()
+        let gate = ExternalClaimGate()
+        gate.install(snapshot(displays: [ExternalClaimDisplay(id: 42, uuid: uuid)]))
+
+        XCTAssertTrue(gate.claims(displayID: 42, uuid: uuid, mainDisplayID: 1))
+        XCTAssertFalse(gate.claims(displayID: 42, uuid: nil, mainDisplayID: 1))
+        XCTAssertFalse(gate.claims(displayID: 42, uuid: UUID(), mainDisplayID: 1))
+        XCTAssertFalse(gate.claims(displayID: 43, uuid: uuid, mainDisplayID: 1))
+        XCTAssertFalse(gate.claims(displayID: 42, uuid: uuid, mainDisplayID: 42))
+    }
+
+    func testWindowClaimsRequireMatchingOwner() {
+        let gate = ExternalClaimGate()
+        gate.install(snapshot(windows: [ExternalClaimWindow(id: 9001, ownerPID: 8123)]))
+
+        XCTAssertTrue(gate.claims(windowID: 9001, ownerPID: 8123))
+        XCTAssertFalse(gate.claims(windowID: 9001, ownerPID: 8124))
+        XCTAssertFalse(gate.claims(windowID: 9002, ownerPID: 8123))
+        XCTAssertTrue(gate.claimsAnyWindow(windowID: 9001))
+        XCTAssertTrue(gate.hasWindowClaims(ownerPID: 8123))
+        XCTAssertFalse(gate.hasWindowClaims(ownerPID: 8124))
+    }
+
+    func testInstallingEmptySnapshotClearsGuards() {
+        let gate = ExternalClaimGate()
+        gate.install(snapshot(windows: [ExternalClaimWindow(id: 1, ownerPID: 2)]))
+        XCTAssertTrue(gate.claims(windowID: 1, ownerPID: 2))
+        gate.install(.empty)
+        XCTAssertFalse(gate.claims(windowID: 1, ownerPID: 2))
+        XCTAssertFalse(gate.claimsAnyWindow(windowID: 1))
+        XCTAssertFalse(gate.hasWindowClaims(ownerPID: 2))
+    }
+
+    func testExternalClaimsSettingDefaultsOffAndRoundTrips() throws {
+        var export = SettingsExport.defaults()
+        XCTAssertFalse(export.externalClaimsEnabled)
+        export.externalClaimsEnabled = true
+        let data = try SettingsLuauDocument.initialSource(export)
+        XCTAssertEqual(try SettingsLuauFixture.decode(data).externalClaimsEnabled, true)
+    }
+}

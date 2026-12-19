@@ -186,6 +186,9 @@ extension AXManager {
             (allowInactive || !inactiveWorkspaceWindowIds.contains($0.token.windowId))
                 && !macOSHiddenAppPIDs.contains($0.token.pid)
                 && !isWindowNativeSuppressed($0.token)
+                && !ExternalClaimGate.shared.claims(
+                    windowID: UInt32($0.token.windowId), ownerPID: $0.token.pid
+                )
                 && !excludeFrameWriteForNativeTitleBarDrag(pid: $0.token.pid, windowId: $0.token.windowId)
         }
     }

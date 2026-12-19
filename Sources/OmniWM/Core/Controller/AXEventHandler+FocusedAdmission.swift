@@ -138,6 +138,8 @@ extension AXEventHandler {
             )
         case .identityRebindPending:
             return .finished(.handled)
+        case .externallyHeld:
+            return .finished(.handled)
         case let .pending(pendingToken, pendingAXRef, reason):
             WindowAdmissionTrace.record(
                 .init(

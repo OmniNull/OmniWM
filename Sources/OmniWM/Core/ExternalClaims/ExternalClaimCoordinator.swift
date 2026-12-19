@@ -7,12 +7,19 @@ import os
 
 @MainActor
 final class ExternalClaimCoordinator {
+    struct HeldWindow: Equatable {
+        let token: WindowToken
+        let axRef: AXWindowRef
+        let wasManaged: Bool
+    }
+
     private weak var controller: WMController?
     private let store: ExternalClaimStore
     private let watcher: ExternalClaimWatcher
     private let logger = Logger(subsystem: "com.barut.OmniWM", category: "ExternalClaims")
 
     private(set) var isEnabled = false
+    private var heldWindows: [WindowToken: HeldWindow] = [:]
 
     init(controller: WMController, store: ExternalClaimStore = ExternalClaimStore()) {
         self.controller = controller
@@ -26,6 +33,10 @@ final class ExternalClaimCoordinator {
 
     var currentSession: UUID? {
         store.currentSession
+    }
+
+    var heldWindowCount: Int {
+        heldWindows.count
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -68,12 +79,36 @@ final class ExternalClaimCoordinator {
 
     private func snapshotDidChange(_ snapshot: ExternalClaimSnapshot) {
         ExternalClaimGate.shared.install(snapshot)
+        pruneHeldWindows()
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
     }
 
     func handleClaimsChanged(revision: UInt64) {
         guard isEnabled, revision == store.snapshot.revision else { return }
         controller?.reconcileExternalClaimTopology()
+    }
+
+    @discardableResult
+    func holdIfClaimed(token: WindowToken, axRef: AXWindowRef) -> Bool {
+        guard ExternalClaimGate.shared.claims(windowID: UInt32(axRef.windowId), ownerPID: token.pid)
+        else { return false }
+        if let held = heldWindows[token], sameAXWindowIdentity(held.axRef, axRef) {
+            return true
+        }
+        heldWindows[token] = HeldWindow(
+            token: token,
+            axRef: axRef,
+            wasManaged: controller?.workspaceManager.entry(for: token) != nil
+        )
+        return true
+    }
+
+    private func pruneHeldWindows() {
+        heldWindows = heldWindows.filter { token, held in
+            ExternalClaimGate.shared.claims(
+                windowID: UInt32(held.axRef.windowId), ownerPID: token.pid
+            )
+        }
     }
 }
 

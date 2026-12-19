@@ -55,6 +55,7 @@ struct WindowFocusOperations {
 
     static let live = WindowFocusOperations(
         activateApp: { pid in
+            guard !ExternalClaimGate.shared.hasWindowClaims(ownerPID: pid) else { return }
             WindowFocusDispatcher.shared.drain()
             MainThreadAXSpanTrace.measure(.activateApp, pid: pid) {
                 if let runningApp = NSRunningApplication(processIdentifier: pid) {
@@ -63,6 +64,7 @@ struct WindowFocusOperations {
             }
         },
         focusSpecificWindow: { pid, windowId, _ in
+            guard !ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: pid) else { return }
             WindowFocusDispatcher.shared.drain()
             MainThreadAXSpanTrace.measure(.privateFocus, pid: pid, windowId: Int(windowId)) {
                 OmniWM.focusWindow(pid: pid, windowId: windowId)
@@ -73,12 +75,14 @@ struct WindowFocusOperations {
         },
         afterSubmittedFocus: { WindowFocusDispatcher.shared.afterSubmitted($0) },
         deactivateSameAppWindow: { pid, windowId in
+            guard !ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: pid) else { return false }
             WindowFocusDispatcher.shared.drain()
             return MainThreadAXSpanTrace.measure(.sameAppDeactivate, pid: pid, windowId: Int(windowId)) {
                 OmniWM.deactivateSameAppWindow(pid: pid, windowId: windowId)
             } succeeded: { $0 }
         },
         activateAndFocusSameAppWindow: { pid, windowId, element in
+            guard !ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: pid) else { return false }
             WindowFocusDispatcher.shared.drain()
             return MainThreadAXSpanTrace.measure(.sameAppHandoff, pid: pid, windowId: Int(windowId)) {
                 OmniWM.activateAndFocusSameAppWindow(
@@ -89,12 +93,14 @@ struct WindowFocusOperations {
             } succeeded: { $0 }
         },
         raiseWindow: { element in
+            guard !ExternalClaimGate.shared.claims(element: element) else { return }
             WindowFocusDispatcher.shared.drain()
             _ = MainThreadAXSpanTrace.measure(.axRaise) {
                 performAXAction(element, kAXRaiseAction as CFString, noteKey: "performRaiseFailed")
             } succeeded: { $0 == .success } status: { $0.rawValue }
         },
         orderWindow: { windowId in
+            guard !ExternalClaimGate.shared.claimsAnyWindow(windowID: windowId) else { return }
             WindowFocusDispatcher.shared.drain()
             MainThreadAXSpanTrace.measure(.orderWindow, windowId: Int(windowId)) {
                 SkyLight.shared.orderWindow(windowId, relativeTo: 0, order: .above)
