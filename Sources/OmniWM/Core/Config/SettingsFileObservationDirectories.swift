@@ -16,9 +16,18 @@ enum SettingsFileObservationDirectories {
         let url: URL
         let kind: LinkKind
 
-        init(url: URL) {
-            self.url = url
-            kind = url.withUnsafeFileSystemRepresentation { path in
+        init(named component: String, in directory: URL) {
+            let child = directory.appendingPathComponent(component, isDirectory: false)
+            kind = Self.lookup(child)
+            if case .directory = kind {
+                url = directory.appendingPathComponent(component, isDirectory: true)
+            } else {
+                url = child
+            }
+        }
+
+        private static func lookup(_ url: URL) -> LinkKind {
+            url.withUnsafeFileSystemRepresentation { path in
                 guard let path else { return .unavailable(EINVAL) }
                 var status = stat()
                 guard Darwin.lstat(path, &status) == 0 else { return .unavailable(errno) }
@@ -31,7 +40,7 @@ enum SettingsFileObservationDirectories {
         }
 
         var isCurrent: Bool {
-            Self(url: url).kind == kind
+            Self.lookup(url) == kind
         }
     }
 
@@ -98,7 +107,7 @@ private struct DirectoryWalk {
                 }
                 components.append(contentsOf: (target as NSString).pathComponents.reversed())
             case .directory:
-                directory.appendPathComponent(component, isDirectory: true)
+                directory = entry.url
                 if !linksOnly { directories.insert(directory) }
             case .other:
                 if linksOnly, !components.isEmpty { linkEntries[directory, default: []].insert(entry) }
@@ -112,7 +121,7 @@ private struct DirectoryWalk {
     private mutating func entry(named component: String, in directory: URL) -> Entry {
         let key = EntryKey(directory: directory, component: component)
         if let entry = entries[key] { return entry }
-        let entry = Entry(url: directory.appendingPathComponent(component, isDirectory: false))
+        let entry = Entry(named: component, in: directory)
         entries[key] = entry
         return entry
     }

@@ -288,8 +288,9 @@ extension ShellDirectoryObservation {
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor, eventMask: [.write, .delete, .rename], queue: .global(qos: .utility)
         )
+        let replacedAtOpen = identity != directory.identity
         let check = { @Sendable [weak self] (replaced: Bool) in
-            guard replaced || Self.identity(for: path) != identity || !opened.entries.allSatisfy(\.isCurrent)
+            guard replaced || Self.identity(for: path) != opened.identity || !opened.entries.allSatisfy(\.isCurrent)
             else { return }
             Task { @MainActor [weak self] in
                 guard let self, directoryWatches[path]?.directory == opened else { return }
@@ -297,7 +298,7 @@ extension ShellDirectoryObservation {
                 onChange()
             }
         }
-        source.setRegistrationHandler { @Sendable in check(identity != directory.identity) }
+        source.setRegistrationHandler { @Sendable in check(replacedAtOpen) }
         source.setEventHandler { @Sendable in check(false) }
         source.setCancelHandler { @Sendable in close(descriptor) }
         source.resume()
