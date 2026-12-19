@@ -39,6 +39,8 @@ final class ExternalClaimCoordinator {
     private var acknowledgementTask: Task<Void, Never>?
     private var pendingAdoptions: [WindowToken: PendingAdoption] = [:]
     private var adoptionTask: Task<Void, Never>?
+    var adoptionFrameReader: (AXWindowRef) -> CGRect? = { AXWindowService.fastFrame($0) }
+    var adoptionClock: () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
 
     init(controller: WMController, store: ExternalClaimStore = ExternalClaimStore()) {
         self.controller = controller
@@ -337,10 +339,10 @@ final class ExternalClaimCoordinator {
                 continue
             }
             if pendingAdoptions[token] == nil {
-                let now = DispatchTime.now().uptimeNanoseconds
+                let now = adoptionClock()
                 pendingAdoptions[token] = PendingAdoption(
                     releasedAt: now,
-                    lastFrame: AXWindowService.fastFrame(held.axRef),
+                    lastFrame: adoptionFrameReader(held.axRef),
                     lastFrameChangeAt: now
                 )
             }
@@ -367,9 +369,9 @@ final class ExternalClaimCoordinator {
         }
     }
 
-    private func adoptReadyWindows() {
+    func adoptReadyWindows() {
         guard let controller else { return }
-        let now = DispatchTime.now().uptimeNanoseconds
+        let now = adoptionClock()
         let eligibleMonitors = Monitor.current()
         var adoptedAny = false
 
@@ -387,7 +389,7 @@ final class ExternalClaimCoordinator {
                 heldWindows.removeValue(forKey: token)
                 continue
             }
-            guard let frame = AXWindowService.fastFrame(held.axRef) else {
+            guard let frame = adoptionFrameReader(held.axRef) else {
                 pendingAdoptions.removeValue(forKey: token)
                 heldWindows.removeValue(forKey: token)
                 continue

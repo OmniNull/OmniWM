@@ -78,11 +78,26 @@ final class ExternalClaimWithholdingTests: XCTestCase {
         XCTAssertEqual(coordinator.heldWindow(for: token)?.originalState?.workspaceId, workspace)
         XCTAssertEqual(coordinator.heldWindowCount, 1)
 
+        let eligibleMonitor = try XCTUnwrap(Monitor.current().first)
+        let settledFrame = CGRect(
+            x: eligibleMonitor.frame.midX - 50, y: eligibleMonitor.frame.midY - 50,
+            width: 100, height: 100
+        )
+        var fakeTime: UInt64 = 10_000_000_000
+        coordinator.adoptionClock = { fakeTime }
+        coordinator.adoptionFrameReader = { _ in settledFrame }
         coordinator.applyAcceptedSnapshot(.empty)
         coordinator.restoreReleasedHeldWindowsIfNeeded()
         XCTAssertEqual(coordinator.heldWindowCount, 1)
         XCTAssertEqual(coordinator.pendingAdoptionCount, 1)
         XCTAssertNil(coordinator.restoreHint(for: token))
+
+        fakeTime += 100_000_000
+        coordinator.adoptReadyWindows()
+        XCTAssertEqual(coordinator.heldWindowCount, 0)
+        XCTAssertEqual(coordinator.pendingAdoptionCount, 0)
+        XCTAssertEqual(coordinator.restoreHint(for: token)?.workspaceId, workspace)
+        XCTAssertEqual(coordinator.restoreHint(for: token)?.mode, .tiling)
     }
 
     func testClaimedDwindleWindowLeavesLayoutAndWorkspaceModel() throws {
