@@ -213,6 +213,7 @@ final class SkyLight {
         _ positions: [(windowId: UInt32, origin: CGPoint)]
     ) -> TransactionSubmissionResult {
         guard !positions.isEmpty else { return .submitted }
+        let result: TransactionSubmissionResult
         if let transaction = activeScopedTransaction() {
             for position in positions {
                 transactions.transactionMoveWindowWithGroup(
@@ -221,20 +222,27 @@ final class SkyLight {
                     position.origin
                 )
             }
-            return .deferred
-        }
-        guard let transaction = transactions.transactionCreate(getMainConnectionID())?.takeRetainedValue() else {
-            FallbackFiringRecorder.shared.note(.skylight, "transactionCreateNil")
-            return .unavailable
+            result = .deferred
+        } else {
+            guard let transaction = transactions.transactionCreate(getMainConnectionID())?.takeRetainedValue() else {
+                FallbackFiringRecorder.shared.note(.skylight, "transactionCreateNil")
+                return .unavailable
+            }
+            for position in positions {
+                transactions.transactionMoveWindowWithGroup(
+                    transaction,
+                    position.windowId,
+                    position.origin
+                )
+            }
+            commit(transaction)
+            result = .submitted
         }
         for position in positions {
-            transactions.transactionMoveWindowWithGroup(
-                transaction,
-                position.windowId,
-                position.origin
+            ExternalClaimGate.shared.noteSkyLightMove(
+                windowID: position.windowId, targetOrigin: position.origin
             )
         }
-        commit(transaction)
-        return .submitted
+        return result
     }
 }

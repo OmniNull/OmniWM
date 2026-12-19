@@ -3,6 +3,7 @@
 
 import ApplicationServices
 import CoreGraphics
+import Dispatch
 import Foundation
 import OmniWMExternalClaims
 
@@ -14,6 +15,11 @@ struct ExternalClaimParkingObstacle: Equatable, Sendable {
 struct ExternalClaimWindowKey: Hashable, Sendable {
     let id: UInt32
     let ownerPID: pid_t
+}
+
+private struct PendingSkyLightMove {
+    let origin: CGPoint
+    let recordedAt: UInt64
 }
 
 // The synchronous read barrier for claim-sensitive decisions. The store
@@ -28,6 +34,7 @@ final class ExternalClaimGate: @unchecked Sendable {
     private var boundWindows: [ExternalClaimWindowKey: AXWindowRef] = [:]
     private var pendingWindowKeys: Set<ExternalClaimWindowKey> = []
     private var usesResolvedWindows = false
+    private var pendingSkyLightMoves: [UInt32: [PendingSkyLightMove]] = [:]
 
     func install(
         _ snapshot: ExternalClaimSnapshot,
@@ -143,5 +150,41 @@ final class ExternalClaimGate: @unchecked Sendable {
             return pendingWindowKeys.contains(key)
         }
         return snapshotValue.claims(windowID: windowID, ownerPID: ownerPID)
+    }
+
+    func noteSkyLightMove(windowID: UInt32, targetOrigin: CGPoint) {
+        lock.lock()
+        let now = DispatchTime.now().uptimeNanoseconds
+        pruneSkyLightMovesLocked(now: now)
+        pendingSkyLightMoves[windowID, default: []].append(
+            PendingSkyLightMove(origin: targetOrigin, recordedAt: now)
+        )
+        lock.unlock()
+    }
+
+    func skyLightMoveIsSettled(windowID: UInt32, observedBounds: CGRect?) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        pruneSkyLightMovesLocked(now: DispatchTime.now().uptimeNanoseconds)
+        guard var targets = pendingSkyLightMoves[windowID], !targets.isEmpty else { return true }
+        if let observedBounds {
+            targets.removeAll {
+                abs($0.origin.x - observedBounds.minX) <= 1
+                    && abs($0.origin.y - observedBounds.minY) <= 1
+            }
+            if targets.isEmpty {
+                pendingSkyLightMoves.removeValue(forKey: windowID)
+                return true
+            }
+            pendingSkyLightMoves[windowID] = targets
+        }
+        return false
+    }
+
+    private func pruneSkyLightMovesLocked(now: UInt64) {
+        pendingSkyLightMoves = pendingSkyLightMoves.compactMapValues { moves in
+            let fresh = moves.filter { now &- $0.recordedAt <= 5_000_000_000 }
+            return fresh.isEmpty ? nil : fresh
+        }
     }
 }

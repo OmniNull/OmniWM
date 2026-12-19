@@ -245,6 +245,13 @@ final class ExternalClaimCoordinator {
                     continue
                 }
                 let token = WindowToken(pid: window.ownerPID, windowId: Int(window.id))
+                if !ExternalClaimGate.shared.skyLightMoveIsSettled(
+                    windowID: window.id,
+                    observedBounds: SkyLight.shared.getWindowBounds(window.id)
+                ) {
+                    waiting = true
+                    continue
+                }
                 if controller.axManager.isAwaitingFrameWrite(Int(window.id))
                     || WindowFocusDispatcher.shared.hasPendingSubmission(
                         ownerPID: window.ownerPID, windowID: Int(window.id)

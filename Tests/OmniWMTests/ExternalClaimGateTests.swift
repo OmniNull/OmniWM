@@ -149,4 +149,17 @@ final class ExternalClaimGateTests: XCTestCase {
         ))
         focusWindow(pid: pid, windowId: UInt32(token.windowId))
     }
+
+    func testSubmittedSkyLightMoveWaitsForMatchingObservedBounds() {
+        let gate = ExternalClaimGate()
+        gate.noteSkyLightMove(windowID: 42, targetOrigin: CGPoint(x: 10, y: 20))
+        XCTAssertFalse(gate.skyLightMoveIsSettled(windowID: 42, observedBounds: nil))
+        XCTAssertFalse(gate.skyLightMoveIsSettled(
+            windowID: 42, observedBounds: CGRect(x: 0, y: 0, width: 100, height: 100)
+        ))
+        XCTAssertTrue(gate.skyLightMoveIsSettled(
+            windowID: 42, observedBounds: CGRect(x: 10.4, y: 20.4, width: 100, height: 100)
+        ))
+        XCTAssertTrue(gate.skyLightMoveIsSettled(windowID: 42, observedBounds: nil))
+    }
 }
