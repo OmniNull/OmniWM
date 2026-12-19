@@ -207,7 +207,9 @@ final class ShellPulseTests: XCTestCase {
         let scene = try scene()
         let renderer = try XCTUnwrap(renderers.first)
         let presenceScale = 0.5
-        var paint = try paint(recipe("0,30,0:::"))
+        // A quarter turn keeps edges axis-aligned for the byte-for-byte comparisons.
+        let pulse = try recipe("0,90,0:::")
+        var paint = paint(pulse)
         paint.frameSize = Self.bar.size
         paint.appear = ShellPresence(
             opacity: 1, scale: presenceScale, offset: .zero,
@@ -221,11 +223,11 @@ final class ShellPulseTests: XCTestCase {
         ], to: scene)
         let halfway = (presenceScale + 1) / 2
         let reference = try plainRender(
-            model: pivoted(CATransform3DMakeScale(halfway, halfway, 1)), share: 1, rotate: 30
+            model: pivoted(CATransform3DMakeScale(halfway, halfway, 1)), share: 1, rotate: 90
         )
         let duringPresence = try ShellLayerScene.engineQueue.sync { try renderer.render(paused: 1000.5) }
         XCTAssertEqual(duringPresence, reference)
-        paint = try self.paint(recipe("0,30,0:::"), scale: 1.1)
+        paint = self.paint(pulse, scale: 1.1)
         paint.frameSize = Self.bar.size
         submit([
             .paint(slot: 0, paint, animation: ShellAnimation(motion: .ease(seconds: 1), speed: 1))
