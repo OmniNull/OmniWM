@@ -193,7 +193,6 @@ final class HotkeyCenter {
         }
 
         DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.hyperTap.installed")
-        updateEventTapEnablement()
         return true
     }
 
@@ -215,6 +214,7 @@ final class HotkeyCenter {
             sideSpecificDispatch = []
             mouseButtonDispatch = [:]
             tapReady = reconcileEventTap()
+            updateEventTapEnablement()
             DiagnosticsEventRecorder.shared.recordLifecycle(name: "hotkeys.suspended")
             return
         }

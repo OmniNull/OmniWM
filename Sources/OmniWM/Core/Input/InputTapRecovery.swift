@@ -11,12 +11,12 @@ final class InputTapRecovery {
         case transitioning
     }
 
-    private static let backoff = [1, 2, 5, 10]
+    static let backoff: [Duration] = [.seconds(1), .seconds(2), .seconds(5), .seconds(10)]
     private(set) var failureCount = 0
     private(set) var lastFailure: Date?
     private(set) var retryTask: Task<Void, Never>?
     private var retry: (() -> Void)?
-    private var delays: ArraySlice<Int> = []
+    private var remainingAttempts = 0 ..< 0
     private(set) var needsAttention = false
     var sessionAvailability: () -> Availability = { .ready }
     var ownerAllowsRetry: () -> Bool = { true }
@@ -31,15 +31,15 @@ final class InputTapRecovery {
         retryTask?.cancel()
     }
 
-    func failed(retry: @escaping () -> Void) {
+    func failed(retry: @autoclosure () -> () -> Void) {
         failureCount += 1
         lastFailure = Date()
         guard self.retry == nil else {
             if needsAttention { onChange() }
             return
         }
-        self.retry = retry
-        delays = Self.backoff[...]
+        self.retry = retry()
+        remainingAttempts = Self.backoff.indices
         scheduleRetries()
     }
 
@@ -47,8 +47,8 @@ final class InputTapRecovery {
         let sleep = sleep
         retryTask = Task { [weak self] in
             var checks = Self.backoff.count
-            while let seconds = self?.delays.first {
-                do { try await sleep(.seconds(seconds)) } catch { return }
+            while let index = self?.remainingAttempts.first {
+                do { try await sleep(Self.backoff[index]) } catch { return }
                 guard let self, !Task.isCancelled else { return }
                 switch availability {
                 case .suspended:
@@ -56,9 +56,9 @@ final class InputTapRecovery {
                     return
                 case .transitioning:
                     checks -= 1
-                    if checks == 0 { delays = [] }
+                    if checks == 0 { remainingAttempts = 0 ..< 0 }
                 case .ready:
-                    delays.removeFirst()
+                    remainingAttempts.removeFirst()
                     needsAttention = false
                     retry?()
                 }
@@ -76,20 +76,20 @@ final class InputTapRecovery {
             if needsAttention { cancelSchedule() }
             retry()
         } else if needsAttention {
-            delays = Self.backoff.prefix(1)
+            remainingAttempts = Self.backoff.indices.prefix(1)
         }
         resumeIfDeferred()
     }
 
     func resumeIfDeferred() {
-        guard retryTask == nil, !delays.isEmpty, availability != .suspended else { return }
+        guard retryTask == nil, !remainingAttempts.isEmpty, availability != .suspended else { return }
         scheduleRetries()
     }
 
     private func cancelSchedule() {
         retryTask?.cancel()
         retryTask = nil
-        delays = []
+        remainingAttempts = 0 ..< 0
     }
 
     func clear() {

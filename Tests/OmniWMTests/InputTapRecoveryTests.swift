@@ -11,6 +11,7 @@ import XCTest
 final class InputTapRecoveryTests: XCTestCase {
     private final class Tap {
         var attempts = 0
+        var enablementChecks = 0
         var available = false
         var enabled = false
 
@@ -20,7 +21,10 @@ final class InputTapRecoveryTests: XCTestCase {
                     self.attempts += 1
                     return self.available ? CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil) : nil
                 },
-                isEnabled: { _ in self.enabled },
+                isEnabled: { _ in
+                    self.enablementChecks += 1
+                    return self.enabled
+                },
                 setEnabled: { _, enabled in self.enabled = enabled }
             )
         }
@@ -39,6 +43,7 @@ final class InputTapRecoveryTests: XCTestCase {
         await task.value
         XCTAssertTrue(center.isWindowSwitcherAvailable)
         XCTAssertTrue(tap.enabled)
+        XCTAssertEqual(tap.enablementChecks, 1)
         XCTAssertFalse(center.tapRecovery.needsAttention)
         center.tapRecovery.retryNow()
         XCTAssertEqual(tap.attempts, 2)
@@ -60,8 +65,8 @@ final class InputTapRecoveryTests: XCTestCase {
         XCTAssertFalse(recovery.needsAttention)
         await task.value
 
-        XCTAssertEqual(delays, [.seconds(1), .seconds(2), .seconds(5), .seconds(10)])
-        XCTAssertEqual(tap.attempts, 6)
+        XCTAssertEqual(delays, InputTapRecovery.backoff)
+        XCTAssertEqual(tap.attempts, InputTapRecovery.backoff.count + 2)
         XCTAssertEqual(recovery.failureCount, tap.attempts)
         XCTAssertNotNil(recovery.lastFailure)
         XCTAssertNil(recovery.retryTask)
@@ -108,7 +113,8 @@ final class InputTapRecoveryTests: XCTestCase {
 
     func testRecoveredTapRetainsFailedCapsLockRestoreForLaterCleanup() async throws {
         let tap = Tap()
-        let original = HIDKeyboardModifierMapping(source: CapsLockHyperMapping.capsLockSource, destination: 0x700000029)
+        let escapeKey: UInt64 = 0x700000029
+        let original = HIDKeyboardModifierMapping(source: CapsLockHyperMapping.capsLockSource, destination: escapeKey)
         var stored = CapsLockHyperMapping.propertyValue(for: [original])
         var acceptsWrites = true
         let remapper = CapsLockHyperRemapper(
@@ -151,7 +157,7 @@ final class InputTapRecoveryTests: XCTestCase {
         center.start()
         let task = try XCTUnwrap(center.tapRecovery.retryTask)
         await task.value
-        XCTAssertEqual(tap.attempts, 5)
+        XCTAssertEqual(tap.attempts, InputTapRecovery.backoff.count + 1)
         XCTAssertEqual(writes, 0)
         XCTAssertFalse(center.capsLockHyperRemapActive)
         tap.available = true
@@ -174,7 +180,7 @@ extension InputTapRecoveryTests {
         recovery.failed { attempts += 1 }
         let initial = try XCTUnwrap(recovery.retryTask)
         await initial.value
-        XCTAssertEqual(attempts, 4)
+        XCTAssertEqual(attempts, InputTapRecovery.backoff.count)
         XCTAssertTrue(recovery.needsAttention)
 
         state = .transitioning
@@ -184,11 +190,11 @@ extension InputTapRecoveryTests {
         }
         recovery.retryNow()
         recovery.retryNow()
-        XCTAssertEqual(attempts, 4)
+        XCTAssertEqual(attempts, InputTapRecovery.backoff.count)
         XCTAssertTrue(recovery.needsAttention)
         await recovery.retryTask?.value
         XCTAssertEqual(checks, 2)
-        XCTAssertEqual(attempts, 5)
+        XCTAssertEqual(attempts, InputTapRecovery.backoff.count + 1)
         XCTAssertTrue(recovery.needsAttention)
         XCTAssertNil(recovery.retryTask)
 
@@ -198,7 +204,7 @@ extension InputTapRecoveryTests {
         state = .ready
         recovery.retryNow()
         await pending.value
-        XCTAssertEqual(attempts, 6)
+        XCTAssertEqual(attempts, InputTapRecovery.backoff.count + 2)
         XCTAssertNil(recovery.retryTask)
     }
 
@@ -246,7 +252,7 @@ extension InputTapRecoveryTests {
         recovery.failed { [weak recovery] in recovery?.clear() }
         let task = try XCTUnwrap(recovery.retryTask)
         await task.value
-        XCTAssertEqual(waits, 4)
+        XCTAssertEqual(waits, InputTapRecovery.backoff.count)
         XCTAssertEqual(changes, 1)
         XCTAssertTrue(recovery.needsAttention)
         XCTAssertEqual(recovery.failureCount, 1)
@@ -316,7 +322,7 @@ extension InputTapRecoveryTests {
         center.releaseExternalWindowSwitcherTapIfIdle()
         XCTAssertNil(center.externalWindowSwitcherTap)
         await center.tapRecovery.retryTask?.value
-        XCTAssertEqual(tap.attempts, 5)
+        XCTAssertEqual(tap.attempts, InputTapRecovery.backoff.count + 1)
         XCTAssertTrue(center.tapRecovery.needsAttention)
         tap.available = true
         center.tapRecovery.retryNow()
@@ -358,7 +364,7 @@ extension InputTapRecoveryTests {
         recovery.onChange = { updates += 1 }
         recovery.failed { [weak recovery] in
             attempts += 1
-            if attempts == 4 { recovery?.clear() }
+            if attempts == InputTapRecovery.backoff.count { recovery?.clear() }
         }
         let task = try XCTUnwrap(recovery.retryTask)
         await task.value
@@ -400,7 +406,7 @@ extension InputTapRecoveryTests {
         XCTAssertFalse(panel.isVisible)
         ready = true
         controller.retryInputTaps()
-        XCTAssertEqual(attempts, 5)
+        XCTAssertEqual(attempts, InputTapRecovery.backoff.count + 1)
         XCTAssertNil(controller.inputTapNotice.panel)
         XCTAssertNil(controller.inputTapIssue)
         XCTAssertFalse(controller.diagnosticsIssues.contains { $0.id == issue.id })
@@ -451,8 +457,8 @@ extension InputTapRecoveryTests {
         let first = try XCTUnwrap(recovery.retryTask)
         await first.value
         await recovery.retryTask?.value
-        XCTAssertEqual(cancelled, [false, false, false, false])
-        XCTAssertEqual(delays, [.seconds(1), .seconds(2), .seconds(5), .seconds(10)])
+        XCTAssertEqual(cancelled, Array(repeating: false, count: InputTapRecovery.backoff.count))
+        XCTAssertEqual(delays, InputTapRecovery.backoff)
     }
 
     func testLocalSwitcherSessionEndsBeforeFailedReinstallationRetries() async throws {
