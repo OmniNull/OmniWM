@@ -176,7 +176,9 @@ extension AXEventHandler {
         case let .recovering(fallbackPID):
             _ = controller.intentLedger.markExpired(id: intentId)
             guard let fallbackPID,
-                  frontmostApplicationPIDProvider() == fallbackPID
+                  frontmostApplicationPIDProvider() == fallbackPID,
+                  !controller.settings.focus.topmostFocusAfterClose
+                  || controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange
             else {
                 return
             }

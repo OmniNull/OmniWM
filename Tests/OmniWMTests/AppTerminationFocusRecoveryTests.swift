@@ -180,28 +180,31 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
     }
 
     func testTopmostResumeDoesNotTakeFocusFromStatusPanel() throws {
-        let fixture = try makeFixture(suffix: 47)
-        defer { stop(fixture) }
-        let controller = fixture.controller
-        let candidate = fixture.finderToken
-        controller.settings.focus.topmostFocusAfterClose = true
-        controller.axEventHandler.frontmostApplicationPIDProvider = { candidate.pid }
-        controller.axEventHandler.frontToBackWindowProvider = { [candidate] }
-        XCTAssertTrue(controller.axEventHandler.handleAppTerminationFocusActivation(
-            pid: candidate.pid, source: .workspaceDidActivateApplication, origin: .external, callbackGeneration: nil
-        ))
-        controller.focusPolicyEngine.beginLease(owner: .statusPanel, reason: "status_panel", duration: nil)
+        for fallbackMatchesPreferred in [true, false] {
+            let fixture = try makeFixture(suffix: fallbackMatchesPreferred ? 47 : 52)
+            defer { stop(fixture) }
+            let controller = fixture.controller
+            let candidate = fixture.finderToken
+            let fallbackPID = fallbackMatchesPreferred ? candidate.pid : fixture.fallbackToken.pid
+            controller.settings.focus.topmostFocusAfterClose = true
+            controller.axEventHandler.frontmostApplicationPIDProvider = { fallbackPID }
+            controller.axEventHandler.frontToBackWindowProvider = { [candidate] }
+            XCTAssertTrue(controller.axEventHandler.handleAppTerminationFocusActivation(
+                pid: fallbackPID, source: .workspaceDidActivateApplication, origin: .external, callbackGeneration: nil
+            ))
+            controller.focusPolicyEngine.beginLease(owner: .statusPanel, reason: "status_panel", duration: nil)
 
-        controller.axEventHandler.handleAppTerminated(pid: fixture.departingToken.pid, frontmostPID: candidate.pid)
+            controller.axEventHandler.handleAppTerminated(pid: fixture.departingToken.pid, frontmostPID: fallbackPID)
 
-        let recovery = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery())
-        controller.deadlineWheel.cancel(intentId: recovery.intent.id)
-        controller.axEventHandler.handleIntentExpired(recovery.intent.id)
-        controller.eventIntake.drainNow()
+            let recovery = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery())
+            controller.deadlineWheel.cancel(intentId: recovery.intent.id)
+            controller.axEventHandler.handleIntentExpired(recovery.intent.id)
+            controller.eventIntake.drainNow()
 
-        XCTAssertTrue(fixture.recorder.factPIDs.isEmpty)
-        XCTAssertNil(controller.intentLedger.activeManagedRequest)
-        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+            XCTAssertTrue(fixture.recorder.factPIDs.isEmpty)
+            XCTAssertNil(controller.intentLedger.activeManagedRequest)
+            XCTAssertTrue(fixture.recorder.operations.isEmpty)
+        }
     }
 
     func testFailedWindowListDoesNotMarkFrontmostAppWindowless() throws {
