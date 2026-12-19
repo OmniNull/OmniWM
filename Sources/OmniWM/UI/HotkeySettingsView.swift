@@ -167,7 +167,7 @@ struct HotkeySettingsView: View {
                 }
             }
             .id("Shortcuts")
-
+        } results: {
             if !scriptBindings.isEmpty {
                 ScriptShortcutSection(
                     bindings: scriptBindings,
