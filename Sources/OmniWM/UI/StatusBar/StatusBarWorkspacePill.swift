@@ -4,6 +4,8 @@
 import AppKit
 
 struct StatusBarWorkspacePill: Equatable {
+    static let tipDepth: CGFloat = 4.5
+
     enum Badge: Equatable {
         case fullscreen
         case before(Int, vertical: Bool)
@@ -46,43 +48,33 @@ struct StatusBarWorkspacePill: Equatable {
     let badges: [Badge]
 
     var accessibilityText: String {
-        let header = isFocused ? "Focused workspace \(label)" : "Workspace \(label)"
-        return ([header] + badges.map(\.accessibilityText)).joined(separator: ", ")
+        ([isFocused ? "Focused workspace \(label)" : "Workspace \(label)"] + badges.map(\.accessibilityText))
+            .joined(separator: ", ")
     }
 
     @MainActor
-    static func image(pills: [Self], leadingImage: NSImage?, appearance: NSAppearance? = nil) -> NSImage {
+    static func image(pills: [Self], leadingImage: NSImage?) -> NSImage {
         let drawings = pills.map(PillDrawing.init)
         let height = max(PillDrawing.height, leadingImage?.size.height ?? 0)
         let leadingWidth = leadingImage.map { $0.size.width + 4 } ?? 0
         let spacing: CGFloat = 4
-        let gapsWidth = CGFloat(max(0, drawings.count - 1)) * spacing
-        let width = drawings.reduce(leadingWidth) { $0 + $1.width } + gapsWidth
+        let width = drawings.reduce(leadingWidth) { $0 + $1.width } + CGFloat(max(0, drawings.count - 1)) * spacing
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
-            let drawBody = {
-                if let leadingImage {
-                    let rect = NSRect(
-                        x: 0,
-                        y: (height - leadingImage.size.height) / 2,
-                        width: leadingImage.size.width,
-                        height: leadingImage.size.height
-                    )
-                    leadingImage.draw(in: rect)
-                    if leadingImage.isTemplate {
-                        NSColor.labelColor.setFill()
-                        rect.fill(using: .sourceAtop)
-                    }
-                }
-                var x = leadingWidth
-                for drawing in drawings {
-                    drawing.draw(x: x, y: (height - PillDrawing.height) / 2)
-                    x += drawing.width + spacing
+            if let leadingImage {
+                let rect = NSRect(
+                    x: 0, y: (height - leadingImage.size.height) / 2,
+                    width: leadingImage.size.width, height: leadingImage.size.height
+                )
+                leadingImage.draw(in: rect)
+                if leadingImage.isTemplate {
+                    NSColor.labelColor.setFill()
+                    rect.fill(using: .sourceAtop)
                 }
             }
-            if let appearance {
-                appearance.performAsCurrentDrawingAppearance(drawBody)
-            } else {
-                drawBody()
+            var x = leadingWidth
+            for drawing in drawings {
+                drawing.draw(x: x, y: (height - PillDrawing.height) / 2)
+                x += drawing.width + spacing
             }
             return true
         }
@@ -93,7 +85,6 @@ struct StatusBarWorkspacePill: Equatable {
 private struct PillDrawing {
     static let height: CGFloat = 19
     private static let cornerRadius: CGFloat = 5.5
-    private static let tipDepth: CGFloat = 4.5
     private static let seamWidth: CGFloat = 1.0
     private static let padX: CGFloat = 7.0
     private static let trailingChipPadX: CGFloat = 4.5
@@ -109,8 +100,22 @@ private struct PillDrawing {
     private static let activeLabelFont = NSFont.systemFont(ofSize: 12, weight: .bold)
     private static let inactiveLabelFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
     private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .bold)
-    private static let chipSymbolConfig = NSImage.SymbolConfiguration(pointSize: 8.0, weight: .bold)
-    private static let verticalChevronConfig = NSImage.SymbolConfiguration(pointSize: 8.5, weight: .bold)
+    private static let fullscreen = chip(.fullscreen)
+    private static let tabbed = chip(.tabbed)
+    private static let dwindle = chip(.dwindle)
+    private static let floating = chip(.floating)
+    private static let up = chevron("chevron.up")
+    private static let down = chevron("chevron.down")
+
+    private static func chip(_ badge: StatusBarWorkspacePill.Badge) -> NSImage? {
+        NSImage(systemSymbolName: badge.symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .bold))
+    }
+
+    private static func chevron(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 8.5, weight: .bold))
+    }
 
     private struct SideWing {
         let countText: String
@@ -126,7 +131,6 @@ private struct PillDrawing {
     private let stateIcons: [NSImage]
     private let leftWing: SideWing?
     private let rightWing: SideWing?
-    private let centerWidth: CGFloat
     let width: CGFloat
 
     init(_ pill: StatusBarWorkspacePill) {
@@ -136,30 +140,27 @@ private struct PillDrawing {
         labelSize = (pill.label as NSString).size(withAttributes: [.font: labelFont])
 
         var icons: [NSImage] = []
-        var beforeBadge: (count: Int, vertical: Bool)?
-        var afterBadge: (count: Int, vertical: Bool)?
-
+        var before: SideWing?
+        var after: SideWing?
         for badge in pill.badges {
+            let icon: NSImage?
             switch badge {
             case let .before(count, vertical):
-                beforeBadge = (count, vertical)
+                before = Self.makeWing(count: count, vertical: vertical, isBefore: true)
+                continue
             case let .after(count, vertical):
-                afterBadge = (count, vertical)
-            case .fullscreen,
-                 .tabbed,
-                 .dwindle,
-                 .floating:
-                if let image = NSImage(systemSymbolName: badge.symbol, accessibilityDescription: nil)?
-                    .withSymbolConfiguration(Self.chipSymbolConfig)
-                {
-                    icons.append(image)
-                }
+                after = Self.makeWing(count: count, vertical: vertical, isBefore: false)
+                continue
+            case .fullscreen: icon = Self.fullscreen
+            case .tabbed: icon = Self.tabbed
+            case .dwindle: icon = Self.dwindle
+            case .floating: icon = Self.floating
             }
+            if let icon { icons.append(icon) }
         }
-
         stateIcons = icons
-        leftWing = beforeBadge.map { Self.makeWing(count: $0.count, vertical: $0.vertical, isBefore: true) }
-        rightWing = afterBadge.map { Self.makeWing(count: $0.count, vertical: $0.vertical, isBefore: false) }
+        leftWing = before
+        rightWing = after
 
         var chipsWidth: CGFloat = 0
         if !icons.isEmpty {
@@ -167,7 +168,7 @@ private struct PillDrawing {
             chipsWidth = Self.labelChipGap + count * Self.chipSize + max(0, count - 1) * Self.chipGap
         }
         let trailingPad = icons.isEmpty ? Self.padX : Self.trailingChipPadX
-        centerWidth = ceil(Self.padX + labelSize.width + chipsWidth + trailingPad)
+        let centerWidth = ceil(Self.padX + labelSize.width + chipsWidth + trailingPad)
 
         var totalWidth = centerWidth
         if let leftWing { totalWidth += leftWing.width + Self.seamWidth }
@@ -179,9 +180,7 @@ private struct PillDrawing {
         let text = "\(count)"
         let textSize = (text as NSString).size(withAttributes: [.font: countFont])
         if vertical {
-            let symbolName = isBefore ? "chevron.up" : "chevron.down"
-            let chevron = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
-                .withSymbolConfiguration(verticalChevronConfig)
+            let chevron = isBefore ? up : down
             let chevronWidth = chevron.map { $0.size.width + verticalChevronGap } ?? 0
             let width = ceil(verticalWingPadX + chevronWidth + textSize.width + verticalWingPadX)
             return SideWing(
@@ -192,7 +191,7 @@ private struct PillDrawing {
                 width: width
             )
         }
-        let width = ceil(tipDepth + outerWingPadX + textSize.width + innerWingPadX)
+        let width = ceil(StatusBarWorkspacePill.tipDepth + outerWingPadX + textSize.width + innerWingPadX)
         return SideWing(
             countText: text,
             textSize: textSize,
@@ -203,171 +202,112 @@ private struct PillDrawing {
     }
 
     func draw(x: CGFloat, y: CGFloat) {
-        let fullRect = NSRect(x: x, y: y, width: width, height: Self.height)
-        let strokeRect = fullRect.insetBy(dx: 0.5, dy: 0.5)
-        let clipPath = shapedPath(
-            rect: fullRect,
-            leftPointed: leftWing?.isPointed == true,
-            rightPointed: rightWing?.isPointed == true
-        )
-        let accent = NSColor.controlAccentColor
-
-        NSGraphicsContext.saveGraphicsState()
-        clipPath.addClip()
-
-        accent.withAlphaComponent(isFocused ? 1.0 : 0.14).setFill()
-        fullRect.fill()
-
-        let wingFill = isFocused
-            ? (accent.blended(withFraction: 0.22, of: .white) ?? accent)
-            : accent.withAlphaComponent(0.24)
-        let seamColor = isFocused
-            ? NSColor.white.withAlphaComponent(0.30)
-            : accent.withAlphaComponent(0.35)
-
-        var cursorX = x
-        if let leftWing {
-            wingFill.setFill()
-            NSRect(x: cursorX, y: y, width: leftWing.width, height: Self.height).fill()
-            seamColor.setFill()
-            NSRect(x: cursorX + leftWing.width, y: y, width: Self.seamWidth, height: Self.height).fill()
-            cursorX += leftWing.width + Self.seamWidth
-        }
-
-        let centerStartX = cursorX
-        cursorX += centerWidth
-
-        if let rightWing {
-            seamColor.setFill()
-            NSRect(x: cursorX, y: y, width: Self.seamWidth, height: Self.height).fill()
-            wingFill.setFill()
-            NSRect(x: cursorX + Self.seamWidth, y: y, width: rightWing.width, height: Self.height).fill()
-        }
-
-        NSGraphicsContext.restoreGraphicsState()
-
-        if !isFocused {
-            let strokePath = shapedPath(
-                rect: strokeRect,
-                leftPointed: leftWing?.isPointed == true,
-                rightPointed: rightWing?.isPointed == true
-            )
-            accent.withAlphaComponent(0.55).setStroke()
-            strokePath.lineWidth = 1.0
-            strokePath.stroke()
-        }
-
-        let sideTextColor = isFocused
-            ? NSColor.white.withAlphaComponent(0.95)
-            : NSColor.labelColor.withAlphaComponent(0.88)
-        let sideAttrs: [NSAttributedString.Key: Any] = [
-            .font: Self.countFont,
-            .foregroundColor: sideTextColor
-        ]
-
-        if let leftWing {
-            drawWing(leftWing, atX: x, y: y, isLeft: true, attrs: sideAttrs, color: sideTextColor)
-        }
-
-        let labelFont = isFocused ? Self.activeLabelFont : Self.inactiveLabelFont
-        let labelColor = isFocused ? NSColor.white : NSColor.labelColor.withAlphaComponent(0.88)
-        let labelAttrs: [NSAttributedString.Key: Any] = [
-            .font: labelFont,
-            .foregroundColor: labelColor
-        ]
-        let labelRect = NSRect(
-            x: centerStartX + Self.padX,
-            y: y + (Self.height - labelSize.height) / 2 - 0.5,
-            width: labelSize.width,
-            height: labelSize.height
-        )
-        (label as NSString).draw(in: labelRect, withAttributes: labelAttrs)
-
-        if !stateIcons.isEmpty {
-            let chipFill = isFocused
-                ? NSColor.black.withAlphaComponent(0.16)
-                : NSColor.labelColor.withAlphaComponent(0.08)
-            let iconColor = isFocused
-                ? NSColor.white.withAlphaComponent(0.92)
-                : NSColor.labelColor.withAlphaComponent(0.78)
-            var chipX = centerStartX + Self.padX + labelSize.width + Self.labelChipGap
-            for icon in stateIcons {
-                let chipRect = NSRect(
-                    x: chipX,
-                    y: y + (Self.height - Self.chipSize) / 2,
-                    width: Self.chipSize,
-                    height: Self.chipSize
-                )
-                chipFill.setFill()
-                NSBezierPath(
-                    roundedRect: chipRect,
-                    xRadius: Self.chipCornerRadius,
-                    yRadius: Self.chipCornerRadius
-                ).fill()
-                let iconSize = icon.size
-                let iconRect = NSRect(
-                    x: chipRect.minX + (Self.chipSize - iconSize.width) / 2,
-                    y: chipRect.minY + (Self.chipSize - iconSize.height) / 2,
-                    width: iconSize.width,
-                    height: iconSize.height
-                )
-                icon.withSymbolConfiguration(.init(paletteColors: [iconColor]))?.draw(in: iconRect)
-                chipX += Self.chipSize + Self.chipGap
+        let rect = NSRect(x: x, y: y, width: width, height: Self.height)
+        let centerX = x + (leftWing.map { $0.width + Self.seamWidth } ?? 0)
+        drawBackground(rect)
+        if leftWing != nil || rightWing != nil {
+            let color = isFocused ? NSColor.white.withAlphaComponent(0.95) : NSColor.labelColor.withAlphaComponent(0.88)
+            let attributes: [NSAttributedString.Key: Any] = [.font: Self.countFont, .foregroundColor: color]
+            if let leftWing {
+                drawWing(leftWing, at: rect.origin, isLeft: true, attributes: attributes, color: color)
+            }
+            if let rightWing {
+                let origin = NSPoint(x: rect.maxX - rightWing.width, y: y)
+                drawWing(rightWing, at: origin, isLeft: false, attributes: attributes, color: color)
             }
         }
+        let labelFont = isFocused ? Self.activeLabelFont : Self.inactiveLabelFont
+        let labelColor = isFocused ? NSColor.white : NSColor.labelColor.withAlphaComponent(0.88)
+        let labelRect = NSRect(
+            x: centerX + Self.padX, y: rect.midY - labelSize.height / 2 - 0.5,
+            width: labelSize.width, height: labelSize.height
+        )
+        (label as NSString).draw(in: labelRect, withAttributes: [.font: labelFont, .foregroundColor: labelColor])
+        if !stateIcons.isEmpty { drawChips(x: labelRect.maxX + Self.labelChipGap, midY: rect.midY) }
+    }
 
-        if let rightWing {
-            let rightStartX = centerStartX + centerWidth + Self.seamWidth
-            drawWing(rightWing, atX: rightStartX, y: y, isLeft: false, attrs: sideAttrs, color: sideTextColor)
+    private func drawBackground(_ rect: NSRect) {
+        let accent = NSColor.controlAccentColor
+        NSGraphicsContext.saveGraphicsState()
+        shapedPath(rect).addClip()
+        accent.withAlphaComponent(isFocused ? 1 : 0.14).setFill()
+        rect.fill()
+        if leftWing != nil || rightWing != nil {
+            let fill = isFocused
+                ? (accent.blended(withFraction: 0.22, of: .white) ?? accent)
+                : accent.withAlphaComponent(0.24)
+            let seam = isFocused ? NSColor.white.withAlphaComponent(0.30) : accent.withAlphaComponent(0.35)
+            if let leftWing {
+                fill.setFill()
+                NSRect(x: rect.minX, y: rect.minY, width: leftWing.width, height: rect.height).fill()
+                seam.setFill()
+                NSRect(x: rect.minX + leftWing.width, y: rect.minY, width: Self.seamWidth, height: rect.height).fill()
+            }
+            if let rightWing {
+                let start = rect.maxX - rightWing.width
+                seam.setFill()
+                NSRect(x: start - Self.seamWidth, y: rect.minY, width: Self.seamWidth, height: rect.height).fill()
+                fill.setFill()
+                NSRect(x: start, y: rect.minY, width: rightWing.width, height: rect.height).fill()
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        if !isFocused {
+            accent.withAlphaComponent(0.55).setStroke()
+            let stroke = shapedPath(rect.insetBy(dx: 0.5, dy: 0.5))
+            stroke.lineWidth = 1
+            stroke.stroke()
+        }
+    }
+
+    private func drawChips(x: CGFloat, midY: CGFloat) {
+        let fill = isFocused ? NSColor.black.withAlphaComponent(0.16) : NSColor.labelColor.withAlphaComponent(0.08)
+        let color = isFocused ? NSColor.white.withAlphaComponent(0.92) : NSColor.labelColor.withAlphaComponent(0.78)
+        let palette = NSImage.SymbolConfiguration(paletteColors: [color])
+        var chip = NSRect(x: x, y: midY - Self.chipSize / 2, width: Self.chipSize, height: Self.chipSize)
+        for icon in stateIcons {
+            fill.setFill()
+            NSBezierPath(roundedRect: chip, xRadius: Self.chipCornerRadius, yRadius: Self.chipCornerRadius).fill()
+            let size = icon.size
+            let origin = NSPoint(x: chip.midX - size.width / 2, y: midY - size.height / 2)
+            icon.withSymbolConfiguration(palette)?.draw(in: NSRect(origin: origin, size: size))
+            chip.origin.x += Self.chipSize + Self.chipGap
         }
     }
 
     private func drawWing(
-        _ wing: SideWing,
-        atX wingX: CGFloat,
-        y: CGFloat,
-        isLeft: Bool,
-        attrs: [NSAttributedString.Key: Any],
-        color: NSColor
+        _ wing: SideWing, at origin: NSPoint, isLeft: Bool,
+        attributes: [NSAttributedString.Key: Any], color: NSColor
     ) {
-        if let chevron = wing.chevronImage {
-            let cSize = chevron.size
-            let baseX = wingX + Self.verticalWingPadX
-            let chevronX = isLeft ? baseX : baseX + wing.textSize.width + Self.verticalChevronGap
-            let textX = isLeft ? baseX + cSize.width + Self.verticalChevronGap : baseX
-            let chevronRect = NSRect(
-                x: chevronX,
-                y: y + (Self.height - cSize.height) / 2,
-                width: cSize.width,
-                height: cSize.height
-            )
-            chevron.withSymbolConfiguration(.init(paletteColors: [color]))?.draw(in: chevronRect)
-            let textRect = NSRect(
-                x: textX,
-                y: y + (Self.height - wing.textSize.height) / 2 - 0.5,
-                width: wing.textSize.width,
-                height: wing.textSize.height
-            )
-            (wing.countText as NSString).draw(in: textRect, withAttributes: attrs)
-            return
+        var textX = origin.x
+        if wing.isPointed {
+            textX += isLeft ? StatusBarWorkspacePill.tipDepth + Self.outerWingPadX : Self.innerWingPadX
+        } else {
+            textX += Self.verticalWingPadX
+            if let chevron = wing.chevronImage {
+                let size = chevron.size
+                let x = isLeft ? textX : textX + wing.textSize.width + Self.verticalChevronGap
+                let point = NSPoint(x: x, y: origin.y + (Self.height - size.height) / 2)
+                chevron.withSymbolConfiguration(.init(paletteColors: [color]))?.draw(in: NSRect(
+                    origin: point,
+                    size: size
+                ))
+                if isLeft { textX += size.width + Self.verticalChevronGap }
+            }
         }
-
-        let textX = isLeft
-            ? wingX + Self.tipDepth + Self.outerWingPadX
-            : wingX + Self.innerWingPadX
-        let textRect = NSRect(
-            x: textX,
-            y: y + (Self.height - wing.textSize.height) / 2 - 0.5,
-            width: wing.textSize.width,
-            height: wing.textSize.height
+        let textOrigin = NSPoint(x: textX, y: origin.y + (Self.height - wing.textSize.height) / 2 - 0.5)
+        (wing.countText as NSString).draw(
+            in: NSRect(origin: textOrigin, size: wing.textSize),
+            withAttributes: attributes
         )
-        (wing.countText as NSString).draw(in: textRect, withAttributes: attrs)
     }
 
-    private func shapedPath(rect: NSRect, leftPointed: Bool, rightPointed: Bool) -> NSBezierPath {
+    private func shapedPath(_ rect: NSRect) -> NSBezierPath {
+        let leftPointed = leftWing?.isPointed == true
+        let rightPointed = rightWing?.isPointed == true
         let path = NSBezierPath()
         let radius = Self.cornerRadius
-        let tip = Self.tipDepth
+        let tip = StatusBarWorkspacePill.tipDepth
         let minX = rect.minX
         let maxX = rect.maxX
         let minY = rect.minY
@@ -382,45 +322,32 @@ private struct PillDrawing {
         } else {
             path.line(to: NSPoint(x: maxX - radius, y: maxY))
             path.appendArc(
-                withCenter: NSPoint(x: maxX - radius, y: maxY - radius),
-                radius: radius,
-                startAngle: 90,
-                endAngle: 0,
-                clockwise: true
+                withCenter: NSPoint(x: maxX - radius, y: maxY - radius), radius: radius,
+                startAngle: 90, endAngle: 0, clockwise: true
             )
             path.line(to: NSPoint(x: maxX, y: minY + radius))
             path.appendArc(
-                withCenter: NSPoint(x: maxX - radius, y: minY + radius),
-                radius: radius,
-                startAngle: 0,
-                endAngle: -90,
-                clockwise: true
+                withCenter: NSPoint(x: maxX - radius, y: minY + radius), radius: radius,
+                startAngle: 0, endAngle: -90, clockwise: true
             )
         }
 
         if leftPointed {
             path.line(to: NSPoint(x: minX + tip, y: minY))
             path.line(to: NSPoint(x: minX, y: midY))
-            path.close()
         } else {
             path.line(to: NSPoint(x: minX + radius, y: minY))
             path.appendArc(
-                withCenter: NSPoint(x: minX + radius, y: minY + radius),
-                radius: radius,
-                startAngle: -90,
-                endAngle: 180,
-                clockwise: true
+                withCenter: NSPoint(x: minX + radius, y: minY + radius), radius: radius,
+                startAngle: -90, endAngle: 180, clockwise: true
             )
             path.line(to: NSPoint(x: minX, y: maxY - radius))
             path.appendArc(
-                withCenter: NSPoint(x: minX + radius, y: maxY - radius),
-                radius: radius,
-                startAngle: 180,
-                endAngle: 90,
-                clockwise: true
+                withCenter: NSPoint(x: minX + radius, y: maxY - radius), radius: radius,
+                startAngle: 180, endAngle: 90, clockwise: true
             )
-            path.close()
         }
+        path.close()
         return path
     }
 }

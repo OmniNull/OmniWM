@@ -88,30 +88,49 @@ final class StatusBarLayoutTests: XCTestCase {
             badges: [.before(1, vertical: true), .after(2, vertical: true)]
         )
 
-        let plainImg = StatusBarWorkspacePill.image(pills: [plain], leadingImage: nil, appearance: appearance)
-        let fsImg = StatusBarWorkspacePill.image(pills: [fullscreen], leadingImage: nil, appearance: appearance)
-        let hImg = StatusBarWorkspacePill.image(pills: [horizontalWings], leadingImage: nil, appearance: appearance)
-        let vImg = StatusBarWorkspacePill.image(pills: [verticalWings], leadingImage: nil, appearance: appearance)
+        func image(_ pill: StatusBarWorkspacePill) -> NSImage {
+            StatusBarWorkspacePill.image(pills: [pill], leadingImage: nil)
+        }
+        let plainImage = image(plain)
+        let fullscreenImage = image(fullscreen)
+        let horizontal = image(horizontalWings)
+        let vertical = image(verticalWings)
+        XCTAssertGreaterThan(fullscreenImage.size.width, plainImage.size.width)
+        XCTAssertGreaterThan(horizontal.size.width, fullscreenImage.size.width)
+        XCTAssertGreaterThan(vertical.size.width, plainImage.size.width)
 
-        XCTAssertGreaterThan(fsImg.size.width, plainImg.size.width)
-        XCTAssertGreaterThan(hImg.size.width, fsImg.size.width)
-        XCTAssertGreaterThan(vImg.size.width, plainImg.size.width)
+        let scale: CGFloat = 2
+        let halfTip = StatusBarWorkspacePill.tipDepth / 2
+        let outside = floor(halfTip * scale) / scale
+        let inside = ceil(halfTip * scale) / scale
+        var contours: Result<Void, Error>?
+        appearance.performAsCurrentDrawingAppearance {
+            contours = Result {
+                let pointed = try self.renderBitmap(horizontal, scale: scale)
+                let rounded = try self.renderBitmap(vertical, scale: scale)
+                func alpha(_ bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat) throws -> CGFloat {
+                    let column = Int(x * scale)
+                    let row = Int(CGFloat(bitmap.pixelsHigh) - y * scale)
+                    return try XCTUnwrap(bitmap.colorAt(x: column, y: row)).alphaComponent
+                }
+                for x in [outside, horizontal.size.width - outside] {
+                    XCTAssertEqual(try alpha(pointed, x: x, y: inside), 0)
+                    XCTAssertGreaterThan(try alpha(pointed, x: x, y: horizontal.size.height / 2), 0)
+                }
+                let pixel = 1 / scale
+                XCTAssertEqual(try alpha(rounded, x: pixel, y: pixel), 0)
+                for x in [inside, vertical.size.width - inside] {
+                    XCTAssertGreaterThan(try alpha(rounded, x: x, y: inside), 0)
+                }
+            }
+        }
+        try XCTUnwrap(contours).get()
 
-        XCTAssertEqual(try alpha(of: hImg, at: NSPoint(x: 2.0, y: 2.5)), 0)
-        XCTAssertEqual(try alpha(of: hImg, at: NSPoint(x: hImg.size.width - 2.0, y: 2.5)), 0)
-        XCTAssertGreaterThan(try alpha(of: hImg, at: NSPoint(x: 2.0, y: hImg.size.height / 2)), 0)
-        XCTAssertGreaterThan(try alpha(of: hImg, at: NSPoint(x: hImg.size.width - 2.0, y: hImg.size.height / 2)), 0)
-
-        XCTAssertEqual(try alpha(of: vImg, at: NSPoint(x: 0.5, y: 0.5)), 0)
-        XCTAssertGreaterThan(try alpha(of: vImg, at: NSPoint(x: 2.5, y: 2.5)), 0)
-        XCTAssertGreaterThan(try alpha(of: vImg, at: NSPoint(x: vImg.size.width - 2.5, y: 2.5)), 0)
-
-        let dynamicImage = StatusBarWorkspacePill.image(pills: [verticalWings], leadingImage: nil)
         let dynamicSamples = try [NSAppearance.Name.aqua, .darkAqua].map { name in
             let currentAppearance = try XCTUnwrap(NSAppearance(named: name))
             var rendered: Result<[UInt8], Error>?
             currentAppearance.performAsCurrentDrawingAppearance {
-                rendered = Result { try self.samples(dynamicImage, scale: 2) }
+                rendered = Result { try self.samples(vertical, scale: scale) }
             }
             return try XCTUnwrap(rendered).get()
         }
@@ -499,14 +518,6 @@ final class StatusBarLayoutTests: XCTestCase {
         let bitmap = try renderBitmap(image, scale: scale)
         let data = try XCTUnwrap(bitmap.bitmapData)
         return Array(UnsafeBufferPointer(start: data, count: bitmap.bytesPerRow * bitmap.pixelsHigh))
-    }
-
-    private func alpha(of image: NSImage, at point: NSPoint, scale: CGFloat = 2) throws -> UInt8 {
-        let bitmap = try renderBitmap(image, scale: scale)
-        let px = min(max(Int((point.x * scale).rounded(.down)), 0), bitmap.pixelsWide - 1)
-        let py = min(max(Int(((image.size.height - point.y) * scale).rounded(.down)), 0), bitmap.pixelsHigh - 1)
-        let data = try XCTUnwrap(bitmap.bitmapData)
-        return data[py * bitmap.bytesPerRow + px * 4 + 3]
     }
 
     private func renderBitmap(_ image: NSImage, scale: CGFloat) throws -> NSBitmapImageRep {
