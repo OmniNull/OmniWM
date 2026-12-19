@@ -10,9 +10,10 @@ The standalone model lives in `Sources/OmniWMExternalClaims`.
 **Implementation status:** this branch is an in-progress implementation. The
 protocol model, session store, reservations, display filtering, window
 withholding, write guards, frame-settlement return, and acknowledgement files
-exist. Every parking geometry path and a full terminal barrier for already
-submitted SkyLight batches are not complete. Do not treat this document alone as
-proof that the current build meets the whole contract.
+exist. Every parking geometry path, verification of all pending action states,
+and a full terminal barrier for already submitted SkyLight batches are not
+complete. Do not treat this document alone as proof that the current build meets
+the whole contract.
 
 Enable the feature in OmniWM's **Advanced** settings. It is off by default. While
 off, OmniWM advertises no capability, reads no claim files, and runs no watcher.

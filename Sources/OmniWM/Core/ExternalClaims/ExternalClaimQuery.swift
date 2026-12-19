@@ -15,7 +15,15 @@ extension IPCQueryRouter {
             !snapshot.displays.contains(resolved)
         }
         let refused = requested.filter { $0.id == mainDisplayID }
-        let effective = requested.filter { $0.id != mainDisplayID }
+        let rawDisplays = Monitor.rawCurrent()
+        let effective = requested.filter { claim in
+            claim.id != mainDisplayID && rawDisplays.contains { display in
+                claim.matches(
+                    id: display.displayId,
+                    uuid: display.displayUUID.flatMap(UUID.init(uuidString:))
+                )
+            }
+        }
 
         return IPCExternalClaimsQueryResult(
             protocolVersion: ExternalClaimProtocol.version,
