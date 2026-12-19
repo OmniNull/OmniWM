@@ -17,8 +17,8 @@ enum ExternalClaimWatcherError: Error, LocalizedError {
     }
 }
 
-/// Watches only the claims directory. All snapshot writes still happen in the
-/// store; this type only schedules refreshes and reports changed revisions.
+// Watches only the claims directory. All snapshot writes still happen in the
+// store; this type only schedules refreshes and reports changed revisions.
 final class ExternalClaimWatcher: @unchecked Sendable {
     private let store: ExternalClaimStore
     private let queue = DispatchQueue(label: "com.barut.OmniWM.external-claims.watcher")

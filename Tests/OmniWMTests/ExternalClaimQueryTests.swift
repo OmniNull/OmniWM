@@ -59,8 +59,10 @@ final class ExternalClaimQueryTests: XCTestCase {
         XCTAssertNotNil(IPCAutomationManifest.queryDescriptor(for: .externalClaims))
         let parsed = try CLIParser.parse(arguments: ["omniwmctl", "query", "external-claims"])
         XCTAssertEqual(parsed.request.payload, .query(IPCQueryRequest(name: .externalClaims)))
-        XCTAssertTrue(CLICompletionSelector.suggestions(words: ["omniwmctl", "query", ""])
-            .contains("external-claims"))
+        XCTAssertTrue(
+            CLICompletionSelector.suggestions(words: ["omniwmctl", "query", ""])
+                .contains("external-claims")
+        )
     }
 
     func testHumanOutputShowsProducerAndClaimCounts() throws {

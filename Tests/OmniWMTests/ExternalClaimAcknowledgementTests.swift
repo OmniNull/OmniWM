@@ -3,9 +3,9 @@
 
 import CoreGraphics
 import Foundation
+@testable import OmniWM
 import OmniWMExternalClaims
 import XCTest
-@testable import OmniWM
 
 @MainActor
 final class ExternalClaimAcknowledgementTests: XCTestCase {
@@ -56,7 +56,7 @@ final class ExternalClaimAcknowledgementTests: XCTestCase {
             ExternalClaimSkippedResource(
                 kind: .window, id: 9_999_999, ownerPID: 9_999_999,
                 reason: "windowNotPresent"
-            ),
+            )
         ])
     }
 }

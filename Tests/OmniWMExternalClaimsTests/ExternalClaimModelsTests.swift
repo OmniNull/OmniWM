@@ -2,28 +2,28 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
-import XCTest
 @testable import OmniWMExternalClaims
+import XCTest
 
 final class ExternalClaimModelsTests: XCTestCase {
     private let defaultReservations = """
-        [
-          {
-            "token": "E8F22EAC-AC44-40B9-AF78-565F67174C91",
-            "vendorID": 21331,
-            "productID": 1,
-            "serialNumber": 32,
-            "name": "Producer Display E8F22EAC"
-          }
-        ]
-        """
+    [
+      {
+        "token": "E8F22EAC-AC44-40B9-AF78-565F67174C91",
+        "vendorID": 21331,
+        "productID": 1,
+        "serialNumber": 32,
+        "name": "Producer Display E8F22EAC"
+      }
+    ]
+    """
 
     private let defaultDisplays = """
-        [
-          { "id": 42, "uuid": "D732D7B2-D1B1-4EAA-990B-7E059EE5F394" },
-          { "id": 43 }
-        ]
-        """
+    [
+      { "id": 42, "uuid": "D732D7B2-D1B1-4EAA-990B-7E059EE5F394" },
+      { "id": 43 }
+    ]
+    """
 
     private func documentJSON(
         extra: String = "",
@@ -83,7 +83,7 @@ final class ExternalClaimModelsTests: XCTestCase {
     }
 
     func testRejectsMalformedJSON() {
-        XCTAssertThrowsError(try ExternalClaimDocument.decode(from: Data("{" .utf8))) { error in
+        XCTAssertThrowsError(try ExternalClaimDocument.decode(from: Data("{".utf8))) { error in
             guard case .malformedDocument = error as? ExternalClaimValidationError else {
                 return XCTFail("Expected a malformed document error")
             }

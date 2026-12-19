@@ -58,8 +58,8 @@ struct ExternalClaimDisplayResolution: Equatable, Sendable {
     let unresolvedReservations: [UUID: String]
 }
 
-/// Resolves fresh display reservations against raw display observations.
-/// A token binds at most one newly appearing display for the capability session.
+// Resolves fresh display reservations against raw display observations.
+// A token binds at most one newly appearing display for the capability session.
 struct ExternalClaimDisplayResolver: Sendable {
     private struct BoundDisplay: Equatable, Sendable {
         let id: UInt32

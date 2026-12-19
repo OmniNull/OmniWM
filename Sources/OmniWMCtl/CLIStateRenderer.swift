@@ -10,7 +10,15 @@ enum CLIStateRenderer {
         format: CLIOutputFormat
     ) -> String {
         let summary = CLITableRenderer.formatRows(
-            headers: ["PROTOCOL", "ENABLED", "PRODUCERS", "REQUESTED DISPLAYS", "EFFECTIVE DISPLAYS", "RESERVATIONS", "BOUND WINDOWS"],
+            headers: [
+                "PROTOCOL",
+                "ENABLED",
+                "PRODUCERS",
+                "REQUESTED DISPLAYS",
+                "EFFECTIVE DISPLAYS",
+                "RESERVATIONS",
+                "BOUND WINDOWS"
+            ],
             rows: [[
                 String(payload.protocolVersion),
                 String(payload.enabled),

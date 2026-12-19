@@ -16,8 +16,8 @@ struct ExternalClaimWindowKey: Hashable, Sendable {
     let ownerPID: pid_t
 }
 
-/// The synchronous read barrier for claim-sensitive decisions. The store
-/// remains the source of truth; this gate only publishes an immutable snapshot.
+// The synchronous read barrier for claim-sensitive decisions. The store
+// remains the source of truth; this gate only publishes an immutable snapshot.
 final class ExternalClaimGate: @unchecked Sendable {
     static let shared = ExternalClaimGate()
 

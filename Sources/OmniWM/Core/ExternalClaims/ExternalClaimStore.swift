@@ -15,7 +15,10 @@ struct ExternalClaimPaths: Equatable, Sendable {
     static var live: ExternalClaimPaths {
         ExternalClaimPaths(
             rootDirectory: FileManager.default.homeDirectoryForCurrentUser
-                .appending(path: "Library/Application Support/com.barut.OmniWM/external-claims", directoryHint: .isDirectory)
+                .appending(
+                    path: "Library/Application Support/com.barut.OmniWM/external-claims",
+                    directoryHint: .isDirectory
+                )
         )
     }
 
@@ -44,7 +47,7 @@ struct ExternalClaimPaths: Equatable, Sendable {
             rootDirectory,
             rootDirectory.appending(path: "v1", directoryHint: .isDirectory),
             claimsDirectory,
-            acknowledgementsDirectory,
+            acknowledgementsDirectory
         ]
     }
 }
@@ -85,7 +88,7 @@ final class ExternalClaimStore: @unchecked Sendable {
         paths
     }
 
-    /// Starts a new capability session. The caller must stop the old session first.
+    // Starts a new capability session. The caller must stop the old session first.
     func start() throws -> ExternalClaimSnapshot {
         lock.lock()
         defer { lock.unlock() }
@@ -112,8 +115,8 @@ final class ExternalClaimStore: @unchecked Sendable {
         return snapshotValue
     }
 
-    /// Ends the session without deleting producer files. Cached acknowledgements
-    /// lose authority as soon as the capability file disappears.
+    // Ends the session without deleting producer files. Cached acknowledgements
+    // lose authority as soon as the capability file disappears.
     @discardableResult
     func stop() -> ExternalClaimSnapshot {
         lock.lock()
@@ -217,7 +220,7 @@ final class ExternalClaimStore: @unchecked Sendable {
         )
     }
 
-    /// Requires `lock`. Invalid files leave the last valid document in place.
+    // Requires `lock`. Invalid files leave the last valid document in place.
     private func refreshLocked() -> Bool {
         guard isSessionActive, let session else { return false }
 
@@ -313,7 +316,7 @@ final class ExternalClaimStore: @unchecked Sendable {
         )
     }
 
-    /// Requires `lock`.
+    // Requires `lock`.
     private func replaceSnapshotIfChanged() -> Bool {
         let next = ExternalClaimSnapshot(
             revision: snapshotValue.revision,

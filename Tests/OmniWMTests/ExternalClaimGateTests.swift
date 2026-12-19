@@ -3,9 +3,9 @@
 
 import ApplicationServices
 import Foundation
+@testable import OmniWM
 import OmniWMExternalClaims
 import XCTest
-@testable import OmniWM
 
 final class ExternalClaimGateTests: XCTestCase {
     private func snapshot(
