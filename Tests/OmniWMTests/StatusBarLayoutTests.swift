@@ -72,6 +72,52 @@ final class StatusBarLayoutTests: XCTestCase {
         XCTAssertTrue(firstDark.elementsEqual(secondDark))
     }
 
+    func testWorkspacePillRendersOutwardFullscreenAndFlankingWings() throws {
+        XCTAssertEqual(StatusBarWorkspacePill.Badge.fullscreen.symbol, "arrow.down.left.and.arrow.up.right")
+        let appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        let plain = StatusBarWorkspacePill(label: "Code", isFocused: true, badges: [])
+        let fullscreen = StatusBarWorkspacePill(label: "Code", isFocused: true, badges: [.fullscreen])
+        let horizontalWings = StatusBarWorkspacePill(
+            label: "Code",
+            isFocused: true,
+            badges: [.before(2, vertical: false), .fullscreen, .after(1, vertical: false)]
+        )
+        let verticalWings = StatusBarWorkspacePill(
+            label: "Code",
+            isFocused: false,
+            badges: [.before(1, vertical: true), .after(2, vertical: true)]
+        )
+
+        let plainImg = StatusBarWorkspacePill.image(pills: [plain], leadingImage: nil, appearance: appearance)
+        let fsImg = StatusBarWorkspacePill.image(pills: [fullscreen], leadingImage: nil, appearance: appearance)
+        let hImg = StatusBarWorkspacePill.image(pills: [horizontalWings], leadingImage: nil, appearance: appearance)
+        let vImg = StatusBarWorkspacePill.image(pills: [verticalWings], leadingImage: nil, appearance: appearance)
+
+        XCTAssertGreaterThan(fsImg.size.width, plainImg.size.width)
+        XCTAssertGreaterThan(hImg.size.width, fsImg.size.width)
+        XCTAssertGreaterThan(vImg.size.width, plainImg.size.width)
+
+        XCTAssertEqual(try alpha(of: hImg, at: NSPoint(x: 2.0, y: 2.5)), 0)
+        XCTAssertEqual(try alpha(of: hImg, at: NSPoint(x: hImg.size.width - 2.0, y: 2.5)), 0)
+        XCTAssertGreaterThan(try alpha(of: hImg, at: NSPoint(x: 2.0, y: hImg.size.height / 2)), 0)
+        XCTAssertGreaterThan(try alpha(of: hImg, at: NSPoint(x: hImg.size.width - 2.0, y: hImg.size.height / 2)), 0)
+
+        XCTAssertEqual(try alpha(of: vImg, at: NSPoint(x: 0.5, y: 0.5)), 0)
+        XCTAssertGreaterThan(try alpha(of: vImg, at: NSPoint(x: 2.5, y: 2.5)), 0)
+        XCTAssertGreaterThan(try alpha(of: vImg, at: NSPoint(x: vImg.size.width - 2.5, y: 2.5)), 0)
+
+        let dynamicImage = StatusBarWorkspacePill.image(pills: [verticalWings], leadingImage: nil)
+        let dynamicSamples = try [NSAppearance.Name.aqua, .darkAqua].map { name in
+            let currentAppearance = try XCTUnwrap(NSAppearance(named: name))
+            var rendered: Result<[UInt8], Error>?
+            currentAppearance.performAsCurrentDrawingAppearance {
+                rendered = Result { try self.samples(dynamicImage, scale: 2) }
+            }
+            return try XCTUnwrap(rendered).get()
+        }
+        XCTAssertNotEqual(dynamicSamples[0], dynamicSamples[1])
+    }
+
     func testCombinedImagesPreserveBothComponentsAndColors() throws {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let appearance = try XCTUnwrap(NSAppearance(named: name))
@@ -450,6 +496,20 @@ final class StatusBarLayoutTests: XCTestCase {
     }
 
     private func samples(_ image: NSImage, scale: CGFloat = 1) throws -> [UInt8] {
+        let bitmap = try renderBitmap(image, scale: scale)
+        let data = try XCTUnwrap(bitmap.bitmapData)
+        return Array(UnsafeBufferPointer(start: data, count: bitmap.bytesPerRow * bitmap.pixelsHigh))
+    }
+
+    private func alpha(of image: NSImage, at point: NSPoint, scale: CGFloat = 2) throws -> UInt8 {
+        let bitmap = try renderBitmap(image, scale: scale)
+        let px = min(max(Int((point.x * scale).rounded(.down)), 0), bitmap.pixelsWide - 1)
+        let py = min(max(Int(((image.size.height - point.y) * scale).rounded(.down)), 0), bitmap.pixelsHigh - 1)
+        let data = try XCTUnwrap(bitmap.bitmapData)
+        return data[py * bitmap.bytesPerRow + px * 4 + 3]
+    }
+
+    private func renderBitmap(_ image: NSImage, scale: CGFloat) throws -> NSBitmapImageRep {
         let bitmap = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: Int((image.size.width * scale).rounded(.up)),
@@ -465,7 +525,6 @@ final class StatusBarLayoutTests: XCTestCase {
         context.cgContext.scaleBy(x: scale, y: scale)
         image.draw(in: NSRect(origin: .zero, size: image.size))
         context.flushGraphics()
-        let data = try XCTUnwrap(bitmap.bitmapData)
-        return Array(UnsafeBufferPointer(start: data, count: bitmap.bytesPerRow * bitmap.pixelsHigh))
+        return bitmap
     }
 }
