@@ -262,6 +262,11 @@ struct StatusMenuFooterView: View {
                 }
                 MenuDivider()
             }
+            if model.isMenuItemVisible(.relaunch), let coordinator = model.updateCoordinator {
+                MenuActionRow(icon: StatusMenuItem.relaunch.icon, label: StatusMenuItem.relaunch.title) {
+                    coordinator.relaunchApp()
+                }
+            }
             MenuActionRow(icon: "power", label: "Quit OmniWM", isDestructive: true) {
                 model.quit()
             }

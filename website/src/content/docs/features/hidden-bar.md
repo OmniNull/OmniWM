@@ -34,6 +34,8 @@ To see the active workspace beside the icon, turn on **Show Workspace** in **Set
 
 **Unreleased** (available when building from `main`). **Workspace Pills** displays the active workspace in a colored pill and disables the separate **Show Workspace** switch. With pills on, you can turn on **Show All Displays** or turn off **Show Workspace State Badges**. See the [status bar settings](/config/settings-reference/#statusbar).
 
+Choose **Relaunch OmniWM** to quit and reopen the app, for example after granting Full Disk Access. You can hide this action in **Settings → Menu Bar → Status Menu**. **Quit OmniWM** always stays available.
+
 Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
 
 The menu opens with nothing selected. Down or Tab selects the first item, Up or Shift + Tab the last, and Return or Space closes the menu while nothing is selected. Hovering over an item selects it and moving the pointer off clears that selection, so Return or Space acts on the item under the pointer. Keyboard focus uses the hover highlight on rows and draws a ring on toggle tiles. Right enters a selected submenu at its first item, and Left returns to the main menu.

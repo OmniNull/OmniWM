@@ -7,6 +7,7 @@ import Foundation
 @MainActor
 protocol AppUpdateCoordinating: AnyObject {
     func checkForUpdatesManually()
+    func relaunchApp()
 }
 
 protocol GitHubReleaseFetching: Sendable {
@@ -224,6 +225,18 @@ final class UpdateCoordinator: AppUpdateCoordinating {
             async let other: Void = check(runtimeState)
             await self?.performCheck(source: .automatic)
             await other
+        }
+    }
+
+    func relaunchApp() {
+        guard installTask == nil else {
+            infoAlertPresenter("Update in Progress", "Wait for the update to finish before relaunching OmniWM.")
+            return
+        }
+        do {
+            try installer.relaunch()
+        } catch {
+            infoAlertPresenter("Could Not Relaunch OmniWM", "Quit OmniWM and open it again.")
         }
     }
 

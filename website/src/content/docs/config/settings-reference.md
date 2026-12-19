@@ -416,9 +416,9 @@ Contents of the OmniWM status menu panel (the dropdown on OmniWM's menu bar item
 | --- | --- | --- | --- |
 | `showControls` | boolean | `true` | Master switch for the CONTROLS grid and its help card. |
 | `showControlHelp` | boolean | `true` | Shows the description card under the controls grid. Has no effect while `showControls` is off. |
-| `showMenuItems` | boolean | `true` | Master switch for OmniWM's own rows: Show Hidden Icons, Settings, App Rules, Open Shell Folder, Community, Check for Updates…, Advanced, Diagnostics, Help & Links, Omni Sponsors. Quit OmniWM always stays. |
+| `showMenuItems` | boolean | `true` | Master switch for OmniWM's own rows: Show Hidden Icons, Settings, App Rules, Open Shell Folder, Community, Check for Updates…, Advanced, Diagnostics, Help & Links, Omni Sponsors, Relaunch OmniWM. Quit OmniWM always stays. |
 | `hiddenControls` | string array | `{}` | Control tiles to hide individually: `bordersEnabled`, `workspaceBarEnabled`, `preventSleepEnabled`, `focusFollowsMouse`, `focusCrossesMonitorAtEdge`, `moveMouseToFocusedWindow`, `focusFollowsWindowToMonitor`, `moveCrossesMonitorAtEdge`, `mouseWarpEnabled`, `hiddenBarEnabled`, `inactiveDimmingEnabled`. |
-| `hiddenMenuItems` | string array | `{}` | OmniWM rows to hide individually: `hiddenIcons`, `settings`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks`, `sponsors`. |
+| `hiddenMenuItems` | string array | `{}` | OmniWM rows to hide individually: `hiddenIcons`, `settings`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks`, `sponsors`, `relaunch`. |
 
 The master switches and the per-item arrays are independent: turning a master off hides the group without changing the individual choices, so turning it back on restores exactly the previous selection. Unknown ids are ignored.
 

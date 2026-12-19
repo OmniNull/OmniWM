@@ -152,6 +152,37 @@ final class UpdateCoordinatorTests: XCTestCase {
         }
     }
 
+    func testManualRelaunchNeedsNoInstallAndCanRetryAfterFailure() {
+        let window = WindowStub()
+        let installer = InstallerStub()
+        installer.canInstall = false
+        installer.relaunchFailure = AppSelfUpdateError.relaunchUnavailable(ENOENT)
+        let (coordinator, _) = makeCoordinator(window: window, canary: false, installer: installer)
+
+        coordinator.relaunchApp()
+        XCTAssertEqual(window.alertTitle, "Could Not Relaunch OmniWM")
+        window.alertTitle = nil
+        installer.relaunchFailure = nil
+        coordinator.relaunchApp()
+        XCTAssertNil(window.alertTitle)
+        XCTAssertEqual(installer.events, ["relaunch", "relaunch"])
+    }
+
+    func testManualRelaunchLeavesTheInstallInChargeOfReopening() async throws {
+        let window = WindowStub()
+        let installer = InstallerStub()
+        let install = try await showInstall(window: window, installer: installer)
+        let coordinator = try XCTUnwrap(retainedCoordinators.last)
+        let relaunched = expectation(description: "installed update relaunched")
+        installer.onRelaunch = { relaunched.fulfill() }
+        window.onEvent = nil
+        install()
+        coordinator.relaunchApp()
+        XCTAssertEqual(window.alertTitle, "Update in Progress")
+        await fulfillment(of: [relaunched], timeout: failureBound)
+        XCTAssertEqual(installer.events, ["install", "relaunch"])
+    }
+
     func testInstallIsOfferedOnlyForWritableBundleWithVerifiedArchive() async throws {
         let archive = canaryArchive()
         let offers: [String: (ReleaseArchive?, Bool)] = [

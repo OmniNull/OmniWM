@@ -10,6 +10,38 @@ import XCTest
 
 @MainActor
 final class StatusMenuPanelTests: XCTestCase {
+    private final class RelaunchProbe: AppUpdateCoordinating {
+        var onRelaunch: () -> Void = {}
+
+        func checkForUpdatesManually() {
+            XCTFail("Relaunch must not check for updates")
+        }
+
+        func relaunchApp() {
+            onRelaunch()
+        }
+    }
+
+    func testRelaunchPrecedesQuitAndRunsAfterMenuDismissal() async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let probe = RelaunchProbe()
+        fixture.model.updateCoordinator = probe
+        let relaunched = expectation(description: "Relaunch from the footer")
+        probe.onRelaunch = { [weak host = fixture.host] in
+            XCTAssertEqual(host?.isVisible, false)
+            relaunched.fulfill()
+        }
+        fixture.show()
+        fixture.flush()
+        let panel = try XCTUnwrap(fixture.host.panel)
+        for _ in 0 ..< 2 {
+            try fixture.pressArrow(NSUpArrowFunctionKey, keyCode: UInt16(kVK_UpArrow), in: panel)
+        }
+        try fixture.pressKey(UInt16(kVK_Return), characters: "\r", in: panel)
+        await fulfillment(of: [relaunched], timeout: failureBound)
+    }
+
     func testQuitLeavesMenuActionTaskBeforeEnteringAppKitTermination() async {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
@@ -836,6 +868,7 @@ final class StatusMenuPanelTests: XCTestCase {
     func testNavigatingOntoTheOnlyItemAgainLeavesFocusAndLayoutAlone() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
+        fixture.model.updateCoordinator = RelaunchProbe()
         fixture.showOnlyBranchRows()
         for item: StatusMenuItem in [.advanced, .diagnostics, .helpLinks] {
             fixture.model.settings.statusMenu.setMenuItem(item, isVisible: false)
@@ -1041,7 +1074,8 @@ private final class StatusMenuPanelFixture {
             .openShellFolder,
             .community,
             .checkForUpdates,
-            .sponsors
+            .sponsors,
+            .relaunch
         ] {
             model.settings.statusMenu.setMenuItem(item, isVisible: false)
         }
