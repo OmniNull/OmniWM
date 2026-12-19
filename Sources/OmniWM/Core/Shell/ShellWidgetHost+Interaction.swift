@@ -117,7 +117,12 @@ extension ShellWidgetHost {
                 event: click.event,
                 widget: state.name,
                 command: command,
-                island: key.placement == .island
+                island: key.placement == .island,
+                popout: view == .bar ? ShellPopoutOrigin(
+                    key: key,
+                    anchor: click.anchor,
+                    source: ShellAnchorSource(surface: state.instances[key]?.surface, element: click.source)
+                ) : nil
             ),
             for: state
         )
@@ -128,7 +133,7 @@ extension ShellWidgetHost {
         case let .wm(request): onCommand(request, origin)
         case let .notifications(command): perform(command)
         case let .toggle(widget):
-            if !toggle(widget, on: origin.monitor) {
+            if !toggle(widget, on: origin.monitor, from: origin.popout) {
                 reportMissing("shell toggle: no available drawer, island or popout named \"\(widget)\"", for: state)
             }
         case let .trigger(widget, name, value):
@@ -274,6 +279,7 @@ extension ShellWidgetHost {
         of name: String,
         on monitor: Monitor.ID,
         anchor explicit: ShellAnchor? = nil,
+        from origin: ShellPopoutOrigin? = nil,
         drawer: ShellPopoutDrawer? = nil
     ) -> Bool {
         guard let state = widgets[name], state.declaration.hasPopout else { return false }
@@ -286,22 +292,31 @@ extension ShellWidgetHost {
         let anchored = keys.lazy.compactMap { key in
             state.instances[key]?.surface?.screenAnchor.map { (key, $0) }
         }.first
-        guard let anchor = explicit ?? anchored?.1 ?? Self.edgeAnchor(on: monitor) else { return false }
+        guard let anchor = explicit ?? origin?.anchor ?? anchored?.1 ?? Self.edgeAnchor(on: monitor) else {
+            return false
+        }
         guard let key = anchored?.0 ?? keys.first else {
             closePopout()
             let key = ShellBarKey(monitor: monitor)
             headless = (state.name, key)
             place(state)
-            openPopout(for: state, key: key, anchor: anchor, drawer: drawer)
+            openPopout(
+                for: state,
+                key: key,
+                anchor: anchor,
+                source: origin?.source,
+                opener: origin?.key,
+                drawer: drawer
+            )
             if popout == nil {
                 headless = nil
                 place(state)
             }
             return popout != nil
         }
-        let source = explicit == nil
-            ? anchored.map { ShellAnchorSource(surface: state.instances[$0.0]?.surface, element: .none) } : nil
-        openPopout(for: state, key: key, anchor: anchor, source: source, drawer: drawer)
+        let source = origin?.source ?? (explicit == nil
+            ? anchored.map { ShellAnchorSource(surface: state.instances[$0.0]?.surface, element: .none) } : nil)
+        openPopout(for: state, key: key, anchor: anchor, source: source, opener: origin?.key, drawer: drawer)
         return popout?.widget == name
     }
 
@@ -378,6 +393,7 @@ extension ShellWidgetHost {
         key: ShellBarKey,
         anchor: ShellAnchor,
         source: ShellAnchorSource? = nil,
+        opener: ShellBarKey? = nil,
         drawer: ShellPopoutDrawer? = nil
     ) {
         closePopout()
@@ -391,7 +407,7 @@ extension ShellWidgetHost {
             key: key,
             anchor: anchor,
             source: source,
-            edge: bars[key].flatMap { WorkspaceBarPosition(rawValue: $0.style.position)?.popupEdge },
+            edge: bars[opener ?? key].flatMap { WorkspaceBarPosition(rawValue: $0.style.position)?.popupEdge },
             screen: screen,
             resources: resources,
             directories: folders(of: state),
@@ -409,6 +425,7 @@ extension ShellWidgetHost {
         }
         connectMenu(popout.surface, key: key, state: state)
         self.popout = popout
+        popoutOpener = opener
         connectSurfaceFocus(popout.surface) { [weak self, weak popout] in self?.popout === popout }
         popout.onKeyboardFocus = { [weak self, weak popout] active in
             guard let self, let popout, self.popout === popout else { return }

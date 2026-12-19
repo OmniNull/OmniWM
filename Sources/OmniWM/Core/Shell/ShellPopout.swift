@@ -56,6 +56,12 @@ struct ShellAnchorSource {
     let element: ElementHandle
 }
 
+struct ShellPopoutOrigin {
+    let key: ShellBarKey
+    let anchor: ShellAnchor
+    let source: ShellAnchorSource
+}
+
 @MainActor
 final class ShellPopout {
     private enum Chrome {
@@ -67,7 +73,7 @@ final class ShellPopout {
     let key: ShellBarKey
     let surface: ShellWidgetSurface
     private let chrome: Chrome
-    private let anchor: ShellAnchor
+    let anchor: ShellAnchor
     private let source: ShellAnchorSource?
     private var placedAnchor: CGRect?
     private var closing = false
