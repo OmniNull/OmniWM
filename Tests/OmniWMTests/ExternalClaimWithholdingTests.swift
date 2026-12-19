@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import Foundation
+import OmniWMExternalClaims
+import XCTest
+@testable import OmniWM
+
+@MainActor
+final class ExternalClaimWithholdingTests: XCTestCase {
+    private func claim(
+        token: WindowToken,
+        session: UUID
+    ) throws -> ExternalClaimDocument {
+        let startTime = try XCTUnwrap(ExternalClaimStartTime.current(pid: getpid()))
+        return ExternalClaimDocument(
+            session: session,
+            producer: ExternalClaimProducerIdentity(
+                id: UUID(),
+                pid: getpid(),
+                startTime: startTime,
+                name: "Withholding Test"
+            ),
+            generation: 1,
+            windows: [ExternalClaimWindow(id: UInt32(token.windowId), ownerPID: token.pid)]
+        )
+    }
+
+    private func applyWindowClaim(
+        token: WindowToken,
+        fixture: NiriGatherFixture
+    ) throws -> (ExternalClaimStore, ExternalClaimCoordinator, URL) {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "OmniWMExternalClaimWithholdingTests/\(UUID().uuidString)/external-claims")
+        let store = ExternalClaimStore(paths: ExternalClaimPaths(rootDirectory: root))
+        let coordinator = ExternalClaimCoordinator(controller: fixture.controller, store: store)
+        coordinator.setEnabled(true)
+        let session = try XCTUnwrap(coordinator.currentSession)
+        let document = try claim(token: token, session: session)
+        try ExternalClaimFiles.writeAtomically(
+            JSONEncoder().encode(document),
+            to: store.claimPaths.claim(producerID: document.producer.id)
+        )
+        let snapshot = store.refreshNow()
+        coordinator.applyAcceptedSnapshot(snapshot)
+        coordinator.withholdManagedWindowsIfNeeded()
+        return (store, coordinator, root)
+    }
+
+    func testClaimedNiriWindowLeavesLayoutAndWorkspaceModel() throws {
+        let monitor = NiriGatherFixture.monitor(displayId: 111)
+        let fixture = try NiriGatherFixture(
+            prefix: "external-claim-hold-niri",
+            monitors: [monitor],
+            workspaces: [.init(name: "1", layoutType: .niri, monitor: monitor)]
+        )
+        let workspace = fixture.workspace("1")
+        fixture.add([1, 2, 3], to: workspace)
+        let token = fixture.token(2)
+        XCTAssertNotNil(fixture.manager.entry(for: token))
+
+        let (_, coordinator, root) = try applyWindowClaim(token: token, fixture: fixture)
+        defer {
+            coordinator.setEnabled(false)
+            ExternalClaimGate.shared.install(.empty)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        XCTAssertNil(fixture.manager.entry(for: token))
+        XCTAssertNil(fixture.node(2, in: workspace))
+        XCTAssertEqual(Set(fixture.layout(workspace).flatMap(\.self)), [1, 3])
+        XCTAssertEqual(coordinator.heldWindow(for: token)?.originalState?.workspaceId, workspace)
+        XCTAssertEqual(coordinator.heldWindowCount, 1)
+
+        coordinator.applyAcceptedSnapshot(.empty)
+        coordinator.restoreReleasedHeldWindowsIfNeeded()
+        XCTAssertEqual(coordinator.heldWindowCount, 0)
+    }
+
+    func testClaimedDwindleWindowLeavesLayoutAndWorkspaceModel() throws {
+        let monitor = NiriGatherFixture.monitor(displayId: 112)
+        let fixture = try NiriGatherFixture(
+            prefix: "external-claim-hold-dwindle",
+            monitors: [monitor],
+            workspaces: [.init(name: "1", layoutType: .dwindle, monitor: monitor)]
+        )
+        let workspace = fixture.workspace("1")
+        fixture.add([1, 2, 3], to: workspace)
+        let token = fixture.token(2)
+        XCTAssertNotNil(fixture.manager.entry(for: token))
+
+        let (_, coordinator, root) = try applyWindowClaim(token: token, fixture: fixture)
+        defer {
+            coordinator.setEnabled(false)
+            ExternalClaimGate.shared.install(.empty)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        XCTAssertNil(fixture.manager.entry(for: token))
+        XCTAssertNil(fixture.controller.dwindleEngine?.findNode(for: token, in: workspace))
+        XCTAssertEqual(Set(fixture.manager.allEntries().map(\.token)), [fixture.token(1), fixture.token(3)])
+        XCTAssertEqual(coordinator.heldWindow(for: token)?.originalState?.workspaceId, workspace)
+        XCTAssertEqual(coordinator.heldWindowCount, 1)
+    }
+}

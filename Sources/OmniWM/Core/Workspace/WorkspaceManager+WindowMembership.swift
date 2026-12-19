@@ -16,6 +16,16 @@ extension WorkspaceManager {
     }
 
     @discardableResult
+    func removeWindowForExternalHold(pid: pid_t, windowId: Int) -> WindowState? {
+        guard let entry = windowQueries.entry(forPid: pid, windowId: windowId) else { return nil }
+        return removeTrackedWindow(
+            entry,
+            restoreCatalog: persistedRestoreCatalogStore,
+            recordsRestoreDeparture: false
+        )
+    }
+
+    @discardableResult
     func removeHostedWindow(_ token: WindowToken) -> WindowState? {
         guard let entry = windowQueries.entry(for: token),
               entry.target.hostedMetadata != nil
@@ -41,12 +51,14 @@ extension WorkspaceManager {
 
     @discardableResult
     private func removeTrackedWindow(
-        _ entry: WindowState, restoreCatalog: borrowing PersistedRestoreCatalogStore
+        _ entry: WindowState,
+        restoreCatalog: borrowing PersistedRestoreCatalogStore,
+        recordsRestoreDeparture: Bool = true
     ) -> WindowState {
         let workspaceName = scriptWindowCloseObserver == nil ? nil : workspaceCatalog.name(for: entry.workspaceId)
         let previousFocus = focusSessionSnapshot
         let removesNativeFullscreenFocusOwner = activeNativeFullscreenFocusOwnerToken == entry.token
-        let departedEntry = settings.workspaces.restoreReopenedAppWindowsUntracked
+        let departedEntry = recordsRestoreDeparture && settings.workspaces.restoreReopenedAppWindowsUntracked
             ? departingWindowRestoreEntry(for: entry) : nil
         recordReconcileEvent(
             .windowRemoved(
@@ -55,7 +67,9 @@ extension WorkspaceManager {
                 source: .workspaceManager
             )
         )
-        restoreCatalog.noteWindowDeparted(entry.token, entry: departedEntry)
+        if recordsRestoreDeparture {
+            restoreCatalog.noteWindowDeparted(entry.token, entry: departedEntry)
+        }
         onRuleShortcutFactsChanged?(entry.token)
         _ = removeNativeFullscreenRecord(containing: entry.token)
         quietArrivalTokens.remove(entry.token)

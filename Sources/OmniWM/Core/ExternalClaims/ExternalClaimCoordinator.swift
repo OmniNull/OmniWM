@@ -10,7 +10,7 @@ final class ExternalClaimCoordinator {
     struct HeldWindow: Equatable {
         let token: WindowToken
         let axRef: AXWindowRef
-        let wasManaged: Bool
+        let originalState: WindowState?
     }
 
     private weak var controller: WMController?
@@ -42,6 +42,10 @@ final class ExternalClaimCoordinator {
         heldWindows.count
     }
 
+    func heldWindow(for token: WindowToken) -> HeldWindow? {
+        heldWindows[token]
+    }
+
     func setEnabled(_ enabled: Bool) {
         if enabled {
             start()
@@ -57,7 +61,7 @@ final class ExternalClaimCoordinator {
             ExternalClaimGate.shared.install(snapshot)
             do {
                 try watcher.start { [weak self] snapshot in
-                    self?.snapshotDidChange(snapshot)
+                    self?.applyAcceptedSnapshot(snapshot)
                 }
             } catch {
                 _ = store.stop()
@@ -89,14 +93,17 @@ final class ExternalClaimCoordinator {
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
     }
 
-    private func snapshotDidChange(_ snapshot: ExternalClaimSnapshot) {
+    func applyAcceptedSnapshot(_ snapshot: ExternalClaimSnapshot) {
         installResolvedGate(snapshot)
-        pruneHeldWindows()
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
     }
 
     func handleClaimsChanged(revision: UInt64) {
-        guard isEnabled, revision == store.snapshot.revision else { return }
+        guard revision == store.snapshot.revision else { return }
+        if isEnabled {
+            withholdManagedWindowsIfNeeded()
+        }
+        restoreReleasedHeldWindowsIfNeeded()
         controller?.reconcileExternalClaimTopology()
     }
 
@@ -115,17 +122,69 @@ final class ExternalClaimCoordinator {
         heldWindows[token] = HeldWindow(
             token: token,
             axRef: axRef,
-            wasManaged: controller?.workspaceManager.entry(for: token) != nil
+            originalState: controller?.workspaceManager.entry(for: token)
         )
         return true
     }
 
-    private func pruneHeldWindows() {
-        heldWindows = heldWindows.filter { token, held in
+    func withholdManagedWindowsIfNeeded() {
+        guard let controller, isEnabled else { return }
+        let claimed = controller.workspaceManager.allEntries().filter { entry in
             ExternalClaimGate.shared.claims(
+                windowID: UInt32(entry.windowId), ownerPID: entry.pid
+            ) && entry.axRef != nil
+        }
+        guard !claimed.isEmpty else { return }
+
+        for entry in claimed {
+            guard let axRef = entry.axRef else { continue }
+            heldWindows[entry.token] = HeldWindow(
+                token: entry.token,
+                axRef: axRef,
+                originalState: entry
+            )
+        }
+
+        var affectedWorkspaces: Set<WorkspaceDescriptor.ID> = []
+        controller.workspaceManager.withEngineMutationScope(label: "external_claim_hold") {
+            for entry in claimed {
+                switch controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) {
+                case .niri:
+                    controller.niriEngine?.removeWindow(
+                        token: entry.token, in: entry.workspaceId
+                    )
+                case .dwindle:
+                    controller.dwindleEngine?.removeWindow(
+                        token: entry.token, from: entry.workspaceId
+                    )
+                }
+                if controller.workspaceManager.removeWindowForExternalHold(
+                    pid: entry.pid, windowId: entry.windowId
+                ) != nil {
+                    affectedWorkspaces.insert(entry.workspaceId)
+                }
+            }
+        }
+        if !affectedWorkspaces.isEmpty {
+            controller.layoutRefreshController.requestRelayout(
+                reason: .layoutConfigChanged,
+                affectedWorkspaceIds: affectedWorkspaces
+            )
+        }
+    }
+
+    func restoreReleasedHeldWindowsIfNeeded() {
+        guard let controller else { return }
+        let released = heldWindows.filter { token, held in
+            !ExternalClaimGate.shared.claims(
                 windowID: UInt32(held.axRef.windowId), ownerPID: token.pid
             )
         }
+        guard !released.isEmpty else { return }
+        for token in released.keys {
+            heldWindows.removeValue(forKey: token)
+        }
+        controller.layoutRefreshController.requestFullRescan(reason: .staleFullRescan)
     }
 
     private func installResolvedGate(_ snapshot: ExternalClaimSnapshot) {
