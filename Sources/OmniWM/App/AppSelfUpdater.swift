@@ -14,8 +14,8 @@ struct ReleaseArchive: Equatable {
     let sha256: String
 
     init?(name: String, url: URL, digest: String?, tag: String) {
-        let expectedName = GitHubRelease.isCanaryTag(tag) ? "OmniWM-canary-\(tag).zip" : "OmniWM-\(tag).zip"
-        guard name == expectedName,
+        let baseName = GitHubRelease.isCanaryTag(tag) ? "OmniWM-canary-\(tag)" : "OmniWM-\(tag)"
+        guard name == "\(baseName)-macos.zip" || name == "\(baseName).zip",
               url.absoluteString == Self.downloadPrefix + "\(tag)/\(name)",
               let digest, digest.hasPrefix("sha256:")
         else { return nil }
@@ -42,6 +42,8 @@ enum AppSelfUpdateError: LocalizedError {
     case missingApp
     case versionMismatch(String)
     case untrustedSignature(Int32)
+    case invalidMinimumSystemVersion
+    case incompatibleSystemVersion(required: String, current: String)
     case relaunchUnavailable(Int32)
 
     var errorDescription: String? {
@@ -60,6 +62,10 @@ enum AppSelfUpdateError: LocalizedError {
             return "The downloaded update contains version \(version), not the release that was offered."
         case let .untrustedSignature(status):
             return "The downloaded update is not signed and notarized like this copy of OmniWM (error \(status))."
+        case .invalidMinimumSystemVersion:
+            return "The downloaded update does not specify a valid minimum macOS version."
+        case let .incompatibleSystemVersion(required, current):
+            return "This update requires macOS \(required) or later. This Mac is running macOS \(current)."
         case let .relaunchUnavailable(status):
             return "The update is installed, but OmniWM could not prepare to reopen (error \(status)). Quit OmniWM and open it again to finish."
         }
@@ -70,6 +76,7 @@ enum AppSelfUpdateError: LocalizedError {
 final class AppSelfUpdater: AppUpdateInstalling {
     private let bundleURL: URL
     private let session: URLSession
+    private let systemVersion: OperatingSystemVersion
     private let updateRequirement: Result<String, any Error>
     private let processIdentifier: Int32
     private let opener: URL
@@ -80,6 +87,7 @@ final class AppSelfUpdater: AppUpdateInstalling {
     init(
         bundleURL: URL = Bundle.main.bundleURL,
         session: URLSession = .shared,
+        systemVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion,
         requirement: @escaping () throws -> String = AppSelfUpdater.runningAppRequirement,
         processIdentifier: Int32 = ProcessInfo.processInfo.processIdentifier,
         opener: URL = URL(fileURLWithPath: "/usr/bin/open"),
@@ -87,6 +95,7 @@ final class AppSelfUpdater: AppUpdateInstalling {
     ) {
         self.bundleURL = bundleURL
         self.session = session
+        self.systemVersion = systemVersion
         updateRequirement = Result { try requirement() }
         self.processIdentifier = processIdentifier
         self.opener = opener
@@ -121,7 +130,7 @@ final class AppSelfUpdater: AppUpdateInstalling {
 
         let zip = try await download(archive, into: staging)
         let app = try await Self.extract(zip, into: staging)
-        try await Self.verify(app, matches: release, requirement: requirementText)
+        try await Self.verify(app, matches: release, requirement: requirementText, on: systemVersion)
         try Task.checkCancellation()
         _ = try FileManager.default.replaceItemAt(bundleURL, withItemAt: app)
     }
@@ -240,7 +249,9 @@ final class AppSelfUpdater: AppUpdateInstalling {
     }
 
     @concurrent
-    nonisolated static func verify(_ app: URL, matches release: GitHubRelease, requirement: String) async throws {
+    private nonisolated static func verify(
+        _ app: URL, matches release: GitHubRelease, requirement: String, on systemVersion: OperatingSystemVersion
+    ) async throws {
         let bundle = Bundle(url: app)
         let version = bundle?.canaryReleaseTag ?? bundle?.appVersion ?? ""
         guard release.matches(installedVersion: version) else {
@@ -249,6 +260,20 @@ final class AppSelfUpdater: AppUpdateInstalling {
         let flags = kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode
         let status = signatureStatus(of: app, requirement: requirement, flags: flags)
         guard status == errSecSuccess else { throw AppSelfUpdateError.untrustedSignature(status) }
+
+        guard let minimum = bundle?.infoDictionary?["LSMinimumSystemVersion"] as? String,
+              let match = minimum.wholeMatch(of: /([0-9]+)(?:\.([0-9]+)(?:\.([0-9]+))?)?/),
+              let major = Int(match.1), major > 0,
+              let minor = Int(match.2 ?? "0"),
+              let patch = Int(match.3 ?? "0")
+        else { throw AppSelfUpdateError.invalidMinimumSystemVersion }
+
+        let running = (systemVersion.majorVersion, systemVersion.minorVersion, systemVersion.patchVersion)
+        guard running >= (major, minor, patch) else {
+            throw AppSelfUpdateError.incompatibleSystemVersion(
+                required: minimum, current: "\(running.0).\(running.1).\(running.2)"
+            )
+        }
     }
 
     private nonisolated static func signatureStatus(of app: URL, requirement: String, flags: UInt32) -> OSStatus {

@@ -12,7 +12,7 @@ products="$scratch/products/out/Products/Release"
 bin="$scratch/bin"
 fixture=interaction-baseline-fixture
 swiftc_flags=(-O -whole-module-optimization -swift-version 6 -warnings-as-errors
-    -target arm64-apple-macos26.0 -module-cache-path "$scratch/module-cache")
+    -target arm64-apple-macos27.0 -module-cache-path "$scratch/module-cache")
 cd "$root"
 
 export LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}"

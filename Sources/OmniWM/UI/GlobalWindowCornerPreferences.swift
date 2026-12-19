@@ -72,19 +72,14 @@ final class GlobalWindowCornerPreferences {
     private(set) var isManaged = false
     private(set) var errorMessage: String?
     private(set) var successMessage: String?
-    let isSupported: Bool
 
     @ObservationIgnored private let operations: Operations
     @ObservationIgnored private var isEditingSlider = false
     @ObservationIgnored private var lastConfirmedObservation: ConfirmedObservation?
     @ObservationIgnored private var hasRefreshFailure = false
 
-    init(
-        operations: Operations = .live,
-        isSupported: Bool = GlobalWindowCornerPreferences.systemSupportsFeature
-    ) {
+    init(operations: Operations = .live) {
         self.operations = operations
-        self.isSupported = isSupported
         refresh()
     }
 
@@ -156,10 +151,6 @@ final class GlobalWindowCornerPreferences {
     }
 
     private func apply(values: [String: Any], removedKeys: [String], expected: State) {
-        guard isSupported else {
-            reportFailure("App window corner controls require macOS 26.4 or later.")
-            return
-        }
         guard operations.synchronize() else {
             reportFailure("Couldn’t refresh the macOS window corner setting, so no change was made.")
             return
@@ -255,14 +246,6 @@ final class GlobalWindowCornerPreferences {
         var result = 0.0
         guard CFNumberGetValue(number, .doubleType, &result), result.isFinite else { return nil }
         return result
-    }
-
-    private static var systemSupportsFeature: Bool {
-        if #available(macOS 26.4, *) {
-            true
-        } else {
-            false
-        }
     }
 }
 

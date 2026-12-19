@@ -13,9 +13,9 @@ Documentation-only contributions do not require building the app. For website ch
 
 ### 1. Install Xcode
 
-Building OmniWM requires an **Apple Silicon Mac running macOS 27**, **Xcode 27** for the macOS SDK and signing tools, and the **Swift toolchain pinned in `.swift-version`**. The released OmniWM app still supports macOS 26.0 or later.
+Building and running OmniWM from `main` requires **macOS 27.0 or later on Apple Silicon**. To build, use **Xcode 27 or later** for the macOS SDK and signing tools and the **Swift toolchain pinned in `.swift-version`**. The published OmniWM v0.9.0 release supports macOS 26.0 or later.
 
-Install Xcode from [Apple Developer Downloads](https://developer.apple.com/download/all/), open it, and finish its first-launch setup. In **Xcode → Settings → Locations → Command Line Tools**, select Xcode 27. The standalone Command Line Tools package is not a substitute for this Xcode installation.
+Install Xcode from [Apple Developer Downloads](https://developer.apple.com/download/all/), open it, and finish its first-launch setup. In **Xcode → Settings → Locations → Command Line Tools**, select Xcode 27 or later. The standalone Command Line Tools package is not a substitute for this Xcode installation.
 
 Install [swiftly](https://www.swift.org/install/macos/) to manage the pinned Swift toolchain.
 
@@ -207,7 +207,7 @@ In **OmniWM CI**, **Changes** selects the Swift test groups. **Tooling** checks 
 | PR whose remaining changes after those exclusions are Swift files directly in `Tests/OmniWMTests/` or `Tests/OmniWMCatalogTests/` | **Tests (selected N)** runs the affected suites. The planner falls back to the full suite if it cannot safely determine coverage or selects more than half the suites. |
 | Other PRs, pushes that trigger CI and manual runs | Four shards run the full suite on macOS 27. |
 
-When Swift tests are selected, **Verify** builds and uploads one shared test bundle and separately compiles the opt-in live checks. The shards reuse that bundle with `swift test --skip-build`. If the plan includes `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** repeats five focus-sensitive cases on macOS 26. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.
+When Swift tests are selected, **Verify** builds the shared macOS 27 test bundle and separately compiles the opt-in live checks. The regular shards reuse that bundle with `swift test --skip-build`. If the plan includes `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** reuses GhosttyKit from the archive and builds a separate test bundle targeting macOS 26. It repeats five focus-sensitive cases there. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.
 
 #### Maintaining the test plan
 
