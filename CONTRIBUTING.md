@@ -238,7 +238,7 @@ The **Main branch protection** ruleset blocks branch deletion and force-pushes. 
 
 **OmniWM CI** (`ci.yml`) runs automatically on pull requests and pushes to `main` or branches ending in `-release`, except documentation-only changes. **Website** (`website.yml`) checks website changes on pull requests and pushes to `main`. Neither workflow requires a custom review approval. GitHub may still require approval for first-time fork runs.
 
-Both workflows default to GitHub-hosted runners. To use Blacksmith, set `OMNIWM_CI_RUNNER_PROVIDER` to `blacksmith` under **Settings → Secrets and variables → Actions → Variables**. Set it to `github` or delete it to switch back for new runs.
+GitHub Actions schedules both workflows on Blacksmith. Mac jobs use 12-vCPU macOS 27 runners and Linux jobs use 4-vCPU Ubuntu 26.04 runners. To run these workflows in your own fork, configure Blacksmith there or change the runner labels in your fork.
 
 The **Main approval with BarutSRB-only bypass** and **Owner or three maintainers on other branches** rulesets require pull request approval. The **CI approval** status check has been removed from both rulesets.
 

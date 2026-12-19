@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: ${{ vars.OMNIWM_CI_RUNNER_PROVIDER == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-latest' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     defaults:
       run:
         working-directory: website

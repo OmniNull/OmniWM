@@ -27,7 +27,7 @@ jobs:
     name: Cache dependencies
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     cache-mode: write
-    runs-on: &macos-runner ${{ vars.OMNIWM_CI_RUNNER_PROVIDER == 'blacksmith' && 'blacksmith-12vcpu-macos-27' || 'xcode-27' }}
+    runs-on: &macos-runner blacksmith-12vcpu-macos-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -64,7 +64,7 @@ jobs:
           key: swift-build-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.build-environment }}-${{ hashFiles('.swift-version', 'Package.swift', 'Scripts/build-metadata.env') }}-${{ github.sha }}
   changes:
     name: Changes
-    runs-on: &linux-runner ${{ vars.OMNIWM_CI_RUNNER_PROVIDER == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-latest' }}
+    runs-on: &linux-runner blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 5
     permissions:
       contents: read
@@ -272,7 +272,6 @@ jobs:
           ref: ${{ needs.changes.outputs.source-sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup-audio
-        if: vars.OMNIWM_CI_RUNNER_PROVIDER == 'blacksmith'
       - uses: ./.github/actions/setup-swift
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -290,6 +289,7 @@ jobs:
           .cache/flake-tools/bin/fish --version
           .cache/flake-tools/bin/nu --version
       - name: Run the test group
+        id: suite
         env:
           FLAG: ${{ matrix.flag }}
           PATTERN: ${{ matrix.pattern }}
@@ -300,6 +300,24 @@ jobs:
             echo "::error::$FLAG $PATTERN ran no tests."
             exit 1
           fi
+      - name: Report the desktop session after a test failure
+        if: failure() && steps.suite.outcome == 'failure'
+        shell: bash
+        run: |
+          ~/.swiftly/bin/swift - <<'SWIFT'
+          import AppKit
+
+          if let session = CGSessionCopyCurrentDictionary() as? [String: Any] {
+              let locked = session["CGSSessionScreenIsLocked"] as? Bool ?? false
+              let console = session[kCGSessionOnConsoleKey as String] as? Bool
+              print("Desktop locked=\(locked) onConsole=\(String(describing: console))")
+          } else {
+              print("Desktop session unavailable")
+          }
+          for screen in NSScreen.screens {
+              print("Screen frame=\(screen.frame) visible=\(screen.visibleFrame) scale=\(screen.backingScaleFactor)")
+          }
+          SWIFT
   tests:
     name: Tests
     needs: [changes, verify, script-arc-audit, test-group]

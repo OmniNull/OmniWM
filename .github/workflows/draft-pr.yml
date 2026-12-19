@@ -9,7 +9,7 @@ permissions: {}
 jobs:
   draft:
     if: github.repository == 'OmniNull/OmniWM' && !github.event.pull_request.draft
-    runs-on: ${{ vars.OMNIWM_CI_RUNNER_PROVIDER == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-latest' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions:
       contents: write
       pull-requests: write

@@ -1315,6 +1315,7 @@ def debugger_output(lldb, binary, fixture, option, commands):
     args = [lldb, "--batch"]
     for command in commands:
         args.extend(("-o", command))
+    print(f"Starting LLDB probe {option}", flush=True)
     result = subprocess.run(args + ["--", binary, fixture, option],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if result.returncode or "exited with status = 0" not in result.stdout:
