@@ -8,6 +8,7 @@ import OmniWMShellCore
 final class ShellSurfaceView: NSView {
     weak var surface: ShellWidgetSurface?
     var cursorState = ShellCursorState()
+    private let glide = ShellSurfaceGlide()
 
     override var isFlipped: Bool {
         true
@@ -33,6 +34,8 @@ final class ShellSurfaceView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        glide.reset()
+        glide.place(self)
         let center = NotificationCenter.default
         let observed = [
             (NSWindow.didChangeOcclusionStateNotification, #selector(occlusionChanged)),
@@ -73,7 +76,18 @@ final class ShellSurfaceView: NSView {
     }
 
     @objc private func moved() {
+        glide.place(self)
         surface?.onMove?()
+    }
+
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        glide.place(self)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        glide.place(self)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

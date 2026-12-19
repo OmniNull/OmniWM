@@ -174,35 +174,7 @@ final class ShellLayerScene: @unchecked Sendable {
         }
     }
 
-    func submit(_ commands: [ShellLayerCommand], animated: Bool, completion: (@Sendable () -> Void)? = nil) {
-        guard !commands.isEmpty || completion != nil else { return }
-        let trace = ShellFrameTrace.current
-        ShellFrameTrace.shared.record(.engineSubmit, context: trace)
-        let time = clock?()
-        Self.engineQueue.async { [self] in
-            submitTime = time
-            defer { submitTime = nil }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for command in commands {
-                apply(command, animated: animated)
-            }
-            flushGlass(animated: animated)
-            flushReveals(animated: animated)
-            flushPulses()
-            flushMarquees()
-            flushPixelSnap()
-            CATransaction.commit()
-            CATransaction.flush()
-            if !effects.isEmpty { shaders?.redrawGroups() }
-            completion?()
-            if trace != nil {
-                ShellFrameTrace.shared.commit(trace, time: CACurrentMediaTime())
-            }
-        }
-    }
-
-    private func apply(_ command: ShellLayerCommand, animated: Bool) {
+    func apply(_ command: ShellLayerCommand, animated: Bool) {
         if applyFollowCommand(command) || applyShaderCommand(command) { return }
         guard applyLayerCommand(command, animated: animated) else { return }
         invalidateEffect(for: command)

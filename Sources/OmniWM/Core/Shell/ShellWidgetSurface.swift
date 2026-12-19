@@ -71,6 +71,7 @@ final class ShellWidgetSurface {
     var palette: ShellPalette
     let motionPolicy: MotionPolicy
     var animates = false
+    var followsSize = false
     var drawsRootMaterial = false
     var glassShapeHandles: [ElementHandle] = []
     var symbolImages: [SymbolKey: CGImage] = [:]
@@ -240,6 +241,17 @@ extension ShellWidgetSurface {
         layout.naturalSize
     }
 
+    var glide: ShellAnimation? {
+        let root = layout.core.rootHandle
+        guard animates, visible, motionPolicy.animationsEnabled, layout.core.contains(root) else { return nil }
+        return animation(for: root)
+    }
+
+    private func hostHold(placed: CGSize) -> ShellHostCommit.Hold {
+        guard view.window != nil, glide != nil else { return .none }
+        return size == placed || !followsSize ? .commit : .move
+    }
+
     func setVisibleBounds(_ bounds: CGRect?) {
         guard bounds != visibleBounds else { return }
         visibleBounds = bounds
@@ -267,6 +279,7 @@ extension ShellWidgetSurface {
     ) -> Bool {
         let followerExits = followerExitBindings()
         let scrollLimit = rootScroll?.limit
+        let placedSize = size
         guard layout.apply(output, text: text, visibleBounds: visibleBounds) else {
             acknowledgeGesture(through: gestureAcknowledgement)
             return false
@@ -301,7 +314,8 @@ extension ShellWidgetSurface {
         let receipt = finishManipulationLayout(through: gestureAcknowledgement, commands: &commands)
         appendFollow(into: &commands)
         appendGestureAcknowledgement(gestureAcknowledgement, into: &commands)
-        scene.submit(commands, animated: animates && motionPolicy.animationsEnabled) { [weak self] in
+        let animated = animates && motionPolicy.animationsEnabled
+        scene.submit(commands, animated: animated, hold: hostHold(placed: placedSize)) { [weak self] in
             if let receipt {
                 DispatchQueue.main.async { [weak self] in self?.manipulationApplied(receipt) }
             }

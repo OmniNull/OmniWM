@@ -217,6 +217,108 @@ final class ShellWidgetSlotTests: XCTestCase {
         container.setFrameOrigin(CGPoint(x: container.frame.minX + size.width, y: container.frame.minY))
         XCTAssertEqual(moves.count, 1)
     }
+
+    func testASurfaceWhoseRootAnimatesIsHeldThroughItsSlotMoveAndGlidesAfterIt() throws {
+        addTeardownBlock { @MainActor in ShellHostCommit.flush() }
+        let still = try placedSurface(animate: nil)
+        still.clip.setFrameOrigin(CGPoint(x: still.clip.frame.minX, y: still.clip.frame.minY + 12))
+        XCTAssertNil(still.view.layer?.animationKeys())
+        XCTAssertEqual(still.view.layer?.value(forKeyPath: "sublayerTransform.translation.y") as? CGFloat, 0)
+
+        let gliding = try placedSurface(animate: "spring")
+        XCTAssertNil(gliding.view.layer?.animationKeys(), "the first placement draws in place")
+        let layer = try XCTUnwrap(gliding.view.layer)
+        let before = gliding.view.convert(gliding.view.bounds, to: nil)
+        gliding.clip.setFrameOrigin(CGPoint(x: gliding.clip.frame.minX, y: gliding.clip.frame.minY + 12))
+        let after = gliding.view.convert(gliding.view.bounds, to: nil)
+        let offset = after.maxY - before.maxY
+        XCTAssertNotEqual(offset, 0)
+        // The commit that moves the view keeps the content where it was; the
+        // engine's renders may land before it, so nothing animates yet.
+        XCTAssertNil(layer.animationKeys())
+        XCTAssertEqual(layer.value(forKeyPath: "sublayerTransform.translation.y") as? CGFloat, offset)
+
+        // After that commit, the content glides into place in one transaction
+        // with the renders held behind it. Run in an open transaction, the
+        // glide can be read before it commits to a window that never draws.
+        let run = ShellHostCommit.run
+        ShellHostCommit.run = { $0() }
+        addTeardownBlock { @MainActor in ShellHostCommit.run = run }
+        CATransaction.begin()
+        defer { CATransaction.commit() }
+        ShellHostCommit.flush()
+        XCTAssertEqual(layer.value(forKeyPath: "sublayerTransform.translation.y") as? CGFloat, 0)
+        let keys = try XCTUnwrap(layer.animationKeys())
+        XCTAssertEqual(keys.count, 1)
+        let glide = try XCTUnwrap(layer.animation(forKey: keys[0]) as? CABasicAnimation)
+        XCTAssertEqual(glide.keyPath, "sublayerTransform.translation.y")
+        XCTAssertTrue(glide.isAdditive)
+        XCTAssertEqual(glide.fromValue as? CGFloat, offset)
+        XCTAssertEqual(glide.toValue as? CGFloat, 0)
+        withExtendedLifetime([still.window, gliding.window]) {}
+    }
+
+    func testAnAnimatedRenderOfAPlacedSurfaceWaitsForTheHostCommit() throws {
+        addTeardownBlock { @MainActor in ShellHostCommit.flush() }
+        let placed = try placedSurface(animate: "spring", width: "40 + n")
+        let scene = placed.widget.surface.scene
+        ShellHostCommit.flush()
+        ShellLayerScene.engineQueue.sync {}
+        XCTAssertFalse(ShellHostCommit.holds(scene))
+        placed.widget.render(ShellBarData())
+        XCTAssertTrue(ShellHostCommit.holds(scene), "an engine commit could land before the host's move")
+        XCTAssertTrue(ShellHostCommit.awaitsHost(scene), "a trailing slot moves when its widget grows")
+        placed.clip.setFrameOrigin(CGPoint(x: placed.clip.frame.minX, y: placed.clip.frame.minY - 1))
+        XCTAssertFalse(ShellHostCommit.awaitsHost(scene))
+        XCTAssertTrue(ShellHostCommit.holds(scene), "held until the commit that carries the move")
+        ShellHostCommit.flush()
+        XCTAssertFalse(ShellHostCommit.holds(scene))
+
+        let leading = try placedSurface(animate: "spring", width: "40 + n", lane: .leading)
+        leading.widget.render(ShellBarData())
+        XCTAssertTrue(ShellHostCommit.holds(leading.widget.surface.scene))
+        XCTAssertFalse(ShellHostCommit.awaitsHost(leading.widget.surface.scene), "a leading slot grows in place")
+        withExtendedLifetime([placed.window, leading.window]) {}
+    }
+
+    private func placedSurface(
+        animate: String?,
+        width: String = "40",
+        lane: ShellLane = .trailing
+    ) throws -> PlacedSurface {
+        let motion = animate.map { ", animate = '\($0)'" } ?? ""
+        let widget = try ShellRenderedWidget(
+            name: "glide",
+            source: "local n = 0 function render(ctx) n += 1 return ui.box{ w = \(width), h = 20\(motion) } end",
+            resources: ShellResources(motion: MotionPolicy())
+        )
+        widget.render(ShellBarData())
+        let size = widget.surface.size
+        let view = widget.surface.view
+        let host = NSHostingView(rootView: ShellWidgetSlot(
+            widget: WorkspaceBarShellWidget(id: "glide", size: size, lane: lane),
+            view: view
+        ))
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: size.width * 2, height: size.height * 3),
+            styleMask: .borderless, backing: .buffered, defer: true
+        )
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        // Off screen the window is occluded; a bar on screen shows.
+        widget.surface.setVisible(true)
+        return try PlacedSurface(
+            view: view, clip: XCTUnwrap(view.superview as? ShellWidgetClipView), window: window, widget: widget
+        )
+    }
+}
+
+@MainActor
+private struct PlacedSurface {
+    let view: ShellSurfaceView
+    let clip: ShellWidgetClipView
+    let window: NSWindow
+    let widget: ShellRenderedWidget
 }
 
 @MainActor

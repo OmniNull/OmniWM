@@ -65,6 +65,7 @@ private struct ShellWidgetSlotHost: NSViewRepresentable {
     }
 
     private func update(_ clip: ShellWidgetClipView) {
+        (clip.content as? ShellSurfaceView)?.surface?.followsSize = widget.lane != .leading
         clip.update(
             surface: widget.size,
             badge: widget.failure.map { ShellWidgetFailureBadge(name: widget.id, failure: $0) },
