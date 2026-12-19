@@ -147,8 +147,8 @@ extension MouseEventHandler {
             windowIdUnderPointer: windowIdUnderPointer
         ) else { return }
         let token = focusFollowsMouseToken(for: target)
-
-        guard token != controller.workspaceManager.nativeManagedFocusToken else { return }
+        let source = controller.workspaceManager.nativeManagedFocusToken
+        guard source != token, canLeaveFocusedWindow(source, for: token, controller: controller) else { return }
         controller.focusPolicyEngine.performIfFocusFollowsMouseAllowed {
             state.lastFocusFollowsMouseTime = now
             activateFocusFollowsMouseTarget(target)
@@ -330,6 +330,16 @@ extension MouseEventHandler {
         }
     }
 
+    private func canLeaveFocusedWindow(
+        _ source: WindowToken?, for token: WindowToken, controller: WMController
+    ) -> Bool {
+        guard let source, source.pid == token.pid, source != token,
+              controller.workspaceManager.withEntry(source, {
+                  $0.mode == .floating && $0.managedReplacementMetadata?.isModal == true
+              }) == true else { return true }
+        return controller.settings.focus.raiseOnMouseFocusUntracked
+    }
+
     func latestFocusFollowsMouseToken() -> WindowToken? {
         guard let controller,
               let sample = state.latestFocusFollowsMouseSample,
@@ -353,7 +363,9 @@ extension MouseEventHandler {
         else {
             return nil
         }
-        return focusFollowsMouseToken(for: target)
+        let token = focusFollowsMouseToken(for: target)
+        let source = controller.workspaceManager.nativeManagedFocusToken
+        return canLeaveFocusedWindow(source, for: token, controller: controller) ? token : nil
     }
 
     private func activateFocusFollowsMouseTarget(_ target: FocusFollowsMouseTarget) {

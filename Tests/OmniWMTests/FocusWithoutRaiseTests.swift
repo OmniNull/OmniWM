@@ -1079,6 +1079,93 @@ final class FocusWithoutRaiseTests: XCTestCase {
         XCTAssertEqual(fixture.recorder.operations, [.focus(dialog), .raise])
     }
 
+    func testHoveringTheWorkbookKeepsItsFocusedModalWithAndWithoutAWindowId() throws {
+        for useWindowId in [true, false] {
+            try assertHoverKeepsFocusedModal(useWindowId: useWindowId)
+        }
+    }
+
+    private func assertHoverKeepsFocusedModal(useWindowId: Bool) throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let workspace = fixture.workspaceId
+        controller.niriLayoutHandler.enableNiriLayout()
+        controller.focusPolicyEngine.screenshotSelectionActiveProvider = { false }
+        let workbook = addWindow(pid: 820_013, windowId: 21_410, to: workspace, controller: controller)
+        let dialog = addWindow(
+            pid: workbook.pid, windowId: 25_246, to: workspace, controller: controller, mode: .floating
+        )
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let node = engine.addWindow(token: workbook, to: workspace, afterSelection: nil)
+        let frame = try XCTUnwrap(controller.workspaceManager.monitor(for: workspace)).visibleFrame
+        node.frame = frame
+        node.renderedFrame = frame
+        setDialogModality(true, for: dialog, in: workspace, controller: controller)
+        setFocused(dialog, in: workspace, controller: controller)
+        fixture.recorder.operations.removeAll()
+
+        controller.mouseEventHandler.dispatchMouseMoved(
+            at: frame.center, windowIdUnderPointer: useWindowId ? workbook.windowId : nil
+        )
+
+        XCTAssertNil(controller.mouseEventHandler.latestFocusFollowsMouseToken())
+        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+        XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, dialog)
+
+        controller.focusWindow(workbook, origin: .keyboardOrProgrammatic)
+        XCTAssertEqual(fixture.recorder.operations, [.focus(workbook), .raise])
+    }
+
+    func testLearningThatTheFocusedWindowIsModalCancelsThePendingHover() throws {
+        for isModal: Bool? in [nil, false] {
+            let fixture = try makeFixture()
+            let controller = fixture.controller
+            let workspace = fixture.workspaceId
+            let source = addWindow(
+                pid: 820_013, windowId: 25_246, to: workspace, controller: controller, mode: .floating
+            )
+            let target = addWindow(
+                pid: source.pid, windowId: 21_410, to: workspace, controller: controller, mode: .floating
+            )
+            setDialogModality(isModal, for: source, in: workspace, controller: controller)
+            setFocused(source, in: workspace, controller: controller)
+            fixture.recorder.operations.removeAll()
+
+            let request = try hoverFloatingTarget(target, in: workspace, controller: controller)
+            XCTAssertEqual(fixture.recorder.operations, [.deactivate(source)])
+            setDialogModality(true, for: source, in: workspace, controller: controller)
+            controller.axEventHandler.handleIntentExpired(request.requestId)
+
+            XCTAssertEqual(fixture.recorder.operations, [.deactivate(source), .activateSameApp(source)])
+            XCTAssertNil(controller.intentLedger.activeManagedRequest)
+            XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+        }
+    }
+
+    func testFocusedModalStillAllowsHoverIntoAnotherAppAndRaiseOnMouseFocus() throws {
+        for sameApp in [false, true] {
+            let fixture = try makeFixture(raiseOnMouseFocus: sameApp)
+            let controller = fixture.controller
+            let workspace = fixture.workspaceId
+            let source = addWindow(
+                pid: 820_013, windowId: 25_246, to: workspace, controller: controller, mode: .floating
+            )
+            let target = addWindow(
+                pid: sameApp ? source.pid : source.pid + 1, windowId: 21_410,
+                to: workspace, controller: controller, mode: .floating
+            )
+            setDialogModality(true, for: source, in: workspace, controller: controller)
+            setFocused(source, in: workspace, controller: controller)
+            fixture.recorder.operations.removeAll()
+
+            let request = try hoverFloatingTarget(target, in: workspace, controller: controller)
+            XCTAssertEqual(request.token, target)
+            XCTAssertEqual(fixture.recorder.operations, sameApp ? [.focus(target), .raise] : [.focus(target)])
+        }
+    }
+
     func testLearningModalityCancelsThePendingHoverAndRestoresItsSource() throws {
         for isModal: Bool? in [nil, false] {
             let fixture = try makeFixture()
