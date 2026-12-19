@@ -64,6 +64,8 @@ private struct RecordingFixture: View {
 
     var body: some View {
         HotkeySettingsPage(subtitle: "Shortcuts") {
+            EmptyView()
+        } results: {
             Section("Commands") {
                 ForEach(bindings) { binding in
                     HotkeyBindingRow(
