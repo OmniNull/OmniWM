@@ -63,7 +63,7 @@ Thank you to these creators for showing OmniWM in action.
         <strong>Blacksmith.sh</strong>
       </a>
       <br>
-      <sub>All of OmniWM's CI runs on Blacksmith. On their smallest runners (6 vCPU Mac, 2 vCPU Linux), a full CI run finishes 44% faster than on GitHub-hosted macOS runners, and signed, notarized builds take half the time. Their larger runners, up to 12 vCPU on Mac and 32 on Linux, can go faster still.</sub>
+      <sub>Thank you to Blacksmith for sponsoring OmniWM’s 12-vCPU macOS and 4-vCPU Linux runners. In December 2026, our first two successful full CI runs on the new runners took <a href="https://github.com/OmniNull/OmniWM/actions/runs/50455729768">11m 01s</a> and <a href="https://github.com/OmniNull/OmniWM/actions/runs/50449981264">11m 06s</a>, over 70% less time than the <a href="https://github.com/OmniNull/OmniWM/actions/runs/50220824940">41m 49s median</a> of the previous five successful GitHub-hosted runs.</sub>
     </td>
     <td align="center">
       <a href="https://www.coderabbit.ai/oss">
