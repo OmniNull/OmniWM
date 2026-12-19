@@ -37,6 +37,14 @@ let package = Package(
             path: "Frameworks/GhosttyKit.xcframework"
         ),
         .target(
+            name: "OmniWMExternalClaims",
+            path: "Sources/OmniWMExternalClaims",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
+        ),
+        .target(
             name: "OmniWMAutomation",
             swiftSettings: [
                 .swiftLanguageMode(.v6),
@@ -163,6 +171,7 @@ let package = Package(
             dependencies: [
                 "GhosttyKit",
                 "OmniWMAutomation",
+                "OmniWMExternalClaims",
                 "OmniWMIPC",
                 "OmniWMAudioTap",
                 "OmniWMCatalog",
@@ -259,6 +268,14 @@ let package = Package(
                 .swiftLanguageMode(.v6),
                 .treatAllWarnings(as: .error)
             ] + (liveChecks ? [.define("OMNIWM_LIVE_CHECKS")] : [])
+        ),
+        .testTarget(
+            name: "OmniWMExternalClaimsTests",
+            dependencies: ["OmniWMExternalClaims"],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
         ),
         .testTarget(
             name: "OmniWMCatalogTests",
