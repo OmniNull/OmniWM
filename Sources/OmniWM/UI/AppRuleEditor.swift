@@ -43,6 +43,9 @@ struct AppRuleDetailView: View {
 
     var body: some View {
         Form {
+            Text(rule.displayLabel)
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
             RuleApplicationSection(draft: $draft, row: rule.id.uuidString, controller: controller)
             RuleWindowBehaviorSection(
                 draft: $draft, row: rule.id.uuidString, workspaceNames: workspaceNames, settings: controller.settings
@@ -95,7 +98,7 @@ struct AppRuleDetailView: View {
     private var saveBar: some View {
         HStack(spacing: 12) {
             if isDirty {
-                Text("Unsaved changes")
+                Label("Unsaved changes", systemImage: "circle.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -105,7 +108,7 @@ struct AppRuleDetailView: View {
                 editorState.isDirty = false
             }
             .disabled(!isDirty)
-            Button("Save") {
+            Button("Save Rule") {
                 rule = draft.makeRule(id: rule.id)
                 controller.updateAppRules()
                 editorState.isDirty = false
@@ -118,6 +121,7 @@ struct AppRuleDetailView: View {
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private var titleRegexError: String? {

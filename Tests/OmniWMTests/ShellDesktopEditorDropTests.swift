@@ -153,7 +153,8 @@ extension ShellDesktopEditorTests {
         let destination = SettingsRoute(section: .general)
         navigation.request(destination)
         XCTAssertEqual(navigation.route, initial)
-        XCTAssertEqual(fixture.editor.pendingTransition, .leave(destination))
+        let requestID = try XCTUnwrap(navigation.pendingRequestID)
+        XCTAssertEqual(fixture.editor.pendingTransition, .leave(destination, requestID: requestID))
         XCTAssertTrue(fixture.editor.draft(key)?.dirty == true)
         await fixture.editor.resolve(.cancel)
         let local = SettingsRoute(section: .styles, tab: "bar", itemID: "clock")
@@ -176,12 +177,13 @@ extension ShellDesktopEditorTests {
         navigation.closeWindow = { closed.record() }
         fixture.editor.attach(navigation)
         _ = await dirtyText(fixture.editor)
-        XCTAssertTrue(navigation.leaveGuard?(nil) == true)
-        XCTAssertEqual(fixture.editor.pendingTransition, .leave(nil))
+        XCTAssertTrue(navigation.deferWindowClose())
+        let requestID = try XCTUnwrap(navigation.pendingRequestID)
+        XCTAssertEqual(fixture.editor.pendingTransition, .leave(nil, requestID: requestID))
         XCTAssertEqual(closed.count, 0)
         await fixture.editor.resolve(.cancel)
         XCTAssertEqual(closed.count, 0)
-        XCTAssertTrue(navigation.leaveGuard?(nil) == true)
+        XCTAssertTrue(navigation.deferWindowClose())
         await fixture.editor.resolve(.discard)
         XCTAssertEqual(closed.count, 1)
         fixture.editor.detach()
@@ -204,7 +206,7 @@ extension ShellDesktopEditorTests {
             await held.entered.wait(1)
             var intercepted = false
             if closesWindow {
-                intercepted = navigation.leaveGuard?(nil) == true
+                intercepted = navigation.deferWindowClose()
                 XCTAssertTrue(intercepted)
                 XCTAssertEqual(closed.count, 0)
             } else {
