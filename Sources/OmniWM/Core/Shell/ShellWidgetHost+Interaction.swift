@@ -339,13 +339,13 @@ extension ShellWidgetHost {
                 onDrag(.cancelled)
             }
         }
-        surface.onTooltip = { [weak self, weak state] event in
+        surface.onTooltip = { [weak self] event in
             guard let self else { return }
-            guard let event, let state else {
+            if let event {
+                tooltip.show(event.text, at: event.location)
+            } else {
                 tooltip.hide()
-                return
             }
-            tooltip.show(state.text.string(event.text), at: event.location)
         }
         surface.onPreview = { [weak self, weak state] event in
             guard let self, let state else { return }

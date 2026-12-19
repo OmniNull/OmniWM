@@ -96,7 +96,7 @@ final class ShellWidgetSurface {
     var declaredKeys: Set<String> = []
     var tooltipTarget = ElementHandle.none
     var tooltipTimer: DispatchWorkItem?
-    var shownTooltip: ShellTooltipEvent?
+    var shownTooltip: (help: UInt32, location: CGPoint)?
     var previewed = ElementHandle.none
     var previewFrame: CGRect?
     var pressed = ElementHandle.none
@@ -299,7 +299,7 @@ extension ShellWidgetSurface {
         if let anchored { commands.append(anchored) }
         reconcileResourceDrop()
         updateHover(into: &commands, reapply: true)
-        refreshTooltip()
+        if tooltipTarget.slot >= 0 { refreshTooltip(text: text) }
         let receipt = finishManipulationLayout(through: gestureAcknowledgement, commands: &commands)
         appendFollow(into: &commands)
         appendGestureAcknowledgement(gestureAcknowledgement, into: &commands)

@@ -14,30 +14,26 @@ extension ShellWidgetSurface {
         let timer = DispatchWorkItem { [weak self] in
             guard let self, tooltipTarget == target, layout.core.contains(target) else { return }
             tooltipTimer = nil
-            let text = layout.core.content(of: target).help
-            guard text != 0 else {
-                hideTooltip()
-                return
-            }
-            showTooltip(ShellTooltipEvent(text: text, location: location))
+            showTooltip(layout.core.content(of: target).help, at: location, text: text)
         }
         tooltipTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.tooltipDelay, execute: timer)
     }
 
-    func refreshTooltip() {
+    func refreshTooltip(text: ShellTextStore) {
+        updateTooltip(at: pointer)
         guard let shown = shownTooltip else { return }
-        let text = layout.core.contains(tooltipTarget) ? layout.core.content(of: tooltipTarget).help : 0
-        if text == 0 {
-            hideTooltip()
-        } else if text != shown.text {
-            showTooltip(ShellTooltipEvent(text: text, location: shown.location))
-        }
+        let help = layout.core.content(of: tooltipTarget).help
+        if help != shown.help { showTooltip(help, at: shown.location, text: text) }
     }
 
-    private func showTooltip(_ event: ShellTooltipEvent) {
-        shownTooltip = event
-        onTooltip?(event)
+    private func showTooltip(_ help: UInt32, at location: CGPoint, text: ShellTextStore?) {
+        guard let label = text?.string(help), !label.isEmpty else {
+            hideTooltip()
+            return
+        }
+        shownTooltip = (help, location)
+        onTooltip?(ShellTooltipEvent(text: label, location: location))
     }
 
     func hideTooltip() {

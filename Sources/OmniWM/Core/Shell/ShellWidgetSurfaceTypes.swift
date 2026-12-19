@@ -168,7 +168,7 @@ struct ShellPreviewEvent {
 }
 
 struct ShellTooltipEvent {
-    let text: UInt32
+    let text: String
     let location: CGPoint
 }
 

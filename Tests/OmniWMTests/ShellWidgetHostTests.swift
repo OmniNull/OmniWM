@@ -1868,8 +1868,6 @@ final class ShellWidgetClickTests: XCTestCase {
 
     func testHelpShowsATooltipAfterTheDelay() async throws {
         executionTimeAllowance = failureBound
-        UserDefaults.standard.set(1, forKey: "NSInitialToolTipDelay")
-        defer { UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay") }
         let harness =
             try harness("function render(ctx) return ui.box{ w = 20, h = 10, help = \"Focus workspace\" } end")
         defer { harness.close() }
@@ -1891,8 +1889,6 @@ final class ShellWidgetClickTests: XCTestCase {
 
     func testAShownTooltipFollowsItsHelpAcrossRenders() async throws {
         executionTimeAllowance = failureBound
-        UserDefaults.standard.set(1, forKey: "NSInitialToolTipDelay")
-        defer { UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay") }
         let harness = try harness("""
         function render(ctx)
             local level = ctx.state.level or 0
@@ -1923,40 +1919,98 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertNil(harness.host.tooltip.text)
     }
 
-    func testHelpThatEndsDuringTheTooltipDelayKeepsTheTooltipHidden() async throws {
-        executionTimeAllowance = failureBound
-        UserDefaults.standard.set(60000, forKey: "NSInitialToolTipDelay")
-        defer { UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay") }
-        let harness = try harness("""
+    func testHelpThatEndsDuringTheTooltipDelayKeepsTheTooltipHidden() throws {
+        let widget = try ShellRenderedWidget(name: "volume", source: """
         function render(ctx)
             local level = ctx.state.level or 0
             return ui.box{ w = 20 + level, h = 10, help = if level == 1 then nil else "Volume " .. level,
                 onScroll = function(ctx, event) ctx.state.level = (ctx.state.level or 0) + event.dy end }
         end
         """)
-        defer { harness.close() }
-        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
-        try await layoutChanges.change()
-        let surface = try harness.barSurface()
+        widget.render(ShellBarData())
+        let surface = widget.surface
         let point = CGPoint(x: 5, y: 5)
-        var event = ShellEvent(button: .none)
-        event.dy = 1
+        var visible: String?
+        surface.onTooltip = { visible = $0?.text }
+        func scroll() throws {
+            var event = ShellEvent(button: .none)
+            event.dy = 1
+            XCTAssertTrue(surface.scroll(at: point, event: event))
+            let click = try XCTUnwrap(widget.events.last)
+            widget.invoke(click.action, event: click.event)
+            widget.render(ShellBarData())
+        }
         surface.hover(at: point)
         let timer = try XCTUnwrap(surface.tooltipTimer)
-        defer { timer.cancel() }
-        XCTAssertTrue(surface.scroll(at: point, event: event))
-        try await layoutChanges.change()
+        try scroll()
+        XCTAssertTrue(timer.isCancelled)
         timer.perform()
-        XCTAssertNil(harness.host.tooltip.text)
-        XCTAssertTrue(surface.scroll(at: point, event: event))
-        try await layoutChanges.change()
-        XCTAssertNil(harness.host.tooltip.text)
+        XCTAssertNil(visible)
+        try scroll()
+        XCTAssertNil(visible)
+        XCTAssertNil(surface.tooltipTimer)
+    }
+
+    func testEmptyHelpDuringTheDelayDoesNotBypassTheNextHover() async throws {
+        executionTimeAllowance = failureBound
+        let widget = try ShellRenderedWidget(name: "help", source: """
+        function render(ctx)
+            return ui.box{ w = 20, h = 10, help = ctx.data.label }
+        end
+        """)
+        func render(_ label: String) {
+            widget.set("label") { $0.string(label) }
+            widget.render(ShellBarData())
+        }
+        let surface = widget.surface
+        let (changes, changed) = boundedChanges()
+        var events: [String?] = []
+        surface.onTooltip = { event in
+            events.append(event?.text)
+            changed.yield()
+        }
+        render("First")
+        surface.hover(at: CGPoint(x: 5, y: 5))
+        XCTAssertNotNil(surface.tooltipTimer)
+        render("")
+        await changes.wait { !events.isEmpty }
+        XCTAssertNil(surface.shownTooltip)
+        render("Second")
+        XCTAssertEqual(events, [nil])
+        XCTAssertNil(surface.shownTooltip)
+    }
+
+    func testTooltipFollowsRelayoutUnderAStillPointer() async throws {
+        executionTimeAllowance = failureBound
+        let widget = try ShellRenderedWidget(name: "help", source: """
+        function render(ctx)
+            local a = ui.box{ key = "a", w = 10, h = 10, help = "First" }
+            local b = ui.box{ key = "b", w = 10, h = 10, help = "Second" }
+            if ctx.data.swap then return ui.row{ b, a } end
+            return ui.row{ a, b }
+        end
+        """)
+        let surface = widget.surface
+        let (changes, changed) = boundedChanges()
+        var events: [String?] = []
+        surface.onTooltip = { event in
+            events.append(event?.text)
+            changed.yield()
+        }
+        widget.render(ShellBarData())
+        surface.hover(at: CGPoint(x: 5, y: 5))
+        await changes.wait { !events.isEmpty }
+        XCTAssertEqual(events, ["First"])
+        widget.set("swap") { $0.bool(true) }
+        widget.render(ShellBarData())
+        XCTAssertEqual(events, ["First", nil])
+        _ = try XCTUnwrap(surface.tooltipTimer)
+        await changes.wait { surface.shownTooltip != nil }
+        XCTAssertEqual(events, ["First", nil, "Second"])
     }
 
     func testHidingASurfaceHidesItsTooltip() async throws {
         executionTimeAllowance = failureBound
-        UserDefaults.standard.set(1, forKey: "NSInitialToolTipDelay")
-        defer { UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay") }
         let harness =
             try harness("function render(ctx) return ui.box{ w = 20, h = 10, help = \"Focus workspace\" } end")
         defer { harness.close() }
