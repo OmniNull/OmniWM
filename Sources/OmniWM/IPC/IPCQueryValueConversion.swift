@@ -176,6 +176,8 @@ extension IPCResult {
             self.init(workspaces: queryRouter.workspacesResult(query))
         case .displays:
             self.init(displays: queryRouter.displaysResult(query))
+        case .externalClaims:
+            self.init(externalClaims: queryRouter.externalClaimsResult())
         case .rules:
             self.init(rules: queryRouter.rulesResult())
         case .ruleActions:

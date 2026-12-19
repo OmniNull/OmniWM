@@ -207,6 +207,8 @@ extension IPCJSONWriter {
             try self.value(payload)
         case let .displays(payload):
             try self.value(payload)
+        case let .externalClaims(payload):
+            try self.value(payload)
         case let .rules(payload):
             try self.value(payload)
         case let .ruleActions(payload):

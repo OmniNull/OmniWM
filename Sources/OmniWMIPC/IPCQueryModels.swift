@@ -13,6 +13,7 @@ public enum IPCQueryName: String, Codable, CaseIterable, Equatable, Sendable {
     case windows
     case workspaces
     case displays
+    case externalClaims = "external-claims"
     case rules
     case ruleActions = "rule-actions"
     case queries

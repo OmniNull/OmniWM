@@ -200,6 +200,8 @@ enum CLIRenderer {
             return CLIStateRenderer.formattedWorkspaces(payload, format: format)
         case let .displays(payload):
             return CLIStateRenderer.formattedDisplays(payload, format: format)
+        case let .externalClaims(payload):
+            return CLIStateRenderer.formattedExternalClaims(payload, format: format)
         case let .rules(payload):
             return CLIStateRenderer.formattedRules(payload, format: format)
         case let .ruleActions(payload):

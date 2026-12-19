@@ -5,6 +5,41 @@ import Foundation
 import OmniWMIPC
 
 enum CLIStateRenderer {
+    static func formattedExternalClaims(
+        _ payload: IPCExternalClaimsQueryResult,
+        format: CLIOutputFormat
+    ) -> String {
+        let summary = CLITableRenderer.formatRows(
+            headers: ["PROTOCOL", "ENABLED", "PRODUCERS", "REQUESTED DISPLAYS", "EFFECTIVE DISPLAYS", "RESERVATIONS", "BOUND WINDOWS"],
+            rows: [[
+                String(payload.protocolVersion),
+                String(payload.enabled),
+                String(payload.activeProducerCount),
+                String(payload.requestedDisplays.count),
+                String(payload.effectiveDisplays.count),
+                String(payload.reservations.count),
+                String(payload.boundWindowClaimCount)
+            ]],
+            format: format
+        )
+        let producerTable = CLITableRenderer.formatRows(
+            headers: ["ID", "NAME", "PID", "GENERATION", "DISPLAYS", "WINDOWS", "RESERVATIONS"],
+            rows: payload.producers.map {
+                [
+                    $0.id,
+                    $0.name ?? "-",
+                    String($0.pid),
+                    String($0.generation),
+                    String($0.displayCount),
+                    String($0.windowCount),
+                    String($0.reservationCount)
+                ]
+            },
+            format: format
+        )
+        return summary + "\n" + producerTable
+    }
+
     static func formattedActiveWorkspace(
         _ payload: IPCActiveWorkspaceQueryResult,
         format: CLIOutputFormat

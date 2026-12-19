@@ -132,6 +132,10 @@ extension IPCAutomationManifest {
             fields: displayFieldCatalog
         ),
         IPCQueryDescriptor(
+            name: .externalClaims,
+            summary: "Return active external display and window claims without titles, images or frames."
+        ),
+        IPCQueryDescriptor(
             name: .dwindleTree,
             summary: "Read the interaction workspace's Dwindle tree."
         ),

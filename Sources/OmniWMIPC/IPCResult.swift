@@ -15,6 +15,7 @@ public enum IPCResultKind: String, Codable, Equatable, Sendable {
     case windows
     case workspaces
     case displays
+    case externalClaims = "external-claims"
     case rules
     case ruleActions = "rule-actions"
     case queries
@@ -73,6 +74,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case windows(IPCWindowsQueryResult)
         case workspaces(IPCWorkspacesQueryResult)
         case displays(IPCDisplaysQueryResult)
+        case externalClaims(IPCExternalClaimsQueryResult)
         case rules(IPCRulesQueryResult)
         case ruleActions(IPCRuleActionsQueryResult)
         case queries(IPCQueriesQueryResult)
@@ -142,6 +144,10 @@ public struct IPCResult: Codable, Equatable, Sendable {
 
     public init(displays: IPCDisplaysQueryResult) {
         self.init(kind: .displays, payload: .displays(displays))
+    }
+
+    public init(externalClaims: IPCExternalClaimsQueryResult) {
+        self.init(kind: .externalClaims, payload: .externalClaims(externalClaims))
     }
 
     public init(rules: IPCRulesQueryResult) {
@@ -217,6 +223,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case .windows: payload = try .windows(decoded())
         case .workspaces: payload = try .workspaces(decoded())
         case .displays: payload = try .displays(decoded())
+        case .externalClaims: payload = try .externalClaims(decoded())
         case .rules: payload = try .rules(decoded())
         case .ruleActions: payload = try .ruleActions(decoded())
         case .queries: payload = try .queries(decoded())
@@ -249,6 +256,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case let .windows(payload): try container.encode(payload, forKey: .payload)
         case let .workspaces(payload): try container.encode(payload, forKey: .payload)
         case let .displays(payload): try container.encode(payload, forKey: .payload)
+        case let .externalClaims(payload): try container.encode(payload, forKey: .payload)
         case let .rules(payload): try container.encode(payload, forKey: .payload)
         case let .ruleActions(payload): try container.encode(payload, forKey: .payload)
         case let .queries(payload): try container.encode(payload, forKey: .payload)
