@@ -269,6 +269,59 @@ final class AnimationDriverTests: XCTestCase {
         XCTAssertNil(driver.liveViewOffset(in: workspaceId, semanticOffset: 25))
     }
 
+    func testOlderDisplayTargetChecksActualGestureAgeWithoutRefreshingIt() throws {
+        let driver = AnimationDriver()
+        let updatedAt: TimeInterval = 1
+        let target = updatedAt.nextDown
+        let clock = GestureLivenessTestClock(time: target)
+        var reads = 0
+        driver.gestureLivenessNow = {
+            reads += 1
+            return clock.time
+        }
+        let session = try XCTUnwrap(driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: target))
+        let delta = AnimationDriver.gestureWorkingAreaMovement
+        clock.time = updatedAt
+        driver.updateGesture(
+            in: workspaceId,
+            delta: delta,
+            timestamp: clock.time,
+            isTrackpad: true,
+            viewportWidth: delta
+        )
+
+        let expiresAt = updatedAt + AnimationDriver.gestureLivenessInterval
+        let inputReads = reads
+        XCTAssertEqual(driver.tickResult(in: workspaceId, at: updatedAt), .running)
+        XCTAssertEqual(reads, inputReads)
+        clock.time = expiresAt.nextDown
+        XCTAssertEqual(driver.tickResult(in: workspaceId, at: target), .running)
+        XCTAssertEqual(reads, inputReads + 1)
+        XCTAssertEqual(driver.gestureSessionID(in: workspaceId), session)
+        clock.time = expiresAt
+        XCTAssertEqual(
+            driver.tickResult(in: workspaceId, at: target),
+            .expiredGesture(relativeOffset: delta, sessionID: session)
+        )
+    }
+
+    func testOlderDisplayTargetCannotRescueAnInvalidGestureClock() {
+        let driver = AnimationDriver()
+        let clock = GestureLivenessTestClock(time: 1)
+        driver.gestureLivenessNow = { clock.time }
+        let target = clock.time.nextDown
+        for invalidTime in [target, .nan, .infinity] {
+            clock.time = target.nextUp
+            driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: clock.time)
+            clock.time = invalidTime
+            XCTAssertFalse(driver.tick(in: workspaceId, at: target))
+            XCTAssertFalse(driver.hasGesture(in: workspaceId))
+        }
+        clock.time = target.nextUp
+        driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: clock.time)
+        XCTAssertFalse(driver.tick(in: workspaceId, at: -.infinity))
+    }
+
     func testTickExpiresGestureOneSecondAfterLastUpdateAndCompletesSpring() throws {
         let driver = AnimationDriver()
         let livenessClock = GestureLivenessTestClock(time: 10)
@@ -284,9 +337,10 @@ final class AnimationDriverTests: XCTestCase {
             isTrackpad: true,
             viewportWidth: AnimationDriver.gestureWorkingAreaMovement
         )
-        XCTAssertTrue(driver.tick(in: workspaceId, at: 11.249))
+        let expiresAt = livenessClock.time + AnimationDriver.gestureLivenessInterval
+        XCTAssertTrue(driver.tick(in: workspaceId, at: expiresAt.nextDown))
         XCTAssertEqual(
-            driver.tickResult(in: workspaceId, at: 11.25),
+            driver.tickResult(in: workspaceId, at: expiresAt),
             .expiredGesture(relativeOffset: 10, sessionID: sessionID)
         )
         XCTAssertFalse(driver.hasGesture(in: workspaceId))

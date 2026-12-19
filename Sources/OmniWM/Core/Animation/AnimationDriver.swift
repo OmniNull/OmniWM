@@ -10,7 +10,7 @@ final class AnimationDriver {
 
     private var motions: [WorkspaceDescriptor.ID: ViewportMotion] = [:]
     private var nextGestureSessionID: UInt64 = 1
-    private static let gestureLivenessInterval: TimeInterval = 1
+    static let gestureLivenessInterval: TimeInterval = 1
     var gestureLivenessNow: @MainActor () -> TimeInterval = { CACurrentMediaTime() }
 
     func hasMotion(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
@@ -195,18 +195,15 @@ final class AnimationDriver {
     func tickResult(in workspaceId: WorkspaceDescriptor.ID, at time: TimeInterval) -> TickResult {
         switch motions[workspaceId] {
         case let .gesture(gesture):
-            guard time.isFinite,
-                  time >= gesture.lastUpdateTime,
-                  time - gesture.lastUpdateTime < Self.gestureLivenessInterval
-            else {
-                let relativeOffset = gesture.relativeOffset
-                motions.removeValue(forKey: workspaceId)
-                return .expiredGesture(
-                    relativeOffset: relativeOffset,
-                    sessionID: gesture.sessionID
-                )
+            let lastUpdate = gesture.lastUpdateTime
+            let liveAge = 0 ..< Self.gestureLivenessInterval
+            if liveAge.contains(time - lastUpdate) { return .running }
+            if time.isFinite, time < lastUpdate, liveAge.contains(gestureLivenessNow() - lastUpdate) {
+                return .running
             }
-            return .running
+            let relativeOffset = gesture.relativeOffset
+            motions.removeValue(forKey: workspaceId)
+            return .expiredGesture(relativeOffset: relativeOffset, sessionID: gesture.sessionID)
         case let .spring(animation):
             if animation.isComplete(at: time) {
                 motions.removeValue(forKey: workspaceId)
