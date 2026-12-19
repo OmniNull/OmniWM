@@ -65,3 +65,9 @@ Opt in under **Settings → Mouse & Trackpad**: swipe with a configurable finger
 :::caution[Mission Control can intercept vertical swipes]
 For vertical swipes with three or four fingers, first turn off Mission Control in System Settings → Trackpad → More Gestures so macOS does not intercept the gesture.
 :::
+
+## Animate workspace switches from the keyboard
+
+Turn on **Slide Workspace Switches** in **Settings → Appearance → App & Motion** to animate workspace changes from shortcuts, the command palette and `omniwmctl`. This requires animations and Screen Recording permission. If the switch is unavailable, check whether macOS Reduce Motion is on.
+
+**Unreleased** (available when building from `main`). **Slide Direction** defaults to **Match Trackpad Swipe**. Choose **Horizontal** or **Vertical** to set a fixed direction for these switches. Trackpad swipes still follow your fingers.

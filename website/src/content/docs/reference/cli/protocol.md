@@ -31,6 +31,17 @@ sidebar:
 }
 ```
 
+To open an [OmniShell app](/reference/cli/commands/#omnishell-apps), use its folder name as `appId`. Use `app-new-window` with the same arguments for another window.
+
+```json
+{
+  "name": "app-open",
+  "arguments": {
+    "appId": "example"
+  }
+}
+```
+
 **Dwindle axis resize:**
 ```json
 {

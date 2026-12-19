@@ -84,7 +84,7 @@ export const features: Feature[] = [
     title: 'Hidden Bar',
     kicker: 'Ice-style, built in',
     blurb:
-      'On macOS 27 or later, select the menu-bar icons to hide. Right-click or Option-click the OmniWM icon to reveal them in a floating panel. Click an icon to use its menu, then the icons hide again automatically.',
+      'On macOS 27 or later, grant Full Disk Access and choose which menu-bar icons to hide. Right-click or Option-click the OmniWM icon to reveal them in a floating panel. Click an icon to use its menu, then the icons hide again automatically.',
     kbHref: '/features/hidden-bar/',
   },
   {
@@ -122,7 +122,8 @@ export const toggleTiles: ToggleTile[] = [
   { name: 'Follow Monitor', detail: 'Follow windows you move to another workspace', defaultOn: false },
   { name: 'Move Edge', detail: 'Move crosses to the adjacent display at a layout edge', defaultOn: false },
   { name: 'Mouse Warp', detail: 'Pointer crosses displays via your routing map', defaultOn: true },
-  { name: 'Hide Menu Icons', detail: 'Conceal menu-bar icons, Ice-style', defaultOn: true, requires: 'macOS 27' },
+  { name: 'Hide Menu Icons', detail: 'Conceal menu-bar icons, Ice-style', defaultOn: true, requires: 'macOS 27+' },
+  { name: 'Dim Inactive', detail: 'Dims other windows so the focused one stands out', defaultOn: false },
 ];
 
 export interface ExtraFeature {
@@ -137,5 +138,7 @@ export const extraFeatures: ExtraFeature[] = [
   { name: 'Clipboard history', detail: 'Local, deduplicated history inside the palette', href: '/features/command-palette/' },
   { name: 'App rules', detail: 'Route apps to workspaces, float them, size them', href: '/features/app-rules/' },
   { name: 'Native tabs', detail: 'macOS window tabs, fully managed' },
-  { name: 'IPC & CLI', detail: 'Script everything with omniwmctl', href: '/reference/cli/overview/' },
+  { name: 'OmniShell', detail: 'Build bars, widgets and apps in Luau', href: '/features/luau-shell/' },
+  { name: 'OmniFlex', detail: 'Define shortcuts, commands and event handlers', href: '/config/init-luau/' },
+  { name: 'IPC & CLI', detail: 'Control windows and workspaces with omniwmctl', href: '/reference/cli/overview/' },
 ];

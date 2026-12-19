@@ -12,6 +12,8 @@ The documentation now lives at [omniwm.app](https://omniwm.app) — user guides,
 ## Start Here
 
 - [Quick Start](https://omniwm.app/guides/quick-start/)
+- [OmniFlex scripting](https://omniwm.app/config/init-luau/) and [OmniShell](https://omniwm.app/features/luau-shell/)
+- [Publish to Community](https://omniwm.app/omnishell/guides/publish/)
 - [Architecture Guide](https://omniwm.app/developers/architecture/)
 - [CLI & IPC Reference](https://omniwm.app/reference/cli/overview/)
 - [Contributing](https://omniwm.app/developers/contributing/)

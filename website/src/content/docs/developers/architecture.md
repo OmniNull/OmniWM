@@ -15,7 +15,7 @@ This guide is for contributors who want to understand OmniWM's internals. It is 
 
 ### SwiftPM Targets
 
-OmniWM is built with Swift Package Manager (the pinned Swift 6.6-dev snapshot, strict concurrency, language mode v6). The production, test and binary targets have these dependencies.
+OmniWM is built with Swift Package Manager (the pinned Swift 6.6-dev snapshot, strict concurrency, language mode v6). The diagram shows how the default targets depend on one another. The script ARC audit also enables `ScriptARCRunner` and `ScriptARCCounters` through `OMNIWM_SCRIPT_ARC_DIRECTORY`.
 
 ```
 OmniWMApp                          (@main entry point)
@@ -31,7 +31,9 @@ OmniWMApp                          (@main entry point)
     │   └── OmniWMLuau             (vendored Luau VM and compiler, MIT)
     ├── OmniWMMaterialColor        (C++ Material Color Utilities bridge for wallpaper palettes)
     ├── OmniWMShellCore            (noncopyable shell layout and diff core)
+    ├── OmniWMCatalog              (Community package formats and verification)
     ├── OmniWMMetadata             (literal Luau metadata reader)
+    │   └── OmniWMScriptHost
     ├── TOML                       (swift-toml, read only by the one-time TOML import)
     └── GhosttyKit                 (binary xcframework)
 
@@ -41,10 +43,21 @@ OmniWMCtl                          (omniwmctl CLI)
 ├── OmniWMAutomation
 └── OmniWMIPC
 
+OmniWMCatalogTool                  (omniwm-catalog CLI)
+├── OmniWMCatalog
+└── OmniWMMetadata
+
+OmniWMCatalogTests                 (Community catalog tests)
+├── OmniWM
+├── OmniWMCatalog
+└── OmniWMCatalogTool
+
 OmniWMTests                        (test target)
+├── LauncherCaptureFixture
 ├── OmniWM
 ├── OmniWMAudioTap
 ├── OmniWMAutomation
+├── OmniWMCatalog
 ├── OmniWMCtl
 ├── OmniWMLayerCorners
 ├── OmniWMMaterialColor
@@ -54,6 +67,7 @@ OmniWMTests                        (test target)
 
 | Target | Purpose | Dependencies |
 |--------|---------|--------------|
+| `GhosttyKit` | Binary framework for the Quake Terminal | None |
 | `OmniWMAutomation` | Typed commands, argument values, command and window-action forms, and workspace addressing | None |
 | `OmniWMIPC` | Shared IPC data models and wire format | OmniWMAutomation |
 | `OmniWMLayerCorners` | Objective-C bridge for native CALayer corner radii and rim properties | None |
@@ -67,9 +81,13 @@ OmniWMTests                        (test target)
 | `OmniWMMaterialColor` | C++ Material Color Utilities bridge for wallpaper palettes | None |
 | `OmniWMShellCore` | Noncopyable layout and diff core for shell widget trees | None |
 | `OmniWMCtl` | CLI tool (`omniwmctl`) | OmniWMAutomation, OmniWMIPC |
-| `OmniWM` | Core window manager library | OmniWMAutomation, OmniWMIPC, OmniWMLayerCorners, OmniWMLauncherSPI, OmniWMWiFiSPI, OmniWMAudioTap, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore, GhosttyKit, OmniWMMetadata, system frameworks |
+| `OmniWMCatalog` | Community index, package formats and payload verification | None |
+| `OmniWMCatalogTool` | Builds, discovers and recovers Community catalogs (`omniwm-catalog`) | OmniWMCatalog, OmniWMMetadata |
+| `OmniWMCatalogTests` | Catalog integration and tooling tests | OmniWM, OmniWMCatalog, OmniWMCatalogTool |
+| `LauncherCaptureFixture` | Executable fixture for launcher tests | None |
+| `OmniWM` | Core window manager library | OmniWMAutomation, OmniWMIPC, OmniWMLayerCorners, OmniWMLauncherSPI, OmniWMWiFiSPI, OmniWMAudioTap, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore, GhosttyKit, OmniWMCatalog, OmniWMMetadata, TOML (swift-toml), system frameworks |
 | `OmniWMApp` | Executable wrapper with SwiftUI scene | OmniWM |
-| `OmniWMTests` | Test target (fixtures copied as a resource bundle) | OmniWM, OmniWMAudioTap, OmniWMAutomation, OmniWMCtl, OmniWMLayerCorners, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore |
+| `OmniWMTests` | Test target (fixtures copied as a resource bundle) | OmniWM, OmniWMAudioTap, OmniWMAutomation, OmniWMCatalog, LauncherCaptureFixture, OmniWMCtl, OmniWMLayerCorners, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore |
 
 ### Source Directory Map
 
@@ -108,6 +126,8 @@ Sources/
 │   │   ├── Input/                   Action catalog, bindings, Carbon hotkeys
 │   │   ├── Multitouch/              Raw multitouch frame source + gesture bindings
 │   │   ├── Monitor/                 Display detection, OutputId, restore assignments
+│   │   ├── AppTheming/              Palette-based theme generation and file updates
+│   │   ├── WindowSwitcher/          Window switcher state and navigation
 │   │   ├── Overview/                Expose-style workspace overview
 │   │   ├── Launcher/                App/file discovery, shell environments and saved-entry execution
 │   │   ├── Clipboard/               Clipboard history service/store/models
@@ -121,6 +141,8 @@ Sources/
 │   ├── QuakeTerminal/               Drop-down terminal, Ghostty, Kitty and foot integration
 │   └── UI/                          SwiftUI/AppKit settings, bars, palette, status, stats
 ├── OmniWMApp/                       @main entry + settings redirect
+├── OmniWMCatalog/                   Community package formats and verification
+├── OmniWMMetadata/                  Literal Luau manifests, forms and palettes
 ├── OmniWMCtl/                       CLI parser, IPC client, renderer, completion
 ├── OmniWMAutomation/                Typed commands, argument values, command and window-action forms
 ├── OmniWMIPC/                       models, wire format, socket path, automation manifest
@@ -157,7 +179,6 @@ make format                  # Rewrite formatting with SwiftFormat
 make lint                    # Run SwiftLint
 make verify                  # format-check + lint + arm64 Debug build
 make check                   # Alias for `make verify`
-swift test                   # Default suite; live/private integration and measurement tests are opt-in
 ./Scripts/package-app.sh release true   # Checks, build, sign, notarize
 ```
 
@@ -171,7 +192,9 @@ must stay on line one.
 Live, private API and measurement tests compile only when `OMNIWM_LIVE_CHECKS` is set, so the default suite never skips them. CI compiles them without running them. Run the ones you need with a filter:
 
 ```sh
-OMNIWM_LIVE_CHECKS=1 swift test --arch arm64 --filter TabRailWindowServerLiveTests
+ghostty_library_dir="$(./Scripts/ghostty-preflight.sh print-library-dir)" &&
+  LIBRARY_PATH="$ghostty_library_dir${LIBRARY_PATH:+:$LIBRARY_PATH}" \
+  OMNIWM_LIVE_CHECKS=1 "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swift" test --arch arm64 --filter TabRailWindowServerLiveTests
 ```
 
 They cover private SkyLight integration, the native border compositor, Finder Quick Look placement (with a Quick Look window open), surface presentation measurements, live Overview previews, read-only WindowServer metadata, AX write metric latency, shell render speed, installed applications and shells, native Terminal and iTerm2 Launcher sessions, and rendered Settings captures. A few need an input and fail without it: `OMNIWM_TEST_NIX_APP` for the Nix app case, `OMNI_PROBE_OUT` for `ShellGlassProbeTests`, and `OMNIWM_STEP_RENDERS` or `OMNIWM_STEP_DASHBOARD_RENDERS` for the render exports.
@@ -180,7 +203,7 @@ The three slowest glass renderer sweeps (composition, premultiplication and rim 
 
 `make test-skylight-live` runs the focused SkyLight transaction test.
 
-Documentation-only changes use the [website checks](/developers/website/) without an app build or Swift tests. App runtime changes require the full serial suite. For concurrency changes also run `make test-shards`, which runs serial XCTest shards concurrently. See [Verification](/developers/contributing/#verification).
+Documentation-only changes use the [website checks](/developers/website/) without an app build or Swift tests. For app runtime changes, run the [serial suite with the pinned tools and Ghostty library path](/developers/contributing/#6-verify-and-open-a-pull-request). For concurrency changes also run `make test-shards`, which runs serial XCTest shards concurrently. See [Verification](/developers/contributing/#verification).
 
 Use `make run` for normal development launches. It installs `~/Applications/OmniWM Dev.app` and opens it through
 LaunchServices with the fixed `com.barut.OmniWM.dev` identity and separate settings, state, and permissions.
@@ -528,6 +551,7 @@ There is one deliberate exception to "all mutation goes through commit": **per-f
 **Exceptions, all explicitly bounded:**
 
 - **Per-app AX threads.** `AppAXContext` runs a dedicated `NSThread` + `CFRunLoop` per application for enumeration, frame batches and observer state. State pinned to the thread is wrapped in `ThreadGuardedValue` and checked against a `@TaskLocal appThreadToken`. `Thread.runInLoop` dispatches work to that thread and returns its result asynchronously, with a default 2-second deadline. Retry raises check the window binding on that thread and call AX on a separate serial queue for the app so a slow raise leaves the frame thread free. Synchronous focus and control paths still run on the main actor.
+- **Pending frame writes.** On the main actor, `AppAXFrameMailbox` reuses pending slots by window ID. A newer request can replace a pending write while the app’s AX thread works on its own snapshot. The mailbox stores up to two results inline, uses an array for larger batches and delivers each submission’s results in request order.
 - **The intake buffer.** `EventIntake` holds its buffer in a `nonisolated OSAllocatedUnfairLock`, so `EventIntake.post(...)` is callable from any transport thread; the drain re-enters the main actor via `CFRunLoopPerformBlock` + `MainActor.assumeIsolated`.
 - **IPC actors.** `IPCApplicationBridge`, `IPCConnection`, `IPCEventBroker`, and `IPCConnectionRegistry` are Swift actors; they hop to `@MainActor` for any window-management work.
 - **Clipboard store.** `ClipboardHistoryStore` is a Swift actor; pasteboard reads happen on a utility `DispatchQueue`.

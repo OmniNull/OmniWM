@@ -51,7 +51,7 @@ sidebar:
 Content starts here — no `# H1`, Starlight renders the title.
 ```
 
-The sidebar is generated automatically; `sidebar.order` controls position within the group. Use `:::note`, `:::tip`, and `:::caution` asides where helpful. Internal links are root-relative with a trailing slash (`/guides/install/`); links to repository files use absolute GitHub URLs. Every published page has an "Edit page" link that opens the file on GitHub, so small fixes can be PRed straight from the site.
+Most sidebar groups are generated from directories. Use `sidebar.order` for those pages and check `astro.config.mjs` for explicitly listed entries. Use `:::note`, `:::tip`, and `:::caution` asides where helpful. Internal links are root-relative with a trailing slash (`/guides/install/`); links to repository files use absolute GitHub URLs. Every published page has an "Edit page" link that opens the file on GitHub, so small fixes can be PRed straight from the site.
 
 ### OmniShell documentation
 
@@ -65,7 +65,13 @@ The full contributor guide is published at `/developers/contributing/`, and this
 
 The documentation follows `main`, which can include features newer than the latest release. Place an **Unreleased** note beside each unreleased feature or setting, stating that it is available when building from `main`. Check the feature against the latest release tag before removing the note. Keep download links and the displayed release version tied to the published release.
 
-Keep facts in sync with the app: defaults belong to `Sources/OmniWM/Core/Config/SettingsExport.swift` and its `SettingsExport+*.swift` extensions; the domain settings types consume those defaults and map live values to/from the export. The settings wire types are in `Sources/OmniWM/Resources/omniwm-config.d.luau`, and default hotkeys are assembled by `Core/Input/ActionCatalog.swift` from its `ActionCatalog+*.swift` extensions. The command palette uses substring matching with tiered ranking for its original four modes and Spotlight-style token matching for Launcher apps and Files. The quake terminal's default position is Center, which fades rather than slides.
+### Checking hand-written references
+
+The reference generator covers the OmniShell Luau API. Check these other pages against the repository when their behavior changes.
+
+- **Settings** — Compare keys and types with `Sources/OmniWM/Resources/omniwm-config.d.luau`. Check defaults in `Sources/OmniWM/Core/Config/SettingsExport.swift` and its `SettingsExport+*.swift` extensions. Use the settings UI for the labels people see.
+- **Keyboard shortcuts** — Start with `Sources/OmniWM/Core/Input/ActionCatalog.swift` and its `ActionCatalog+*.swift` extensions.
+- **CLI** — Compare the command reference with `omniwmctl --help` from your build. For command arguments and layout compatibility, check `Tests/OmniWMTests/Fixtures/IPCCommands/capability-command-descriptors.ndjson`.
 
 ## Landing page
 

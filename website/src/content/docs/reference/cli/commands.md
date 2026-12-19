@@ -23,7 +23,7 @@ omniwmctl <command> [arguments...] [--format json|ndjson|table|tsv|text] [--json
 | `rule` | remote | Manage persisted window rules and reapply them to windows |
 | `workspace` | remote | Perform workspace actions such as focusing, moving, or renaming by workspace name |
 | `window` | remote | Perform window actions using session-scoped opaque IDs; it also supports [window marks](/reference/cli/actions/#window-marks) and [window gather](/reference/cli/actions/#window-gather) |
-| `shell` | remote | Set [values for Luau bar widgets](/reference/cli/actions/#shell-widgets) or open their popouts |
+| `shell` | remote | Control [widgets and drawers](/reference/cli/actions/#shell-widgets), change profiles and themes, or copy a widget or library for editing |
 | `subscribe` | remote | Stream the subscribe handshake plus live event envelopes as JSON |
 | `watch` | remote | Consume subscription events and run a child command once per event |
 | `help`, `--help`, `-h` | local | Print CLI usage text without connecting to IPC |
@@ -215,6 +215,15 @@ See [cycling widths](/features/macos-fusion/#resizing) for how `cycle-size` and 
 | `command rescue-offscreen-windows` | — | shared | Clamp tracked floating windows back onto their visible monitors |
 | `command scratchpad assign <number>` | — | shared | Assign the focused window to scratchpad 1-10, or remove it when already there |
 | `command scratchpad toggle <number>` | — | shared | Show or hide the windows in scratchpad 1-10 |
+
+### OmniShell Apps
+
+For an [OmniShell app](/omnishell/guides/apps/), use its folder name under `~/.config/omniwm/apps/` as `<app-id>`. These commands only work with apps hosted by OmniWM.
+
+| Command | Arguments | Layout | Description |
+|---------|-----------|--------|-------------|
+| `command app-open` | `<app-id>` | shared | Focus the app’s most recently used window, or open one if none exists |
+| `command app-new-window` | `<app-id>` | shared | Open a new window even if the app is already open |
 
 ### UI Toggles
 

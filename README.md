@@ -976,6 +976,8 @@ Thank you to these creators for showing OmniWM in action.
 - Ghostty-powered quake/sticky terminal
 - Optional [app theming](website/src/content/docs/features/app-theming.md) that colors Ghostty, kitty, Neovim and your own templates from the palette in light and dark
 - Native macOS window-tab support
+- [OmniShell](https://omniwm.app/features/luau-shell/) for custom bars, widgets and apps
+- [OmniFlex](https://omniwm.app/config/init-luau/) for shortcuts, commands and event handlers in Luau
 - Local IPC and `omniwmctl` automation
 - Scratchpads and sticky windows for any app
 - Overview
@@ -983,7 +985,7 @@ Thank you to these creators for showing OmniWM in action.
 - Menu Anywhere
 - Niri-style tabbed containers and Dwindle tile groups
 - Niri-style scrolling and Hyprland-style Dwindle BSP layouts
-- Status-bar icon concealment (similar to Ice)
+- [Hidden Bar](https://omniwm.app/features/hidden-bar/) for concealing menu-bar icons on macOS 27+ with Full Disk Access
 - Keep Awake (similar to Caffeine)
 - Interactive workspace and app-icon bar
 
@@ -1009,8 +1011,8 @@ OmniWM checks for new releases once a day and never installs anything on its own
 ## Quick Start
 
 1. Turn on `Displays have separate Spaces` and log out and back in if it was off
-2. Launch OmniWM, grant Accessibility and Input Monitoring (Screen Recording is optional), then click **Start OmniWM**
-3. Windows tile into Niri scrolling containers; switch a workspace to Dwindle BSP with `Toggle Workspace Layout`
+2. Launch OmniWM and grant Accessibility and Input Monitoring. Click **Start OmniWM** or **Continue Without Screen Recording**.
+3. Choose a Welcome preset or click **Skip Setup** to keep the defaults on a fresh install. Use `Toggle Workspace Layout` to switch between Niri and Dwindle.
 4. `Option + 1-9` switches workspaces and `Option + Shift + 1-9` moves the focused window; the rest is in [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/)
 
 Settings live in `~/.config/omniwm/settings.luau` and reload when you save it. More in the [full quick start](https://omniwm.app/guides/quick-start/).
@@ -1023,6 +1025,7 @@ Everything lives at [omniwm.app](https://omniwm.app) and follows current `main`.
 - [Layout Modes](https://omniwm.app/guides/layouts/) · [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/) · [Multi-Monitor](https://omniwm.app/guides/multi-monitor/) · [Tips](https://omniwm.app/guides/tips/)
 - [Configuration](https://omniwm.app/config/configuration/) · [Settings Reference](https://omniwm.app/config/settings-reference/) · [App Rules](https://omniwm.app/features/app-rules/) · [Scratchpads](https://omniwm.app/features/scratchpads/)
 - [Quake Terminal](https://omniwm.app/features/quake-terminal/) · [Command Palette](https://omniwm.app/features/command-palette/) · [Overview](https://omniwm.app/features/overview/) · [Workspace Bar](https://omniwm.app/features/workspace-bar/) · [Hidden Bar](https://omniwm.app/features/hidden-bar/) · [OmniShell](https://omniwm.app/features/luau-shell/) · [App Theming](https://omniwm.app/features/app-theming/)
+- [OmniFlex scripting](https://omniwm.app/config/init-luau/) · [Build an OmniShell app](https://omniwm.app/omnishell/guides/apps/) · [Publish to Community](https://omniwm.app/omnishell/guides/publish/)
 - [IPC & CLI Reference](https://omniwm.app/reference/cli/overview/) (`omniwmctl`, IPC is off until you enable it) · [Architecture Guide](https://omniwm.app/developers/architecture/)
 
 ## Community
@@ -1035,7 +1038,9 @@ Use the [GitHub issue form](https://github.com/OmniNull/OmniWM/issues/new/choose
 
 ## Contributing
 
-Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); the docs sources live in [`website/src/content/docs`](website/src/content/docs).
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Open a draft against `main` and click **Ready for review** when your changes are complete. Please pause pushes during review unless a reviewer requests changes.
+
+The [documentation sources](website/src/content/docs) live alongside the [website development guide](website/README.md).
 
 ### Building from Source
 

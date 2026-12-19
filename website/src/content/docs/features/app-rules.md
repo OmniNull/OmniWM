@@ -14,6 +14,10 @@ Open **App Rules** from OmniWM's status-bar menu to configure window-matching be
 3. Review the populated app, title, and AX role/subrole matchers. Remove any narrowing matcher you do not want, then choose the rule’s actions.
 4. Click **Save** or press `Command + S` to save your edits.
 
+If the app has no bundle ID, the inspector uses the app name as a substring. Check that the name is specific enough to avoid matching other apps.
+
+**Unreleased** (available when building from `main`). The inspector also falls back to the app name when the reported bundle ID has an invalid format. Without a valid ID or an app name, it cannot create a rule from the window.
+
 For the observed AX values and classification details, expand **Advanced / Troubleshooting** in the inspector and use **Copy Debug Dump**. This avoids guessing the role and subrole needed by a precise inclusion rule.
 
 ## Structural admission

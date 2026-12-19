@@ -15,7 +15,8 @@ This page stays short on purpose so the actual project rules only have one sourc
 - Review the [Architecture Guide](https://omniwm.app/developers/architecture/) if your change touches core internals, layout behavior, or app structure.
 - Review the [CLI & IPC Reference](https://omniwm.app/reference/cli/overview/) if your change affects automation, commands, queries, or scripting.
 - For the user-facing overview, installation notes, and screenshots, see the [README](https://github.com/OmniNull/OmniWM/blob/main/README.md).
-- Before opening a pull request, run the checks the canonical guide asks for — `make verify` (format-check + lint + build), plus `swift test` where it applies. Documentation-only changes use the website checks without building the app. That guide also covers the pinned SwiftFormat/SwiftLint versions and the GhosttyKit prerequisite.
+- Follow the [verification instructions](../CONTRIBUTING.md#verification) for your change. Documentation-only edits need no app build. For site changes, use the [website checks](../website/README.md).
+- Open a draft PR against `main`. Click **Ready for review** when you finish pushing. During review, push only requested fixes or return the PR to draft first.
 
 ## Project Direction at a Glance
 
