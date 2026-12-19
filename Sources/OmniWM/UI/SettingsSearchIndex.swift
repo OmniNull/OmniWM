@@ -255,6 +255,12 @@ extension SettingsSearchIndex {
             tab: "mouse",
             anchor: "Dwindle Group Across Displays"
         ),
+        setting(
+            "Focus Topmost Window After Close",
+            section: .mouseTrackpad,
+            tab: "mouse",
+            anchor: "Focus Topmost Window After Close"
+        ),
         setting("Focus Follows Mouse", section: .mouseTrackpad, tab: "mouse", anchor: "Focus Follows Mouse"),
         setting(
             "Enable Focus Follows Mouse",

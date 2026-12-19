@@ -19,7 +19,7 @@ extension Intent {
                 token: token, workspaceId: workspaceId, requestPhase: requestPhase
             )
         case var .appTerminationFocusRecovery(payload)
-            where payload.departingToken == oldToken || payload.preferredTiledToken == oldToken:
+            where payload.departingToken == oldToken || payload.preferredToken == oldToken:
             guard oldToken.pid == newToken.pid else {
                 return phase == .pending ? .cancel(nil) : .unchanged
             }

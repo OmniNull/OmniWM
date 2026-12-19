@@ -32,6 +32,7 @@ struct MouseTrackpadSettingsTab: View {
             if tab == "mouse" {
                 Form {
                     mouseMoveAndResizeSection
+                    focusAfterCloseSection
                     focusFollowsMouseSection
                     niriEdgeNavigationSection
                 }
@@ -108,6 +109,14 @@ struct MouseTrackpadSettingsTab: View {
             )
         }
         .id("Mouse Move & Resize")
+    }
+
+    private var focusAfterCloseSection: some View {
+        Section("Window Focus") {
+            Toggle("Focus Topmost Window After Close", isOn: Bindable(settings.focus).topmostFocusAfterClose)
+                .id("Focus Topmost Window After Close")
+                .settingsField(.focusTopmostFocusAfterClose)
+        }
     }
 
     private var focusFollowsMouseSection: some View {

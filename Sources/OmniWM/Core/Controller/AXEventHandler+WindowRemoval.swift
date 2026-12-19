@@ -138,15 +138,84 @@ extension AXEventHandler {
             return
         }
 
+        let usesTopmostFocus = controller.settings.focus.topmostFocusAfterClose
+        let followsMissingFocus = missingFocusCloseCandidate == token
+        if followsMissingFocus { missingFocusCloseCandidate = nil }
+        let wasFocused = followsMissingFocus || controller.workspaceManager.nativeManagedFocusToken == token
         let recovery = prepareManagedWindowRemoval(entry)
         retireManagedWindow(
             entry,
             reason: .destroyed(
                 shouldRecoverFocus: recovery.shouldRecoverFocus,
                 allowsPreferredRecoveryToken: recovery.prefersLayoutFocus
-            )
+            ),
+            suppressWindowActivation: usesTopmostFocus
         )
+        if usesTopmostFocus, wasFocused {
+            if followsMissingFocus,
+               controller.intentLedger.activeManagedRequest == nil,
+               controller.workspaceManager.nativeFocusOwner == .external(pid: token.pid, windowId: nil)
+            {
+                controller.workspaceManager.clearNativeFocusOwner()
+            }
+            recoverTopmostFocusAfterClose(entry, controller: controller)
+        }
         scheduleWindowRuleReevaluationIfNeeded(targets: [.pid(token.pid)])
+    }
+
+    func invalidateWindowlessClose(ifFocusMovedTo owner: NativeFocusOwner) {
+        if let candidate = missingFocusCloseCandidate,
+           owner != .external(pid: candidate.pid, windowId: nil)
+        {
+            missingFocusCloseCandidate = nil
+        }
+        guard let departure = lastWindowlessClose,
+              owner != .external(pid: departure.token.pid, windowId: nil)
+        else { return }
+        lastWindowlessClose = nil
+    }
+
+    private func recoverTopmostFocusAfterClose(_ entry: WindowState, controller: WMController) {
+        guard controller.intentLedger.activeManagedRequest == nil,
+              !controller.shouldSuppressManagedFocusRecovery,
+              isWorkspaceActive(entry.workspaceId),
+              !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: entry.workspaceId)
+        else { return }
+
+        guard let windows = frontToBackWindowProvider() else {
+            if let frontmostPID = frontmostApplicationPIDProvider() {
+                requestTargetedFullRescan(for: [frontmostPID])
+            }
+            return
+        }
+        let frontmostPID = frontmostApplicationPIDProvider()
+        if entry.target.hostedMetadata == nil, frontmostPID == entry.pid,
+           !windows.contains(where: {
+               $0 != entry.token && $0.pid == entry.pid && isEligibleTopmostFocusWindow($0, controller: controller)
+           })
+        {
+            lastWindowlessClose = (entry.token, entry.workspaceId)
+            controller.workspaceManager.recordExternalFocus(pid: entry.pid)
+            return
+        }
+
+        let hasNewMouseFocus = !hasRecentMouseFocusIntent(for: entry.token)
+            && hasRecentMouseFocusIntent(forPID: frontmostPID ?? entry.pid)
+        guard !hasNewMouseFocus,
+              let next = windows.first(where: {
+                  $0 != entry.token && isEligibleTopmostFocusWindow($0, controller: controller)
+              })
+        else { return }
+        controller.focusWindow(next)
+    }
+
+    func isEligibleTopmostFocusWindow(_ token: WindowToken, controller: WMController) -> Bool {
+        guard let entry = controller.workspaceManager.entry(for: token) else { return false }
+        return isWorkspaceActive(entry.workspaceId)
+            && controller.isManagedWindowDisplayable(entry)
+            && !controller.isManagedWindowSuspendedForNativeFullscreen(token)
+            && !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: entry.workspaceId)
+            && controller.canFocusWindow(pid: token.pid, windowId: token.windowId)
     }
 
     private func discardRemovedWindowRuntimeState(_ token: WindowToken) {
@@ -169,7 +238,11 @@ extension AXEventHandler {
     ) -> (shouldRecoverFocus: Bool, prefersLayoutFocus: Bool) {
         guard let controller else { return (false, false) }
         let manager = controller.workspaceManager
-        let shouldRecoverFocus = manager.nativeManagedFocusToken == entry.token
+        let usesLayoutFocus = !controller.settings.focus.topmostFocusAfterClose
+        let shouldRecoverFocus = usesLayoutFocus && manager.nativeManagedFocusToken == entry.token
+        if !usesLayoutFocus {
+            endWindowCloseFocusRecovery(reason: "topmost_focus_after_close")
+        }
         let closeRecoveryArmed: Bool
         if shouldRecoverFocus {
             closeRecoveryArmed = beginWindowCloseFocusRecovery(

@@ -13,6 +13,7 @@ final class FocusRoutingSettingsExportTests: XCTestCase {
 
         XCTAssertEqual(tree["focus"], .record([
             "followsMouse": .boolean(false),
+            "topmostFocusAfterClose": .boolean(false),
             "followsMouseOnlyFullyVisible": .boolean(false),
             "clickFocusWithoutScrolling": .boolean(false),
             "parkingEdgeMasksEnabled": .boolean(true),
@@ -36,6 +37,18 @@ final class FocusRoutingSettingsExportTests: XCTestCase {
             "arrangements": .record([:])
         ]))
         XCTAssertEqual(try SettingsLuauFixture.decode(data), defaults)
+    }
+
+    func testTopmostFocusAfterCloseRoundTripsAndDefaultsToOmniWM() throws {
+        var export = SettingsExport.defaults()
+        export.focus.topmostFocusAfterClose = true
+        let data = try SettingsLuauDocument.initialSource(export)
+        XCTAssertTrue(try SettingsLuauFixture.decode(data).focus.topmostFocusAfterClose)
+
+        let source = String(decoding: data, as: UTF8.self)
+        let missing = try removing(key: "topmostFocusAfterClose", from: "focus", in: source)
+        let result = try SettingsLuauDocument(Data(missing.utf8))
+        XCTAssertFalse(result.export.focus.topmostFocusAfterClose)
     }
 
     func testEdgeNavigationCanBeDisabledAndDefaultsOnForExistingConfigurations() throws {

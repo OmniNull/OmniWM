@@ -118,6 +118,9 @@ extension WMController {
         workspaceManager.onHostedFamilyWorkspaceChanged = { [weak self] token, workspace in
             self?.retargetHostedChildFocus(afterMoving: token, to: workspace)
         }
+        workspaceManager.onNativeFocusOwnerChanged = { [weak self] owner in
+            self?.axEventHandler.invalidateWindowlessClose(ifFocusMovedTo: owner)
+        }
         workspaceManager.onSessionStateChanged = { [weak self] surfaceScope in
             self?.handleSessionStateChanged(surfaceScope: surfaceScope)
         }

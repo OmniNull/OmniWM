@@ -80,6 +80,7 @@ struct SettingsExport: Equatable {
 
     struct Focus: Codable, Equatable {
         var followsMouse: Bool
+        var topmostFocusAfterClose: Bool = false
         var followsMouseOnlyFullyVisible: Bool = false
         var clickFocusWithoutScrolling: Bool = false
         var parkingEdgeMasksEnabled: Bool = true
@@ -322,6 +323,8 @@ extension SettingsExport.Focus {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         followsMouse = try container.decode(Bool.self, forKey: .followsMouse)
+        topmostFocusAfterClose = try container.decodeIfPresent(Bool.self, forKey: .topmostFocusAfterClose)
+            ?? Self.defaults().topmostFocusAfterClose
         followsMouseOnlyFullyVisible = try container.decodeIfPresent(Bool.self, forKey: .followsMouseOnlyFullyVisible)
             ?? Self.defaults().followsMouseOnlyFullyVisible
         clickFocusWithoutScrolling = try container.decodeIfPresent(Bool.self, forKey: .clickFocusWithoutScrolling)

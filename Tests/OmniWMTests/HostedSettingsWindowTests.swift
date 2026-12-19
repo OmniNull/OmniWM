@@ -264,6 +264,32 @@ final class HostedSettingsWindowTests: XCTestCase {
         XCTAssertTrue(mouse.shouldBlockOwnWindowInput(at: frame.center, windowIdUnderPointer: token.windowId))
     }
 
+    func testClosingFocusedSettingsRestoresTopmostFloatingWindow() throws {
+        let fixture = try HostedSettingsWindowFixture()
+        defer { fixture.close() }
+        let controller = fixture.controller
+        controller.settings.focus.topmostFocusAfterClose = true
+        let window = fixture.makeWindow()
+        let settings = try XCTUnwrap(fixture.admit(window))
+        let tiled = WindowToken(pid: 114_001, windowId: 114_101)
+        let floating = WindowToken(pid: 114_002, windowId: 114_102)
+        _ = WindowAdmissionTestSupport.track(tiled, in: fixture.first, controller: controller)
+        _ = WindowAdmissionTestSupport.track(floating, in: fixture.first, controller: controller)
+        XCTAssertTrue(controller.workspaceManager.setWindowMode(.floating, for: floating))
+        XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+            settings, in: fixture.first, onMonitor: fixture.monitor.id, activateWorkspaceOnMonitor: true
+        ))
+        controller.axEventHandler.frontmostApplicationPIDProvider = { getpid() }
+        controller.axEventHandler.frontToBackWindowProvider = { [settings, floating, tiled] }
+        controller.axEventHandler.noteMouseFocusIntent(token: settings)
+
+        window.close()
+
+        XCTAssertNil(controller.workspaceManager.entry(for: settings))
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, floating)
+        XCTAssertNil(controller.axEventHandler.lastWindowlessClose)
+    }
+
     func testOwnActivationLeavesTheFocusedSettingsWindowToKeyConfirmation() throws {
         let fixture = try HostedSettingsWindowFixture()
         defer { fixture.close() }

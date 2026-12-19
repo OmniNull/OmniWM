@@ -161,6 +161,7 @@ export type OmniWMSettings = {
         moveMouseToFocusedWindow: boolean?,
         parkingEdgeMasksEnabled: boolean?,
         raiseOnMouseFocus: boolean?,
+        topmostFocusAfterClose: boolean?,
     }?,
     gaps: {
         fullscreenUsesOuterGaps: boolean?,

@@ -222,8 +222,12 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
             controller.workspaceManager.removeHostedWindow(token)
             return
         }
-        controller.axEventHandler.retireManagedWindow(
-            entry, reason: .destroyed(shouldRecoverFocus: true, allowsPreferredRecoveryToken: true)
-        )
+        if controller.settings.focus.topmostFocusAfterClose {
+            controller.axEventHandler.handleRemoved(token: token, evidence: .windowClosed)
+        } else {
+            controller.axEventHandler.retireManagedWindow(
+                entry, reason: .destroyed(shouldRecoverFocus: true, allowsPreferredRecoveryToken: true)
+            )
+        }
     }
 }
