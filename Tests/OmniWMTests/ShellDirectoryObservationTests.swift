@@ -9,6 +9,128 @@ import XCTest
 
 @MainActor
 final class ShellDirectoryObservationTests: XCTestCase {
+    func testLinkParentIgnoresUnrelatedWritesButDetectsRetargetingAndMissingEntries() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = try directory("home", in: root)
+        let first = try directory("first", in: root)
+        let second = try directory("second", in: root)
+        let config = home.appendingPathComponent(".config")
+        let other = home.appendingPathComponent("other")
+        let missing = home.appendingPathComponent("missing")
+        try FileManager.default.createSymbolicLink(atPath: config.path, withDestinationPath: "../first")
+        try FileManager.default.createSymbolicLink(at: other, withDestinationURL: first)
+        let paths = [config, other, missing]
+        let parents = SettingsFileObservationDirectories.linkEntries(for: paths)
+        let entries = try XCTUnwrap(parents.first { $0.key.path == home.path }?.value)
+
+        try Data().write(to: home.appendingPathComponent("unrelated.lock"))
+        XCTAssertTrue(entries.allSatisfy(\.isCurrent))
+
+        let replacement = home.appendingPathComponent("replacement")
+        try FileManager.default.createSymbolicLink(at: replacement, withDestinationURL: second)
+        XCTAssertEqual(rename(replacement.path, config.path), 0)
+        XCTAssertEqual(entries.filter { !$0.isCurrent }.map { $0.url.path }, [config.path])
+
+        try FileManager.default.createDirectory(at: missing, withIntermediateDirectories: false)
+        XCTAssertEqual(Set(entries.filter { !$0.isCurrent }.map { $0.url.path }), [config.path, missing.path])
+    }
+
+    func testRepairingAFileBlockingTheLinkedDirectoryStartsObservation() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let link = root.appendingPathComponent("apps")
+        let blocker = root.appendingPathComponent("storage")
+        try Data().write(to: blocker)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "storage/apps")
+        let ready = expectation(description: "Repaired apps directory is watched")
+        let observation = ShellDirectoryObservation(watchLinks: true) {}
+        observation.onNativeObservationReady = { ready.fulfill() }
+        defer { observation.cancel() }
+        observation.sync(paths: [link], recursivePaths: [link])
+        XCTAssertNil(observation.retryTimer)
+        XCTAssertFalse(observation.isUsingNativeObservation)
+
+        try FileManager.default.moveItem(at: blocker, to: root.appendingPathComponent("previous"))
+        _ = try directory("storage/apps", in: root)
+        await fulfillment(of: [ready], timeout: failureBound)
+        XCTAssertTrue(observation.isUsingNativeObservation)
+    }
+
+    func testRetargetBetweenResolutionAndOpeningParentStartsTheCurrentStream() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try directory("first", in: root)
+        let second = try directory("second", in: root)
+        let link = root.appendingPathComponent("current")
+        let replacement = root.appendingPathComponent("replacement")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: first)
+        try FileManager.default.createSymbolicLink(at: replacement, withDestinationURL: second)
+        let ready = expectation(description: "Retarget during watch setup is not lost")
+        var switched = false
+        let observation = ShellDirectoryObservation(watchLinks: true, startStream: { stream in
+            let started = FSEventStreamStart(stream)
+            if started, FSEventStreamCopyPathsBeingWatched(stream) as? [String] == [second.path] { ready.fulfill() }
+            return started
+        }, openDirectory: { path in
+            if !switched, path == root.path {
+                switched = true
+                XCTAssertEqual(rename(replacement.path, link.path), 0)
+            }
+            return Darwin.open(path, O_EVTONLY)
+        }) {}
+        defer { observation.cancel() }
+        observation.sync(paths: [link], recursivePaths: [link])
+        await fulfillment(of: [ready], timeout: failureBound)
+        XCTAssertTrue(observation.isUsingNativeObservation)
+    }
+
+    func testResyncReopensAParentReplacedDuringOpen() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let content = try directory("content", in: root)
+        let other = try directory("other", in: root)
+        let link = root.appendingPathComponent("current")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: content)
+        var attempts = 0
+        let observation = ShellDirectoryObservation(watchLinks: true, openDirectory: { path in
+            attempts += 1
+            return Darwin.open(attempts == 1 ? other.path : path, O_EVTONLY)
+        }) {}
+        defer { observation.cancel() }
+
+        observation.sync(paths: [link], recursivePaths: [link])
+        observation.sync(paths: [link], recursivePaths: [link])
+        XCTAssertEqual(attempts, 2)
+    }
+
+    func testStableLookupFailureDoesNotInvalidateParent() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let child = try directory("child", in: root)
+        XCTAssertEqual(chmod(root.path, 0o600), 0)
+        defer { XCTAssertEqual(chmod(root.path, 0o700), 0) }
+        let entries = SettingsFileObservationDirectories.linkEntries(for: [child])
+        XCTAssertTrue(entries.values.joined().allSatisfy(\.isCurrent))
+    }
+
+    func testBlockedHelperDoesNotWidenTheRecursiveWatch() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = try directory("shell", in: root)
+        try Data().write(to: root.appendingPathComponent("storage"))
+        try Data("return require('../storage/helper')".utf8).write(to: shell.appendingPathComponent("shell.luau"))
+
+        XCTAssertThrowsError(try ShellConfigurationInputs.load(in: shell)) { error in
+            guard let failure = error as? ShellBarLayout.Unreadable else { return XCTFail(error.localizedDescription) }
+            XCTAssertTrue(failure.helperFiles.contains { $0.path.hasSuffix("/storage/helper.luau") })
+            let recovery = ShellConfigurationInputs.recoveryPaths(
+                shell, config: ShellConfig(), previous: nil, attempted: failure.helperFiles
+            )
+            XCTAssertFalse(recovery.recursivePaths.contains { $0.path == root.path })
+        }
+    }
+
     func testLinkedShellContentNeverRecursivelyWatchesAncestors() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
