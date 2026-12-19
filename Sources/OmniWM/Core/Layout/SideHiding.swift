@@ -246,8 +246,16 @@ struct HiddenWindowPlacementResolver {
 
     private func overlapArea(for rect: CGRect, excluding excludedId: Monitor.ID) -> CGFloat {
         var area: CGFloat = 0
+        let listedIDs = Set(monitors.map(\.id))
         for other in monitors where other.id != excludedId {
             let intersection = rect.intersection(other.frame)
+            if intersection.isNull { continue }
+            area += intersection.width * intersection.height
+        }
+        for obstacle in ExternalClaimGate.shared.parkingObstacles()
+            where obstacle.id != excludedId && !listedIDs.contains(obstacle.id)
+        {
+            let intersection = rect.intersection(obstacle.frame)
             if intersection.isNull { continue }
             area += intersection.width * intersection.height
         }

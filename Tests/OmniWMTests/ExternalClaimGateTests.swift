@@ -76,4 +76,31 @@ final class ExternalClaimGateTests: XCTestCase {
         let data = try SettingsLuauDocument.initialSource(export)
         XCTAssertEqual(try SettingsLuauFixture.decode(data).externalClaimsEnabled, true)
     }
+
+    func testParkingAvoidsClaimedRawDisplayRemovedFromEligibleMonitors() {
+        let laptop = HiddenPlacementMonitorContext(
+            id: Monitor.ID(displayId: 901),
+            frame: CGRect(x: 0, y: 0, width: 1200, height: 800),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 760)
+        )
+        let claimed = HiddenPlacementMonitorContext(
+            id: Monitor.ID(displayId: 902),
+            frame: CGRect(x: 1200, y: 0, width: 1200, height: 800),
+            visibleFrame: CGRect(x: 1200, y: 0, width: 1200, height: 760)
+        )
+        let gate = ExternalClaimGate.shared
+        gate.install(.empty, parkingObstacles: [
+            ExternalClaimParkingObstacle(id: claimed.id, frame: claimed.frame)
+        ])
+        defer { gate.install(.empty) }
+        let size = CGSize(width: 400, height: 500)
+        let placement = HiddenWindowPlacementResolver(monitor: laptop, monitors: [laptop]).placement(
+            for: size,
+            requestedEdge: .maximum,
+            orthogonalOrigin: 100,
+            baseReveal: 1,
+            orientation: .horizontal
+        )
+        XCTAssertFalse(placement.frame(for: size).intersects(claimed.frame))
+    }
 }

@@ -205,7 +205,8 @@ final class ExternalClaimCoordinator {
     }
 
     private func installResolvedGate(_ snapshot: ExternalClaimSnapshot) {
-        let rawDisplays = Monitor.rawCurrent().map(ExternalClaimRawDisplay.init(monitor:))
+        let rawMonitors = Monitor.rawCurrent()
+        let rawDisplays = rawMonitors.map(ExternalClaimRawDisplay.init(monitor:))
         let resolution = displayResolver.update(
             snapshot: snapshot,
             rawDisplays: rawDisplays,
@@ -213,7 +214,13 @@ final class ExternalClaimCoordinator {
         )
         resolvedDisplayClaims = resolution.boundDisplays
         unresolvedReservationReasons = resolution.unresolvedReservations
-        ExternalClaimGate.shared.install(snapshot, reservedDisplays: resolution.boundDisplays)
+        ExternalClaimGate.shared.install(
+            snapshot,
+            reservedDisplays: resolution.boundDisplays,
+            parkingObstacles: rawMonitors.map {
+                ExternalClaimParkingObstacle(id: $0.id, frame: $0.frame)
+            }
+        )
     }
 }
 

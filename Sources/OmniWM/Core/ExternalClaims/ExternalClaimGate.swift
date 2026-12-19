@@ -6,6 +6,11 @@ import CoreGraphics
 import Foundation
 import OmniWMExternalClaims
 
+struct ExternalClaimParkingObstacle: Equatable, Sendable {
+    let id: Monitor.ID
+    let frame: CGRect
+}
+
 /// The synchronous read barrier for claim-sensitive decisions. The store
 /// remains the source of truth; this gate only publishes an immutable snapshot.
 final class ExternalClaimGate: @unchecked Sendable {
@@ -14,14 +19,17 @@ final class ExternalClaimGate: @unchecked Sendable {
     private let lock = NSLock()
     private var snapshotValue: ExternalClaimSnapshot = .empty
     private var reservedDisplayClaims: [ExternalClaimDisplay] = []
+    private var parkingObstacles: [ExternalClaimParkingObstacle] = []
 
     func install(
         _ snapshot: ExternalClaimSnapshot,
-        reservedDisplays: [ExternalClaimDisplay] = []
+        reservedDisplays: [ExternalClaimDisplay] = [],
+        parkingObstacles: [ExternalClaimParkingObstacle] = []
     ) {
         lock.lock()
         snapshotValue = snapshot
         reservedDisplayClaims = reservedDisplays
+        self.parkingObstacles = parkingObstacles
         lock.unlock()
     }
 
@@ -49,6 +57,12 @@ final class ExternalClaimGate: @unchecked Sendable {
 
     func hasWindowClaims(ownerPID: pid_t) -> Bool {
         snapshot().windows.contains { $0.ownerPID == ownerPID }
+    }
+
+    func parkingObstacles(excluding excludedID: Monitor.ID? = nil) -> [ExternalClaimParkingObstacle] {
+        lock.lock()
+        defer { lock.unlock() }
+        return parkingObstacles.filter { $0.id != excludedID }
     }
 
     func claims(window: AXWindowRef) -> Bool {
