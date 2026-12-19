@@ -79,7 +79,22 @@ final class ShellSurfaceDesktopTests: XCTestCase {
             return view.text?.string(view.layout.core.content(of: handle).text)
         }
 
-        func click(_ key: String, native: Bool = true) throws {
+        func assertFocusCancelsClick(_ key: String) throws {
+            let forward = try XCTUnwrap(view.onFocusChange)
+            var changes: [Bool] = []
+            view.onFocusChange = { focused in
+                changes.append(focused)
+                forward(focused)
+            }
+            defer { view.onFocusChange = forward }
+            try click(key, expectingCancellation: true)
+            XCTAssertEqual(changes, [true, false])
+            XCTAssertFalse(window.isKeyWindow)
+            XCTAssertFalse(view.declaredFocus)
+            XCTAssertEqual(view.pressed, .none)
+        }
+
+        func click(_ key: String, native: Bool = true, expectingCancellation: Bool = false) throws {
             window.contentView?.layoutSubtreeIfNeeded()
             let handle = try XCTUnwrap(view.layout.handle(forKey: key), key)
             let frame = try XCTUnwrap(view.shownFrame(of: handle), key)
@@ -105,10 +120,14 @@ final class ShellSurfaceDesktopTests: XCTestCase {
                 view.press(at: point)
                 view.release(at: point)
             }
-            XCTAssertEqual(
-                try XCTUnwrap(received, "\(key) at \(frame) in view \(view.view.bounds)"),
-                native
-            )
+            if expectingCancellation {
+                XCTAssertNil(received, key)
+            } else {
+                XCTAssertEqual(
+                    try XCTUnwrap(received, "\(key) at \(frame) in view \(view.view.bounds)"),
+                    native
+                )
+            }
         }
 
         func screenMonitor() throws -> Monitor.ID {
@@ -279,7 +298,13 @@ final class ShellSurfaceDesktopTests: XCTestCase {
         try await rendered(Self.ready, on: surface) {}
         surface.view.setVisible(surface.window.isVisible)
         try await exercise(surface, desktop: desktop, dialogs: dialogs)
-        try await exerciseCommands(commands, on: surface, controller: controller, monitor: monitor)
+        let locked = try XCTUnwrap(LockScreenObserver.currentSessionScreenIsLocked())
+        if locked { try surface.assertFocusCancelsClick("flex") }
+        try await exerciseCommands(
+            commands, on: surface, controller: controller, monitor: monitor,
+            flexButton: locked ? "flex-click" : "flex"
+        )
+        print("Hidden menu Flex delivery, desktop locked=\(locked)")
         let resources = await sourcePackage.resourceStore
         XCTAssertTrue(resources === host.desktopServices.resources)
         let origin = ShellDesktopOrigin(
