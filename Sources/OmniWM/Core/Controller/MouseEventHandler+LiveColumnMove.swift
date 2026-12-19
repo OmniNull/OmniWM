@@ -352,7 +352,7 @@ extension MouseEventHandler {
     }
 
     func endLiveDragSession() {
-        if isCarryingWindowByGesture {
+        if state.isMoving {
             controller?.layoutRefreshController.carriedWindowDrawStamp = nil
             clearMoveInteractionState()
             livePointer.location = nil

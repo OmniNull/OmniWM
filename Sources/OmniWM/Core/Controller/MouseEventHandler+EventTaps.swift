@@ -49,15 +49,24 @@ extension MouseEventHandler {
         }
         controller?.settings.onPointerSettingsChanged = { [weak self] in
             guard let self else { return }
-            if controller?.settings.gestures.mouseResizeModifier == .off {
-                cancelModifierMouseResize()
-            }
+            cancelDisabledModifierInteractions()
             reconcileMouseMoveSubscription()
             syncTapFilterSnapshot()
             controller?.publishPointerEdgeTopology()
         }
         reconcileMultitouchSource()
         syncTapFilterSnapshot()
+    }
+
+    func cancelDisabledModifierInteractions() {
+        if controller?.settings.gestures.mouseMoveModifier == .off, state.isMoving,
+           state.activeInteractionSource == .mouse(.left)
+        {
+            cancelActiveMouseInteraction()
+        }
+        if controller?.settings.gestures.mouseResizeModifier == .off {
+            cancelModifierMouseResize()
+        }
     }
 
     func reconcileMouseMoveSubscription() {

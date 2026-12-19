@@ -84,6 +84,14 @@ struct MouseTrackpadSettingsTab: View {
 
     private var mouseMoveAndResizeSection: some View {
         Section("Mouse Move & Resize") {
+            Picker("Left-Drag Move Modifier", selection: Bindable(settings.gestures).mouseMoveModifier) {
+                ForEach(ModifierChord.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
+            }
+            .id("Left-Drag Move Modifier")
+            .settingsField(.gesturesMouseMoveModifier)
+
+            SettingsCaption("Hold this modifier and left-drag inside a tiled window to move it.")
+
             Picker("Right-Drag Resize Modifier", selection: Bindable(settings.gestures).mouseResizeModifier) {
                 ForEach(ModifierChord.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
             }

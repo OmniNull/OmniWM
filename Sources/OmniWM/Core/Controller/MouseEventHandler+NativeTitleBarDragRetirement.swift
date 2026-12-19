@@ -114,7 +114,7 @@ extension MouseEventHandler {
         if state.moveLayout == .dwindle, controller?.dwindleEngine?.liveMoveToken == token {
             cancelActiveMouseInteraction()
         }
-        if isCarryingWindowByGesture, liveDragSession?.carriedWindow?.token == token {
+        if state.isMoving, liveDragSession?.carriedWindow?.token == token {
             cancelLiveColumnDrag()
         }
         if state.nativeResizeCorrectionsByWindowId[token.windowId]?.token == token {

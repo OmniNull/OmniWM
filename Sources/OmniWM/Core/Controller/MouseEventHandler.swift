@@ -284,9 +284,12 @@ final class MouseEventHandler {
             break
         }
     }
+}
 
+extension MouseEventHandler {
     func syncTapFilterSnapshot() {
         let capturedButton = tapInputs.capturedInteractionButton
+        let leftMoveModifier = controller?.settings.gestures.mouseMoveModifier.cgEventFlags ?? []
         var resolvedOtherButtonMask = claimedOtherMouseButtonMask()
         if let capturedOther = tapInputs.capturedOtherMouseButton,
            MouseButtonBinding.supportedButtons.contains(capturedOther)
@@ -310,7 +313,8 @@ final class MouseEventHandler {
         let inputSuppressed = isInputSuppressed
 
         inputTapThread.updateFilterSnapshot { snapshot in
-            snapshot.activeCapture = capturedButton
+            snapshot.publishCapture(capturedButton)
+            snapshot.leftMoveModifier = leftMoveModifier
             snapshot.rightResizeModifier = rightResizeModifier
             snapshot.claimedOtherButtonMask = otherButtonMask
             snapshot.capturesNativeResizeBaseline = capturesNativeResizeBaseline

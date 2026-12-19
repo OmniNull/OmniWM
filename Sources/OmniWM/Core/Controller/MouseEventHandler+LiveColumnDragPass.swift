@@ -105,7 +105,7 @@ extension MouseEventHandler {
             cancelLiveColumnDrag()
             return nil
         }
-        if !state.gestureOwnsWindowInteraction, pointerHasLeft(monitor, at: location) {
+        if !state.isMoving, pointerHasLeft(monitor, at: location) {
             traceLiveDrag(label, at: location)
             if !carryLiveColumnDrag(from: workspaceId, at: location) {
                 MouseTrace.record("live-drag carry refused at=\(TraceFormat.point(location)) from=\(workspaceId)")

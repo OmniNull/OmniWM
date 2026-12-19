@@ -91,7 +91,7 @@ extension MouseEventHandler {
               let engine = controller.niriEngine,
               engine.liveColumnMove?.windowToken == pull.token
         else {
-            if isCarryingWindowByGesture { cancelLiveColumnDrag() }
+            if state.isMoving { cancelLiveColumnDrag() }
             return
         }
         let frame = pull.startFrame.offsetBy(
@@ -102,7 +102,7 @@ extension MouseEventHandler {
         engine.liveColumnMove?.floatingFrame = frame
         livePointer.location = location
         recordLivePointerSample(location)
-        if state.gestureOwnsWindowInteraction {
+        if state.isMoving {
             updateLiveColumnDrag(at: location, drawing: frame)
             return
         }

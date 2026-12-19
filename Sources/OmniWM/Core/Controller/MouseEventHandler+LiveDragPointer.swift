@@ -6,7 +6,7 @@ import Foundation
 
 extension MouseEventHandler {
     func liveDragReference(_ location: CGPoint, orientation: Monitor.Orientation = .horizontal) -> CGPoint {
-        guard liveDragSession?.carriedWindow == nil || state.gestureOwnsWindowInteraction,
+        guard liveDragSession?.carriedWindow == nil || state.isMoving,
               liveDragSession?.edgeScroll == nil,
               let offset = liveDragSession?.referenceOffset
         else { return location }
@@ -25,7 +25,7 @@ extension MouseEventHandler {
     }
 
     func liveDragWindowMidX(_ location: CGPoint, orientation: Monitor.Orientation = .horizontal) -> CGFloat? {
-        guard liveDragSession?.carriedWindow == nil || state.gestureOwnsWindowInteraction,
+        guard liveDragSession?.carriedWindow == nil || state.isMoving,
               let offset = liveDragSession?.referenceOffset else { return nil }
         return (orientation == .horizontal ? location.x : location.y) + offset
     }

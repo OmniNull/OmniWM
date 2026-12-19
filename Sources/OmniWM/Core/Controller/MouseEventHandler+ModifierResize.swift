@@ -5,13 +5,26 @@ import AppKit
 
 extension MouseEventHandler {
     func beginModifierMouseResize(at location: CGPoint, modifiers: CGEventFlags, windowIdUnderPointer: Int?) -> Bool {
+        beginModifierMouseInteraction(
+            .right,
+            at: location,
+            modifiers: modifiers,
+            windowIdUnderPointer: windowIdUnderPointer
+        )
+    }
+
+    func beginModifierMouseInteraction(
+        _ button: MouseButton, at location: CGPoint, modifiers: CGEventFlags, windowIdUnderPointer: Int?
+    ) -> Bool {
         eventIntake.drainNow()
+        let other: MouseButton = button == .left ? .right : .left
         guard let controller, controller.isEnabled, !isInputSuppressed, !controller.isOverviewOpen(),
               tapInputs.capturedInteractionButton == nil, tapInputs.capturedOtherMouseButton == nil,
               !isInteractiveGestureActive, !isTrackpadSwipeSessionActive,
-              pressedMouseButtonsProvider() & MouseButton.left.pressedMask == 0
+              pressedMouseButtonsProvider() & other.pressedMask == 0
         else { return false }
-        let required = controller.settings.gestures.mouseResizeModifier.cgEventFlags
+        let gestures = controller.settings.gestures
+        let required = (button == .left ? gestures.mouseMoveModifier : gestures.mouseResizeModifier).cgEventFlags
         guard !required.isEmpty, Self.modifierFlagsMatch(modifiers, required: required),
               !shouldBlockOwnWindowInput(at: location, windowIdUnderPointer: windowIdUnderPointer),
               !hasPendingNativeFullscreenTransition(at: location), !isPointerDisplayShowingFullscreenSpace(at: location)
@@ -25,38 +38,85 @@ extension MouseEventHandler {
         guard let token = windowGestureTarget(
                   at: location, wsId: workspace.id, layoutType: layout == .dwindle ? .dwindle : .niri
               ),
-              let entry = manager.entry(for: token), entry.mode == .tiling,
+              let entry = manager.entry(for: token), entry.mode == .tiling, entry.workspaceId == workspace.id,
               controller.isManagedWindowDisplayable(entry),
-              manager.cachedConstraints(for: token)?.isFixed != true,
+              button == .left || manager.cachedConstraints(for: token)?.isFixed != true,
               (windowIdUnderPointer ?? topmostWindowIdProvider(location)) == token.windowId
         else { return false }
 
-        switch layout {
-        case .dwindle:
-            guard let engine = controller.dwindleEngine,
-                  beginDwindleResize(
-                      token: token, engine: engine, wsId: workspace.id, at: location,
-                      edgePolicy: .nearestMovable, source: .mouse(.right)
-                  )
-            else { return false }
-        case .niri:
-            guard let engine = controller.niriEngine, let window = engine.findNode(for: token, in: workspace.id),
-                  beginNiriResize(
-                      window: window,
-                      engine: engine,
-                      wsId: workspace.id,
-                      at: location,
-                      source: .mouse(.right)
-                  )
-            else { return false }
+        if button == .left {
+            state.liveDropScroll = nil
+            retireNativeTitleBarDragAtInputBoundary()
+            cancelScriptGeometryPress()
         }
-
+        guard beginModifierDrag(
+            button, target: entry, layout: layout, at: location, controller: controller
+        ) else { return false }
         controller.noteUserAction()
+        guard button == .right else { return true }
         state.modifierMouseResize = .init(
             token: token, workspaceId: workspace.id, monitorId: monitor.id, monitorRevision: manager.monitorRevision,
             layout: layout, appliedLocation: location
         )
         return true
+    }
+
+    private func beginModifierDrag(
+        _ button: MouseButton, target: borrowing WindowState, layout: ActiveLayoutKind, at location: CGPoint,
+        controller: WMController
+    ) -> Bool {
+        let token = target.token
+        let workspaceId = target.workspaceId
+        let source = MouseInputState.InteractionSource.mouse(button)
+        switch layout {
+        case .dwindle:
+            guard let engine = controller.dwindleEngine else { return false }
+            if button == .left {
+                return beginDwindleGestureMove(
+                    token: token, engine: engine, wsId: workspaceId, at: location, source: source
+                )
+            }
+            return beginDwindleResize(
+                token: token, engine: engine, wsId: workspaceId, at: location, edgePolicy: .nearestMovable,
+                source: source
+            )
+        case .niri:
+            guard let engine = controller.niriEngine, let window = engine.findNode(for: token, in: workspaceId)
+            else { return false }
+            if button == .left {
+                return beginNiriGestureMove(
+                    window: window, engine: engine, wsId: workspaceId, at: location, source: source
+                )
+            }
+            return beginNiriResize(window: window, engine: engine, wsId: workspaceId, at: location, source: source)
+        }
+    }
+
+    func handleModifierMouseMove(at location: CGPoint, released: Bool) {
+        guard state.isMoving, state.activeInteractionSource == .mouse(.left), let controller else { return }
+        let workspace = state.moveLayout == .dwindle
+            ? controller.dwindleEngine?.liveMoveWorkspaceId
+            : controller.niriEngine?.liveColumnMove?.workspaceId
+        let manager = controller.workspaceManager
+        guard !isInputSuppressed, controller.isEnabled, !controller.isOverviewOpen(),
+              let workspace, let monitorId = manager.monitorIdShowingWorkspace(workspace),
+              let monitor = manager.monitor(byId: monitorId),
+              state.moveLayout == .dwindle || manager.activeLayoutKind(for: workspace) == .niri,
+              !manager.hasPendingNativeFullscreenTransition(in: workspace)
+        else {
+            cancelActiveMouseInteraction()
+            return
+        }
+        let frame = monitor.frame
+        let point = CGPoint(
+            x: location.x.clamped(to: frame.minX ... (frame.maxX - 1)),
+            y: location.y.clamped(to: frame.minY ... (frame.maxY - 1))
+        )
+        if released {
+            completeActiveMove(at: point)
+        } else {
+            updateActiveMove(at: point, on: monitor)
+        }
     }
 
     func queueModifierMouseResize(at location: CGPoint) {

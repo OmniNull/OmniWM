@@ -276,7 +276,8 @@ final class EventIntake {
             state.hasPendingLeftMouseButtonEvent = true
             state.closeMouseCoalescingWindows()
 
-        case .mouseDragged(button: .left, _):
+        case .mouseDragged(button: .left, _),
+             .modifierMouseMove(_, released: false):
             state.closeMouseCoalescingWindows(keeping: \.openLeftDraggedSeq)
             if updatePendingEvent(seq: state.openLeftDraggedSeq, in: &state, to: event) { return }
             state.openLeftDraggedSeq = state.nextSeq
@@ -327,9 +328,11 @@ final class EventIntake {
                 switch stamped.event {
                 case .leftMouseDown,
                      .leftMouseUp,
+                     .modifierMouseMove(_, released: true),
                      .modifierMouseResizeReleased:
                     return includingButtons
                 case .mouseDragged,
+                     .modifierMouseMove(_, released: false),
                      .modifierMouseResizeDragged,
                      .mouseMoved,
                      .mouseScroll:

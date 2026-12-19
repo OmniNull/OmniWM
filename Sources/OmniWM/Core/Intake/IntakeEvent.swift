@@ -20,6 +20,7 @@ enum IntakeEvent: Sendable {
     case leftMouseDown(LeftMouseDownIntake)
     case leftMouseUp(location: CGPoint, receivedDragWithoutWindow: Bool = false)
     case mouseDragged(button: MouseEventHandler.MouseButton, location: CGPoint)
+    case modifierMouseMove(CGPoint, released: Bool)
     case modifierMouseResizeDragged(CGPoint)
     case modifierMouseResizeReleased(CGPoint)
     case mouseMoved(location: CGPoint, modifiersRawValue: UInt64, windowIdUnderPointer: Int?)

@@ -248,6 +248,7 @@ extension SettingsSearchIndex {
         setting("macOS Gestures", section: .mouseTrackpad, tab: "trackpad", anchor: "macOS Gestures"),
         setting("Open Trackpad Settings", section: .mouseTrackpad, tab: "trackpad", anchor: "Open Trackpad Settings"),
         setting("Mouse Move & Resize", section: .mouseTrackpad, tab: "mouse", anchor: "Mouse Move & Resize"),
+        leftDragMoveSetting,
         rightDragResizeSetting,
         setting(
             "Dwindle Group Across Displays",
@@ -342,6 +343,13 @@ extension SettingsSearchIndex {
 }
 
 extension SettingsSearchIndex {
+    private static let leftDragMoveSetting = setting(
+        "Left-Drag Move Modifier",
+        section: .mouseTrackpad,
+        tab: "mouse",
+        anchor: "Left-Drag Move Modifier"
+    )
+
     private static let rightDragResizeSetting = setting(
         "Right-Drag Resize Modifier",
         section: .mouseTrackpad,

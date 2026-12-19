@@ -66,6 +66,34 @@ final class WindowGesturePersistenceTests: XCTestCase {
     }
 
     @MainActor
+    func testMouseMoveModifierDefaultsOffAndRoundTrips() throws {
+        let key = "mouseMoveModifier"
+        let canonical = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
+        let omitted = Data(
+            canonical.components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("\(key) = ") }
+                .joined(separator: "\n").utf8
+        )
+        let defaults = try SettingsLuauFixture.decode(omitted)
+        XCTAssertEqual(defaults.gestures.mouseMoveModifier, .off)
+
+        let settings = GestureSettings()
+        XCTAssertEqual(settings.mouseMoveModifier, .off)
+        for modifier in ModifierChord.allCases {
+            var export = defaults
+            export.gestures.mouseMoveModifier = modifier
+            export.gestures.mouseResizeModifier = .option
+            let encoded = try SettingsLuauDocument.initialSource(export)
+            let decoded = try SettingsLuauFixture.decode(encoded)
+            settings.apply(decoded.gestures)
+            XCTAssertEqual(settings.mouseMoveModifier, modifier)
+            XCTAssertEqual(settings.mouseResizeModifier, .option)
+            XCTAssertEqual(settings.export(), export.gestures)
+        }
+        XCTAssertThrowsError(try SettingsLuauFixture.decode(replacingDefault(key, with: "true")))
+    }
+
+    @MainActor
     func testMouseResizeModifierDefaultsOffAndRoundTrips() throws {
         let key = "mouseResizeModifier"
         let canonical = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
