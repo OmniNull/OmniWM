@@ -75,4 +75,27 @@ final class ExternalClaimQueryTests: XCTestCase {
         XCTAssertTrue(text.contains("7421"))
         XCTAssertTrue(text.contains("12"))
     }
+
+    func testManagedDisplaySelectorAndExternallyClaimedFieldAreExposed() throws {
+        let parsed = try CLIParser.parse(arguments: [
+            "omniwmctl", "query", "displays", "--managed"
+        ])
+        guard case let .query(query) = parsed.request.payload else {
+            return XCTFail("Expected a query request")
+        }
+        XCTAssertEqual(query.selectors.managed, true)
+        let descriptor = try XCTUnwrap(IPCAutomationManifest.queryDescriptor(for: .displays))
+        XCTAssertTrue(descriptor.selectors.contains { $0.name == .managed })
+        XCTAssertTrue(descriptor.fields.contains("externally-claimed"))
+
+        let payload = IPCDisplaysQueryResult(displays: [
+            IPCDisplayQuerySnapshot(id: "display:42", externallyClaimed: true)
+        ])
+        let response = IPCResponse.success(
+            id: "displays", kind: .query, result: IPCResult(displays: payload)
+        )
+        let line = try IPCWire.encodeResponseLine(response)
+        XCTAssertEqual(try IPCWire.decodeResponse(from: line), response)
+        XCTAssertTrue(String(decoding: line, as: UTF8.self).contains("externallyClaimed"))
+    }
 }

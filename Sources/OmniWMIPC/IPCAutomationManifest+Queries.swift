@@ -62,7 +62,8 @@ extension IPCAutomationManifest {
         "notch",
         "menu-bar-height",
         "bar-frames",
-        "reserved-insets"
+        "reserved-insets",
+        "externally-claimed"
     ]
 
     public static let queryDescriptors: [IPCQueryDescriptor] = [
@@ -127,7 +128,8 @@ extension IPCAutomationManifest {
             selectors: [
                 .init(name: .display, summary: "Filter by display name or display id."),
                 .init(name: .main, summary: "Only include the main display."),
-                .init(name: .current, summary: "Only include the interaction display.")
+                .init(name: .current, summary: "Only include the interaction display."),
+                .init(name: .managed, summary: "Exclude displays effectively claimed by an external tool.")
             ],
             fields: displayFieldCatalog
         ),

@@ -16,6 +16,7 @@ public enum IPCQuerySelectorName: String, Codable, CaseIterable, Equatable, Hash
     case bundleId = "bundle-id"
     case current
     case main
+    case managed
 
     public var flag: String {
         "--\(rawValue)"
@@ -34,7 +35,8 @@ public enum IPCQuerySelectorName: String, Codable, CaseIterable, Equatable, Hash
              .floating,
              .scratchpad,
              .current,
-             .main:
+             .main,
+             .managed:
             false
         }
     }

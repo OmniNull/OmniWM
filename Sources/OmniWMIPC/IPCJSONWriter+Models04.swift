@@ -13,6 +13,10 @@ extension IPCJSONWriter {
             self.key("barFrames", &first)
             try self.value(fieldValue)
         }
+        if let fieldValue = value.externallyClaimed {
+            self.key("externallyClaimed", &first)
+            try self.value(fieldValue)
+        }
         if let fieldValue = value.frame {
             self.key("frame", &first)
             try self.value(fieldValue)

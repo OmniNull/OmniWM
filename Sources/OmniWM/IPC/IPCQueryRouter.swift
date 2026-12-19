@@ -207,12 +207,32 @@ final class IPCQueryRouter {
         let fieldSet = IPCQuerySelection.requestedFieldSet(from: request)
         let currentMonitorId = controller.workspaceManager.interactionMonitorId ?? controller.monitorForInteraction()?
             .id
-        let displays = Monitor.sortedByPosition(controller.workspaceManager.monitors)
+        let managed = controller.workspaceManager.monitors
+        let managedIDs = Set(managed.map(\.id))
+        let mainDisplayID = CGMainDisplayID()
+        let claimedConnected = Monitor.rawCurrent().filter { monitor in
+            !managedIDs.contains(monitor.id) && ExternalClaimGate.shared.claims(
+                displayID: monitor.displayId,
+                uuid: monitor.displayUUID.flatMap(UUID.init(uuidString:)),
+                mainDisplayID: mainDisplayID
+            )
+        }
+        let candidates = request.selectors.managed == true ? managed : managed + claimedConnected
+        let displays = Monitor.sortedByPosition(candidates)
             .filter { monitor in
                 matchesDisplayQuery(monitor, selectors: request.selectors, currentMonitorId: currentMonitorId)
             }
             .map { monitor in
-                displaySnapshot(from: monitor, currentMonitorId: currentMonitorId, fields: fieldSet)
+                displaySnapshot(
+                    from: monitor,
+                    currentMonitorId: currentMonitorId,
+                    fields: fieldSet,
+                    externallyClaimed: !managedIDs.contains(monitor.id) && ExternalClaimGate.shared.claims(
+                        displayID: monitor.displayId,
+                        uuid: monitor.displayUUID.flatMap(UUID.init(uuidString:)),
+                        mainDisplayID: mainDisplayID
+                    )
+                )
             }
 
         return IPCDisplaysQueryResult(displays: displays)
@@ -365,7 +385,8 @@ extension IPCQueryRouter {
     private func displaySnapshot(
         from monitor: Monitor,
         currentMonitorId: Monitor.ID?,
-        fields: Set<String>?
+        fields: Set<String>?,
+        externallyClaimed: Bool
     ) -> IPCDisplayQuerySnapshot {
         let activeWorkspace = controller.workspaceManager.activeWorkspace(on: monitor.id)
         let gaps = controller.settings.gaps.resolved(for: monitor)
@@ -400,7 +421,9 @@ extension IPCQueryRouter {
             barFrames: IPCQuerySelection.include("bar-frames", in: fields)
                 ? controller.workspaceBarManager.visibleBarFrames(on: monitor.id).map(IPCRect.init) : nil,
             reservedInsets: IPCQuerySelection.include("reserved-insets", in: fields)
-                ? controller.workspaceBarReservedInsets(for: monitor).ipcInsets : nil
+                ? controller.workspaceBarReservedInsets(for: monitor).ipcInsets : nil,
+            externallyClaimed: IPCQuerySelection.include("externally-claimed", in: fields)
+                ? externallyClaimed : nil
         )
     }
 
@@ -420,6 +443,12 @@ extension IPCQueryRouter {
         }
 
         if selectors.current == true, monitor.id != currentMonitorId {
+            return false
+        }
+
+        if selectors.managed == true, !controller.workspaceManager.monitors.contains(where: {
+            $0.id == monitor.id
+        }) {
             return false
         }
 
