@@ -9,7 +9,7 @@ struct MonitorConfigurationHandler {
     private let inventory: NativeSpaceInventoryController
     private var displayObserver: DisplayConfigurationObserver?
     var currentMonitorsProvider: @MainActor () -> [Monitor] = { Monitor.current() }
-    var rawMonitorsProvider: @MainActor () -> [Monitor] = { Monitor.rawCurrent() }
+    var rawMonitorsProvider: (@MainActor () -> [Monitor])?
 
     init(controller: WMController, inventory: NativeSpaceInventoryController) {
         self.controller = controller
@@ -21,9 +21,13 @@ struct MonitorConfigurationHandler {
     }
 
     mutating func startObserving() {
+        let monitorSampler = rawMonitorsProvider ?? currentMonitorsProvider
+        let initialMonitors = rawMonitorsProvider == nil
+            ? controller?.workspaceManager.monitors ?? monitorSampler()
+            : monitorSampler()
         let observer = DisplayConfigurationObserver(
-            initialMonitors: rawMonitorsProvider(),
-            monitorSampler: rawMonitorsProvider
+            initialMonitors: initialMonitors,
+            monitorSampler: monitorSampler
         )
         observer.setEventHandler { event in
             EventIntake.post(.display(event))

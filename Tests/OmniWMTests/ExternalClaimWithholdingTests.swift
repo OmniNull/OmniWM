@@ -65,7 +65,7 @@ final class ExternalClaimWithholdingTests: XCTestCase {
         let token = fixture.token(2)
         XCTAssertNotNil(fixture.manager.entry(for: token))
 
-        let (_, coordinator, root) = try applyWindowClaim(token: token, fixture: fixture)
+        let (store, coordinator, root) = try applyWindowClaim(token: token, fixture: fixture)
         defer {
             coordinator.setEnabled(false)
             ExternalClaimGate.shared.install(.empty)
@@ -86,7 +86,13 @@ final class ExternalClaimWithholdingTests: XCTestCase {
         var fakeTime: UInt64 = 10_000_000_000
         coordinator.adoptionClock = { fakeTime }
         coordinator.adoptionFrameReader = { _ in settledFrame }
-        coordinator.applyAcceptedSnapshot(.empty)
+        let claimFiles = try FileManager.default.contentsOfDirectory(
+            at: store.claimPaths.claimsDirectory, includingPropertiesForKeys: nil
+        )
+        for file in claimFiles where file.pathExtension == "json" {
+            ExternalClaimFiles.removeFile(file)
+        }
+        coordinator.applyAcceptedSnapshot(store.refreshNow())
         coordinator.restoreReleasedHeldWindowsIfNeeded()
         XCTAssertEqual(coordinator.heldWindowCount, 1)
         XCTAssertEqual(coordinator.pendingAdoptionCount, 1)

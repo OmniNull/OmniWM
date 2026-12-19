@@ -151,6 +151,7 @@ final class ServiceLifecycleManager {
         controller.mouseEventHandler.setup()
         controller.syncMouseWarpPolicy()
         controller.syncWorkspaceBarRevealMonitor()
+        monitorConfiguration.rawMonitorsProvider = { Monitor.rawCurrent() }
         monitorConfiguration.startObserving()
         workspaceObservation.setupAppActivationObserver()
         workspaceObservation.setupAppDeactivationObserver()
