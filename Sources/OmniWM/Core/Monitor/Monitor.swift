@@ -108,6 +108,23 @@ struct Monitor: Identifiable, Hashable {
     }
 
     static func current() -> [Monitor] {
+        let monitors = allCurrentDisplays()
+        let mainDisplayId = monitors.first(where: \.isMain)?.displayId
+        let eligible = monitors.filter { monitor in
+            !ExternalClaimGate.shared.claims(
+                displayID: monitor.displayId,
+                uuid: monitor.displayUUID.flatMap(UUID.init(uuidString:)),
+                mainDisplayID: mainDisplayId
+            )
+        }
+        return discardingAmbiguousDisplayUUIDs(in: eligible)
+    }
+
+    static func rawCurrent() -> [Monitor] {
+        discardingAmbiguousDisplayUUIDs(in: allCurrentDisplays())
+    }
+
+    private static func allCurrentDisplays() -> [Monitor] {
         let screens = NSScreen.screens
         var menuBar = MenuBarInsetSample(autoHides: MenuBarInsetSample.autohidePreference == true)
         let mainDisplayId = Self.mainDisplayId { screens.first { $0.frame.origin == .zero }?.displayId }
@@ -137,7 +154,7 @@ struct Monitor: Identifiable, Hashable {
                 isMain: isMain(displayId: displayId, frame: screen.frame, mainDisplayId: mainDisplayId)
             )
         }
-        return discardingAmbiguousDisplayUUIDs(in: monitors)
+        return monitors
     }
 
     static func physicalSize(reported: CGSize, logical: CGSize) -> CGSize? {

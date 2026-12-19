@@ -67,6 +67,7 @@ enum EventIntakeTrace {
             Identity(kind: "admission-superseded", windowId: Int(execution.windowId))
         case .activeSpaceChanged: Identity(kind: "active-space")
         case .display: Identity(kind: "display")
+        case .externalClaimsChanged: Identity(kind: "external-claims")
         case .hotkeyInvocation: Identity(kind: "hotkey")
         case .windowSwitcherAction: Identity(kind: "window-switcher")
         case .intentExpired: Identity(kind: "intent-expired")

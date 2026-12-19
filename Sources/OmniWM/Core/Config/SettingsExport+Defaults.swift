@@ -40,6 +40,7 @@ extension SettingsExport {
             preventSleepEnabled: false,
             updateChecksEnabled: true,
             ipcEnabled: false,
+            externalClaimsEnabled: false,
             gestures: Gestures.defaults(),
             statusBar: StatusBar.defaults(),
             statusMenu: StatusMenu.defaults(),

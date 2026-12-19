@@ -101,6 +101,8 @@ final class WMController {
     let intentLedger = IntentLedger()
     let deadlineWheel = DeadlineWheel()
     @ObservationIgnored
+    lazy var externalClaimCoordinator = ExternalClaimCoordinator(controller: self)
+    @ObservationIgnored
     private(set) lazy var scratchpadStacking = ScratchpadStackingController(controller: self)
     @ObservationIgnored
     var scheduleScratchpadStackingContinuation: (@escaping @MainActor () -> Void) -> Void = { continuation in

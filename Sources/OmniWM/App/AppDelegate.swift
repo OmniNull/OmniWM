@@ -79,6 +79,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBarController?.cleanup()
         if let controller = AppDelegate.sharedBootstrap?.controller {
             controller.stopConfigScript()
+            controller.stopExternalClaims()
             if !terminationPending { controller.serviceLifecycleManager.stop() }
             controller.workspaceManager.flushPersistedWindowRestoreCatalogNow()
         }
@@ -222,6 +223,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                     settings.recordFailedIPCStart()
                 }
             }
+        }
+        settings.onExternalClaimsEnabledChanged = { [weak controller] isEnabled in
+            controller?.updateExternalClaimsEnabled(isEnabled)
         }
         settings.onExternalSettingsReloaded = { [weak controller] in
             guard let controller else { return }

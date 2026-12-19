@@ -49,6 +49,7 @@ struct SettingsFileModel: Codable, Equatable {
         var updateChecksEnabled: Bool
         var tileSettingsWindow: Bool?
         var ipcEnabled: Bool
+        var externalClaimsEnabled: Bool?
         var animationsEnabled: Bool
         var animationSpeed: Double?
         var slideWorkspaceSwitches: Bool?
@@ -83,6 +84,7 @@ extension SettingsFileModel.General {
             updateChecksEnabled: export.updateChecksEnabled,
             tileSettingsWindow: export.tileSettingsWindow,
             ipcEnabled: export.ipcEnabled,
+            externalClaimsEnabled: export.externalClaimsEnabled,
             animationsEnabled: export.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(export.animationSpeed),
             slideWorkspaceSwitches: export.slideWorkspaceSwitches,
@@ -254,6 +256,7 @@ extension SettingsFileModel {
             preventSleepEnabled: general.preventSleepEnabled,
             updateChecksEnabled: general.updateChecksEnabled,
             ipcEnabled: general.ipcEnabled,
+            externalClaimsEnabled: general.externalClaimsEnabled ?? false,
             gestures: gesturesForExport(),
             statusBar: statusBarForExport(),
             statusMenu: statusMenuForExport(),

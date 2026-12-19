@@ -28,6 +28,9 @@ final class EventInterpreter: EventIntakeSink {
         case let .focusedAdmissionRetryFactRequestSuperseded(execution):
             controller.axEventHandler.finishFocusedAdmissionRetryExecution(execution)
 
+        case let .externalClaimsChanged(revision):
+            controller.externalClaimCoordinator.handleClaimsChanged(revision: revision)
+
         case .activeSpaceChanged,
              .display,
              .nativeFullscreenTransitionExpired,

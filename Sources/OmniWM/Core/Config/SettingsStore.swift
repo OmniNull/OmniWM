@@ -31,6 +31,7 @@ final class SettingsStore {
     @ObservationIgnored private(set) var layoutConfigurationRevision: UInt64 = 0
 
     var onIPCEnabledChanged: (@MainActor (Bool) -> Void)?
+    var onExternalClaimsEnabledChanged: (@MainActor (Bool) -> Void)?
     var onSlideWorkspaceSwitchesChanged: (@MainActor () -> Void)?
     var onShowSecureInputExplanationChanged: (@MainActor (Bool) -> Void)?
     var onExternalSettingsReloaded: (@MainActor () -> Void)?
@@ -127,6 +128,14 @@ final class SettingsStore {
 
     var ipcEnabled = SettingsStore.defaultExport.ipcEnabled {
         didSet { saveChange(\.ipcEnabled, from: oldValue) { onIPCEnabledChanged?($0) } }
+    }
+
+    var externalClaimsEnabled = SettingsStore.defaultExport.externalClaimsEnabled {
+        didSet {
+            saveChange(\.externalClaimsEnabled, from: oldValue) {
+                onExternalClaimsEnabledChanged?($0)
+            }
+        }
     }
 
     let statusBar = StatusBarSettings()

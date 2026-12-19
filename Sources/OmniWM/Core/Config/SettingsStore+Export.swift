@@ -34,6 +34,7 @@ extension SettingsStore {
             preventSleepEnabled: preventSleepEnabled,
             updateChecksEnabled: updateChecksEnabled,
             ipcEnabled: ipcEnabled,
+            externalClaimsEnabled: externalClaimsEnabled,
             gestures: gestures.export(),
             statusBar: statusBar.export(),
             statusMenu: statusMenu.export(),
@@ -67,6 +68,7 @@ extension SettingsStore {
         updateChecksEnabled = export.updateChecksEnabled
         tileSettingsWindow = export.tileSettingsWindow
         ipcEnabled = export.ipcEnabled
+        externalClaimsEnabled = export.externalClaimsEnabled
         gestures.apply(export.gestures)
         statusBar.apply(export.statusBar)
         statusMenu.apply(export.statusMenu)
