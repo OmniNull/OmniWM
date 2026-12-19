@@ -250,6 +250,15 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup-swift
+      - name: Check debugger launch before building the audit
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          /usr/sbin/DevToolsSecurity -status
+          probe="$RUNNER_TEMP/arc-debugger-probe"
+          printf 'int main(void) { return 0; }\n' | ~/.swiftly/bin/clang -x c - -o "$probe"
+          ~/.swiftly/bin/lldb --batch -o 'breakpoint set -n main' -o run -o continue -- "$probe" | tee "$probe.log"
+          grep -Fq 'exited with status = 0' "$probe.log"
       - uses: ./.github/actions/setup-lix
         with:
           make-target: setup

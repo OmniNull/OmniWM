@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import os
 import re
 import subprocess
 import sys
+import time
+from functools import partial
 from pathlib import Path
 
 
@@ -1311,20 +1314,30 @@ def check_costs(output):
                 sys.exit(f"{route}: expected {metric}={allowed}, got {actual}. {ownership}")
 
 
-def debugger_output(lldb, binary, fixture, option, commands):
+GITHUB_DEBUGGER_BASELINE_SECONDS = 67
+
+
+def debugger_output(lldb, binary, fixture, option, commands, *, deadline):
     args = [lldb, "--batch"]
     for command in commands:
         args.extend(("-o", command))
     print(f"Starting LLDB probe {option}", flush=True)
-    result = subprocess.run(args + ["--", binary, fixture, option],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    remaining = None if deadline is None else deadline - time.monotonic()
+    if remaining is not None and remaining <= 0:
+        sys.exit(f"LLDB time budget exhausted before {option}")
+    try:
+        result = subprocess.run(args + ["--", binary, fixture, option], timeout=remaining,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    except subprocess.TimeoutExpired as error:
+        output = (error.stdout or b"").decode(errors="replace")
+        sys.exit(f"LLDB probes exceeded {GITHUB_DEBUGGER_BASELINE_SECONDS}s during {option}\n{output}")
     if result.returncode or "exited with status = 0" not in result.stdout:
         sys.exit(result.stdout)
     return result.stdout
 
 
-def check_workspace_result_reads(lldb, binary, fixture):
-    output = debugger_output(lldb, binary, fixture, "--workspace-keys", (
+def check_workspace_result_reads(binary, probe):
+    output = probe("--workspace-keys", (
         "settings set target.inline-breakpoint-strategy always",
         f'breakpoint set -s {binary.name} -f CommandHandler+Actions.swift -m false -p "controller[.]activeWorkspace[(][)]" -G true',
         "breakpoint set -s libScriptARC.dylib -n script_arc_end -G true",
@@ -1362,21 +1375,21 @@ def line_probe(source, marker):
     return f"-f {source} -l {lines[0]} -m false"
 
 
-def check_delivery(lldb, binary, fixture):
+def check_delivery(binary, probe):
     probes = [
         '-f ConfigScriptEventObservers+WindowState.swift -p "let event = ConfigScriptWindowTitle"',
         '-f ConfigScriptCallbackQueue.swift -p "let key = WindowStateKey.window\\(\\.windowTitle,"',
         line_probe("ConfigScriptReadSnapshot.swift", "let limit = sections * ConfigScriptSnapshot.byteLimit"),
     ]
     commands = ["settings set target.inline-breakpoint-strategy always"]
-    for probe in probes:
-        commands.append(f"breakpoint set -s {binary.name} {probe} -G true")
+    for location in probes:
+        commands.append(f"breakpoint set -s {binary.name} {location} -G true")
     listing = "breakpoint list " + " ".join(str(i) for i in range(1, len(probes) + 1))
     commands += [
         "breakpoint set -n script_arc_checkpoint", "run", listing,
         "continue", listing, "continue",
     ]
-    output = debugger_output(lldb, binary, fixture, "--observe-delivery", commands)
+    output = probe("--observe-delivery", commands)
     reports = re.findall(re.escape("(lldb) " + listing) + r"\n(.+?)(?=\(lldb\) continue)", output, re.S)
     if len(reports) != 2:
         sys.exit(output)
@@ -1396,7 +1409,7 @@ def check_delivery(lldb, binary, fixture):
             sys.exit(f"{label} expected {expected}, observed {counts}\n" + report)
 
 
-def check_detail_platform_reads(lldb, binary, fixture):
+def check_detail_platform_reads(probe):
     probes = (
         ("AX", "AXUIElementCopyAttributeValue"),
         ("SkyLight", "SLSMainConnectionID"),
@@ -1422,7 +1435,7 @@ def check_detail_platform_reads(lldb, binary, fixture):
     listing = "breakpoint list " + " ".join(map(str, numbers))
     for _ in scopes:
         commands.extend((listing, "continue", listing, "continue"))
-    output = debugger_output(lldb, binary, fixture, "--details-platform", commands)
+    output = probe("--details-platform", commands)
     reports = re.findall(re.escape("(lldb) " + listing) + r"\n(.+?)(?=\(lldb\) continue)", output, re.S)
     if len(reports) != 2 * len(scopes):
         sys.exit("Missing detail platform scope boundaries\n" + output)
@@ -1444,6 +1457,8 @@ def check_detail_platform_reads(lldb, binary, fixture):
 if __name__ == "__main__":
     check_costs(Path(sys.argv[4]).read_text())
     lldb, binary, fixture = map(Path, sys.argv[1:4])
-    check_delivery(lldb, binary, fixture)
-    check_workspace_result_reads(lldb, binary, fixture)
-    check_detail_platform_reads(lldb, binary, fixture)
+    deadline = time.monotonic() + GITHUB_DEBUGGER_BASELINE_SECONDS if os.getenv("GITHUB_ACTIONS") == "true" else None
+    probe = partial(debugger_output, lldb, binary, fixture, deadline=deadline)
+    check_delivery(binary, probe)
+    check_workspace_result_reads(binary, probe)
+    check_detail_platform_reads(probe)
