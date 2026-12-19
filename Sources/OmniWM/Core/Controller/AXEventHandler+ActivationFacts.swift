@@ -64,6 +64,7 @@ extension AXEventHandler {
             handleAbsentActivationWindow(facts, requestDisposition: requestDisposition, controller: controller)
             return
         }
+        guard !ExternalClaimGate.shared.claims(window: axRef) else { return }
         let token = canonicalObservedWindowToken(pid: pid, axRef: axRef)
         let observation = ResolvedFocusedActivation(facts: facts, focusedWindow: focusedWindow, token: token)
         guard acceptsResolvedFocusedActivation(observation, controller: controller) else { return }
