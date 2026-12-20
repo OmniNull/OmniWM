@@ -138,7 +138,8 @@ extension AXEventHandler {
             )
         case .identityRebindPending:
             return .finished(.handled)
-        case .externallyHeld:
+        case let .externallyHeld(heldToken, _):
+            recordClaimedWindowAsExternalFocus(heldToken, controller: controller)
             return .finished(.handled)
         case let .pending(pendingToken, pendingAXRef, reason):
             WindowAdmissionTrace.record(

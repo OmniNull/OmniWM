@@ -12,7 +12,7 @@ final class WindowFocusDispatcher {
     private let focus: @Sendable (pid_t, UInt32) -> Void
     private var submittedCount: UInt64 = 0
     private var completedCount: UInt64 = 0
-    private var pendingTargets: Set<WindowToken> = []
+    private var pendingTargets: [WindowToken: Int] = [:]
     private var waiters: [(sequence: UInt64, work: @MainActor () -> Void)] = []
 
     init(
@@ -26,7 +26,7 @@ final class WindowFocusDispatcher {
     func submit(pid: pid_t, windowId: UInt32) {
         guard !ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: pid) else { return }
         submittedCount &+= 1
-        pendingTargets.insert(WindowToken(pid: pid, windowId: Int(windowId)))
+        pendingTargets[WindowToken(pid: pid, windowId: Int(windowId)), default: 0] += 1
         let tracing = WindowFocusDispatchTrace.shared.isActive
         let enqueuedNs = tracing ? DispatchTime.now().uptimeNanoseconds : 0
         let focus = focus
@@ -72,12 +72,15 @@ final class WindowFocusDispatcher {
     }
 
     func hasPendingSubmission(ownerPID: pid_t, windowID: Int) -> Bool {
-        pendingTargets.contains(WindowToken(pid: ownerPID, windowId: windowID))
+        pendingTargets[WindowToken(pid: ownerPID, windowId: windowID), default: 0] > 0
     }
 
     private func completeSubmission(pid: pid_t, windowId: UInt32) {
         completedCount &+= 1
-        pendingTargets.remove(WindowToken(pid: pid, windowId: Int(windowId)))
+        let token = WindowToken(pid: pid, windowId: Int(windowId))
+        if let count = pendingTargets[token] {
+            pendingTargets[token] = count > 1 ? count - 1 : nil
+        }
         while let waiter = waiters.first, waiter.sequence <= completedCount {
             waiters.removeFirst()
             waiter.work()

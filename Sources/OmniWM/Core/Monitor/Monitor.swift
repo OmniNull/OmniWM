@@ -119,18 +119,25 @@ struct Monitor: Identifiable, Hashable {
     static func current() -> [Monitor] {
         let monitors = allCurrentDisplays()
         let mainDisplayId = monitors.first(where: \.isMain)?.displayId
-        let eligible = monitors.filter { monitor in
+        return discardingAmbiguousDisplayUUIDs(in: unclaimedDisplays(
+            monitors, mainDisplayID: mainDisplayId
+        ))
+    }
+
+    static func unclaimedDisplays(
+        _ monitors: [Monitor], mainDisplayID: UInt32?
+    ) -> [Monitor] {
+        monitors.filter { monitor in
             !ExternalClaimGate.shared.claims(
                 displayID: monitor.displayId,
                 uuid: monitor.displayUUID.flatMap(UUID.init(uuidString:)),
-                mainDisplayID: mainDisplayId
+                mainDisplayID: mainDisplayID
             )
         }
-        return discardingAmbiguousDisplayUUIDs(in: eligible)
     }
 
     static func rawCurrent() -> [Monitor] {
-        discardingAmbiguousDisplayUUIDs(in: allCurrentDisplays())
+        allCurrentDisplays()
     }
 
     private static func allCurrentDisplays() -> [Monitor] {

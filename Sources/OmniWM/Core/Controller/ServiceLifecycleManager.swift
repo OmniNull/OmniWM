@@ -168,6 +168,9 @@ final class ServiceLifecycleManager {
         controller.shellAppWindowManager.admitPendingSettingsWindow()
         controller.surfaceReconciler.retryInactiveDimmingRestores()
         performStartupRefresh()
+        controller.externalClaimCoordinator.handleClaimsChanged(
+            revision: controller.externalClaimCoordinator.snapshot.revision
+        )
         controller.externalClaimCoordinator.scheduleAcknowledgements()
         startSecureInputMonitor()
     }

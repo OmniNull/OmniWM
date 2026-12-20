@@ -212,6 +212,9 @@ final class SkyLight {
     func batchMoveWindows(
         _ positions: [(windowId: UInt32, origin: CGPoint)]
     ) -> TransactionSubmissionResult {
+        let positions = positions.filter {
+            !ExternalClaimGate.shared.claimsAnyWindow(windowID: $0.windowId)
+        }
         guard !positions.isEmpty else { return .submitted }
         let result: TransactionSubmissionResult
         if let transaction = activeScopedTransaction() {

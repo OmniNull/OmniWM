@@ -64,8 +64,11 @@ extension AXEventHandler {
             handleAbsentActivationWindow(facts, requestDisposition: requestDisposition, controller: controller)
             return
         }
-        guard !ExternalClaimGate.shared.claims(window: axRef) else { return }
         let token = canonicalObservedWindowToken(pid: pid, axRef: axRef)
+        guard !ExternalClaimGate.shared.claims(window: axRef) else {
+            recordClaimedWindowAsExternalFocus(token, controller: controller)
+            return
+        }
         let observation = ResolvedFocusedActivation(facts: facts, focusedWindow: focusedWindow, token: token)
         guard acceptsResolvedFocusedActivation(observation, controller: controller) else { return }
         controller.workspaceManager.setSystemModalFocus(focusedWindow.isSystemModalSurface ? token : nil)
@@ -95,6 +98,13 @@ extension AXEventHandler {
             origin: facts.origin,
             requestDisposition: requestDisposition
         )
+    }
+
+    func recordClaimedWindowAsExternalFocus(_ token: WindowToken, controller: WMController) {
+        _ = controller.workspaceManager.recordExternalFocus(
+            pid: token.pid, windowId: token.windowId
+        )
+        controller.surfaceReconciler.noteRestackOccurred()
     }
 
     private func handleTrackedActivationFacts(

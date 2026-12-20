@@ -93,6 +93,10 @@ extension AXManager {
             if ExternalClaimGate.shared.claims(window: target.expectedWindow) {
                 rejectInWorkspaceFrameSettlements(target)
                 cancelPendingFrameRetry(for: windowId)
+                let cancellation = frameLedger.cancelFrameJob(pid: pid, windowId: windowId)
+                for delivery in cancellation.deliveries {
+                    delivery.deliver()
+                }
                 continue
             }
             if inactiveWorkspaceWindowIds.contains(windowId) {

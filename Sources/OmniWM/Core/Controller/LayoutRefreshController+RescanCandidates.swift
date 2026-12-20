@@ -119,7 +119,9 @@ extension LayoutRefreshController {
             scratchpadAdmission, window: window, admitted: admitted,
             admittedToken: admittedToken, arrival: arrival
         )
-        context.controller.externalClaimCoordinator.consumeRestoreHint(for: window.identity.token)
+        context.controller.externalClaimCoordinator.consumeRestoreHint(
+            for: window.identity.token, axRef: window.candidate.axRef
+        )
         progress.seenKeys.insert(admittedToken)
     }
 

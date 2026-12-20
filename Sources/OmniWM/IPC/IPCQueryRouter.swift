@@ -209,8 +209,9 @@ final class IPCQueryRouter {
             .id
         let managed = controller.workspaceManager.monitors
         let managedIDs = Set(managed.map(\.id))
-        let mainDisplayID = CGMainDisplayID()
-        let claimedConnected = Monitor.rawCurrent().filter { monitor in
+        let claimCoordinator = controller.externalClaimCoordinator
+        let mainDisplayID = claimCoordinator.mainDisplayIDProvider()
+        let claimedConnected = claimCoordinator.rawMonitorProvider().filter { monitor in
             !managedIDs.contains(monitor.id) && ExternalClaimGate.shared.claims(
                 displayID: monitor.displayId,
                 uuid: monitor.displayUUID.flatMap(UUID.init(uuidString:)),
@@ -447,7 +448,7 @@ extension IPCQueryRouter {
         }
 
         if selectors.managed == true {
-            let mainDisplayID = CGMainDisplayID()
+            let mainDisplayID = controller.externalClaimCoordinator.mainDisplayIDProvider()
             if ExternalClaimGate.shared.claims(
                 displayID: monitor.displayId,
                 uuid: monitor.displayUUID.flatMap(UUID.init(uuidString:)),

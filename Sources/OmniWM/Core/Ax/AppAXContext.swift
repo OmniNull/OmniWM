@@ -113,6 +113,10 @@ final class AppAXContext {
         _ = windowBindingEpoch.advance()
     }
 
+    func hasPendingRetryRaise(for windowId: Int) -> Bool {
+        pendingRetryRaise?.window.windowId == windowId
+    }
+
     func enqueueRetryRaise(
         _ window: AXWindowRef,
         job: RunLoopJob,

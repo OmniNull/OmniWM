@@ -17,8 +17,9 @@ struct IPCWindowRequestExecutor {
         if let refusal = controller.automationRefusal { return refusal }
         guard let address = IPCWindowOpaqueID.decode(request.windowId) else { return .invalidArguments }
         guard address.sessionToken == sessionToken else { return .staleWindowId }
+        guard let windowId = UInt32(exactly: address.windowId) else { return .invalidArguments }
         guard !ExternalClaimGate.shared.claims(
-            windowID: UInt32(address.windowId), ownerPID: address.pid
+            windowID: windowId, ownerPID: address.pid
         ) else { return .windowExternallyClaimed }
         guard let action = WindowAction(request) else { return .invalidArguments }
         return controller.performWindowAction(action, on: WindowToken(pid: address.pid, windowId: address.windowId))
