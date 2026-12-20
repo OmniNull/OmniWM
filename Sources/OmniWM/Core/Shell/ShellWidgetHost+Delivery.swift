@@ -105,7 +105,7 @@ extension ShellWidgetHost {
         refreshIslandData()
         if let popout, popout.key.placement == .bar, headless == nil, next[popout.key] == nil {
             closePopout()
-        } else if let popoutOpener, popoutOpener.placement == .bar, next[popoutOpener] == nil {
+        } else if let popoutOpener = popout?.opener, popoutOpener.placement == .bar, next[popoutOpener] == nil {
             closePopout()
         }
         if let drawer, drawer.sections.contains(where: { next[$0.key] == nil && drawerKeys[$0.widget] != $0.key }) {

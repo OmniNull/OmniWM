@@ -1044,73 +1044,72 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         function render(ctx) return ui.box{ w = 80, h = 10 } end
         function popout(ctx) return ui.box{ w = 50, h = 30 } end
         """.utf8).write(to: panel.appendingPathComponent("init.luau"))
+        let buttonSide: CGFloat = 10
         let clicker = shell.appendingPathComponent("widgets/clicker", isDirectory: true)
         try FileManager.default.createDirectory(at: clicker, withIntermediateDirectories: true)
         try Data("""
-        function render(ctx) return ui.box{ w = 10, h = 10, onClick = "shell toggle panel" } end
+        function render(ctx) return ui.box{ w = \(buttonSide), h = \(buttonSide), onClick = "shell toggle panel" } end
+        function popout(ctx) return render(ctx) end
         """.utf8).write(to: clicker.appendingPathComponent("init.luau"))
         try Data("return { profiles = { default = { trailing = { \"clicker\", \"panel\" } } } }\n".utf8)
             .write(to: shell.appendingPathComponent("shell.luau"))
         let manager = makeManager()
         defer { manager.cleanup() }
-        manager.apply([barSurface(on: display)])
+        let desired = barSurface(on: display)
+        manager.apply([desired])
         await waitForShellWidgets(manager, on: display, count: 2, loaded: "panel")
         await waitForShellWidgets(manager, on: display, count: 2, loaded: "clicker")
         let primary = try XCTUnwrap(manager.barsByMonitor[display.id]).primary
+        let barWidth = display.visibleFrame.width / 2
+        let barHeight = desired.snapshot.barHeight
         primary.panel.setFrame(
-            CGRect(x: display.visibleFrame.minX + 100, y: display.visibleFrame.maxY - 24, width: 200, height: 24),
+            CGRect(
+                x: display.visibleFrame.midX - barWidth / 2, y: display.visibleFrame.maxY - barHeight,
+                width: barWidth, height: barHeight
+            ),
             display: false
         )
         primary.hostingView.layoutSubtreeIfNeeded()
         let host = try XCTUnwrap(manager.shellHost)
         let clicked = try XCTUnwrap(host.widgets["clicker"])
         let bar = ShellBarKey(monitor: display.id)
-        func slot() throws -> CGRect {
-            try XCTUnwrap(
-                host.widgets["panel"]?.instances[bar]?.surface?.screenAnchor?.frame
-            )
-        }
         let surface = try XCTUnwrap(clicked.instances[bar]?.surface)
-        let handle = surface.element(at: CGPoint(x: 5, y: 5)) { _ in true }
+        let target = try XCTUnwrap(host.widgets["panel"]?.instances[bar]?.surface)
+        let center = CGPoint(x: buttonSide / 2, y: buttonSide / 2)
+        let handle = surface.element(at: center) { $0.action != 0 }
         XCTAssertNotEqual(handle, .none)
-        let button = surface.anchor(of: handle)
-        XCTAssertGreaterThan(abs(button.frame.midX - (try slot().midX)), 2)
-        let action = try XCTUnwrap(clicked.text.strings.firstIndex(of: "shell toggle panel"))
-        var click = ShellClick(
-            action: UInt32(action),
-            opensPopout: false,
-            anchor: button,
-            event: ShellEvent(button: .left, modifiers: [])
-        )
-        click.source = handle
+        let button = surface.anchor(of: handle).frame
+        XCTAssertFalse(try XCTUnwrap(target.screenAnchor).frame.contains(button.center))
+        func click(_ surface: ShellWidgetSurface) {
+            surface.press(at: center)
+            surface.release(at: center)
+        }
 
-        host.perform(click, view: .bar, key: bar, for: clicked)
-        XCTAssertEqual(host.popout?.widget, "panel")
-        XCTAssertEqual(host.popoutOpener, bar)
+        click(surface)
         let shown = try XCTUnwrap(host.popout)
+        XCTAssertEqual(shown.widget, "panel")
+        XCTAssertEqual(shown.opener, bar)
         await waitForApply(to: [shown.surface]) { shown.panel.isVisible }
-        let opened = shown.panel.frame
-        XCTAssertEqual(opened.midX, button.frame.midX, accuracy: 1)
-        primary.panel.setFrame(primary.panel.frame.offsetBy(dx: 300, dy: 0), display: false)
+        let pixel = 1 / screen.backingScaleFactor
+        XCTAssertEqual(shown.panel.frame.midX, button.midX, accuracy: pixel)
+        let delta = -barWidth / 4
+        primary.panel.setFrame(primary.panel.frame.offsetBy(dx: delta, dy: 0), display: false)
         shown.refreshAnchor()
-        XCTAssertEqual(shown.panel.frame.midX, opened.midX + 300, accuracy: 1)
-        host.perform(click, view: .bar, key: bar, for: clicked)
+        let moved = button.offsetBy(dx: delta, dy: 0)
+        XCTAssertEqual(shown.panel.frame.midX, moved.midX, accuracy: pixel)
+        XCTAssertTrue(shown.currentAnchor.frame.contains(moved.center))
+        XCTAssertFalse(shown.currentAnchor.frame.contains(button.center))
+        click(surface)
         XCTAssertNil(host.popout)
 
-        host.perform(click, view: .bar, key: bar, for: clicked)
-        host.popoutOpener = ShellBarKey(monitor: display.id, island: .secondary)
-        host.removeSurfaces(for: display.id, island: .secondary)
-        XCTAssertNil(host.popout)
-
-        host.perform(click, view: .bar, key: bar, for: clicked)
-        host.popoutOpener = ShellBarKey(monitor: display.id, placement: .island)
-        host.closeIslands()
-        XCTAssertNil(host.popout)
-
-        host.perform(click, view: .popout, key: bar, for: clicked)
-        XCTAssertEqual(host.popout?.widget, "panel")
-        XCTAssertEqual(host.popout?.anchor.frame, try slot())
-        XCTAssertNil(host.popoutOpener)
+        XCTAssertTrue(host.toggle("clicker", on: display.id))
+        let parent = try XCTUnwrap(host.popout)
+        await waitForApply(to: [parent.surface]) { parent.panel.isVisible }
+        click(parent.surface)
+        let child = try XCTUnwrap(host.popout)
+        XCTAssertEqual(child.widget, "panel")
+        XCTAssertEqual(child.currentAnchor.frame, try XCTUnwrap(target.screenAnchor).frame)
+        XCTAssertNil(child.opener)
         host.closePopout()
         XCTAssertNil(clicked.lastFailure)
     }
@@ -2906,6 +2905,107 @@ final class ShellWidgetClickTests: XCTestCase {
         }
     }
 
+    func testASplitBarToggleClosesWhenTheOpeningSliceIsRemoved() async throws {
+        executionTimeAllowance = failureBound
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.displayId == CGMainDisplayID() })
+        let main = Monitor.ID(displayId: CGMainDisplayID())
+        let buttonSide: CGFloat = 16
+        let button = CGPoint(x: buttonSide / 2, y: buttonSide / 2)
+        let secondary = ShellBarKey(monitor: main, island: .secondary)
+        var secondaryData = ShellBarData()
+        secondaryData.island = secondary.island
+        let harness = try harness("""
+        function render(ctx) return ui.box{ w = \(buttonSide), h = \(buttonSide), onClick = "shell toggle panel" } end
+        """, bars: [secondary: secondaryData, ShellBarKey(monitor: main, island: .active): ShellBarData()], files: [
+            "shell.luau": #"return { profiles = { default = { leading = { "panel" }, trailing = { "test" } } } }"#,
+            "widgets/panel/init.luau": """
+            function render(ctx) return ui.box{ w = 80, h = 10 } end
+            function popout(ctx) return ui.box{ w = 50, h = 30 } end
+            """
+        ])
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait("both bar slices") {
+            host.widgets["panel"]?.package != nil && host.widgets["test"]?.package != nil
+        }
+        let view = try XCTUnwrap(host.surfaceView(widget: "test", key: secondary, scale: screen.backingScaleFactor))
+        let bar = NSPanel(
+            contentRect: CGRect(
+                origin: screen.visibleFrame.center,
+                size: CGSize(width: buttonSide, height: buttonSide)
+            ),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+        )
+        bar.isReleasedWhenClosed = false
+        bar.contentView = view
+        defer { bar.close() }
+        let source = try XCTUnwrap(host.widgets["test"]?.instances[secondary]?.surface)
+        await waitForApply(to: [source]) { source.hasAction(at: button) }
+        click(source, at: button)
+        let shown = try XCTUnwrap(host.popout)
+        XCTAssertEqual(shown.opener, secondary)
+        XCTAssertEqual(shown.key.island, .active)
+        XCTAssertEqual(shown.currentAnchor.frame, source.anchor(of: source.layout.core.rootHandle).frame)
+        host.removeSurfaces(for: main, island: secondary.island)
+        XCTAssertNil(host.popout)
+    }
+
+    func testIslandOpenedPopoutClosesWhenItsIslandWindowIsReplacedOrClosed() async throws {
+        executionTimeAllowance = failureBound
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.displayId == CGMainDisplayID() })
+        let main = Monitor.ID(displayId: CGMainDisplayID())
+        let buttonSide: CGFloat = 16
+        let button = CGPoint(x: buttonSide / 2, y: buttonSide / 2)
+        let direct = CGPoint(x: button.x + buttonSide, y: button.y)
+        let panel = "function popout(ctx) return ui.box{ w = 50, h = 30 } end"
+        let harness = try harness("""
+        function render(ctx)
+            return ui.row{
+                ui.box{ w = \(buttonSide), h = \(buttonSide), onClick = "shell toggle panel" },
+                ui.box{ w = \(buttonSide), h = \(buttonSide), onClick = ui.popout }
+            }
+        end
+        \(panel)
+        """, bars: [ShellBarKey(monitor: main): ShellBarData()], files: [
+            "shell.luau": "return { profiles = { default = { trailing = { \"test\", \"panel\" } } } }",
+            "widgets/panel/init.luau": "function render(ctx) return ui.box{ w = 80, h = 10 } end\n" + panel
+        ])
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait("island root and popout") {
+            host.widgets["panel"]?.package != nil && host.widgets["test"]?.package != nil
+        }
+        let key = ShellBarKey(monitor: main, placement: .island)
+        host.config.island = ShellIslandConfig(root: "test", displays: .all)
+        func island(scale: CGFloat) throws -> ShellIsland {
+            let monitor = Monitor(
+                id: main, displayId: main.displayId, frame: screen.frame, visibleFrame: screen.visibleFrame,
+                hasNotch: false, backingScale: scale, name: screen.localizedName
+            )
+            host.updateIslands([DesiredIslandSurface(monitor: monitor, fullscreen: false)], level: .mainMenu)
+            return try XCTUnwrap(host.islandWindows[main])
+        }
+        let original = try island(scale: screen.backingScaleFactor)
+        await waitForApply(to: [original.surface]) { original.surface.hasAction(at: button) }
+        click(original.surface, at: button)
+        XCTAssertEqual(try XCTUnwrap(host.popout).opener, key)
+        let replacement = try island(scale: screen.backingScaleFactor == 1 ? 2 : 1)
+        XCTAssertFalse(replacement === original)
+        XCTAssertNil(host.popout)
+        await waitForApply(to: [replacement.surface]) { replacement.surface.hasAction(at: direct) }
+        click(replacement.surface, at: direct)
+        XCTAssertEqual(try XCTUnwrap(host.popout).key, key)
+        host.closeIslands()
+        XCTAssertNil(host.popout)
+
+        let reopened = try island(scale: screen.backingScaleFactor)
+        await waitForApply(to: [reopened.surface]) { reopened.surface.hasAction(at: button) }
+        click(reopened.surface, at: button)
+        XCTAssertEqual(try XCTUnwrap(host.popout).opener, key)
+        host.closeIslands()
+        XCTAssertNil(host.popout)
+    }
+
     func testRemovingAnIslandDropsOnlyItsSurfaces() async throws {
         executionTimeAllowance = failureBound
         let harness = try harness(
@@ -3630,6 +3730,8 @@ final class ShellWidgetClickTests: XCTestCase {
         try await layoutChanges.change()
         let surface = try harness.barSurface()
         XCTAssertEqual(ShellAction("shell menu"), .wm(.statusMenu))
+        XCTAssertEqual(ShellAction(" shell\tmenu "), .wm(.statusMenu))
+        XCTAssertNil(ShellAction("shell menu extra"))
 
         surface.press(at: CGPoint(x: 5, y: 5), button: .right)
         surface.release(at: CGPoint(x: 5, y: 5), event: ShellEvent(button: .right, modifiers: .option))

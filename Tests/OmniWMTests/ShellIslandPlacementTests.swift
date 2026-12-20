@@ -349,48 +349,6 @@ final class ShellIslandPlacementTests: XCTestCase {
     }
 }
 
-extension ShellIslandPlacementTests {
-    func testIslandOpenedPopoutClosesWhenItsIslandWindowIsReplacedOrClosed() throws {
-        let host = makeHost()
-        let root = state("lake")
-        host.widgets = [root.name: root]
-        host.config.island = ShellIslandConfig(root: root.name, displays: .all)
-        defer { host.closeIslands() }
-
-        let display = monitor(92116, notch: false)
-        let key = ShellBarKey(monitor: display.id, placement: .island)
-        host.updateIslands([DesiredIslandSurface(monitor: display, fullscreen: false)], level: .mainMenu)
-        let island = try XCTUnwrap(host.islandWindows[display.id])
-        let screen = try XCTUnwrap(NSScreen.main)
-        func open() {
-            host.popout = ShellPopout(
-                widget: root.name,
-                key: key,
-                anchor: ShellAnchor(
-                    frame: CGRect(x: screen.frame.midX, y: screen.frame.midY, width: 20, height: 20),
-                    level: .statusBar
-                ),
-                screen: screen,
-                resources: host.resources,
-                directories: [],
-                onDismiss: {}
-            )
-        }
-
-        open()
-        host.popoutOpener = key
-        root.instances[key]?.surface = nil
-        host.reconcileIslandWindows()
-        XCTAssertFalse(host.islandWindows[display.id] === island)
-        XCTAssertNil(host.popout)
-        XCTAssertNil(host.popoutOpener)
-
-        open()
-        host.closeIslands()
-        XCTAssertNil(host.popout)
-    }
-}
-
 @MainActor
 private final class BarSource {
     var bars: [ShellBarKey: ShellBarData] = [:]

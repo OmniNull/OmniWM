@@ -15,7 +15,7 @@ extension ShellWidgetHost {
 
     func removeSurfaces(for monitor: Monitor.ID, island: WorkspaceBarIslandSlice) {
         removeBarShaders(monitor: monitor, island: island)
-        if popoutOpener == ShellBarKey(monitor: monitor, island: island) { closePopout() }
+        if popout?.opener == ShellBarKey(monitor: monitor, island: island) { closePopout() }
         for state in widgets.values {
             let instance = state.instances[ShellBarKey(monitor: monitor, island: island)]
             if let surface = instance?.surface { releaseShellFocus(from: surface, restore: true) }

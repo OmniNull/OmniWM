@@ -41,10 +41,10 @@ extension ShellWidgetHost {
         return ShellEdgeHover.Open(drawer: spec, region: drawer.holdRegion)
     }
 
-    func toggle(_ name: String, on monitor: Monitor.ID, from origin: ShellPopoutOrigin? = nil) -> Bool {
+    func toggle(_ name: String, on monitor: Monitor.ID, from click: () -> ShellPopoutOrigin? = { nil }) -> Bool {
         if toggleDrawer(name, on: monitor) { return true }
         guard config.island?.root == name, widgets[name]?.declaration.hasPopout == false else {
-            return togglePopout(of: name, on: monitor, from: origin)
+            return togglePopout(of: name, on: monitor, from: click)
         }
         return toggleIsland(on: monitor)
     }
@@ -250,7 +250,6 @@ extension ShellWidgetHost {
         releaseShellFocus(from: popout.surface, restore: true)
         popout.surface.cancelInput()
         self.popout = nil
-        popoutOpener = nil
         finishClosing()
         let finished = popout.close(animated: animated) { [weak self, weak popout] in
             guard let self, closingPopout === popout else { return }

@@ -24,7 +24,6 @@ struct ShellCommandOrigin {
     var widget: String?
     var command: String?
     var island = false
-    var popout: ShellPopoutOrigin?
     var isCurrent: (@MainActor @Sendable () -> Bool)?
     var report: (@MainActor @Sendable (String) -> Void)?
 }
@@ -150,6 +149,10 @@ enum ShellAction: Equatable, Sendable {
     ]
 
     init?(_ text: String) {
+        if text == ShellRequest.statusMenuCommand {
+            self = .wm(.statusMenu)
+            return
+        }
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         if words.count == 3, words[0] == "shell", words[1] == "toggle" {
             self = .toggle(widget: words[2])
@@ -433,7 +436,6 @@ final class ShellWidgetHost {
     var reportedMissing: Set<String> = []
     var ownWidgets: Set<String> = []
     var headless: (widget: String, key: ShellBarKey)?
-    var popoutOpener: ShellBarKey?
     private(set) lazy var tooltip = ShellTooltip()
 
     init(

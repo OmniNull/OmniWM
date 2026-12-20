@@ -21,8 +21,7 @@ extension ShellWidgetHost {
         let next = islandPlacements(desiredIslands)
         guard next != islandData else { return false }
         islandData = next
-        let opener = popoutOpener ?? popout?.key
-        if let opener, opener.placement == .island, next[opener]?.surface?.visible != true {
+        if let opener = popout?.openingKey, opener.placement == .island, next[opener]?.surface?.visible != true {
             closePopout()
         }
         return true
@@ -116,12 +115,12 @@ extension ShellWidgetHost {
     }
 
     private func closePopout(openedFrom key: ShellBarKey) {
-        if (popoutOpener ?? popout?.key) == key { closePopout() }
+        if popout?.openingKey == key { closePopout() }
     }
 
     func closeIslands() {
         if let monitor = focusedIsland { releaseIslandFocus(on: monitor, restore: true) }
-        if (popoutOpener ?? popout?.key)?.placement == .island { closePopout() }
+        if popout?.openingKey.placement == .island { closePopout() }
         for island in islandWindows.values { island.close() }
         islandWindows.removeAll()
         updateIslandInputMonitoring()

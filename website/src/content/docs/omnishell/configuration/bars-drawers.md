@@ -65,7 +65,9 @@ For your own widgets, place `settings.luau` beside the effective `init.luau` to 
 
 ## Popouts
 
-An element with `onClick = ui.popout` opens its widget’s `popout(ctx)`. You can also use `popout = true`, or run `omniwmctl shell toggle <widget>`. On the focused display, the panel opens beneath the bar slot; a widget with no visible slot uses the top-right edge. An element in the bar whose `onClick` is `shell toggle <widget>` opens that widget's popout beside the element instead, as `ui.popout` does. Only one popout or drawer is open at a time.
+Use `onClick = ui.popout` or `popout = true` to open a widget’s own `popout(ctx)`. To open another widget’s panel, set `onClick = "shell toggle <widget>"` on a bar or island element. The panel opens beside the clicked element, follows it as it moves, and closes when you click it again or remove the bar or island.
+
+A toggle from a popout, a script using `omniwm.run`, or `omniwmctl shell toggle <widget>` opens the panel at the target widget’s bar slot. If the widget has no visible slot, the panel opens at the top-right edge of the display. Only one popout or drawer can be open at a time.
 
 Use stable element keys for interactive controls. The [UI elements](/omnishell/reference/ui-elements/) and [input reference](/omnishell/reference/input-motion/) describe callbacks and native controls. The [menu tutorial](/omnishell/guides/menus/) builds a popout with action rows and a submenu.
 

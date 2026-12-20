@@ -106,6 +106,15 @@ extension ShellWidgetHost {
             )
             return
         }
+        if view == .bar, case let .toggle(widget) = parsed {
+            runToggle(widget, on: key.monitor, for: state) {
+                ShellPopoutOrigin(
+                    key: key, anchor: click.anchor,
+                    source: ShellAnchorSource(surface: state.instances[key]?.surface, element: click.source)
+                )
+            }
+            return
+        }
         if view == .popout, case let .wm(request) = parsed, !request.isHiddenBarActivation {
             closePopout()
         }
@@ -117,12 +126,7 @@ extension ShellWidgetHost {
                 event: click.event,
                 widget: state.name,
                 command: command,
-                island: key.placement == .island,
-                popout: view == .bar ? ShellPopoutOrigin(
-                    key: key,
-                    anchor: click.anchor,
-                    source: ShellAnchorSource(surface: state.instances[key]?.surface, element: click.source)
-                ) : nil
+                island: key.placement == .island
             ),
             for: state
         )
@@ -133,14 +137,21 @@ extension ShellWidgetHost {
         case let .wm(request): onCommand(request, origin)
         case let .notifications(command): perform(command)
         case let .toggle(widget):
-            if !toggle(widget, on: origin.monitor, from: origin.popout) {
-                reportMissing("shell toggle: no available drawer, island or popout named \"\(widget)\"", for: state)
-            }
+            runToggle(widget, on: origin.monitor, for: state)
         case let .trigger(widget, name, value):
             if !trigger(widget, name: name, value: value) {
                 reportMissing("shell trigger: no widget named \"\(widget)\" with a trigger hook", for: state)
             }
         default: resources.perform(action)
+        }
+    }
+
+    private func runToggle(
+        _ widget: String, on monitor: Monitor.ID, for state: WidgetState,
+        from click: () -> ShellPopoutOrigin? = { nil }
+    ) {
+        if !toggle(widget, on: monitor, from: click) {
+            reportMissing("shell toggle: no available drawer, island or popout named \"\(widget)\"", for: state)
         }
     }
 
@@ -279,7 +290,7 @@ extension ShellWidgetHost {
         of name: String,
         on monitor: Monitor.ID,
         anchor explicit: ShellAnchor? = nil,
-        from origin: ShellPopoutOrigin? = nil,
+        from click: () -> ShellPopoutOrigin? = { nil },
         drawer: ShellPopoutDrawer? = nil
     ) -> Bool {
         guard let state = widgets[name], state.declaration.hasPopout else { return false }
@@ -287,15 +298,23 @@ extension ShellWidgetHost {
             closePopout()
             return true
         }
-        let keys = WorkspaceBarIslandSlice.allCases.map { ShellBarKey(monitor: monitor, island: $0) }
-            .filter { state.instances[$0] != nil }
-        let anchored = keys.lazy.compactMap { key in
-            state.instances[key]?.surface?.screenAnchor.map { (key, $0) }
-        }.first
+        let origin = click()
+        var first: ShellBarKey?
+        var anchored: (ShellBarKey, ShellAnchor)?
+        for island in WorkspaceBarIslandSlice.allCases {
+            let key = ShellBarKey(monitor: monitor, island: island)
+            guard let instance = state.instances[key] else { continue }
+            if first == nil { first = key }
+            if origin != nil, state.instances.count == 1 { break }
+            if let anchor = instance.surface?.screenAnchor {
+                anchored = (key, anchor)
+                break
+            }
+        }
         guard let anchor = explicit ?? origin?.anchor ?? anchored?.1 ?? Self.edgeAnchor(on: monitor) else {
             return false
         }
-        guard let key = anchored?.0 ?? keys.first else {
+        guard let key = anchored?.0 ?? first else {
             closePopout()
             let key = ShellBarKey(monitor: monitor)
             headless = (state.name, key)
@@ -407,6 +426,7 @@ extension ShellWidgetHost {
             key: key,
             anchor: anchor,
             source: source,
+            opener: opener,
             edge: bars[opener ?? key].flatMap { WorkspaceBarPosition(rawValue: $0.style.position)?.popupEdge },
             screen: screen,
             resources: resources,
@@ -425,7 +445,6 @@ extension ShellWidgetHost {
         }
         connectMenu(popout.surface, key: key, state: state)
         self.popout = popout
-        popoutOpener = opener
         connectSurfaceFocus(popout.surface) { [weak self, weak popout] in self?.popout === popout }
         popout.onKeyboardFocus = { [weak self, weak popout] active in
             guard let self, let popout, self.popout === popout else { return }

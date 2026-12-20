@@ -72,8 +72,9 @@ final class ShellPopout {
     let widget: String
     let key: ShellBarKey
     let surface: ShellWidgetSurface
+    let opener: ShellBarKey?
     private let chrome: Chrome
-    let anchor: ShellAnchor
+    private let anchor: ShellAnchor
     private let source: ShellAnchorSource?
     private var placedAnchor: CGRect?
     private var closing = false
@@ -93,6 +94,7 @@ final class ShellPopout {
         key: ShellBarKey,
         anchor: ShellAnchor,
         source: ShellAnchorSource? = nil,
+        opener: ShellBarKey? = nil,
         edge: PopupAttachment.Edge? = nil,
         screen: NSScreen,
         resources: ShellResources,
@@ -106,6 +108,7 @@ final class ShellPopout {
         self.key = key
         self.anchor = anchor
         self.source = source
+        self.opener = opener
         self.edge = edge
         self.screen = screen
         self.resources = resources
@@ -198,19 +201,6 @@ final class ShellPopout {
         case .popover: return contains(screenPoint: point)
         case let .drawer(drawer): return drawer.contains(screenPoint: point)
         }
-    }
-
-    private var currentAnchor: ShellAnchor {
-        source.flatMap { $0.surface?.liveAnchor(of: $0.element) } ?? anchor
-    }
-
-    func refreshAnchor() {
-        guard case let .popover(panel) = chrome, !closing, panel.isVisible, let placedAnchor,
-              currentAnchor.frame != placedAnchor
-        else {
-            return
-        }
-        place(panel, size: surface.naturalSize, morph: nil)
     }
 
     func apply(_ output: [UInt8], text: ShellTextStore, gestureAcknowledgement: UInt64 = 0) -> Bool {
@@ -389,6 +379,23 @@ final class ShellPopout {
 }
 
 extension ShellPopout {
+    var openingKey: ShellBarKey {
+        opener ?? key
+    }
+
+    var currentAnchor: ShellAnchor {
+        source.flatMap { $0.surface?.liveAnchor(of: $0.element) } ?? anchor
+    }
+
+    func refreshAnchor() {
+        guard case let .popover(panel) = chrome, !closing, panel.isVisible, let placedAnchor,
+              currentAnchor.frame != placedAnchor
+        else {
+            return
+        }
+        place(panel, size: surface.naturalSize, morph: nil)
+    }
+
     static func attachment(anchor: ShellAnchor, edge: PopupAttachment.Edge?, screen: CGRect) -> PopupAttachment {
         guard let edge, let container = anchor.container else {
             return PopupAttachment(sourceFrame: anchor.frame, edge: anchor.frame.midY > screen.midY ? .below : .above)
