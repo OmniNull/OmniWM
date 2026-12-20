@@ -312,7 +312,8 @@ final class ExternalClaimStore: @unchecked Sendable {
             generation: document.generation,
             displayReservations: document.displayReservations,
             displays: document.displays,
-            windows: document.windows
+            windows: document.windows,
+            windowOwnerReservations: document.windowOwnerReservations
         )
     }
 

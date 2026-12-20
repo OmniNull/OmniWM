@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import ApplicationServices
 import Foundation
 @testable import OmniWM
 import OmniWMExternalClaims
@@ -104,6 +105,58 @@ final class ExternalClaimWithholdingTests: XCTestCase {
         XCTAssertEqual(coordinator.pendingAdoptionCount, 0)
         XCTAssertEqual(coordinator.restoreHint(for: token)?.workspaceId, workspace)
         XCTAssertEqual(coordinator.restoreHint(for: token)?.mode, .tiling)
+    }
+
+    func testWindowOwnerReservationHoldsOnlyANewAdmission() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "OmniWMExternalClaimWithholdingTests/\(UUID().uuidString)/external-claims")
+        let store = ExternalClaimStore(paths: ExternalClaimPaths(rootDirectory: root))
+        let fixture = try NiriGatherFixture(
+            prefix: "owner-reservation-hold",
+            monitors: [NiriGatherFixture.monitor(displayId: 113)],
+            workspaces: [.init(
+                name: "1", layoutType: .niri,
+                monitor: NiriGatherFixture.monitor(displayId: 113)
+            )]
+        )
+        let coordinator = ExternalClaimCoordinator(controller: fixture.controller, store: store)
+        coordinator.setEnabled(true)
+        defer {
+            coordinator.setEnabled(false)
+            ExternalClaimGate.shared.install(.empty)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let owner = getpid()
+        let session = try XCTUnwrap(coordinator.currentSession)
+        let document = ExternalClaimDocument(
+            session: session,
+            producer: ExternalClaimProducerIdentity(
+                id: UUID(),
+                pid: owner,
+                startTime: try XCTUnwrap(ExternalClaimStartTime.current(pid: owner)),
+                name: "Owner Reservation Test"
+            ),
+            generation: 1,
+            windowOwnerReservations: [
+                ExternalClaimWindowOwnerReservation(token: UUID(), ownerPID: owner)
+            ]
+        )
+        try ExternalClaimFiles.writeAtomically(
+            JSONEncoder().encode(document),
+            to: store.claimPaths.claim(producerID: document.producer.id)
+        )
+        coordinator.applyAcceptedSnapshot(store.refreshNow())
+        let token = WindowToken(pid: owner, windowId: 999_999)
+        let axRef = AXWindowRef(
+            element: AXUIElementCreateApplication(owner), windowId: token.windowId
+        )
+        XCTAssertFalse(coordinator.holdIfClaimed(
+            token: token, axRef: axRef, allowingOwnerReservation: false
+        ))
+        XCTAssertTrue(coordinator.holdIfClaimed(
+            token: token, axRef: axRef, allowingOwnerReservation: true
+        ))
+        XCTAssertEqual(coordinator.heldWindowCount, 1)
     }
 
     func testClaimedDwindleWindowLeavesLayoutAndWorkspaceModel() throws {

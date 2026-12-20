@@ -87,6 +87,20 @@ public struct ExternalClaimWindow: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+public struct ExternalClaimWindowOwnerReservation: Codable, Equatable, Hashable, Sendable {
+    public let token: UUID
+    public let ownerPID: pid_t
+
+    public init(token: UUID, ownerPID: pid_t) {
+        self.token = token
+        self.ownerPID = ownerPID
+    }
+
+    public func matches(ownerPID: pid_t) -> Bool {
+        self.ownerPID == ownerPID
+    }
+}
+
 public struct ExternalClaimDisplayReservation: Codable, Equatable, Hashable, Sendable {
     public let token: UUID
     public let vendorID: UInt32
@@ -141,6 +155,7 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
     public let displayReservations: [ExternalClaimDisplayReservation]
     public let displays: [ExternalClaimDisplay]
     public let windows: [ExternalClaimWindow]
+    public let windowOwnerReservations: [ExternalClaimWindowOwnerReservation]
 
     enum CodingKeys: String, CodingKey {
         case protocolName = "protocol"
@@ -151,6 +166,7 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
         case displayReservations
         case displays
         case windows
+        case windowOwnerReservations
     }
 
     public init(
@@ -160,6 +176,7 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
         displayReservations: [ExternalClaimDisplayReservation] = [],
         displays: [ExternalClaimDisplay] = [],
         windows: [ExternalClaimWindow] = [],
+        windowOwnerReservations: [ExternalClaimWindowOwnerReservation] = [],
         protocolName: String = ExternalClaimProtocol.name,
         version: Int = ExternalClaimProtocol.version
     ) {
@@ -171,6 +188,24 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
         self.displayReservations = displayReservations
         self.displays = displays
         self.windows = windows
+        self.windowOwnerReservations = windowOwnerReservations
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        protocolName = try values.decode(String.self, forKey: .protocolName)
+        version = try values.decode(Int.self, forKey: .version)
+        session = try values.decode(UUID.self, forKey: .session)
+        producer = try values.decode(ExternalClaimProducerIdentity.self, forKey: .producer)
+        generation = try values.decode(UInt64.self, forKey: .generation)
+        displayReservations = try values.decode(
+            [ExternalClaimDisplayReservation].self, forKey: .displayReservations
+        )
+        displays = try values.decode([ExternalClaimDisplay].self, forKey: .displays)
+        windows = try values.decode([ExternalClaimWindow].self, forKey: .windows)
+        windowOwnerReservations = try values.decodeIfPresent(
+            [ExternalClaimWindowOwnerReservation].self, forKey: .windowOwnerReservations
+        ) ?? []
     }
 
     public static func decode(from data: Data) throws -> ExternalClaimDocument {
@@ -200,6 +235,9 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
         guard windows.count <= ExternalClaimProtocol.maxWindowEntries else {
             throw ExternalClaimValidationError.tooManyWindowEntries(windows.count)
         }
+        guard windowOwnerReservations.count <= ExternalClaimProtocol.maxWindowEntries else {
+            throw ExternalClaimValidationError.tooManyWindowEntries(windowOwnerReservations.count)
+        }
 
         var reservationsByToken: [UUID: ExternalClaimDisplayReservation] = [:]
         for reservation in displayReservations {
@@ -211,6 +249,12 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
             }
             reservationsByToken[reservation.token] = reservation
         }
+        var ownerTokens: Set<UUID> = []
+        for reservation in windowOwnerReservations {
+            guard ownerTokens.insert(reservation.token).inserted else {
+                throw ExternalClaimValidationError.duplicateReservationToken(reservation.token)
+            }
+        }
 
         return ExternalClaimDocument(
             session: session,
@@ -219,6 +263,7 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
             displayReservations: unique(displayReservations),
             displays: unique(displays),
             windows: unique(windows),
+            windowOwnerReservations: unique(windowOwnerReservations),
             protocolName: protocolName,
             version: version
         )
@@ -235,24 +280,39 @@ public struct ExternalClaimCapability: Codable, Equatable, Sendable {
     public let versions: [Int]
     public let session: UUID
     public let claimsDirectory: String
+    /// This provider withholds a newly admitted window from an owner PID
+    /// while that owner has a live window-owner reservation.
+    public let windowOwnerReservations: Bool
 
     enum CodingKeys: String, CodingKey {
         case protocolName = "protocol"
         case versions
         case session
         case claimsDirectory
+        case windowOwnerReservations
     }
 
     public init(
         session: UUID,
         versions: [Int] = [ExternalClaimProtocol.version],
         claimsDirectory: String = ExternalClaimProtocol.claimsDirectory,
-        protocolName: String = ExternalClaimProtocol.name
+        protocolName: String = ExternalClaimProtocol.name,
+        windowOwnerReservations: Bool = true
     ) {
         self.protocolName = protocolName
         self.versions = versions
         self.session = session
         self.claimsDirectory = claimsDirectory
+        self.windowOwnerReservations = windowOwnerReservations
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        protocolName = try values.decode(String.self, forKey: .protocolName)
+        versions = try values.decode([Int].self, forKey: .versions)
+        session = try values.decode(UUID.self, forKey: .session)
+        claimsDirectory = try values.decode(String.self, forKey: .claimsDirectory)
+        windowOwnerReservations = try values.decodeIfPresent(Bool.self, forKey: .windowOwnerReservations) ?? false
     }
 
     public var supportsCurrentVersion: Bool {

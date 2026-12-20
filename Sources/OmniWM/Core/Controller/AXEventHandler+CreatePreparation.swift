@@ -53,7 +53,9 @@ extension AXEventHandler {
         else {
             return .pending(token: token, axRef: nil, reason: .axWindowMissing)
         }
-        if controller.externalClaimCoordinator.holdIfClaimed(token: token, axRef: axRef) {
+        if controller.externalClaimCoordinator.holdIfClaimed(
+            token: token, axRef: axRef, allowingOwnerReservation: true
+        ) {
             return .externallyHeld(token: token, axRef: axRef)
         }
         if let existingEntry = controller.workspaceManager.entry(forWindowId: Int(windowId)) {

@@ -12,8 +12,13 @@ extension LayoutRefreshController {
     ) {
         guard let identity = prepareFullRescanCandidateIdentity(candidate, context: context, progress: &progress)
         else { return }
+        let freshCreate = context.controller.axEventHandler.pendingCreatePlacementContext(
+            for: candidate.windowId
+        ) != nil
         if context.controller.externalClaimCoordinator.holdIfClaimed(
-            token: identity.token, axRef: candidate.axRef
+            token: identity.token,
+            axRef: candidate.axRef,
+            allowingOwnerReservation: freshCreate
         ) {
             progress.seenKeys.insert(identity.token)
             return

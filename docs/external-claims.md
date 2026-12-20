@@ -42,13 +42,17 @@ The capability file exists only while claims are enabled:
   "protocol": "omniwm.external-claims",
   "versions": [1],
   "session": "5A687D68-7F73-4702-B9C1-813B36804EF2",
-  "claimsDirectory": "v1/claims"
+  "claimsDirectory": "v1/claims",
+  "windowOwnerReservations": true
 }
 ```
 
 A producer reads the capability before using this transport. It must check that
 the capability still exists and carries a supported version before every action
 that relies on a claim. A missing capability withdraws cached authority.
+`windowOwnerReservations` is present on providers that support the optional
+window-owner reservation described below. A missing or false value means the
+producer must not rely on that field.
 
 OmniWM creates a new session UUID whenever the feature starts. A claim must echo
 that session. Files from an older session have no authority. The producer must
@@ -88,6 +92,9 @@ file in place. Removing its file withdraws all of its claims.
   ],
   "windows": [
     { "id": 9001, "ownerPID": 8123 }
+  ],
+  "windowOwnerReservations": [
+    { "token": "6F1C20D4-37AE-42EF-BDDF-4E4387939DE6", "ownerPID": 8123 }
   ]
 }
 ```
@@ -189,6 +196,24 @@ A previously managed window prefers its recorded workspace and mode while that
 workspace still exists. OmniWM otherwise returns to ordinary classification.
 The remaining layout is restored by the normal layout refresh.
 
+### New-window owner reservations
+
+The optional `windowOwnerReservations` array reserves the next windows an
+application instance will create. Each entry has a producer-owned `token` and
+the application's `ownerPID`. Publish it in a generation and wait for its
+acknowledgement before asking the application to open a window. The
+acknowledgement confirms that OmniWM installed the reservation in its admission
+gate.
+
+The reservation affects only windows entering OmniWM's topology for the first
+time while the reservation is live. It does not hide, remove, or stop
+OmniWM from managing a window that was already tracked when the reservation was
+accepted. An admitted window stays held until a normal window claim covers it
+or the owner reservation ends. Removing the reservation needs no wait.
+Reservations grant no authority over windows that already exist, and they do
+not survive a new capability session. A producer republishes current
+reservations with the rest of its ownership in the new session.
+
 ## Acknowledgements and ordering
 
 OmniWM writes acknowledgements atomically to `v1/acks/<producer-id>.json`:
@@ -207,8 +232,8 @@ OmniWM writes acknowledgements atomically to `v1/acks/<producer-id>.json`:
 }
 ```
 
-A skipped entry can identify a display by `id`, a reservation by `token`, or a
-window by `id` and `ownerPID`. The `reason` is one of `mainDisplay`,
+A skipped entry can identify a display by `id`, a display reservation by
+`token`, or a window by `id` and `ownerPID`. The `reason` is one of `mainDisplay`,
 `windowNotPresent`, `ambiguousDisplayReservation`, `alreadyPresent`, or another
 diagnostic reason. A producer acts on a resource only when the acknowledgement
 has the current session, its exact generation, and `state: "applied"`, and the

@@ -10,6 +10,23 @@ struct ExternalClaimProducerState: Equatable, Sendable {
     let displayReservations: [ExternalClaimDisplayReservation]
     let displays: [ExternalClaimDisplay]
     let windows: [ExternalClaimWindow]
+    let windowOwnerReservations: [ExternalClaimWindowOwnerReservation]
+
+    init(
+        identity: ExternalClaimProducerIdentity,
+        generation: UInt64,
+        displayReservations: [ExternalClaimDisplayReservation],
+        displays: [ExternalClaimDisplay],
+        windows: [ExternalClaimWindow],
+        windowOwnerReservations: [ExternalClaimWindowOwnerReservation] = []
+    ) {
+        self.identity = identity
+        self.generation = generation
+        self.displayReservations = displayReservations
+        self.displays = displays
+        self.windows = windows
+        self.windowOwnerReservations = windowOwnerReservations
+    }
 }
 
 struct ExternalClaimSnapshot: Equatable, Sendable {
@@ -20,6 +37,7 @@ struct ExternalClaimSnapshot: Equatable, Sendable {
     let displayReservations: [ExternalClaimDisplayReservation]
     let displays: [ExternalClaimDisplay]
     let windows: [ExternalClaimWindow]
+    let windowOwnerReservations: [ExternalClaimWindowOwnerReservation]
 
     init(revision: UInt64, producers: [ExternalClaimProducerState]) {
         self.revision = revision
@@ -41,6 +59,10 @@ struct ExternalClaimSnapshot: Equatable, Sendable {
         windows = Self.unique(
             producers.flatMap(\.windows),
             sortedBy: { $0.id == $1.id ? $0.ownerPID < $1.ownerPID : $0.id < $1.id }
+        )
+        windowOwnerReservations = Self.unique(
+            producers.flatMap(\.windowOwnerReservations),
+            sortedBy: { $0.token.uuidString < $1.token.uuidString }
         )
     }
 

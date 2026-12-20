@@ -10,7 +10,8 @@ import XCTest
 final class ExternalClaimGateTests: XCTestCase {
     private func snapshot(
         displays: [ExternalClaimDisplay] = [],
-        windows: [ExternalClaimWindow] = []
+        windows: [ExternalClaimWindow] = [],
+        windowOwnerReservations: [ExternalClaimWindowOwnerReservation] = []
     ) -> ExternalClaimSnapshot {
         let producer = ExternalClaimProducerState(
             identity: ExternalClaimProducerIdentity(
@@ -21,7 +22,8 @@ final class ExternalClaimGateTests: XCTestCase {
             generation: 1,
             displayReservations: [],
             displays: displays,
-            windows: windows
+            windows: windows,
+            windowOwnerReservations: windowOwnerReservations
         )
         return ExternalClaimSnapshot(revision: 1, producers: [producer])
     }
@@ -58,6 +60,40 @@ final class ExternalClaimGateTests: XCTestCase {
         XCTAssertFalse(gate.claims(windowID: 1, ownerPID: 2))
         XCTAssertFalse(gate.claimsAnyWindow(windowID: 1))
         XCTAssertFalse(gate.hasWindowClaims(ownerPID: 2))
+    }
+
+    func testWindowOwnerReservationHoldsAFirstAdmissionOnly() {
+        let owner = getpid()
+        let reservation = ExternalClaimWindowOwnerReservation(token: UUID(), ownerPID: owner)
+        let gate = ExternalClaimGate()
+        gate.install(
+            snapshot(windowOwnerReservations: [reservation]),
+            windowBindings: [:],
+            pendingWindowKeys: []
+        )
+        let window = AXWindowRef(
+            element: AXUIElementCreateApplication(owner), windowId: 101
+        )
+        // An already-tracked window is not swept into a reservation.
+        XCTAssertFalse(gate.claims(window: window))
+        XCTAssertFalse(gate.reserveNewWindowForOwner(window, ownerPID: owner + 1))
+        XCTAssertTrue(gate.reserveNewWindowForOwner(window, ownerPID: owner))
+        XCTAssertTrue(gate.claims(window: window))
+        XCTAssertTrue(gate.claims(windowID: 101, ownerPID: owner))
+        XCTAssertTrue(gate.claimsAnyWindow(windowID: 101))
+        XCTAssertTrue(gate.hasWindowClaims(ownerPID: owner))
+        XCTAssertFalse(gate.claims(windowID: 102, ownerPID: owner))
+
+        gate.install(
+            snapshot(windowOwnerReservations: [reservation]),
+            windowBindings: [:],
+            pendingWindowKeys: []
+        )
+        XCTAssertTrue(gate.claims(windowID: 101, ownerPID: owner))
+        gate.install(.empty, windowBindings: [:], pendingWindowKeys: [])
+        XCTAssertFalse(gate.claims(windowID: 101, ownerPID: owner))
+        XCTAssertFalse(gate.claimsAnyWindow(windowID: 101))
+        XCTAssertFalse(gate.hasWindowClaims(ownerPID: owner))
     }
 
     func testResolvedWindowBindingsAndPendingKeysControlTheGate() {

@@ -71,6 +71,22 @@ final class ExternalClaimModelsTests: XCTestCase {
         XCTAssertNoThrow(try ExternalClaimDocument.decode(from: data))
     }
 
+    func testDecodesWindowOwnerReservations() throws {
+        let token = UUID(uuidString: "6F1C20D4-37AE-42EF-BDDF-4E4387939DE6")!
+        let data = documentJSON(
+            extra: #", "windowOwnerReservations": [{"token": "6F1C20D4-37AE-42EF-BDDF-4E4387939DE6", "ownerPID": 8123}]"#
+        )
+        let document = try ExternalClaimDocument.decode(from: data)
+        XCTAssertEqual(
+            document.windowOwnerReservations,
+            [ExternalClaimWindowOwnerReservation(token: token, ownerPID: 8123)]
+        )
+        let capability = ExternalClaimCapability(session: UUID(), windowOwnerReservations: false)
+        XCTAssertFalse(try ExternalClaimCapability.decode(
+            from: JSONEncoder().encode(capability)
+        ).windowOwnerReservations)
+    }
+
     func testRejectsUnknownProtocolAndVersion() {
         XCTAssertThrowsError(try ExternalClaimDocument.decode(
             from: documentJSON(protocolName: "another.protocol")

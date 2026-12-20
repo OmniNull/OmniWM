@@ -279,7 +279,12 @@ final class ExternalClaimCoordinator {
     }
 
     @discardableResult
-    func holdIfClaimed(token: WindowToken, axRef: AXWindowRef) -> Bool {
+    func holdIfClaimed(
+        token: WindowToken,
+        axRef: AXWindowRef,
+        allowingOwnerReservation: Bool = false
+    ) -> Bool {
+        refreshBeforeAdmissionDecision()
         let key = ExternalClaimWindowKey(
             id: UInt32(axRef.windowId), ownerPID: token.pid
         )
@@ -290,8 +295,14 @@ final class ExternalClaimCoordinator {
             installResolvedGate(store.snapshot)
             return false
         }
-        guard ExternalClaimGate.shared.claims(window: axRef)
-        else { return false }
+        let claimed = ExternalClaimGate.shared.claims(window: axRef)
+        let ownerReserved = !claimed && allowingOwnerReservation
+            && controller?.workspaceManager.entry(forWindowId: token.windowId) == nil
+            && ExternalClaimGate.shared.reserveNewWindowForOwner(axRef, ownerPID: token.pid)
+        guard claimed || ownerReserved else { return false }
+        logger.debug(
+            "Held new window \(token.windowId) of pid \(token.pid), owner reservation: \(ownerReserved)"
+        )
         if let held = heldWindows[token], sameAXWindowIdentity(held.axRef, axRef) {
             return true
         }
@@ -301,6 +312,16 @@ final class ExternalClaimCoordinator {
             originalState: controller?.workspaceManager.entry(for: token)
         )
         return true
+    }
+
+    /// A producer can write a claim and the watcher can post its main-actor
+    /// callback after admission has already begun. The admission decision
+    /// reads the directory itself so the decision cannot use a stale snapshot.
+    private func refreshBeforeAdmissionDecision() {
+        guard isEnabled else { return }
+        let snapshot = store.refreshNow()
+        guard snapshot.revision != ExternalClaimGate.shared.snapshot().revision else { return }
+        applyAcceptedSnapshot(snapshot)
     }
 
     func withholdManagedWindowsIfNeeded() {
