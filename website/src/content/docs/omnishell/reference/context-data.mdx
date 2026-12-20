@@ -226,7 +226,7 @@ Use `reminders authorize` to request access, `reminders settings` to open Remind
 | `wifi authorize`, `wifi settings` | Ask for Location access, or open its privacy settings once asked; open the Wi-Fi settings |
 | `wifi scan`, `wifi join <id>` | Scan for networks, or join the network whose `ctx.data.wifiNetworks` entry has that `id`, falling back to Apple's join flow in Wi-Fi Settings |
 | `bluetooth authorize`, `bluetooth settings` | Ask for Bluetooth access, or open its privacy settings once asked; open the Bluetooth settings |
-| `shell toggle <name>` | Open or close a drawer or a widget's popout, or send the island root a `toggle` trigger |
+| `shell toggle <name>` | Open or close a drawer or a widget's popout (beside the element when clicked in the bar), or send the island root a `toggle` trigger |
 | `shell trigger <widget> <name> [value]` | Call that widget's `trigger(ctx, event)` on each of its instances, as `omniwmctl shell trigger` does |
 | `shell menu` | Open the OmniWM menu at the widget |
 | `hidden-bar activate <id>` | Click a Hidden Bar item |
