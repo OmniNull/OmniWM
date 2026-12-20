@@ -87,8 +87,12 @@ extension SkyLight {
     }
 
     func transactionHide(_ wid: UInt32) {
+        _ = transactionOrder(wid, .out)
+    }
+
+    func transactionOrder(_ wid: UInt32, _ order: SkyLightWindowOrder) -> Bool {
         withTransaction { transaction in
-            transactions.transactionOrderWindow(transaction, wid, SkyLightWindowOrder.out.rawValue, 0)
+            transactions.transactionOrderWindow(transaction, wid, order.rawValue, 0)
         }
     }
 }

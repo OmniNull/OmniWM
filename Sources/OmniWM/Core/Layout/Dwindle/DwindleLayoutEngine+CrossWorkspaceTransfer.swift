@@ -29,7 +29,7 @@ extension DwindleLayoutEngine {
     func visibleTiles(in workspaceId: WorkspaceDescriptor.ID) -> (any: Bool, fullscreen: Bool) {
         guard let state = existingState(for: workspaceId) else { return (false, false) }
         var hasVisibleTile = false
-        for leaf in state.root.collectAllLeaves() {
+        for leaf in state.leafByToken.values {
             guard let member = visibleMember(in: leaf.tile, excluding: state.excludedTokens) else { continue }
             if member.isFullscreen { return (true, true) }
             hasVisibleTile = true

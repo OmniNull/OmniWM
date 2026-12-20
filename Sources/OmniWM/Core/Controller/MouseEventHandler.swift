@@ -20,6 +20,7 @@ final class MouseEventHandler {
     var livePointer = LiveDragPointer()
     var liveDragSession: LiveDragSession?
     var liveCrossDisplayMove: LiveCrossDisplayMove?
+    var modifierDropPanel: ModifierDropPanel?
     var state = MouseInputState()
     var tapInputs = TapFilterInputs() {
         didSet {
@@ -98,6 +99,7 @@ final class MouseEventHandler {
         clearNativeTitleBarDrag()
         state.nativeResizeCorrectionsByWindowId.removeAll()
         cancelActiveMouseInteraction()
+        destroyModifierDropPanel()
         releaseEdgeResizeHold()
         tapInputs.capturedInteractionButton = nil
         tapInputs.capturedOtherMouseButton = nil

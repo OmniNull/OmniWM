@@ -195,6 +195,7 @@ struct MouseInputState {
     var resizeLayout: LayoutType?
     var modifierMouseResize: ModifierMouseResize?
     var moveLayout: LayoutType?
+    var modifierDropFrame: CGRect?
     var awaitsNativeTitleBarDragTarget = false
     var nativeTitleBarDragPressTimestamp: CGEventTimestamp?
     var nativeTitleBarDragFallbackToken: WindowToken?

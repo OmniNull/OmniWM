@@ -45,8 +45,18 @@ extension MouseEventHandler {
         else {
             return .sourceDisplay
         }
+        return classifyCrossDisplayDrop(
+            at: point, sourceToken: sourceToken, from: sourceWorkspaceId, to: monitor, controller: controller
+        )
+    }
+
+    func classifyCrossDisplayDrop(
+        at point: CGPoint, sourceToken: WindowToken, from sourceWorkspaceId: WorkspaceDescriptor.ID,
+        to monitor: Monitor, controller: borrowing WMController
+    ) -> MoveLocation {
+        let manager = controller.workspaceManager
         guard let workspaceId = manager.activeWorkspaceOrFirst(on: monitor.id)?.id,
-              !hasPendingNativeFullscreenTransition(at: point),
+              !manager.hasPendingNativeFullscreenTransition(in: workspaceId),
               !isPointerDisplayShowingFullscreenSpace(at: point)
         else {
             return .cancel
@@ -57,7 +67,7 @@ extension MouseEventHandler {
                 at: point,
                 in: workspaceId,
                 monitor: monitor,
-                movesGroup: controller.crossDisplayDragUnit(for: sourceToken, in: sourceWorkspaceId).isGroup
+                movesGroup: controller.crossDisplayDragGroup(for: sourceToken, in: sourceWorkspaceId) != nil
             )
         guard let resolved else { return .cancel }
         return .crossDisplay(CrossDisplayDrop(
@@ -74,14 +84,14 @@ extension MouseEventHandler {
         at point: CGPoint,
         in workspaceId: WorkspaceDescriptor.ID,
         monitor: Monitor,
-        movesGroup: Bool
+        movesGroup: @autoclosure () -> Bool
     ) -> (placement: CrossDisplayDrop.Placement, previewFrame: CGRect)? {
         guard let controller, let engine = controller.niriEngine else { return nil }
         let workingFrame = controller.niriInteractionGeometry(for: monitor).workingFrame
         guard workingFrame.contains(point) else { return nil }
         guard let hit = engine.hitTestMoveTarget(
                   point: point,
-                  excludingWindowId: NodeId(),
+                  excludingWindowId: nil,
                   allowsInsertion: true,
                   in: workspaceId
               ),
@@ -98,7 +108,7 @@ extension MouseEventHandler {
         if let step = direction.primaryStep(for: orientation) {
             return (.niriNewColumn(durableIndex: step > 0 ? columnIndex + 1 : columnIndex), preview)
         }
-        guard !movesGroup else { return (.workspace, workingFrame) }
+        guard !movesGroup() else { return (.workspace, workingFrame) }
         return (.niriStack(target: hit.token, after: direction.secondaryStep(for: orientation) == 1), preview)
     }
 

@@ -323,17 +323,17 @@ extension MouseEventHandler {
         state.nativeTitleBarDrag?.liveDragHandedOver = true
     }
 
-    func cancelLiveColumnDrag() {
+    func cancelLiveColumnDrag(refresh: Bool = true) {
         MouseTrace.record("live-drag cancel requested active=\(isLiveColumnDragActive)")
         guard isLiveColumnDragActive else { return }
         state.liveDragLayoutStart = nil
         endLiveDragSession()
         state.nativeTitleBarDrag?.liveDragDeclined = true
-        cancelLiveColumnMove()
+        cancelLiveColumnMove(refresh: refresh)
         controller?.niriLayoutHandler.scheduleOverflowCheck()
     }
 
-    private func cancelLiveColumnMove() {
+    private func cancelLiveColumnMove(refresh: Bool = true) {
         returnCarriedLiveColumnDragHome()
         guard let controller,
               let engine = controller.niriEngine,
@@ -346,7 +346,7 @@ extension MouseEventHandler {
         let cancelled = controller.workspaceManager.withNiriViewportState(for: move.workspaceId) { viewportState in
             engine.liveColumnMoveCancel(context: context, state: &viewportState)
         }
-        if cancelled {
+        if cancelled, refresh {
             refreshLiveColumnLayout(in: move.workspaceId, engine: engine)
         }
     }

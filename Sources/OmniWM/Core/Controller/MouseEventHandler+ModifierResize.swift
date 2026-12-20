@@ -94,6 +94,7 @@ extension MouseEventHandler {
 
     func handleModifierMouseMove(at location: CGPoint, released: Bool) {
         guard state.isMoving, state.activeInteractionSource == .mouse(.left), let controller else { return }
+        let showingDrop = state.modifierDropFrame != nil
         let workspace = state.moveLayout == .dwindle
             ? controller.dwindleEngine?.liveMoveWorkspaceId
             : controller.niriEngine?.liveColumnMove?.workspaceId
@@ -108,10 +109,19 @@ extension MouseEventHandler {
             return
         }
         let frame = monitor.frame
-        let point = CGPoint(
-            x: location.x.clamped(to: frame.minX ... (frame.maxX - 1)),
-            y: location.y.clamped(to: frame.minY ... (frame.maxY - 1))
-        )
+        var point = location
+        if !frame.contains(location) {
+            let monitors = manager.monitors
+            for index in monitors.indices where monitors[index].frame.contains(location) {
+                handleModifierCrossing(
+                    at: location, released: released, from: workspace, to: monitors[index], controller: controller
+                )
+                return
+            }
+            point.x = location.x.clamped(to: frame.minX ... (frame.maxX - 1))
+            point.y = location.y.clamped(to: frame.minY ... (frame.maxY - 1))
+        }
+        if showingDrop { hideModifierDrop() }
         if released {
             completeActiveMove(at: point)
         } else {

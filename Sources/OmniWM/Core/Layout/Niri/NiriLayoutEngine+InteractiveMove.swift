@@ -139,7 +139,7 @@ extension NiriLayoutEngine {
 
     func hitTestMoveTarget(
         point: CGPoint,
-        excludingWindowId: NodeId,
+        excludingWindowId: NodeId?,
         allowsInsertion: Bool = false,
         in workspaceId: WorkspaceDescriptor.ID
     ) -> MoveHoverTarget? {

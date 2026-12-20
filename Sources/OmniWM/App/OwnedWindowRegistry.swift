@@ -32,13 +32,15 @@ final class OwnedWindowRegistry {
         _ window: NSWindow,
         surfaceId: String,
         policy: SurfacePolicy,
+        visibilityProvider: (@MainActor () -> Bool)? = nil,
         regionProvider: (@MainActor () -> [CGRect])? = nil
     ) {
         surfaceCoordinator.register(
             window: window,
             id: surfaceId,
             policy: policy,
-            regionProvider: regionProvider
+            regionProvider: regionProvider,
+            visibilityProvider: visibilityProvider
         )
     }
 

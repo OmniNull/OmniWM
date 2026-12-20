@@ -108,13 +108,20 @@ extension WMController {
         return true
     }
 
-    func crossDisplayDragUnit(for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> CrossDisplayDragUnit {
+    func crossDisplayDragGroup(
+        for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID
+    ) -> (tile: DwindleTile, activeIndex: Int)? {
         guard settings.gestures.dwindleGroupDragAcrossDisplays == .group,
               workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle,
               let tile = dwindleEngine?.tile(containing: token, in: workspaceId),
               tile.members.count > 1,
               let activeIndex = tile.memberIndex(for: token)
-        else {
+        else { return nil }
+        return (tile, activeIndex)
+    }
+
+    func crossDisplayDragUnit(for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> CrossDisplayDragUnit {
+        guard let (tile, activeIndex) = crossDisplayDragGroup(for: token, in: workspaceId) else {
             return CrossDisplayDragUnit(tokens: [token], activeIndex: 0)
         }
         return CrossDisplayDragUnit(tokens: tile.members.map(\.token), activeIndex: activeIndex)

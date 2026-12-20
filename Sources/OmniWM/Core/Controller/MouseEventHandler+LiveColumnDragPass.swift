@@ -25,7 +25,7 @@ extension MouseEventHandler {
         updateLiveColumnDrag(at: location)
     }
 
-    private func cancelLiveDragFollowUp() {
+    func cancelLiveDragFollowUp() {
         liveDragSession?.followUp?.invalidate()
         liveDragSession?.followUp = nil
     }

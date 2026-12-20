@@ -19,11 +19,13 @@ Drag a tiled window by its title bar to rearrange it or move it onto another dis
 
 Niri rearranges columns and windows while you drag. Dwindle swaps tiles at their centers and inserts beside tiles, between splits or at workspace edges. A Dwindle tab group moves as one tile. Dragging an individual tab by its rail moves just that tab.
 
-Moves work between Niri and Dwindle in any combination. **Dwindle Group Across Displays** in **Settings → Mouse & Trackpad** chooses whether a title-bar drag carries the whole group or only the active window. A whole group moved into Niri becomes a tabbed column. A swap that would not fit the destination is refused, and a drop on a fullscreen space cancels.
+Moves work between Niri and Dwindle in any combination. **Dwindle Group Across Displays** in **Settings → Mouse & Trackpad** chooses whether a title-bar or modifier drag carries the whole group or only the active window. A whole group moved into Niri becomes a tabbed column. A swap that would not fit the destination is refused, and a drop on a fullscreen space cancels.
 
 To move a tile from anywhere inside it, choose **Left-Drag Move Modifier** under **Settings → Mouse & Trackpad → Mouse & Focus**. This defaults to **Off**. Hold exactly the chosen keys and left-drag. You can use the same keys for right-drag resizing or choose different ones. OmniWM takes the matching left press even at a tile edge or when you click without dragging. Choose a shortcut you don’t need for clicks in your apps.
 
-Modifier moves and the **Move windows** trackpad gesture stay on the starting display. In Niri, neighbouring windows make room as you drag. Pause over a column to stack, then lift to settle. A tabbed column moves together. In an ordinary stack you move one window. In Dwindle, drag a tile or group over another tile’s middle to swap, near its edge to insert beside it, or over a divider to insert between tiles. Lift to settle. Undo takes back a move.
+To move a window to another display, hold the modifier and drag the pointer across the display edge. A highlight shows the drop target. Release to move or swap, or bring the pointer back to keep arranging windows on the original display. The **Move windows** trackpad gesture stays on the starting display.
+
+On the starting display, Niri makes room as you drag. Pause over a column to stack, then lift to settle. A tabbed column moves together. In an ordinary stack you move one window. In Dwindle, drag a tile or group over another tile’s middle to swap, near its edge to insert beside it, or over a divider to insert between tiles. Lift to settle. Undo takes back a move.
 
 ## Resize a window
 

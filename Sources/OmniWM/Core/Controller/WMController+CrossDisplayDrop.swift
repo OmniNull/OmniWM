@@ -9,7 +9,8 @@ extension WMController {
         performCrossDisplayDrop(plan)
     }
 
-    func performCrossDisplayDrop(_ plan: CrossDisplayDropPlan) {
+    @discardableResult
+    func performCrossDisplayDrop(_ plan: CrossDisplayDropPlan) -> Bool {
         let drop = plan.drop
         let layoutStart = plan.sourceLayout == plan.targetLayout
             ? niriLayoutHandler.layoutChangeStartCoveringEveryNiriWorkspace(in: drop.sourceWorkspaceId) : nil
@@ -51,8 +52,9 @@ extension WMController {
             }
             return assignments
         }
-        guard applied else { return }
+        guard applied else { return false }
         finishCrossDisplayDrop(plan, heldSelection: heldSelection)
+        return true
     }
 
     func performLiveCrossDisplayDrop(_ plan: CrossDisplayDropPlan) -> Bool {
