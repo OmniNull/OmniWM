@@ -210,6 +210,7 @@ struct Intent: Equatable, Sendable {
     let id: IntentID
     var kind: IntentKind
     var origin: ManagedFocusOrigin
+    var isFocusRestoration = false
     let issuedAtSeq: UInt64
     var phase: IntentPhase = .pending
     var retryCount: Int = 0

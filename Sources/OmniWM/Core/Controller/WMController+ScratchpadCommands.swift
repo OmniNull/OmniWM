@@ -324,8 +324,15 @@ extension WMController {
             )
             return
         }
+        parkRevealedScratchpad(members, on: target.monitor, focusOrigin: focusOrigin)
+    }
+
+    func parkRevealedScratchpad(
+        _ members: [WindowState], on monitor: Monitor,
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
+    ) {
         cancelScratchpadReveals(for: members)
-        hideScratchpadMembers(members, fallbackMonitor: target.monitor, focusOrigin: focusOrigin)
+        hideScratchpadMembers(members, fallbackMonitor: monitor, focusOrigin: focusOrigin)
         workspaceManager.setRevealedScratchpad(nil)
     }
 

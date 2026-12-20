@@ -195,6 +195,7 @@ enum SettingsFieldID: String, CaseIterable {
     case quakeTerminalWidthPercent = "quakeTerminal.widthPercent"
     case routingArrangements = "routing.arrangements"
     case routingMode = "routing.mode"
+    case scratchpadsAutoHide = "scratchpads.autoHide"
     case scratchpadsLabels = "scratchpads.labels"
     case shellPermissionsLinks = "shellPermissions.links"
     case shellPermissionsPrograms = "shellPermissions.programs"

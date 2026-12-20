@@ -68,7 +68,8 @@ extension DwindleLayoutHandler {
         in workspaceId: WorkspaceDescriptor.ID,
         origin: ManagedFocusOrigin = .keyboardOrProgrammatic,
         layoutRefresh: Bool = true,
-        focusAfterLayout: Bool = true
+        focusAfterLayout: Bool = true,
+        isFocusRestoration: Bool = false
     ) -> DwindleWindowActivationOutcome {
         guard let controller,
               let engine = controller.dwindleEngine,
@@ -101,7 +102,8 @@ extension DwindleLayoutHandler {
                     token,
                     workspaceId: workspaceId,
                     focusAfterLayout: focusAfterLayout,
-                    focusOrigin: origin
+                    focusOrigin: origin,
+                    isFocusRestoration: isFocusRestoration
                 )
             }
             controller.layoutRefreshController.requestLayoutCommandRelayout(
@@ -110,7 +112,7 @@ extension DwindleLayoutHandler {
             )
         } else {
             if focusAfterLayout {
-                controller.focusWindow(token, origin: origin)
+                controller.focusWindow(token, origin: origin, isFocusRestoration: isFocusRestoration)
             }
             if layoutRefresh {
                 controller.surfaceReconciler.noteWorldChanged()

@@ -179,7 +179,7 @@ extension AXEventHandler {
             in: entry.workspaceId,
             requestId: confirmationRequestId
         ) else { return false }
-        _ = controller.workspaceManager.confirmManagedFocus(
+        let changed = controller.workspaceManager.confirmManagedFocus(
             entry.token,
             in: entry.workspaceId,
             onMonitor: observation.monitorId,
@@ -188,6 +188,9 @@ extension AXEventHandler {
             trace: trace
         )
         confirmedRequest = confirmManagedActivationRequest(observation, controller: controller)
+        if changed, controller.settings.scratchpadAutoHideUntracked {
+            autoHideScratchpad(after: observation, controller: controller)
+        }
         recordNiriCreateFocusTrace(
             .init(kind: .focusConfirmed(
                 token: entry.token,
@@ -368,9 +371,29 @@ extension AXEventHandler {
                 controller.moveMouseToWindow(entry.token, preferredFrame: preferredMouseFrame)
             }
         }
-        controller.scratchpadStacking.noteScratchpadStackingAppActivation(pid: entry.pid, source: observation.source)
+        let stacking = controller.scratchpadStacking
+        stacking.noteScratchpadStackingAppActivation(pid: entry.pid, source: observation.source)
         if let confirmedRequest {
-            controller.scratchpadStacking.continueScratchpadStacking(after: confirmedRequest)
+            stacking.continueScratchpadStacking(after: confirmedRequest)
         }
+    }
+
+    private func autoHideScratchpad(
+        after observation: borrowing ManagedActivationObservation,
+        controller: WMController
+    ) {
+        let manager = controller.workspaceManager
+        guard let index = manager.revealedScratchpadIndex() else { return }
+        if !observation.isWorkspaceActive, !observation.shouldActivateWorkspace { return }
+        let token = observation.entry.token
+        guard manager.nativeManagedFocusToken == token, manager.systemModalFocusToken != token,
+              !manager.isScratchpadToken(token), observation.entry.target.hostedMetadata?.role.parent == nil
+        else { return }
+
+        if case let .echoOf(intent) = observation.focusObservation {
+            guard !intent.isFocusRestoration, !intent.origin.preservesViewportOnActivation else { return }
+        }
+        guard let monitor = manager.monitor(for: observation.entry.workspaceId) else { return }
+        controller.parkRevealedScratchpad(controller.scratchpadEntries(in: index), on: monitor)
     }
 }

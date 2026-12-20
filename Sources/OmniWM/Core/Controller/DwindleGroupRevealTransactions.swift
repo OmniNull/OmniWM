@@ -25,6 +25,7 @@ final class DwindleGroupRevealTransactions {
         let preserveWorkspaceInactive: Bool
         var refreshOverviewOnSuccess: Bool
         var focusOriginOnSuccess: ManagedFocusOrigin?
+        var isFocusRestoration: Bool
         var focusPlannedSeq: UInt64?
     }
 
@@ -67,6 +68,7 @@ final class DwindleGroupRevealTransactions {
             preserveWorkspaceInactive: preserveWorkspaceInactive,
             refreshOverviewOnSuccess: existingTransaction?.refreshOverviewOnSuccess ?? false,
             focusOriginOnSuccess: existingTransaction?.focusOriginOnSuccess,
+            isFocusRestoration: existingTransaction?.isFocusRestoration ?? false,
             focusPlannedSeq: existingTransaction?.focusPlannedSeq
         )
         return transactionId
@@ -76,7 +78,8 @@ final class DwindleGroupRevealTransactions {
         _ token: WindowToken,
         workspaceId: WorkspaceDescriptor.ID,
         focusAfterReveal: Bool,
-        focusOrigin: ManagedFocusOrigin
+        focusOrigin: ManagedFocusOrigin,
+        isFocusRestoration: Bool = false
     ) -> Bool {
         guard let controller,
               let entry = controller.workspaceManager.entry(for: token),
@@ -92,6 +95,7 @@ final class DwindleGroupRevealTransactions {
         if focusAfterReveal {
             transaction.focusOriginOnSuccess = transaction.focusOriginOnSuccess?
                 .merged(with: focusOrigin) ?? focusOrigin
+            transaction.isFocusRestoration = isFocusRestoration
             transaction.focusPlannedSeq = controller.workspaceManager.worldSeq
         }
         pendingGroupRevealTransactionsByWindowId[entry.windowId] = transaction
@@ -289,7 +293,9 @@ extension DwindleGroupRevealTransactions {
             )
         }
         if shouldFocusAfterReveal, let focusOrigin = transaction.focusOriginOnSuccess {
-            controller.focusWindow(transaction.token, origin: focusOrigin)
+            controller.focusWindow(
+                transaction.token, origin: focusOrigin, isFocusRestoration: transaction.isFocusRestoration
+            )
         }
     }
 

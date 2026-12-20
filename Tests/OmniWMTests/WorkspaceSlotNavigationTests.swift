@@ -94,6 +94,38 @@ final class WorkspaceSlotNavigationTests: XCTestCase {
         }
     }
 
+    func testWorkspaceSwitchToOtherDisplayKeepsAutoHidingScratchpadOpen() throws {
+        let fixture = try makeFixture()
+        defer { resetWarpState(in: fixture) }
+        let controller = fixture.controller
+        let manager = fixture.manager
+        controller.settings.scratchpadAutoHide = true
+        let browser = addFocusedWindow(to: fixture.workspace2, in: fixture, pid: 473_002, windowId: 12)
+        let pid: pid_t = 473_003
+        let windowId = 13
+        let member = manager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
+            pid: pid, windowId: windowId, to: fixture.workspace1, mode: .floating
+        )
+        XCTAssertTrue(manager.setScratchpadMembership(member, to: 1))
+        XCTAssertTrue(manager.setRevealedScratchpad(1))
+        XCTAssertTrue(manager.setManagedFocus(member, in: fixture.workspace1, onMonitor: fixture.monitorA.id))
+        controller.layoutRefreshController.resetState()
+        blockLayoutRefresh(in: fixture, for: fixture.workspace1)
+        controller.focusWorkspaceFromBar(id: fixture.workspace2)
+        try runPendingPostLayoutActions(in: fixture)
+        let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(request.token, browser)
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: try XCTUnwrap(manager.entry(for: browser)),
+            isWorkspaceActive: true, appFullscreen: false, activeRequestId: request.requestId
+        )
+        XCTAssertEqual(manager.nativeManagedFocusToken, browser)
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+        XCTAssertEqual(manager.workspace(for: member), fixture.workspace1)
+        XCTAssertNil(manager.hiddenState(for: member))
+    }
+
     func testWorkspaceSlotShortcutTransfersFocusAfterMouseWarp() throws {
         var focusedWindowIds: [UInt32] = []
         let fixture = try makeFixture(

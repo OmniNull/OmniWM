@@ -148,6 +148,169 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertTrue(fixture.controller.canUnassignScratchpadWindow(token))
     }
 
+    private func enableScratchpadAutoHide(in fixture: Fixture) throws {
+        var settings = SettingsExport.defaults()
+        let source = Data(#"{"labels":{},"autoHide":true}"#.utf8)
+        settings.scratchpads = try JSONDecoder().decode(SettingsExport.Scratchpads.self, from: source)
+        fixture.controller.settings.applyExport(settings)
+    }
+
+    func testScratchpadAutoHideParksTheSlotAndKeepsNewFocus() throws {
+        let fixture = try makeFixture()
+        try enableScratchpadAutoHide(in: fixture)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let first = addFloatingWindow(pid: 971_201, windowId: 971_301, to: fixture)
+        let second = addFloatingWindow(pid: 971_202, windowId: 971_302, to: fixture)
+        let outside = addFloatingWindow(pid: 971_203, windowId: 971_303, to: fixture)
+        let slot: ScratchpadIndex = 1
+        for member in [first, second] {
+            XCTAssertEqual(assign(member, to: slot, in: fixture), .executed)
+        }
+        XCTAssertEqual(controller.toggleScratchpad(slot), .executed)
+        try completeReveal(first, in: fixture)
+        try completeReveal(second, in: fixture)
+        try focusByUser(first, in: fixture)
+        XCTAssertEqual(manager.revealedScratchpadIndex(), slot)
+        fixture.focusRecorder.reset()
+
+        controller.axEventHandler.noteMouseFocusIntent(token: outside)
+        try focusByUser(outside, in: fixture)
+
+        XCTAssertNil(manager.revealedScratchpadIndex())
+        for member in [first, second] {
+            XCTAssertEqual(manager.hiddenState(for: member)?.isScratchpad, true)
+        }
+        XCTAssertEqual(manager.nativeManagedFocusToken, outside)
+        XCTAssertNil(manager.pendingFocusedToken)
+        XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.isEmpty)
+    }
+
+    private func makeAutoHideFixture() throws -> (Fixture, WindowToken, WindowToken) {
+        let fixture = try makeFixture()
+        fixture.controller.settings.scratchpadAutoHide = true
+        let member = addFloatingWindow(pid: 971_211, windowId: 971_311, to: fixture)
+        let outside = addFloatingWindow(pid: 971_212, windowId: 971_312, to: fixture)
+        XCTAssertEqual(assign(member, to: 1, in: fixture), .executed)
+        XCTAssertEqual(fixture.controller.toggleScratchpad(1), .executed)
+        try completeReveal(member, in: fixture)
+        fixture.focusRecorder.reset()
+        return (fixture, member, outside)
+    }
+
+    func testScratchpadAutoHideDistinguishesSelectionFromHoverAndScroll() throws {
+        let scenarios: [(ManagedFocusOrigin, Bool)] = [
+            (.pointerSelection, true), (.keyboardOrProgrammatic, true), (.primaryNavigation, true),
+            (.pointerHover, false), (.focusFollowsMouse, false), (.viewportGesture, false)
+        ]
+        for (origin, hides) in scenarios {
+            let (fixture, member, outside) = try makeAutoHideFixture()
+            let controller = fixture.controller
+            controller.setFocusFollowsMouse(true)
+            controller.settings.focus.raiseOnMouseFocus = true
+            _ = try XCTUnwrap(controller.focusWindow(outside, origin: origin))
+            try confirmScratchpadFrontingStage(outside, source: .focusedWindowChanged, in: fixture)
+            try focusByUser(outside, in: fixture)
+
+            XCTAssertEqual(controller.workspaceManager.revealedScratchpadIndex(), hides ? nil : 1, "\(origin)")
+            XCTAssertEqual(
+                controller.workspaceManager.hiddenState(for: member)?.isScratchpad == true,
+                hides,
+                "\(origin)"
+            )
+            XCTAssertEqual(fixture.focusRecorder.focusedWindowIds, [UInt32(outside.windowId)], "\(origin)")
+        }
+    }
+
+    func testScratchpadAutoHideWaitsForConfirmedNonmodalWindow() throws {
+        let (fixture, member, outside) = try makeAutoHideFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: try XCTUnwrap(manager.entry(for: outside)),
+            isWorkspaceActive: true,
+            appFullscreen: false,
+            confirmRequest: false
+        )
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+        manager.setSystemModalFocus(outside)
+        try focusByUser(outside, in: fixture)
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+        manager.setSystemModalFocus(nil)
+        try focusByUser(member, in: fixture)
+        try focusByUser(outside, in: fixture)
+        XCTAssertNil(manager.revealedScratchpadIndex())
+        XCTAssertEqual(manager.hiddenState(for: member)?.isScratchpad, true)
+        XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.isEmpty)
+    }
+
+    func testScratchpadAutoHideWhenAppActivationChangesWorkspace() throws {
+        let (fixture, member, outside) = try makeAutoHideFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let destination = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        controller.reassignManagedWindow(outside, to: destination)
+        fixture.focusRecorder.frontmostPID = outside.pid
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: try XCTUnwrap(manager.entry(for: outside)),
+            isWorkspaceActive: false,
+            appFullscreen: false,
+            source: .workspaceDidActivateApplication
+        )
+
+        XCTAssertEqual(manager.activeWorkspace(on: fixture.monitor.id)?.id, destination)
+        XCTAssertEqual(manager.nativeManagedFocusToken, outside)
+        XCTAssertNil(manager.revealedScratchpadIndex())
+        XCTAssertEqual(manager.hiddenState(for: member)?.isScratchpad, true)
+        XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.isEmpty)
+    }
+
+    func testScratchpadAutoHideKeepsSlotDuringDwindleRecovery() throws {
+        let (fixture, member, _) = try makeAutoHideFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        controller.settings.workspaces.configurations = controller.settings.workspaces.configurations.map {
+            $0.name == "1" ? $0.with(layoutType: .dwindle) : $0
+        }
+        manager.applySettings()
+        controller.dwindleLayoutHandler.enableDwindleLayout()
+        let engine = try XCTUnwrap(controller.dwindleEngine)
+        let tile = addTilingWindow(pid: 971_213, windowId: 971_313, to: fixture)
+        manager.withEngineMutationScope {
+            _ = engine.addWindow(token: tile, to: fixture.workspaceId, activeWindowFrame: nil)
+            _ = engine.calculateLayout(for: fixture.workspaceId, screen: fixture.monitor.visibleFrame)
+        }
+        XCTAssertEqual(manager.activeLayoutKind(for: fixture.workspaceId), .dwindle)
+        XCTAssertEqual(manager.nativeManagedFocusToken, member)
+        controller.ensureFocusedTokenValid(in: fixture.workspaceId, preferredRecoveryToken: tile)
+        try confirmScratchpadFrontingStage(tile, in: fixture)
+
+        XCTAssertEqual(manager.nativeManagedFocusToken, tile)
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+        XCTAssertNil(manager.hiddenState(for: member))
+    }
+
+    func testScratchpadAutoHideKeepsRehomedSlotThroughWorkspaceHandoff() throws {
+        let (fixture, member, outside) = try makeAutoHideFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let destination = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        controller.reassignManagedWindow(outside, to: destination)
+        _ = manager.focusWorkspace(named: "2")
+        controller.scratchpadStacking.rehomeRevealedScratchpad(activeWorkspaceIds: [destination])
+        _ = try XCTUnwrap(controller.focusWindow(outside, isFocusRestoration: true))
+        controller.scratchpadStacking.resumeRehomedScratchpadStackingAfterFocusHandoff()
+        try confirmScratchpadFrontingStage(outside, in: fixture)
+        try completeScratchpadFronting(in: fixture)
+
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+        XCTAssertEqual(manager.nativeManagedFocusToken, member)
+        XCTAssertNil(manager.hiddenState(for: member))
+        controller.axEventHandler.noteMouseFocusIntent(token: outside)
+        try focusByUser(outside, in: fixture)
+        XCTAssertNil(manager.revealedScratchpadIndex())
+    }
+
     func testToggleBringsCoveredScratchpadForwardBeforeParkingIt() throws {
         let fixture = try makeFixture()
         let token = addFloatingWindow(pid: 971_191, windowId: 971_291, to: fixture)

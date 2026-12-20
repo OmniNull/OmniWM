@@ -89,6 +89,49 @@ final class ScratchpadCommandTests: XCTestCase {
         XCTAssertEqual(try SettingsLuauFixture.decode(data).scratchpads.labels, ["3": "COMMS"])
     }
 
+    func testAutoHideDefaultsOffAndRoundTripsThroughLuau() throws {
+        let defaults = SettingsExport.defaults()
+        XCTAssertFalse(defaults.scratchpads.autoHide)
+        let fresh = try SettingsLuauFixture.fields(in: SettingsLuauDocument.initialSource(defaults))
+        XCTAssertEqual(fresh["scratchpads"], .record(["labels": .record([:]), "autoHide": .boolean(false)]))
+
+        var export = defaults
+        export.scratchpads.autoHide = true
+        let data = try SettingsLuauDocument.initialSource(export)
+        let enabled = SettingsLuauValue.record(["labels": .record([:]), "autoHide": .boolean(true)])
+        XCTAssertEqual(try SettingsLuauFixture.fields(in: data)["scratchpads"], enabled)
+        XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+
+        var existing = SettingsLuauValue.record(try SettingsLuauFixture.fields(in: data))
+        existing.set(nil, at: ["scratchpads", "autoHide"][...])
+        let withoutKey = Data(("return " + existing.literal()).utf8)
+        XCTAssertEqual(try SettingsLuauFixture.decode(withoutKey), defaults)
+
+        let edited = try SettingsLuauFixture.editing(withoutKey, to: export)
+        XCTAssertEqual(try SettingsLuauFixture.fields(in: edited)["scratchpads"], enabled)
+        XCTAssertEqual(try SettingsLuauFixture.decode(edited), export)
+    }
+
+    @MainActor
+    func testAutoHideFollowsAppliedSettingsAndIsExported() {
+        let settings = makeSettingsStore()
+        XCTAssertFalse(settings.scratchpadAutoHide)
+        XCTAssertFalse(settings.scratchpadAutoHideUntracked)
+
+        var export = SettingsExport.defaults()
+        export.scratchpads.autoHide = true
+        settings.applyExport(export)
+
+        XCTAssertTrue(settings.scratchpadAutoHide)
+        XCTAssertTrue(settings.scratchpadAutoHideUntracked)
+        XCTAssertTrue(settings.toExport().scratchpads.autoHide)
+
+        settings.scratchpadAutoHide = false
+
+        XCTAssertFalse(settings.scratchpadAutoHideUntracked)
+        XCTAssertFalse(settings.toExport().scratchpads.autoHide)
+    }
+
     @MainActor
     func testLabelNormalizationDropsUnusableEntries() {
         let settings = makeSettingsStore()

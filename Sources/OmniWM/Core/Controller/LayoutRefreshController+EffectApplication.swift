@@ -127,7 +127,9 @@ extension LayoutRefreshController {
             {
                 if isCurrentKeyboardHandoff(action, target: target, swipe: swipe, controller: controller) {
                     controller.commitWorkspaceFocusCandidate(target.token, in: target.workspaceId, layout: .niri)
-                    if controller.focusWindow(target.token, requiresAppliedFocus: true) == nil {
+                    if controller
+                        .focusWindow(target.token, requiresAppliedFocus: true, isFocusRestoration: true) == nil
+                    {
                         validateWorkspaceFocus(
                             in: target.workspaceId,
                             preferredRecoveryToken: nil,

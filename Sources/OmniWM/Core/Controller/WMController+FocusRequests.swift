@@ -14,11 +14,13 @@ extension WMController {
         requiresWorkerRaise: Bool = false,
         gestureLandingOrientation: Monitor.Orientation? = nil,
         queuesCoveredFocus: Bool = false,
-        requiresAppliedFocus: Bool = false
+        requiresAppliedFocus: Bool = false,
+        isFocusRestoration: Bool = false
     ) -> ManagedFocusRequest? {
         let token = workspaceManager.entry(for: token)?.target.hostedMetadata == nil
             ? token : shellAppWindowManager.activeSheet(for: token) ?? token
-        guard let entry = focusableEntry(for: token, origin: origin) else { return nil }
+        guard let entry = focusableEntry(for: token, origin: origin, isFocusRestoration: isFocusRestoration)
+        else { return nil }
         let active = intentLedger.activeManagedRequest
         if origin == .focusFollowsMouse, let active, isPendingHover(active, for: entry) {
             return active
@@ -33,7 +35,7 @@ extension WMController {
         }
         let request = publishManagedFocusRequest(
             entry, origin: origin, defersRetryRaise: defersRetryRaise,
-            requiresWorkerRaise: needsWorkerRaise
+            requiresWorkerRaise: needsWorkerRaise, isFocusRestoration: isFocusRestoration
         )
 
         let allowsRaise = shouldRaiseManagedFocus(request.origin, entry: entry, request: request)
@@ -86,7 +88,8 @@ extension WMController {
 
     private func deferInactiveDwindleGroupFocus(
         _ entry: WindowState,
-        origin: ManagedFocusOrigin
+        origin: ManagedFocusOrigin,
+        isFocusRestoration: Bool
     ) -> Bool {
         let workspaceId = entry.workspaceId
         guard entry.mode == .tiling,
@@ -107,7 +110,8 @@ extension WMController {
         return dwindleLayoutHandler.activateWindow(
             entry.token,
             in: workspaceId,
-            origin: origin
+            origin: origin,
+            isFocusRestoration: isFocusRestoration
         ) == .activated
     }
 
@@ -115,7 +119,9 @@ extension WMController {
         focusWindow(handle.id)
     }
 
-    private func focusableEntry(for token: WindowToken, origin: ManagedFocusOrigin) -> WindowState? {
+    private func focusableEntry(
+        for token: WindowToken, origin: ManagedFocusOrigin, isFocusRestoration: Bool
+    ) -> WindowState? {
         guard origin != .focusFollowsMouse || focusFollowsMouseEnabled else { return nil }
         if origin == .focusFollowsMouse,
            mouseEventHandler.hasLatestFocusFollowsMouseSample,
@@ -137,7 +143,7 @@ extension WMController {
             }
             return nil
         }
-        if deferInactiveDwindleGroupFocus(entry, origin: origin) {
+        if deferInactiveDwindleGroupFocus(entry, origin: origin, isFocusRestoration: isFocusRestoration) {
             return nil
         }
 
@@ -186,13 +192,15 @@ extension WMController {
         _ entry: WindowState,
         origin: ManagedFocusOrigin,
         defersRetryRaise: Bool,
-        requiresWorkerRaise: Bool
+        requiresWorkerRaise: Bool,
+        isFocusRestoration: Bool
     ) -> ManagedFocusRequest {
         let previousRequestId = intentLedger.activeManagedRequest?.requestId
         let request = intentLedger.beginManagedRequest(
             token: entry.token,
             workspaceId: entry.workspaceId,
-            origin: origin
+            origin: origin,
+            isFocusRestoration: isFocusRestoration
         )
         if defersRetryRaise || requiresWorkerRaise {
             intentLedger.enableDeferredRetryRaise(for: request, required: requiresWorkerRaise)

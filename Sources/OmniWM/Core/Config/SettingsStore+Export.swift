@@ -22,7 +22,7 @@ extension SettingsStore {
             hyperKeyModifiers: hyperKeyModifiers,
             workspaceBar: workspaceBar.export(),
             island: island.export(),
-            scratchpads: SettingsExport.Scratchpads(labels: scratchpadLabels),
+            scratchpads: SettingsExport.Scratchpads(labels: scratchpadLabels, autoHide: scratchpadAutoHide),
             monitorBarSettings: workspaceBar.monitorOverrides,
             appRules: appRules,
             monitorOrientationSettings: monitors.orientationOverrides,

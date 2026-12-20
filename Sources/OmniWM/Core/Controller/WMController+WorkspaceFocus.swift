@@ -105,7 +105,8 @@ extension WMController {
                 let activation = dwindleLayoutHandler.activateWindow(
                     token,
                     in: workspaceId,
-                    focusAfterLayout: focusDwindleCandidate
+                    focusAfterLayout: focusDwindleCandidate,
+                    isFocusRestoration: focusDwindleCandidate
                 )
                 return focusDwindleCandidate && activation != .missing
             }
@@ -148,7 +149,7 @@ extension WMController {
                     focusDwindleCandidate: true
                 )
                 if !routedDwindleFocus {
-                    focusWindow(preferredRecoveryToken)
+                    focusWindow(preferredRecoveryToken, isFocusRestoration: true)
                 }
                 return
             }
@@ -175,7 +176,7 @@ extension WMController {
             focusDwindleCandidate: true
         )
         if !routedDwindleFocus {
-            focusWindow(nextFocusToken)
+            focusWindow(nextFocusToken, isFocusRestoration: true)
         }
     }
 }

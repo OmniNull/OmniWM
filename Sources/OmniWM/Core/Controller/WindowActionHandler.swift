@@ -304,7 +304,7 @@ final class WindowActionHandler {
         controller.layoutRefreshController
             .commitWorkspaceTransition(reason: .workspaceTransition) { [weak controller] in
                 if let focusedToken {
-                    controller?.focusWindow(focusedToken, origin: focusOrigin)
+                    controller?.focusWindow(focusedToken, origin: focusOrigin, isFocusRestoration: true)
                 }
             }
         return true

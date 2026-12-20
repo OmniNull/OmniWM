@@ -611,15 +611,17 @@ An array of tables, one per custom template.
 
 ## scratchpads
 
-Optional labels for the ten scratchpad slots. A label replaces the slot number in the workspace bar and in `omniwmctl` output.
+Scratchpad behavior and optional labels for the ten scratchpad slots. A label replaces the slot number in the workspace bar and in `omniwmctl` output.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
+| `autoHide` *(optional)* | boolean | `false` | **Unreleased** (available when building from `main`). Parks the revealed scratchpad when a window outside it takes focus, and leaves that window focused. See [Hiding when you focus another window](/features/scratchpads/#hiding-when-you-focus-another-window). |
 | `labels` | table | `{}` | Slot number (`1`–`10`) → label string. |
 
 ```lua
 return {
     scratchpads = {
+        autoHide = true,
         labels = {
             ["1"] = "term",
             ["2"] = "notes",

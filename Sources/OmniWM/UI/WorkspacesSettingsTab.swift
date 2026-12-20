@@ -106,6 +106,15 @@ struct WorkspacesSettingsTab: View {
                 )
             }
 
+            Section("Scratchpads") {
+                Toggle("Hide Scratchpad When I Focus Another Window", isOn: $settings.scratchpadAutoHide)
+                    .id("Hide Scratchpad When I Focus Another Window")
+                    .settingsField(.scratchpadsAutoHide)
+                SettingsCaption(
+                    "The revealed scratchpad is parked when a window outside it takes focus, and that window keeps focus. Moving between the scratchpad’s own windows, hovering, scrolling and switching workspaces leave it open. An app that brings its own window forward also hides it."
+                )
+            }
+
             Section {
                 if settings.workspaces.configurations.isEmpty {
                     Text("No workspaces configured")

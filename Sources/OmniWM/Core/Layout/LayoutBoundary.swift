@@ -444,7 +444,7 @@ struct RefreshPostLayoutAction {
             return
         }
         if let target = keyboardFocusTarget, let keyboardFocusController {
-            keyboardFocusController.focusWindow(target.token)
+            keyboardFocusController.focusWindow(target.token, isFocusRestoration: true)
         }
         action()
     }

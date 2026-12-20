@@ -108,7 +108,7 @@ extension WMController {
         focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
     ) {
         if let nextFocusToken = visibleFocusRecoveryToken(in: workspaceId, excluding: tokens) {
-            focusWindow(nextFocusToken, origin: focusOrigin)
+            focusWindow(nextFocusToken, origin: focusOrigin, isFocusRestoration: true)
             return
         }
 

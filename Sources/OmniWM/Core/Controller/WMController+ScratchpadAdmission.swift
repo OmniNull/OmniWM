@@ -288,7 +288,7 @@ extension WMController {
         if case let .quiet(previousFocusToken?) = arrival,
            canRestoreFocusAfterScratchpadJoin(previousFocusToken, joinedToken: entry.token)
         {
-            focusWindow(previousFocusToken)
+            focusWindow(previousFocusToken, isFocusRestoration: true)
             return true
         }
         recoverFocusAfterScratchpadHide(in: workspaceId, excluding: [entry.token], on: monitor.id)

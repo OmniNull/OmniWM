@@ -251,12 +251,14 @@ final class IntentLedger {
 
     private func append(
         kind: IntentKind,
-        origin: ManagedFocusOrigin
+        origin: ManagedFocusOrigin,
+        isFocusRestoration: Bool = false
     ) -> Intent {
         let intent = Intent(
             id: nextIntentId,
             kind: kind,
             origin: origin,
+            isFocusRestoration: isFocusRestoration,
             issuedAtSeq: seqProvider()
         )
         nextIntentId += 1
@@ -305,7 +307,8 @@ extension IntentLedger {
     func beginManagedRequest(
         token: WindowToken,
         workspaceId: WorkspaceDescriptor.ID,
-        origin: ManagedFocusOrigin = .keyboardOrProgrammatic
+        origin: ManagedFocusOrigin = .keyboardOrProgrammatic,
+        isFocusRestoration: Bool = false
     ) -> ManagedFocusRequest {
         if let index = openIndex(where: {
             guard case let .focusWindow(currentToken, currentWorkspaceId, _) = $0.kind else {
@@ -316,6 +319,7 @@ extension IntentLedger {
             cancelDeferredRetryRaise(rearmingRequest: true)
             intentIssuanceGeneration &+= 1
             entries[index].origin = entries[index].origin.merged(with: origin)
+            entries[index].isFocusRestoration = isFocusRestoration
             if !entries[index].origin.allowsSameAppHandoff,
                case .focusWindow(token, workspaceId, .awaitingSameAppActivation) = entries[index].kind
             {
@@ -337,7 +341,8 @@ extension IntentLedger {
 
         let intent = append(
             kind: .focusWindow(token: token, workspaceId: workspaceId),
-            origin: origin
+            origin: origin,
+            isFocusRestoration: isFocusRestoration
         )
         deadlineWheel?.schedule(intentId: intent.id, after: Self.activationSettleDeadline)
         return intent.asManagedFocusRequest!

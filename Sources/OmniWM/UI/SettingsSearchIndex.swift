@@ -194,6 +194,11 @@ extension SettingsSearchIndex {
         setting("Layout Algorithm", section: .workspaces, anchor: "Layout Algorithm"),
         setting("Wrap Around", section: .workspaces, anchor: "Wrap Around"),
         setting("Restore Windows of Reopened Apps", section: .workspaces, anchor: "Restore Windows of Reopened Apps"),
+        setting(
+            "Hide Scratchpad When I Focus Another Window",
+            section: .workspaces,
+            anchor: "Hide Scratchpad When I Focus Another Window"
+        ),
         setting("Delete Workspace", section: .workspaces, anchor: "Delete Workspace"),
         setting("Cancel", section: .workspaces, anchor: "Cancel"),
         setting("Display Name (optional)", section: .workspaces, anchor: "Display Name (optional)"),
