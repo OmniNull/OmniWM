@@ -24,7 +24,7 @@ Revealed windows are ordinary floating windows: whether clicking something under
 
 ## Hiding when you focus another window
 
-**Unreleased** (available when building from `main`). Turn on **Settings > Workspaces > Hide Scratchpad When I Focus Another Window**, or set `autoHide = true` under [`scratchpads`](/config/settings-reference/#scratchpads) in `settings.luau`, to park the revealed scratchpad as soon as a window outside it takes focus. It is off by default.
+Turn on **Settings > Workspaces > Hide Scratchpad When I Focus Another Window**, or set `autoHide = true` under [`scratchpads`](/config/settings-reference/#scratchpads) in `settings.luau`, to park the revealed scratchpad as soon as a window outside it takes focus. It is off by default.
 
 - The window you moved to keeps focus. Clicking another window, using a keyboard focus command or opening a link in another app can all move focus, even to another workspace. With Focus Follows Mouse on, clicking a window that already gained focus on hover does not move focus again.
 - The scratchpad stays open while you move between its own windows, use a dialog attached to one of them, hover, scroll or switch workspaces.

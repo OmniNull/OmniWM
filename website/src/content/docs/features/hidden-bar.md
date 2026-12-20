@@ -32,7 +32,7 @@ Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors
 
 To see the active workspace beside the icon, turn on **Show Workspace** in **Settings → Menu Bar → macOS Status Item**. Choose **Use Workspace Number** to display its number in place of its name.
 
-**Unreleased** (available when building from `main`). **Workspace Pills** displays the active workspace in a colored pill and disables the separate **Show Workspace** switch. With pills on, you can turn on **Show All Displays** or turn off **Show Workspace State Badges**. See the [status bar settings](/config/settings-reference/#statusbar).
+**Workspace Pills** displays the active workspace in a colored pill and disables the separate **Show Workspace** switch. With pills on, you can turn on **Show All Displays** or turn off **Show Workspace State Badges**. See the [status bar settings](/config/settings-reference/#statusbar).
 
 Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
 

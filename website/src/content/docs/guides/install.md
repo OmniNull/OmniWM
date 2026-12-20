@@ -112,4 +112,4 @@ OmniWM checks for updates by default:
 - `Skip This Version` stops automatic reminders for that release. You can still check for it manually.
 - You can control this from **Settings > General > Updates** or trigger a manual check from the status bar menu with `Check for Updates...`.
 
-**Unreleased** (available when building from `main`). Choose `Not Now`, press Escape, or close the popup to dismiss it until the next check. The `Copy Command` button now sits beside the Homebrew command.
+Choose `Not Now`, press Escape, or close the popup to dismiss it until the next check. The `Copy Command` button now sits beside the Homebrew command.

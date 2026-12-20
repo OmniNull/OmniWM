@@ -74,4 +74,4 @@ For vertical swipes with three or four fingers, first turn off Mission Control i
 
 Turn on **Slide Workspace Switches** in **Settings → Appearance → App & Motion** to animate workspace changes from shortcuts, the command palette and `omniwmctl`. This requires animations and Screen Recording permission. If the switch is unavailable, check whether macOS Reduce Motion is on.
 
-**Unreleased** (available when building from `main`). **Slide Direction** defaults to **Match Trackpad Swipe**. Choose **Horizontal** or **Vertical** to set a fixed direction for these switches. Trackpad swipes still follow your fingers.
+**Slide Direction** defaults to **Match Trackpad Swipe**. Choose **Horizontal** or **Vertical** to set a fixed direction for these switches. Trackpad swipes still follow your fingers.

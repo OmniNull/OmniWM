@@ -653,7 +653,7 @@ wm.keymap.set("Control+Option+Shift+D", wm.cmd.alignColumn("right"))
 wm.keymap.set("Control+Option+Shift+C", wm.cmd.alignColumn("center"))
 ```
 
-**Keep two columns side by side.** **Unreleased** (available when building from `main`). If you normally use **Always**, use these bindings in place of the ones above. Control + Option + Shift + A switches to **On Overflow** and aligns the focused column left. You can then move focus between it and its right neighbor while both fit, including gaps and edge peeks. Control + Option + Shift + C restores **Always**.
+**Keep two columns side by side.** If you normally use **Always**, use these bindings in place of the ones above. Control + Option + Shift + A switches to **On Overflow** and aligns the focused column left. You can then move focus between it and its right neighbor while both fit, including gaps and edge peeks. Control + Option + Shift + C restores **Always**.
 
 ```lua
 local wm = omniwm

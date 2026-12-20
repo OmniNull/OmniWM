@@ -26,7 +26,7 @@ Open **Settings > Styles & Widgets > Bar** to arrange widgets, select a widget f
 
 In **Settings > Styles & Widgets > Bar**, select **Workspaces** and turn on **Show Niri column groups**. The bundled Workspaces widget outlines icons that share a stacked or tabbed Niri column and marks the visible tab. Each group member has its own icon, so you can click it to focus that exact window. **Deduplicate App Icons** still applies to windows outside the column groups. The option is off by default.
 
-To save space, turn on **Hide icons on inactive workspaces** in the same widget (**Unreleased**, available when building from `main`). Every workspace except the one showing on that display shrinks to its label and keeps its click, menu and drop actions. A label appears even when **Show Labels** is off. App badges are hidden with the icons. A style that draws workspaces with its own widget may not use this option. It is off by default.
+To save space, turn on **Hide icons on inactive workspaces** in the same widget. Every workspace except the one showing on that display shrinks to its label and keeps its click, menu and drop actions. A label appears even when **Show Labels** is off. App badges are hidden with the icons. A style that draws workspaces with its own widget may not use this option. It is off by default.
 
 ## System Stats
 
