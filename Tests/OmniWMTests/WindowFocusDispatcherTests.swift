@@ -155,4 +155,46 @@ final class WindowFocusDispatcherTests: XCTestCase {
 
         XCTAssertTrue(finished.withLock { $0 })
     }
+
+    func testOverlappingSubmissionsForOneTargetStayPendingUntilTheLastCompletes() async {
+        let firstStarted = expectation(description: "First focus submission started")
+        let secondStarted = expectation(description: "Second focus submission started")
+        let finished = expectation(description: "Both focus submissions completed")
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let releaseSecond = DispatchSemaphore(value: 0)
+        let order = Mutex(0)
+        let pid = getpid()
+        let windowId: UInt32 = 900_001
+        let dispatcher = WindowFocusDispatcher(label: "OmniWMTests-FocusOverlap") { _, _ in
+            let invocation = order.withLock {
+                $0 += 1
+                return $0
+            }
+            if invocation == 1 {
+                firstStarted.fulfill()
+                releaseFirst.wait()
+            } else if invocation == 2 {
+                secondStarted.fulfill()
+                releaseSecond.wait()
+            }
+        }
+        defer {
+            releaseFirst.signal()
+            releaseSecond.signal()
+        }
+
+        dispatcher.submit(pid: pid, windowId: windowId)
+        await fulfillment(of: [firstStarted], timeout: failureBound)
+        dispatcher.submit(pid: pid, windowId: windowId)
+        XCTAssertTrue(dispatcher.hasPendingSubmission(ownerPID: pid, windowID: Int(windowId)))
+
+        releaseFirst.signal()
+        await fulfillment(of: [secondStarted], timeout: failureBound)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(dispatcher.hasPendingSubmission(ownerPID: pid, windowID: Int(windowId)))
+        dispatcher.afterSubmitted { finished.fulfill() }
+        releaseSecond.signal()
+        await fulfillment(of: [finished], timeout: failureBound)
+        XCTAssertFalse(dispatcher.hasPendingSubmission(ownerPID: pid, windowID: Int(windowId)))
+    }
 }

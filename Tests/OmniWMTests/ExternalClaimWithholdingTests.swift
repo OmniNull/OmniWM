@@ -97,14 +97,157 @@ final class ExternalClaimWithholdingTests: XCTestCase {
         coordinator.restoreReleasedHeldWindowsIfNeeded()
         XCTAssertEqual(coordinator.heldWindowCount, 1)
         XCTAssertEqual(coordinator.pendingAdoptionCount, 1)
-        XCTAssertNil(coordinator.restoreHint(for: token))
+        let heldAXRef = try XCTUnwrap(coordinator.heldWindow(for: token)?.axRef)
+        XCTAssertNil(coordinator.restoreHint(for: token, axRef: heldAXRef))
 
         fakeTime += 100_000_000
         coordinator.adoptReadyWindows()
         XCTAssertEqual(coordinator.heldWindowCount, 0)
         XCTAssertEqual(coordinator.pendingAdoptionCount, 0)
-        XCTAssertEqual(coordinator.restoreHint(for: token)?.workspaceId, workspace)
-        XCTAssertEqual(coordinator.restoreHint(for: token)?.mode, .tiling)
+        XCTAssertEqual(coordinator.restoreHint(for: token, axRef: heldAXRef)?.workspaceId, workspace)
+        XCTAssertEqual(coordinator.restoreHint(for: token, axRef: heldAXRef)?.mode, .tiling)
+    }
+
+    func testReleasedWindowStaysWithheldUntilAdoptionPublishesItsRestoreHint() throws {
+        let monitor = NiriGatherFixture.monitor(displayId: 115)
+        let fixture = try NiriGatherFixture(
+            prefix: "external-claim-pending-return",
+            monitors: [monitor],
+            workspaces: [.init(name: "1", layoutType: .niri, monitor: monitor)]
+        )
+        let workspace = fixture.workspace("1")
+        fixture.add([1, 2, 3], to: workspace)
+        let token = fixture.token(2)
+        let (store, coordinator, root) = try applyWindowClaim(token: token, fixture: fixture)
+        defer {
+            coordinator.setEnabled(false)
+            ExternalClaimGate.shared.install(.empty)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let heldAXRef = try XCTUnwrap(coordinator.heldWindow(for: token)?.axRef)
+        let eligibleMonitor = try XCTUnwrap(Monitor.current().first)
+        let settledFrame = CGRect(
+            x: eligibleMonitor.frame.midX - 50, y: eligibleMonitor.frame.midY - 50,
+            width: 100, height: 100
+        )
+        var fakeTime: UInt64 = 10_000_000_000
+        coordinator.adoptionClock = { fakeTime }
+        coordinator.adoptionFrameReader = { _ in settledFrame }
+        for file in try FileManager.default.contentsOfDirectory(
+            at: store.claimPaths.claimsDirectory, includingPropertiesForKeys: nil
+        ) where file.pathExtension == "json" {
+            ExternalClaimFiles.removeFile(file)
+        }
+        coordinator.applyAcceptedSnapshot(store.refreshNow())
+        coordinator.restoreReleasedHeldWindowsIfNeeded()
+        XCTAssertEqual(coordinator.pendingAdoptionCount, 1)
+
+        XCTAssertTrue(coordinator.holdIfClaimed(token: token, axRef: heldAXRef))
+        XCTAssertEqual(coordinator.heldWindowCount, 1)
+
+        fakeTime += 100_000_000
+        coordinator.adoptReadyWindows()
+        XCTAssertEqual(coordinator.heldWindowCount, 0)
+        XCTAssertNil(coordinator.heldWindow(for: token))
+        XCTAssertEqual(coordinator.restoreHint(for: token, axRef: heldAXRef)?.workspaceId, workspace)
+        XCTAssertFalse(coordinator.holdIfClaimed(token: token, axRef: heldAXRef))
+
+        let successor = AXWindowRef(
+            element: AXUIElementCreateApplication(token.pid + 1), windowId: token.windowId
+        )
+        XCTAssertNil(coordinator.restoreHint(for: token, axRef: successor))
+        XCTAssertFalse(coordinator.holdIfClaimed(token: token, axRef: successor))
+        XCTAssertNil(coordinator.restoreHint(for: token, axRef: heldAXRef))
+    }
+
+    func testDisableAndReenableDuringSettlementRebuildsThePendingReturn() throws {
+        let monitor = NiriGatherFixture.monitor(displayId: 116)
+        let fixture = try NiriGatherFixture(
+            prefix: "external-claim-toggle-settlement",
+            monitors: [monitor],
+            workspaces: [.init(name: "1", layoutType: .niri, monitor: monitor)]
+        )
+        let workspace = fixture.workspace("1")
+        fixture.add([1, 2, 3], to: workspace)
+        let token = fixture.token(2)
+        let (store, coordinator, root) = try applyWindowClaim(token: token, fixture: fixture)
+        defer {
+            coordinator.setEnabled(false)
+            ExternalClaimGate.shared.install(.empty)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let heldAXRef = try XCTUnwrap(coordinator.heldWindow(for: token)?.axRef)
+        let eligibleMonitor = try XCTUnwrap(Monitor.current().first)
+        let settledFrame = CGRect(
+            x: eligibleMonitor.frame.midX - 50, y: eligibleMonitor.frame.midY - 50,
+            width: 100, height: 100
+        )
+        var fakeTime: UInt64 = 10_000_000_000
+        coordinator.adoptionClock = { fakeTime }
+        coordinator.adoptionFrameReader = { _ in settledFrame }
+        for file in try FileManager.default.contentsOfDirectory(
+            at: store.claimPaths.claimsDirectory, includingPropertiesForKeys: nil
+        ) where file.pathExtension == "json" {
+            ExternalClaimFiles.removeFile(file)
+        }
+        coordinator.applyAcceptedSnapshot(store.refreshNow())
+        coordinator.restoreReleasedHeldWindowsIfNeeded()
+        XCTAssertEqual(coordinator.pendingAdoptionCount, 1)
+
+        coordinator.setEnabled(false)
+        XCTAssertEqual(coordinator.heldWindowCount, 1)
+        XCTAssertEqual(coordinator.pendingAdoptionCount, 0)
+        coordinator.setEnabled(true)
+        XCTAssertEqual(coordinator.heldWindowCount, 1)
+        XCTAssertEqual(coordinator.pendingAdoptionCount, 1)
+        XCTAssertEqual(coordinator.heldWindow(for: token)?.axRef, heldAXRef)
+
+        fakeTime += 100_000_000
+        coordinator.adoptReadyWindows()
+        XCTAssertEqual(coordinator.heldWindowCount, 0)
+        XCTAssertEqual(coordinator.pendingAdoptionCount, 0)
+        XCTAssertEqual(coordinator.restoreHint(for: token, axRef: heldAXRef)?.workspaceId, workspace)
+        XCTAssertEqual(coordinator.restoreHint(for: token, axRef: heldAXRef)?.mode, .tiling)
+    }
+
+    func testClaimAcceptedWhileServicesArePausedIsReconciledOnResume() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "OmniWMExternalClaimWithholdingTests/\(UUID().uuidString)/external-claims")
+        let store = ExternalClaimStore(paths: ExternalClaimPaths(rootDirectory: root))
+        let monitor = NiriGatherFixture.monitor(displayId: 117)
+        let fixture = try NiriGatherFixture(
+            prefix: "external-claim-resume",
+            monitors: [monitor],
+            workspaces: [.init(name: "1", layoutType: .niri, monitor: monitor)]
+        )
+        let workspace = fixture.workspace("1")
+        fixture.add([1, 2, 3], to: workspace)
+        let token = fixture.token(2)
+        let coordinator = ExternalClaimCoordinator(controller: fixture.controller, store: store)
+        fixture.controller.externalClaimCoordinator = coordinator
+        coordinator.setEnabled(true)
+        defer {
+            coordinator.setEnabled(false)
+            ExternalClaimGate.shared.install(.empty)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let document = try claim(token: token, session: try XCTUnwrap(coordinator.currentSession))
+        try ExternalClaimFiles.writeAtomically(
+            JSONEncoder().encode(document),
+            to: store.claimPaths.claim(producerID: document.producer.id)
+        )
+        let snapshot = store.refreshNow()
+        coordinator.applyAcceptedSnapshot(snapshot)
+        let axRef = try XCTUnwrap(fixture.manager.entry(for: token)?.axRef)
+        coordinator.bindWindowForTesting(
+            ExternalClaimWindowKey(id: UInt32(token.windowId), ownerPID: token.pid),
+            axRef: axRef, snapshot: snapshot
+        )
+        XCTAssertNotNil(fixture.manager.entry(for: token))
+
+        coordinator.handleClaimsChanged(revision: snapshot.revision)
+        XCTAssertNil(fixture.manager.entry(for: token))
+        XCTAssertEqual(coordinator.heldWindowCount, 1)
     }
 
     func testWindowOwnerReservationHoldsOnlyANewAdmission() throws {

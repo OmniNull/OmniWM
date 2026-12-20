@@ -5,6 +5,7 @@ import ApplicationServices
 import Foundation
 @testable import OmniWM
 import OmniWMExternalClaims
+import Synchronization
 import XCTest
 
 final class ExternalClaimGateTests: XCTestCase {
@@ -38,6 +39,14 @@ final class ExternalClaimGateTests: XCTestCase {
         XCTAssertFalse(gate.claims(displayID: 42, uuid: UUID(), mainDisplayID: 1))
         XCTAssertFalse(gate.claims(displayID: 43, uuid: uuid, mainDisplayID: 1))
         XCTAssertFalse(gate.claims(displayID: 42, uuid: uuid, mainDisplayID: 42))
+    }
+
+    func testOmittedDisplayUUIDDoesNotMatchAKnownUUID() {
+        let gate = ExternalClaimGate()
+        gate.install(snapshot(displays: [ExternalClaimDisplay(id: 42)]))
+
+        XCTAssertFalse(gate.claims(displayID: 42, uuid: UUID(), mainDisplayID: 1))
+        XCTAssertTrue(gate.claims(displayID: 42, uuid: nil, mainDisplayID: 1))
     }
 
     func testWindowClaimsRequireMatchingOwner() {
@@ -97,6 +106,93 @@ final class ExternalClaimGateTests: XCTestCase {
         XCTAssertFalse(gate.claimsAnyWindow(windowID: 101))
         XCTAssertFalse(gate.hasWindowClaims(ownerPID: owner))
         XCTAssertFalse(gate.hasOwnerReservation(ownerPID: owner))
+    }
+
+    func testOwnerReservationDoesNotSurviveApplicationPIDReuse() {
+        let owner = getpid()
+        let startTime = Mutex(ExternalClaimStartTime(seconds: 1, microseconds: 2))
+        let gate = ExternalClaimGate { _ in startTime.withLock { $0 } }
+        let reservation = ExternalClaimWindowOwnerReservation(token: UUID(), ownerPID: owner)
+        gate.install(
+            snapshot(windowOwnerReservations: [reservation]),
+            windowBindings: [:], pendingWindowKeys: []
+        )
+        let window = AXWindowRef(
+            element: AXUIElementCreateApplication(owner), windowId: 101
+        )
+        XCTAssertTrue(gate.reserveNewWindowForOwner(window, ownerPID: owner))
+        XCTAssertTrue(gate.claims(window: window))
+
+        startTime.withLock { $0 = ExternalClaimStartTime(seconds: 1, microseconds: 3) }
+        XCTAssertFalse(gate.hasOwnerReservation(ownerPID: owner))
+        XCTAssertFalse(gate.claims(window: window))
+        XCTAssertFalse(gate.claims(windowID: 101, ownerPID: owner))
+        XCTAssertFalse(gate.claimsAnyWindow(windowID: 101))
+        XCTAssertFalse(gate.hasWindowClaims(ownerPID: owner))
+        XCTAssertFalse(gate.reserveNewWindowForOwner(
+            AXWindowRef(element: AXUIElementCreateApplication(owner), windowId: 102),
+            ownerPID: owner
+        ))
+        XCTAssertEqual(
+            gate.unresolvedOwnerReservationReason(token: reservation.token),
+            "ownerInstanceUnavailable"
+        )
+    }
+
+    func testOwnerReservationDoesNotBindAProcessThatStartsAfterItWasRefused() {
+        let owner = getpid()
+        let startTime = Mutex<ExternalClaimStartTime?>(nil)
+        let gate = ExternalClaimGate { _ in startTime.withLock { $0 } }
+        let reservation = ExternalClaimWindowOwnerReservation(token: UUID(), ownerPID: owner)
+        let claim = snapshot(windowOwnerReservations: [reservation])
+        gate.install(claim, windowBindings: [:], pendingWindowKeys: [])
+        XCTAssertFalse(gate.hasOwnerReservation(ownerPID: owner))
+        XCTAssertEqual(
+            gate.unresolvedOwnerReservationReason(token: reservation.token),
+            "ownerInstanceUnavailable"
+        )
+
+        startTime.withLock { $0 = ExternalClaimStartTime(seconds: 1, microseconds: 2) }
+        gate.install(claim, windowBindings: [:], pendingWindowKeys: [])
+        XCTAssertFalse(gate.hasOwnerReservation(ownerPID: owner))
+        XCTAssertFalse(gate.reserveNewWindowForOwner(
+            AXWindowRef(element: AXUIElementCreateApplication(owner), windowId: 101),
+            ownerPID: owner
+        ))
+    }
+
+    func testExplicitClaimEndsTheReservationDerivedHoldOnly() {
+        let owner = getpid()
+        let reservation = ExternalClaimWindowOwnerReservation(token: UUID(), ownerPID: owner)
+        let window = AXWindowRef(
+            element: AXUIElementCreateApplication(owner), windowId: 101
+        )
+        let key = ExternalClaimWindowKey(id: 101, ownerPID: owner)
+        let gate = ExternalClaimGate()
+        gate.install(
+            snapshot(windowOwnerReservations: [reservation]),
+            windowBindings: [:], pendingWindowKeys: []
+        )
+        XCTAssertTrue(gate.reserveNewWindowForOwner(window, ownerPID: owner))
+
+        gate.install(
+            snapshot(
+                windows: [ExternalClaimWindow(id: 101, ownerPID: owner)],
+                windowOwnerReservations: [reservation]
+            ),
+            windowBindings: [key: window], pendingWindowKeys: []
+        )
+        gate.install(
+            snapshot(windowOwnerReservations: [reservation]),
+            windowBindings: [:], pendingWindowKeys: []
+        )
+
+        XCTAssertFalse(gate.claims(windowID: 101, ownerPID: owner))
+        XCTAssertTrue(gate.hasOwnerReservation(ownerPID: owner))
+        XCTAssertTrue(gate.reserveNewWindowForOwner(
+            AXWindowRef(element: AXUIElementCreateApplication(owner), windowId: 102),
+            ownerPID: owner
+        ))
     }
 
     func testResolvedWindowBindingsAndPendingKeysControlTheGate() {
@@ -200,5 +296,18 @@ final class ExternalClaimGateTests: XCTestCase {
             windowID: 42, observedBounds: CGRect(x: 10.4, y: 20.4, width: 100, height: 100)
         ))
         XCTAssertTrue(gate.skyLightMoveIsSettled(windowID: 42, observedBounds: nil))
+    }
+
+    func testNewerSkyLightTargetSupersedesAnUnobservedMove() {
+        let gate = ExternalClaimGate()
+        gate.noteSkyLightMove(windowID: 42, targetOrigin: CGPoint(x: 10, y: 20))
+        gate.noteSkyLightMove(windowID: 42, targetOrigin: CGPoint(x: 30, y: 40))
+
+        XCTAssertFalse(gate.skyLightMoveIsSettled(
+            windowID: 42, observedBounds: CGRect(x: 10, y: 20, width: 100, height: 100)
+        ))
+        XCTAssertTrue(gate.skyLightMoveIsSettled(
+            windowID: 42, observedBounds: CGRect(x: 30, y: 40, width: 100, height: 100)
+        ))
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Darwin
 import Foundation
 @testable import OmniWM
 import OmniWMExternalClaims
@@ -173,6 +174,43 @@ final class ExternalClaimStoreTests: XCTestCase {
         let afterWithdrawal = store.refreshNow()
         XCTAssertEqual(afterWithdrawal.activeProducerCount, 0)
         XCTAssertTrue(afterWithdrawal.displays.isEmpty)
+    }
+
+    func testFIFOCandidateDoesNotBlockClaimRefresh() throws {
+        _ = try store.start()
+        let session = try XCTUnwrap(store.currentSession)
+        let producer = try identity()
+        try publish(document(
+            producer: producer, session: session, displays: [ExternalClaimDisplay(id: 42)]
+        ))
+        let fifo = paths.claimsDirectory.appending(path: "\(UUID().uuidString).json")
+        XCTAssertEqual(mkfifo(fifo.path, mode_t(0o600)), 0)
+        defer { _ = unlink(fifo.path) }
+
+        let snapshot = store.refreshNow()
+        XCTAssertEqual(snapshot.activeProducerCount, 1)
+        XCTAssertEqual(snapshot.displays, [ExternalClaimDisplay(id: 42)])
+    }
+
+    func testUnreadableClaimsDirectoryRetainsLiveProducer() throws {
+        if geteuid() == 0 { throw MissingTestPrerequisite("Directory read permissions do not stop root") }
+        _ = try store.start()
+        let session = try XCTUnwrap(store.currentSession)
+        let producer = try identity()
+        let display = ExternalClaimDisplay(id: 42)
+        try publish(document(producer: producer, session: session, displays: [display]))
+        XCTAssertEqual(store.refreshNow().displays, [display])
+
+        XCTAssertEqual(chmod(paths.claimsDirectory.path, mode_t(0o300)), 0)
+        defer { _ = chmod(paths.claimsDirectory.path, mode_t(0o700)) }
+        let retained = store.refreshNow()
+        XCTAssertEqual(retained.activeProducerCount, 1)
+        XCTAssertEqual(retained.displays, [display])
+        XCTAssertEqual(store.acceptedGeneration(for: producer.id), 1)
+
+        _ = chmod(paths.claimsDirectory.path, mode_t(0o700))
+        ExternalClaimFiles.removeFile(paths.claim(producerID: producer.id))
+        XCTAssertEqual(store.refreshNow().activeProducerCount, 0)
     }
 
     func testOnlyIncreasingGenerationsReplaceAcceptedState() throws {

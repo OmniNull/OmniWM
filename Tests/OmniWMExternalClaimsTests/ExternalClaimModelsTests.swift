@@ -113,6 +113,25 @@ final class ExternalClaimModelsTests: XCTestCase {
         XCTAssertEqual(document.displays.count, 1)
     }
 
+    func testCollapsesIdenticalOwnerReservationsButRejectsConflictingValues() throws {
+        let token = "6F1C20D4-37AE-42EF-BDDF-4E4387939DE6"
+        let identical = #", "windowOwnerReservations": [{"token": "\#(token)", "ownerPID": 8123}, {"token": "\#(token)", "ownerPID": 8123}]"#
+        let collapsed = try ExternalClaimDocument.decode(from: documentJSON(extra: identical))
+        XCTAssertEqual(collapsed.windowOwnerReservations, [
+            ExternalClaimWindowOwnerReservation(
+                token: UUID(uuidString: token)!, ownerPID: 8123
+            )
+        ])
+
+        let conflicting = #", "windowOwnerReservations": [{"token": "\#(token)", "ownerPID": 8123}, {"token": "\#(token)", "ownerPID": 8124}]"#
+        XCTAssertThrowsError(try ExternalClaimDocument.decode(from: documentJSON(extra: conflicting))) {
+            XCTAssertEqual(
+                $0 as? ExternalClaimValidationError,
+                .duplicateReservationToken(UUID(uuidString: token)!)
+            )
+        }
+    }
+
     func testRejectsConflictingDuplicateReservationTokens() {
         let duplicate = """
         [
@@ -173,7 +192,8 @@ final class ExternalClaimModelsTests: XCTestCase {
         XCTAssertFalse(claimed.matches(id: 43, uuid: uuid))
 
         let idOnly = ExternalClaimDisplay(id: 42)
-        XCTAssertTrue(idOnly.matches(id: 42, uuid: UUID()))
+        XCTAssertFalse(idOnly.matches(id: 42, uuid: UUID()))
+        XCTAssertTrue(idOnly.matches(id: 42, uuid: nil))
         XCTAssertFalse(idOnly.matches(id: 43, uuid: nil))
     }
 

@@ -110,6 +110,34 @@ final class AppAXRetryRaiseSuppressionTests: XCTestCase {
         XCTAssertTrue(job.isCancelled)
     }
 
+    func testPendingRetryRaiseIsVisibleUntilItsCompletion() async throws {
+        let (worker, window) = try await makeBoundContext(pid: 831_012, windowId: 831_112)
+        defer { worker.destroy() }
+        let started = expectation(description: "Retry raise entered the AX call")
+        let finished = expectation(description: "Retry raise completed")
+        let releaseRaise = DispatchSemaphore(value: 0)
+        defer { releaseRaise.signal() }
+
+        XCTAssertTrue(worker.enqueueRetryRaise(
+            window,
+            job: RunLoopJob(),
+            awaitingSubmittedFocus: {},
+            raiseWindow: { _ in
+                started.fulfill()
+                releaseRaise.wait()
+                return true
+            },
+            completion: { finished.fulfill() }
+        ))
+        await fulfillment(of: [started], timeout: failureBound)
+        XCTAssertTrue(worker.hasPendingRetryRaise(for: window.windowId))
+        XCTAssertFalse(worker.hasPendingRetryRaise(for: window.windowId + 1))
+
+        releaseRaise.signal()
+        await fulfillment(of: [finished], timeout: failureBound)
+        XCTAssertFalse(worker.hasPendingRetryRaise(for: window.windowId))
+    }
+
     func testEnumerationInvalidatesQueuedRaiseWhenBindingChanges() async throws {
         try await assertEnumerationInvalidatesRaise(pausingAt: .queued)
     }
