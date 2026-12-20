@@ -65,6 +65,8 @@ final class ScriptARCFixture {
             diagnosticsDirectory: directory,
             ownedWindowRegistry: ownedWindowRegistry
         )
+        // Settings application creates this before the first window arrives.
+        _ = controller.externalClaimCoordinator
         script = ConfigScriptController(
             fileURL: diagnosticFileURL ?? directory.appendingPathComponent("init.luau"),
             settings: settings,
