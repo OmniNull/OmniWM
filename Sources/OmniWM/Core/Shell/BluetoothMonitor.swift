@@ -8,10 +8,17 @@ import IOKit
 
 enum ShellBluetoothCommand: Equatable, Sendable {
     case authorize
+    case connection(id: String, connect: Bool)
 
     init?(words: [String]) {
-        guard words == ["authorize"] else { return nil }
-        self = .authorize
+        if words == ["authorize"] {
+            self = .authorize
+        } else {
+            guard words.count == 2, words[0] == "connect" || words[0] == "disconnect", !words[1].isEmpty else {
+                return nil
+            }
+            self = .connection(id: words[1], connect: words[0] == "connect")
+        }
     }
 }
 
@@ -30,6 +37,14 @@ struct ShellBluetooth: Equatable, Sendable, ShellValueWritable {
     var power = false
     var access = "notDetermined"
     var devices: [ShellBluetoothDevice] = []
+
+    func needsConnectionChange(id: String, connect: Bool) -> Bool {
+        guard power, access == "granted" else { return false }
+        for index in devices.indices where devices[index].id == id {
+            return devices[index].connected != connect
+        }
+        return false
+    }
 
     func write(into writer: inout ShellValueWriter) {
         writer.map(3)
@@ -116,16 +131,22 @@ struct ShellBluetooth: Equatable, Sendable, ShellValueWritable {
 }
 
 @MainActor
-final class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDelegate {
+class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDelegate {
     static let batteryRefresh = DispatchTimeInterval.seconds(60)
+    static let radio = DispatchQueue(label: "com.barut.OmniWM.shell.bluetooth", qos: .userInitiated)
 
     private(set) var value: ShellBluetooth?
     var onChange: ((ShellBluetooth?) -> Void)?
     private var listening = false
+    private(set) var changingConnection = false
     private var central: CBCentralManager?
     private var connections: IOBluetoothUserNotification?
     private var disconnections: [String: IOBluetoothUserNotification] = [:]
     private var batteryTimer: DispatchSourceTimer?
+
+    init(value: ShellBluetooth? = nil) {
+        self.value = value
+    }
 
     var isWatching: Bool {
         connections != nil
@@ -143,8 +164,8 @@ final class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDeleg
         refresh()
     }
 
-    func perform(_ command: ShellBluetoothCommand) {
-        switch command {
+    func perform(_ command: consuming ShellBluetoothCommand, mouseClick: Bool) {
+        switch consume command {
         case .authorize:
             if CBCentralManager.authorization == .notDetermined {
                 central = central ?? CBCentralManager(delegate: self, queue: .main)
@@ -153,6 +174,30 @@ final class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDeleg
             ) {
                 NSWorkspace.shared.open(url)
             }
+        case let .connection(id, connect):
+            guard mouseClick, !changingConnection, value?.needsConnectionChange(id: id, connect: connect) == true
+            else { return }
+            changingConnection = true
+            Self.radio.async { [self] in
+                changeConnection(id: id, connect: connect)
+                DispatchQueue.main.async { [self] in
+                    changingConnection = false
+                    if value?.needsConnectionChange(id: id, connect: connect) == true {
+                        refresh()
+                    }
+                }
+            }
+        }
+    }
+
+    nonisolated func changeConnection(id: String, connect: Bool) {
+        guard CBCentralManager.authorization == .allowedAlways,
+              let device = IOBluetoothDevice(addressString: id.replacingOccurrences(of: "-", with: ":")),
+              device.isPaired(), device.isConnected() != connect
+        else { return }
+        let status = connect ? device.openConnection() : device.closeConnection()
+        if status != kIOReturnSuccess {
+            Log.shell.error("Bluetooth connection change failed: \(status)")
         }
     }
 

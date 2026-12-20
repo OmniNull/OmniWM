@@ -14,7 +14,7 @@ final class ShellResources {
     let appVolumes: AppVolumeMixer?
     let media: MediaController?
     let calendar: CalendarController?
-    let devices = ShellDevices()
+    let devices: ShellDevices
     let stats: ShellStatsReaders
     let notifications: ShellNotificationsController
     var resourceImages: ShellResourceImages?
@@ -36,6 +36,7 @@ final class ShellResources {
         media: MediaController? = nil,
         calendar: CalendarController? = nil,
         notifications: ShellNotificationsController? = nil,
+        devices: ShellDevices = ShellDevices(),
         stats: ShellStatsReaders = ShellStatsReaders(),
         windowIcon: @escaping @MainActor (String) -> NSImage? = { _ in nil },
         processIcon: @escaping @MainActor (pid_t) -> NSImage? = { NSRunningApplication(processIdentifier: $0)?.icon },
@@ -47,6 +48,7 @@ final class ShellResources {
         self.media = media
         self.calendar = calendar
         self.notifications = notifications ?? ShellNotificationsController()
+        self.devices = devices
         self.stats = stats
         self.windowIcon = windowIcon
         self.processIcon = processIcon
@@ -86,7 +88,7 @@ final class ShellResources {
 }
 
 extension ShellResources {
-    func perform(_ action: consuming ShellAction) {
+    func perform(_ action: consuming ShellAction, mouseClick: Bool = false) {
         switch action {
         case let .volume(command): ShellAudio.perform(command, appVolumes: appVolumes)
         case let .microphone(command): ShellAudio.perform(command)
@@ -99,7 +101,7 @@ extension ShellResources {
         case let .notifications(command): _ = performNotificationCommand(command)
         case let .inputSource(command): devices.inputSource.perform(command)
         case let .wifi(command): devices.perform(command)
-        case let .bluetooth(command): devices.bluetooth.perform(command)
+        case let .bluetooth(command): devices.bluetooth.perform(command, mouseClick: mouseClick)
         case let .session(command): ShellSession.perform(command)
         case let .appearance(command):
             if !command.perform(), let url = ShellSettingsPane.appearance.url {

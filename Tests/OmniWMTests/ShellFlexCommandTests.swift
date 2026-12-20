@@ -224,6 +224,78 @@ final class ShellFlexCommandTests: XCTestCase {
 }
 
 extension ShellFlexCommandTests {
+    func testBluetoothDeviceRowRequiresNativeClickAndWaitsForObservedState() async throws {
+        for connected in [false, true] {
+            let device = ShellBluetoothDevice(
+                id: "A0-B1-C2-D3-E4-F5", name: "Pods", kind: "headphones", connected: connected
+            )
+            let snapshot = ShellBluetooth(power: true, access: "granted", devices: [device])
+            let attempted = expectation(description: "one Bluetooth operation")
+            let monitor = SimulatedBluetoothMonitor(value: snapshot) { id, connect in
+                XCTAssertFalse(Thread.isMainThread)
+                XCTAssertEqual(id, device.id)
+                XCTAssertEqual(connect, !connected)
+                attempted.fulfill()
+            }
+            let shell = Fixture(test: self, devices: ShellDevices(bluetooth: monitor))
+            try await shell.load("""
+            function render(ctx)
+                local device = ctx.data.bluetooth.devices[1]
+                return ui.text{
+                    text = device.name,
+                    onClick = (if device.connected then "bluetooth disconnect " else "bluetooth connect ") .. device.id
+                }
+            end
+            """)
+            let surface = try XCTUnwrap(shell.state.instances[shell.key]?.surface)
+            surface.focusAxis = .horizontal
+            surface.focused = surface.layout.core.rootHandle
+            XCTAssertTrue(surface.handleKey(UInt16(kVK_Return), shift: false))
+            let point = CGPoint(x: surface.view.bounds.midX, y: surface.view.bounds.midY)
+            surface.press(at: point)
+            surface.release(at: point)
+            XCTAssertFalse(monitor.changingConnection)
+            try shell.clickMouse()
+            XCTAssertTrue(monitor.changingConnection)
+            try shell.clickMouse()
+            let finished = expectation(description: "connection completion delivered")
+            BluetoothMonitor.radio.async {
+                DispatchQueue.main.async { finished.fulfill() }
+            }
+            await fulfillment(of: [attempted, finished], timeout: failureBound, enforceOrder: true)
+            XCTAssertFalse(monitor.changingConnection)
+            XCTAssertEqual(monitor.value, snapshot)
+        }
+    }
+
+    func testBluetoothCommandFromAClickHandlerOrSurfaceScriptCannotConnect() async throws {
+        let device = ShellBluetoothDevice(id: "A0-B1-C2-D3-E4-F5", name: "Pods", kind: "headphones", connected: false)
+        let snapshot = ShellBluetooth(power: true, access: "granted", devices: [device])
+        let monitor = SimulatedBluetoothMonitor(value: snapshot) { _, _ in
+            XCTFail("Script reached the Bluetooth radio")
+        }
+        let shell = Fixture(test: self, devices: ShellDevices(bluetooth: monitor))
+        let action = "bluetooth connect \(device.id)"
+        try await shell.load("""
+        function render(ctx)
+            return ui.text{text = "Connect", onClick = function() omniwm.run("\(action)") end}
+        end
+        """)
+        let click = try await shell.mouse()
+        XCTAssertTrue(click.event.mouseClick)
+        XCTAssertEqual(click.delivery.requests.map(\.text), [action])
+        shell.host.receive(click.batch)
+        XCTAssertFalse(monitor.changingConnection)
+        let manager = WorkspaceBarManager(
+            configDirectory: FileManager.default.temporaryDirectory, motionPolicy: shell.host.resources.motion
+        )
+        manager.deliverSurfaceCommands(
+            click.delivery.requests, widget: Fixture.name, mailbox: nil, resources: shell.host.resources,
+            resolve: { _, _ in ShellCommandOrigin(monitor: shell.key.monitor, event: click.event) }
+        )
+        XCTAssertFalse(monitor.changingConnection)
+    }
+
     func testDesktopSubmissionMarksNativeClicksOnBarsAndIslandsOnly() async throws {
         let url = "https://example.test/click-provenance"
         let source = """
@@ -281,11 +353,12 @@ extension ShellFlexCommandTests {
             ShellTreeKey(bar: key, view: .bar)
         }
 
-        init(test: XCTestCase, placement: ShellPlacement = .bar) {
+        init(test: XCTestCase, placement: ShellPlacement = .bar, devices: ShellDevices = ShellDevices()) {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             key = ShellBarKey(monitor: .init(displayId: 95601), placement: placement)
             host = ShellWidgetHost(
-                configDirectory: directory, resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
+                configDirectory: directory,
+                resources: ShellResources(motion: MotionPolicy(animationsEnabled: false), devices: devices),
                 resourceStore: ShellResourceStore(directory: directory.appendingPathComponent("resources")),
                 world: { ShellWorldData() }, vars: { [:] }, bars: { [:] }, onLayoutChange: {}, onCommand: { _, _ in },
                 onMenu: { _ in }, onPreview: { _ in }, onDrag: { _ in }, onPopoutChange: {},
@@ -322,6 +395,9 @@ extension ShellFlexCommandTests {
             let failure = await package.load(source: source)
             XCTAssertNil(failure)
             if let failure { throw failure }
+            if let bluetooth = host.resources.devices.bluetooth.value {
+                await package.receive(.update(ShellWidgetData(bluetooth: bluetooth)))
+            }
             await package.receive(.bars([key: ShellBarData()]))
         }
 
@@ -335,6 +411,11 @@ extension ShellFlexCommandTests {
         }
 
         func mouse(modifiers: NSEvent.ModifierFlags = []) async throws -> Invocation {
+            try clickMouse(modifiers: modifiers)
+            return try await invokeNext()
+        }
+
+        func clickMouse(modifiers: NSEvent.ModifierFlags = []) throws {
             let surface = try XCTUnwrap(state.instances[key]?.surface)
             let bounds = surface.view.bounds
             let point = surface.view.convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil)
@@ -346,7 +427,6 @@ extension ShellFlexCommandTests {
             }
             surface.view.mouseDown(with: try event(.leftMouseDown))
             surface.view.mouseUp(with: try event(.leftMouseUp))
-            return try await invokeNext()
         }
 
         func keyboard() async throws -> Invocation {

@@ -142,7 +142,7 @@ extension ShellWidgetHost {
             if !trigger(widget, name: name, value: value) {
                 reportMissing("shell trigger: no widget named \"\(widget)\" with a trigger hook", for: state)
             }
-        default: resources.perform(action)
+        default: resources.perform(action, mouseClick: origin.event.mouseClick)
         }
     }
 
