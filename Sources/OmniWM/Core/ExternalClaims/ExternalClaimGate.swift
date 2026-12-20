@@ -22,23 +22,39 @@ private struct PendingSkyLightMove {
     let recordedAt: UInt64
 }
 
+private struct OwnerReservationProcess: Hashable, Sendable {
+    let ownerPID: pid_t
+    let startTime: ExternalClaimStartTime
+}
+
 // The synchronous read barrier for claim-sensitive decisions. The store
 // remains the source of truth; this gate only publishes an immutable snapshot.
 final class ExternalClaimGate: @unchecked Sendable {
     static let shared = ExternalClaimGate()
 
     private let lock = NSLock()
+    private let processStartTime: @Sendable (pid_t) -> ExternalClaimStartTime?
     private var snapshotValue: ExternalClaimSnapshot = .empty
     private var reservedDisplayClaims: [ExternalClaimDisplay] = []
     private var parkingObstacles: [ExternalClaimParkingObstacle] = []
     private var boundWindows: [ExternalClaimWindowKey: AXWindowRef] = [:]
     private var pendingWindowKeys: Set<ExternalClaimWindowKey> = []
-    /// Windows held on first admission by an owner reservation. The owner
-    /// reservation stays here until its snapshot disappears, then an explicit
-    /// window claim, or release like any other held window.
-    private var ownerReservedWindowKeys: Set<ExternalClaimWindowKey> = []
+    /// Windows held on first admission by an owner reservation. Each key keeps
+    /// the application launch it was admitted for so a reused PID cannot
+    /// inherit the hold.
+    private var ownerReservedWindows: [ExternalClaimWindowKey: OwnerReservationProcess] = [:]
+    private var ownerReservationProcesses: [UUID: OwnerReservationProcess] = [:]
+    private var observedOwnerReservationPIDs: [UUID: pid_t] = [:]
     private var usesResolvedWindows = false
     private var pendingSkyLightMoves: [UInt32: [PendingSkyLightMove]] = [:]
+
+    init(
+        processStartTime: @escaping @Sendable (pid_t) -> ExternalClaimStartTime? = {
+            ExternalClaimStartTime.current(pid: $0)
+        }
+    ) {
+        self.processStartTime = processStartTime
+    }
 
     func install(
         _ snapshot: ExternalClaimSnapshot,
@@ -49,9 +65,33 @@ final class ExternalClaimGate: @unchecked Sendable {
     ) {
         lock.lock()
         snapshotValue = snapshot
-        let reservedOwners = Set(snapshot.windowOwnerReservations.map(\.ownerPID))
-        ownerReservedWindowKeys = ownerReservedWindowKeys.filter {
-            reservedOwners.contains($0.ownerPID)
+        let liveReservationTokens = Set(snapshot.windowOwnerReservations.map(\.token))
+        observedOwnerReservationPIDs = observedOwnerReservationPIDs.filter {
+            liveReservationTokens.contains($0.key)
+        }
+        var nextReservationProcesses: [UUID: OwnerReservationProcess] = [:]
+        for reservation in snapshot.windowOwnerReservations {
+            if let existing = ownerReservationProcesses[reservation.token],
+               existing.ownerPID == reservation.ownerPID
+            {
+                nextReservationProcesses[reservation.token] = existing
+            } else if observedOwnerReservationPIDs[reservation.token] != reservation.ownerPID {
+                observedOwnerReservationPIDs[reservation.token] = reservation.ownerPID
+                if let startTime = processStartTime(reservation.ownerPID) {
+                    nextReservationProcesses[reservation.token] = OwnerReservationProcess(
+                        ownerPID: reservation.ownerPID, startTime: startTime
+                    )
+                }
+            }
+        }
+        ownerReservationProcesses = nextReservationProcesses
+        let explicitWindowKeys = Set(snapshot.windows.map {
+            ExternalClaimWindowKey(id: $0.id, ownerPID: $0.ownerPID)
+        })
+        ownerReservedWindows = ownerReservedWindows.filter { key, reserved in
+            !explicitWindowKeys.contains(key)
+                && nextReservationProcesses.values.contains(reserved)
+                && processStartTime(reserved.ownerPID) == reserved.startTime
         }
         reservedDisplayClaims = reservedDisplays
         self.parkingObstacles = parkingObstacles
@@ -85,7 +125,7 @@ final class ExternalClaimGate: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let key = ExternalClaimWindowKey(id: windowID, ownerPID: ownerPID)
-        if ownerReservedWindowKeys.contains(key) {
+        if ownerReservedWindowIsActiveLocked(key) {
             return true
         }
         if usesResolvedWindows {
@@ -100,10 +140,14 @@ final class ExternalClaimGate: @unchecked Sendable {
         if usesResolvedWindows {
             return boundWindows.keys.contains { $0.id == windowID }
                 || pendingWindowKeys.contains { $0.id == windowID }
-                || ownerReservedWindowKeys.contains { $0.id == windowID }
+                || ownerReservedWindows.keys.contains {
+                    $0.id == windowID && ownerReservedWindowIsActiveLocked($0)
+                }
         }
         return snapshotValue.windows.contains { $0.id == windowID }
-            || ownerReservedWindowKeys.contains { $0.id == windowID }
+            || ownerReservedWindows.keys.contains {
+                $0.id == windowID && ownerReservedWindowIsActiveLocked($0)
+            }
     }
 
     func hasWindowClaims(ownerPID: pid_t) -> Bool {
@@ -112,10 +156,14 @@ final class ExternalClaimGate: @unchecked Sendable {
         if usesResolvedWindows {
             return boundWindows.keys.contains { $0.ownerPID == ownerPID }
                 || pendingWindowKeys.contains { $0.ownerPID == ownerPID }
-                || ownerReservedWindowKeys.contains { $0.ownerPID == ownerPID }
+                || ownerReservedWindows.keys.contains {
+                    $0.ownerPID == ownerPID && ownerReservedWindowIsActiveLocked($0)
+                }
         }
         return snapshotValue.windows.contains { $0.ownerPID == ownerPID }
-            || ownerReservedWindowKeys.contains { $0.ownerPID == ownerPID }
+            || ownerReservedWindows.keys.contains {
+                $0.ownerPID == ownerPID && ownerReservedWindowIsActiveLocked($0)
+            }
     }
 
     func parkingObstacles(excluding excludedID: Monitor.ID? = nil) -> [ExternalClaimParkingObstacle] {
@@ -130,7 +178,7 @@ final class ExternalClaimGate: @unchecked Sendable {
         let hasWindowClaims = (usesResolvedWindows
             ? !boundWindows.isEmpty || !pendingWindowKeys.isEmpty
             : !snapshotValue.windows.isEmpty)
-            || !ownerReservedWindowKeys.isEmpty
+            || ownerReservedWindows.keys.contains(where: ownerReservedWindowIsActiveLocked)
         guard hasWindowClaims else { return false }
         var ownerPID: pid_t = 0
         guard AXUIElementGetPid(window.element, &ownerPID) == .success else { return true }
@@ -139,10 +187,10 @@ final class ExternalClaimGate: @unchecked Sendable {
             if let bound = boundWindows[key] {
                 return sameAXWindowIdentity(bound, window)
             }
-            return pendingWindowKeys.contains(key) || ownerReservedWindowKeys.contains(key)
+            return pendingWindowKeys.contains(key) || ownerReservedWindowIsActiveLocked(key)
         }
         return snapshotValue.claims(windowID: UInt32(window.windowId), ownerPID: ownerPID)
-            || ownerReservedWindowKeys.contains(
+            || ownerReservedWindowIsActiveLocked(
                 ExternalClaimWindowKey(id: UInt32(window.windowId), ownerPID: ownerPID)
             )
     }
@@ -153,7 +201,7 @@ final class ExternalClaimGate: @unchecked Sendable {
         let hasWindowClaims = (usesResolvedWindows
             ? !boundWindows.isEmpty || !pendingWindowKeys.isEmpty
             : !snapshotValue.windows.isEmpty)
-            || !ownerReservedWindowKeys.isEmpty
+            || ownerReservedWindows.keys.contains(where: ownerReservedWindowIsActiveLocked)
         guard hasWindowClaims else { return false }
         var windowID: CGWindowID = 0
         guard _AXUIElementGetWindow(element, &windowID) == .success else { return true }
@@ -167,16 +215,16 @@ final class ExternalClaimGate: @unchecked Sendable {
                     AXWindowRef(element: element, windowId: Int(windowID))
                 )
             }
-            return pendingWindowKeys.contains(key) || ownerReservedWindowKeys.contains(key)
+            return pendingWindowKeys.contains(key) || ownerReservedWindowIsActiveLocked(key)
         }
         return snapshotValue.claims(windowID: windowID, ownerPID: ownerPID)
-            || ownerReservedWindowKeys.contains(key)
+            || ownerReservedWindowIsActiveLocked(key)
     }
 
     func hasOwnerReservation(ownerPID: pid_t) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return snapshotValue.windowOwnerReservations.contains { $0.matches(ownerPID: ownerPID) }
+        return ownerReservationProcessLocked(ownerPID: ownerPID) != nil
     }
 
     /// Hold the first admission of a window whose owner has an active owner
@@ -185,21 +233,51 @@ final class ExternalClaimGate: @unchecked Sendable {
     func reserveNewWindowForOwner(_ window: AXWindowRef, ownerPID: pid_t) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard snapshotValue.windowOwnerReservations.contains(where: { $0.matches(ownerPID: ownerPID) })
-        else { return false }
-        ownerReservedWindowKeys.insert(
+        guard let process = ownerReservationProcessLocked(ownerPID: ownerPID) else {
+            return false
+        }
+        ownerReservedWindows[
             ExternalClaimWindowKey(id: UInt32(window.windowId), ownerPID: ownerPID)
-        )
+        ] = process
         return true
+    }
+
+    func unresolvedOwnerReservationReason(token: UUID) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let reservation = snapshotValue.windowOwnerReservations.first(
+            where: { $0.token == token }
+        ) else { return nil }
+        guard let reserved = ownerReservationProcesses[token],
+              reserved.ownerPID == reservation.ownerPID,
+              processStartTime(reservation.ownerPID) == reserved.startTime
+        else {
+            return "ownerInstanceUnavailable"
+        }
+        return nil
+    }
+
+    private func ownerReservationProcessLocked(ownerPID: pid_t) -> OwnerReservationProcess? {
+        guard let current = processStartTime(ownerPID) else { return nil }
+        return ownerReservationProcesses.values.first {
+            $0.ownerPID == ownerPID && $0.startTime == current
+        }
+    }
+
+    private func ownerReservedWindowIsActiveLocked(_ key: ExternalClaimWindowKey) -> Bool {
+        guard let reserved = ownerReservedWindows[key],
+              ownerReservationProcesses.values.contains(reserved)
+        else { return false }
+        return processStartTime(reserved.ownerPID) == reserved.startTime
     }
 
     func noteSkyLightMove(windowID: UInt32, targetOrigin: CGPoint) {
         lock.lock()
         let now = DispatchTime.now().uptimeNanoseconds
         pruneSkyLightMovesLocked(now: now)
-        pendingSkyLightMoves[windowID, default: []].append(
+        pendingSkyLightMoves[windowID] = [
             PendingSkyLightMove(origin: targetOrigin, recordedAt: now)
-        )
+        ]
         lock.unlock()
     }
 

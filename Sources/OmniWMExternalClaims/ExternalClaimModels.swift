@@ -68,7 +68,7 @@ public struct ExternalClaimDisplay: Codable, Equatable, Hashable, Sendable {
 
     public func matches(id: UInt32, uuid: UUID?) -> Bool {
         guard self.id == id else { return false }
-        guard let expectedUUID = self.uuid else { return true }
+        guard let expectedUUID = self.uuid else { return uuid == nil }
         return expectedUUID == uuid
     }
 }
@@ -252,11 +252,12 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
             }
             reservationsByToken[reservation.token] = reservation
         }
-        var ownerTokens: Set<UUID> = []
+        var ownerReservationsByToken: [UUID: ExternalClaimWindowOwnerReservation] = [:]
         for reservation in windowOwnerReservations {
-            guard ownerTokens.insert(reservation.token).inserted else {
+            if let existing = ownerReservationsByToken[reservation.token], existing != reservation {
                 throw ExternalClaimValidationError.duplicateReservationToken(reservation.token)
             }
+            ownerReservationsByToken[reservation.token] = reservation
         }
 
         return ExternalClaimDocument(

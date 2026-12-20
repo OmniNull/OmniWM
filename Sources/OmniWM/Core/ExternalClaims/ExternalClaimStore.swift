@@ -234,44 +234,49 @@ final class ExternalClaimStore: @unchecked Sendable {
 
         var presentProducerIDs: Set<UUID> = []
         if canReadDirectory {
-            let names = ExternalClaimFiles.regularFileNames(
-                in: paths.claimsDirectory,
-                suffix: ".json"
-            )
-            for name in names {
-                let stem = String(name.dropLast(".json".count))
-                guard let producerID = UUID(uuidString: stem) else { continue }
-                presentProducerIDs.insert(producerID)
+            do {
+                let names = try ExternalClaimFiles.regularFileNames(
+                    in: paths.claimsDirectory,
+                    suffix: ".json"
+                )
+                for name in names {
+                    let stem = String(name.dropLast(".json".count))
+                    guard let producerID = UUID(uuidString: stem) else { continue }
+                    presentProducerIDs.insert(producerID)
 
-                let url = paths.claimsDirectory.appending(path: name)
-                do {
-                    let data = try ExternalClaimFiles.readRegularFile(
-                        at: url,
-                        maxBytes: ExternalClaimProtocol.maxFileBytes
-                    )
-                    let document = try ExternalClaimDocument.decode(from: data)
-                    guard document.producer.id == producerID else {
-                        logger.error("External claim producer does not match its filename")
-                        continue
+                    let url = paths.claimsDirectory.appending(path: name)
+                    do {
+                        let data = try ExternalClaimFiles.readRegularFile(
+                            at: url,
+                            maxBytes: ExternalClaimProtocol.maxFileBytes
+                        )
+                        let document = try ExternalClaimDocument.decode(from: data)
+                        guard document.producer.id == producerID else {
+                            logger.error("External claim producer does not match its filename")
+                            continue
+                        }
+                        guard document.session == session else { continue }
+                        guard document.producer.isCurrentProcess() else {
+                            acceptedByProducer.removeValue(forKey: producerID)
+                            continue
+                        }
+                        guard let previous = acceptedByProducer[producerID] else {
+                            accept(document)
+                            continue
+                        }
+                        if ExternalClaimGeneration.accepts(
+                            previous: previous.generation,
+                            replacement: document.generation
+                        ) {
+                            accept(document)
+                        }
+                    } catch {
+                        logger.error("Ignoring an invalid external claim file")
                     }
-                    guard document.session == session else { continue }
-                    guard document.producer.isCurrentProcess() else {
-                        acceptedByProducer.removeValue(forKey: producerID)
-                        continue
-                    }
-                    guard let previous = acceptedByProducer[producerID] else {
-                        accept(document)
-                        continue
-                    }
-                    if ExternalClaimGeneration.accepts(
-                        previous: previous.generation,
-                        replacement: document.generation
-                    ) {
-                        accept(document)
-                    }
-                } catch {
-                    logger.error("Ignoring an invalid external claim file")
                 }
+            } catch {
+                canReadDirectory = false
+                logger.error("Could not list external claims; retaining live producer state")
             }
         }
 
@@ -288,17 +293,19 @@ final class ExternalClaimStore: @unchecked Sendable {
 
         let liveProducerIDs = Set(acceptedByProducer.keys)
         if canReadDirectory {
-            for name in ExternalClaimFiles.regularFileNames(
+            if let names = try? ExternalClaimFiles.regularFileNames(
                 in: paths.acknowledgementsDirectory,
                 suffix: ".json"
             ) {
-                let stem = String(name.dropLast(".json".count))
-                if let producerID = UUID(uuidString: stem),
-                   !liveProducerIDs.contains(producerID)
-                {
-                    ExternalClaimFiles.removeFile(
-                        paths.acknowledgementsDirectory.appending(path: name)
-                    )
+                for name in names {
+                    let stem = String(name.dropLast(".json".count))
+                    if let producerID = UUID(uuidString: stem),
+                       !liveProducerIDs.contains(producerID)
+                    {
+                        ExternalClaimFiles.removeFile(
+                            paths.acknowledgementsDirectory.appending(path: name)
+                        )
+                    }
                 }
             }
         }

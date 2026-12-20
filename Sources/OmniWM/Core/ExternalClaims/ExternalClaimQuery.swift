@@ -10,12 +10,12 @@ extension IPCQueryRouter {
     func externalClaimsResult() -> IPCExternalClaimsQueryResult {
         let coordinator = controller.externalClaimCoordinator
         let snapshot = coordinator.snapshot
-        let mainDisplayID = CGMainDisplayID()
+        let mainDisplayID = coordinator.mainDisplayIDProvider()
         let requested = snapshot.displays + coordinator.resolvedDisplayClaims.filter { resolved in
             !snapshot.displays.contains(resolved)
         }
         let refused = requested.filter { $0.id == mainDisplayID }
-        let rawDisplays = Monitor.rawCurrent()
+        let rawDisplays = coordinator.rawMonitorProvider()
         let effective = requested.filter { claim in
             claim.id != mainDisplayID && rawDisplays.contains { display in
                 claim.matches(

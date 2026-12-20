@@ -59,10 +59,13 @@ read the new capability and republish its current ownership.
 ## Claim document
 
 Each process launch uses one fresh producer UUID. Its claim file is named
-`<producer-id>.json`, and `producer.id` must match the filename. The producer
-writes a complete file to a dot-prefixed temporary file in the claims directory,
-closes it, and atomically renames it over its final name. It never edits a claim
-file in place. Removing its file withdraws all of its claims.
+`<producer-id>.json`, and `producer.id` must match the filename. Every
+`<producer-id>` used in claim or acknowledgement paths is the uppercase
+`UUID.uuidString` form. Use that exact form for the claim filename and when
+looking up its acknowledgement. The producer writes a complete file to a
+dot-prefixed temporary file in the claims directory, closes it, and atomically
+renames it over its final name. It never edits a claim file in place. Removing
+its file withdraws all of its claims.
 
 ```json
 {
@@ -120,9 +123,17 @@ When a display exposes no UUID, a claim without `uuid` matches by ID. OmniWM
 compares against the raw display UUID before it discards ambiguous duplicate
 UUIDs for its internal display records.
 
+A direct claim for a display that is not connected is reported as
+`displayNotPresent` in the acknowledgement's `skipped` list. A claim whose `id`
+is connected with a different UUID is reported as `displayMismatch`. These
+checks use the direct display claim, so a live display reservation cannot make
+a mismatched direct claim appear applied.
+
 The current main display is never claimed. OmniWM reports a request for it as
 `mainDisplay` in the acknowledgement's `skipped` list. The exception is
-re-evaluated when the main display changes.
+re-evaluated when the main display changes. OmniWM refreshes the
+acknowledgement for the same generation when the main display or a display's
+matching status changes.
 
 An effective display claim removes that display before workspace assignment,
 Niri viewport creation, bars, borders, and workspace homes. OmniWM only filters
@@ -201,7 +212,11 @@ application instance will create. Each entry has a producer-owned `token` and
 the application's `ownerPID`. Publish it in a generation and wait for its
 acknowledgement before asking the application to open a window. The
 acknowledgement confirms that OmniWM installed the reservation in its admission
-gate.
+gate. The application process must be running when OmniWM first accepts the
+reservation. The reservation binds to that process launch. After the process
+exits, a reused PID does not inherit the reservation. An unavailable process
+is reported as `ownerInstanceUnavailable` in `skipped` and the reservation
+withholds nothing.
 
 The reservation affects only windows entering OmniWM's topology for the first
 time while the reservation is live. It does not hide, remove, or stop

@@ -20,6 +20,16 @@ final class ExternalClaimCoordinator {
         var lastFrameChangeAt: UInt64
     }
 
+    private struct PendingRestore {
+        let state: WindowState
+        let axRef: AXWindowRef
+    }
+
+    private struct Acknowledged {
+        let generation: UInt64
+        let skipped: [ExternalClaimSkippedResource]
+    }
+
     private weak var controller: WMController?
     private let store: ExternalClaimStore
     private let watcher: ExternalClaimWatcher
@@ -28,19 +38,21 @@ final class ExternalClaimCoordinator {
 
     private(set) var isEnabled = false
     private var heldWindows: [WindowToken: HeldWindow] = [:]
-    private var pendingRestores: [WindowToken: WindowState] = [:]
+    private var pendingRestores: [WindowToken: PendingRestore] = [:]
     private var windowBindings: [ExternalClaimWindowKey: AXWindowRef] = [:]
     private var pendingWindowKeys: Set<ExternalClaimWindowKey> = []
     private var previouslyClaimedWindowKeys: Set<ExternalClaimWindowKey> = []
     private var retiredWindowKeys: Set<ExternalClaimWindowKey> = []
     private(set) var resolvedDisplayClaims: [ExternalClaimDisplay] = []
     private(set) var unresolvedReservationReasons: [UUID: String] = [:]
-    private var acknowledgedGenerations: [UUID: UInt64] = [:]
+    private var acknowledged: [UUID: Acknowledged] = [:]
     private var acknowledgementTask: Task<Void, Never>?
     private var pendingAdoptions: [WindowToken: PendingAdoption] = [:]
     private var adoptionTask: Task<Void, Never>?
     var adoptionFrameReader: (AXWindowRef) -> CGRect? = { AXWindowService.fastFrame($0) }
     var adoptionClock: () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
+    var rawMonitorProvider: () -> [Monitor] = { Monitor.rawCurrent() }
+    var mainDisplayIDProvider: () -> UInt32 = { CGMainDisplayID() }
 
     init(controller: WMController, store: ExternalClaimStore = ExternalClaimStore()) {
         self.controller = controller
@@ -74,14 +86,18 @@ final class ExternalClaimCoordinator {
         heldWindows[token]
     }
 
-    func restoreHint(for token: WindowToken) -> WindowState? {
-        guard let state = pendingRestores[token],
-              controller?.workspaceManager.descriptor(for: state.workspaceId) != nil
+    func restoreHint(for token: WindowToken, axRef: AXWindowRef) -> WindowState? {
+        guard let pending = pendingRestores[token],
+              sameAXWindowIdentity(pending.axRef, axRef),
+              controller?.workspaceManager.descriptor(for: pending.state.workspaceId) != nil
         else { return nil }
-        return state
+        return pending.state
     }
 
-    func consumeRestoreHint(for token: WindowToken) {
+    func consumeRestoreHint(for token: WindowToken, axRef: AXWindowRef) {
+        guard let pending = pendingRestores[token],
+              sameAXWindowIdentity(pending.axRef, axRef)
+        else { return }
         pendingRestores.removeValue(forKey: token)
     }
 
@@ -112,6 +128,7 @@ final class ExternalClaimCoordinator {
         do {
             cancelAcknowledgementWork()
             cancelAdoptionWork()
+            acknowledged = [:]
             let snapshot = try store.start()
             ExternalClaimGate.shared.install(snapshot)
             do {
@@ -127,6 +144,7 @@ final class ExternalClaimCoordinator {
             displayResolver.reset(session: store.currentSession)
             refreshWindowBindings(snapshot)
             installResolvedGate(snapshot)
+            handleClaimsChanged(revision: snapshot.revision)
         } catch {
             isEnabled = false
             displayResolver.reset(session: nil)
@@ -144,6 +162,7 @@ final class ExternalClaimCoordinator {
         cancelAdoptionWork()
         watcher.stop()
         let snapshot = store.stop()
+        acknowledged = [:]
         displayResolver.reset(session: nil)
         resolvedDisplayClaims = []
         unresolvedReservationReasons = [:]
@@ -157,6 +176,8 @@ final class ExternalClaimCoordinator {
     func applyAcceptedSnapshot(_ snapshot: ExternalClaimSnapshot) {
         guard snapshot.revision == store.snapshot.revision else { return }
         cancelAcknowledgementWork()
+        let producerIDs = Set(snapshot.producers.map(\.identity.id))
+        acknowledged = acknowledged.filter { producerIDs.contains($0.key) }
         refreshWindowBindings(snapshot)
         installResolvedGate(snapshot)
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
@@ -177,6 +198,7 @@ final class ExternalClaimCoordinator {
     func refreshDisplayResolution() {
         guard isEnabled else { return }
         installResolvedGate(store.snapshot)
+        scheduleAcknowledgements()
     }
 
     private func cancelAcknowledgementWork() {
@@ -210,23 +232,29 @@ final class ExternalClaimCoordinator {
     @discardableResult
     func writeReadyAcknowledgements(_ snapshot: ExternalClaimSnapshot) -> Bool {
         guard store.currentSession != nil, let controller else { return false }
-        let mainDisplayID = CGMainDisplayID()
+        let mainDisplayID = mainDisplayIDProvider()
+        let rawMonitors = rawMonitorProvider()
         var anyWaiting = false
+        let producerIDs = Set(snapshot.producers.map(\.identity.id))
+        acknowledged = acknowledged.filter { producerIDs.contains($0.key) }
 
         for producer in snapshot.producers {
-            if acknowledgedGenerations[producer.identity.id] == producer.generation {
-                continue
-            }
-            var skipped: [ExternalClaimSkippedResource] = []
+            var skipped = skippedDisplays(
+                producer.displays, rawMonitors: rawMonitors, mainDisplayID: mainDisplayID
+            )
             var waiting = false
 
-            for display in producer.displays where display.id == mainDisplayID {
-                skipped.append(ExternalClaimSkippedResource(
-                    kind: .display, id: display.id, reason: "mainDisplay"
-                ))
-            }
             for reservation in producer.displayReservations {
                 if let reason = unresolvedReservationReasons[reservation.token] {
+                    skipped.append(ExternalClaimSkippedResource(
+                        kind: .reservation, token: reservation.token, reason: reason
+                    ))
+                }
+            }
+            for reservation in producer.windowOwnerReservations {
+                if let reason = ExternalClaimGate.shared.unresolvedOwnerReservationReason(
+                    token: reservation.token
+                ) {
                     skipped.append(ExternalClaimSkippedResource(
                         kind: .reservation, token: reservation.token, reason: reason
                     ))
@@ -257,6 +285,8 @@ final class ExternalClaimCoordinator {
                     || WindowFocusDispatcher.shared.hasPendingSubmission(
                         ownerPID: window.ownerPID, windowID: Int(window.id)
                     )
+                    || AppAXContextRegistry.contexts[window.ownerPID]?
+                    .hasPendingRetryRaise(for: Int(window.id)) == true
                     || controller.intentLedger.activeManagedRequest(for: token) != nil
                 {
                     waiting = true
@@ -267,15 +297,51 @@ final class ExternalClaimCoordinator {
                 anyWaiting = true
                 continue
             }
+            let previous = acknowledged[producer.identity.id]
+            if previous?.generation == producer.generation, previous?.skipped == skipped {
+                continue
+            }
             if store.writeAcknowledgement(
                 producerID: producer.identity.id,
                 generation: producer.generation,
                 skipped: skipped
             ) {
-                acknowledgedGenerations[producer.identity.id] = producer.generation
+                acknowledged[producer.identity.id] = Acknowledged(
+                    generation: producer.generation, skipped: skipped
+                )
+            } else {
+                anyWaiting = true
             }
         }
         return anyWaiting
+    }
+
+    private func skippedDisplays(
+        _ claims: [ExternalClaimDisplay],
+        rawMonitors: [Monitor],
+        mainDisplayID: UInt32
+    ) -> [ExternalClaimSkippedResource] {
+        claims.compactMap { display in
+            if display.id == mainDisplayID {
+                return ExternalClaimSkippedResource(
+                    kind: .display, id: display.id, reason: "mainDisplay"
+                )
+            }
+            guard let raw = rawMonitors.first(where: { $0.displayId == display.id }) else {
+                return ExternalClaimSkippedResource(
+                    kind: .display, id: display.id, reason: "displayNotPresent"
+                )
+            }
+            guard display.matches(
+                id: raw.displayId,
+                uuid: raw.displayUUID.flatMap(UUID.init(uuidString:))
+            ) else {
+                return ExternalClaimSkippedResource(
+                    kind: .display, id: display.id, reason: "displayMismatch"
+                )
+            }
+            return nil
+        }
     }
 
     @discardableResult
@@ -288,6 +354,23 @@ final class ExternalClaimCoordinator {
         let key = ExternalClaimWindowKey(
             id: UInt32(axRef.windowId), ownerPID: token.pid
         )
+        if let held = heldWindows[token] {
+            if sameAXWindowIdentity(held.axRef, axRef) {
+                return true
+            }
+            heldWindows.removeValue(forKey: token)
+            pendingAdoptions.removeValue(forKey: token)
+            if let restore = pendingRestores[token],
+               !sameAXWindowIdentity(restore.axRef, axRef)
+            {
+                pendingRestores.removeValue(forKey: token)
+            }
+        }
+        if let restore = pendingRestores[token],
+           !sameAXWindowIdentity(restore.axRef, axRef)
+        {
+            pendingRestores.removeValue(forKey: token)
+        }
         if let bound = windowBindings[key], !sameAXWindowIdentity(bound, axRef) {
             windowBindings.removeValue(forKey: key)
             pendingWindowKeys.remove(key)
@@ -460,7 +543,9 @@ final class ExternalClaimCoordinator {
             guard (centerOnEligibleDisplay && frameIsStable) || fallbackElapsed else { continue }
 
             if let originalState = held.originalState {
-                pendingRestores[token] = originalState
+                pendingRestores[token] = PendingRestore(
+                    state: originalState, axRef: held.axRef
+                )
             }
             pendingAdoptions.removeValue(forKey: token)
             heldWindows.removeValue(forKey: token)
@@ -478,7 +563,7 @@ final class ExternalClaimCoordinator {
     }
 
     private func installResolvedGate(_ snapshot: ExternalClaimSnapshot) {
-        let rawMonitors = Monitor.rawCurrent()
+        let rawMonitors = rawMonitorProvider()
         let rawDisplays = rawMonitors.map(ExternalClaimRawDisplay.init(monitor:))
         let resolution = displayResolver.update(
             snapshot: snapshot,
