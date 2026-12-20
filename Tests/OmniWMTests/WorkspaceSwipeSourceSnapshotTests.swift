@@ -110,6 +110,39 @@ final class WorkspaceSwipeSourceSnapshotTests: XCTestCase {
         XCTAssertTrue(preview.presentedSourceSnapshot as AnyObject? === image)
     }
 
+    func testReleaseRevealsThePreviewWhileTheSourceSnapshotIsStillPending() async throws {
+        let gate = SnapshotGate()
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        let preview = try makeSnapshotPreview(gate, capture: capture)
+        defer {
+            preview.stop()
+            gate.finish()
+            driver.finish()
+        }
+        let source = [item(1)]
+        let destination = [item(2)]
+        preview.warm(source: source, destination: destination, monitor: monitor)
+        try await driver.waitForStarts(source.count + destination.count)
+        driver.completeAllStarts()
+        for stream in driver.streams {
+            try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+        }
+        try await driver.waitForStops(source.count + destination.count)
+
+        preview.captureSource(monitor: monitor)
+        let snapshot = try XCTUnwrap(preview.sourceSnapshotTask)
+        preview.warm(source: source, destination: destination, monitor: monitor)
+        XCTAssertTrue(preview.begin(source: source, destination: destination, monitor: monitor))
+        XCTAssertFalse(preview.isVisible)
+        preview.revealPendingSource()
+        XCTAssertTrue(preview.isVisible)
+        let image = try makeSnapshotImage()
+        try await gate.deliver(image, finishing: snapshot)
+        XCTAssertTrue(preview.isVisible)
+        XCTAssertTrue(preview.presentedSourceSnapshot as AnyObject? === image)
+    }
+
     func testFailedDisplayCaptureKeepsTheDesktopVisibleUntilEverySourceWindowRefreshes() async throws {
         let gate = SnapshotGate()
         let driver = OverviewPreviewTestDriver()

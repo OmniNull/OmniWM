@@ -403,6 +403,10 @@ extension WorkspaceSwipePreview {
         }
     }
 
+    func revealPendingSource() {
+        panel?.showWithSourceSnapshot()
+    }
+
     func freezeSource() {
         sourceSnapshotTask?.cancel()
         sourceSnapshotTask = nil

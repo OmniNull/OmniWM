@@ -209,6 +209,7 @@ final class WorkspaceSwipePresentation {
             cancel(flight, reason: "display-link-unavailable")
             return true
         }
+        previews[flight.preparation.monitor.id]?.revealPendingSource()
         prefetchChainTargets(after: flight)
         return true
     }
