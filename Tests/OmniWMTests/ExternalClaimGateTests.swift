@@ -74,6 +74,8 @@ final class ExternalClaimGateTests: XCTestCase {
         let window = AXWindowRef(
             element: AXUIElementCreateApplication(owner), windowId: 101
         )
+        XCTAssertTrue(gate.hasOwnerReservation(ownerPID: owner))
+        XCTAssertFalse(gate.hasOwnerReservation(ownerPID: owner + 1))
         // An already-tracked window is not swept into a reservation.
         XCTAssertFalse(gate.claims(window: window))
         XCTAssertFalse(gate.reserveNewWindowForOwner(window, ownerPID: owner + 1))
@@ -94,6 +96,7 @@ final class ExternalClaimGateTests: XCTestCase {
         XCTAssertFalse(gate.claims(windowID: 101, ownerPID: owner))
         XCTAssertFalse(gate.claimsAnyWindow(windowID: 101))
         XCTAssertFalse(gate.hasWindowClaims(ownerPID: owner))
+        XCTAssertFalse(gate.hasOwnerReservation(ownerPID: owner))
     }
 
     func testResolvedWindowBindingsAndPendingKeysControlTheGate() {

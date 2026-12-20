@@ -210,6 +210,9 @@ time while the reservation is live. It does not hide, remove, or stop
 OmniWM from managing a window that was already tracked when the reservation was
 accepted. An admitted window stays held until a normal window claim covers it
 or the owner reservation ends. Removing the reservation needs no wait.
+OmniWM checks the reservation before deferring a new window that appeared on an
+inactive native Space, so that deferral does not let the window enter a managed
+workspace before its claim arrives.
 Reservations grant no authority over windows that already exist, and they do
 not survive a new capability session. A producer republishes current
 reservations with the rest of its ownership in the new session.

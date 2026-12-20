@@ -159,6 +159,59 @@ final class ExternalClaimWithholdingTests: XCTestCase {
         XCTAssertEqual(coordinator.heldWindowCount, 1)
     }
 
+    func testOwnerReservationPreventsInactiveSpaceDeferralOfFirstWindow() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "OmniWMExternalClaimWithholdingTests/\(UUID().uuidString)/external-claims")
+        let monitor = NiriGatherFixture.monitor(displayId: 114)
+        let fixture = try NiriGatherFixture(
+            prefix: "owner-reservation-inactive-space",
+            monitors: [monitor],
+            workspaces: [.init(name: "1", layoutType: .niri, monitor: monitor)]
+        )
+        let store = ExternalClaimStore(paths: ExternalClaimPaths(rootDirectory: root))
+        let coordinator = ExternalClaimCoordinator(controller: fixture.controller, store: store)
+        coordinator.setEnabled(true)
+        defer {
+            coordinator.setEnabled(false)
+            ExternalClaimGate.shared.install(.empty)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let owner = getpid()
+        let document = ExternalClaimDocument(
+            session: try XCTUnwrap(coordinator.currentSession),
+            producer: ExternalClaimProducerIdentity(
+                id: UUID(), pid: owner,
+                startTime: try XCTUnwrap(ExternalClaimStartTime.current(pid: owner)), name: "Test"
+            ),
+            generation: 1,
+            windowOwnerReservations: [.init(token: UUID(), ownerPID: owner)]
+        )
+        try ExternalClaimFiles.writeAtomically(
+            JSONEncoder().encode(document),
+            to: store.claimPaths.claim(producerID: document.producer.id)
+        )
+        coordinator.applyAcceptedSnapshot(store.refreshNow())
+        fixture.controller.externalClaimCoordinator = coordinator
+        fixture.controller.workspaceManager.commitSpaceTopology(SpaceTopology(
+            displays: [.init(
+                displayIdentifier: "owner-reservation-test",
+                spaceIds: [101, 102],
+                currentSpaceId: 101
+            )],
+            activeSpaceId: 101
+        ))
+        let reservedWindow = WindowServerInfo(id: 999_999, pid: owner, level: 0, frame: .zero)
+        XCTAssertTrue(fixture.controller.axEventHandler.shouldDeferCreateForInactiveNativeSpace(102))
+        XCTAssertTrue(coordinator.claimsNewWindowAdmission(windowId: 999_999, ownerPID: owner))
+        XCTAssertFalse(fixture.controller.axEventHandler.shouldDeferNewWindowForInactiveNativeSpace(
+            999_999, spaceId: 102, windowInfo: reservedWindow
+        ))
+        let otherWindow = WindowServerInfo(id: 999_998, pid: owner + 1, level: 0, frame: .zero)
+        XCTAssertTrue(fixture.controller.axEventHandler.shouldDeferNewWindowForInactiveNativeSpace(
+            999_998, spaceId: 102, windowInfo: otherWindow
+        ))
+    }
+
     func testClaimedDwindleWindowLeavesLayoutAndWorkspaceModel() throws {
         let monitor = NiriGatherFixture.monitor(displayId: 112)
         let fixture = try NiriGatherFixture(

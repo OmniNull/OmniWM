@@ -324,6 +324,17 @@ final class ExternalClaimCoordinator {
         applyAcceptedSnapshot(snapshot)
     }
 
+    // An inactive native space must not defer a new window before the claim
+    // gate sees its external claim or live owner reservation.
+    func claimsNewWindowAdmission(windowId: UInt32, ownerPID: pid_t) -> Bool {
+        guard let controller, isEnabled,
+              controller.workspaceManager.entry(forWindowId: Int(windowId)) == nil
+        else { return false }
+        refreshBeforeAdmissionDecision()
+        return ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: ownerPID)
+            || ExternalClaimGate.shared.hasOwnerReservation(ownerPID: ownerPID)
+    }
+
     func withholdManagedWindowsIfNeeded() {
         guard let controller, isEnabled else { return }
         let claimed = controller.workspaceManager.allEntries().filter { entry in

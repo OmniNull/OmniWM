@@ -183,7 +183,7 @@ extension AXEventHandler {
     private func handleCGSWindowCreated(windowId: UInt32, spaceId: UInt64) {
         captureCreatePlacementContext(windowId: windowId, spaceId: spaceId)
         recordNiriCreateFocusTrace(.init(kind: .createSeen(windowId: windowId)))
-        if shouldDeferCreateForInactiveNativeSpace(spaceId) {
+        if shouldDeferNewWindowForInactiveNativeSpace(windowId, spaceId: spaceId) {
             WindowAdmissionTrace.record(
                 .init(
                     action: .admissionPending,
@@ -210,6 +210,18 @@ extension AXEventHandler {
         guard spaceId != 0, let controller else { return false }
         let topology = controller.workspaceManager.spaceTopology
         return topology.isKnownSpace(spaceId) && !topology.isCurrentSpace(spaceId)
+    }
+
+    func shouldDeferNewWindowForInactiveNativeSpace(
+        _ windowId: UInt32,
+        spaceId: UInt64,
+        windowInfo: WindowServerInfo? = nil
+    ) -> Bool {
+        guard shouldDeferCreateForInactiveNativeSpace(spaceId), let controller else { return false }
+        guard let windowInfo = windowInfo ?? resolveWindowInfo(windowId) else { return true }
+        return !controller.externalClaimCoordinator.claimsNewWindowAdmission(
+            windowId: windowId, ownerPID: pid_t(windowInfo.pid)
+        )
     }
 
     func processCreatedWindow(
@@ -431,8 +443,10 @@ extension AXEventHandler {
             rejectDeferredReplacement(windowId: windowId)
             return
         }
-        if shouldDeferCreateForInactiveNativeSpace(
-            liveCreateSpace(for: windowId, spaceIdsForWindow: spaceIdsForWindow)
+        if shouldDeferNewWindowForInactiveNativeSpace(
+            windowId,
+            spaceId: liveCreateSpace(for: windowId, spaceIdsForWindow: spaceIdsForWindow),
+            windowInfo: windowInfo
         ) {
             WindowAdmissionTrace.record(
                 .init(

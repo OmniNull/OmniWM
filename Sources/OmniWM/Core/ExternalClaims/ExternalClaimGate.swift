@@ -173,6 +173,12 @@ final class ExternalClaimGate: @unchecked Sendable {
             || ownerReservedWindowKeys.contains(key)
     }
 
+    func hasOwnerReservation(ownerPID: pid_t) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return snapshotValue.windowOwnerReservations.contains { $0.matches(ownerPID: ownerPID) }
+    }
+
     /// Hold the first admission of a window whose owner has an active owner
     /// reservation. Existing tracked windows are handled by their explicit
     /// claims, not by an owner reservation.
