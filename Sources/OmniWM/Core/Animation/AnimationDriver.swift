@@ -17,6 +17,11 @@ final class AnimationDriver {
         motions[workspaceId] != nil
     }
 
+    func navigationSpring(in workspaceId: WorkspaceDescriptor.ID) -> SpringAnimation.Navigation {
+        if case let .spring(spring) = motions[workspaceId] { return spring.navigation }
+        return .none
+    }
+
     func hasGesture(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
         if case .gesture = motions[workspaceId] { return true }
         return false
@@ -105,6 +110,7 @@ final class AnimationDriver {
         let transition = localState.offsetTransition
         switch transition.kind {
         case .spring,
+             .navigationSpring,
              .deceleration,
              .edgeScroll:
             let base = liveViewOffset(in: workspaceId, semanticOffset: storeOffset, at: time) ?? storeOffset
@@ -393,7 +399,18 @@ extension AnimationDriver {
         case .jump:
             motions.removeValue(forKey: workspaceId)
 
-        case let .spring(config):
+        case let .spring(config),
+             let .navigationSpring(config):
+            let navigation: SpringAnimation.Navigation
+            if case .navigationSpring = kind {
+                if case .spring = motions[workspaceId], (origin.from - next.viewOffset) * origin.velocity > 0 {
+                    navigation = .reversal
+                } else {
+                    navigation = .forward
+                }
+            } else {
+                navigation = .none
+            }
             motions[workspaceId] = .spring(
                 SpringAnimation(
                     from: origin.from,
@@ -401,7 +418,8 @@ extension AnimationDriver {
                     initialVelocity: origin.velocity,
                     startTime: time,
                     config: config,
-                    displayRefreshRate: next.displayRefreshRate
+                    displayRefreshRate: next.displayRefreshRate,
+                    navigation: navigation
                 )
             )
 
@@ -435,7 +453,8 @@ extension AnimationDriver {
         guard transition.kind != nil || transition.rebaseDelta != 0 else { return }
         let kind = switch transition.kind {
         case .jump: "jump"
-        case .spring: "spring"
+        case .spring,
+             .navigationSpring: "spring"
         case .deceleration: "decelerate"
         case .edgeScroll: "edge-scroll"
         case nil: "rebase"

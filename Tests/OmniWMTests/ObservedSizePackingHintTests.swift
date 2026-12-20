@@ -443,7 +443,37 @@ final class ObservedSizePackingHintTests: XCTestCase {
         XCTAssertEqual(positionOnly.first?.frame, frame)
         XCTAssertEqual(manager.observedSizeEvidence(for: token), learned)
 
-        let target = try plannedAXTarget(for: token, in: fixture)
+        let node = try XCTUnwrap(engine.findNode(for: token, in: fixture.workspaceId))
+        let generation = try XCTUnwrap(engine.column(of: node)?.widthPresetRecheck?.generation)
+        controller.axManager.confirmFrameWrite(for: token.windowId, frame: frame)
+        let driver = manager.animationDriver
+        let prior = manager.niriViewportState(for: fixture.workspaceId)
+        var moving = prior
+        moving.viewOffset += frame.width
+        driver.reconcileViewportCommit(
+            workspaceId: fixture.workspaceId, previous: prior, next: moving,
+            transition: OffsetTransition(kind: .navigationSpring(.niriHorizontalViewMovement)), at: 0
+        )
+        XCTAssertTrue(controller.niriLayoutHandler.registerScrollAnimation(fixture.workspaceId, on: monitor.displayId))
+        let plan = try layout(fixture)
+        let pending = try XCTUnwrap(plan.diff.frameChanges.first { $0.token == token })
+        XCTAssertEqual(driver.navigationSpring(in: fixture.workspaceId), .forward)
+        XCTAssertEqual(pending.frame.size, frame.size)
+        XCTAssertEqual(pending.components, .all)
+        XCTAssertFalse(pending.isForwardNavigationSample)
+        XCTAssertEqual(pending.widthPresetGeneration, .none)
+        driver.removeMotions(for: [fixture.workspaceId])
+        controller.layoutRefreshController.stopScrollAnimation(for: monitor.displayId)
+        let settledPlan = try layout(fixture)
+        let settled = try XCTUnwrap(settledPlan.diff.frameChanges.first { $0.token == token })
+        XCTAssertTrue(settled.forceApply)
+        XCTAssertEqual(settled.frame.width, narrow)
+        XCTAssertEqual(settled.widthPresetGeneration, generation)
+        let executor = LayoutDiffExecutor(refreshController: controller.layoutRefreshController)
+        let target = try XCTUnwrap(
+            executor.prepareFrameOnlyUpdates([settled], controller: controller).frameUpdates
+                .first
+        )
         XCTAssertEqual(target.frame.width, narrow)
         XCTAssertNotEqual(target.widthPresetGeneration, .none)
     }

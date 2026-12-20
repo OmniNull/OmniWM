@@ -109,6 +109,28 @@ final class LayoutDiffFrameOnlyTests: XCTestCase {
             CFEqual(preparation.terminalRecoveryFrameUpdates[0].expectedWindow.element, secondRef.element)
         )
         XCTAssertEqual(preparation.terminalRecoveryFrameUpdates[0].frame, secondFrame)
+
+        var move = LayoutFrameChange(token: first, frame: firstFrame, components: .position, forceApply: false)
+        move.isForwardNavigationSample = true
+        let resize = LayoutFrameChange(token: second, frame: secondFrame, forceApply: false)
+        XCTAssertTrue(executor.prepareFrameOnlyUpdates(
+            [move], controller: controller
+        ).onlyForwardNavigationSamples)
+        XCTAssertFalse(executor.prepareFrameOnlyUpdates(
+            [move, resize], controller: controller
+        ).onlyForwardNavigationSamples)
+        XCTAssertFalse(executor.prepareFrameOnlyUpdates(
+            [resize, move], controller: controller
+        ).onlyForwardNavigationSamples)
+        controller.layoutRefreshController.markNativeFullscreenRestoredForFrameApply(first)
+        let restored = executor.prepareFrameOnlyUpdates([move], controller: controller)
+        XCTAssertFalse(restored.onlyForwardNavigationSamples)
+        XCTAssertTrue(try XCTUnwrap(restored.frameUpdates.first).restoresNativeFullscreen)
+        var forced = LayoutFrameChange(token: first, frame: firstFrame, components: .position, forceApply: true)
+        forced.isForwardNavigationSample = true
+        XCTAssertFalse(executor.prepareFrameOnlyUpdates(
+            [forced], controller: controller
+        ).onlyForwardNavigationSamples)
     }
 
     @MainActor

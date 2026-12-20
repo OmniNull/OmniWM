@@ -190,6 +190,7 @@ struct LayoutFrameChange {
     let token: WindowToken
     let frame: CGRect
     var settledColumnAxis: Monitor.Orientation?
+    var isForwardNavigationSample = false
     let components: FrameMutationComponents
     let forceApply: Bool
     let allowsTerminalRecovery: Bool

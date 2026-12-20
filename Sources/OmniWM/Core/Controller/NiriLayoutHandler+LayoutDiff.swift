@@ -13,6 +13,7 @@ struct NiriLayoutDiffContext {
     var excludedTokens: Set<WindowToken> = []
     var pendingParkWindowIds: Set<Int> = []
     var settledContext: (monitor: LayoutMonitorSnapshot, state: ViewportState)?
+    var navigation: SpringAnimation.Navigation = .none
 }
 
 extension NiriLayoutHandler {
@@ -100,7 +101,10 @@ extension NiriLayoutHandler {
                 canRestoreHiddenWorkspaceWindows: snapshot.isActiveWorkspace,
                 reassertHidden: true,
                 excludedTokens: snapshot.excludedTokens,
-                settledContext: isSettled ? (snapshot.monitor, state) : nil
+                settledContext: isSettled ? (snapshot.monitor, state) : nil,
+                navigation: !isSettled && snapshot.isActiveWorkspace
+                    && !pass.engine.hasWidthPresetRechecks && hasScrollAnimation(for: pass.wsId)
+                    ? controller?.workspaceManager.animationDriver.navigationSpring(in: pass.wsId) ?? .none : .none
             )
         )
         diff.showsSharedEdgePreviews = snapshot.showsSharedEdgePreviews
@@ -121,11 +125,36 @@ extension NiriLayoutHandler {
         }
     }
 
+    @inline(never)
     func layoutDiff(
         windows: [LayoutWindowSnapshot],
         frames: [WindowToken: CGRect],
         hiddenHandles: [WindowToken: HideSide],
         context: NiriLayoutDiffContext
+    ) -> WorkspaceLayoutDiff {
+        var diff: WorkspaceLayoutDiff
+        if context.navigation != .none, let controller {
+            diff = layoutDiff(
+                windows: windows, frames: frames, hiddenHandles: hiddenHandles,
+                context: context, movingAX: controller.axManager
+            )
+        } else {
+            diff = layoutDiff(
+                windows: windows, frames: frames, hiddenHandles: hiddenHandles, context: context, movingAX: nil
+            )
+        }
+        if context.engine.hasWidthPresetRechecks {
+            applyWidthPresetRechecks(to: &diff.frameChanges, context: context)
+        }
+        return diff
+    }
+
+    private func layoutDiff(
+        windows: [LayoutWindowSnapshot],
+        frames: [WindowToken: CGRect],
+        hiddenHandles: [WindowToken: HideSide],
+        context: NiriLayoutDiffContext,
+        movingAX: AXManager?
     ) -> WorkspaceLayoutDiff {
         var diff = WorkspaceLayoutDiff()
         diff.frameChanges.reserveCapacity(windows.count)
@@ -135,11 +164,7 @@ extension NiriLayoutHandler {
             let token = window.token
             if window.isNativeFullscreenSuspended {
                 appendNativeFullscreenSlot(
-                    window,
-                    frames: frames,
-                    hiddenHandles: hiddenHandles,
-                    context: context,
-                    diff: &diff
+                    window, frames: frames, hiddenHandles: hiddenHandles, context: context, diff: &diff
                 )
                 continue
             }
@@ -162,19 +187,20 @@ extension NiriLayoutHandler {
             if previousOffscreenSide != nil, frames[token] != nil {
                 diff.visibilityChanges.append(.show(token))
             }
-            if context.canRestoreHiddenWorkspaceWindows,
-               let hiddenState = window.hiddenState,
-               hiddenState.workspaceInactive
-            {
-                diff.restoreChanges.append(.init(token: token, hiddenState: hiddenState))
+            if context.canRestoreHiddenWorkspaceWindows, let hidden = window.hiddenState, hidden.workspaceInactive {
+                diff.restoreChanges.append(.init(token: token, hiddenState: hidden))
             }
             guard let frame = frames[token] else { continue }
-            diff.frameChanges.append(layoutFrameChange(
-                token: token, frame: frame, node: workspace?.nodesByToken[token], context: context
-            ))
-        }
-        if context.engine.hasWidthPresetRechecks {
-            applyWidthPresetRechecks(to: &diff.frameChanges, context: context)
+            let node = workspace?.nodesByToken[token]
+            if let movingAX, window.hiddenState == nil, node?.sizingMode == .normal,
+               movingAX.animationFrameComponents(for: token.windowId, targetFrame: frame) == .position
+            {
+                var move = LayoutFrameChange(token: token, frame: frame, components: .position, forceApply: false)
+                move.isForwardNavigationSample = context.navigation == .forward
+                diff.frameChanges.append(move)
+            } else {
+                diff.frameChanges.append(layoutFrameChange(token: token, frame: frame, node: node, context: context))
+            }
         }
         return diff
     }

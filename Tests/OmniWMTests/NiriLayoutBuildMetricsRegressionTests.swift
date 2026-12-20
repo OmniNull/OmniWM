@@ -105,6 +105,44 @@ final class NiriLayoutBuildMetricsRegressionTests: XCTestCase {
         )
     }
 
+    func testNavigationRelayoutOnlyReusesTrustedMatchingSizes() throws {
+        let fixture = try makeFixture()
+        let target = try addWindowAndTargetFrame(to: fixture)
+        let refresh = fixture.controller.layoutRefreshController
+        let input = try XCTUnwrap(refresh.buildRefreshInput(
+            workspaceId: fixture.workspaceId, monitor: fixture.monitor,
+            resolveConstraints: false, isActiveWorkspace: true
+        ))
+        func change(_ navigation: SpringAnimation.Navigation) throws -> LayoutFrameChange {
+            let context = NiriLayoutDiffContext(
+                engine: fixture.engine, workspaceId: fixture.workspaceId,
+                canRestoreHiddenWorkspaceWindows: true, reassertHidden: true, navigation: navigation
+            )
+            return try XCTUnwrap(refresh.niriHandler.layoutDiff(
+                windows: input.windows, frames: [fixture.token: target], hiddenHandles: [:], context: context
+            ).frameChanges.first)
+        }
+
+        XCTAssertEqual(try change(.forward).components, .all)
+        let previous = target.offsetBy(dx: -target.width, dy: 0)
+        fixture.controller.axManager.confirmFrameWrite(for: fixture.token.windowId, frame: previous)
+        let move = try change(.forward)
+        XCTAssertEqual(move.components, .position)
+        XCTAssertTrue(move.isForwardNavigationSample)
+        XCTAssertFalse(move.writing(target, components: .position).isForwardNavigationSample)
+        let reversal = try change(.reversal)
+        XCTAssertEqual(reversal.components, .position)
+        XCTAssertFalse(reversal.isForwardNavigationSample)
+        XCTAssertEqual(try change(.none).components, .all)
+
+        var resized = previous
+        resized.size.width /= 2
+        fixture.controller.axManager.confirmFrameWrite(for: fixture.token.windowId, frame: resized)
+        let resize = try change(.forward)
+        XCTAssertEqual(resize.components, .all)
+        XCTAssertFalse(resize.isForwardNavigationSample)
+    }
+
     func testTerminalScrollTickBuildsOneFullFrameSettlementPlan() throws {
         let fixture = try makeFixture()
         let target = try addWindowAndTargetFrame(to: fixture)

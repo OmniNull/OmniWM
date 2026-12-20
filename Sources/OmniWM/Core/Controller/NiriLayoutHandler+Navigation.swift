@@ -52,9 +52,9 @@ extension NiriLayoutHandler {
         completeNeighborFocus(
             target.node,
             workspaceId: wsId,
-            state: state,
+            state: &state,
             options: options,
-            navigation: (direction, orientation)
+            isPrimaryNavigation: direction.primaryStep(for: orientation) != nil
         )
         return true
     }
@@ -110,11 +110,14 @@ extension NiriLayoutHandler {
     private func completeNeighborFocus(
         _ newNode: NiriNode,
         workspaceId wsId: WorkspaceDescriptor.ID,
-        state: ViewportState,
+        state: inout ViewportState,
         options: NodeActivationOptions,
-        navigation: (direction: Direction, orientation: Monitor.Orientation)
+        isPrimaryNavigation: Bool
     ) {
         guard let controller else { return }
+        if isPrimaryNavigation, case let .spring(config) = state.offsetTransition.kind {
+            state.offsetTransition.kind = .navigationSpring(config)
+        }
         completeNodeActivation(newNode, in: wsId, state: state, options: options)
         _ = controller.workspaceManager.applySessionPatch(
             .init(
@@ -124,7 +127,6 @@ extension NiriLayoutHandler {
                 plannedSeq: controller.workspaceManager.worldSeq
             )
         )
-        let isPrimaryNavigation = navigation.direction.primaryStep(for: navigation.orientation) != nil
         focusSelectedWindowAndRequestRelayout(
             in: wsId,
             raisesWindow: !isPrimaryNavigation,

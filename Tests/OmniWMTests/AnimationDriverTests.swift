@@ -103,6 +103,35 @@ final class AnimationDriverTests: XCTestCase {
         XCTAssertTrue(driver.hasMotion(in: workspaceId))
     }
 
+    func testOnlyAnOpposingNavigationTargetBrakesTheMovingSpring() throws {
+        let driver = AnimationDriver()
+        let config = SpringConfig.niriHorizontalViewMovement
+        let step = 1 / ViewportState().displayRefreshRate
+        let columnWidth: CGFloat = 640
+        let first = commit(driver, previous: 0, at: 0) {
+            $0.viewOffset = columnWidth
+            $0.offsetTransition.kind = .navigationSpring(config)
+        }
+        XCTAssertTrue(first.hasPendingOffsetAnimation)
+        XCTAssertEqual(driver.navigationSpring(in: workspaceId), .forward)
+        let next = commit(driver, previous: first.viewOffset, at: step) {
+            $0.viewOffset = first.viewOffset + columnWidth
+            $0.offsetTransition.kind = .navigationSpring(config)
+        }
+        XCTAssertEqual(driver.navigationSpring(in: workspaceId), .forward)
+        let turn = step + step
+        let live = try XCTUnwrap(driver.liveViewOffset(in: workspaceId, semanticOffset: next.viewOffset, at: turn))
+        XCTAssertGreaterThan(live, 0)
+        _ = commit(driver, previous: next.viewOffset, at: turn) {
+            $0.viewOffset = 0
+            $0.offsetTransition.kind = .navigationSpring(config)
+        }
+        XCTAssertEqual(driver.navigationSpring(in: workspaceId), .reversal)
+        XCTAssertEqual(driver.liveViewOffset(in: workspaceId, semanticOffset: 0, at: turn), live)
+        _ = commit(driver, previous: 0, at: turn) { $0.springOffset(to: -columnWidth) }
+        XCTAssertEqual(driver.navigationSpring(in: workspaceId), .none)
+    }
+
     func testSpringCommitRetargetsLiveSpringContinuously() {
         let driver = AnimationDriver()
         _ = commit(driver, previous: 0, at: 100) { $0.springOffset(to: 100) }

@@ -417,6 +417,7 @@ final class NiriKeyboardFocusTests: XCTestCase {
             switch navigation {
             case .keyboard:
                 XCTAssertTrue(controller.niriLayoutHandler.focusNeighbor(direction: .right))
+                XCTAssertEqual(manager.animationDriver.navigationSpring(in: fixture.workspaceId), .forward)
             case .wheel:
                 controller.settings.gestures.scrollEnabled = true
                 controller.mouseEventHandler.handleScrollWheelFromTap(MouseScrollIntake(
