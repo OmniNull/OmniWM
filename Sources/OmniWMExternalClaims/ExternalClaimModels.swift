@@ -232,6 +232,9 @@ public struct ExternalClaimDocument: Codable, Equatable, Sendable {
         guard displays.count <= ExternalClaimProtocol.maxDisplayEntries else {
             throw ExternalClaimValidationError.tooManyDisplayEntries(displays.count)
         }
+        guard displayReservations.count <= ExternalClaimProtocol.maxDisplayEntries else {
+            throw ExternalClaimValidationError.tooManyDisplayEntries(displayReservations.count)
+        }
         guard windows.count <= ExternalClaimProtocol.maxWindowEntries else {
             throw ExternalClaimValidationError.tooManyWindowEntries(windows.count)
         }

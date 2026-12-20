@@ -136,6 +136,34 @@ final class ExternalClaimModelsTests: XCTestCase {
         XCTAssertThrowsError(try document.validated())
     }
 
+    func testRejectsMoreDisplayReservationsThanTheLimit() {
+        let reservations = (0 ... ExternalClaimProtocol.maxDisplayEntries).map { index in
+            ExternalClaimDisplayReservation(
+                token: UUID(),
+                vendorID: 1,
+                productID: 1,
+                serialNumber: UInt32(index + 1),
+                name: "Reservation \(index)"
+            )
+        }
+        let document = ExternalClaimDocument(
+            session: UUID(),
+            producer: ExternalClaimProducerIdentity(
+                id: UUID(),
+                pid: 7421,
+                startTime: ExternalClaimStartTime(seconds: 1, microseconds: 2)
+            ),
+            generation: 1,
+            displayReservations: reservations
+        )
+        XCTAssertThrowsError(try document.validated()) { error in
+            XCTAssertEqual(
+                error as? ExternalClaimValidationError,
+                .tooManyDisplayEntries(reservations.count)
+            )
+        }
+    }
+
     func testDisplayMatchingUsesIDAndOptionalUUID() throws {
         let uuid = UUID()
         let claimed = ExternalClaimDisplay(id: 42, uuid: uuid)
