@@ -25,6 +25,62 @@ final class WorldStoreCommitTests: XCTestCase {
         XCTAssertEqual(transaction.snapshot, Self.snapshot(focus: world.focus))
     }
 
+    func testViewportCommitKeepsWindowProjectionAndPublishesLatestState() {
+        let world = WorldStore()
+        let workspace = WorkspaceDescriptor.ID()
+        let state = ViewportState(activeColumnIndex: 1, viewOffset: -100, selectedNodeId: nil)
+        var reads = 0
+        var completions = 0
+        let transaction = world.commit(
+            .viewportCommitted(workspaceId: workspace, state: state, source: .command),
+            monitors: [],
+            snapshot: {
+                reads += 1
+                var snapshot = Self.snapshot(world: world)
+                snapshot.viewports = world.viewports
+                return snapshot
+            },
+            completeSnapshot: { _ in completions += 1 },
+            resolvePlan: { plan, _, _ in
+                if let viewport = plan.viewport { world.applyViewportPlan(viewport) }
+                return plan
+            }
+        )
+        XCTAssertEqual(transaction.snapshot.viewports, [workspace: state])
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(completions, 1)
+    }
+
+    func testFocusCommitRebuildsAfterNestedWindowAdmission() {
+        let world = WorldStore()
+        let owner = NativeFocusOwner.external(pid: nil, windowId: nil)
+        let token = WindowToken(pid: 10, windowId: 20)
+        let workspace = WorkspaceDescriptor.ID()
+        let ref = AXWindowRef(element: AXUIElementCreateApplication(token.pid), windowId: token.windowId)
+        let transaction = world.commit(
+            .nativeFocusOwnerChanged(owner: owner, preservePendingManagedFocus: false, source: .command),
+            monitors: [],
+            snapshot: { Self.snapshot(world: world) },
+            resolvePlan: { plan, _, _ in
+                if let focus = plan.focusSession { world.applyFocusSession(focus) }
+                world.commit(
+                    .windowAdmitted(
+                        token: token, workspaceId: workspace, monitorId: nil, mode: .tiling, axRef: ref,
+                        ruleEffects: .none, admissionHints: .none, lifetimeAuthority: .axTopLevelInventory,
+                        adoptNativeFocus: false, managedReplacementMetadata: nil, source: .workspaceManager
+                    ),
+                    monitors: [],
+                    snapshot: { Self.snapshot(world: world) },
+                    resolvePlan: { plan, _, _ in plan }
+                )
+                return plan
+            }
+        )
+        XCTAssertEqual(transaction.snapshot.focusSession.nativeFocusOwner, owner)
+        XCTAssertEqual(transaction.snapshot.windows.map(\.token), [token])
+        XCTAssertEqual(transaction.snapshot, Self.snapshot(world: world))
+    }
+
     func testCommitBuildsCommittedSnapshotAfterResolvedPlanMutation() {
         let world = WorldStore()
         var snapshotCount = 0

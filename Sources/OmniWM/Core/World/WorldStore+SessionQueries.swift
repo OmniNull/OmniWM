@@ -5,6 +5,26 @@ import CoreGraphics
 import Foundation
 
 extension WorldStore {
+    func snapshotAfterPlan(
+        _ plan: ActionPlan,
+        for event: WMEvent,
+        from base: ReconcileSnapshot,
+        windowsUnchanged: Bool,
+        rebuild: () -> ReconcileSnapshot
+    ) -> ReconcileSnapshot {
+        guard windowsUnchanged, !event.mutatesSnapshotAfterPlan else { return rebuild() }
+        guard plan.mutatesRuntimeState else { return base }
+        guard event.reconcileDomain == .focus || event.reconcileDomain == .viewport,
+              plan.topologyTransition == nil, plan.restoreRefresh == nil, plan.persistedHydration == nil
+        else { return rebuild() }
+        return ReconcileSnapshot(
+            topologyProfile: base.topologyProfile,
+            focusSession: focus,
+            windows: base.windows,
+            viewports: viewports
+        )
+    }
+
     func layoutTopology(for workspaceId: WorkspaceDescriptor.ID) -> LayoutTopology {
         switch activeLayoutResolver?(workspaceId) {
         case .dwindle:

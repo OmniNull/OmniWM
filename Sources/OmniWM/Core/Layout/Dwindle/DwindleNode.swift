@@ -220,9 +220,14 @@ struct CubicRectAnimation {
     let animation: CubicAnimation
     let fromFrame: CGRect
     let toFrame: CGRect
+    private(set) var submittedThrough: TimeInterval = -.infinity
+
+    mutating func recordSubmission(at time: TimeInterval) {
+        submittedThrough = max(submittedThrough, time)
+    }
 
     func currentFrame(at time: TimeInterval) -> CGRect {
-        let progress = CGFloat(animation.value(at: time))
+        let progress = CGFloat(animation.value(at: max(time, submittedThrough)))
         return CGRect(
             x: fromFrame.origin.x + (toFrame.origin.x - fromFrame.origin.x) * progress,
             y: fromFrame.origin.y + (toFrame.origin.y - fromFrame.origin.y) * progress,
@@ -419,12 +424,19 @@ final class DwindleNode {
     }
 
     func presentedFrame(at time: TimeInterval) -> CGRect? {
-        frameAnimation?.currentFrame(at: time) ?? cachedContentFrame ?? cachedFrame
+        guard let frameAnimation else { return cachedContentFrame ?? cachedFrame }
+        if frameAnimation.isComplete(at: time) {
+            return cachedContentFrame ?? cachedFrame ?? frameAnimation.toFrame
+        }
+        return frameAnimation.currentFrame(at: time)
     }
 
     func tickAnimations(at time: TimeInterval) {
-        if let anim = frameAnimation, anim.isComplete(at: time) {
+        guard let anim = frameAnimation else { return }
+        if anim.isComplete(at: time) {
             frameAnimation = nil
+        } else {
+            frameAnimation?.recordSubmission(at: time)
         }
     }
 

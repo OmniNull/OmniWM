@@ -72,7 +72,6 @@ extension DwindleLayoutHandler {
             controller: controller
         ) else { return }
 
-        engine.tickAnimations(at: targetTime, in: wsId)
         let animationsOngoing = engine.hasActiveAnimations(in: wsId, at: targetTime)
         let plan = buildAnimationPlan(
             snapshot: snapshot,
@@ -90,6 +89,7 @@ extension DwindleLayoutHandler {
             return
         }
 
+        engine.tickAnimations(at: targetTime, in: wsId)
         if !animationsOngoing {
             controller.layoutRefreshController.stopDwindleAnimation(for: displayId)
             controller.surfaceReconciler.noteRestackOccurred()

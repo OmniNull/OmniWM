@@ -5,6 +5,11 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
+enum TrackedWindowMode: Equatable, Hashable, Sendable {
+    case tiling
+    case floating
+}
+
 struct ManagedReplacementMetadata: Equatable, Sendable {
     var bundleId: String?
     var workspaceId: WorkspaceDescriptor.ID

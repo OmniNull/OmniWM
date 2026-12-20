@@ -70,7 +70,8 @@ extension DwindleLayoutEngine {
     func swapLeafTiles(
         of token: WindowToken,
         and otherToken: WindowToken,
-        in workspaceId: WorkspaceDescriptor.ID
+        in workspaceId: WorkspaceDescriptor.ID,
+        at time: TimeInterval? = nil
     ) -> Bool {
         assertSanctionedMutation()
         guard let state = existingState(for: workspaceId),
@@ -83,7 +84,7 @@ extension DwindleLayoutEngine {
             return false
         }
 
-        let now = animationClock?.now() ?? CACurrentMediaTime()
+        let now = time ?? animationClock?.now() ?? CACurrentMediaTime()
         let currentMovementFrameSeed = current.hasActiveAnimations(at: now)
             ? current.presentedFrame(at: now)
             : nil

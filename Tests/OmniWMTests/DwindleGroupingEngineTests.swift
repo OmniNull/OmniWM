@@ -358,6 +358,31 @@ final class DwindleGroupingEngineTests: XCTestCase {
         }
     }
 
+    func testSwapUsesLastSubmittedFramesWhenDisplayTargetLeadsClock() throws {
+        let (engine, workspace, first, second) = makeTwoWindowEngine()
+        let targets = engine.currentFrames(in: workspace)
+        let config = engine.windowMovementAnimationConfig
+        let start: TimeInterval = 0
+        let submitted = start + config.duration / 2
+        for token in [first, second] {
+            let target = try XCTUnwrap(targets[token])
+            let node = try XCTUnwrap(engine.findNode(for: token, in: workspace))
+            node.animateFrom(
+                oldFrame: target.offsetBy(dx: target.width, dy: 0),
+                newFrame: target, startTime: start, config: config, animated: true
+            )
+        }
+        let expected = engine.presentedFrames(in: workspace, at: submitted)
+        XCTAssertNotEqual(expected, targets)
+        engine.tickAnimations(at: submitted, in: workspace)
+        XCTAssertTrue(engine.swapLeafTiles(of: first, and: second, in: workspace, at: start))
+        var seeds: [WindowToken: CGRect] = [:]
+        var previous: [WindowToken: CGRect] = [:]
+        engine.consumePendingMovementFrameSeeds(in: workspace, oldFrames: &seeds, previousTargetFrames: &previous)
+        XCTAssertEqual(seeds, expected)
+        XCTAssertEqual(previous, expected)
+    }
+
     func testSwapAnimationStartsAtPresentedFrames() throws {
         let (engine, workspace, first, second) = makeTwoWindowEngine()
         let firstNode = try XCTUnwrap(engine.findNode(for: first, in: workspace))

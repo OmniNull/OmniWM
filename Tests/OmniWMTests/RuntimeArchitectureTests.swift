@@ -44,6 +44,31 @@ final class RuntimeArchitectureTests: XCTestCase {
         XCTAssertLessThan(quarterValue, 1.0)
     }
 
+    func testDwindleSubmissionFloorEndsWithItsAnimation() throws {
+        let config = CubicConfig.hyprlandDwindle
+        let node = DwindleNode(kind: .leaf(tile: nil))
+        let origin = CGRect(x: -500, y: 0, width: 300, height: 200)
+        let target = origin.offsetBy(dx: origin.width, dy: 0)
+        let next = CGRect(x: 0.1, y: 0, width: origin.width, height: origin.height)
+        let command = config.duration / 4
+        let submitted = config.duration / 2
+        node.animateFrom(oldFrame: origin, newFrame: target, startTime: 0, config: config, animated: true)
+        let prior = try XCTUnwrap(node.presentedFrame(at: submitted))
+        node.tickAnimations(at: submitted)
+        node.tickAnimations(at: command)
+        XCTAssertEqual(node.presentedFrame(at: command), prior)
+        node.animateFrom(oldFrame: prior, newFrame: next, startTime: command, config: config, animated: true)
+        XCTAssertEqual(node.presentedFrame(at: command), prior)
+        let advanced = try XCTUnwrap(node.presentedFrame(at: submitted))
+        XCTAssertGreaterThan(advanced.minX, prior.minX)
+        let end = command + config.duration
+        XCTAssertEqual(node.presentedFrame(at: end), next)
+        node.tickAnimations(at: end)
+        XCTAssertNil(node.frameAnimation)
+        node.animateFrom(oldFrame: next, newFrame: origin, startTime: 0, config: config, animated: true)
+        XCTAssertEqual(node.presentedFrame(at: 0), next)
+    }
+
     func testDwindleRectAnimationRetargetsFromPresentedFrame() throws {
         let config = CubicConfig.hyprlandDwindle
         let node = DwindleNode(

@@ -790,6 +790,43 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
         XCTAssertEqual(targetFrames[token], targetFrame)
     }
 
+    func testTerminalDwindlePlanUsesLatestTargetAfterOnePixelAdjustment() throws {
+        let workspace = WorkspaceDescriptor.ID()
+        let token = WindowToken(pid: 1, windowId: 1)
+        let scale: CGFloat = 2
+        let engine = DwindleLayoutEngine()
+        let node = engine.addWindow(token: token, to: workspace, activeWindowFrame: nil)
+        let target = CGRect(x: 100, y: 120, width: 500, height: 400)
+        let latest = target.offsetBy(dx: 1 / scale, dy: 0)
+        let config = engine.windowMovementAnimationConfig
+        let start = target.offsetBy(dx: -target.width, dy: 0)
+        node.animateFrom(oldFrame: start, newFrame: target, startTime: 0, config: config, animated: true)
+        let adjustment = config.duration / 2
+        let previous = try XCTUnwrap(node.presentedFrame(at: adjustment))
+        node.cachedContentFrame = latest
+        engine.animateWindowMovements(
+            DwindleFrameTransition(
+                oldFrames: [token: previous], previousTargetFrames: [token: target], newFrames: [token: latest]
+            ),
+            in: workspace, startTime: adjustment, motion: .enabled
+        )
+        XCTAssertFalse(engine.hasActiveAnimations(in: workspace, at: config.duration))
+        let diff = DwindleLayoutHandler(controller: nil).layoutDiff(
+            windows: [
+                LayoutWindowSnapshot(
+                    token: token, constraints: .unconstrained, hiddenState: nil, layoutReason: .standard
+                )
+            ],
+            frames: [token: latest],
+            context: .init(
+                engine: engine, workspaceId: workspace, preferredHideSide: .right,
+                canRestoreHiddenWorkspaceWindows: true, scale: scale, reassertHidden: true,
+                pendingParkWindowIds: [], animationTime: config.duration
+            )
+        )
+        XCTAssertEqual(try XCTUnwrap(diff.frameChanges.first).frame, latest)
+    }
+
     private func makeMonitor(displayId: CGDirectDisplayID) -> Monitor {
         Monitor(
             id: .init(displayId: displayId),
@@ -901,6 +938,8 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
                 on: monitor.displayId
             )
         )
+        let submitted = try XCTUnwrap(engine.presentedFrame(for: token, in: workspaceId, at: targetTime))
+        XCTAssertNotEqual(submitted, oldFrame)
         FrameApplyTrace.shared.beginCapture()
         defer { FrameApplyTrace.shared.endCapture() }
 
@@ -909,6 +948,7 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
             displayId: monitor.displayId
         )
 
+        XCTAssertEqual(engine.presentedFrame(for: token, in: workspaceId, at: startTime), submitted)
         XCTAssertEqual(
             controller.dwindleLayoutHandler.dwindleAnimationByDisplay[monitor.displayId]?.0,
             workspaceId

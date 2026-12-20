@@ -4,11 +4,6 @@
 import CoreGraphics
 import Foundation
 
-enum TrackedWindowMode: Equatable, Hashable, Sendable {
-    case tiling
-    case floating
-}
-
 final class WindowModel {
     typealias EntryIndex = Dictionary<WindowToken, WindowState>.Values.Index
 
@@ -24,6 +19,7 @@ final class WindowModel {
 
     var onModeChange: ((WindowToken, TrackedWindowMode) -> Void)?
     var onMembershipChange: ((MembershipChange) -> Void)?
+    private(set) var entryRevision: UInt64 = 0
     private(set) var entries: [WindowToken: WindowState] = [:]
     private var windowIdToToken: [Int: WindowToken] = [:]
     private var handleByToken: [WindowToken: WindowHandle] = [:]
@@ -136,6 +132,7 @@ final class WindowModel {
             admission: admissions
         )
         entries[token] = consume entry
+        entryRevision &+= 1
         handleByToken.updateValue(WindowHandle(id: token), forKey: token)
         appendIndexes(for: token, workspaceId: workspace, mode: mode)
         return token
@@ -197,6 +194,7 @@ final class WindowModel {
             entry.managedReplacementMetadata = managedReplacementMetadata
         }
         entries[newToken] = entry
+        entryRevision &+= 1
         rekeyIndexes(for: entry, from: oldToken, to: newToken)
 
         return entry
@@ -343,6 +341,7 @@ extension WindowModel {
     private func updateEntry(_ token: WindowToken, _ update: (inout WindowState) -> Void) {
         guard let index = entries.index(forKey: token) else { return }
         update(&entries.values[index])
+        entryRevision &+= 1
     }
 
     func mode(for token: WindowToken) -> TrackedWindowMode? {
@@ -464,6 +463,7 @@ extension WindowModel {
         guard let entry = entries[key] else { return nil }
         removeIndexes(for: entry, token: key, windowId: key.windowId)
         entries.removeValue(forKey: key)
+        entryRevision &+= 1
         return entry
     }
 
