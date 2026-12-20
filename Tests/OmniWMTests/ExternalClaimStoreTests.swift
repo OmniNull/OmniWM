@@ -312,7 +312,7 @@ final class ExternalClaimStoreTests: XCTestCase {
             producer: producer, session: session,
             displays: [ExternalClaimDisplay(id: 42)]
         ))
-        await fulfillment(of: [changed], timeout: 2)
+        await fulfillment(of: [changed], timeout: failureBound)
         XCTAssertTrue(store.snapshot.claims(displayID: 42, uuid: nil))
     }
 
