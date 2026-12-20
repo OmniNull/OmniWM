@@ -83,6 +83,7 @@ export const contributors: Contributor[] = [
   { name: 'w0wl0lxd', handle: 'w0wl0lxd' },
   { name: 'Williamufo', handle: 'chenhaozhenss' },
   { name: 'Wladimir Krämer', handle: 'Wladimir17' },
+  { name: 'xhugoliu', handle: 'xhugoliu' },
   { name: 'Yang-Yiming', handle: 'Yang-Yiming' },
   { name: 'YeungKC', handle: 'YeungKC' },
   { name: 'ylorn', handle: 'ylorn' },

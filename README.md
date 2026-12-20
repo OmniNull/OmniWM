@@ -943,6 +943,9 @@ Thank you to these creators for showing OmniWM in action.
       <a href="https://github.com/Wladimir17" title="Wladimir Krämer">
         <img src="https://github.com/Wladimir17.png?size=96" width="72" alt="Wladimir Krämer">
       </a>
+      <a href="https://github.com/xhugoliu" title="xhugoliu">
+        <img src="https://github.com/xhugoliu.png?size=96" width="72" alt="xhugoliu">
+      </a>
       <a href="https://github.com/Yang-Yiming" title="Yang-Yiming">
         <img src="https://github.com/Yang-Yiming.png?size=96" width="72" alt="Yang-Yiming">
       </a>
