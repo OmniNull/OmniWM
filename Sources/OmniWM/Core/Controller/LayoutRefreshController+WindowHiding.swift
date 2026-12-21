@@ -244,33 +244,33 @@ extension LayoutRefreshController {
         var movableParkPlans: [WindowPositionPlan] = []
         movableParkPlans.reserveCapacity(targets.count)
 
-        for target in targets {
-            let entry = target.entry
-            if routeHostedHide(target, reason: reason, preserveInactive: preserveWorkspaceInactive) { continue }
-            let observation = parkBoundsObservation(for: target, epoch: observationEpoch, controller: controller)
-            switch resolveHideOperation(
-                for: entry,
-                monitor: target.monitor,
-                side: target.side,
-                reason: reason,
-                hiddenPlacementMonitors: hiddenPlacementMonitors,
-                animationTick: isAnimationTick,
-                trustsKnownFrames: trustsKnownFrames,
-                preserveWorkspaceInactive: preserveWorkspaceInactive,
-                observedFrame: reusableParkFrame(for: entry.token, matching: observation, controller: controller),
-                observingParkBounds: observation
-            ) {
-            case let .movable(movePlan, hiddenState):
-                controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+        withTerminalHideBounds(for: targets, eligible: !isAnimationTick && !trustsKnownFrames) { bounds in
+            for target in targets {
+                let entry = target.entry
+                if routeHostedHide(target, reason: reason, preserveInactive: preserveWorkspaceInactive) { continue }
+                let observation = parkBoundsObservation(for: target, epoch: observationEpoch, controller: controller)
                 hiddenJobs.append((entry.pid, entry.windowId))
-                parkPlans.append(movePlan)
-                movableParkPlans.append(movePlan)
-            case let .alreadyHidden(plan, hiddenState):
-                controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
-                hiddenJobs.append((entry.pid, entry.windowId))
-                parkPlans.append(plan)
-            case .unavailable:
-                hiddenJobs.append((entry.pid, entry.windowId))
+                switch resolveHideOperation(
+                    for: entry,
+                    monitor: target.monitor, side: target.side,
+                    reason: reason,
+                    hiddenPlacementMonitors: hiddenPlacementMonitors,
+                    animationTick: isAnimationTick,
+                    trustsKnownFrames: trustsKnownFrames,
+                    preserveWorkspaceInactive: preserveWorkspaceInactive,
+                    observedFrame: parkFrame(entry.token, matching: observation, in: bounds, controller: controller),
+                    observingParkBounds: observation
+                ) {
+                case let .movable(movePlan, hiddenState):
+                    controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+                    parkPlans.append(movePlan)
+                    movableParkPlans.append(movePlan)
+                case let .alreadyHidden(plan, hiddenState):
+                    controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+                    parkPlans.append(plan)
+                case .unavailable:
+                    break
+                }
             }
         }
 
@@ -313,17 +313,21 @@ extension LayoutRefreshController {
             guard let observation = parkBoundsObservation(for: target, epoch: epoch, controller: controller) else {
                 return false
             }
-            return reusableParkFrame(for: target.entry.token, matching: observation, controller: controller) != nil
+            return parkFrame(target.entry.token, matching: observation, controller: controller) != nil
         }
         return epoch
     }
 
     @inline(__always)
-    private func reusableParkFrame(
-        for token: WindowToken,
+    private func parkFrame(
+        _ token: WindowToken,
         matching observation: ParkBoundsObservation?,
+        in bounds: [UInt32: CGRect]? = nil,
         controller: borrowing WMController
     ) -> CGRect? {
+        if let bounds, let id = UInt32(exactly: token.windowId), let frame = bounds[id] {
+            return ScreenCoordinateSpace.toAppKit(rect: frame)
+        }
         guard let observation else { return nil }
         let axManager = controller.axManager
         guard let frame = axManager.parkLedger.observedParkBounds(

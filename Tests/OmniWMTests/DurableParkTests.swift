@@ -337,6 +337,34 @@ final class DurableParkTests: XCTestCase {
             }
             XCTAssertEqual(settled.filter { $0.contains(target) }.count, 1)
         }
+
+        let terminal = try XCTUnwrap(plan.workspacePlans.first)
+        let omitted = try XCTUnwrap(tokens.last)
+        var fallback: [WindowToken] = []
+        refresh.fastFrameProvider = { token, _ in
+            fallback.append(token)
+            return bounds[UInt32(token.windowId)].map { ScreenCoordinateSpace.toAppKit(rect: $0) }
+        }
+        refresh.windowBoundsProvider = { ids in
+            batches.append(Set(ids))
+            return bounds.filter { $0.key != UInt32(omitted.windowId) }
+        }
+        batches.removeAll()
+        SkyLight.shared.withTransactionScope {
+            XCTAssertTrue(refresh.executeLayoutPlan(terminal))
+        }
+        XCTAssertEqual(batches, [Set(bounds.keys)])
+        XCTAssertEqual(fallback, [omitted])
+
+        refresh.windowBoundsProvider = { ids in
+            batches.append(Set(ids))
+            return bounds
+        }
+        SkyLight.shared.withTransactionScope {
+            XCTAssertTrue(refresh.executeLayoutPlan(terminal))
+        }
+        XCTAssertEqual(batches, [Set(bounds.keys), Set(bounds.keys)])
+        XCTAssertEqual(fallback, [omitted])
     }
 
     func testRelayoutDuringASlideTrustsKnownFramesAndTheSettledHideRereadsThem() throws {
