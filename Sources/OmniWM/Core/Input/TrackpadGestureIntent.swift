@@ -234,6 +234,10 @@ enum TrackpadGestureIntent {
     static let undecidedDirectionAxisRatio: CGFloat = 2
     static let appScrollFingerCount = GestureFingerCount.two.rawValue
 
+    static func reachedRecognitionThreshold(x: CGFloat, y: CGFloat) -> Bool {
+        x * x + y * y >= recognitionThreshold * recognitionThreshold
+    }
+
     static func directionMayStillResolve(
         _ config: Config,
         fingerCount: Int,

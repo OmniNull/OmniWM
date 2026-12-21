@@ -25,6 +25,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
     struct Delivery: Sendable {
         let frame: MultitouchGestureSource.RawFrame
         let generation: UInt
+        var lastBelowThreshold: CGPoint?
         let kind: Kind
         let slot: Int
         let contactSession: UInt64
@@ -44,6 +45,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         var contactsChanged = false
         var ownerSlot: Int?
         var ownerTimestamp: Double = 0
+        var contactOrigin = CGPoint.zero
         var steadyFrameFloor = 0
         var drainScheduled = false
         var pending: [Delivery] = []
@@ -163,6 +165,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
             guard hasTouches, !wasTouching else { return false }
             value.ownerSlot = slot
             value.ownerTimestamp = frame.timestamp
+            value.contactOrigin = frame.touches.centroid
             makeRoomForGesture(in: &value)
             return enqueue(.began, frame, generation: generation, slot: slot, in: &value)
         }
@@ -172,12 +175,25 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
             return enqueue(.ended, frame, generation: generation, slot: slot, in: &value)
         }
         value.ownerTimestamp = frame.timestamp
+        if fingerCount != previousFingerCount { value.contactOrigin = frame.touches.centroid }
         let isSteadyBelowFloor = fingerCount == previousFingerCount && fingerCount < value.steadyFrameFloor
         guard !isSteadyBelowFloor else { return false }
-        if value.pending.last?.kind == .changed, value.pending.last?.frame.touches.count == frame.touches.count {
-            value.pending[value.pending.count - 1] = Delivery(
+        let last = value.pending.count - 1
+        if last >= 0, value.pending[last].kind == .changed, value.pending[last].frame.touches.count == fingerCount {
+            let previous = value.pending[last].frame.touches.centroid
+            let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+            let x = (previous.x - value.contactOrigin.x) * units
+            let y = (previous.y - value.contactOrigin.y) * units
+            let lastBelowThreshold: CGPoint?
+            if x.isFinite, y.isFinite, !TrackpadGestureIntent.reachedRecognitionThreshold(x: x, y: y) {
+                lastBelowThreshold = previous
+            } else {
+                lastBelowThreshold = value.pending[last].lastBelowThreshold
+            }
+            value.pending[last] = Delivery(
                 frame: frame,
                 generation: generation,
+                lastBelowThreshold: lastBelowThreshold,
                 kind: .changed,
                 slot: slot,
                 contactSession: value.contacts.sessions[slot]

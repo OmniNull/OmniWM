@@ -6,6 +6,34 @@ import XCTest
 
 @MainActor
 final class MultitouchFrameMailboxTests: XCTestCase {
+    func testBurstKeepsTheLastPositionBelowRecognitionAcrossLaterChanges() throws {
+        let mailbox = MultitouchFrameMailbox()
+        let generation: UInt = 1
+        mailbox.activate(generation: generation)
+        let threshold = TrackpadGestureIntent.recognitionThreshold
+            / MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let origin = Float(0.5)
+        let before = origin + Float(threshold * 0.75)
+        let after = origin + Float(threshold * 1.25)
+        let end = origin + Float(threshold * 2)
+        let positions = [origin, origin + Float(threshold / 2), before, after, end]
+        let sampleRate = 120.0
+        for (index, y) in positions.enumerated() {
+            let touches = Array(
+                repeating: MultitouchGestureSource.RawTouch(x: origin, y: y),
+                count: ThreeOrFourFingerCount.three.rawValue
+            )
+            _ = mailbox.offer(
+                .init(touches: touches, timestamp: Double(index) / sampleRate), generation: generation, slot: 0
+            )
+        }
+        let deliveries = mailbox.take().deliveries
+        XCTAssertEqual(deliveries.map(\.kind), [.began, .changed])
+        let change = try XCTUnwrap(deliveries.last)
+        XCTAssertEqual(change.frame.touches.first?.y, end)
+        XCTAssertEqual(change.lastBelowThreshold, CGPoint(x: CGFloat(origin), y: CGFloat(before)))
+    }
+
     func testPartialLiftPreservesLatestMovementForEachFingerCount() {
         let mailbox = MultitouchFrameMailbox()
         mailbox.activate(generation: 7)

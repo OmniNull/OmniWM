@@ -2160,6 +2160,52 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest)
     }
 
+    func testCoalescedRecognitionUsesOnlyMotionFromTheCrossingStep() async throws {
+        let fixture = try makeFixture(workspaceSwipeEnabled: false, scrollGestureEnabled: true)
+        try addColumnGestureWindows(to: fixture, sameApp: true)
+        let harness = try await installRecoveringMultitouchSource(fixture)
+        let controller = fixture.controller
+        let driver = controller.workspaceManager.animationDriver
+        let center = CGPoint(x: fixture.monitor.frame.midX, y: fixture.monitor.frame.midY)
+        let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let threshold = TrackpadGestureIntent.recognitionThreshold / units
+        let start = Float(0.5)
+        let step = Float(threshold) * 3 / 4
+        let fingerCount = controller.settings.gestures.fingerCount.rawValue
+        controller.settings.gestures.invertDirection = true
+        let gain = units * CGFloat(controller.settings.gestures.scrollSensitivity)
+        let scale = controller.niriWorkingFrame(for: fixture.monitor).width / AnimationDriver.gestureWorkingAreaMovement
+        let initial = controller.workspaceManager.niriViewportState(for: fixture.ws1).viewOffset
+        let beforeCrossing = start - step
+
+        func offer(_ x: Float, at tick: Int) {
+            harness.backend.emitFrame(
+                registryId: 303, touches: Array(repeating: (x: x, y: start), count: fingerCount),
+                timestamp: Double(tick) * Self.columnGestureSampleInterval
+            )
+        }
+
+        func checkOffset(at x: Float) throws {
+            harness.source.drainRawFrameMailbox(location: center)
+            let live = try XCTUnwrap(driver.liveViewOffset(in: fixture.ws1, semanticOffset: initial))
+            let expected = initial + (CGFloat(beforeCrossing) - CGFloat(x)) * gain * scale
+            XCTAssertEqual(live, expected, accuracy: expected.ulp)
+        }
+
+        harness.source.beginPerformanceCapture()
+        offer(start, at: 0)
+        harness.source.drainRawFrameMailbox(location: center)
+        offer(beforeCrossing, at: 1)
+        let crossing = beforeCrossing - step
+        offer(crossing, at: 2)
+        try checkOffset(at: crossing)
+        let peak = crossing - step
+        offer(peak, at: 3)
+        offer(crossing, at: 4)
+        try checkOffset(at: crossing)
+        XCTAssertEqual(harness.source.endPerformanceCapture()?.overwrittenChanges, 2)
+    }
+
     func testOnlyChangedTrackpadOffsetsBuildLayoutsUntilExpiry() throws {
         let fixture = try makeFixture(workspaceSwipeEnabled: false, scrollGestureEnabled: true)
         try addColumnGestureWindows(to: fixture, sameApp: true)

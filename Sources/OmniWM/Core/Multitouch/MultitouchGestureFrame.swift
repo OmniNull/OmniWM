@@ -74,6 +74,16 @@ extension MultitouchGestureSource {
         subscript(index: Int) -> RawTouch {
             index < inline.count ? inline[index] : overflow[index - inline.count]
         }
+
+        var centroid: CGPoint {
+            var sum = CGPoint.zero
+            for index in indices {
+                let touch = self[index]
+                sum.x += CGFloat(touch.x)
+                sum.y += CGFloat(touch.y)
+            }
+            return CGPoint(x: sum.x / CGFloat(count), y: sum.y / CGFloat(count))
+        }
     }
 
     struct RawFrame: Sendable {
