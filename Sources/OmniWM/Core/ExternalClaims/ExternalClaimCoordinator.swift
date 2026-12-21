@@ -400,7 +400,8 @@ final class ExternalClaimCoordinator {
         token: WindowToken,
         axRef: AXWindowRef,
         allowingOwnerReservation: Bool = false,
-        frame: CGRect? = nil
+        frame: CGRect? = nil,
+        windowServerFrame: CGRect? = nil
     ) -> Bool {
         refreshBeforeAdmissionDecision()
         let key = ExternalClaimWindowKey(
@@ -438,11 +439,19 @@ final class ExternalClaimCoordinator {
         let ownerReserved = !claimed && allowingOwnerReservation
             && controller?.workspaceManager.entry(forWindowId: token.windowId) == nil
             && ExternalClaimGate.shared.reserveNewWindowForOwner(axRef, ownerPID: token.pid)
-        let provisionalDisplayId = !claimed && !ownerReserved
-            ? canHoldProvisionally(
-                token: token, axRef: axRef, frame: frame ?? adoptionFrameReader(axRef)
+        let provisionalDisplayId: UInt32?
+        if claimed || ownerReserved || !isEnabled {
+            provisionalDisplayId = nil
+        } else {
+            let appKitFrame = frame
+                ?? windowServerFrame.flatMap {
+                    WindowAdmissionGeometryEvidence.usableAppKitFrame(fromWindowServer: $0)
+                }
+                ?? adoptionFrameReader(axRef)
+            provisionalDisplayId = canHoldProvisionally(
+                token: token, axRef: axRef, frame: appKitFrame
             )
-            : nil
+        }
         guard claimed || ownerReserved || provisionalDisplayId != nil else { return false }
         logger.debug(
             "Held new window \(token.windowId) of pid \(token.pid), owner reservation: \(ownerReserved), provisional display: \(provisionalDisplayId.map(String.init) ?? "none")"

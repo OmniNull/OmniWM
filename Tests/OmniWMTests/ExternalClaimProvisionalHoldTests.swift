@@ -150,7 +150,18 @@ final class ExternalClaimProvisionalHoldTests: XCTestCase {
             token: unclaimedToken, axRef: axRef(unclaimedToken),
             frame: centerFrame(of: fixture.unclaimed)
         ))
-        XCTAssertEqual(fixture.coordinator.heldWindowCount, 1)
+        let serverToken = WindowToken(pid: 425_004, windowId: 900_004)
+        XCTAssertTrue(fixture.coordinator.holdIfClaimed(
+            token: serverToken, axRef: axRef(serverToken),
+            windowServerFrame: ScreenCoordinateSpace.toWindowServer(
+                rect: centerFrame(of: fixture.claimed)
+            )
+        ))
+        XCTAssertEqual(
+            fixture.coordinator.heldWindow(for: serverToken)?.provisional?.displayId,
+            fixture.claimed.displayId
+        )
+        XCTAssertEqual(fixture.coordinator.heldWindowCount, 2)
     }
 
     func testResolvedDisplayReservationIsEnoughToHold() throws {

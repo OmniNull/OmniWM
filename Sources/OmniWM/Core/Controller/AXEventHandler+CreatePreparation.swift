@@ -57,9 +57,7 @@ extension AXEventHandler {
             token: token,
             axRef: axRef,
             allowingOwnerReservation: true,
-            frame: WindowAdmissionGeometryEvidence.usableAppKitFrame(
-                fromWindowServer: windowInfo?.frame
-            )
+            windowServerFrame: windowInfo?.frame
         ) {
             return .externallyHeld(token: token, axRef: axRef)
         }
