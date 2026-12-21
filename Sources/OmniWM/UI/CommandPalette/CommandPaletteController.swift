@@ -120,6 +120,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     let environment: CommandPaletteEnvironment
     let presentation: CommandPalettePanel
     private var eventMonitor: Any?
+    @ObservationIgnored var pointerMoveCountAtOpen: UInt32 = 0
 
     weak var wmController: WMController?
     let focusSession: CommandPaletteFocusSession
@@ -241,6 +242,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         syncShellContent()
         panel.orderFrontRegardless()
         panel.makeKey()
+        notePointerAtOpen(panel)
         presentation.reveal(panel)
 
         let opensExpanded = wmController.settings.commandPalette.openExpanded
@@ -260,6 +262,11 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
             return nil
         }
         return presentation.panel
+    }
+
+    private func notePointerAtOpen(_ panel: NSPanel) {
+        pointerMoveCountAtOpen = environment.pointerMoveCount()
+        if panel.frame.contains(environment.pointerLocation()) { environment.hideCursorUntilItMoves() }
     }
 
     func activateSelectedMode() {
