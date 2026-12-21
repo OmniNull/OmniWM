@@ -100,6 +100,33 @@ final class MenuBarAutohideHoldTests: XCTestCase {
         }
     }
 
+    func testMenuBarHiddenByTheBarItselfCountsAsHiddenUntilTheBarStopsHidingIt() {
+        let menuBar = FakeMenuBarAutohide()
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: store())
+
+        XCTAssertFalse(hold.isMenuBarHidden)
+        hold.update(hiding: true)
+        XCTAssertTrue(hold.isMenuBarHidden)
+        XCTAssertTrue(hold.setMenuAccess(true, for: .statusItems))
+        XCTAssertTrue(hold.isMenuBarHidden)
+        XCTAssertTrue(hold.setMenuAccess(false, for: .statusItems))
+        hold.update(hiding: false)
+        XCTAssertFalse(hold.isMenuBarHidden)
+    }
+
+    func testMenuBarHiddenStateIgnoresTheTemporaryRevealWhileAccessIsHeld() {
+        let menuBar = FakeMenuBarAutohide()
+        menuBar.preference = true
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: store())
+
+        XCTAssertTrue(hold.setMenuAccess(true, for: .statusItems))
+        XCTAssertEqual(menuBar.preference, false)
+        XCTAssertTrue(hold.isMenuBarHidden)
+        XCTAssertTrue(hold.setMenuAccess(false, for: .statusItems))
+        XCTAssertEqual(menuBar.preference, true)
+        XCTAssertTrue(hold.isMenuBarHidden)
+    }
+
     func testMenuAccessStaysRevealedUntilEveryOwnerReleases() {
         let menuBar = FakeMenuBarAutohide()
         menuBar.preference = true
