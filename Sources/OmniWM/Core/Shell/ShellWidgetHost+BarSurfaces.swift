@@ -2,6 +2,32 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 extension ShellWidgetHost {
+    func updateDisplayScales(_ monitors: [Monitor]) {
+        guard monitors.count != displayScales.count || monitors
+            .contains(where: { displayScales[$0.id] != $0.backingScale })
+        else { return }
+        let previous = displayScales
+        displayScales = Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, $0.backingScale) })
+        for monitor in monitors where previous[monitor.id] != monitor.backingScale {
+            let scale = monitor.backingScale
+            if hiddenBarMenu?.popout.key.monitor == monitor.id {
+                hiddenBarMenu?.updateDisplayContext(scale: scale)
+            }
+            if popout?.key.monitor == monitor.id {
+                popout?.surface.updateDisplayContext(scale: scale)
+            }
+            if let headless, headless.key.monitor == monitor.id, let state = widgets[headless.widget] {
+                place(state)
+            }
+            for section in drawer?.sections ?? [] where section.key.monitor == monitor.id {
+                section.surface.updateDisplayContext(scale: scale)
+            }
+            for (name, key) in drawerKeys where key.monitor == monitor.id {
+                if let state = widgets[name] { place(state) }
+            }
+        }
+    }
+
     func removeSurfaces(for monitor: Monitor.ID) {
         removeBarShaders(monitor: monitor)
         if popout?.key.placement == .bar { closePopout() }

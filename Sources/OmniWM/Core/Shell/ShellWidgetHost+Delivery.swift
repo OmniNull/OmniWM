@@ -189,6 +189,7 @@ extension ShellWidgetHost {
 
     private func placeholderBar(for key: ShellBarKey) -> ShellBarData {
         let monitor = key.monitor
+        if let scale = displayScales[monitor] { return ShellBarData(scale: scale) }
         let bar = bars[key] ?? bars[ShellBarKey(monitor: monitor, island: .active)]
         let island = islandData[ShellBarKey(monitor: monitor, placement: .island)]
         let scale = bar?.scale ?? island?.scale

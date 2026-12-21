@@ -22,6 +22,37 @@ final class ShellIslandPlacementTests: XCTestCase {
         XCTAssertEqual(host.bars(for: widget)[key]?.scale, 1)
     }
 
+    func testScaleOnlyChangesReachWidgetsWithoutABarOrIsland() async {
+        for headless in [true, false] {
+            let host = makeHost()
+            let widget = state("detail")
+            let (stream, mailbox) = AsyncStream.makeStream(of: ShellWidgetMessage.self)
+            widget.mailbox = mailbox
+            host.widgets[widget.name] = widget
+            let bare = monitor(92118, notch: false)
+            let retina = monitor(92118, notch: false, scale: 2)
+            let key = ShellBarKey(monitor: bare.id)
+            host.updateDisplayScales([bare])
+            if headless {
+                host.headless = (widget.name, key)
+            } else {
+                host.drawerKeys[widget.name] = key
+            }
+            host.place(widget)
+            host.updateDisplayScales([retina])
+            host.updateDisplayScales([retina])
+            host.updateDisplayScales([retina, monitor(92119, notch: false)])
+            host.updateDisplayScales([bare])
+            mailbox.finish()
+            var scales: [Double] = []
+            for await message in stream {
+                guard case let .bars(placed) = message, let bar = placed[key] else { continue }
+                scales.append(bar.scale)
+            }
+            XCTAssertEqual(scales, [1, 2, 1])
+        }
+    }
+
     func testConnectingDisplayRestoresDisplacedIslandWithUnchangedGeometry() throws {
         let host = makeHost()
         let root = state("lake")

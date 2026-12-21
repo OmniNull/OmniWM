@@ -233,11 +233,11 @@ final class CommandPalettePanel {
             NSRect(x: x, y: y + size.height - Self.collapsedHeight, width: size.width, height: Self.collapsedHeight),
             display: true
         )
-        shell?.surface.updateDisplayContext(scale: screen.backingScaleFactor)
+        shell?.updateDisplayContext(scale: screen.backingScaleFactor)
     }
 
     func backingPropertiesChanged(_ panel: NSPanel) {
-        shell?.surface.updateDisplayContext(scale: panel.backingScaleFactor)
+        shell?.updateDisplayContext(scale: panel.backingScaleFactor)
     }
 
     func reveal(_ panel: NSPanel) {

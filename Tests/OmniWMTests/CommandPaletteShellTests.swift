@@ -182,6 +182,27 @@ final class CommandPaletteShellTests: XCTestCase {
         XCTAssertEqual(changes, ["draft", "draft日本"])
     }
 
+    func testReusedPalettePublishesTheNewDisplayScale() throws {
+        _ = NSApplication.shared
+        let widget = ShellWidgetSource(chunk: "=scale", main: """
+        function render(ctx) return ui.row{} end
+        function popout(ctx)
+            return ui.column{ w = 300, h = 80 * ctx.select("bar", "scale"), ui.input{ key = "query" } }
+        end
+        """, modules: [])
+        let source = ShellCommandPaletteSource(
+            config: ShellConfig(), bundled: true, fingerprint: [:], source: widget, directories: [],
+            resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
+            permissions: ShellNetworkPermissions()
+        )
+        let shell = CommandPaletteShellPresenter(source: source, scale: 1, fieldFrame: Self.fieldFrame) { nil }
+        defer { shell.close() }
+        try awaitPaletteTree(shell) { shell.surface.size.height == 80 }
+        shell.updateDisplayContext(scale: 2)
+        try awaitPaletteTree(shell) { shell.surface.size.height == 160 }
+        XCTAssertEqual(shell.surface.scale, 2)
+    }
+
     func testSwiftQueryChangesReachTheFieldOnlyOutsideInputMethodComposition() throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

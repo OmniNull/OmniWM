@@ -127,6 +127,12 @@ final class ShellHiddenBarMenu {
         close()
     }
 
+    func updateDisplayContext(scale: CGFloat) {
+        guard !closed, popout.surface.scale != scale else { return }
+        popout.surface.updateDisplayContext(scale: scale)
+        mailbox?.yield(.bars([popout.key: ShellBarData(scale: popout.surface.scale)]))
+    }
+
     func update(page: HiddenBarMenuPage) {
         guard !closed else { return }
         self.page = page
