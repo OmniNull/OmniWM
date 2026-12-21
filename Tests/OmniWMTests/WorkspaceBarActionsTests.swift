@@ -52,6 +52,67 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertTrue(manager.entries(in: fixture.ws2).isEmpty)
     }
 
+    func testStatusItemScrollOnlyCountsSuccessfulStepsAndClearsFocusOnEmptyWorkspaces() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let navigation = controller.workspaceNavigationHandler
+        controller.settings.workspaces.switchWrapAround = false
+        controller.settings.workspaceBar.hideEmptyWorkspaces = false
+        let first = try addWindow(pid: 700_093, windowId: 93, to: fixture.ws1, fixture: fixture)
+        try select(first, in: fixture.ws1, fixture: fixture)
+        XCTAssertNotNil(controller.focusWindow(first.id))
+        let actions = controller.userActionCount
+
+        XCTAssertFalse(navigation.scrollStatusItem(by: -1, on: fixture.mainMonitor.id))
+        XCTAssertEqual(controller.userActionCount, actions)
+        XCTAssertEqual(manager.selectedManagedToken, first.id)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, first.id)
+        XCTAssertTrue(navigation.scrollStatusItem(by: 1, on: fixture.mainMonitor.id))
+        XCTAssertEqual(controller.userActionCount, actions + 1)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertEqual(manager.activeWorkspace(on: fixture.mainMonitor.id)?.id, fixture.ws2)
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertNil(manager.nativeManagedFocusToken)
+        XCTAssertNil(manager.selectedManagedToken)
+        XCTAssertEqual(manager.lastFocusedToken(in: fixture.ws1), first.id)
+    }
+
+    func testStatusItemScrollDoesNotOverrideANewerFocusOnAnotherDisplay() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let first = try addWindow(pid: 700_094, windowId: 94, to: fixture.ws1, fixture: fixture)
+        _ = try addWindow(pid: 700_095, windowId: 95, to: fixture.ws2, fixture: fixture)
+        let newer = try addWindow(pid: 700_096, windowId: 96, to: fixture.ws3, fixture: fixture)
+        try select(first, in: fixture.ws1, fixture: fixture)
+
+        XCTAssertTrue(controller.workspaceNavigationHandler.scrollStatusItem(by: 1, on: fixture.mainMonitor.id))
+        _ = controller.workspaceManager.setInteractionMonitor(fixture.sideMonitor.id)
+        XCTAssertNotNil(controller.focusWindow(newer.id))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertEqual(controller.workspaceManager.interactionMonitorId, fixture.sideMonitor.id)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, newer.id)
+    }
+
+    func testStatusItemScrollKeepsThePointerOverTheButtonWhenFocusChanges() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        controller.setMoveMouseToFocusedWindow(true)
+        let first = try addWindow(pid: 700_091, windowId: 91, to: fixture.ws1, fixture: fixture)
+        let second = try addWindow(pid: 700_092, windowId: 92, to: fixture.ws2, fixture: fixture)
+        try select(first, in: fixture.ws1, fixture: fixture)
+
+        XCTAssertTrue(controller.workspaceNavigationHandler.scrollStatusItem(by: 1, on: fixture.mainMonitor.id))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(request.token, second.id)
+        XCTAssertFalse(controller.intentLedger.allowsMouseToFocusedWarp(for: second.id))
+        XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: fixture.sideMonitor.id)?.id, fixture.ws3)
+    }
+
     func testMenuMoveOfAnUnfocusedWindowHonorsTheFollowSettingWithoutWarping() async throws {
         for followsFocus in [false, true] {
             let fixture = try makeFixture(followsFocus: followsFocus)

@@ -8,6 +8,7 @@ import QuartzCore
 final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
     private var menuHost: StatusMenuHost?
+    private var scrollMonitor: Any?
     private var menuBarAppearanceObservation: NSKeyValueObservation?
     private var menuBarColorsObservation: NSObjectProtocol?
     private var displayedWorkspace: WMController.StatusBarWorkspaceSummary?
@@ -110,6 +111,17 @@ final class StatusBarController: NSObject {
 
     @objc private func handleClick(_ button: NSStatusBarButton) {
         routeClick(event: NSApp.currentEvent, anchor: button)
+    }
+
+    static func scrollOffset(for event: NSEvent, over button: NSStatusBarButton) -> Int? {
+        guard let window = button.window, event.window === window,
+              button.bounds.contains(button.convert(event.locationInWindow, from: nil)),
+              event.modifierFlags.isDisjoint(with: [.shift, .control, .option, .command]),
+              event.phase.isEmpty, event.momentumPhase.isEmpty,
+              abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
+        else { return nil }
+        let dy = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
+        return dy < 0 ? 1 : -1
     }
 
     func routeClick(
@@ -335,6 +347,14 @@ extension StatusBarController {
         button.target = self
         button.action = #selector(handleClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, menuHost?.isVisible == false, let controller, let button = statusButton,
+                  let offset = Self.scrollOffset(for: event, over: button),
+                  let displayId = button.window?.screen?.displayId
+            else { return event }
+            let monitor = Monitor.ID(displayId: displayId)
+            return controller.workspaceNavigationHandler.scrollStatusItem(by: offset, on: monitor) ? nil : event
+        }
         button.setAccessibilityElement(true)
         menuBarAppearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor in self?.updateMenuBarAppearance() }
@@ -353,6 +373,8 @@ extension StatusBarController {
     }
 
     private func removeStatusItem() {
+        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+        scrollMonitor = nil
         menuBarAppearanceObservation = nil
         if let menuBarColorsObservation {
             NotificationCenter.default.removeObserver(menuBarColorsObservation)
