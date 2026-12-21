@@ -12,11 +12,13 @@ struct StatusItemPublication {
 final class StatusItemBridgeController {
     struct Targets: Equatable {
         var bundles: Set<String> = []
+        var pins: Set<StatusItemTarget> = []
         var mirrors: Set<StatusItemTarget> = []
         var readouts = false
 
         mutating func merge(_ other: Targets) {
             bundles.formUnion(other.bundles)
+            pins.formUnion(other.pins)
             mirrors.formUnion(other.mirrors)
             readouts = readouts || other.readouts
         }
@@ -252,9 +254,10 @@ final class StatusItemBridgeController {
         }
         guard configured.bundles.contains(bundle) else { return }
         if launched {
+            let previousName = names[bundle]
             if let name, !name.isEmpty { names[bundle] = name }
             if running[bundle]?.contains(pid) == true {
-                if items[bundle]?.contains(where: { $0.pid == pid }) != true { setNeedsRefresh([bundle]) }
+                refreshKnownProcess(bundle, pid: pid, previousName: previousName)
                 return
             }
             running[bundle, default: []].append(pid)
@@ -334,24 +337,15 @@ final class StatusItemBridgeController {
 }
 
 extension StatusItemBridgeController {
-    static func slots(in config: ShellConfig) -> [String: Targets] {
-        var slots: [String: Targets] = [:]
-        let placed = config.leading + config.center + config.trailing + config.drawers.flatMap(\.widgets)
-        for slot in placed where ShellSlotID.base(slot) == "status-item" {
-            let fields = ShellWidgetSettingsModel.fields(widget: slot, config: config)
-            guard let bundle = fields["bundleID"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !bundle.isEmpty
-            else { continue }
-            let display = fields["display"]?.string ?? "themed"
-            var targets = Targets(bundles: [bundle], readouts: display == "themed" || display == "text_only")
-            let identifier = fields["identifier"]?.string.flatMap { $0.isEmpty ? nil : $0 }
-            let configuredOrdinal = (fields["ordinal"]?.number ?? 0).rounded(.down)
-            if display == "mirror", let ordinal = Int(exactly: identifier == nil ? max(0, configuredOrdinal) : 0) {
-                targets.mirrors.insert(StatusItemTarget(bundleID: bundle, ordinal: ordinal, identifier: identifier))
-            }
-            slots[slot, default: Targets()].merge(targets)
+    private func refreshKnownProcess(_ bundle: String, pid: pid_t, previousName: String?) {
+        if names[bundle] != previousName { publish() }
+        let resolved = items[bundle] ?? []
+        let display = CGDisplayBounds(CGMainDisplayID())
+        let displays = StatusItemSession.activeDisplays()
+        let missingPin = live.pins.contains {
+            $0.bundleID == bundle && $0.item(in: resolved, on: display, displays: displays) == nil
         }
-        return slots
+        if missingPin || !resolved.contains(where: { $0.pid == pid }) { setNeedsRefresh([bundle]) }
     }
 
     private func retarget() {
@@ -367,6 +361,9 @@ extension StatusItemBridgeController {
     private static func revealed(_ live: Targets, after previous: Targets) -> Set<String> {
         if live.readouts, !previous.readouts { return live.bundles }
         var bundles = live.bundles.subtracting(previous.bundles)
+        for pin in live.pins where !previous.pins.contains(pin) {
+            bundles.insert(pin.bundleID)
+        }
         for mirror in live.mirrors where !previous.mirrors.contains(mirror) {
             bundles.insert(mirror.bundleID)
         }

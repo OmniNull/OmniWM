@@ -251,6 +251,92 @@ final class StatusItemBridgeTests: XCTestCase {
         XCTAssertEqual(record.publications.last?.items.first?.running, false)
     }
 
+    func testLaunchPublishesAChangedTooltipNameWithoutRereadingTheItem() async throws {
+        let bundle = "com.example.missing-name"
+        let processes = Processes([:])
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bridge = bridge(record, running: [:], processes: processes, resolve: { _ in
+            [bundle: Self.items(bundle, pid: 4101, titles: ["ready"])]
+        }, changed: changed)
+        defer { bridge.stop() }
+        let targets = StatusItemBridgeController.Targets(bundles: [bundle], readouts: true)
+        bridge.setTargets(targets, live: targets)
+        processes.byBundle[bundle] = [4101]
+        try XCTUnwrap(processes.onChange)()
+        await changes.wait("the item is read before launch") { !bridge.isRefreshing && record.resolves.count == 1 }
+        XCTAssertEqual(record.publications.last?.items.first?.appName, bundle)
+
+        let published = record.publications.count
+        bridge.applicationChanged(bundle, pid: 4101, name: "Stats", launched: true)
+        XCTAssertEqual(record.publications.last?.items.first?.appName, "Stats")
+        bridge.applicationChanged(bundle, pid: 4101, name: "Stats", launched: true)
+        XCTAssertEqual(record.publications.count, published + 1)
+        XCTAssertFalse(bridge.isRefreshing)
+    }
+
+    func testLaunchRefreshesAPartialReadWhenTheSecondPinIsMissing() async throws {
+        let bundle = "com.example.stats"
+        let processes = Processes([:])
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bridge = bridge(record, running: [:], processes: processes, resolve: { _ in
+            let titles = record.resolves.count == 1 ? ["first"] : ["first", "second"]
+            return [bundle: Self.items(bundle, pid: 4101, titles: titles)]
+        }, changed: changed)
+        defer { bridge.stop() }
+        var config = ShellConfig()
+        for ordinal in 0 ... 1 {
+            let slot = "status-item@stats\(ordinal)"
+            config.trailing.append(slot)
+            var writer = ShellValueWriter()
+            writer.map(2)
+            writer.key("bundleID")
+            writer.string(bundle)
+            writer.key("ordinal")
+            writer.number(Double(ordinal))
+            config.widgetSettings[slot] = writer.bytes
+        }
+        bridge.updateTargets(from: config)
+        bridge.setShown(Set(config.trailing))
+        processes.byBundle[bundle] = [4101]
+        try XCTUnwrap(processes.onChange)()
+        await changes.wait("only the first item is ready") { !bridge.isRefreshing && record.resolves.count == 1 }
+        XCTAssertEqual(record.publications.last?.items.map(\.title), ["first"])
+
+        bridge.applicationChanged(bundle, pid: 4101, name: nil, launched: true)
+        await changes.wait("the launch read finishes") { !bridge.isRefreshing }
+        XCTAssertEqual(record.publications.last?.items.map(\.title), ["first", "second"])
+        bridge.applicationChanged(bundle, pid: 4101, name: nil, launched: true)
+        XCTAssertFalse(bridge.isRefreshing)
+        XCTAssertEqual(record.resolves.count, 2)
+    }
+
+    func testLaunchDoesNotRetryForAHiddenSecondPinUntilItIsShown() async {
+        let bundle = "com.example.stats"
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bridge = bridge(record, running: [bundle: [4101]], resolve: { _ in
+            let titles = record.resolves.count == 1 ? ["first"] : ["first", "second"]
+            return [bundle: Self.items(bundle, pid: 4101, titles: titles)]
+        }, changed: changed)
+        defer { bridge.stop() }
+        let first = StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: nil)
+        let second = StatusItemTarget(bundleID: bundle, ordinal: 1, identifier: nil)
+        let visible = StatusItemBridgeController.Targets(bundles: [bundle], pins: [first], readouts: true)
+        var all = visible
+        all.pins.insert(second)
+        bridge.setTargets(all, live: visible)
+        await changes.wait("the visible pin is read") { !bridge.isRefreshing && record.resolves.count == 1 }
+        bridge.applicationChanged(bundle, pid: 4101, name: nil, launched: true)
+        XCTAssertFalse(bridge.isRefreshing)
+
+        bridge.setTargets(all, live: all)
+        await changes.wait("the newly visible pin is read") { !bridge.isRefreshing }
+        XCTAssertEqual(record.publications.last?.items.map(\.title), ["first", "second"])
+        XCTAssertEqual(record.resolves.count, 2)
+    }
+
     func testLaunchRetriesAnEmptyReadAfterTheProcessListChanges() async throws {
         let bundle = "com.example.stats"
         let processes = Processes([:])
