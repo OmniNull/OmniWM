@@ -20,12 +20,14 @@ extension AXWindowService {
         case title
     }
 
+    typealias CollectedFacts = (facts: AXWindowFacts, fullscreenAttribute: Bool??)
+
     static func collectWindowFacts(
         _ window: AXWindowRef,
         appPolicy: NSApplication.ActivationPolicy?,
         bundleId: String? = nil,
         includeTitle: Bool
-    ) -> (facts: AXWindowFacts, fullscreenAttribute: Bool??) {
+    ) -> CollectedFacts {
         MainThreadAXSpanTrace.measure(.readWindowFacts, windowId: window.windowId) {
             var attributes: [CFString] = [
                 kAXRoleAttribute as CFString,

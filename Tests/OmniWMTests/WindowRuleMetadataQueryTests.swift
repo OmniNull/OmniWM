@@ -34,6 +34,69 @@ final class WindowRuleMetadataQueryTests: XCTestCase {
         controller.axManager.cleanup()
     }
 
+    func testAutomaticRuleFactsReachTheTrackedWindow() async throws {
+        let controller = try controller()
+        defer { cleanup(controller) }
+        let token = tokens[0]
+        let registered = try await AppAXContextRegistry.getOrCreate(.current, pid: token.pid)
+        let context = try XCTUnwrap(registered)
+        defer { context.destroy() }
+        let reply = WindowAdmissionTestSupport.dialogEvidence(isModal: true)
+        controller.workspaceManager.setCachedConstraints(reply.sizeConstraints, for: token)
+        controller.axEventHandler.windowInfoBatchProvider = { _ in [:] }
+        controller.axEventHandler.ruleReevaluation.readWindowFacts = { window, _, _, _ in
+            XCTAssertFalse(Thread.isMainThread)
+            XCTAssertEqual(window.windowId, token.windowId)
+            return (reply.facts, .some(false))
+        }
+
+        let outcome = await controller.reevaluateWindowRules(for: [.window(token)])
+        XCTAssertFalse(outcome.stale)
+        XCTAssertTrue(outcome.evaluatedAnyWindow)
+        let updated = try XCTUnwrap(controller.workspaceManager.entry(for: token))
+        XCTAssertEqual(updated.managedReplacementMetadata?.title, reply.facts.title)
+        XCTAssertEqual(updated.managedReplacementMetadata?.subrole, reply.facts.subrole)
+        XCTAssertEqual(updated.mode, .floating)
+    }
+
+    func testAutomaticRuleFactsReadOffMainAndRejectReplacementDuringRead() async throws {
+        let controller = try controller()
+        defer { cleanup(controller) }
+        let token = tokens[0]
+        let manager = controller.workspaceManager
+        let workspace = try XCTUnwrap(manager.workspace(for: token))
+        let registered = try await AppAXContextRegistry.getOrCreate(.current, pid: token.pid)
+        let context = try XCTUnwrap(registered)
+        defer { context.destroy() }
+        let started = expectation(description: "Reading the original window on its app worker")
+        let resume = DispatchSemaphore(value: 0)
+        defer { resume.signal() }
+        let reply = WindowAdmissionTestSupport.dialogEvidence(isModal: true)
+        controller.axEventHandler.windowInfoBatchProvider = { _ in [:] }
+        controller.axEventHandler.ruleReevaluation.readWindowFacts = { window, _, _, _ in
+            XCTAssertFalse(Thread.isMainThread)
+            XCTAssertEqual(window.windowId, token.windowId)
+            started.fulfill()
+            XCTAssertEqual(resume.wait(timeout: .now() + failureBound), .success)
+            return (reply.facts, .some(false))
+        }
+        let task = Task { await controller.reevaluateWindowRules(for: [.window(token)]) }
+        await fulfillment(of: [started], timeout: failureBound)
+        let original = try XCTUnwrap(manager.handle(for: token))
+        let replacement = try XCTUnwrap(manager.entry(for: tokens[1])?.ruleEffects)
+        manager.removeWindow(pid: token.pid, windowId: token.windowId)
+        manager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId,
+            to: workspace, mode: .floating, ruleEffects: replacement
+        )
+        XCTAssertFalse(manager.handle(for: token) === original)
+        resume.signal()
+        let outcome = await task.value
+        XCTAssertTrue(outcome.stale)
+        XCTAssertFalse(outcome.evaluatedAnyWindow)
+        XCTAssertEqual(manager.entry(for: token)?.ruleEffects, replacement)
+    }
+
     func testSuspendedBatchLeavesMainAvailableAndCancellationRejectsReply() async throws {
         let controller = try controller()
         defer { cleanup(controller) }

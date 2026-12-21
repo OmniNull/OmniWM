@@ -9,14 +9,14 @@ extension WindowRuleReevaluation {
         _ token: WindowToken,
         axRef: AXWindowRef,
         isTracked: Bool,
-        windowInfo: WindowServerInfo?,
+        evidence: Evidence?,
         windowServerLookupAttempted: Bool
     ) -> (evaluation: WMController.WindowDecisionEvaluation, scratchpadRelease: ScratchpadMemberRelease?) {
         let evaluation = controller.evaluateWindowDisposition(
             axRef: axRef,
             pid: token.pid,
-            windowInfo: windowInfo,
-            windowServerLookupAttempted: windowServerLookupAttempted
+            windowInfo: evidence?.windowInfo,
+            windowServerLookupAttempted: windowServerLookupAttempted, preparedFacts: evidence?.facts
         )
         guard context == .explicitRuleApply,
               isTracked,
@@ -27,7 +27,7 @@ extension WindowRuleReevaluation {
         let rulesEvaluation = controller.evaluateWindowDisposition(
             axRef: axRef,
             pid: token.pid,
-            windowInfo: windowInfo,
+            windowInfo: evidence?.windowInfo,
             windowServerLookupAttempted: windowServerLookupAttempted
         )
         return (rulesEvaluation, release)
