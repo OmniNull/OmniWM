@@ -281,9 +281,10 @@ extension ScriptARCFixture {
         _ controller: WMController, base: WindowToken, snapshotRows: Int?, nativeRowsPerWorkspace: Int?
     ) throws {
         let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let fixtureDisplayId = CGDirectDisplayID(Int32.max)
         let monitor = Monitor(
-            id: .init(displayId: 1),
-            displayId: 1,
+            id: .init(displayId: fixtureDisplayId),
+            displayId: fixtureDisplayId,
             frame: frame,
             visibleFrame: frame,
             hasNotch: false,

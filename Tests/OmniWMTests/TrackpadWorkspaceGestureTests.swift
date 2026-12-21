@@ -995,9 +995,10 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         if enableNiri {
             controller.enableNiriLayout()
         }
+        let fixtureDisplayId = CGDirectDisplayID.max
         let monitor = Monitor(
-            id: .init(displayId: 1),
-            displayId: 1,
+            id: .init(displayId: fixtureDisplayId),
+            displayId: fixtureDisplayId,
             frame: CGRect(x: 0, y: 0, width: 1600, height: 900),
             visibleFrame: CGRect(x: 0, y: 0, width: 1600, height: 900),
             hasNotch: false,
