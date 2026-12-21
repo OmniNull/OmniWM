@@ -45,6 +45,8 @@ A widget only receives the data it reads, and OmniWM only gathers what some widg
 
 `ctx.data.bar.monitorId` identifies the current display in both bar and island placements, using the same ID as `omniwmctl query displays` (for example `display:1`). Use it to target a display; `bar.monitor` and `island.display` are human-readable names and can be shared by multiple displays. `bar.style` is `nil` when the current display has no enabled native bar. Display IDs identify connected displays in the current session and can change after reconnecting them.
 
+`ctx.data.bar.scale` gives the number of backing pixels per point on that display, including in island placements. For a one-pixel line, use `1 / ctx.select("bar", "scale")`. This gives 1 point on a 1× display and 0.5 points on a 2× display. The widget updates when the scale changes, even if the display ID stays the same.
+
 Use `ctx.select("media", "title")` when a view needs one field of an object. The view updates when that field changes, so playback-position updates can leave a title-only widget alone. Paths can contain strings and integer array indices, for example `ctx.select("bluetooth", "devices", 1, "battery")`; a missing path returns `nil`. Bar and popout dependencies are tracked separately. Reading the same object through `ctx.data.media`, or selecting a table rather than a scalar, subscribes to the whole object. Event handlers still receive current data and rerender after changing widget state.
 
 

@@ -58,6 +58,10 @@ final class ShellLifecycleTests: XCTestCase {
         await package.receive(.bars(bars))
         width = await package.lifecycleWidth(first)
         XCTAssertEqual(width, 2)
+        bars[first]?.scale = 2
+        await package.receive(.bars(bars))
+        width = await package.lifecycleWidth(first)
+        XCTAssertEqual(width, 3)
         width = await package.lifecycleWidth(second)
         XCTAssertEqual(width, 1)
         bars.removeValue(forKey: first)

@@ -113,6 +113,7 @@ extension ShellBarData {
         layoutWindowTargets = projection.layoutWindowTargets
         self.monitor = monitor.name
         self.monitorId = IPCDisplayRef.identifier(monitor.id)
+        scale = monitor.backingScale
         self.badges = badges.mode.rawValue
         self.style = style
         var resolved: [String: NSImage] = [:]

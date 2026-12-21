@@ -50,6 +50,7 @@ extension ShellWidgetHost {
             result[key] = ShellBarData(
                 monitor: target.monitor.name,
                 monitorId: target.monitor.id.displayIdentifier,
+                scale: target.monitor.backingScale,
                 layout: bar?.layout,
                 style: bar?.style ?? ShellBarStyle(),
                 barEnabled: bar != nil,
