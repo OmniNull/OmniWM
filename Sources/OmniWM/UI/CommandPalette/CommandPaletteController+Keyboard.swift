@@ -18,6 +18,9 @@ extension CommandPaletteController {
         {
             return false
         }
+        if applicationActions != nil {
+            return handleApplicationActionKey(event, action: action, modifiers: modifiers)
+        }
         if !isUnifiedSearch, handleLauncherScopeKey(event, modifiers: modifiers) { return true }
         if let action, handlePaletteShortcut(action) { return true }
         guard modifiers.isEmpty else { return false }
@@ -42,8 +45,31 @@ extension CommandPaletteController {
         }
     }
 
+    private func handleApplicationActionKey(
+        _ event: NSEvent, action: PaletteShortcut?, modifiers: NSEvent.ModifierFlags
+    ) -> Bool {
+        if action == .applicationActions || (modifiers.isEmpty && event.keyCode == UInt16(kVK_Escape)) {
+            if !event.isARepeat { toggleApplicationActions() }
+        } else if action == .nextResult || (modifiers.isEmpty && event.keyCode == UInt16(kVK_DownArrow)) {
+            applicationActions?.move(by: 1)
+            selectionScrollRequest &+= 1
+        } else if action == .previousResult || (modifiers.isEmpty && event.keyCode == UInt16(kVK_UpArrow)) {
+            applicationActions?.move(by: -1)
+            selectionScrollRequest &+= 1
+        } else if modifiers.isEmpty,
+                  event.keyCode == UInt16(kVK_Return) || event.keyCode == UInt16(kVK_ANSI_KeypadEnter)
+        {
+            performApplicationAction()
+        } else {
+            return action != nil
+        }
+        return true
+    }
+
     private func handlePaletteShortcut(_ action: PaletteShortcut) -> Bool {
         switch action {
+        case .applicationActions:
+            toggleApplicationActions()
         case .nextResult,
              .previousResult:
             moveKeySelection(by: action == .nextResult ? 1 : -1)

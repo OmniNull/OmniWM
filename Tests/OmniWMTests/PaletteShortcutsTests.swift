@@ -41,6 +41,7 @@ final class PaletteShortcutsTests: XCTestCase {
     func testShippedLetterShortcutsFollowTypedLettersButExplicitChordsStayPhysical() throws {
         let typedBy: [(PaletteShortcut, Unicode.Scalar, Int, CommandPaletteMode)] = [
             (.togglePreview, "y", kVK_ANSI_Z, .files), (.reveal, "r", kVK_ANSI_X, .applications),
+            (.applicationActions, "k", kVK_ANSI_V, .applications),
             (.nextResult, "n", kVK_ANSI_F, .windows), (.previousResult, "p", kVK_ANSI_G, .windows)
         ]
         for (shortcut, letter, movedKey, mode) in typedBy {
@@ -65,6 +66,34 @@ final class PaletteShortcutsTests: XCTestCase {
             let recorded = PresentationShortcuts(bindings: bindings, layout: layout)
             XCTAssertEqual(action(for: original, in: recorded, mode: mode), shortcut)
             XCTAssertNil(action(for: moved, in: recorded, mode: mode))
+        }
+    }
+
+    func testApplicationActionsContextsAndConfiguration() throws {
+        let command = HotkeyCommand.paletteShortcut(.applicationActions)
+        let definition = try spec(command)
+        let original = KeyBinding(keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(cmdKey))
+        XCTAssertEqual(definition.id, "palette.applicationActions")
+        XCTAssertEqual(definition.defaultBinding, original)
+        XCTAssertEqual(PaletteShortcut.applicationActions.title, "Application Actions")
+
+        let replacement = KeyBinding(keyCode: UInt32(kVK_F6), modifiers: UInt32(cmdKey))
+        for trigger in [HotkeyTrigger.presentationDefault, .chord(replacement), .unassigned] {
+            let bindings = defaults.map { row in
+                row.command == command ? HotkeyBinding(id: row.id, command: command, trigger: trigger) : row
+            }
+            let shortcuts = PresentationShortcuts(bindings: bindings)
+            let active = trigger == .presentationDefault ? original : replacement
+            let expected: PaletteShortcut? = trigger.isUnassigned ? nil : .applicationActions
+            XCTAssertEqual(action(for: active, in: shortcuts, mode: .applications), expected)
+            XCTAssertEqual(action(for: active, in: shortcuts, mode: nil), expected)
+            for mode in CommandPaletteMode.allCases where mode != .applications {
+                XCTAssertNil(action(for: active, in: shortcuts, mode: mode))
+            }
+            if trigger != .presentationDefault {
+                XCTAssertNil(action(for: original, in: shortcuts, mode: .applications))
+                XCTAssertNil(action(for: original, in: shortcuts, mode: nil))
+            }
         }
     }
 

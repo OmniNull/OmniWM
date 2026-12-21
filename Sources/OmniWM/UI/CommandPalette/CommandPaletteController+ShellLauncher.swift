@@ -292,6 +292,9 @@ extension CommandPaletteController {
                 symbol: "app.fill"
             )
         }
+        if selection == layout.current, launcherPublishedGeneration == launcherRequestGeneration {
+            addApplicationActionsHint(to: &row)
+        }
         shellApplicationIcon(item, selection: selection, points: layout.points, scale: layout.scale, into: &row)
         return row
     }

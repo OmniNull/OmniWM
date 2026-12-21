@@ -44,6 +44,9 @@ extension CommandPaletteController {
 
     private func decorateUnifiedRow(_ row: inout ShellCommandPaletteData.Row, line: UnifiedSearchResults.Line) {
         if case let .row(selection) = line {
+            if row.selected, case .application = selection, !unifiedPendingSearches.contains(.applications) {
+                addApplicationActionsHint(to: &row)
+            }
             if row.selected, case let .window(token) = selection, isSummonRightAvailable,
                let item = windows.first(where: { $0.id == token }), allowsWindowAlternateAction(item)
             {

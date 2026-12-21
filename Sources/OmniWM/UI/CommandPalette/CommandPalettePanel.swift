@@ -112,10 +112,7 @@ final class CommandPalettePanel {
             manager?.commandPaletteSource(bundled: true)
         }
         configureServices(presenter, manager: manager, controller: controller)
-        presenter.onQuery = { [weak controller] query in
-            guard let controller, controller.searchText != query else { return }
-            controller.searchText = query
-        }
+        presenter.onQuery = { [weak controller] query in controller?.updatePaletteQuery(query) }
         presenter.onCommand = { [weak controller] command in controller?.performShellCommand(command) }
         presenter.onMenu = { [weak controller, weak presenter] target, anchor in
             guard let presenter else { return }

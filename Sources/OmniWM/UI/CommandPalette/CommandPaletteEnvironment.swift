@@ -157,9 +157,9 @@ struct CommandPaletteEnvironment {
         NSPasteboard.general.writeObjects(urls.map { $0 as NSURL })
     }
 
-    var copyPath: (String) -> Void = { path in
+    var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(path, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     var recordLauncherLaunch: (WMController, String, String, String)

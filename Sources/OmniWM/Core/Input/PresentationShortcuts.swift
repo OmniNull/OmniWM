@@ -24,6 +24,8 @@ struct PresentationShortcuts: Equatable {
                  (.palette(.files), .paletteShortcut(.quickLook)),
                  (.palette(.windows), .paletteShortcut(.setMark)),
                  (.palette(.windows), .paletteShortcut(.removeMark)),
+                 (.palette(.applications), .paletteShortcut(.applicationActions)),
+                 (.unified, .paletteShortcut(.applicationActions)),
                  (.unified, .paletteShortcut(.setMark)),
                  (.unified, .paletteShortcut(.removeMark)):
                 true
@@ -299,6 +301,7 @@ extension PresentationShortcuts {
         case .paletteShortcut(.previousResult): "p"
         case .paletteShortcut(.togglePreview): "y"
         case .paletteShortcut(.reveal): "r"
+        case .paletteShortcut(.applicationActions): "k"
         case .overviewShortcut(.closeSelection): "w"
         default: nil
         }

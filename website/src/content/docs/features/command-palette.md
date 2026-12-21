@@ -83,6 +83,14 @@ App discovery combines macOS's registered app catalog with standard app folders,
 
 For declarative entries and execution defaults, see the [Launcher settings reference](/config/settings-reference/#launcher).
 
+### Application actions
+
+Select an app in Launcher or unified search and press `Cmd + K`. Type to filter its actions, move with the result keys, then press `Return` or click an action. `Escape` or `Cmd + K` takes you back to the same search and selection.
+
+You can open the app, show it in Finder, copy the app itself, or copy its path, name or bundle identifier when available. Running apps also offer **Hide**, **Quit** and **Restart**. OmniWM excludes itself and protected system apps from these controls. Restart asks the app to quit normally and waits up to 30 seconds for it to exit before reopening it.
+
+To change the shortcut, edit **Application Actions** in **Settings > Keyboard Shortcuts > Command Palette**.
+
 ## Files
 
 Files opens as a browse grid, with a remembered grid/list choice. Type to search the macOS metadata index, use type chips to narrow results, and press `Enter` to open or `Cmd + Enter` to reveal the selection. Before typing, Files shows recent documents and, when the local prediction cache is readable, suggested documents.
