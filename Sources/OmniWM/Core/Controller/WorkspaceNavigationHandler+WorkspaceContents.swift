@@ -18,8 +18,11 @@ extension WorkspaceNavigationHandler {
         let entries = manager.entries(in: source).filter { !manager.isScratchpadToken($0.token) }
         guard let first = entries.first else { return .noChange }
         guard !manager.hasNativeFullscreenRecord(in: source), !manager.hasNativeFullscreenRecord(in: target),
-              entries.allSatisfy({ !manager.isWindowSuppressedByMacOS($0) }),
-              entries.allSatisfy({ $0.target.hostedMetadata?.role.parent == nil })
+              entries.allSatisfy({
+                  !controller.axManager.isNativeTitleBarDragActive(for: $0.token)
+                      && !manager.isWindowSuppressedByMacOS($0)
+                      && $0.target.hostedMetadata?.role.parent == nil
+              })
         else { return .workspaceStateConflict }
 
         let tokens = Set(entries.map(\.token))

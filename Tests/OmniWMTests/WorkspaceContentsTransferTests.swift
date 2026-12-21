@@ -103,6 +103,40 @@ extension CrossDisplayDragTests {
         }
     }
 
+    func testWorkspaceMoveRefusesNativeTitleBarDragsBeforeLiveMovementStarts() throws {
+        let fixture = try makeFixture([.niri, .niri])
+        let first = addWindow(1, to: fixture.source, fixture)
+        let dragged = addWindow(2, to: fixture.source, fixture)
+        let original = fixture.columns(fixture.source)
+        let ax = fixture.controller.axManager
+        ax.beginNativeTitleBarDrag(for: dragged)
+        defer { _ = ax.endNativeTitleBarDrag(for: dragged) }
+
+        XCTAssertEqual(fixture.controller.workspaceNavigationHandler.moveAllWindows(
+            from: fixture.source, to: fixture.target
+        ), .workspaceStateConflict)
+        XCTAssertEqual(fixture.manager.workspace(for: first), fixture.source)
+        XCTAssertEqual(fixture.manager.workspace(for: dragged), fixture.source)
+        XCTAssertEqual(fixture.columns(fixture.source), original)
+        XCTAssertTrue(fixture.manager.entries(in: fixture.target).isEmpty)
+    }
+
+    func testWorkspaceMoveAvailabilityExcludesScratchpadsAndIncludesFloatingWindows() throws {
+        let fixture = try makeFixture([.niri, .niri])
+        let controller = fixture.controller
+        let member = addWindow(1, to: fixture.source, fixture)
+        XCTAssertTrue(fixture.manager.setScratchpadMembership(member, to: 2))
+        XCTAssertEqual(controller.workspaceBarWorkspaceMenuTarget(for: fixture.source)?.hasWindows, false)
+        XCTAssertEqual(controller.workspaceNavigationHandler.moveAllWindows(
+            from: fixture.source, to: fixture.target
+        ), .noChange)
+
+        let other = addWindow(2, to: fixture.source, fixture)
+        XCTAssertEqual(controller.workspaceBarWorkspaceMenuTarget(for: fixture.source)?.hasWindows, true)
+        XCTAssertTrue(fixture.manager.setWindowMode(.floating, for: other))
+        XCTAssertEqual(controller.workspaceBarWorkspaceMenuTarget(for: fixture.source)?.hasWindows, true)
+    }
+
     func testWorkspaceMoveDoesNotPartiallyTransferAnUnavailableWindowSet() throws {
         let fixture = try makeFixture([.niri, .niri])
         let navigation = fixture.controller.workspaceNavigationHandler

@@ -90,7 +90,9 @@ extension WMController {
             id: workspaceId,
             monitorId: monitorId,
             isConfigured: settings.workspaces.configurations.contains { $0.name == descriptor.name },
-            hasWindows: workspaceManager.windowCount(in: workspaceId) > 0,
+            hasWindows: workspaceManager.entries(in: workspaceId).contains {
+                !workspaceManager.isScratchpadToken($0.token)
+            },
             layout: workspaceManager.activeLayoutKind(for: workspaceId)
         )
     }
