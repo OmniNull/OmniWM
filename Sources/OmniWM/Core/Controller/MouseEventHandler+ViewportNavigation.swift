@@ -124,7 +124,12 @@ extension MouseEventHandler {
     ) {
         guard let controller else { return }
         guard !controller.hasFrontmostOwnedWindow else { return }
-        guard controller.workspaceManager.selectedManagedToken != window.token else { return }
+        let pending = controller.workspaceManager.pendingFocusedToken
+        if controller.workspaceManager.selectedManagedToken == window.token {
+            guard let pending, pending != window.token else { return }
+        } else if pending == window.token, controller.intentLedger.activeManagedRequest?.origin == .viewportGesture {
+            return
+        }
         let animatesViewport = controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
         controller.focusWindow(
             window.token,

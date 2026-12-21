@@ -496,6 +496,47 @@ final class FocusWithoutRaiseTests: XCTestCase {
         )
     }
 
+    func testGestureReversalSupersedesUnconfirmedCrossAppFocus() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let workspace = fixture.workspaceId
+        let source = addWindow(pid: 820_002, windowId: 820_241, to: workspace, controller: controller)
+        let destination = addWindow(pid: 820_003, windowId: 820_242, to: workspace, controller: controller)
+        setFocused(source, in: workspace, controller: controller)
+        fixture.recorder.heldFocusCompletions = []
+        fixture.recorder.operations.removeAll()
+
+        func land(on token: WindowToken) {
+            controller.mouseEventHandler.focusViewportSelectionAfterGesture(
+                NiriWindow(token: token), in: workspace, orientation: .horizontal
+            )
+        }
+
+        land(on: source)
+        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+        land(on: destination)
+        let outgoing = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(outgoing.token, destination)
+        XCTAssertEqual(manager.selectedManagedToken, source)
+        XCTAssertEqual(manager.pendingFocusedToken, destination)
+        fixture.recorder.operations.removeAll()
+        land(on: destination)
+        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.requestId, outgoing.requestId)
+
+        land(on: source)
+        let reversal = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(reversal.token, source)
+        XCTAssertEqual(manager.pendingFocusedToken, source)
+        XCTAssertNotEqual(reversal.requestId, outgoing.requestId)
+        XCTAssertFalse(manager.confirmManagedFocus(
+            destination, in: workspace, activateWorkspaceOnMonitor: false, requestId: outgoing.requestId
+        ))
+        XCTAssertEqual(manager.selectedManagedToken, source)
+        XCTAssertEqual(manager.pendingFocusedToken, source)
+    }
+
     func testNewFocusFollowsMouseTargetUsesAttemptedCrossAppTargetAsHandoffSource() throws {
         let fixture = try makeFixture()
         let staleWorldFocus = addWindow(
