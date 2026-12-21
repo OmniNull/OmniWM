@@ -170,9 +170,9 @@ final class StatusItemBridgeController {
         let starting = previous.live.bundles.isEmpty
         itemService.start()
         installAppObserversIfNeeded()
+        var refresh = Self.revealed(live, after: previous.live)
         if starting || previous.configured.bundles != configured.bundles {
-            running = sources.running(configured.bundles)
-            dropEndedProcesses()
+            refresh.formUnion(updateRunning())
         }
         if starting || previous.live.readouts != live.readouts {
             armAgentWatch()
@@ -180,12 +180,16 @@ final class StatusItemBridgeController {
             agentWatch?.watch(owners: liveOwners)
         }
         if starting || previous.configured != configured { publish() }
-        setNeedsRefresh(starting ? live.bundles : Self.revealed(live, after: previous.live))
+        setNeedsRefresh(refresh)
     }
 
-    private func dropEndedProcesses() {
+    private func updateRunning() -> Set<String> {
+        let current = sources.running(configured.bundles)
+        let changed = configured.bundles.filter { Set(current[$0] ?? []) != Set(running[$0] ?? []) }
+        running = current
         let live = Set(running.values.joined())
         items = items.mapValues { $0.filter { live.contains($0.pid) } }
+        return changed
     }
 
     private func yieldRefresh() {
@@ -217,7 +221,12 @@ final class StatusItemBridgeController {
     private func installAppObserversIfNeeded() {
         guard appObservers.isEmpty else { return }
         stopObservingRunning = sources.observeRunning { [weak self] in
-            self?.runningApplicationsChanged()
+            guard let self, isNeeded else { return }
+            let changed = updateRunning()
+            guard !changed.isEmpty else { return }
+            agentWatch?.watch(owners: liveOwners)
+            publish()
+            setNeedsRefresh(changed)
         }
         let center = sources.notifications
         let names = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification]
@@ -236,18 +245,6 @@ final class StatusItemBridgeController {
         }
     }
 
-    private func runningApplicationsChanged() {
-        guard isNeeded else { return }
-        let current = sources.running(configured.bundles)
-        let changed = configured.bundles.filter { current[$0] != running[$0] }
-        guard !changed.isEmpty else { return }
-        running = current
-        dropEndedProcesses()
-        agentWatch?.watch(owners: liveOwners)
-        publish()
-        setNeedsRefresh(changed)
-    }
-
     func applicationChanged(_ bundle: String, pid: pid_t, name: String?, launched: Bool) {
         if bundle == Self.agentBundleID {
             if launched { armAgentWatch() }
@@ -256,7 +253,10 @@ final class StatusItemBridgeController {
         guard configured.bundles.contains(bundle) else { return }
         if launched {
             if let name, !name.isEmpty { names[bundle] = name }
-            guard running[bundle]?.contains(pid) != true else { return }
+            if running[bundle]?.contains(pid) == true {
+                if items[bundle]?.contains(where: { $0.pid == pid }) != true { setNeedsRefresh([bundle]) }
+                return
+            }
             running[bundle, default: []].append(pid)
         } else {
             guard running[bundle]?.contains(pid) == true else { return }
