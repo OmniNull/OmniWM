@@ -188,14 +188,8 @@ final class ExternalClaimCoordinator {
 
     func applyAcceptedSnapshot(_ snapshot: ExternalClaimSnapshot) {
         let producerIDs = Set(snapshot.producers.map(\.identity.id))
-        let acknowledgedCount = acknowledged.count
         acknowledged = acknowledged.filter { producerIDs.contains($0.key) }
-        guard snapshot.revision == store.snapshot.revision else {
-            if acknowledged.count != acknowledgedCount {
-                scheduleAcknowledgements()
-            }
-            return
-        }
+        guard snapshot.revision == store.snapshot.revision else { return }
         cancelAcknowledgementWork()
         refreshWindowBindings(snapshot)
         installResolvedGate(snapshot)
