@@ -323,6 +323,7 @@ extension NiriLayoutHandler {
         return change
     }
 
+    @inline(never)
     private func calculateRelayoutFrames(
         pass: NiriLayoutPass,
         state: ViewportState,

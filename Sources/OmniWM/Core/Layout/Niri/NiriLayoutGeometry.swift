@@ -71,20 +71,20 @@ struct NiriLayoutViewport {
     private let area: WorkingAreaContext
     private let orientation: Monitor.Orientation
     private let workspaceOffset: CGFloat
-    private let viewPositions: [CGFloat]
+    private let settledViewPosition: CGFloat?
     private let revealMargin: CGFloat
 
     init(
         area: WorkingAreaContext,
         orientation: Monitor.Orientation,
         workspaceOffset: CGFloat,
-        viewPositions: [CGFloat],
+        settledViewPosition: CGFloat? = nil,
         revealMargin: CGFloat
     ) {
         self.area = area
         self.orientation = orientation
         self.workspaceOffset = workspaceOffset
-        self.viewPositions = viewPositions
+        self.settledViewPosition = settledViewPosition
         self.revealMargin = revealMargin
     }
 
@@ -111,7 +111,7 @@ struct NiriLayoutViewport {
             monitor: hiddenPlacementMonitor, pictures: edgePictures
         )
         let sampled = bottom?.state ?? sampledContainerVisibilityState(
-            canonicalRect: canonicalContainerRect, renderOffset: column.renderOffset,
+            rects: (visibilityRect, canonicalContainerRect), renderOffset: column.renderOffset,
             fallback: selection.index == 0 ? .minimum : .maximum,
             hiddenPlacementMonitor: hiddenPlacementMonitor, hiddenPlacementMonitors: hiddenPlacementMonitors
         )
@@ -225,36 +225,24 @@ struct NiriLayoutViewport {
         return nil
     }
 
-    func sampledContainerVisibilityState(
-        canonicalRect: CGRect,
-        renderOffset: CGPoint,
+    private func sampledContainerVisibilityState(
+        rects: (visible: CGRect, canonical: CGRect), renderOffset: CGPoint,
         fallback: AxisHideEdge,
         hiddenPlacementMonitor: HiddenPlacementMonitorContext?,
         hiddenPlacementMonitors: [HiddenPlacementMonitorContext]
     ) -> ContainerVisibilityState {
-        var settledHidden: ContainerVisibilityState?
-        for viewPosition in viewPositions {
-            let sampleRect = area.visibleRenderedContainerRect(
-                canonicalRect: canonicalRect,
-                viewPosition: viewPosition,
-                workspaceOffset: workspaceOffset,
-                renderOffset: renderOffset,
-                orientation: orientation
-            )
-            let sampleState = containerVisibilityState(
-                for: sampleRect,
-                fallback: fallback,
-                hiddenPlacementMonitor: hiddenPlacementMonitor,
+        func visibility(_ rect: CGRect) -> ContainerVisibilityState {
+            containerVisibilityState(
+                for: rect, fallback: fallback, hiddenPlacementMonitor: hiddenPlacementMonitor,
                 hiddenPlacementMonitors: hiddenPlacementMonitors
             )
-            if case .visible = sampleState {
-                return .visible
-            }
-            if settledHidden == nil {
-                settledHidden = sampleState
-            }
         }
-        return settledHidden ?? .hidden(fallback)
+        let current = visibility(rects.visible)
+        guard case .hidden = current, let settledViewPosition else { return current }
+        return visibility(area.visibleRenderedContainerRect(
+            canonicalRect: rects.canonical, viewPosition: settledViewPosition,
+            workspaceOffset: workspaceOffset, renderOffset: renderOffset, orientation: orientation
+        ))
     }
 
     private func containerVisibilityState(

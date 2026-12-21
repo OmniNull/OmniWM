@@ -144,7 +144,7 @@ final class NiriBottomEdgePictureTests: XCTestCase {
             context: context,
             viewport: NiriLayoutViewport(
                 area: area, orientation: orientation, workspaceOffset: 0,
-                viewPositions: sampleTarget ? [position, 0] : [0], revealMargin: 0
+                settledViewPosition: sampleTarget ? position : nil, revealMargin: 0
             ),
             activeIndex: active ? 0 : 1, viewPosition: 0, selectedNodeId: nil,
             isSettled: settled, tuckContentFrame: settled ? working : nil

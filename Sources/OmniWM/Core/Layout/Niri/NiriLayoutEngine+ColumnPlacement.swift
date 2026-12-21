@@ -206,8 +206,6 @@ extension NiriLayoutEngine {
         let activeColumn = prepared[activeIndex]
         let activePosition = activeColumn.position
         let viewPosition = activePosition + sampling.viewOffset
-        let viewPositions = sampling.settledVisibilityOffset
-            .map { [activePosition + $0, viewPosition] } ?? [viewPosition]
         let parksFullWidthNeighbors = switch (context.orientation, sampling.edgeTuck) {
         case (.horizontal, .parkFullWidthNeighbors):
             activeColumn.span >= context.area.workingFrame.width - 2 * context.primaryGap
@@ -221,7 +219,8 @@ extension NiriLayoutEngine {
             context: context,
             viewport: NiriLayoutViewport(
                 area: context.area, orientation: context.orientation, workspaceOffset: 0,
-                viewPositions: viewPositions, revealMargin: revealMargin
+                settledViewPosition: sampling.settledVisibilityOffset.map { activePosition + $0 },
+                revealMargin: revealMargin
             ),
             activeIndex: activeIndex,
             viewPosition: viewPosition,
