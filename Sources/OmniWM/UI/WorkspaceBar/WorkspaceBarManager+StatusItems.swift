@@ -30,7 +30,7 @@ extension WorkspaceBarManager {
         }
         let bridge = StatusItemBridgeController(
             setMenuAccess: { [weak self] in self?.menuBarHold?.setMenuAccess($0, for: .statusItems) ?? false },
-            menuBarHidden: { [weak self] in self?.menuBarHold?.hidesMenuBar == true },
+            menuBarHidden: { [weak self] in self?.menuBarHold?.isMenuBarHidden == true },
             reveal: { [weak hiddenBar] in hiddenBar?.beginRevealLease($0, ownerPID: $1) == true },
             conceal: { [weak hiddenBar] in hiddenBar?.endRevealLease($0) },
             windows: windows

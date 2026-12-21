@@ -75,6 +75,11 @@ final class MenuBarAutohideHold {
         request == true
     }
 
+    var isMenuBarHidden: Bool {
+        let preference = menuAccess.isEmpty ? system.preference() : runtimeState.menuBarHideHold?.previous
+        return hidesMenuBar || preference == true
+    }
+
     func update(hiding: Bool) {
         if !menuAccess.isEmpty {
             deferredRequest = hiding
