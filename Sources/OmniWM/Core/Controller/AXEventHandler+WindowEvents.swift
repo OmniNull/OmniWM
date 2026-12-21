@@ -220,7 +220,11 @@ extension AXEventHandler {
         guard shouldDeferCreateForInactiveNativeSpace(spaceId), let controller else { return false }
         guard let windowInfo = windowInfo ?? resolveWindowInfo(windowId) else { return true }
         return !controller.externalClaimCoordinator.claimsNewWindowAdmission(
-            windowId: windowId, ownerPID: pid_t(windowInfo.pid)
+            windowId: windowId,
+            ownerPID: pid_t(windowInfo.pid),
+            appKitFrame: WindowAdmissionGeometryEvidence.usableAppKitFrame(
+                fromWindowServer: windowInfo.frame
+            )
         )
     }
 

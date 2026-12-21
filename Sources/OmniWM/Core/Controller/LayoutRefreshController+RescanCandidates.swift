@@ -18,7 +18,8 @@ extension LayoutRefreshController {
         if context.controller.externalClaimCoordinator.holdIfClaimed(
             token: identity.token,
             axRef: candidate.axRef,
-            allowingOwnerReservation: freshCreate
+            allowingOwnerReservation: freshCreate,
+            frame: candidate.capturedAppKitFrame
         ) {
             progress.seenKeys.insert(identity.token)
             return

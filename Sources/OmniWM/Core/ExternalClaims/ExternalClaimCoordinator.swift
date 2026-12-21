@@ -12,12 +12,20 @@ final class ExternalClaimCoordinator {
         let token: WindowToken
         let axRef: AXWindowRef
         let originalState: WindowState?
+        var provisional: ProvisionalHold?
+    }
+
+    struct ProvisionalHold: Equatable {
+        let displayId: UInt32
+        let deadline: UInt64
+        let snapshotRevision: UInt64
     }
 
     private struct PendingAdoption {
         let releasedAt: UInt64
         var lastFrame: CGRect?
         var lastFrameChangeAt: UInt64
+        var forcedReleaseAt: UInt64?
     }
 
     private struct PendingRestore {
@@ -49,6 +57,9 @@ final class ExternalClaimCoordinator {
     private var acknowledgementTask: Task<Void, Never>?
     private var pendingAdoptions: [WindowToken: PendingAdoption] = [:]
     private var adoptionTask: Task<Void, Never>?
+    private var provisionalHoldTask: Task<Void, Never>?
+    private var releasedHeldWindows: [ExternalClaimWindowKey: AXWindowRef] = [:]
+    var provisionalHoldDuration: UInt64 = 5_000_000_000
     var adoptionFrameReader: (AXWindowRef) -> CGRect? = { AXWindowService.fastFrame($0) }
     var adoptionClock: () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
     var rawMonitorProvider: () -> [Monitor] = { Monitor.rawCurrent() }
@@ -128,6 +139,7 @@ final class ExternalClaimCoordinator {
         do {
             cancelAcknowledgementWork()
             cancelAdoptionWork()
+            cancelProvisionalHoldWork()
             acknowledged = [:]
             let snapshot = try store.start()
             ExternalClaimGate.shared.install(snapshot)
@@ -160,6 +172,7 @@ final class ExternalClaimCoordinator {
         guard isEnabled else { return }
         cancelAcknowledgementWork()
         cancelAdoptionWork()
+        cancelProvisionalHoldWork()
         watcher.stop()
         let snapshot = store.stop()
         acknowledged = [:]
@@ -316,6 +329,44 @@ final class ExternalClaimCoordinator {
         return anyWaiting
     }
 
+    // A matched display is claim authority for a new window on it until an
+    // exact window claim arrives. Raw monitors matter here: `Monitor.current`
+    // has already removed claimed displays from OmniWM's topology.
+    private func effectiveClaimedDisplayId(containing frame: CGRect?) -> UInt32? {
+        guard isEnabled,
+              let frame = WindowAdmissionGeometryEvidence.usableFrame(frame)
+        else { return nil }
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        let mainDisplayId = mainDisplayIDProvider()
+        return rawMonitorProvider().first { monitor in
+            monitor.displayId != mainDisplayId
+                && !monitor.isMain
+                && monitor.frame.contains(center)
+                && ExternalClaimGate.shared.claims(
+                    displayID: monitor.displayId,
+                    uuid: monitor.displayUUID.flatMap(UUID.init(uuidString:)),
+                    mainDisplayID: mainDisplayId
+                )
+        }?.displayId
+    }
+
+    private func canHoldProvisionally(
+        token: WindowToken,
+        axRef: AXWindowRef,
+        frame: CGRect?
+    ) -> UInt32? {
+        guard let controller,
+              controller.workspaceManager.entry(forWindowId: token.windowId) == nil,
+              !controller.isOwnedWindow(windowNumber: token.windowId),
+              let displayId = effectiveClaimedDisplayId(containing: frame)
+        else { return nil }
+        let key = ExternalClaimWindowKey(id: UInt32(axRef.windowId), ownerPID: token.pid)
+        if let released = releasedHeldWindows[key], sameAXWindowIdentity(released, axRef) {
+            return nil
+        }
+        return displayId
+    }
+
     private func skippedDisplays(
         _ claims: [ExternalClaimDisplay],
         rawMonitors: [Monitor],
@@ -348,7 +399,8 @@ final class ExternalClaimCoordinator {
     func holdIfClaimed(
         token: WindowToken,
         axRef: AXWindowRef,
-        allowingOwnerReservation: Bool = false
+        allowingOwnerReservation: Bool = false,
+        frame: CGRect? = nil
     ) -> Bool {
         refreshBeforeAdmissionDecision()
         let key = ExternalClaimWindowKey(
@@ -356,6 +408,7 @@ final class ExternalClaimCoordinator {
         )
         if let held = heldWindows[token] {
             if sameAXWindowIdentity(held.axRef, axRef) {
+                promoteProvisionalHoldIfClaimed(token)
                 return true
             }
             heldWindows.removeValue(forKey: token)
@@ -371,6 +424,9 @@ final class ExternalClaimCoordinator {
         {
             pendingRestores.removeValue(forKey: token)
         }
+        if let released = releasedHeldWindows[key], !sameAXWindowIdentity(released, axRef) {
+            releasedHeldWindows.removeValue(forKey: key)
+        }
         if let bound = windowBindings[key], !sameAXWindowIdentity(bound, axRef) {
             windowBindings.removeValue(forKey: key)
             pendingWindowKeys.remove(key)
@@ -382,18 +438,54 @@ final class ExternalClaimCoordinator {
         let ownerReserved = !claimed && allowingOwnerReservation
             && controller?.workspaceManager.entry(forWindowId: token.windowId) == nil
             && ExternalClaimGate.shared.reserveNewWindowForOwner(axRef, ownerPID: token.pid)
-        guard claimed || ownerReserved else { return false }
+        let provisionalDisplayId = !claimed && !ownerReserved
+            ? canHoldProvisionally(
+                token: token, axRef: axRef, frame: frame ?? adoptionFrameReader(axRef)
+            )
+            : nil
+        guard claimed || ownerReserved || provisionalDisplayId != nil else { return false }
         logger.debug(
-            "Held new window \(token.windowId) of pid \(token.pid), owner reservation: \(ownerReserved)"
+            "Held new window \(token.windowId) of pid \(token.pid), owner reservation: \(ownerReserved), provisional display: \(provisionalDisplayId.map(String.init) ?? "none")"
         )
         if let held = heldWindows[token], sameAXWindowIdentity(held.axRef, axRef) {
             return true
         }
+        let provisional = provisionalDisplayId.map {
+            ProvisionalHold(
+                displayId: $0,
+                deadline: adoptionClock() &+ provisionalHoldDuration,
+                snapshotRevision: store.snapshot.revision
+            )
+        }
         heldWindows[token] = HeldWindow(
             token: token,
             axRef: axRef,
-            originalState: controller?.workspaceManager.entry(for: token)
+            originalState: controller?.workspaceManager.entry(for: token),
+            provisional: provisional
         )
+        if provisional != nil {
+            pendingAdoptions.removeValue(forKey: token)
+            scheduleProvisionalHoldDeadline()
+        }
+        return true
+    }
+
+    // An exact window claim or a live owner reservation takes over a
+    // provisional hold. The hold stays in place until the exact claim ends.
+    @discardableResult
+    private func promoteProvisionalHoldIfClaimed(_ token: WindowToken) -> Bool {
+        guard let held = heldWindows[token], held.provisional != nil else { return false }
+        if ExternalClaimGate.shared.claims(window: held.axRef) {
+            heldWindows[token]?.provisional = nil
+            pendingAdoptions.removeValue(forKey: token)
+            return true
+        }
+        guard controller?.workspaceManager.entry(forWindowId: token.windowId) == nil,
+              ExternalClaimGate.shared.hasOwnerReservation(ownerPID: token.pid),
+              ExternalClaimGate.shared.reserveNewWindowForOwner(held.axRef, ownerPID: token.pid)
+        else { return false }
+        heldWindows[token]?.provisional = nil
+        pendingAdoptions.removeValue(forKey: token)
         return true
     }
 
@@ -409,13 +501,20 @@ final class ExternalClaimCoordinator {
 
     // An inactive native space must not defer a new window before the claim
     // gate sees its external claim or live owner reservation.
-    func claimsNewWindowAdmission(windowId: UInt32, ownerPID: pid_t) -> Bool {
+    func claimsNewWindowAdmission(
+        windowId: UInt32, ownerPID: pid_t, appKitFrame: CGRect? = nil
+    ) -> Bool {
         guard let controller, isEnabled,
               controller.workspaceManager.entry(forWindowId: Int(windowId)) == nil
         else { return false }
         refreshBeforeAdmissionDecision()
         return ExternalClaimGate.shared.claims(windowID: windowId, ownerPID: ownerPID)
             || ExternalClaimGate.shared.hasOwnerReservation(ownerPID: ownerPID)
+            || heldWindows[WindowToken(pid: ownerPID, windowId: Int(windowId))]?.provisional != nil
+            || (effectiveClaimedDisplayId(containing: appKitFrame) != nil
+                && !releasedHeldWindows.keys.contains {
+                    $0.id == windowId && $0.ownerPID == ownerPID
+                })
     }
 
     func withholdManagedWindowsIfNeeded() {
@@ -432,7 +531,8 @@ final class ExternalClaimCoordinator {
             heldWindows[entry.token] = HeldWindow(
                 token: entry.token,
                 axRef: axRef,
-                originalState: entry
+                originalState: entry,
+                provisional: nil
             )
         }
 
@@ -466,21 +566,73 @@ final class ExternalClaimCoordinator {
 
     func restoreReleasedHeldWindowsIfNeeded() {
         guard controller != nil else { return }
+        let snapshot = store.snapshot
+        let now = adoptionClock()
         for (token, held) in heldWindows {
             if ExternalClaimGate.shared.claims(window: held.axRef) {
+                if held.provisional != nil {
+                    heldWindows[token]?.provisional = nil
+                }
                 pendingAdoptions.removeValue(forKey: token)
                 continue
             }
+            if let provisional = held.provisional {
+                if promoteProvisionalHoldIfClaimed(token) {
+                    pendingAdoptions.removeValue(forKey: token)
+                    continue
+                }
+                guard now >= provisional.deadline
+                    || snapshot.revision != provisional.snapshotRevision
+                else { continue }
+                heldWindows[token]?.provisional = nil
+                markReleasedHeldWindow(token: token, axRef: held.axRef)
+            } else if pendingAdoptions[token] == nil {
+                markReleasedHeldWindow(token: token, axRef: held.axRef)
+            }
             if pendingAdoptions[token] == nil {
-                let now = adoptionClock()
                 pendingAdoptions[token] = PendingAdoption(
                     releasedAt: now,
                     lastFrame: adoptionFrameReader(held.axRef),
-                    lastFrameChangeAt: now
+                    lastFrameChangeAt: now,
+                    forcedReleaseAt: held.provisional != nil
+                        ? now &+ 1_000_000_000
+                        : nil
                 )
             }
         }
         startAdoptionTaskIfNeeded()
+        scheduleProvisionalHoldDeadline()
+    }
+
+    private func markReleasedHeldWindow(token: WindowToken, axRef: AXWindowRef) {
+        releasedHeldWindows[
+            ExternalClaimWindowKey(id: UInt32(axRef.windowId), ownerPID: token.pid)
+        ] = axRef
+    }
+
+    private func cancelProvisionalHoldWork() {
+        provisionalHoldTask?.cancel()
+        provisionalHoldTask = nil
+    }
+
+    private func scheduleProvisionalHoldDeadline() {
+        cancelProvisionalHoldWork()
+        guard isEnabled,
+              let deadline = heldWindows.values.compactMap(\.provisional?.deadline).min()
+        else { return }
+        let delay = deadline > adoptionClock() ? deadline - adoptionClock() : 0
+        provisionalHoldTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(
+                    for: .nanoseconds(Int64(min(delay, UInt64(Int64.max))))
+                )
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled, self.isEnabled else { return }
+            self.provisionalHoldTask = nil
+            self.restoreReleasedHeldWindowsIfNeeded()
+        }
     }
 
     private func startAdoptionTaskIfNeeded() {
@@ -540,7 +692,10 @@ final class ExternalClaimCoordinator {
             let releasedDuration = now &- adoption.releasedAt
             let frameIsStable = stableDuration >= 100_000_000
             let fallbackElapsed = releasedDuration >= 1_000_000_000 && frameIsStable
-            guard (centerOnEligibleDisplay && frameIsStable) || fallbackElapsed else { continue }
+            let forced = adoption.forcedReleaseAt.map { now >= $0 } ?? false
+            guard (centerOnEligibleDisplay && frameIsStable) || fallbackElapsed || forced else {
+                continue
+            }
 
             if let originalState = held.originalState {
                 pendingRestores[token] = PendingRestore(

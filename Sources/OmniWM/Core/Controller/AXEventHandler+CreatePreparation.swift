@@ -54,7 +54,12 @@ extension AXEventHandler {
             return .pending(token: token, axRef: nil, reason: .axWindowMissing)
         }
         if controller.externalClaimCoordinator.holdIfClaimed(
-            token: token, axRef: axRef, allowingOwnerReservation: true
+            token: token,
+            axRef: axRef,
+            allowingOwnerReservation: true,
+            frame: WindowAdmissionGeometryEvidence.usableAppKitFrame(
+                fromWindowServer: windowInfo?.frame
+            )
         ) {
             return .externallyHeld(token: token, axRef: axRef)
         }

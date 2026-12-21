@@ -205,6 +205,24 @@ A previously managed window prefers its recorded workspace and mode while that
 workspace still exists. OmniWM otherwise returns to ordinary classification.
 The remaining layout is restored by the normal layout refresh.
 
+### Display-based admission hold
+
+A new, untracked window whose center lies on an effectively claimed display is
+provisionally withheld before an exact window claim or a matching owner
+reservation exists. This covers the gap between starting an application and
+installing its process-wide reservation. The main display, unclaimed displays,
+and already managed windows are never held this way. A missing or unusable
+window frame cannot be matched by display.
+
+An exact window claim or a live owner reservation takes over the provisional
+hold. Without either, the hold ends after five seconds. A later accepted claim
+snapshot that still does not claim the window also ends it. The window then
+uses the ordinary release and adoption path: once its frame settles, or after
+a bounded wait, it returns to ordinary classification and the normal layout
+refresh runs. A rescan does not put that released window back into a
+provisional hold. A replacement AX window at the same window token starts a
+new admission decision with its own lifetime.
+
 ### New-window owner reservations
 
 The optional `windowOwnerReservations` array reserves the next windows an
