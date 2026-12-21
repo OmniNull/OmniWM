@@ -187,10 +187,16 @@ final class ExternalClaimCoordinator {
     }
 
     func applyAcceptedSnapshot(_ snapshot: ExternalClaimSnapshot) {
-        guard snapshot.revision == store.snapshot.revision else { return }
-        cancelAcknowledgementWork()
         let producerIDs = Set(snapshot.producers.map(\.identity.id))
+        let acknowledgedCount = acknowledged.count
         acknowledged = acknowledged.filter { producerIDs.contains($0.key) }
+        guard snapshot.revision == store.snapshot.revision else {
+            if acknowledged.count != acknowledgedCount {
+                scheduleAcknowledgements()
+            }
+            return
+        }
+        cancelAcknowledgementWork()
         refreshWindowBindings(snapshot)
         installResolvedGate(snapshot)
         EventIntake.post(.externalClaimsChanged(revision: snapshot.revision))
@@ -629,7 +635,8 @@ final class ExternalClaimCoordinator {
         guard isEnabled,
               let deadline = heldWindows.values.compactMap(\.provisional?.deadline).min()
         else { return }
-        let delay = deadline > adoptionClock() ? deadline - adoptionClock() : 0
+        let now = adoptionClock()
+        let delay = deadline > now ? deadline - now : 0
         provisionalHoldTask = Task { @MainActor [weak self] in
             do {
                 try await Task.sleep(

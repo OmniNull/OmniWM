@@ -295,6 +295,31 @@ final class ExternalClaimProvisionalHoldTests: XCTestCase {
         XCTAssertFalse(fixture.coordinator.holdIfClaimed(token: token, axRef: ref, frame: frame))
     }
 
+    func testProvisionalDeadlineDelayReadsTheClockOnce() throws {
+        let fixture = try makeFixture(prefix: "external-claim-provisional-clock")
+        defer { cleanUp(fixture) }
+        try applyDisplayClaim(fixture: fixture, producerID: UUID())
+        let token = WindowToken(pid: 425_032, windowId: 900_032)
+        let ref = axRef(token)
+        let frame = centerFrame(of: fixture.claimed)
+        fixture.coordinator.adoptionFrameReader = { _ in frame }
+        XCTAssertTrue(fixture.coordinator.holdIfClaimed(token: token, axRef: ref, frame: frame))
+        let deadline = try XCTUnwrap(
+            fixture.coordinator.heldWindow(for: token)?.provisional?.deadline
+        )
+        let beforeDeadline = deadline - 1_000_000_000
+        var reads = 0
+        fixture.coordinator.adoptionClock = {
+            reads += 1
+            return reads < 3 ? beforeDeadline : deadline + 1
+        }
+
+        fixture.coordinator.restoreReleasedHeldWindowsIfNeeded()
+
+        XCTAssertEqual(reads, 2)
+        XCTAssertNotNil(fixture.coordinator.heldWindow(for: token)?.provisional)
+    }
+
     func testAChangedSnapshotWithoutTheWindowClaimReleasesTheProvisionalHold() throws {
         let fixture = try makeFixture(prefix: "external-claim-provisional-snapshot")
         defer { cleanUp(fixture) }

@@ -407,10 +407,19 @@ extension PrivateAPIHealthDiagnostics {
 
 @MainActor
 extension WMController {
+    static func isEligiblePrivateAPIProbeWindow(
+        _ info: WindowServerInfo, hasWorkspaceEntry: Bool
+    ) -> Bool {
+        !hasWorkspaceEntry && !ExternalClaimGate.shared.claimsAnyWindow(windowID: info.id)
+    }
+
     @discardableResult
     func runPrivateAPIProbe() async -> PrivateAPIProbeReport {
         let report = await PrivateAPIHealthDiagnostics.runProbe {
-            workspaceManager.entry(forWindowId: Int($0.id)) == nil
+            Self.isEligiblePrivateAPIProbeWindow(
+                $0,
+                hasWorkspaceEntry: workspaceManager.entry(forWindowId: Int($0.id)) != nil
+            )
         }
         if let wid = report.foreign?.targetWid,
            let entry = workspaceManager.entry(forWindowId: Int(wid))

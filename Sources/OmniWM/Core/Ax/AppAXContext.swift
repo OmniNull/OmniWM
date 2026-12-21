@@ -32,6 +32,7 @@ final class AppAXContext {
     let frameDelivery = AppAXFrameDelivery()
     private var retryRaiseQueue: DispatchQueue?
     private var pendingRetryRaise: PendingRetryRaise?
+    private var inFlightRetryRaiseCounts: [Int: Int] = [:]
     private let retryRaiseBinding = AppAXRetryRaiseBinding()
     private let windowBindingEpoch = LockedGenerationEpoch()
     private let axObserver: ThreadGuardedValue<AXObserver?>
@@ -115,6 +116,7 @@ final class AppAXContext {
 
     func hasPendingRetryRaise(for windowId: Int) -> Bool {
         pendingRetryRaise?.window.windowId == windowId
+            || inFlightRetryRaiseCounts[windowId, default: 0] > 0
     }
 
     func enqueueRetryRaise(
@@ -142,19 +144,23 @@ final class AppAXContext {
             retryRaiseQueue = queue
         }
         let suppression = frameDelivery.retryRaiseSuppression
+        inFlightRetryRaiseCounts[window.windowId, default: 0] += 1
         AppAXRetryRaiseOperation(
             window: window, pid: pid, job: job, binding: retryRaiseBinding,
             isSuppressed: suppression.retryRaiseCheck(for: window.windowId, allowHidden: allowsLayoutHiddenWindow),
             awaitingSubmittedFocus: awaitingSubmittedFocus, raiseWindow: raiseWindow
         ).enqueue(on: queue, appThread: thread, windows: windows) { [weak self] in
             scheduleOnMainRunLoop { [weak self] in
-                self?.finishRetryRaise(job: job)
+                self?.finishRetryRaise(job: job, windowId: window.windowId)
             }
         }
         return true
     }
 
-    private func finishRetryRaise(job: RunLoopJob) {
+    private func finishRetryRaise(job: RunLoopJob, windowId: Int) {
+        if let count = inFlightRetryRaiseCounts[windowId] {
+            inFlightRetryRaiseCounts[windowId] = count > 1 ? count - 1 : nil
+        }
         guard let pending = pendingRetryRaise, pending.job === job else { return }
         pendingRetryRaise = nil
         pending.completion()

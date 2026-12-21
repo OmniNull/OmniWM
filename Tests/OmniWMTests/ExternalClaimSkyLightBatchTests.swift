@@ -42,5 +42,23 @@ final class ExternalClaimSkyLightBatchTests: XCTestCase {
         XCTAssertEqual(scopedResult, .submitted)
         XCTAssertTrue(gate.skyLightMoveIsSettled(windowID: scopedWindow, observedBounds: nil))
         XCTAssertNil(sky.scopedTransaction)
+
+        let claimedProbe = WindowServerInfo(
+            id: normalWindow, pid: 1, level: 0,
+            frame: CGRect(x: 0, y: 0, width: 100, height: 100)
+        )
+        let unclaimedProbe = WindowServerInfo(
+            id: normalWindow - 1, pid: 1, level: 0,
+            frame: CGRect(x: 0, y: 0, width: 100, height: 100)
+        )
+        XCTAssertFalse(WMController.isEligiblePrivateAPIProbeWindow(
+            claimedProbe, hasWorkspaceEntry: false
+        ))
+        XCTAssertTrue(WMController.isEligiblePrivateAPIProbeWindow(
+            unclaimedProbe, hasWorkspaceEntry: false
+        ))
+        XCTAssertFalse(WMController.isEligiblePrivateAPIProbeWindow(
+            unclaimedProbe, hasWorkspaceEntry: true
+        ))
     }
 }

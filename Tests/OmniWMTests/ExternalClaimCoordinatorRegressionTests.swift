@@ -108,6 +108,87 @@ final class ExternalClaimCoordinatorRegressionTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: acknowledgementURL.path))
     }
 
+    func testAcknowledgementWaitsForInFlightRetryRaiseAfterReplacement() async throws {
+        let (controller, store, coordinator, root) = makeCoordinator(
+            prefix: "external-claim-ack-replaced-raise"
+        )
+        let pid: pid_t = 839_022
+        let windowId = 839_122
+        let otherWindowId = 839_123
+        let window = AXWindowRef(
+            element: AXUIElementCreateApplication(pid), windowId: windowId
+        )
+        let otherWindow = AXWindowRef(
+            element: AXUIElementCreateApplication(pid), windowId: otherWindowId
+        )
+        let gate = ExternalClaimGate.shared
+        gate.install(.empty)
+        let context = try await AppAXContextRegistry.getOrCreate(.current, pid: pid)
+        let worker = try XCTUnwrap(context)
+        let bound = expectation(description: "Windows bound on the application AX thread")
+        worker.bindWindows([windowId: window, otherWindowId: otherWindow]) { _ in bound.fulfill() }
+        await fulfillment(of: [bound], timeout: failureBound)
+        defer {
+            worker.destroy()
+            gate.install(.empty)
+            cleanUp(controller: controller, coordinator: coordinator, root: root)
+        }
+        let raiseStarted = expectation(description: "Retry raise entered the AX call")
+        let replacementFinished = expectation(description: "Replacement retry raise completed")
+        let releaseRaise = DispatchSemaphore(value: 0)
+        defer { releaseRaise.signal() }
+        XCTAssertTrue(worker.enqueueRetryRaise(
+            window,
+            job: RunLoopJob(),
+            awaitingSubmittedFocus: {},
+            raiseWindow: { _ in
+                raiseStarted.fulfill()
+                releaseRaise.wait()
+                return true
+            },
+            completion: {}
+        ))
+        await fulfillment(of: [raiseStarted], timeout: failureBound)
+
+        coordinator.setEnabled(true)
+        let session = try XCTUnwrap(coordinator.currentSession)
+        let producerID = UUID()
+        try publish(
+            ExternalClaimDocument(
+                session: session, producer: try liveIdentity(id: producerID), generation: 1,
+                windows: [ExternalClaimWindow(id: UInt32(windowId), ownerPID: pid)]
+            ),
+            to: store
+        )
+        let snapshot = store.refreshNow()
+        coordinator.applyAcceptedSnapshot(snapshot)
+        coordinator.bindWindowForTesting(
+            ExternalClaimWindowKey(id: UInt32(windowId), ownerPID: pid),
+            axRef: window, snapshot: snapshot
+        )
+        let acknowledgementURL = store.claimPaths.acknowledgement(producerID: producerID)
+
+        XCTAssertTrue(worker.enqueueRetryRaise(
+            otherWindow,
+            job: RunLoopJob(),
+            awaitingSubmittedFocus: {},
+            raiseWindow: { _ in true },
+            completion: { replacementFinished.fulfill() }
+        ))
+        XCTAssertTrue(worker.hasPendingRetryRaise(for: windowId))
+        XCTAssertTrue(coordinator.writeReadyAcknowledgements(snapshot))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: acknowledgementURL.path))
+
+        releaseRaise.signal()
+        await fulfillment(of: [replacementFinished], timeout: failureBound)
+        for _ in 0 ..< 100 where worker.hasPendingRetryRaise(for: windowId) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(worker.hasPendingRetryRaise(for: windowId))
+        XCTAssertFalse(coordinator.writeReadyAcknowledgements(snapshot))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: acknowledgementURL.path))
+    }
+
     func testAcknowledgementCacheDoesNotSurviveANewCapabilitySession() throws {
         let (controller, store, coordinator, root) = makeCoordinator(prefix: "external-claim-ack-session")
         defer { cleanUp(controller: controller, coordinator: coordinator, root: root) }
@@ -170,6 +251,44 @@ final class ExternalClaimCoordinatorRegressionTests: XCTestCase {
         XCTAssertFalse(coordinator.writeReadyAcknowledgements(snapshot))
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: store.claimPaths.acknowledgement(producerID: producerID).path
+        ))
+    }
+
+    func testWithdrawalDropsTheAcknowledgementCacheWhenItsSnapshotIsAlreadyStale() throws {
+        let (controller, store, coordinator, root) = makeCoordinator(
+            prefix: "external-claim-ack-withdraw-stale"
+        )
+        defer { cleanUp(controller: controller, coordinator: coordinator, root: root) }
+        coordinator.setEnabled(true)
+        let session = try XCTUnwrap(coordinator.currentSession)
+        let producerID = UUID()
+        let claim = ExternalClaimDocument(
+            session: session, producer: try liveIdentity(id: producerID), generation: 3
+        )
+        try publish(claim, to: store)
+        var snapshot = store.refreshNow()
+        coordinator.applyAcceptedSnapshot(snapshot)
+        XCTAssertFalse(coordinator.writeReadyAcknowledgements(snapshot))
+        let acknowledgementURL = store.claimPaths.acknowledgement(producerID: producerID)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: acknowledgementURL.path))
+
+        ExternalClaimFiles.removeFile(store.claimPaths.claim(producerID: producerID))
+        let withdrawal = store.refreshNow()
+        try publish(claim, to: store)
+        snapshot = store.refreshNow()
+        XCTAssertNotEqual(withdrawal.revision, snapshot.revision)
+
+        coordinator.applyAcceptedSnapshot(withdrawal)
+        coordinator.applyAcceptedSnapshot(snapshot)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: acknowledgementURL.path))
+        XCTAssertFalse(coordinator.writeReadyAcknowledgements(snapshot))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: acknowledgementURL.path))
+        let acknowledgement = try JSONDecoder().decode(
+            ExternalClaimAcknowledgement.self,
+            from: Data(contentsOf: acknowledgementURL)
+        )
+        XCTAssertTrue(acknowledgement.isCurrent(
+            session: session, producerID: producerID, generation: 3
         ))
     }
 
