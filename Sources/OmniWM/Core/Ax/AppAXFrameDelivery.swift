@@ -227,6 +227,7 @@ final class AppAXFrameDelivery {
                 components: $0.components,
                 generation: generations.nextGeneration(for: $0.windowId),
                 verify: forceVerification || $0.verify,
+                verifyBeforeWrite: $0.verifyBeforeWrite,
                 traceRequestId: $0.traceRequestId
             )
         }

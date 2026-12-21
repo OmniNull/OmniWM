@@ -275,10 +275,9 @@ extension AXFrameApplicationLedger {
             targetFrame: target.frame, components: preparation.components
         ) ? cancelObserver(for: target.windowId) : []
         let existingObserverRequestId = observers.requestId(for: target.windowId)
-        let request = preparation.request(id: makeNextFrameApplicationRequestId())
-        publishPendingFrameWrite(
-            request, preparation: preparation, shouldForceApply: shouldForceApply
-        )
+        let canCheck = verify && !isRetry && !shouldForceApply && recentFrameWriteFailures[target.windowId] == nil
+        let request = preparation.request(id: makeNextFrameApplicationRequestId(), canVerifyFirst: canCheck)
+        publishPendingFrameWrite(request, preparation: preparation, shouldForceApply: shouldForceApply)
         observers.register(for: request, replacing: existingObserverRequestId, terminalObserver: terminalObserver)
         if !isRetry {
             retryBudgetByWindowId[target.windowId] = .init(afterNativeFullscreen: target.restoresNativeFullscreen)

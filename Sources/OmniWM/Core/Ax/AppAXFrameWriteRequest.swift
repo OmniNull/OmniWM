@@ -16,6 +16,7 @@ struct AppAXFrameWriteRequest: Sendable {
     let components: AXFrameComponents
     let generation: UInt64
     let verify: Bool
+    let verifyBeforeWrite: Bool
     let traceRequestId: UInt64
 
     init(
@@ -28,6 +29,7 @@ struct AppAXFrameWriteRequest: Sendable {
         components: AXFrameComponents = .all,
         generation: UInt64,
         verify: Bool,
+        verifyBeforeWrite: Bool = false,
         traceRequestId: UInt64 = 0
     ) {
         self.requestId = requestId
@@ -39,6 +41,7 @@ struct AppAXFrameWriteRequest: Sendable {
         self.components = components
         self.generation = generation
         self.verify = verify
+        self.verifyBeforeWrite = verifyBeforeWrite
         self.traceRequestId = traceRequestId
     }
 }

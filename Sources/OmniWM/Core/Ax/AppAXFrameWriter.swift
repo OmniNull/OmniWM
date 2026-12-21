@@ -42,6 +42,7 @@ func applyFrameWriteRequest(
     writeFrame: (AXWindowRef, CGRect, CGRect?, AXFrameComponents, Bool) -> AXFrameWriteResult = {
         AXWindowService.setFrame($0, frame: $1, currentFrameHint: $2, components: $3, verify: $4)
     },
+    readFrame: (AXWindowRef) -> CGRect? = { try? AXWindowService.frame($0) },
     refreshWindow: (UInt32, pid_t) -> AXWindowRef? = {
         AXWindowService.axWindowRef(for: $0, pid: $1)
     },
@@ -68,8 +69,8 @@ func applyFrameWriteRequest(
     }
 
     let expectedWindow = request.expectedWindow
-    guard generations.isCurrent(request.generation, for: windowId) else {
-        return cancelledFrameApplyResult(for: request)
+    if let result = request.resultBeforeWrite(generations: generations, readFrame: readFrame, trace: traceAttempt) {
+        return result
     }
     let initialResult = performWrite(expectedWindow, attempt: 1)
     guard generations.isCurrent(request.generation, for: windowId) else {
@@ -156,6 +157,31 @@ private struct AppAXFrameTraceContext {
 }
 
 extension AppAXFrameWriteRequest {
+    fileprivate borrowing func resultBeforeWrite(
+        generations: LockedWindowGenerationMap,
+        readFrame: (AXWindowRef) -> CGRect?,
+        trace: ((AppAXFrameWriteAttempt) -> Void)?
+    ) -> AXFrameApplyResult? {
+        guard generations.isCurrent(generation, for: windowId) else { return cancelledFrameApplyResult(for: self) }
+        guard verifyBeforeWrite else { return nil }
+        let start = trace == nil ? 0 : DispatchTime.now().uptimeNanoseconds
+        let observed = readFrame(expectedWindow)
+        guard generations.isCurrent(generation, for: windowId) else { return cancelledFrameApplyResult(for: self) }
+        guard let observed, observed == frame else { return nil }
+        let result = AXFrameApplyResult.successfulNoOpFrameApplyResult(
+            requestId: requestId,
+            target: .init(pid: pid, window: expectedWindow, frame: frame),
+            observedFrame: observed,
+            components: components,
+            traceRequestId: traceRequestId
+        )
+        if let trace {
+            let timing = AXFrameSetterTiming(verificationNs: DispatchTime.now().uptimeNanoseconds &- start)
+            trace(.init(number: 1, startedNs: start, timing: timing, result: result.writeResult))
+        }
+        return result
+    }
+
     fileprivate func applyResult(
         pid: pid_t,
         writeResult: AXFrameWriteResult,

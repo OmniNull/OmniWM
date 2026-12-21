@@ -152,6 +152,142 @@ final class AXFrameVerifiedStateTests: XCTestCase {
         XCTAssertNil(ledger.lastAppliedFrame(for: window.windowId))
     }
 
+    private let settledFrame = CGRect(x: 10, y: 20, width: 640, height: 480)
+
+    private func movedWindow(in ledger: AXFrameApplicationLedger) throws -> AXFrameApplicationTarget {
+        let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_507)
+        let start = settledFrame.offsetBy(dx: settledFrame.width / 4, dy: 0)
+        ledger.confirmFrameWrite(for: window.windowId, frame: start)
+        let motion = try assumedRequest(ledger, window: window, frame: settledFrame, components: .position)
+        XCTAssertFalse(motion.verifyBeforeWrite)
+        _ = ledger.handleFrameApplyResults([success(for: motion)])
+        return .init(pid: getpid(), window: window, frame: settledFrame)
+    }
+
+    private func settlement(
+        in ledger: AXFrameApplicationLedger, generations: LockedWindowGenerationMap
+    ) throws -> AppAXFrameWriteRequest {
+        let target = try movedWindow(in: ledger)
+        let request = try XCTUnwrap(ledger.prepareFrameApplication(
+            target, isRetry: false, terminalObserver: nil
+        ).request)
+        XCTAssertTrue(request.verifyBeforeWrite)
+        XCTAssertTrue(request.verify)
+        XCTAssertEqual(request.components, .all)
+        return AppAXFrameWriteRequest(
+            requestId: request.requestId, pid: request.pid, windowId: request.windowId,
+            expectedWindow: request.expectedWindow, frame: request.frame, currentFrameHint: request.currentFrameHint,
+            components: request.components, generation: generations.nextGeneration(for: request.windowId),
+            verify: request.verify, verifyBeforeWrite: request.verifyBeforeWrite
+        )
+    }
+
+    func testExactMotionLandingVerifiesWithoutRewritingEitherAttribute() throws {
+        let ledger = AXFrameApplicationLedger()
+        let generations = LockedWindowGenerationMap()
+        let request = try settlement(in: ledger, generations: generations)
+        var reads = 0
+        let result = applyFrameWriteRequest(
+            request, pid: getpid(), generations: generations,
+            writeFrame: { _, _, _, _, _ in
+                XCTFail("An exact landing needs no writes")
+                return .skipped(targetFrame: self.settledFrame, currentFrameHint: nil, failureReason: .cancelled)
+            }, readFrame: { _ in
+                reads += 1
+                return self.settledFrame
+            }
+        )
+        XCTAssertEqual(reads, 1)
+        XCTAssertFalse(result.didAttemptWrite)
+        XCTAssertEqual(result.writeResult.observedFrame, settledFrame)
+        XCTAssertEqual(result.confirmedFrame, settledFrame)
+        let outcome = ledger.handleFrameApplyResults([result])
+        XCTAssertTrue(outcome.retries.isEmpty)
+        XCTAssertFalse(ledger.hasPendingFrameWrite(for: request.windowId))
+        XCTAssertNil(ledger.prepareFrameApplication(
+            .init(pid: getpid(), window: request.expectedWindow, frame: settledFrame),
+            isRetry: false, terminalObserver: nil
+        ).request)
+    }
+
+    func testStaleOrUnreadableLandingWritesAndVerifiesTheFullFrame() throws {
+        let smaller = settledFrame.insetBy(dx: settledFrame.width / 4, dy: 0)
+        let moved = settledFrame.offsetBy(dx: FrameTolerance.frameWrite / 2, dy: 0)
+        for observed in [smaller, moved, nil] {
+            let ledger = AXFrameApplicationLedger()
+            let generations = LockedWindowGenerationMap()
+            let request = try settlement(in: ledger, generations: generations)
+            var writes = 0
+            let result = applyFrameWriteRequest(
+                request, pid: getpid(), generations: generations,
+                writeFrame: { _, frame, _, components, verify in
+                    writes += 1
+                    XCTAssertEqual(frame, self.settledFrame)
+                    XCTAssertEqual(components, .all)
+                    XCTAssertTrue(verify)
+                    return .init(
+                        observedFrame: smaller, writeOrder: .positionThenSize, sizeError: .success,
+                        positionError: .success, failureReason: .verificationMismatch, components: components
+                    )
+                }, readFrame: { _ in observed }
+            )
+            XCTAssertEqual(writes, 1)
+            XCTAssertTrue(result.didAttemptWrite)
+            XCTAssertNil(result.confirmedFrame)
+            let outcome = ledger.handleFrameApplyResults([result])
+            let retry = try XCTUnwrap(outcome.retries.first)
+            let replacement = try XCTUnwrap(ledger.prepareFrameApplication(
+                retry.applicationTarget(windowId: request.windowId), isRetry: true, terminalObserver: nil
+            ).request)
+            XCTAssertFalse(replacement.verifyBeforeWrite)
+            XCTAssertEqual(replacement.components, .all)
+            XCTAssertTrue(replacement.verify)
+        }
+    }
+
+    func testNewerMovementDuringVerificationCancelsTheOlderLanding() throws {
+        let ledger = AXFrameApplicationLedger()
+        let generations = LockedWindowGenerationMap()
+        let request = try settlement(in: ledger, generations: generations)
+        let result = applyFrameWriteRequest(
+            request, pid: getpid(), generations: generations,
+            writeFrame: { _, _, _, _, _ in
+                XCTFail("Superseded motion must not write")
+                return .skipped(targetFrame: self.settledFrame, currentFrameHint: nil, failureReason: .cancelled)
+            }, readFrame: { window in
+                _ = generations.nextGeneration(for: window.windowId)
+                return self.settledFrame.offsetBy(dx: self.settledFrame.width, dy: 0)
+            }
+        )
+        XCTAssertEqual(result.writeResult.failureReason, .cancelled)
+        XCTAssertFalse(result.didAttemptWrite)
+        XCTAssertNil(result.confirmedFrame)
+    }
+
+    func testForcedResizedAndPendingFramesKeepFullWrites() throws {
+        let ledger = AXFrameApplicationLedger()
+        let target = try movedWindow(in: ledger)
+        ledger.forceApplyNextFrame(for: target.windowId)
+        let forced = try XCTUnwrap(ledger.prepareFrameApplication(
+            target, isRetry: false, terminalObserver: nil
+        ).request)
+        XCTAssertFalse(forced.verifyBeforeWrite)
+        let other = AXFrameApplicationLedger()
+        let current = try movedWindow(in: other)
+        let resized = settledFrame.insetBy(dx: settledFrame.width / 4, dy: 0)
+        let resize = try XCTUnwrap(other.prepareFrameApplication(
+            .init(pid: getpid(), window: current.expectedWindow, frame: resized),
+            isRetry: false, terminalObserver: nil
+        ).request)
+        XCTAssertFalse(resize.verifyBeforeWrite)
+        let superseding = try XCTUnwrap(other.prepareFrameApplication(
+            current, isRetry: false, terminalObserver: nil
+        ).request)
+        XCTAssertFalse(superseding.verifyBeforeWrite)
+        XCTAssertEqual(superseding.components, .all)
+        XCTAssertTrue(superseding.verify)
+    }
+
     private func assumedRequest(
         _ ledger: AXFrameApplicationLedger,
         window: AXWindowRef,

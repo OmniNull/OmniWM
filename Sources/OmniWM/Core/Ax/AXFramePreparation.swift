@@ -134,7 +134,7 @@ struct AXFramePreparation {
         )])
     }
 
-    func request(id: AXFrameRequestId) -> AXFrameApplicationRequest {
+    func request(id: AXFrameRequestId, canVerifyFirst: Bool = false) -> AXFrameApplicationRequest {
         AXFrameApplicationRequest(
             requestId: id,
             pid: target.pid,
@@ -144,6 +144,9 @@ struct AXFramePreparation {
             currentFrameHint: cachedState?.frame,
             components: components,
             verify: verify,
+            verifyBeforeWrite: canVerifyFirst && pendingWrite == nil && components == .all
+                && !target.restoresNativeFullscreen && target.widthPresetGeneration == .none
+                && cachedState?.verifiedComponents == .size && cachedState?.frame == target.frame,
             traceRequestId: traceRequestId
         )
     }
