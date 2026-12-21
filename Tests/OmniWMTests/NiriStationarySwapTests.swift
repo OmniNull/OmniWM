@@ -316,6 +316,42 @@ final class NiriStationarySwapTests: XCTestCase {
         }
     }
 
+    func testInterruptedConsumeKeepsTheFocusedWindowAnchoredThroughTheOldColumnDeadline() throws {
+        let fixture = try makeFixture(orientation: .horizontal, transfer: .consume)
+        let columns = fixture.engine.columns(in: fixture.workspace)
+        let focused = try XCTUnwrap(columns.first?.windowNodes.first)
+        let target = try XCTUnwrap(columns.last)
+        let initial = try fixture.plan(settled: true)
+        let anchor = try XCTUnwrap(initial.diff.frameChanges.first { $0.token == focused.token }?.frame.minX)
+        let config = fixture.engine.windowMovementAnimationConfig
+        let duration = SpringAnimation.UnitDecay(startTime: 0, config: config).duration
+        let response = 1 / sqrt(config.stiffness)
+        let now = try XCTUnwrap(fixture.engine.animationClock).now()
+        let previous = SpringAnimation.UnitDecay(startTime: now - duration + response, config: config)
+        let distance = target.cachedWidth + Self.innerGap
+        target.shift(by: -distance, orientation: .horizontal, timing: previous)
+        _ = try fixture.plan(at: now)
+
+        XCTAssertEqual(try performTransfer(.move, in: fixture, next: true), .executed)
+        let slide = try XCTUnwrap(target.moveAnimation)
+        XCTAssertGreaterThanOrEqual(slide.animation.startTime, now)
+        let offset = distance * (1 - previous.remaining(at: slide.animation.startTime))
+        XCTAssertEqual(slide.fromOffset, offset, accuracy: distance.ulp)
+        let scale = fixture.engine.displayScale(in: fixture.workspace)
+        let interval = 1 / fixture.engine.displayRefreshRate(in: fixture.workspace)
+        let deadline = previous.startTime + previous.duration
+        let manager = fixture.controller.workspaceManager
+        let offsetAtRest = manager.niriViewportState(for: fixture.workspace).viewOffset
+        for time in [deadline - interval, deadline, deadline + interval] {
+            let plan = try fixture.plan(at: time)
+            let position = try XCTUnwrap(plan.diff.frameChanges.first { $0.token == focused.token }?.frame.minX)
+            let viewport = manager.animationDriver.liveViewOffset(
+                in: fixture.workspace, semanticOffset: offsetAtRest, at: time
+            ) ?? offsetAtRest
+            XCTAssertEqual(position + viewport.roundedToPhysicalPixel(scale: scale), anchor, accuracy: 1 / scale)
+        }
+    }
+
     func testReversingAnExpelStartsFromTheLastDrawnFrames() throws {
         for orientation: Monitor.Orientation in [.horizontal, .vertical] {
             for command in TransferCommand.allCases {

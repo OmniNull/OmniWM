@@ -63,8 +63,21 @@ class NiriContainer: NiriNode {
 
     var hasManualSingleWindowHeightOverride: Bool = false
 
-    var moveAnimation: MoveAnimation?
-    private var moveAnimationOrientation: Monitor.Orientation?
+    struct ColumnMove {
+        let animation: SpringAnimation.UnitDecay
+        let fromOffset: CGFloat
+        let orientation: Monitor.Orientation
+
+        func speed(at time: TimeInterval) -> CGFloat {
+            fromOffset * animation.velocity(at: time)
+        }
+
+        func transferTiming(since start: TimeInterval) -> SpringAnimation.UnitDecay? {
+            animation.startTime >= start ? animation : nil
+        }
+    }
+
+    private(set) var moveAnimation: ColumnMove?
 
     var widthAnimation: SpringAnimation?
     var isParked = false
@@ -342,68 +355,45 @@ extension NiriContainer {
         displayRefreshRate: Double = 60.0,
         animated: Bool
     ) {
-        guard animated else {
+        guard animated, displacement != .zero, config.isFiniteAndConvergent,
+              displayRefreshRate.isFinite, displayRefreshRate > 0
+        else {
             moveAnimation = nil
-            moveAnimationOrientation = nil
             return
         }
 
-        let orientation: Monitor.Orientation
-        let displacementValue: CGFloat
-        if displacement.x != 0 {
-            orientation = .horizontal
-            displacementValue = displacement.x
-        } else if displacement.y != 0 {
-            orientation = .vertical
-            displacementValue = displacement.y
-        } else {
-            moveAnimation = nil
-            moveAnimationOrientation = nil
-            return
-        }
-
+        let horizontal = displacement.x != 0
+        let orientation: Monitor.Orientation = horizontal ? .horizontal : .vertical
         let now = clock?.now() ?? CACurrentMediaTime()
-        let currentOffset = renderOffset(at: now)
-        let currentValue = switch orientation {
-        case .horizontal: currentOffset.x
-        case .vertical: currentOffset.y
-        }
-        let currentVelocity = moveAnimationOrientation == orientation
-            ? moveAnimation?.currentVelocity(at: now) ?? 0
+        let velocity = moveAnimation?.orientation == orientation
+            ? moveAnimation?.animation.velocity(at: now) ?? 0
             : 0
-        let animation = SpringAnimation(
-            from: 1,
-            to: 0,
-            initialVelocity: currentVelocity,
-            startTime: now,
-            config: config,
-            displayRefreshRate: displayRefreshRate
+        shift(
+            by: horizontal ? displacement.x : displacement.y,
+            orientation: orientation,
+            timing: .init(startTime: now, config: config, initialVelocity: velocity)
         )
-        moveAnimation = MoveAnimation(
-            animation: animation,
-            fromOffset: displacementValue + currentValue
-        )
-        moveAnimationOrientation = orientation
+    }
+
+    func shift(by displacement: CGFloat, orientation: Monitor.Orientation, timing: SpringAnimation.UnitDecay) {
+        let current = renderOffset(at: timing.startTime)
+        let offset = orientation == .horizontal ? current.x : current.y
+        moveAnimation = ColumnMove(animation: timing, fromOffset: displacement + offset, orientation: orientation)
     }
 
     func renderOffset(at time: TimeInterval = CACurrentMediaTime()) -> CGPoint {
-        guard let animation = moveAnimation,
-              let orientation = moveAnimationOrientation
-        else {
-            return .zero
-        }
-        let value = animation.currentOffset(at: time)
-        return switch orientation {
+        guard let moveAnimation else { return .zero }
+        let value = moveAnimation.fromOffset * moveAnimation.animation.value(at: time)
+        return switch moveAnimation.orientation {
         case .horizontal: CGPoint(x: value, y: 0)
         case .vertical: CGPoint(x: 0, y: value)
         }
     }
 
     func tickMoveAnimation(at time: TimeInterval) -> Bool {
-        guard let anim = moveAnimation else { return false }
-        if anim.isComplete(at: time) {
-            moveAnimation = nil
-            moveAnimationOrientation = nil
+        guard let moveAnimation else { return false }
+        if moveAnimation.animation.isComplete(at: time) {
+            self.moveAnimation = nil
             return false
         }
         return true
@@ -413,30 +403,8 @@ extension NiriContainer {
         moveAnimation != nil
     }
 
-    @discardableResult
-    func offsetMoveAnimCurrent(
-        _ offset: CGFloat,
-        orientation: Monitor.Orientation
-    ) -> Bool {
-        guard let anim = moveAnimation,
-              moveAnimationOrientation == orientation
-        else {
-            return false
-        }
-        let now = CACurrentMediaTime()
-        let value = anim.animation.value(at: now)
-        if value > 0.001 {
-            moveAnimation = MoveAnimation(
-                animation: anim.animation,
-                fromOffset: anim.fromOffset + offset / CGFloat(value)
-            )
-        }
-        return true
-    }
-
     func stopAnimations() {
         moveAnimation = nil
-        moveAnimationOrientation = nil
         if let targetWidth {
             cachedWidth = targetWidth
         }

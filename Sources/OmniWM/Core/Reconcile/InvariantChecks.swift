@@ -41,8 +41,12 @@ enum InvariantChecks {
         violations: inout [ReconcileInvariantViolation]
     ) {
         for (workspaceId, layout) in snapshot.layouts {
-            for column in layout.columns {
-                for tile in column.tiles {
+            var unresolvedSelection = snapshot.viewports[workspaceId]?.selectedNodeId
+            let columns = layout.columns
+            for i in columns.indices {
+                for j in columns[i].indices {
+                    let tile = columns[i][j]
+                    if tile.nodeId == unresolvedSelection { unresolvedSelection = nil }
                     guard let window = windowByToken[tile.token] else {
                         violations.append(
                             .init(
@@ -63,10 +67,7 @@ enum InvariantChecks {
                 }
             }
 
-            if let selectedNodeId = snapshot.viewports[workspaceId]?.selectedNodeId,
-               layout.hasColumns,
-               layout.token(for: selectedNodeId) == nil
-            {
+            if let selectedNodeId = unresolvedSelection, !columns.isEmpty {
                 violations.append(
                     .init(
                         code: "selection_unresolved",

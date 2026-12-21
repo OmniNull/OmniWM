@@ -157,6 +157,10 @@ final class SpringAnimation {
             config: config,
             brakesReversal: brakesReversal
         )
+        return Self.bounded(value, from: from, target: target)
+    }
+
+    private static func bounded(_ value: Double, from: Double, target: Double) -> Double {
         guard value.isFinite else { return target }
         let range = (target - from) * 10.0
         let fromLimit = from - range
@@ -185,7 +189,10 @@ final class SpringAnimation {
             return 0
         }
 
-        let velocity = velocity(after: elapsed)
+        let velocity = Self.velocity(
+            after: elapsed, displacement: from - target, initialVelocity: initialVelocity,
+            config: config, brakesReversal: brakesReversal
+        )
         return velocity.isFinite ? velocity : 0
     }
 
@@ -250,9 +257,14 @@ final class SpringAnimation {
         }
     }
 
-    private func velocity(after elapsed: TimeInterval) -> Double {
-        let (beta, omega0) = Self.params(config)
-        let x0 = from - target
+    private static func velocity(
+        after elapsed: TimeInterval,
+        displacement x0: Double,
+        initialVelocity: Double,
+        config: SpringConfig,
+        brakesReversal: Bool = false
+    ) -> Double {
+        let (beta, omega0) = params(config)
         let envelope = exp(-beta * elapsed)
         let betaX0PlusV0 = beta * x0 + initialVelocity
 
@@ -388,13 +400,29 @@ extension SpringAnimation {
             config = spring.config
         }
 
-        func remaining(at time: TimeInterval) -> CGFloat {
-            guard time.isFinite, time < startTime + duration else { return 0 }
+        func isComplete(at time: TimeInterval) -> Bool {
+            !time.isFinite || time >= startTime + duration
+        }
+
+        func velocity(at time: TimeInterval) -> Double {
+            guard !isComplete(at: time) else { return 0 }
+            let velocity = SpringAnimation.velocity(
+                after: max(0, time - startTime), displacement: 1, initialVelocity: initialVelocity, config: config
+            )
+            return velocity.isFinite ? velocity : 0
+        }
+
+        func value(at time: TimeInterval) -> CGFloat {
+            guard !isComplete(at: time) else { return 0 }
             guard time > startTime else { return 1 }
             let value = SpringAnimation.oscillate(
                 time - startTime, from: 1, target: 0, initialVelocity: initialVelocity, config: config
             )
-            return value.clamped(to: 0 ... 1)
+            return SpringAnimation.bounded(value, from: 1, target: 0)
+        }
+
+        func remaining(at time: TimeInterval) -> CGFloat {
+            value(at: time).clamped(to: 0 ... 1)
         }
     }
 }

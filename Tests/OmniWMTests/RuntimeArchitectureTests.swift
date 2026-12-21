@@ -5422,7 +5422,7 @@ final class RuntimeArchitectureTests: XCTestCase {
         let token = WindowToken(pid: 1, windowId: 1)
         let nodeId = NodeId()
         let layout = LayoutTopology(
-            columns: [.init(tiles: [.init(nodeId: nodeId, token: token, isFullscreen: false)])]
+            columns: [.single(.init(nodeId: nodeId, token: token, isFullscreen: false))]
         )
         var viewport = ViewportState()
         viewport.selectedNodeId = nodeId

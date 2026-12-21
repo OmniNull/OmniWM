@@ -95,7 +95,7 @@ final class ActiveLayoutRoutingTests: XCTestCase {
         let topToken = addManagedWindow(pid: 954, windowId: 2, to: workspaceId, controller: controller)
         let entries = controller.workspaceManager.entries(in: workspaceId)
         let topology = LayoutTopology(columns: [
-            LayoutTopology.Column(tiles: [
+            .group([
                 LayoutTopology.Tile(nodeId: NodeId(), token: bottomToken, isFullscreen: false),
                 LayoutTopology.Tile(nodeId: NodeId(), token: topToken, isFullscreen: false)
             ])
