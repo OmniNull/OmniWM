@@ -53,7 +53,7 @@ extension MouseEventHandler {
         }
         state.viewportGestureSessionID = gestureSessionID
 
-        driver.updateGesture(
+        let moved = driver.updateGesture(
             in: wsId,
             delta: Double(delta),
             timestamp: timestamp,
@@ -61,6 +61,11 @@ extension MouseEventHandler {
             viewportWidth: Double(viewportSpan)
         )
         controller.layoutRefreshController.startScrollAnimation(for: wsId, forGesture: true)
+        if moved, state.viewportGestureSessionID == gestureSessionID,
+           !controller.niriLayoutHandler.applyTrackpadMovement(in: wsId, engine: engine, monitor: monitor)
+        {
+            driver.deferTrackpadLayout(in: wsId, sessionID: gestureSessionID)
+        }
     }
 
     func resolveScrollContext(at location: CGPoint) -> ScrollContext? {
