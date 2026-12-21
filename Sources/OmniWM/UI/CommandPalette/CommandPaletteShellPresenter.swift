@@ -165,7 +165,7 @@ final class CommandPaletteShellPresenter {
         )
         self.package = package
         let mailbox = startWorker(package, source: source.source, generation: generation)
-        mailbox.yield(.bars([key: ShellBarData()]))
+        mailbox.yield(.bars([key: ShellBarData(scale: surface.scale)]))
         mailbox.yield(.popout(key, true))
         if let published {
             var widgetData = ShellWidgetData()

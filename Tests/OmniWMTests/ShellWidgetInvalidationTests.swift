@@ -253,24 +253,26 @@ final class ShellWidgetInvalidationTests: XCTestCase {
 
     func testSelectedBackingScaleTracksResolutionChangesOnTheSameDisplay() async throws {
         let package = await package("""
+        local renders = 0
         function render(ctx)
-            return ui.box{ w = 100 / ctx.select("bar", "scale"), h = 10 }
+            renders += 1
+            return ui.box{ w = renders * 100 + 100 / ctx.select("bar", "scale"), h = 10 }
         end
         """)
         let initial = try await snapshot(package)
-        XCTAssertEqual(initial.width, 100)
+        XCTAssertEqual(initial.width, 200)
         var bar = ShellBarData(scale: 2)
         await package.receive(.bars([Self.bar: bar]))
         let retina = try await snapshot(package)
-        XCTAssertEqual(retina.width, 50)
+        XCTAssertEqual(retina.width, 250)
         bar.style.height = 30
         await package.receive(.bars([Self.bar: bar]))
         let resized = try await snapshot(package)
-        XCTAssertEqual(resized.sequence, retina.sequence)
+        XCTAssertEqual(resized.width, 250)
         bar.scale = 1
         await package.receive(.bars([Self.bar: bar]))
         let restored = try await snapshot(package)
-        XCTAssertEqual(restored.width, 100)
+        XCTAssertEqual(restored.width, 400)
         await package.close()
     }
 

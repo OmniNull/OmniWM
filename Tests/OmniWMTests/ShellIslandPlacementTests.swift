@@ -7,6 +7,21 @@ import XCTest
 
 @MainActor
 final class ShellIslandPlacementTests: XCTestCase {
+    func testDrawerAndHeadlessPlaceholdersUseTheirOwnDisplaysScale() {
+        let host = makeHost()
+        let key = ShellBarKey(monitor: Monitor.ID(displayId: 92117))
+        let active = ShellBarKey(monitor: key.monitor, island: .active)
+        let widget = state("detail")
+        host.bars[active] = ShellBarData(scale: 2)
+        host.headless = (widget.name, key)
+        XCTAssertEqual(host.bars(for: widget)[key]?.scale, 2)
+        host.headless = nil
+        host.drawerKeys[widget.name] = key
+        XCTAssertEqual(host.bars(for: widget)[key]?.scale, 2)
+        host.bars[active]?.scale = 1
+        XCTAssertEqual(host.bars(for: widget)[key]?.scale, 1)
+    }
+
     func testConnectingDisplayRestoresDisplacedIslandWithUnchangedGeometry() throws {
         let host = makeHost()
         let root = state("lake")

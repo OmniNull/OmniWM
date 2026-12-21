@@ -88,7 +88,7 @@ final class ShellHiddenBarMenu {
         self.package = package
         let mailbox = startWorker(package, source: source)
         update(page: page)
-        mailbox.yield(.bars([key: ShellBarData()]))
+        mailbox.yield(.bars([key: ShellBarData(scale: screen.backingScaleFactor)]))
         mailbox.yield(.popout(key, true))
         parent?.setCompanion(popout)
         installKeyboardForwarding()

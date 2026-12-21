@@ -52,7 +52,7 @@ enum ShellSettingsPreviewSamples {
             return writer.bytes
         }
         var writer = ShellValueWriter()
-        bar(style: style).write(to: &writer)
+        bar(style: style, scale: surface?.scale ?? scale).write(to: &writer)
         encoded["bar"] = writer.bytes
         if let surface {
             var writer = ShellValueWriter()
@@ -176,7 +176,7 @@ enum ShellSettingsPreviewSamples {
         ])
     }
 
-    static func bar(style: ShellBarStyle) -> ShellBarData {
+    private static func bar(style: ShellBarStyle, scale: CGFloat) -> ShellBarData {
         let items = [
             ShellBarItem(
                 id: "sample-safari",
@@ -206,7 +206,7 @@ enum ShellSettingsPreviewSamples {
                 windows: [.init(id: "sample-terminal", title: "Projects", focused: false, hidden: false)]
             )
         ]
-        return ShellBarData(monitor: "Sample display", style: style, workspaces: [
+        return ShellBarData(monitor: "Sample display", scale: scale, style: style, workspaces: [
             .init(id: "1", name: "1", focused: true, windows: Array(items.prefix(2))),
             .init(id: "2", name: "2", focused: false, windows: Array(items.suffix(1))),
             .init(id: "3", name: "3", focused: false, windows: [])

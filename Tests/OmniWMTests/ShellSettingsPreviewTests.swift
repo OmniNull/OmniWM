@@ -10,6 +10,21 @@ import XCTest
 
 @MainActor
 final class ShellSettingsPreviewTests: XCTestCase {
+    func testBarAndIslandSamplesUseThePreviewScale() throws {
+        for scale in [1.0, 2.0] {
+            let values = ShellSettingsPreviewSamples.values(
+                style: .init(), islandSize: CGSize(width: 300, height: 40), dark: false, scale: scale
+            )
+            for key in ["bar", "island"] {
+                let bytes = try XCTUnwrap(values[key])
+                guard case let .object(fields) = try ShellServiceValue.decode(bytes) else {
+                    return XCTFail("Expected a preview object for \(key)")
+                }
+                XCTAssertEqual(fields["scale"]?.number, scale, key)
+            }
+        }
+    }
+
     func testSamplePercentagesUseTheLiveDataContract() throws {
         let values = ShellSettingsPreviewSamples.values(style: .init(), islandSize: nil, dark: false, scale: 2)
         for (key, expected) in ["cpu": 18.0, "memory": 42, "gpu": 12, "disk": 34, "battery": 76, "volume": 45] {
