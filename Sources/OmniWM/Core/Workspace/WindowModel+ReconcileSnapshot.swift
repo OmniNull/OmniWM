@@ -6,7 +6,7 @@ import Foundation
 extension WindowModel {
     private struct ReconcileWindowOrder {
         let index: EntryIndex
-        let workspaceId: WorkspaceDescriptor.ID
+        let workspaceKey: UInt128
         let token: WindowToken
     }
 
@@ -25,12 +25,15 @@ extension WindowModel {
             let values = entries.values
             order.reserveCapacity(values.count)
             for index in values.indices {
-                order.append(ReconcileWindowOrder(
-                    index: index, workspaceId: values[index].workspaceId, token: values[index].token
-                ))
+                let workspaceKey = withUnsafeBytes(of: values[index].workspaceId.uuid) {
+                    UInt128(bigEndian: $0.loadUnaligned(as: UInt128.self))
+                }
+                order.append(ReconcileWindowOrder(index: index, workspaceKey: workspaceKey, token: values[index].token))
             }
         }
-        order.sort(by: Self.reconcileWindowPrecedes)
+        order.sort {
+            ($0.workspaceKey, $0.token.pid, $0.token.windowId) < ($1.workspaceKey, $1.token.pid, $1.token.windowId)
+        }
 
         var snapshots: [ReconcileWindowSnapshot] = []
         snapshots.reserveCapacity(order.count)
@@ -46,7 +49,7 @@ extension WindowModel {
     ) -> ReconcileWindowSnapshot {
         ReconcileWindowSnapshot(
             token: order.token,
-            workspaceId: order.workspaceId,
+            workspaceId: entry.workspaceId,
             mode: entry.mode,
             lifecyclePhase: entry.lifecyclePhase,
             observedState: entry.observedState,
@@ -54,16 +57,5 @@ extension WindowModel {
             restoreWorkspaceId: entry.restoreIntent?.workspaceId,
             lifetimeAuthority: entry.lifetimeAuthority
         )
-    }
-
-    private nonisolated static func reconcileWindowPrecedes(
-        _ lhs: ReconcileWindowOrder,
-        _ rhs: ReconcileWindowOrder
-    ) -> Bool {
-        lhs.workspaceId == rhs.workspaceId
-            ? (lhs.token.pid == rhs.token.pid
-                ? lhs.token.windowId < rhs.token.windowId
-                : lhs.token.pid < rhs.token.pid)
-            : lhs.workspaceId < rhs.workspaceId
     }
 }

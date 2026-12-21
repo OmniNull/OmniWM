@@ -45,19 +45,18 @@ extension WorkspaceManager {
     }
 
     func populateReconcileLayouts(_ snapshot: inout ReconcileSnapshot) {
-        var workspaceIds: Set<WorkspaceDescriptor.ID> = []
+        var layouts: [WorkspaceDescriptor.ID: LayoutTopology] = [:]
         do {
             let windows = snapshot.windows.span
-            workspaceIds.reserveCapacity(min(windows.count, workspaceCatalog.count))
+            var previousWorkspaceId: WorkspaceDescriptor.ID?
             for index in 0 ..< windows.count {
-                workspaceIds.insert(windows[index].workspaceId)
-            }
-        }
-        var layouts: [WorkspaceDescriptor.ID: LayoutTopology] = [:]
-        for workspaceId in workspaceIds {
-            let topology = layoutTopology(for: workspaceId)
-            if topology.hasColumns || !topology.dwindleFullscreenTokens.isEmpty {
-                layouts[workspaceId] = topology
+                let workspaceId = windows[index].workspaceId
+                guard workspaceId != previousWorkspaceId else { continue }
+                previousWorkspaceId = workspaceId
+                let topology = layoutTopology(for: workspaceId)
+                if topology.hasColumns || !topology.dwindleFullscreenTokens.isEmpty {
+                    layouts[workspaceId] = topology
+                }
             }
         }
         snapshot.layouts = layouts
