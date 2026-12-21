@@ -167,7 +167,7 @@ struct AppThemingStatus: View {
 struct AppThemingPlaceholderHelp: View {
     var body: some View {
         Section {
-            DisclosureGroup("Template Placeholders") {
+            SettingsDisclosure("Template Placeholders") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: "{{colors.<name>.<variant>.<format>}}").font(.caption.monospaced())
                     SettingsCaption(

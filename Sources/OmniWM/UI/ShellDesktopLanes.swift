@@ -12,7 +12,7 @@ struct ShellDesktopLanes: View {
 
     var body: some View {
         Section {
-            DisclosureGroup("Widget Lanes", isExpanded: $expanded) {
+            SettingsDisclosure("Widget Lanes", isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(ShellLane.allCases, id: \.self) { lane in
                         ShellDesktopChipWell(
@@ -30,7 +30,7 @@ struct ShellDesktopLanes: View {
                     }
                 }
             }
-            DisclosureGroup("Priority", isExpanded: $priorityExpanded) {
+            SettingsDisclosure("Priority", isExpanded: $priorityExpanded) {
                 VStack(alignment: .leading, spacing: 6) {
                     ShellDesktopChipWell(
                         label: nil,

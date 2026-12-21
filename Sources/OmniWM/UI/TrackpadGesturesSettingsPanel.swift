@@ -55,13 +55,16 @@ struct TrackpadGesturesSettingsPanel: View {
             enabling: action, settings: settings, monitors: monitors
         )
         return VStack(alignment: .leading, spacing: 8) {
-            DisclosureGroup {
-                gestureDetails(action)
-                    .padding(.top, 8)
-            } label: {
+            SettingsDisclosure(
+                title: Text(action.title).fontWeight(.medium),
+                accessibilityLabel: Text("\(action.title) details")
+            ) {
+                VStack(alignment: .leading, spacing: 8) {
+                    gestureDetails(action)
+                }
+            } accessory: {
                 gestureControls(action, needsSetup: conflict != nil)
             }
-            .accessibilityLabel("\(action.title) details")
             SettingsCaption(description(for: action))
             if let proposal = editor.proposal, proposal.edit.action == action {
                 proposalView(proposal)
@@ -82,9 +85,6 @@ struct TrackpadGesturesSettingsPanel: View {
 
     private func gestureControls(_ action: GestureAssignmentAction, needsSetup: Bool) -> some View {
         HStack(spacing: 12) {
-            Text(action.title)
-                .fontWeight(.medium)
-                .frame(maxWidth: .infinity, alignment: .leading)
             Picker("\(action.title) fingers", selection: Binding(
                 get: { action.fingerCount(in: settings.gestures.export()) },
                 set: { submit(action, .fingers($0)) }

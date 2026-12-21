@@ -70,9 +70,12 @@ struct LauncherEntryEditor: View {
                         .settingsField(.launcherEntries, row: entry.id.uuidString, leaf: "path")
                     }
                     if entry.kind != .application { executionFields }
-                    DisclosureGroup("Advanced Options", isExpanded: $showsAdvanced) {
-                        advancedFields.padding(.top, 12)
+                    VStack(alignment: .leading, spacing: 12) {
+                        SettingsDisclosure("Advanced Options", isExpanded: $showsAdvanced) {
+                            advancedFields
+                        }
                     }
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("launcher-entry-advanced")
                 }
                 .textFieldStyle(.roundedBorder)

@@ -49,7 +49,7 @@ struct ShellDesktopBarDisplayInspector: View {
                 title: { $0.displayName }
             )
             .help(WorkspaceBarWindowLevel.overMenuBarHelp)
-            DisclosureGroup("Advanced Positioning") {
+            SettingsDisclosure("Advanced Positioning") {
                 offset("X Offset", setting: ("xOffset", \.xOffset), fallback: inherited.xOffset)
                     .help("Horizontal offset (negative = left, positive = right)")
                 offset("Y Offset", setting: ("yOffset", \.yOffset), fallback: inherited.yOffset)

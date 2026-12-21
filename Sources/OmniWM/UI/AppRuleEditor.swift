@@ -53,7 +53,7 @@ struct AppRuleDetailView: View {
             RulePassThroughSection(draft: $draft, row: rule.id.uuidString, controller: controller)
 
             Section {
-                DisclosureGroup("Advanced Matchers", isExpanded: $isAdvancedMatchersExpanded) {
+                SettingsDisclosure("Advanced Matchers", isExpanded: $isAdvancedMatchersExpanded) {
                     AdvancedMatchersEditor(draft: $draft, row: rule.id.uuidString, regexError: titleRegexError)
                 }
             }
@@ -164,7 +164,7 @@ struct AppRuleAddSheet: View {
                 RulePassThroughSection(draft: $draft, controller: controller)
 
                 Section {
-                    DisclosureGroup("Advanced Matchers", isExpanded: $isAdvancedMatchersExpanded) {
+                    SettingsDisclosure("Advanced Matchers", isExpanded: $isAdvancedMatchersExpanded) {
                         AdvancedMatchersEditor(draft: $draft, regexError: draft.titleRegexError)
                     }
                 }
@@ -459,7 +459,7 @@ struct FocusedWindowInspectorView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(AppRuleDraft.guided(from: snapshot) == nil)
 
-                    DisclosureGroup("Advanced / Troubleshooting", isExpanded: $isTroubleshootingExpanded) {
+                    SettingsDisclosure("Advanced / Troubleshooting", isExpanded: $isTroubleshootingExpanded) {
                         VStack(alignment: .leading, spacing: 8) {
                             ScrollView(.vertical) {
                                 Text(snapshot.formattedDump())
@@ -474,7 +474,6 @@ struct FocusedWindowInspectorView: View {
                             }
                             .buttonStyle(.bordered)
                         }
-                        .padding(.top, 4)
                     }
                 } else {
                     SettingsCaption("No focused window is available for inspection.")

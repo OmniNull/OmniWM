@@ -69,7 +69,7 @@ struct LauncherSettingsPage: View {
             }
             .id("launcher-execution")
             Section {
-                DisclosureGroup("Discovery and Advanced Options", isExpanded: $showsDiscovery) {
+                SettingsDisclosure("Discovery and Advanced Options", isExpanded: $showsDiscovery) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("App Folders").font(.headline)
                         folderList($settings.launcher.appFolders, field: .launcherAppFolders)
