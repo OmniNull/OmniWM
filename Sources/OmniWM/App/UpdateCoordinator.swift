@@ -266,7 +266,9 @@ final class UpdateCoordinator: AppUpdateCoordinating {
             handleFetchedRelease(release, currentVersion: currentVersion, source: source)
         } catch {
             if source == .automatic {
-                runtimeState.updaterLastCheckedAt = checkStartedAt
+                if !(error is CommunityGitHubBudget.Throttled) {
+                    runtimeState.updaterLastCheckedAt = checkStartedAt
+                }
                 return
             }
 

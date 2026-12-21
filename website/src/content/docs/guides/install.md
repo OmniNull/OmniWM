@@ -106,7 +106,7 @@ To return to stable, quit OmniWM. If you installed `omniwm@canary`, run `brew un
 
 OmniWM checks for updates by default:
 
-- On launch, OmniWM polls the latest GitHub release at most once per day.
+- On launch, OmniWM polls the latest GitHub release at most once per day. If GitHub is limiting requests from your network, OmniWM checks again on the next launch. A manual check shows when the limit resets.
 - OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app zip from GitHub, checks it against the SHA-256 digest GitHub publishes for it, checks that the new app carries the release's version and is signed and notarized by the same Developer ID as the running copy, swaps the bundle in place and relaunches. If you cancel the quit, the new version starts on the next launch. The button only appears when the release has an app zip and OmniWM can write to its own bundle, so Nix store and other read-only installs keep the manual actions.
 - The update popup shows release notes and lets you install the update (when available), open the release page, or copy the Homebrew command for your channel.
 - `Skip This Version` stops automatic reminders for that release. You can still check for it manually.
