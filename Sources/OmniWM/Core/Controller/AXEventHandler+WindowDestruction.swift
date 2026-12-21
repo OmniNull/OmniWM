@@ -20,7 +20,8 @@ extension AXEventHandler {
     private func prepareDestroyCandidate(
         windowInfo: WindowServerInfo?,
         token: WindowToken?,
-        evidence: WindowDestroyEvidence
+        evidence: WindowDestroyEvidence,
+        destroyedAXWindow: AXWindowRef?
     ) -> PreparedDestroy? {
         guard let controller else { return nil }
         guard let token,
@@ -62,7 +63,7 @@ extension AXEventHandler {
         return PreparedDestroy(
             token: token,
             replacementMetadata: replacementMetadata,
-            evidence: evidence
+            evidence: evidence, destroyedAXWindow: destroyedAXWindow
         )
     }
 
@@ -113,7 +114,7 @@ extension AXEventHandler {
         guard let candidate = prepareDestroyCandidate(
             windowInfo: windowInfo,
             token: trackedToken,
-            evidence: evidence
+            evidence: evidence, destroyedAXWindow: trackedToken?.pid == pidHint ? expectedWindow : nil
         ) else {
             retireUnmanagedWindowDestruction(
                 .init(
@@ -234,7 +235,9 @@ extension AXEventHandler {
     }
 
     func processPreparedDestroy(_ candidate: PreparedDestroy) {
-        handleRemoved(token: candidate.token, evidence: candidate.evidence)
+        handleRemoved(
+            token: candidate.token, evidence: candidate.evidence, destroyedAXWindow: candidate.destroyedAXWindow
+        )
         clearManagedReplacementFocusTransaction(
             containing: candidate.token,
             workspaceId: candidate.workspaceId,

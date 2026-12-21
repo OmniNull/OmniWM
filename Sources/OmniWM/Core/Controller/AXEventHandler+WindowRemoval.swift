@@ -125,7 +125,9 @@ extension AXEventHandler {
         handleRemoved(token: token, evidence: .transientLifecycle)
     }
 
-    func handleRemoved(token: WindowToken, evidence: WindowDestroyEvidence) {
+    func handleRemoved(
+        token: WindowToken, evidence: WindowDestroyEvidence, destroyedAXWindow: AXWindowRef? = nil
+    ) {
         guard let controller else { return }
         guard let entry = controller.workspaceManager.entry(for: token) else {
             discardRemovedWindowRuntimeState(token)
@@ -138,7 +140,7 @@ extension AXEventHandler {
             return
         }
 
-        let recovery = prepareManagedWindowRemoval(entry)
+        let recovery = prepareManagedWindowRemoval(entry, destroyedAXWindow: destroyedAXWindow)
         retireManagedWindow(
             entry,
             reason: .destroyed(
@@ -165,7 +167,7 @@ extension AXEventHandler {
     }
 
     private func prepareManagedWindowRemoval(
-        _ entry: WindowState
+        _ entry: WindowState, destroyedAXWindow: AXWindowRef?
     ) -> (shouldRecoverFocus: Bool, prefersLayoutFocus: Bool) {
         guard let controller else { return (false, false) }
         let manager = controller.workspaceManager
@@ -188,9 +190,10 @@ extension AXEventHandler {
         else {
             return (shouldRecoverFocus, closeRecoveryArmed)
         }
-        let shouldAnimate = controller.niriEngine?
-            .findNode(for: entry.token, in: entry.workspaceId)?.isHiddenInTabbedMode != true
-        if shouldAnimate {
+        if let current = entry.axRef,
+           destroyedAXWindow.map({ sameAXWindowIdentity(current, $0) }) != true,
+           controller.niriEngine?.findNode(for: entry.token, in: entry.workspaceId)?.isHiddenInTabbedMode != true
+        {
             controller.layoutRefreshController.startWindowCloseAnimation(entry: entry, monitor: monitor)
         }
         if closeRecoveryArmed, entry.mode == .tiling,

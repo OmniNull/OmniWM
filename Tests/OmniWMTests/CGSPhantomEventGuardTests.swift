@@ -371,6 +371,49 @@ final class CGSPhantomEventGuardTests: XCTestCase {
         XCTAssertEqual(controller.workspaceManager.invariantViolationCountsDump(), "clean")
     }
 
+    func testClosingSpringRequiresAnElementWithoutConfirmedDestruction() throws {
+        enum Evidence: CaseIterable { case serverOnly, axOnly, serverThenAX, axThenServer }
+        for evidence in Evidence.allCases {
+            let controller = Self.controller()
+            defer { controller.serviceLifecycleManager.stop() }
+            controller.setAnimationsEnabled(true, persist: false)
+            let manager = controller.workspaceManager
+            let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+            let monitor = try XCTUnwrap(manager.monitor(for: workspace))
+            _ = manager.setActiveWorkspace(workspace, on: monitor.id)
+            let token = WindowToken(pid: 949_384, windowId: 949_385)
+            let ref = WindowAdmissionTestSupport.axRef(for: token)
+            let frame = monitor.visibleFrame
+            manager.addWindow(
+                ref, pid: token.pid, windowId: token.windowId, to: workspace,
+                managedReplacementMetadata: Self.managedReplacementMetadata(
+                    workspaceId: workspace, pid: token.pid, frame: frame
+                )
+            )
+            var starts = 0
+            controller.layoutRefreshController.fastFrameProvider = { _, _ in frame }
+            controller.layoutRefreshController.displayLinkCreationAllowedForTests = { _ in
+                starts += 1
+                return false
+            }
+            let handler = controller.axEventHandler
+            func serverClose() {
+                handler.handleWindowDestroyed(
+                    windowId: UInt32(token.windowId), pidHint: nil, evidence: .windowClosed, windowInfo: nil
+                )
+            }
+            if evidence == .serverOnly || evidence == .serverThenAX { serverClose() }
+            if evidence != .serverOnly {
+                handler.handleRemoved(pid: token.pid, winId: token.windowId, axRef: ref)
+            }
+            if evidence == .axThenServer { serverClose() }
+            XCTAssertTrue(handler.hasPendingManagedReplacementDestroy(token))
+            handler.flushManagedReplacementBurst(for: .init(pid: token.pid, workspaceId: workspace))
+            XCTAssertNil(manager.entry(for: token))
+            XCTAssertEqual(starts, evidence == .serverOnly ? 1 : 0, "\(evidence)")
+        }
+    }
+
     func testReplacementExpiryRetiresOldWindowWhileCreateMetadataIsUnresolved() async throws {
         let controller = Self.controller()
         defer { controller.serviceLifecycleManager.stop() }

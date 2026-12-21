@@ -48,6 +48,7 @@ extension AXEventHandler {
         let token: WindowToken
         let replacementMetadata: ManagedReplacementMetadata
         var evidence: WindowDestroyEvidence
+        var destroyedAXWindow: AXWindowRef?
 
         var bundleId: String? {
             replacementMetadata.bundleId

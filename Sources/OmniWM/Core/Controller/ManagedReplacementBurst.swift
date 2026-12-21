@@ -61,12 +61,12 @@ extension AXEventHandler {
                 destroys.append(destroy)
                 return
             }
-            guard destroys[index].candidate.evidence == .transientLifecycle,
-                  destroy.candidate.evidence == .windowClosed
-            else {
-                return
+            if let destroyed = destroy.candidate.destroyedAXWindow {
+                destroys[index].candidate.destroyedAXWindow = destroyed
             }
-            destroys[index].candidate.evidence = .windowClosed
+            if destroy.candidate.evidence == .windowClosed {
+                destroys[index].candidate.evidence = .windowClosed
+            }
         }
 
         var orderedEvents: [PendingManagedReplacementEvent] {
