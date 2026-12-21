@@ -24,6 +24,14 @@ final class StatusItemBridgeController {
 
     struct Sources {
         var running: @MainActor (Set<String>) -> [String: [pid_t]] = StatusItemBridgeController.runningTargets
+        var observeRunning: @MainActor (@escaping @MainActor @Sendable () -> Void)
+            -> (@MainActor () -> Void) = { changed in
+                let observation = NSWorkspace.shared.observe(\.runningApplications) { _, _ in
+                    Task { @MainActor in changed() }
+                }
+                return { observation.invalidate() }
+            }
+
         var resolve: (@MainActor ([MenuBarAppCandidate]) async -> [String: [ResolvedMenuBarItem]]?)?
         var capture: @MainActor ([ResolvedMenuBarItem], [MenuBarItemKey: CapturedIcon]) async
             -> [MenuBarItemKey: CapturedIcon] = StatusItemBridgeController.changedIcons
@@ -68,6 +76,7 @@ final class StatusItemBridgeController {
     private var mirrors: [StatusItemTarget: Mirror] = [:]
     private var mirrorGeneration = 0
     private var appObservers: [NSObjectProtocol] = []
+    private var stopObservingRunning: (@MainActor () -> Void)?
     private var pending: Set<String> = []
     private var refreshing: Set<String> = []
     private var capturing: Set<StatusItemTarget> = []
@@ -163,8 +172,8 @@ final class StatusItemBridgeController {
         installAppObserversIfNeeded()
         if starting || previous.configured.bundles != configured.bundles {
             running = sources.running(configured.bundles)
+            dropEndedProcesses()
         }
-        if starting { dropEndedProcesses() }
         if starting || previous.live.readouts != live.readouts {
             armAgentWatch()
         } else {
@@ -194,6 +203,8 @@ final class StatusItemBridgeController {
         pending = []
         refreshing = []
         capturing = []
+        stopObservingRunning?()
+        stopObservingRunning = nil
         appObservers.forEach(sources.notifications.removeObserver)
         appObservers = []
         if let agentWatch {
@@ -205,6 +216,9 @@ final class StatusItemBridgeController {
 
     private func installAppObserversIfNeeded() {
         guard appObservers.isEmpty else { return }
+        stopObservingRunning = sources.observeRunning { [weak self] in
+            self?.runningApplicationsChanged()
+        }
         let center = sources.notifications
         let names = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification]
         appObservers = names.map { name in
@@ -222,6 +236,18 @@ final class StatusItemBridgeController {
         }
     }
 
+    private func runningApplicationsChanged() {
+        guard isNeeded else { return }
+        let current = sources.running(configured.bundles)
+        let changed = configured.bundles.filter { current[$0] != running[$0] }
+        guard !changed.isEmpty else { return }
+        running = current
+        dropEndedProcesses()
+        agentWatch?.watch(owners: liveOwners)
+        publish()
+        setNeedsRefresh(changed)
+    }
+
     func applicationChanged(_ bundle: String, pid: pid_t, name: String?, launched: Bool) {
         if bundle == Self.agentBundleID {
             if launched { armAgentWatch() }
@@ -229,9 +255,11 @@ final class StatusItemBridgeController {
         }
         guard configured.bundles.contains(bundle) else { return }
         if launched {
-            running[bundle, default: []].append(pid)
             if let name, !name.isEmpty { names[bundle] = name }
+            guard running[bundle]?.contains(pid) != true else { return }
+            running[bundle, default: []].append(pid)
         } else {
+            guard running[bundle]?.contains(pid) == true else { return }
             running[bundle]?.removeAll { $0 == pid }
             items[bundle]?.removeAll { $0.pid == pid }
             if running[bundle]?.isEmpty == true {

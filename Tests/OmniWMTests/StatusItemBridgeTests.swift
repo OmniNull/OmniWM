@@ -17,6 +17,7 @@ final class StatusItemBridgeTests: XCTestCase {
 
     private final class Processes {
         var byBundle: [String: [pid_t]]
+        var onChange: (@MainActor @Sendable () -> Void)?
 
         init(_ byBundle: [String: [pid_t]]) {
             self.byBundle = byBundle
@@ -111,6 +112,10 @@ final class StatusItemBridgeTests: XCTestCase {
             backend: Self.inert,
             sources: .init(
                 running: { bundles in processes.byBundle.filter { bundles.contains($0.key) } },
+                observeRunning: { onChange in
+                    processes.onChange = onChange
+                    return { processes.onChange = nil }
+                },
                 resolve: { candidates in
                     record.resolves.append(Set(candidates.map(\.bundleID)))
                     return await resolve(candidates)
@@ -179,6 +184,69 @@ final class StatusItemBridgeTests: XCTestCase {
         }
         XCTAssertEqual(record.publications.last?.items.map(\.title), [""])
         XCTAssertEqual(record.resolves, [[target.bundle]])
+    }
+
+    func testMenuBarAppQuitsAndRelaunchesWithoutWorkspaceNotifications() async throws {
+        let bundle = "com.example.agent"
+        let processes = Processes([bundle: [4101]])
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bridge = bridge(record, running: [:], processes: processes, resolve: { candidates in
+            guard let pid = candidates.first?.pid else { return [:] }
+            return [bundle: Self.items(bundle, pid: pid, titles: ["PID \(pid)"])]
+        }, changed: changed)
+        defer { bridge.stop() }
+        let targets = StatusItemBridgeController.Targets(bundles: [bundle], readouts: true)
+        bridge.setTargets(targets, live: targets)
+        await changes.wait("the pinned item is resolved") {
+            record.publications.last?.items.first?.title == "PID 4101"
+        }
+
+        let notify = try XCTUnwrap(processes.onChange)
+        processes.byBundle = [:]
+        notify()
+        XCTAssertEqual(record.publications.last?.items.first?.running, false)
+        XCTAssertEqual(record.publications.last?.items.first?.title, "")
+        XCTAssertFalse(bridge.isRefreshing)
+
+        processes.byBundle = [bundle: [4102]]
+        notify()
+        await changes.wait("the replacement process supplies the new item") {
+            record.publications.last?.items.first?.title == "PID 4102"
+        }
+        XCTAssertEqual(record.publications.last?.items.first?.running, true)
+        XCTAssertEqual(record.resolves, [[bundle], [bundle]])
+
+        bridge.setTargets(targets, live: .init())
+        XCTAssertNil(processes.onChange)
+    }
+
+    func testRunningListChangesIgnoreUnrelatedAppsAndDuplicateNotifications() async throws {
+        let bundle = "com.example.agent"
+        let processes = Processes([:])
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bridge = bridge(record, running: [:], processes: processes, resolve: { _ in [:] }, changed: changed)
+        defer { bridge.stop() }
+        let targets = StatusItemBridgeController.Targets(bundles: [bundle])
+        bridge.setTargets(targets, live: targets)
+        let notify = try XCTUnwrap(processes.onChange)
+        processes.byBundle[bundle] = [4101]
+        notify()
+        await changes.wait("the first read finishes") { !bridge.isRefreshing && record.resolves.count == 1 }
+
+        let published = record.publications.count
+        processes.byBundle["com.example.other"] = [4102]
+        notify()
+        bridge.applicationChanged(bundle, pid: 4101, name: nil, launched: true)
+        XCTAssertEqual(record.publications.count, published)
+        XCTAssertFalse(bridge.isRefreshing)
+
+        processes.byBundle[bundle] = nil
+        notify()
+        bridge.applicationChanged(bundle, pid: 4101, name: nil, launched: false)
+        XCTAssertEqual(record.publications.count, published + 1)
+        XCTAssertEqual(record.publications.last?.items.first?.running, false)
     }
 
     func testTheBridgeReadsItemsOnlyWhenAnEventAsksForThem() async throws {
