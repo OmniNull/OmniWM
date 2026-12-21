@@ -11,21 +11,44 @@ extension IPCCommandRouter {
             return guardResult
         }
 
-        let (target, action): (WorkspaceTarget, WorkspaceTargetAction) = switch request {
-        case let .focusName(target):
-            (target, .focus)
-        case let .moveToMonitor(target, ipcDirection, force):
-            (target, .moveToMonitor(Direction(ipc: ipcDirection), force: force))
-        case let .rename(target, displayName):
-            (target, .rename(displayName))
+        let action: WorkspaceTargetAction
+        switch request {
+        case .focusName:
+            action = .focus
+        case let .moveToMonitor(_, ipcDirection, force):
+            action = .moveToMonitor(Direction(ipc: ipcDirection), force: force)
+        case let .moveWindows(source, destination):
+            return moveWorkspaceWindows(from: source, to: destination)
+        case let .rename(_, displayName):
+            action = .rename(displayName)
         }
         guard action.hasValidArguments else { return .invalidArguments }
 
-        switch controller.resolveWorkspace(target) {
+        switch controller.resolveWorkspace(request.target) {
         case let .success(rawWorkspaceID):
             return controller.performWorkspaceTargetAction(action, onWorkspaceNamed: rawWorkspaceID)
         case let .failure(result):
             return result
+        }
+    }
+
+    private func moveWorkspaceWindows(
+        from source: WorkspaceTarget,
+        to destination: WorkspaceTarget
+    ) -> ExternalCommandResult {
+        func resolve(_ target: WorkspaceTarget) throws(ExternalCommandResult) -> WorkspaceDescriptor.ID {
+            let name = try controller.resolveWorkspace(target).get()
+            guard let id = controller.workspaceManager.workspaceId(for: name, createIfMissing: false)
+            else { throw .notFound }
+            return id
+        }
+        do {
+            return try controller.workspaceNavigationHandler.moveAllWindows(
+                from: resolve(source),
+                to: resolve(destination)
+            )
+        } catch {
+            return error
         }
     }
 }

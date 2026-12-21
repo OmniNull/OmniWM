@@ -127,7 +127,7 @@ extension WMController {
         return CrossDisplayDragUnit(tokens: tile.members.map(\.token), activeIndex: activeIndex)
     }
 
-    private func isCrossDisplayTransferable(_ token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+    func isCrossDisplayTransferable(_ token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
         guard let entry = workspaceManager.entry(for: token),
               entry.workspaceId == workspaceId,
               entry.mode == .tiling,

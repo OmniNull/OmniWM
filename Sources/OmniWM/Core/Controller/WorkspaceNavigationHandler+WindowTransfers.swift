@@ -79,7 +79,7 @@ extension WorkspaceNavigationHandler {
         return WindowTransferResult(succeeded: succeeded, newSourceFocusToken: progress.newSourceFocusToken)
     }
 
-    private func relocateFloatingWindow(
+    func relocateFloatingWindow(
         _ token: WindowToken,
         to workspaceId: WorkspaceDescriptor.ID,
         controller: WMController

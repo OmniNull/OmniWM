@@ -90,6 +90,7 @@ extension WMController {
             id: workspaceId,
             monitorId: monitorId,
             isConfigured: settings.workspaces.configurations.contains { $0.name == descriptor.name },
+            hasWindows: workspaceManager.windowCount(in: workspaceId) > 0,
             layout: workspaceManager.activeLayoutKind(for: workspaceId)
         )
     }
@@ -123,6 +124,8 @@ extension WMController {
             focusWorkspaceFromBar(id: workspaceId)
         case let .moveFocusedWindow(workspaceId):
             workspaceNavigationHandler.moveFocusedWindowFromBar(toWorkspaceId: workspaceId)
+        case let .moveAllWindows(source, target):
+            _ = workspaceNavigationHandler.moveAllWindows(from: source, to: target, focusOrigin: .pointerSelection)
         case .renameWorkspace,
              .editShellWidget,
              .openBarWidgetSettings,
@@ -140,8 +143,7 @@ extension WMController {
             workspaceNavigationHandler.moveWindowsFromBar(tokens, toWorkspaceId: workspaceId)
         case let .toggleFloating(token):
             toggleWindowFloating(
-                token,
-                preferredMonitor: monitorOfWindow(token),
+                token, preferredMonitor: monitorOfWindow(token),
                 arrivesQuietly: token != focusedManagedTokenForCommand()
             )
         case let .summonRight(token):

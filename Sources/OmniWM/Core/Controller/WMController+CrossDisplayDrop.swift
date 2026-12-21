@@ -107,7 +107,7 @@ extension WMController {
         case dwindle(DwindleTransferredTile)
     }
 
-    private func applyCrossDisplayMove(
+    func applyCrossDisplayMove(
         _ plan: CrossDisplayDropPlan,
         placement: CrossDisplayDrop.Placement,
         states: inout [WorkspaceDescriptor.ID: ViewportState]
