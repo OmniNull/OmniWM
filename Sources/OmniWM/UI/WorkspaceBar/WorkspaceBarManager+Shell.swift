@@ -17,7 +17,10 @@ extension WorkspaceBarManager {
             if shellHost != nil { stopShellHost() }
         }
         shellHost?.updateWorld()
-        if let controller { shellHost?.updateDisplayScales(controller.workspaceManager.monitors) }
+        if let shellHost, let controller {
+            let manager = controller.workspaceManager
+            shellHost.updateDisplayScales(manager.monitors, revision: manager.monitorRevision)
+        }
         shellHost?.updateBars()
     }
 

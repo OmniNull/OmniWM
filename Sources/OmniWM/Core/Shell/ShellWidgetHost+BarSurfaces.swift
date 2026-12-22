@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CoreGraphics
+
 extension ShellWidgetHost {
-    func updateDisplayScales(_ monitors: [Monitor]) {
+    func updateDisplayScales(_ monitors: [Monitor], revision: UInt64) {
+        guard displayScaleRevision != revision else { return }
+        displayScaleRevision = revision
         guard monitors.count != displayScales.count || monitors
             .contains(where: { displayScales[$0.id] != $0.backingScale })
         else { return }
+        var scales = [Monitor.ID: CGFloat](minimumCapacity: monitors.count)
+        for monitor in monitors { scales[monitor.id] = monitor.backingScale }
         let previous = displayScales
-        displayScales = Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, $0.backingScale) })
+        displayScales = scales
         for monitor in monitors where previous[monitor.id] != monitor.backingScale {
             let scale = monitor.backingScale
             if hiddenBarMenu?.popout.key.monitor == monitor.id {

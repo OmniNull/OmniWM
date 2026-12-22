@@ -32,17 +32,21 @@ final class ShellIslandPlacementTests: XCTestCase {
             let bare = monitor(92118, notch: false)
             let retina = monitor(92118, notch: false, scale: 2)
             let key = ShellBarKey(monitor: bare.id)
-            host.updateDisplayScales([bare])
+            var revision: UInt64 = 0
+            host.updateDisplayScales([bare], revision: revision)
             if headless {
                 host.headless = (widget.name, key)
             } else {
                 host.drawerKeys[widget.name] = key
             }
             host.place(widget)
-            host.updateDisplayScales([retina])
-            host.updateDisplayScales([retina])
-            host.updateDisplayScales([retina, monitor(92119, notch: false)])
-            host.updateDisplayScales([bare])
+            revision += 1
+            host.updateDisplayScales([retina], revision: revision)
+            host.updateDisplayScales([retina], revision: revision)
+            revision += 1
+            host.updateDisplayScales([retina, monitor(92119, notch: false)], revision: revision)
+            revision += 1
+            host.updateDisplayScales([bare], revision: revision)
             mailbox.finish()
             var scales: [Double] = []
             for await message in stream {
