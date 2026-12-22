@@ -15,30 +15,29 @@ extension WorkspaceNavigationHandler {
               let monitor = manager.monitor(for: target)
         else { return .notFound }
         guard source != target else { return .noChange }
-        let entries = manager.entries(in: source).filter { !manager.isScratchpadToken($0.token) }
-        guard let first = entries.first else { return .noChange }
+        let tokens = manager.windowQueries.tokens(in: source).filter { !manager.isScratchpadToken($0) }
+        guard let first = tokens.first else { return .noChange }
         guard !manager.hasNativeFullscreenRecord(in: source), !manager.hasNativeFullscreenRecord(in: target),
-              entries.allSatisfy({
-                  !controller.axManager.isNativeTitleBarDragActive(for: $0.token)
-                      && !manager.isWindowSuppressedByMacOS($0)
-                      && $0.target.hostedMetadata?.role.parent == nil
+              tokens.allSatisfy({ token in
+                  !controller.axManager.isNativeTitleBarDragActive(for: token) && manager.withEntry(token) {
+                      !manager.isWindowSuppressedByMacOS($0) && $0.target.hostedMetadata?.role.parent == nil
+                  } == true
               })
         else { return .workspaceStateConflict }
 
-        let tokens = Set(entries.map(\.token))
         let selection = manager.selectedManagedToken.flatMap { tokens.contains($0) ? $0 : nil }
         let remembered = manager.lastFocusedToken(in: source).flatMap { tokens.contains($0) ? $0 : nil }
-        let selected = selection ?? remembered ?? first.token
+        let selected = selection ?? remembered ?? first
         let follows = selection != nil || controller.settings.focus.followsWindowToMonitor
         let resident = follows ? nil : manager.lastFocusedToken(in: target)
         let move = ContentsMove(
             source: source, target: target, monitor: monitor,
             sourceLayout: manager.activeLayoutKind(for: source), targetLayout: manager.activeLayoutKind(for: target)
         )
-        guard move.apply(entries, controller: controller) else { return .workspaceStateConflict }
+        guard move.apply(tokens, controller: controller) else { return .workspaceStateConflict }
 
-        for entry in entries where entry.mode == .floating {
-            relocateFloatingWindow(entry.token, to: target, controller: controller)
+        for token in tokens where manager.windowMode(for: token) == .floating {
+            relocateFloatingWindow(token, to: target, controller: controller)
         }
         controller.recoverSourceFocusAfterMove(in: source)
         let focus = resident ?? selected
@@ -65,8 +64,8 @@ extension WorkspaceNavigationHandler {
         let sourceLayout: ActiveLayoutKind
         let targetLayout: ActiveLayoutKind
 
-        func apply(_ entries: [WindowState], controller: WMController) -> Bool {
-            let tiled = entries.filter { $0.mode == .tiling }.map(\.token)
+        func apply(_ tokens: [WindowToken], controller: WMController) -> Bool {
+            let tiled = tokens.filter { controller.workspaceManager.windowMode(for: $0) == .tiling }
             let niri = controller.niriEngine
             let dwindle = controller.dwindleEngine
             guard niri?.interactiveMove == nil, niri?.interactiveResize == nil, niri?.liveColumnMove == nil,
@@ -105,7 +104,7 @@ extension WorkspaceNavigationHandler {
                     }
                 }
                 applied = true
-                return entries.map { CrossWorkspaceDropAssignment(token: $0.token, workspaceId: target) }
+                return tokens.map { CrossWorkspaceDropAssignment(token: $0, workspaceId: target) }
             }
             controller.niriLayoutHandler.recordLayoutChange(since: history)
             return applied

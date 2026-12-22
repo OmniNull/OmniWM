@@ -42,6 +42,18 @@ extension CrossDisplayDragTests {
         XCTAssertEqual(manager.floatingState(for: floating)?.referenceMonitorId, fixture.monitors[1].id)
         XCTAssertEqual(manager.floatingState(for: floating)?.lastFrame.size, frame.size)
         XCTAssertNil(fixture.niriNode(floating))
+
+        let relocatedFrame = manager.floatingState(for: floating)?.lastFrame
+        XCTAssertTrue(fixture.controller.niriLayoutHandler.stepLayoutHistory(.undo, in: fixture.target))
+        XCTAssertEqual(fixture.columns(fixture.source), original)
+        XCTAssertEqual(fixture.niri.columns(in: fixture.source).map(\.displayMode), modes)
+        XCTAssertEqual(fixture.columns(fixture.target), [[resident]])
+        XCTAssertEqual(Set(manager.entries(in: fixture.source).map(\.token)), [first, second, third])
+        XCTAssertEqual(Set(manager.entries(in: fixture.target).map(\.token)), [resident, floating])
+        XCTAssertEqual(manager.windowMode(for: floating), .floating)
+        XCTAssertEqual(manager.floatingState(for: floating)?.referenceMonitorId, fixture.monitors[1].id)
+        XCTAssertEqual(manager.floatingState(for: floating)?.lastFrame, relocatedFrame)
+        XCTAssertNil(fixture.niriNode(floating))
     }
 
     func testWorkspaceIPCMovesAnIntactDwindleTreeAndGroupIntoEmptyAndOccupiedTargets() throws {
@@ -81,7 +93,7 @@ extension CrossDisplayDragTests {
             let fixture = try makeFixture(fromNiri ? [.niri, .dwindle] : [.dwindle, .niri])
             let first = addWindow(1, to: fixture.source, fixture)
             let second = addWindow(2, to: fixture.source, fixture)
-            _ = addWindow(3, to: fixture.source, fixture)
+            let third = addWindow(3, to: fixture.source, fixture)
             let resident = addWindow(4, to: fixture.target, fixture)
             if fromNiri {
                 try stack(second, onto: first, in: fixture.source, fixture)
@@ -100,6 +112,16 @@ extension CrossDisplayDragTests {
             ), .executed)
             XCTAssertEqual(fromNiri ? tiles(fixture.target) : fixture.columns(fixture.target), expected)
             XCTAssertTrue(fixture.manager.entries(in: fixture.source).isEmpty)
+
+            let controller = fixture.controller
+            let undone = fromNiri
+                ? controller.niriLayoutHandler.stepLayoutHistory(.undo, in: fixture.source)
+                : controller.dwindleLayoutHandler.stepLayoutHistory(.undo, in: fixture.source)
+            XCTAssertTrue(undone)
+            XCTAssertEqual(fromNiri ? fixture.columns(fixture.source) : tiles(fixture.source), original)
+            XCTAssertEqual(fromNiri ? tiles(fixture.target) : fixture.columns(fixture.target), [[resident]])
+            XCTAssertEqual(Set(fixture.manager.entries(in: fixture.source).map(\.token)), [first, second, third])
+            XCTAssertEqual(fixture.manager.entries(in: fixture.target).map(\.token), [resident])
         }
     }
 
