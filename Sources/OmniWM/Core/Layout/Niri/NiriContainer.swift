@@ -285,6 +285,10 @@ class NiriContainer: NiriNode {
         }
     }
 
+    final var windowNodeCount: Int {
+        _cachedWindowNodes?.count ?? windowNodes.count
+    }
+
     var windowNodes: [NiriWindow] {
         if let cached = _cachedWindowNodes { return cached }
         let result = children.compactMap { $0 as? NiriWindow }

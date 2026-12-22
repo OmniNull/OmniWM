@@ -279,7 +279,7 @@ extension NiriLayoutEngine {
         let includesAllWindows = if let fullMembership {
             fullMembership
         } else {
-            windows.count == column.windowNodes.count
+            windows.count == column.windowNodeCount
         }
         if includesAllWindows, !column.isTabbed || windows.count > 1 {
             return orientation == .horizontal ? column.cachedWidth : column.cachedHeight

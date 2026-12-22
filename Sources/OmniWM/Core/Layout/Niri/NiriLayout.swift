@@ -162,54 +162,50 @@ extension NiriLayoutEngine {
 
     func prepareLayoutColumns(
         _ projectedColumns: [NiriProjectedColumn],
-        area: WorkingAreaContext,
-        primaryGap: CGFloat,
-        time: TimeInterval,
-        orientation: Monitor.Orientation
-    ) -> [NiriPreparedLayoutColumn] {
+        context: borrowing NiriCalculationContext,
+        into columns: inout [NiriPreparedLayoutColumn]
+    ) {
         for projectedColumn in projectedColumns {
-            switch orientation {
+            switch context.orientation {
             case .horizontal:
                 guard projectedColumn.column.cachedWidth <= 0,
-                      projectedColumn.windows.count == projectedColumn.column.windowNodes.count
+                      projectedColumn.windows.count == projectedColumn.column.windowNodeCount
                 else { continue }
                 projectedColumn.column.resolveAndCacheWidth(
-                    workingAreaWidth: area.workingFrame.width,
-                    gaps: primaryGap,
+                    workingAreaWidth: context.area.workingFrame.width,
+                    gaps: context.primaryGap,
                     contentInset: projectedColumn.windows.count > 1
                         ? tabContentInset(for: projectedColumn.column)
                         : 0
                 )
             case .vertical:
                 guard projectedColumn.column.cachedHeight <= 0,
-                      projectedColumn.windows.count == projectedColumn.column.windowNodes.count
+                      projectedColumn.windows.count == projectedColumn.column.windowNodeCount
                 else { continue }
                 projectedColumn.column.resolveAndCacheHeight(
-                    workingAreaHeight: area.workingFrame.height,
-                    gaps: primaryGap
+                    workingAreaHeight: context.area.workingFrame.height,
+                    gaps: context.primaryGap
                 )
             }
         }
 
-        var columns: [NiriPreparedLayoutColumn] = []
+        columns.removeAll(keepingCapacity: true)
         columns.reserveCapacity(projectedColumns.count)
         var runningPos: CGFloat = 0
         for projectedColumn in projectedColumns {
             let span = projectedPrimarySpan(
                 for: projectedColumn,
-                workingFrame: area.workingFrame,
-                gap: primaryGap,
-                orientation: orientation
+                workingFrame: context.area.workingFrame,
+                gap: context.primaryGap,
+                orientation: context.orientation
             )
             columns.append(NiriPreparedLayoutColumn(
                 span: span,
-                renderOffset: projectedColumn.column.renderOffset(at: time),
+                renderOffset: projectedColumn.column.renderOffset(at: context.time),
                 position: runningPos
             ))
-            runningPos += span + primaryGap
+            runningPos += span + context.primaryGap
         }
-
-        return columns
     }
 
     func layoutContainer(

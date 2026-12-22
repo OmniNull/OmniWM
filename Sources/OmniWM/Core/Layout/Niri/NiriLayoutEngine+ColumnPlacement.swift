@@ -178,10 +178,9 @@ extension NiriLayoutEngine {
         sampling: NiriViewportSampling,
         result: inout LayoutResult
     ) {
-        let prepared = prepareLayoutColumns(
-            columns, area: context.area, primaryGap: context.primaryGap,
-            time: context.time, orientation: context.orientation
-        )
+        var prepared: [NiriPreparedLayoutColumn] = []
+        swap(&prepared, &preparedColumnPool)
+        prepareLayoutColumns(columns, context: context, into: &prepared)
         let (pass, parksFullWidthNeighbors) = columnLayoutPass(
             selection: selection, columns: columns, prepared: prepared, context: context, sampling: sampling
         )
@@ -189,6 +188,7 @@ extension NiriLayoutEngine {
         for index in columns.indices {
             layoutProjectedColumn(columns[index], prepared: prepared[index], at: index, pass: pass, result: &result)
         }
+        preparedColumnPool = consume prepared
     }
 
     func columnLayoutPass(
