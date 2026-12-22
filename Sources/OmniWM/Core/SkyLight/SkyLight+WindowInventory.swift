@@ -115,6 +115,33 @@ extension SkyLight {
         } succeeded: { $0 != nil }
     }
 
+    func visitWindowsAbove(_ windowId: Int, _ visit: @MainActor (Int) -> Bool) -> Bool {
+        func scan(_ count: Int, idAt: (Int) -> Int) -> Bool {
+            for index in 0 ..< count {
+                let id = idAt(index)
+                if id == windowId { return true }
+                if !visit(id) { return false }
+            }
+            return false
+        }
+
+        if let read = queries.getOnScreenWindowList {
+            let connection = getMainConnectionID()
+            let stackCapacity = 256
+            let found = withUnsafeTemporaryAllocation(of: CGWindowID.self, capacity: stackCapacity) { ids -> Bool? in
+                var count: Int32 = 0
+                guard connection != 0, let base = ids.baseAddress,
+                      read(connection, 0, Int32(ids.count), base, &count) == .success,
+                      count > 0, count < ids.count
+                else { return nil }
+                return scan(Int(count)) { Int(ids[$0]) }
+            }
+            if let found { return found }
+        }
+        guard let windows = omniwm_copy_on_screen_window_ids() else { return false }
+        return scan(CFArrayGetCount(windows)) { Int(bitPattern: CFArrayGetValueAtIndex(windows, $0)) }
+    }
+
     func onScreenWindowRanksFrontToBack() -> [UInt32: Int] {
         guard let windows = omniwm_copy_on_screen_window_ids() else { return [:] }
         let count = CFArrayGetCount(windows)

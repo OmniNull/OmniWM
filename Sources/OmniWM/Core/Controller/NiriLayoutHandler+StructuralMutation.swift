@@ -87,6 +87,9 @@ extension NiriLayoutHandler {
     @discardableResult
     func commitNormalStructuralMutation(_ outcome: StructuralMutationOutcome) -> Bool {
         guard let controller, case let .changed(mutation) = outcome else { return false }
+        if let workspaceId = mutation.scrollWorkspaceId {
+            raiseMovingSelection(mutation.selectedHandle.id, in: workspaceId, controller: controller)
+        }
         controller.layoutRefreshController.requestLayoutCommandRelayout(
             affectedWorkspaceIds: mutation.affectedWorkspaceIds
         )
@@ -94,6 +97,39 @@ extension NiriLayoutHandler {
             controller.layoutRefreshController.startScrollAnimation(for: scrollWorkspaceId)
         }
         return true
+    }
+
+    private func raiseMovingSelection(
+        _ token: WindowToken, in workspaceId: WorkspaceDescriptor.ID, controller: WMController
+    ) {
+        let manager = controller.workspaceManager
+        guard manager.nativeManagedFocusToken == token else { return }
+        var movingPeerAbove = false
+        let found = controller.windowFocusOperations.visitWindowsAbove(token.windowId) { id in
+            guard let peer = manager.entry(forWindowId: id) else { return true }
+            guard peer.mode == .tiling else { return false }
+            if peer.workspaceId == workspaceId, let engine = controller.niriEngine,
+               let node = engine.findNode(for: peer.token, in: workspaceId),
+               node.hasMoveAnimationsRunning || engine.column(of: node)?.hasMoveAnimationRunning == true
+            {
+                movingPeerAbove = true
+            }
+            return true
+        }
+        guard found, movingPeerAbove, controller.axEventHandler.frontmostApplicationPIDProvider() == token.pid,
+              let entry = manager.entry(for: token), entry.workspaceId == workspaceId, entry.mode == .tiling,
+              let window = entry.axRef, !controller.isManagedWindowSuppressedByMacOS(token),
+              let job = controller.intentLedger.beginStructuralRaise(for: token, in: workspaceId)
+        else { return }
+        let queued = controller.windowFocusOperations
+            .enqueueRetryRaise(token.pid, window, job, false) { [weak controller] in
+                guard let controller else { return }
+                _ = controller.intentLedger.completeDeferredRetryRaise(job: job)
+                controller.surfaceReconciler.noteRestackOccurred()
+            }
+        if !queued {
+            _ = controller.intentLedger.completeDeferredRetryRaise(job: job)
+        }
     }
 
     private func structuralMutationContext(for handle: WindowHandle) -> NiriOperationContext? {

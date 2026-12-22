@@ -5,6 +5,9 @@ import CoreGraphics
 import Foundation
 
 struct SkyLightQueryFunctions {
+    typealias GetOnScreenWindowListFunc = @convention(c) (
+        Int32, Int32, Int32, UnsafeMutablePointer<CGWindowID>, UnsafeMutablePointer<Int32>
+    ) -> CGError
     typealias WindowQueryWindowsFunc = @convention(c) (Int32, CFArray, UInt) -> Unmanaged<CFTypeRef>?
     typealias WindowQueryResultCopyWindowsFunc = @convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?
     typealias WindowIteratorGetCountFunc = @convention(c) (CFTypeRef) -> Int32
@@ -21,6 +24,7 @@ struct SkyLightQueryFunctions {
     typealias WindowIteratorGetAttributesFunc = @convention(c) (CFTypeRef) -> UInt32
     typealias WindowIteratorGetParentIDFunc = @convention(c) (CFTypeRef) -> UInt32
 
+    let getOnScreenWindowList: GetOnScreenWindowListFunc?
     let windowQueryWindows: WindowQueryWindowsFunc
     let windowQueryResultCopyWindows: WindowQueryResultCopyWindowsFunc
     let windowIteratorGetCount: WindowIteratorGetCountFunc
@@ -36,6 +40,9 @@ struct SkyLightQueryFunctions {
     let windowIteratorGetParentID: WindowIteratorGetParentIDFunc
 
     init(resolver: inout SkyLightSymbolResolver) {
+        getOnScreenWindowList = resolver.resolveOptional(
+            "SLSGetOnScreenWindowList", as: GetOnScreenWindowListFunc.self
+        )
         windowQueryWindows = resolver.resolve("SLSWindowQueryWindows", as: WindowQueryWindowsFunc.self)
         windowQueryResultCopyWindows = resolver.resolve(
             "SLSWindowQueryResultCopyWindows",
