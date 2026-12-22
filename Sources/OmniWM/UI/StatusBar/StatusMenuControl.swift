@@ -5,20 +5,6 @@ import AppKit
 import Observation
 import SwiftUI
 
-enum StatusMenuControlPreview: Equatable {
-    case focusedWindow
-    case workspaceBar
-    case keepAwake
-    case focusMouse
-    case focusEdge
-    case mouseToFocused
-    case followMonitor
-    case moveEdge
-    case mouseWarp
-    case hiddenMenuIcons
-    case dimInactiveWindows
-}
-
 enum StatusMenuControl: String, CaseIterable, Identifiable {
     case bordersEnabled
     case workspaceBarEnabled
@@ -145,33 +131,6 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             "Hides the menu-bar items selected in Settings. Right-click or Option-click OmniWM’s icon to reveal the hidden-icons bar."
         case .inactiveDimmingEnabled:
             "Dims every managed window except the focused one. Choose the direction, strength and excluded displays in Settings."
-        }
-    }
-
-    var preview: StatusMenuControlPreview {
-        switch self {
-        case .bordersEnabled:
-            .focusedWindow
-        case .workspaceBarEnabled:
-            .workspaceBar
-        case .preventSleepEnabled:
-            .keepAwake
-        case .focusFollowsMouse:
-            .focusMouse
-        case .focusCrossesMonitorAtEdge:
-            .focusEdge
-        case .moveMouseToFocusedWindow:
-            .mouseToFocused
-        case .focusFollowsWindowToMonitor:
-            .followMonitor
-        case .moveCrossesMonitorAtEdge:
-            .moveEdge
-        case .mouseWarpEnabled:
-            .mouseWarp
-        case .hiddenBarEnabled:
-            .hiddenMenuIcons
-        case .inactiveDimmingEnabled:
-            .dimInactiveWindows
         }
     }
 
