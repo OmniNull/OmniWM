@@ -73,12 +73,7 @@ final class StatusBarController: NSObject {
         model.checkForUpdatesAction = { [weak self] in
             self?.updateCoordinator?.checkForUpdatesManually()
         }
-        let host = StatusMenuHost(model: model, controller: controller)
-        host.isExemptWindow = { [weak hiddenBarController] in
-            hiddenBarController?.statusItems.ownsStatusItemWindow($0) == true
-                || WorkspaceBarMenuButton.contains(NSApp.currentEvent, in: $0)
-        }
-        menuHost = host
+        menuHost = StatusMenuHost(model: model, focusPolicyEngine: controller.focusPolicyEngine)
         communityUpdatesWaiting = communityService.updateCount > 0
         communityService.onUpdateCountChange = { [weak self] count in
             guard let self, communityUpdatesWaiting != (count > 0) else { return }
@@ -109,26 +104,27 @@ final class StatusBarController: NSObject {
     }
 
     @objc private func handleClick(_ button: NSStatusBarButton) {
-        routeClick(event: NSApp.currentEvent, anchor: button)
-    }
-
-    func routeClick(
-        event: NSEvent?,
-        anchor: NSView,
-        edge: PopupAttachment.Edge = .below,
-        monitorId: Monitor.ID? = nil
-    ) {
-        guard let window = anchor.window else { return }
-        routeClick(
-            route: Self.clickRoute(
-                isRightClick: event?.type == .rightMouseUp,
-                optionHeld: event?.modifierFlags.contains(.option) == true
-            ),
-            anchorFrame: window.convertToScreen(anchor.convert(anchor.bounds, to: nil)),
-            screen: window.screen,
-            edge: edge,
-            monitorId: monitorId
+        guard let statusItem, let window = button.window else { return }
+        let event = NSApp.currentEvent
+        let route = Self.clickRoute(
+            isRightClick: event?.type == .rightMouseUp,
+            optionHeld: event?.modifierFlags.contains(.option) == true
         )
+        switch route {
+        case .hiddenIconsBar:
+            routeClick(
+                route: route,
+                anchorFrame: window.convertToScreen(button.convert(button.bounds, to: nil)),
+                screen: window.screen,
+                edge: .below,
+                monitorId: nil
+            )
+        case .menu:
+            toggleMenu(
+                from: .statusItem(statusItem),
+                monitorId: window.screen?.displayId.map { Monitor.ID(displayId: $0) }
+            )
+        }
     }
 
     func routeClick(
@@ -145,9 +141,28 @@ final class StatusBarController: NSObject {
                 attachment: PopupAttachment(sourceFrame: anchorFrame, edge: edge)
             )
         case .menu:
-            hiddenBarController.dismissPanel()
-            menuHost?.toggle(anchorFrame: anchorFrame, screen: screen, edge: edge)
+            guard let screen else { return }
+            toggleMenu(
+                from: .frame(anchorFrame, edge: edge, visibleFrame: screen.visibleFrame),
+                monitorId: monitorId
+            )
         }
+    }
+
+    private func toggleMenu(from anchor: StatusMenuAnchor, monitorId: Monitor.ID?) {
+        hiddenBarController.dismissPanel()
+        guard let menuHost else { return }
+        guard !menuHost.isVisible else {
+            menuHost.dismiss()
+            return
+        }
+        let workspaceBar = controller?.workspaceBarManager
+        workspaceBar?.menuMonitorId = monitorId
+        workspaceBar?.refreshAutoHide()
+        let action = menuHost.trackMenu(from: anchor)
+        workspaceBar?.menuMonitorId = nil
+        workspaceBar?.refreshAutoHide()
+        action?()
     }
 
     func dismissPanel() {
