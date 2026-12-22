@@ -126,7 +126,6 @@ extension LayoutRefreshController {
         )
 
         var inactiveWindowJobs: [(pid: pid_t, windowId: Int)] = []
-        let hiddenPlacementMonitors = controller.workspaceManager.monitors.map(HiddenPlacementMonitorContext.init)
         for snapshot in workspaceEntries where !activeWorkspaceIds.contains(snapshot.workspace.id) {
             for entry in snapshot.entries where entry.axRef != nil {
                 inactiveWindowJobs.append((entry.pid, entry.windowId))
@@ -148,7 +147,6 @@ extension LayoutRefreshController {
         applyHides(
             targets,
             reason: .workspaceInactive,
-            hiddenPlacementMonitors: hiddenPlacementMonitors,
             afterFrameWritesOf: Set(activeWindowIds)
         )
     }

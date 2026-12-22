@@ -35,6 +35,7 @@ Selectors filter query results. Value selectors take an argument; boolean select
 | `--scratchpad` | Only windows assigned to a scratchpad |
 | `--current` | Only the current/interaction item |
 | `--main` | Only the main display |
+| `--managed` | Only displays managed by OmniWM |
 
 ## Query Fields
 
@@ -79,7 +80,7 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 
 `columns` lists a Niri workspace's columns in order as `{"index": 1, "mode": "normal", "viewport": "before"}` entries. `mode` is `normal` or `tabbed`. `viewport` is `before` or `after` for a column entirely outside the viewport on that side and `intersecting` for a column that is at least partly visible. It describes the viewport's destination: a scroll animation reports its target immediately, and a trackpad drag keeps the previous value until release. Dwindle workspaces omit `columns`.
 
-**Display fields:** `id`, `name`, `is-main`, `is-current`, `frame`, `visible-frame`, `has-notch`, `orientation`, `inner-gap`, `outer-gap-left`, `outer-gap-right`, `outer-gap-top`, `outer-gap-bottom`, `fullscreen-uses-outer-gaps`, `active-workspace`, `uuid`, `notch`, `menu-bar-height`, `bar-frames`, `reserved-insets`
+**Display fields:** `id`, `name`, `is-main`, `is-current`, `frame`, `visible-frame`, `has-notch`, `orientation`, `inner-gap`, `outer-gap-left`, `outer-gap-right`, `outer-gap-top`, `outer-gap-bottom`, `fullscreen-uses-outer-gaps`, `active-workspace`, `uuid`, `notch`, `menu-bar-height`, `bar-frames`, `reserved-insets`, `externally-claimed`
 
 `uuid` is the display's stable UUID, `notch` the notch's horizontal `start` and `end`, `menu-bar-height` the space above the visible frame, `bar-frames` the frames of the workspace bar panels shown on the display, and `reserved-insets` the space the workspace bar reserves for windows on each edge.
 
@@ -99,7 +100,8 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `focused-window` | — | — | Focused managed window snapshot |
 | `windows` | `--window`, `--workspace`, `--display`, `--focused`, `--visible`, `--floating`, `--scratchpad`, `--app`, `--bundle-id` | window fields | Managed windows |
 | `workspaces` | `--workspace`, `--display`, `--current`, `--visible`, `--focused` | workspace fields | Configured workspaces with occupancy |
-| `displays` | `--display`, `--main`, `--current` | display fields | Connected displays with geometry |
+| `displays` | `--display`, `--main`, `--current`, `--managed` | display fields | Connected displays with geometry and external claim status |
+| `external-claims` | — | — | External Claims status, producers, displays, reservations and pending windows |
 | `dwindle-tree` | — | — | The interaction workspace's Dwindle tree; see [Dwindle Tree](#dwindle-tree) |
 | `inactive-dimming` | — | — | [Dim Inactive Windows](/features/dim-inactive-windows/): `enabled`, `direction` (`dark` or `light`) and `strength` (`0` to `1`) |
 | `rules` | — | — | Persisted user window rules |
@@ -133,6 +135,31 @@ omniwmctl query workspaces --current
 # Check server capabilities
 omniwmctl query capabilities
 ```
+
+## External Claims
+
+**Unreleased** · These read-only queries require IPC. Local tools exchange claims through the separate [file protocol](/developers/external-claims/).
+
+```sh
+omniwmctl query external-claims
+omniwmctl query displays --fields id,name,externally-claimed
+omniwmctl query displays --managed
+```
+
+Table, text and TSV output show a summary, producers and resource rows. The JSON result exposes the following fields.
+
+| Fields | Meaning |
+| --- | --- |
+| `protocolVersion`, `enabled`, `active`, `status` | File protocol version, saved setting, live session availability and an optional message about startup, shutdown or publication failures. |
+| `session`, `revision` | The provider's session UUID when active, and the current snapshot revision. Each producer has its own generation. |
+| `activeProducerCount`, `producers` | Number of accepted producers and details for each one. Each entry includes `id`, optional `name`, `pid`, `generation` and the requested counts `displays`, `displayReservations`, `windows` and `ownerReservations`. |
+| `requestedDisplays`, `effectiveDisplays`, `refusedMainDisplays` | Distinct requested displays including bound reservations, displays excluded from management and requests for the main display. Entries contain `id` and optional `uuid`. |
+| `claimedDisplays`, `reservations` | Number of excluded displays and a list of display reservations with `token`, `vendorID`, `productID`, `serialNumber` and `name`. |
+| `heldWindows`, `boundWindowClaimCount`, `notYetBoundWindows` | Total held windows including provisional holds and pending returns, distinct requested windows bound to a window instance, and outstanding requests listed by window `id` and `ownerPID`. |
+
+Requests may overlap or be refused. Check the producer's [acknowledgement](/developers/external-claims/#verify-the-acknowledgement) for confirmation before acting. The IPC session and the file protocol session have independent identities.
+
+The default display list includes claimed displays. The field selector `externally-claimed` maps to `externallyClaimed` in JSON. Geometry, orientation and visible bar frames describe the display. Gaps and reserved insets reflect the settings OmniWM would use if it managed the display. A claimed display has no active OmniWM workspace. Use `--managed` when choosing a destination for a window. An exact action on a held window can return [`window_externally_claimed`](/reference/cli/protocol/#error-codes).
 
 ## Dwindle Tree
 

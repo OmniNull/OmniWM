@@ -14,7 +14,7 @@ struct ClaimPlatform {
     }
 
     var resolve: @MainActor (UInt32, pid_t) -> AXWindowRef? = { AXWindowService.axWindowRef(for: $0, pid: $1) }
-    var waitForExpiry: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var wait: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     var process: @MainActor (pid_t) -> ClaimProcess? = { ClaimProcess(livePID: $0) }
 }
 
@@ -27,6 +27,12 @@ final class ExternalClaims {
     var screens = ClaimedScreens()
     var windows = ClaimedWindows()
     var scheduled: Task<Void, Never>?
+    private(set) var receiptRetry: Task<Void, Never>?
+    static let receiptRetryDelays: [Duration] = [
+        .milliseconds(50), .milliseconds(100), .milliseconds(200), .milliseconds(400),
+        .milliseconds(800), .seconds(1), .seconds(1)
+    ]
+    private static let receiptFailure = "Could not confirm all external claims."
     var dirty = false
     var installed = false
     var stopping = false
@@ -54,6 +60,7 @@ final class ExternalClaims {
 
     func stop() async {
         stopping = true
+        cancelReceiptRetry()
         scheduled?.cancel()
         await session?.close()
         await scheduled?.value
@@ -68,13 +75,16 @@ final class ExternalClaims {
         guard !stopping, next.session == session?.id,
               snapshot.map({ $0.revision < next.revision }) ?? true else { return }
         snapshot = next
-        if !next.producers.isEmpty || installed {
-            requestApplication()
+        if next.producers.isEmpty {
+            cancelReceiptRetry()
+            if controller?.externalClaimsStatus == Self.receiptFailure { controller?.externalClaimsStatus = nil }
         }
+        if !next.producers.isEmpty || installed { requestApplication() }
     }
 
     func requestApplication() {
         guard !stopping, snapshot != nil else { return }
+        cancelReceiptRetry()
         dirty = true
         guard scheduled == nil else { return }
         scheduled = Task { @MainActor [weak self] in
@@ -102,9 +112,33 @@ final class ExternalClaims {
         let decisions = outcomes.decisions(for: next)
         guard !decisions.isEmpty, let session else { return }
         let written = await session.acknowledge(decisions, revision: next.revision)
-        if !stopping, next.revision == snapshot?.revision, !dirty {
-            controller.externalClaimsStatus = written.count == decisions.count
-                ? nil : "Could not confirm all external claims."
+        guard !stopping, next.revision == snapshot?.revision, !dirty else { return }
+        controller.externalClaimsStatus = written.publishedCount == decisions.count ? nil : Self.receiptFailure
+        if written.needsRetry {
+            retryReceipts(written, session: session, revision: next.revision, expected: decisions.count)
+        }
+    }
+
+    private func cancelReceiptRetry() {
+        guard let receiptRetry else { return }
+        receiptRetry.cancel()
+        self.receiptRetry = nil
+    }
+
+    private func retryReceipts(_ initial: ClaimPublication, session: ClaimSession, revision: UInt64, expected: Int) {
+        receiptRetry = Task { [weak self, wait = platform.wait] in
+            defer { if !Task.isCancelled { self?.receiptRetry = nil } }
+            var batch = initial
+            for delay in Self.receiptRetryDelays {
+                do { try await wait(delay) } catch { return }
+                guard !Task.isCancelled, self?.snapshot?.revision == revision else { return }
+                batch = await session.retry(batch, revision: revision)
+                guard !Task.isCancelled else { return }
+                if !batch.needsRetry {
+                    if batch.publishedCount == expected { self?.controller?.externalClaimsStatus = nil }
+                    return
+                }
+            }
         }
     }
 
@@ -122,8 +156,11 @@ final class ExternalClaims {
             }
             updateOwners(next, outcomes: &outcomes)
             let transfers = prepareWindows(next, controller: controller, outcomes: &outcomes)
-            if claimsDisplays, controller.hasStartedServices {
-                controller.serviceLifecycleManager.monitorConfiguration.applyExternalTopology(effectiveMonitors)
+            if claimsDisplays {
+                if controller.hasStartedServices {
+                    controller.serviceLifecycleManager.monitorConfiguration.applyExternalTopology(effectiveMonitors)
+                }
+                controller.layoutRefreshController.updateParkingObstacles(screens.bounds)
             }
             releaseWithdrawn(controller)
             if !transfers.isEmpty { await settle(transfers, controller: controller) }
@@ -136,9 +173,15 @@ final class ExternalClaims {
 
     func sampleDisplays(_ next: ClaimSnapshot, raw: [ClaimDisplay]) {
         displayOutcomes = ClaimOutcomes()
+        let previousBounds = screens.bounds
         effectiveMonitors = screens.resolve(next, on: raw, outcomes: &displayOutcomes)
         if let controller {
             controller.mouseWarpHandler.publishExternalDisplays(screens.bounds)
+            if previousBounds != screens.bounds, controller.hasStartedServices,
+               effectiveMonitors == controller.workspaceManager.monitors
+            {
+                controller.publishDisplayChanged()
+            }
         }
     }
 
@@ -183,7 +226,10 @@ final class ExternalClaims {
     }
 
     private func restoreDisplayRoute(_ controller: WMController) {
-        if !screens.bounds.isEmpty { controller.mouseWarpHandler.publishExternalDisplays([]) }
+        if !screens.bounds.isEmpty {
+            controller.mouseWarpHandler.publishExternalDisplays([])
+            controller.layoutRefreshController.updateParkingObstacles([])
+        }
         screens = ClaimedScreens()
         displayOutcomes = ClaimOutcomes()
         effectiveMonitors = []

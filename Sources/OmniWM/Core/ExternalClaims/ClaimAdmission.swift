@@ -55,14 +55,16 @@ extension ExternalClaims {
         return true
     }
 
-    func withhold(_ token: WindowToken, axRef: AXWindowRef, frame: CGRect?) -> Bool {
+    func withhold(
+        _ token: WindowToken, axRef: AXWindowRef, frame: CGRect?, fallbackAppKitFrame: CGRect? = nil
+    ) -> Bool {
         if let previous = windows.bindings[token]?.ref {
             if sameAXWindowIdentity(previous, axRef) { return true }
+            let wasReserved = windows.bindings[token]?.state == .reserved
             retire(token)
             requestApplication()
-            return false
-        }
-        if windows.bindings[token] != nil {
+            guard wasReserved else { return false }
+        } else if windows.bindings[token] != nil {
             windows.bindings[token]?.ref = axRef
             requestApplication()
             return true
@@ -76,15 +78,20 @@ extension ExternalClaims {
         }
         let owner = hasOwner(token.pid)
         let exact = windows.requested.contains(token) && windows.retired[token] == nil
-        guard exact || owner || isOnClaimedScreen(frame) else { return false }
+        guard exact || owner || isOnClaimedScreen(frame, fallbackAppKitFrame: fallbackAppKitFrame) else { return false }
         hold(token, ref: axRef, provisional: !owner && !exact)
         if exact { requestApplication() }
         return true
     }
 
     @inline(__always)
-    func isOnClaimedScreen(_ frame: CGRect?) -> Bool {
-        guard let frame, !screens.bounds.isEmpty else { return false }
+    func isOnClaimedScreen(_ frame: CGRect?, fallbackAppKitFrame: CGRect? = nil) -> Bool {
+        guard !screens.bounds.isEmpty else { return false }
+        if let fallbackAppKitFrame, WindowAdmissionGeometryEvidence.usableFrame(frame) == nil {
+            guard let usable = WindowAdmissionGeometryEvidence.usableFrame(fallbackAppKitFrame) else { return false }
+            return screens.containsCenter(of: usable, inAppKit: true)
+        }
+        guard let frame else { return false }
         return screens.containsCenter(of: frame)
     }
 }

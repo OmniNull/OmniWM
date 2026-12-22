@@ -28,22 +28,27 @@ extension AXEventHandler {
     func admissionExclusion(
         for token: WindowToken,
         axRef: AXWindowRef,
-        frame: CGRect?
+        frame: CGRect?,
+        fallbackAppKitFrame: CGRect? = nil
     ) -> WindowAdmissionRejectionReason? {
-        if isExternallyHeld(token, axRef: axRef, frame: frame) { return .externallyHeld }
+        if isExternallyHeld(token, axRef: axRef, frame: frame, fallbackAppKitFrame: fallbackAppKitFrame) {
+            return .externallyHeld
+        }
         return isAdmissionQuarantined(windowId: token.windowId, axRef: axRef) ? .quarantined : nil
     }
 
     @inline(__always)
-    func isExternallyHeld(_ token: WindowToken, axRef: AXWindowRef, frame: CGRect?) -> Bool {
+    func isExternallyHeld(
+        _ token: WindowToken, axRef: AXWindowRef, frame: CGRect?, fallbackAppKitFrame: CGRect? = nil
+    ) -> Bool {
         guard let claims = externalAdmission else { return false }
         switch claims.windows.admission(for: token, axRef: axRef) {
         case .held: return true
         case .ordinary:
-            guard claims.isOnClaimedScreen(frame) else { return false }
+            guard claims.isOnClaimedScreen(frame, fallbackAppKitFrame: fallbackAppKitFrame) else { return false }
         case .evaluate: break
         }
-        return claims.withhold(token, axRef: axRef, frame: frame)
+        return claims.withhold(token, axRef: axRef, frame: frame, fallbackAppKitFrame: fallbackAppKitFrame)
     }
 
     func isAdmissionQuarantined(windowId: Int, axRef: AXWindowRef) -> Bool {

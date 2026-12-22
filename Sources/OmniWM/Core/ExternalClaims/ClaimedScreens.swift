@@ -68,13 +68,22 @@ struct ClaimedScreens: ~Copyable {
     private(set) var bounds: [ExternalDisplayBounds] = []
     private(set) var raw: [ClaimDisplay] = []
 
+    var boundReservationDisplays: [ClaimedDisplay] {
+        var displays: [ClaimedDisplay] = []
+        for reservation in reservations.values {
+            if let bound = reservation.bound { displays.append(bound) }
+        }
+        displays.sort { $0.id < $1.id }
+        return displays
+    }
+
     @inline(never)
-    borrowing func containsCenter(of window: CGRect) -> Bool {
+    borrowing func containsCenter(of window: CGRect, inAppKit: Bool = false) -> Bool {
         guard window.size.width > 0, window.size.height > 0 else { return false }
         let x = window.origin.x + window.size.width / 2
         let y = window.origin.y + window.size.height / 2
         for display in bounds {
-            let frame = display.windowServer
+            let frame = inAppKit ? display.appKit : display.windowServer
             if x >= frame.origin.x, x < frame.origin.x + frame.size.width,
                y >= frame.origin.y, y < frame.origin.y + frame.size.height
             {
@@ -120,10 +129,7 @@ struct ClaimedScreens: ~Copyable {
         for producer in snapshot.producers {
             for descriptor in producer.displayReservations {
                 let key = ClaimReservationKey(producer: producer.producerID, token: descriptor.token)
-                if var duplicate = next[key] {
-                    duplicate.refusal = "ambiguousDisplayReservation"
-                    next[key] = duplicate
-                } else if let existing = reservations[key], existing.descriptor == descriptor {
+                if let existing = reservations[key], existing.descriptor == descriptor {
                     next[key] = existing
                 } else {
                     let present = raw.contains { $0.matches(descriptor) }

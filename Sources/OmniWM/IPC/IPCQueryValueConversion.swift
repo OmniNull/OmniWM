@@ -4,6 +4,7 @@
 import AppKit
 import Foundation
 import OmniWMAutomation
+import OmniWMExternalClaims
 import OmniWMIPC
 
 extension IPCRect {
@@ -40,6 +41,42 @@ extension IPCDisplayRef {
 
     static func identifier(_ id: Monitor.ID) -> String {
         id.displayIdentifier
+    }
+}
+
+extension IPCExternalClaimsProducer {
+    init(_ producer: ProducerClaims) {
+        self.init(
+            id: producer.producerID.uuidString,
+            name: producer.name,
+            pid: producer.process.pid,
+            generation: producer.generation,
+            displays: producer.displays.count,
+            displayReservations: producer.displayReservations.count,
+            windows: producer.windows.count,
+            ownerReservations: producer.ownerReservations.count
+        )
+    }
+}
+
+extension IPCExternalClaimsDisplay {
+    init(_ display: ClaimedDisplay) {
+        self.init(id: Int(display.id), uuid: display.uuid?.uuidString)
+    }
+}
+
+extension IPCExternalClaimsReservation {
+    init(_ reservation: ClaimedDisplayReservation) {
+        self.init(
+            token: reservation.token, vendorID: Int(reservation.vendorID), productID: Int(reservation.productID),
+            serialNumber: Int(reservation.serialNumber), name: reservation.name
+        )
+    }
+}
+
+extension IPCExternalClaimsWindow {
+    init(_ window: ClaimedWindow) {
+        self.init(id: Int(window.id), ownerPID: window.ownerPID)
     }
 }
 
@@ -194,6 +231,8 @@ extension IPCResult {
             self.init(dwindleTree: queryRouter.dwindleTreeResult())
         case .inactiveDimming:
             self.init(inactiveDimming: queryRouter.inactiveDimmingResult())
+        case .externalClaims:
+            self.init(externalClaims: queryRouter.externalClaimsResult())
         }
     }
 

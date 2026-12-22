@@ -46,7 +46,8 @@ extension LayoutRefreshController {
            controller.axEventHandler.admissionExclusion(
                for: token,
                axRef: ax,
-               frame: candidate.windowServerInfo?.frame
+               frame: candidate.windowServerInfo?.frame,
+               fallbackAppKitFrame: candidate.enumeratedWindow.admissionGeometry.frame
            ) != nil
         {
             controller.axEventHandler.discardCreatePlacementContext(for: winId)

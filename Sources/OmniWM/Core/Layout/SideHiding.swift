@@ -82,9 +82,15 @@ struct HiddenWindowPlacementResolver {
     private let monitor: HiddenPlacementMonitorContext
     private let monitors: [HiddenPlacementMonitorContext]
 
-    init(monitor: HiddenPlacementMonitorContext, monitors: [HiddenPlacementMonitorContext]) {
+    private let obstacles: [ExternalDisplayBounds]
+
+    init(
+        monitor: HiddenPlacementMonitorContext, monitors: [HiddenPlacementMonitorContext],
+        obstacles: [ExternalDisplayBounds] = []
+    ) {
         self.monitor = monitor
         self.monitors = monitors
+        self.obstacles = obstacles
     }
 
     static func effectiveReveal(baseReveal: CGFloat) -> CGFloat {
@@ -248,6 +254,11 @@ struct HiddenWindowPlacementResolver {
         var area: CGFloat = 0
         for other in monitors where other.id != excludedId {
             let intersection = rect.intersection(other.frame)
+            if intersection.isNull { continue }
+            area += intersection.width * intersection.height
+        }
+        for obstacle in obstacles {
+            let intersection = rect.intersection(obstacle.appKit)
             if intersection.isNull { continue }
             area += intersection.width * intersection.height
         }

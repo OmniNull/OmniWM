@@ -79,6 +79,7 @@ enum AppVisibilityTrace {
     enum Source: String, Sendable {
         case ax
         case workspaceManager = "workspace_manager"
+        case externalTransfer = "external_transfer"
         case service
         case command
         case mouse
@@ -91,6 +92,8 @@ enum AppVisibilityTrace {
                 self = .ax
             case .workspaceManager:
                 self = .workspaceManager
+            case .externalTransfer:
+                self = .externalTransfer
             case .service:
                 self = .service
             case .command:

@@ -9,6 +9,20 @@ package enum ClaimSessionError: Error, Equatable, Sendable {
     case providerActive
 }
 
+package struct ClaimPublication: Sendable {
+    fileprivate struct Receipt: Sendable {
+        let producer: UUID
+        let generation: UInt64
+        let data: Data
+    }
+
+    package fileprivate(set) var publishedCount = 0
+    fileprivate var failed: [Receipt]?
+    package var needsRetry: Bool {
+        failed != nil
+    }
+}
+
 package actor ClaimSession {
     package nonisolated let id: UUID
     private let paths: ClaimPaths
@@ -85,11 +99,11 @@ package actor ClaimSession {
         let present = scan(changed: &changed)
         for producerID in Array(producers.keys) {
             guard let accepted = producers[producerID] else { continue }
-            if present.contains(producerID), accepted.process.isLive { continue }
+            if present?.contains(producerID) != false, accepted.process.isLive { continue }
             withdraw(producerID)
             changed = true
         }
-        stamps = stamps.filter { present.contains($0.key) }
+        if let present { stamps = stamps.filter { present.contains($0.key) } }
         if changed {
             revision = next
             publication.yield(snapshot)
@@ -97,25 +111,49 @@ package actor ClaimSession {
         return snapshot
     }
 
-    @discardableResult
-    package func acknowledge(_ decisions: [ClaimDecision], revision basis: UInt64) -> [UUID] {
-        guard !isClosed, basis == revision else { return [] }
-        var published: [UUID] = []
+    package func acknowledge(_ decisions: [ClaimDecision], revision basis: UInt64) -> ClaimPublication {
+        var result = ClaimPublication()
+        guard !isClosed, basis == revision else { return result }
         for decision in decisions {
-            guard let accepted = producers[decision.producerID],
-                  accepted.generation == decision.generation, accepted.process.isLive,
+            guard canPublish(decision.producerID, generation: decision.generation),
                   let data = try? ClaimWire.acknowledgement(session: id, decision: decision)
             else { continue }
-            if acknowledgements[decision.producerID] != data {
-                let name = decision.producerID.uuidString + ".json"
-                guard (try? ClaimFile.store(data, directory: paths.acknowledgements, name: name)) != nil else {
-                    continue
-                }
-                acknowledgements[decision.producerID] = data
-            }
-            published.append(decision.producerID)
+            publish(.init(producer: decision.producerID, generation: decision.generation, data: data), into: &result)
         }
-        return published
+        return result
+    }
+
+    package func retry(_ batch: ClaimPublication, revision basis: UInt64) -> ClaimPublication {
+        guard !isClosed, basis == revision, !Task.isCancelled, let failures = batch.failed
+        else { return ClaimPublication() }
+        var result = ClaimPublication(publishedCount: batch.publishedCount)
+        for receipt in failures {
+            guard !Task.isCancelled, canPublish(receipt.producer, generation: receipt.generation) else { continue }
+            publish(receipt, into: &result)
+        }
+        return result
+    }
+
+    private func canPublish(_ producer: UUID, generation: UInt64) -> Bool {
+        guard let accepted = producers[producer] else { return false }
+        return accepted.generation == generation && accepted.process.isLive
+    }
+
+    private func publish(_ receipt: ClaimPublication.Receipt, into result: inout ClaimPublication) {
+        let producer = receipt.producer
+        if acknowledgements[producer] != receipt.data {
+            do {
+                try ClaimFile.store(
+                    receipt.data, directory: paths.acknowledgements, name: producer.uuidString + ".json"
+                )
+            } catch {
+                if result.failed == nil { result.failed = [] }
+                result.failed?.append(receipt)
+                return
+            }
+            acknowledgements[producer] = receipt.data
+        }
+        result.publishedCount += 1
     }
 
     package func close() async {
@@ -165,13 +203,14 @@ package actor ClaimSession {
         tasks = adopted
     }
 
-    private func scan(changed: inout Bool) -> Set<UUID> {
+    private func scan(changed: inout Bool) -> Set<UUID>? {
+        guard let names = ClaimFile.names(in: paths.claims) else { return nil }
         var present = Set<UUID>()
-        for name in ClaimFile.names(in: paths.claims) {
+        for name in names {
             guard let producerID = ClaimWire.producerID(fileName: name) else { continue }
             let path = paths.claims + "/" + name
-            guard let stamp = ClaimFile.stamp(path) else { continue }
             present.insert(producerID)
+            guard let stamp = ClaimFile.stamp(path) else { continue }
             guard stamps[producerID] != stamp else { continue }
             stamps[producerID] = stamp
             guard let data = ClaimFile.load(path),

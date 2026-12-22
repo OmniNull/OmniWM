@@ -8,6 +8,7 @@ import Foundation
 enum WMEventSource: String, Equatable {
     case ax
     case workspaceManager
+    case externalTransfer
     case service
     case command
     case mouse

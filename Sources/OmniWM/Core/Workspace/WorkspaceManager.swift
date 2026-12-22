@@ -12,6 +12,7 @@ final class WorkspaceManager {
     }
 
     private(set) var monitorRevision: UInt64 = 0
+    private(set) var hiddenPlacementMonitors: [HiddenPlacementMonitorContext] = []
     private var _monitorsById: [Monitor.ID: Monitor] = [:]
     let workspaceCatalog = WorkspaceCatalog()
     let settings: SettingsStore
@@ -20,7 +21,7 @@ final class WorkspaceManager {
     var scriptWorkspaceMoveObserver: ConfigScriptEventObservers?
     var scriptTopologyObserver: ConfigScriptEventObservers?
 
-    private var disconnectedVisibleWorkspaceCache: [MonitorRestoreKey: WorkspaceDescriptor.ID] = [:]
+    private(set) var disconnectedWorkspaceAssignments: [MonitorRestoreKey: WorkspaceDescriptor.ID] = [:]
 
     private(set) var gaps: Double = 8
     private let world = WorldStore()
@@ -99,10 +100,6 @@ final class WorkspaceManager {
         applySettings()
         reconcileInteractionMonitorState(notify: false)
         configureWorkspaceNumberHotkeys()
-    }
-
-    var disconnectedWorkspaceAssignments: [MonitorRestoreKey: WorkspaceDescriptor.ID] {
-        disconnectedVisibleWorkspaceCache
     }
 
     func removeWorkspaceRuntimeState(for ids: [WorkspaceDescriptor.ID]) {
@@ -218,7 +215,7 @@ extension WorkspaceManager {
     }
 
     func applyTopologyInteractionState(_ transition: TopologyTransitionPlan, context: MonitorResolutionContext) {
-        disconnectedVisibleWorkspaceCache = transition.disconnectedVisibleWorkspaceCache
+        disconnectedWorkspaceAssignments = transition.disconnectedVisibleWorkspaceCache
         world.updateFocus {
             $0.interactionMonitorId = transition.interactionMonitorId
             $0.previousInteractionMonitorId = transition.previousInteractionMonitorId
@@ -365,7 +362,8 @@ extension WorkspaceManager {
     private func rebuildMonitorIndexes() {
         monitorRevision &+= 1
         projections.invalidateMonitorProjections()
-        _monitorsById = Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, $0) })
+        hiddenPlacementMonitors = monitors.map(HiddenPlacementMonitorContext.init)
+        _monitorsById = Dictionary(uniqueKeysWithValues: monitors.lazy.map { ($0.id, $0) })
         invalidateWorkspaceProjectionCaches()
     }
 

@@ -56,7 +56,7 @@ extension WorkspaceManager {
             .windowRemoved(
                 token: entry.token,
                 workspaceId: entry.workspaceId,
-                source: .workspaceManager
+                source: transfer ? .externalTransfer : .workspaceManager
             )
         )
         restoreCatalog.noteWindowDeparted(entry.token, entry: departedEntry)

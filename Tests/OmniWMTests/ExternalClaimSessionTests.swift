@@ -13,22 +13,22 @@ private final class SnapshotLog {
 }
 
 final class ClaimSessionTests: XCTestCase {
-    private let failureBound: TimeInterval = 30
+    let failureBound: TimeInterval = 30
     private let directoryMode: mode_t = 0o700
     private let fileMode: mode_t = 0o600
     private let permissionMask: mode_t = 0o777
 
-    private func makeRoot() -> URL {
+    func makeRoot() -> URL {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: base) }
         return base.appendingPathComponent("external-claims")
     }
 
-    private func currentProcess() throws -> ClaimProcess {
+    func currentProcess() throws -> ClaimProcess {
         try XCTUnwrap(ClaimProcess(livePID: getpid()))
     }
 
-    private func document(
+    func document(
         session: UUID,
         producer: UUID,
         process: ClaimProcess,
@@ -49,7 +49,7 @@ final class ClaimSessionTests: XCTestCase {
         ]
     }
 
-    private func publish(_ document: [String: Any], producer: UUID, root: URL) throws {
+    func publish(_ document: [String: Any], producer: UUID, root: URL) throws {
         let data = try JSONSerialization.data(withJSONObject: document)
         let directory = ClaimPaths(root: root).claims
         let temporary = directory + "/." + producer.uuidString + "." + UUID().uuidString
@@ -69,7 +69,7 @@ final class ClaimSessionTests: XCTestCase {
         return info.st_mode & permissionMask
     }
 
-    private func json(_ path: String) throws -> [String: Any] {
+    func json(_ path: String) throws -> [String: Any] {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
@@ -138,12 +138,15 @@ final class ClaimSessionTests: XCTestCase {
 
         let skip = ClaimSkip(.window(id: UInt32(Int32.max), ownerPID: process.pid), reason: "windowNotPresent")
         let decision = ClaimDecision(producerID: producer, generation: first, skipped: [skip])
-        let early = await session.acknowledge([decision], revision: accepted.revision - 1)
-        XCTAssertEqual(early, [])
+        let decisions = [decision]
+        let early = await session.acknowledge(decisions, revision: accepted.revision - 1)
+        XCTAssertEqual(early.publishedCount, 0)
+        XCTAssertFalse(early.needsRetry)
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.acknowledgement(producer)))
 
-        let published = await session.acknowledge([decision], revision: accepted.revision)
-        XCTAssertEqual(published, [producer])
+        let published = await session.acknowledge(decisions, revision: accepted.revision)
+        XCTAssertEqual(published.publishedCount, decisions.count)
+        XCTAssertFalse(published.needsRetry)
         try verifyReceipt(paths, producer: producer, session: session.id, generation: first, process: process)
 
         try publish(
@@ -154,8 +157,9 @@ final class ClaimSessionTests: XCTestCase {
         let replaced = await session.reconcile()
         XCTAssertEqual(replaced.producers.first?.generation, second)
         XCTAssertEqual(replaced.revision, accepted.revision + 1)
-        let stale = await session.acknowledge([decision], revision: replaced.revision)
-        XCTAssertEqual(stale, [])
+        let stale = await session.acknowledge(decisions, revision: replaced.revision)
+        XCTAssertEqual(stale.publishedCount, 0)
+        XCTAssertFalse(stale.needsRetry)
 
         try publish(
             document(session: session.id, producer: producer, process: process, generation: first),
@@ -221,6 +225,29 @@ final class ClaimSessionTests: XCTestCase {
         let afterUnknownProtocol = await session.reconcile()
         XCTAssertEqual(afterUnknownProtocol, accepted)
 
+        await session.close()
+    }
+
+    func testUnavailableClaimsDirectoryDoesNotWithdrawALiveProducer() async throws {
+        let root = makeRoot()
+        let paths = ClaimPaths(root: root)
+        let session = try await ClaimSession.open(root: root) { _ in }
+        let producer = UUID()
+        try publish(
+            document(session: session.id, producer: producer, process: currentProcess(), generation: 1),
+            producer: producer, root: root
+        )
+        let accepted = await session.reconcile()
+        XCTAssertEqual(accepted.producers.map(\.producerID), [producer])
+        let saved = paths.claims + ".saved"
+        try FileManager.default.moveItem(atPath: paths.claims, toPath: saved)
+        let unavailable = await session.reconcile()
+        XCTAssertEqual(unavailable, accepted)
+        try FileManager.default.moveItem(atPath: saved, toPath: paths.claims)
+        try FileManager.default.removeItem(atPath: paths.claims + "/" + producer.uuidString + ".json")
+        let withdrawn = await session.reconcile()
+        XCTAssertTrue(withdrawn.producers.isEmpty)
+        XCTAssertEqual(withdrawn.revision, accepted.revision + 1)
         await session.close()
     }
 

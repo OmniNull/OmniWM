@@ -127,8 +127,8 @@ enum ClaimFile {
         return ClaimDescriptor(raw: raw)
     }
 
-    static func names(in directory: String) -> [String] {
-        (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+    static func names(in directory: String) -> [String]? {
+        try? FileManager.default.contentsOfDirectory(atPath: directory)
     }
 
     static func stamp(_ path: String) -> ClaimFileStamp? {
@@ -191,7 +191,7 @@ enum ClaimFile {
     }
 
     static func discardOwnedFiles(in directory: String) {
-        for name in names(in: directory) where isAcknowledgement(name) {
+        for name in names(in: directory) ?? [] where isAcknowledgement(name) {
             let path = directory + "/" + name
             var info = stat()
             guard Darwin.lstat(path, &info) == 0,

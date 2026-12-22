@@ -183,70 +183,75 @@ extension IPCJSONWriter {
         end(125)
     }
 
-    mutating func value(_ value: borrowing IPCResult.Payload) throws {
-        switch value {
-        case let .pong(payload):
-            try self.value(payload)
-        case let .version(payload):
-            try self.value(payload)
-        case let .capture(payload):
-            try self.value(payload)
-        case let .workspaceBar(payload):
-            try self.value(payload)
-        case let .activeWorkspace(payload):
-            try self.value(payload)
-        case let .focusedMonitor(payload):
-            try self.value(payload)
-        case let .apps(payload):
-            try self.value(payload)
-        case let .focusedWindow(payload):
-            try self.value(payload)
-        case let .windows(payload):
-            try self.value(payload)
-        case let .workspaces(payload):
-            try self.value(payload)
-        case let .displays(payload):
-            try self.value(payload)
-        case let .rules(payload):
-            try self.value(payload)
-        case let .ruleActions(payload):
-            try self.value(payload)
-        case let .queries(payload):
-            try self.value(payload)
-        case let .commands(payload):
-            try self.value(payload)
-        case let .subscriptions(payload):
-            try self.value(payload)
-        case let .capabilities(payload):
-            try self.value(payload)
-        case let .subscribed(payload):
-            try self.value(payload)
-        case let .windowMarks(payload):
-            try self.value(payload)
-        case let .windowGather(payload):
-            try self.value(payload)
-        case let .metrics(payload):
-            try self.value(payload)
-        case let .shellWidgets(payload):
-            try self.value(payload)
-        case let .dwindleTree(payload):
-            try self.value(payload)
-        case let .inactiveDimming(payload):
-            try self.value(payload)
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCResult) throws {
+    mutating func value(_ value: borrowing IPCExternalClaimsDisplay) throws {
         begin(123)
         var first = true
-        self.key("kind", &first)
-        try self.value(value.kind)
-        self.key("payload", &first)
-        try self.value(value.payload)
+        self.key("id", &first)
+        try self.value(value.id)
+        if let fieldValue = value.uuid {
+            self.key("uuid", &first)
+            try self.value(fieldValue)
+        }
         end(125)
     }
 
-    mutating func value(_ value: borrowing IPCResponseStatus) throws {
-        try self.value(value.rawValue)
+    mutating func value(_ value: borrowing [IPCExternalClaimsDisplay]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCExternalClaimsWindow) throws {
+        begin(123)
+        var first = true
+        self.key("id", &first)
+        try self.value(value.id)
+        self.key("ownerPID", &first)
+        try self.value(value.ownerPID)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCExternalClaimsWindow]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCExternalClaimsProducer) throws {
+        begin(123)
+        var first = true
+        self.key("displayReservations", &first)
+        try self.value(value.displayReservations)
+        self.key("displays", &first)
+        try self.value(value.displays)
+        self.key("generation", &first)
+        try self.value(value.generation)
+        self.key("id", &first)
+        try self.value(value.id)
+        if let fieldValue = value.name {
+            self.key("name", &first)
+            try self.value(fieldValue)
+        }
+        self.key("ownerReservations", &first)
+        try self.value(value.ownerReservations)
+        self.key("pid", &first)
+        try self.value(value.pid)
+        self.key("windows", &first)
+        try self.value(value.windows)
+        end(125)
     }
 }

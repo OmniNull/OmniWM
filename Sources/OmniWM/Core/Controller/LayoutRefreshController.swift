@@ -44,6 +44,7 @@ import QuartzCore
     }
 
     var layoutState = LayoutRefreshState()
+    var parkingObstacles: [ExternalDisplayBounds] = []
     var carriedWindowDrawStamp: CarriedWindowDrawStamp?
     private var layoutBuildMetrics = LayoutBuildMetrics()
     var displayTickMetrics = DisplayTickMetrics()

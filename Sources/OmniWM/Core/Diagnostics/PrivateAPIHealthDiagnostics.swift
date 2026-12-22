@@ -407,11 +407,14 @@ extension PrivateAPIHealthDiagnostics {
 
 @MainActor
 extension WMController {
+    func permitsForeignWindowProbe(_ info: WindowServerInfo) -> Bool {
+        workspaceManager.entry(forWindowId: Int(info.id)) == nil
+            && axEventHandler.externalAdmission?.holdsWindow(id: info.id, ownerPID: info.pid) != true
+    }
+
     @discardableResult
     func runPrivateAPIProbe() async -> PrivateAPIProbeReport {
-        let report = await PrivateAPIHealthDiagnostics.runProbe {
-            workspaceManager.entry(forWindowId: Int($0.id)) == nil
-        }
+        let report = await PrivateAPIHealthDiagnostics.runProbe(foreignWindowEligibility: permitsForeignWindowProbe)
         if let wid = report.foreign?.targetWid,
            let entry = workspaceManager.entry(forWindowId: Int(wid))
         {

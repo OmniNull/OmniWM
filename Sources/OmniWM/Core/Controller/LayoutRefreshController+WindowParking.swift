@@ -10,6 +10,40 @@ extension LayoutRefreshController {
         let frame: CGRect
     }
 
+    func updateParkingObstacles(_ displays: [ExternalDisplayBounds]) {
+        guard parkingObstacles != displays else { return }
+        parkingObstacles = displays
+        guard !displays.isEmpty, let controller else { return }
+        let manager = controller.workspaceManager
+        controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
+        var displaced: [(WindowToken, CGRect)] = []
+        manager.windowQueries.forEachEntry(&displaced) { matches, entry in
+            guard entry.hiddenState != nil, entry.axRef != nil,
+                  let frame = controller.axManager.parkTargetFrame(for: entry.windowId),
+                  displays.contains(where: { $0.appKit.intersects(frame) })
+            else { return }
+            matches.append((entry.token, frame))
+        }
+        for (token, frame) in displaced {
+            guard let entry = manager.entry(for: token), let hidden = entry.hiddenState,
+                  let monitor = manager.monitor(for: entry.workspaceId),
+                  !manager.isWindowSuppressedByMacOS(entry),
+                  !controller.axManager.macOSHiddenAppPIDs.contains(entry.pid),
+                  !manager.spaceTopology.isWindowOnKnownInactiveSpace(entry.windowId),
+                  !controller.isManagedWindowSuspendedForNativeFullscreen(token)
+            else { continue }
+            let reason: HideReason = switch hidden.reason {
+            case .scratchpad: .scratchpad
+            case .layoutTransient: .layoutTransient
+            case .workspaceInactive: .workspaceInactive
+            }
+            hideWindow(
+                entry, monitor: monitor, side: hidden.offscreenSide ?? preferredHideSide(for: monitor),
+                reason: reason, observedFrame: frame
+            )
+        }
+    }
+
     func repairWorkspaceInactivePark(for entry: WindowState, observedFrame: CGRect) {
         guard let controller,
               entry.layoutReason == .standard,

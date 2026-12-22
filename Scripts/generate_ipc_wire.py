@@ -120,7 +120,7 @@ def payload_root(typ):
             cases = ['        switch value {']
             for (case, pt) in payloads:
                 generate(pt)
-                cases += [f'        case let .{case}(payload):', '            try self.value(payload)']
+                cases.append(f'        case let .{case}(payload): try self.value(payload)')
             overload(typ + '.Payload', cases + ['        }'])
             body += ['        self.key("payload", &first)', '        try self.value(value.payload)']
         else:

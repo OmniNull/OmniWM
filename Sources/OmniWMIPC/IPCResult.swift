@@ -28,6 +28,7 @@ public enum IPCResultKind: String, Codable, Equatable, Sendable {
     case shellWidgets = "shell-widgets"
     case dwindleTree = "dwindle-tree"
     case inactiveDimming = "inactive-dimming"
+    case externalClaims = "external-claims"
 }
 
 public struct IPCPingResult: Codable, Equatable, Sendable {
@@ -86,6 +87,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case shellWidgets(IPCShellWidgetsQueryResult)
         case dwindleTree(IPCDwindleTreeQueryResult)
         case inactiveDimming(IPCInactiveDimmingQueryResult)
+        case externalClaims(IPCExternalClaimsQueryResult)
     }
 
     public let kind: IPCResultKind
@@ -192,6 +194,10 @@ public struct IPCResult: Codable, Equatable, Sendable {
         self.init(kind: .inactiveDimming, payload: .inactiveDimming(inactiveDimming))
     }
 
+    public init(externalClaims: IPCExternalClaimsQueryResult) {
+        self.init(kind: .externalClaims, payload: .externalClaims(externalClaims))
+    }
+
     private enum CodingKeys: String, CodingKey {
         case kind
         case payload
@@ -229,6 +235,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case .metrics: payload = try .metrics(decoded())
         case .dwindleTree: payload = try .dwindleTree(decoded())
         case .inactiveDimming: payload = try .inactiveDimming(decoded())
+        case .externalClaims: payload = try .externalClaims(decoded())
         }
     }
 
@@ -261,6 +268,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case let .metrics(payload): try container.encode(payload, forKey: .payload)
         case let .dwindleTree(payload): try container.encode(payload, forKey: .payload)
         case let .inactiveDimming(payload): try container.encode(payload, forKey: .payload)
+        case let .externalClaims(payload): try container.encode(payload, forKey: .payload)
         }
     }
 }

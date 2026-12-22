@@ -219,6 +219,7 @@ extension ClaimWire {
     }
 
     static func unique<Element: Hashable>(_ elements: [Element]) -> [Element] {
+        guard elements.count > 1 else { return elements }
         var seen = Set<Element>(minimumCapacity: elements.count)
         return elements.filter { seen.insert($0).inserted }
     }
@@ -303,6 +304,28 @@ private struct WireDocument: Decodable {
     let windows: [Window]?
     let windowOwnerReservations: [OwnerReservation]?
 
+    private func reservations<Input, Entry: Equatable>(
+        _ entries: [Input], claim: (Input) -> Entry?, token: (Entry) -> String
+    ) -> [Entry]? {
+        var result: [Entry] = []
+        result.reserveCapacity(entries.count)
+        var positions: [String: Int] = [:]
+        if entries.count > 1 { positions.reserveCapacity(entries.count) }
+        for entry in entries {
+            guard let value = claim(entry) else { return nil }
+            if entries.count > 1 {
+                let key = token(value)
+                if let index = positions[key] {
+                    guard result[index] == value else { return nil }
+                    continue
+                }
+                positions[key] = result.count
+            }
+            result.append(value)
+        }
+        return result
+    }
+
     func validated(producerID: UUID) -> ProducerClaims? {
         let reservationEntries = displayReservations ?? []
         let displayEntries = displays ?? []
@@ -314,14 +337,13 @@ private struct WireDocument: Decodable {
               ownerEntries.count <= ClaimWire.maximumWindows,
               producer.name.map(ClaimWire.isBounded) ?? true
         else { return nil }
-        let claimedReservations = reservationEntries.compactMap(\.claim)
+        guard let claimedReservations = reservations(reservationEntries, claim: { $0.claim }, token: { $0.token }),
+              let claimedOwners = reservations(ownerEntries, claim: { $0.claim }, token: { $0.token })
+        else { return nil }
         let claimedDisplays = displayEntries.compactMap(\.claim)
         let claimedWindows = windowEntries.compactMap(\.claim)
-        let claimedOwners = ownerEntries.compactMap(\.claim)
-        guard claimedReservations.count == reservationEntries.count,
-              claimedDisplays.count == displayEntries.count,
-              claimedWindows.count == windowEntries.count,
-              claimedOwners.count == ownerEntries.count
+        guard claimedDisplays.count == displayEntries.count,
+              claimedWindows.count == windowEntries.count
         else { return nil }
         return ProducerClaims(
             producerID: producerID,
@@ -332,10 +354,10 @@ private struct WireDocument: Decodable {
             ),
             name: producer.name,
             generation: generation,
-            displayReservations: ClaimWire.unique(claimedReservations),
+            displayReservations: claimedReservations,
             displays: ClaimWire.unique(claimedDisplays),
             windows: ClaimWire.unique(claimedWindows),
-            ownerReservations: ClaimWire.unique(claimedOwners)
+            ownerReservations: claimedOwners
         )
     }
 }

@@ -41,7 +41,11 @@ struct ClaimedWindows: ~Copyable {
     var byID: [UInt32: WindowToken] = [:]
     var requested: Set<WindowToken> = []
     var retired: [WindowToken: Set<UUID>] = [:]
-    var owners: [ClaimReservationKey: ClaimProcess] = [:]
+    struct OwnerBinding {
+        let instance: ClaimProcess?
+    }
+
+    var owners: [ClaimReservationKey: OwnerBinding] = [:]
     var ownerPIDs: Set<pid_t> = []
     var released: [WindowToken: AXWindowRef] = [:]
 }
@@ -58,7 +62,7 @@ extension ClaimedWindow {
 
 extension ExternalClaims {
     func updateOwners(_ snapshot: ClaimSnapshot, outcomes: inout ClaimOutcomes) {
-        var next: [ClaimReservationKey: ClaimProcess] = [:]
+        var next: [ClaimReservationKey: ClaimedWindows.OwnerBinding] = [:]
         var instances: [pid_t: ClaimProcess] = [:]
         windows.ownerPIDs.removeAll(keepingCapacity: true)
         for producer in snapshot.producers {
@@ -66,8 +70,9 @@ extension ExternalClaims {
                 let key = ClaimReservationKey(producer: producer.producerID, token: owner.token)
                 let instance = instances[owner.ownerPID] ?? platform.process(owner.ownerPID)
                 instances[owner.ownerPID] = instance
-                next[key] = windows.owners[key] ?? instance
-                guard let instance, next[key] == instance else {
+                let binding = windows.owners[key] ?? .init(instance: instance)
+                next[key] = binding
+                guard let instance, binding.instance == instance else {
                     outcomes.refuse(key.producer, .reservation(token: key.token), "ownerInstanceUnavailable")
                     continue
                 }
@@ -79,7 +84,7 @@ extension ExternalClaims {
 
     func hasOwner(_ pid: pid_t) -> Bool {
         guard windows.ownerPIDs.contains(pid), let instance = platform.process(pid) else { return false }
-        return windows.owners.values.contains(instance)
+        return windows.owners.values.contains { $0.instance == instance }
     }
 
     private func updateRequests(_ snapshot: ClaimSnapshot) -> Set<UInt32> {
@@ -202,9 +207,10 @@ extension ExternalClaims {
         var binding = ClaimedWindows.Binding(ref: ref)
         if provisional, let revision = snapshot?.revision {
             binding.provisionalRevision = revision
-            binding.expiry = Task { [weak self, wait = platform.waitForExpiry] in
+            binding.expiry = Task { [weak self, wait = platform.wait] in
                 do { try await wait(ClaimWire.provisionalHoldLimit) } catch { return }
-                guard let self, self.windows.bindings[token]?.provisionalRevision == revision else { return }
+                guard !Task.isCancelled, let self,
+                      self.windows.bindings[token]?.provisionalRevision == revision else { return }
                 self.windows.bindings[token]?.provisionalRevision = nil
                 self.requestApplication()
             }
