@@ -171,15 +171,17 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
     func testRateLimitReportsItsResetAndTheNextCheckStillReachesGitHub() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
-        let reset = Date(timeIntervalSince1970: 4_102_444_800)
-        let headers = ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4102444800"]
-        for (canary, path) in [(false, "releases/latest"), (true, "git/matching-refs/tags/canary-")] {
-            try respond(to: path, in: service, with: [:], status: 403, headers: headers)
-            do {
-                _ = try await service.fetchLatestRelease(forCanary: canary)
-                XCTFail("Expected a rate limit error")
-            } catch let error as CommunityGitHubBudget.Throttled {
-                XCTAssertEqual(error.until, reset)
+        let reset = Date.distantFuture
+        let headers = ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(Int(reset.timeIntervalSince1970))]
+        for status in [403, 429] {
+            for (canary, path) in [(false, "releases/latest"), (true, "git/matching-refs/tags/canary-")] {
+                try respond(to: path, in: service, with: [:], status: status, headers: headers)
+                do {
+                    _ = try await service.fetchLatestRelease(forCanary: canary)
+                    XCTFail("Expected a rate limit error")
+                } catch let error as CommunityGitHubBudget.Throttled {
+                    XCTAssertEqual(error.until, reset)
+                }
             }
         }
 

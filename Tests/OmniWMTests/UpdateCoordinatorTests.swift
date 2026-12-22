@@ -438,7 +438,7 @@ final class UpdateCoordinatorTests: XCTestCase {
     }
 
     func testRateLimitedAutomaticCheckDoesNotUseUpTheDailyCheck() async {
-        let throttled = CommunityGitHubBudget.Throttled(until: Date(timeIntervalSince1970: 4_102_444_800))
+        let throttled = CommunityGitHubBudget.Throttled(until: .distantFuture)
         let failures: [(any Error, Bool)] = [(throttled, false), (UpdateCoordinatorError.badStatus(500), true)]
         for (failure, countsAsChecked) in failures {
             let window = WindowStub()
@@ -455,7 +455,7 @@ final class UpdateCoordinatorTests: XCTestCase {
         let window = WindowStub()
         let reported = expectation(description: "Rate limit reported")
         window.onEvent = { reported.fulfill() }
-        let throttled = CommunityGitHubBudget.Throttled(until: Date(timeIntervalSince1970: 4_102_444_800))
+        let throttled = CommunityGitHubBudget.Throttled(until: .distantFuture)
         let (coordinator, _) = makeCoordinator(window: window, canary: false, failure: throttled)
 
         coordinator.checkForUpdatesManually()
