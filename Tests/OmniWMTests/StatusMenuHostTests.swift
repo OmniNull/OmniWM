@@ -41,6 +41,20 @@ final class StatusMenuHostTests: XCTestCase {
         assertSeparatorsOnlySplitSections(menu)
     }
 
+    func testEveryRowKeepsItsIconVisible() throws {
+        let fixture = StatusMenuHostFixture()
+        defer { fixture.cleanup() }
+        let menu = try fixture.openMenu()
+        let rows = (menu.items + menu.items.flatMap { $0.submenu?.items ?? [] })
+            .filter { !$0.isSeparatorItem && !$0.isSectionHeader && $0.view == nil }
+
+        XCTAssertFalse(rows.isEmpty)
+        for row in rows {
+            XCTAssertNotNil(row.image, row.title)
+            if #available(macOS 27.0, *) { XCTAssertEqual(row.preferredImageVisibility, .visible, row.title) }
+        }
+    }
+
     func testControlsShowTheirStateAndHelpFollowsTheSetting() throws {
         let fixture = StatusMenuHostFixture()
         defer { fixture.cleanup() }

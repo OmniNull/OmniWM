@@ -287,7 +287,7 @@ extension StatusMenuHost {
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: #selector(select(_:)), keyEquivalent: "")
         item.target = self
-        item.image = Self.symbol(icon, tint: tint)
+        Self.setIcon(Self.symbol(icon, tint: tint), on: item)
         item.tag = actions.count
         actions.append(perform)
         return item
@@ -312,7 +312,7 @@ extension StatusMenuHost {
 
     private func infoItem(_ title: String, image: NSImage?) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.image = image
+        Self.setIcon(image, on: item)
         item.isEnabled = false
         return item
     }
@@ -329,9 +329,15 @@ extension StatusMenuHost {
     private func submenuItem(_ item: StatusMenuItem, sections: @autoclosure () -> [[NSMenuItem]]) -> NSMenuItem? {
         guard model.isMenuItemVisible(item) else { return nil }
         let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-        menuItem.image = Self.symbol(item.icon)
+        Self.setIcon(Self.symbol(item.icon), on: menuItem)
         menuItem.submenu = menu(sections: sections())
         return menuItem
+    }
+
+    // macOS 27 hides menu item images unless an item asks for them.
+    private static func setIcon(_ image: NSImage?, on item: NSMenuItem) {
+        item.image = image
+        if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
     }
 
     private static func symbol(_ name: String, tint: NSColor? = nil) -> NSImage? {
