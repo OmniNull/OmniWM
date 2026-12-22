@@ -412,7 +412,7 @@ struct WelcomeView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
-            DisclosureGroup("Customise") {
+            SettingsDisclosure("Customise") {
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("Primary controls", selection: $setup.preset.mouseFirst) {
                         Text("Mouse first").tag(true)
@@ -426,7 +426,6 @@ struct WelcomeView: View {
                     .pickerStyle(.segmented)
                     Toggle("Enable animations", isOn: $setup.preset.animations)
                 }
-                .padding(.top, 8)
             }
         }
     }

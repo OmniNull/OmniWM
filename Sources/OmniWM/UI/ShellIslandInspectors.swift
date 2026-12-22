@@ -81,7 +81,7 @@ struct ShellIslandInspector: View {
         }
         if editor.declaresIslandRoot(ShellDesktopEditor.islandMotionKeys) {
             Section {
-                DisclosureGroup("Advanced Motion") {
+                SettingsDisclosure("Advanced Motion") {
                     ShellIslandOptionRows(editor: editor, keys: ShellDesktopEditor.islandMotionKeys)
                 }
             }
@@ -140,7 +140,7 @@ struct ShellIslandPlacementInspector: View {
                     Text("Show Island").tag("show")
                 }
                 if island.sizing == .fixed {
-                    DisclosureGroup("Advanced Surface Size") {
+                    SettingsDisclosure("Advanced Surface Size") {
                         envelope("Maximum Width", key: "width", value: island.width)
                         envelope("Maximum Height", key: "height", value: island.height)
                         SettingsCaption(
