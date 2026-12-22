@@ -60,8 +60,7 @@ final class StatusMenuHost: NSObject, NSMenuDelegate {
     }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-        guard model.settings.statusMenu.showControlHelp else { return }
-        controlExample.highlight(item, in: menu)
+        controlExample.highlight(model.settings.statusMenu.showControlHelp ? item : nil, in: menu)
     }
 
     private static func present(_ menu: NSMenu, from anchor: StatusMenuAnchor) {

@@ -108,6 +108,22 @@ final class StatusMenuHostTests: XCTestCase {
         XCTAssertNil(example.frame, "Closing the menu must remove its example")
     }
 
+    func testTurningControlHelpOffHidesAnExampleAlreadyShown() throws {
+        let fixture = StatusMenuHostFixture()
+        defer { fixture.cleanup() }
+        let menu = try fixture.openMenu()
+        let example = fixture.host.controlExample
+        let visible = try XCTUnwrap(NSScreen.main).visibleFrame
+        let menuFrame = CGRect(x: visible.midX - 113, y: visible.maxY - 600, width: 226, height: 600)
+        example.show(.focusFollowsMouse, row: menuFrame, menu: menuFrame)
+        XCTAssertNotNil(example.frame)
+
+        fixture.model.settings.statusMenu.showControlHelp = false
+        fixture.host.menu(menu, willHighlight: menu.item(withTitle: StatusMenuControl.focusCrossesMonitorAtEdge.label))
+
+        XCTAssertNil(example.frame)
+    }
+
     func testExampleMovesToTheSideWithRoom() {
         let visible = CGRect(x: 0, y: 0, width: 1440, height: 870)
         let size = CGSize(width: 240, height: 220)
