@@ -83,14 +83,17 @@ final class UpdateCoordinatorTests: XCTestCase {
     private final class ReleaseStub: GitHubReleaseFetching {
         let release: GitHubRelease?
         let expectedCanary: Bool
+        let failure: (any Error)?
 
-        init(_ release: GitHubRelease?, expectedCanary: Bool) {
+        init(_ release: GitHubRelease?, expectedCanary: Bool, failure: (any Error)? = nil) {
             self.release = release
             self.expectedCanary = expectedCanary
+            self.failure = failure
         }
 
         func fetchLatestRelease(forCanary: Bool) async throws -> GitHubRelease? {
             XCTAssertEqual(forCanary, expectedCanary)
+            if let failure { throw failure }
             return release
         }
     }
@@ -102,6 +105,7 @@ final class UpdateCoordinatorTests: XCTestCase {
         var configuration: UpdatePopupConfiguration?
         var onEvent: (() -> Void)?
         var alertTitle: String?
+        var alertMessage: String?
 
         func show(configuration: UpdatePopupConfiguration) {
             self.configuration = configuration
@@ -433,10 +437,38 @@ final class UpdateCoordinatorTests: XCTestCase {
         XCTAssertNil(coordinator.startAutomaticChecks { _ in XCTFail("A second start runs nothing") })
     }
 
+    func testRateLimitedAutomaticCheckDoesNotUseUpTheDailyCheck() async {
+        let throttled = CommunityGitHubBudget.Throttled(until: Date(timeIntervalSince1970: 4_102_444_800))
+        let failures: [(any Error, Bool)] = [(throttled, false), (UpdateCoordinatorError.badStatus(500), true)]
+        for (failure, countsAsChecked) in failures {
+            let window = WindowStub()
+            let (coordinator, runtime) = makeCoordinator(window: window, canary: false, failure: failure)
+
+            await coordinator.startAutomaticChecks { _ in }?.value
+
+            XCTAssertEqual(runtime.updaterLastCheckedAt != nil, countsAsChecked)
+            XCTAssertNil(window.alertTitle)
+        }
+    }
+
+    func testManualCheckReportsWhenTheRateLimitResets() async {
+        let window = WindowStub()
+        let reported = expectation(description: "Rate limit reported")
+        window.onEvent = { reported.fulfill() }
+        let throttled = CommunityGitHubBudget.Throttled(until: Date(timeIntervalSince1970: 4_102_444_800))
+        let (coordinator, _) = makeCoordinator(window: window, canary: false, failure: throttled)
+
+        coordinator.checkForUpdatesManually()
+        await fulfillment(of: [reported], timeout: failureBound)
+
+        XCTAssertEqual(window.alertTitle, "Could Not Check for Updates")
+        XCTAssertEqual(window.alertMessage, throttled.localizedDescription)
+    }
+
     private func makeCoordinator(
         window: WindowStub, canary: Bool, noRelease: Bool = false,
         currentVersion: (() -> String?)? = nil, copiedCommand: @escaping (String) -> Void = { _ in },
-        archive: ReleaseArchive? = nil, installer: InstallerStub = InstallerStub()
+        archive: ReleaseArchive? = nil, installer: InstallerStub = InstallerStub(), failure: (any Error)? = nil
     ) -> (UpdateCoordinator, RuntimeStateStore) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
@@ -447,12 +479,14 @@ final class UpdateCoordinatorTests: XCTestCase {
         )
         var release = makeRelease(canary ? nextCanaryTag : "v0.8.0", published: 200)
         release.archive = archive
-        let service = ReleaseStub(noRelease ? nil : release, expectedCanary: canary)
+        let service = ReleaseStub(noRelease ? nil : release, expectedCanary: canary, failure: failure)
         return (UpdateCoordinator(
             settings: settings, runtimeState: runtime, releaseService: service,
             currentVersionProvider: currentVersion ?? { canary ? installedCanaryTag : "0.7.6" },
             windowController: window,
-            infoAlertPresenter: { title, _ in window.alertTitle = title
+            infoAlertPresenter: { title, message in
+                window.alertTitle = title
+                window.alertMessage = message
                 window.onEvent?()
             },
             openURL: { _ in }, copyCommandToPasteboard: copiedCommand, installer: installer

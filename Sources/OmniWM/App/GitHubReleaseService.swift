@@ -47,12 +47,13 @@ struct GitHubReleaseService: GitHubReleaseFetching, Sendable {
     }
 
     private func fetch(_ url: URL) async throws -> Data {
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        var configuredRequest = URLRequest(url: url)
+        configuredRequest.httpMethod = "GET"
+        configuredRequest.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        configuredRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        let request = configuredRequest
 
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await CommunityGitHubBudget().perform { try await session.data(for: request) }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw UpdateCoordinatorError.invalidResponse
         }
