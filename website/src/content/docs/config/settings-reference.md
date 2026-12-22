@@ -412,14 +412,14 @@ If workspace information is unavailable, the item falls back to the OmniWM icon;
 
 ## statusMenu
 
-Contents of the OmniWM status menu panel (the dropdown on OmniWM's menu bar item). All keys are optional.
+Contents of the OmniWM status menu (the menu on OmniWM's menu bar item). All keys are optional.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `showControls` | boolean | `true` | Master switch for the CONTROLS grid and its help card. |
-| `showControlHelp` | boolean | `true` | Shows the description card under the controls grid. Has no effect while `showControls` is off. |
+| `showControls` | boolean | `true` | Master switch for the Controls section and its example cards. |
+| `showControlHelp` | boolean | `true` | Shows a card beside the highlighted control with a description and a looping illustration. Has no effect while `showControls` is off. |
 | `showMenuItems` | boolean | `true` | Master switch for OmniWM's own rows: Show Hidden Icons, Settings, App Rules, Open Shell Folder, Community, Check for Updates…, Advanced, Diagnostics, Help & Links, Omni Sponsors. Quit OmniWM always stays. |
-| `hiddenControls` | string array | `{}` | Control tiles to hide individually: `bordersEnabled`, `workspaceBarEnabled`, `preventSleepEnabled`, `focusFollowsMouse`, `focusCrossesMonitorAtEdge`, `moveMouseToFocusedWindow`, `focusFollowsWindowToMonitor`, `moveCrossesMonitorAtEdge`, `mouseWarpEnabled`, `hiddenBarEnabled`, `inactiveDimmingEnabled`. |
+| `hiddenControls` | string array | `{}` | Controls to hide individually: `bordersEnabled`, `workspaceBarEnabled`, `preventSleepEnabled`, `focusFollowsMouse`, `focusCrossesMonitorAtEdge`, `moveMouseToFocusedWindow`, `focusFollowsWindowToMonitor`, `moveCrossesMonitorAtEdge`, `mouseWarpEnabled`, `hiddenBarEnabled`, `inactiveDimmingEnabled`. |
 | `hiddenMenuItems` | string array | `{}` | OmniWM rows to hide individually: `hiddenIcons`, `settings`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks`, `sponsors`. |
 
 The master switches and the per-item arrays are independent: turning a master off hides the group without changing the individual choices, so turning it back on restores exactly the previous selection. Unknown ids are ignored.
