@@ -283,8 +283,17 @@ final class MonitorOverrideLuauTests: XCTestCase {
             let bounds = try XCTUnwrap(matches.first, "Missing \(title)")
             let y = view.isFlipped ? view.bounds.maxY - bounds.midY * view.bounds.height
                 : view.bounds.minY + bounds.midY * view.bounds.height
-            let x = view.bounds.minX + (disclosure ? bounds.maxX : bounds.midX) * view.bounds.width
-            let point = view.convert(NSPoint(x: disclosure ? x + 40 : x, y: y), to: nil)
+            let x: CGFloat
+            if disclosure {
+                let titleEnd = view.bounds.minX + bounds.maxX * view.bounds.width
+                let titleHeight = bounds.height * view.bounds.height
+                let remainingWidth = view.bounds.maxX - titleEnd
+                XCTAssertGreaterThan(remainingWidth, 0)
+                x = titleEnd + min(titleHeight, remainingWidth / 2)
+            } else {
+                x = view.bounds.minX + bounds.midX * view.bounds.width
+            }
+            let point = view.convert(NSPoint(x: x, y: y), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
                     with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
