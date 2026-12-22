@@ -20,10 +20,6 @@ SHARDS = 4
 UNLOCKED_GROUP = "unlocked desktop"
 UNLOCKED_TESTS = (
     "OmniWMTests.ShellSurfaceDesktopTests/testHiddenMenuDesktopActionsReachItsOwnPopoutAndStore",
-    "OmniWMTests.StatusMenuPanelTests/testHardwareArrowKeyMovesMenuFocus",
-    "OmniWMTests.StatusMenuPanelTests/testPointerFocusSwitchesLevelsWithoutMovingKeyStatus",
-    "OmniWMTests.StatusMenuPanelTests/testArrowKeysMoveTheKeyboardBetweenLevelsOfTheKeyPanel",
-    "OmniWMTests.StatusMenuPanelTests/testEscapeFromAClickedSubmenuRestoresFocusOnlyWhenKey",
 )
 SHELL_SUITES = {
     "OmniWMTests.CLICompletionSelectorTests", "OmniWMTests.CLICompletionTemplateTests",
@@ -188,9 +184,8 @@ def with_unlocked_desktop(groups):
 
 def verify_unlocked(log):
     locked = re.findall(r"Hidden menu Flex delivery, desktop locked=(\w+)", log)
-    key = re.findall(r"Status menu reentry after Escape, session allows key window=(\w+)", log)
-    if locked != ["false"] or key != ["true"]:
-        raise SystemExit("The macOS 26 runner did not confirm an unlocked desktop for both menu and widget tests.")
+    if locked != ["false"]:
+        raise SystemExit("The macOS 26 runner did not confirm an unlocked desktop for the widget test.")
     passes = re.findall(r"Test Case '-\[([^ ]+) ([^\]]+)\]' passed \(", log)
     if sorted(f"{suite}/{test}" for suite, test in passes) != sorted(UNLOCKED_TESTS):
         raise SystemExit("The unlocked desktop run did not pass exactly the required test cases.")

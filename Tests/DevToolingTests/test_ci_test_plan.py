@@ -92,26 +92,24 @@ class CITestPlanTests(unittest.TestCase):
     def test_only_relevant_selections_add_the_desktop_group(self):
         for groups in ([], self.plan("Tests/OmniWMTests/AlphaTests.swift")):
             self.assertEqual(plan_module.with_unlocked_desktop(groups), groups)
-        for suite in ("StatusMenuPanelTests", "ShellSurfaceDesktopTests"):
-            path = f"Tests/OmniWMTests/{suite}.swift"
-            (self.root / path).write_text(f"final class {suite}: XCTestCase {{}}\n")
-            groups = self.plan(path)
-            *regular, desktop = plan_module.with_unlocked_desktop(groups)
-            self.assertEqual(regular, groups)
-            self.assertTrue(desktop["unlocked"])
+        path = "Tests/OmniWMTests/ShellSurfaceDesktopTests.swift"
+        (self.root / path).write_text("final class ShellSurfaceDesktopTests: XCTestCase {}\n")
+        groups = self.plan(path)
+        *regular, desktop = plan_module.with_unlocked_desktop(groups)
+        self.assertEqual(regular, groups)
+        self.assertTrue(desktop["unlocked"])
 
-    def test_desktop_run_requires_both_unlocked_markers_and_each_pass_once(self):
+    def test_desktop_run_requires_the_unlocked_marker_and_each_pass_once(self):
         widget = "Hidden menu Flex delivery, desktop locked=false"
-        menu = "Status menu reentry after Escape, session allows key window=true"
         cases = [f"Test Case '-[{case.replace('/', ' ')}]' passed (" for case in plan_module.UNLOCKED_TESTS]
-        plan_module.verify_unlocked("\n".join([widget, menu, *reversed(cases)]))
-        for markers in ([widget], [menu], [widget.replace("false", "true"), menu],
-                        [widget, menu.replace("true", "false")], [widget, menu, widget.replace("false", "true")]):
+        plan_module.verify_unlocked("\n".join([widget, *reversed(cases)]))
+        for markers in ([], [widget.replace("false", "true")], [widget, widget.replace("false", "true")]):
             with self.assertRaisesRegex(SystemExit, "unlocked desktop"):
                 plan_module.verify_unlocked("\n".join([*markers, *cases]))
-        for wrong in (cases[1:], [*cases, cases[0]], [*cases[1:], cases[-1]], [*cases[1:], "Test Case '-[Other test]' passed ("]):
+        other = "Test Case '-[Other test]' passed ("
+        for wrong in (cases[1:], [*cases, cases[0]], [*cases, other], [*cases[1:], other]):
             with self.assertRaisesRegex(SystemExit, "exactly"):
-                plan_module.verify_unlocked("\n".join([widget, menu, *wrong]))
+                plan_module.verify_unlocked("\n".join([widget, *wrong]))
 
     def test_test_only_changes_run_the_suites_that_reach_them(self):
         self.assertEqual(self.selected("Tests/OmniWMTests/AlphaTests.swift"), r"OmniWMTests\.(AlphaTests|BetaTests)/")

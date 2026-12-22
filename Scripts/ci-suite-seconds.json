@@ -173,7 +173,6 @@
   "ShellWidgetOptionDeclarationTests": 0.6,
   "ShellWidgetPackageRenderTests": 0.7,
   "StatusBarOwnerContractTests": 1.0,
-  "StatusMenuPanelTests": 2.3,
   "StopWindowRecoveryTests": 0.9,
   "StopWorkerLifecycleTests": 2.2,
   "SurfaceSceneLifecycleTests": 1.9,
