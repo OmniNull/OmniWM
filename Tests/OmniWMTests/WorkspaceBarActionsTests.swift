@@ -55,6 +55,25 @@ final class WorkspaceBarActionsTests: XCTestCase {
         }
     }
 
+    func testMovingAnInactiveWorkspaceIntoTheCurrentOneKeepsTheResidentFocused() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let manager = fixture.controller.workspaceManager
+        let resident = try addWindow(pid: 700_051, windowId: 51, to: fixture.ws1, fixture: fixture)
+        let moved = try addWindow(pid: 700_052, windowId: 52, to: fixture.ws2, fixture: fixture)
+        try select(resident, in: fixture.ws1, fixture: fixture)
+        let selection = manager.niriViewportState(for: fixture.ws1).selectedNodeId
+
+        fixture.controller.performWorkspaceBarMenuAction(
+            .moveAllWindows(from: fixture.ws2, to: fixture.ws1), barMonitorId: fixture.mainMonitor.id
+        )
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
+
+        XCTAssertEqual(manager.workspace(for: moved.id), fixture.ws1)
+        XCTAssertEqual(manager.selectedManagedToken, resident.id)
+        XCTAssertEqual(manager.niriViewportState(for: fixture.ws1).selectedNodeId, selection)
+        XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest)
+    }
+
     func testMenuMoveOfTheFocusedWindowRefocusesTheSourceWithoutWarping() async throws {
         let fixture = try makeFixture(followsFocus: false)
         let neighbor = try addWindow(pid: 700_004, windowId: 4, to: fixture.ws1, fixture: fixture)

@@ -72,13 +72,21 @@ final class WorkspaceBarMenuModelTests: XCTestCase {
     }
 
     func testWorkspaceMenuOffersFocusMoveRenameLayoutAndMonitorMove() {
-        let target = WorkspaceBarWorkspaceMenuTarget(id: ws2, monitorId: mainMonitor, isConfigured: true, layout: .niri)
+        let target = WorkspaceBarWorkspaceMenuTarget(
+            id: ws2, monitorId: mainMonitor, isConfigured: true, hasWindows: true, layout: .niri
+        )
         let items = WorkspaceBarMenuBuilder.workspaceMenu(for: target, facts: facts(focusedWorkspace: ws1))
 
         XCTAssertEqual(items.first, .action("Focus Workspace", .focusWorkspace(ws2)))
         XCTAssertEqual(action(items, titled: "Move Focused Window Here"), .action(
             "Move Focused Window Here",
             .moveFocusedWindow(toWorkspace: ws2)
+        ))
+        XCTAssertEqual(action(items, titled: "Move All Windows to Workspace"), .submenu(
+            "Move All Windows to Workspace", [
+                .header("Main"), .action("1", .moveAllWindows(from: ws2, to: ws1)),
+                .header("Side"), .action("3", .moveAllWindows(from: ws2, to: ws3))
+            ]
         ))
         XCTAssertEqual(action(items, titled: "Rename…"), .action("Rename…", .renameWorkspace(ws2)))
         XCTAssertEqual(action(items, titled: "Layout"), .submenu("Layout", [
@@ -96,9 +104,13 @@ final class WorkspaceBarMenuModelTests: XCTestCase {
             id: ws1,
             monitorId: mainMonitor,
             isConfigured: false,
+            hasWindows: false,
             layout: .niri
         )
         let items = WorkspaceBarMenuBuilder.workspaceMenu(for: target, facts: facts(displays: 1, focusedWorkspace: ws1))
+        XCTAssertEqual(action(items, titled: "Move All Windows to Workspace"), .submenu(
+            "Move All Windows to Workspace", [.action("2", .moveAllWindows(from: ws1, to: ws2))], isEnabled: false
+        ))
 
         XCTAssertEqual(action(items, titled: "Move Focused Window Here"), .action(
             "Move Focused Window Here",

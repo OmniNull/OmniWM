@@ -12,11 +12,13 @@ extension WorkspaceManager {
     func withBatchedCrossWorkspaceDrop(
         into targetWorkspaceId: WorkspaceDescriptor.ID,
         niriWorkspaceIds: [WorkspaceDescriptor.ID],
+        label: String = "cross_display_drop",
+        source: WMEventSource = .mouse,
         _ apply: (inout [WorkspaceDescriptor.ID: ViewportState]) -> [CrossWorkspaceDropAssignment]
     ) {
         var states = Dictionary(uniqueKeysWithValues: niriWorkspaceIds.map { ($0, niriViewportState(for: $0)) })
         commitWorldEvent(
-            .userCommand(workspaceId: targetWorkspaceId, label: "cross_display_drop", source: .mouse),
+            .userCommand(workspaceId: targetWorkspaceId, label: label, source: source),
             monitors: monitors,
             preMutate: {
                 let assignments = apply(&states)

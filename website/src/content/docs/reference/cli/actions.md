@@ -108,6 +108,7 @@ The output lists each ID with its status (`moved`, `unchanged`, `blocked`, `refu
 ```
 omniwmctl workspace focus-name <name>
 omniwmctl workspace move-to-monitor <workspace> <left|right|up|down> [--force]
+omniwmctl workspace move-windows <source> <destination>
 omniwmctl workspace rename <workspace> <display-name>
 ```
 
@@ -115,9 +116,14 @@ omniwmctl workspace rename <workspace> <display-name>
 |--------|-----------|-------------|
 | `focus-name` | `<name>` | Focus a workspace by raw workspace ID or unambiguous configured display name |
 | `move-to-monitor` | `<workspace> <left\|right\|up\|down> [--force]` | Move a workspace to an adjacent monitor |
+| `move-windows` | `<source> <destination>` | Move all workspace windows as a group, keeping existing windows in the destination |
 | `rename` | `<workspace> <display-name>` | Set or clear the workspace display name; an empty name restores the raw workspace ID. Returns `no_change` when the label already matches |
 
 Numeric inputs are resolved as raw workspace IDs first. Display-name lookup is a convenience path and fails when multiple workspaces share the same display name. A display name containing a newline is rejected with `invalid_arguments`, and a name starting with `--` cannot be set from the CLI.
+
+For example, `omniwmctl workspace move-windows 1 "Design"` moves the windows from workspace 1 into Design. The workspaces keep their names and monitor assignments. Niri columns keep their order and stacking, and Dwindle adds the incoming tree beside the existing tree. Moving between layouts converts columns and tab groups using the same order as cross-display dragging. Floating windows stay floating and scratchpads stay assigned to their slots.
+
+An empty source or a move to the same workspace returns `no_change`. If a window cannot safely move, for example during native fullscreen or a drag, the request returns `workspace_state_conflict` before moving any windows.
 
 Monitor direction is resolved relative to the named workspace's current monitor. Moving a visible workspace transfers its visibility to the destination monitor, and the source monitor selects another eligible workspace. Moving an inactive workspace normally makes it visible on the destination while leaving the source monitor's visible workspace unchanged. If the destination's visible workspace is the current interaction workspace, the moved workspace is assigned there but remains inactive, preserving that interaction instead of replacing it. This action does not swap the two visible workspaces.
 

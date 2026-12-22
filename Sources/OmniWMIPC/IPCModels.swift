@@ -4,7 +4,7 @@
 import Foundation
 
 public enum OmniWMIPCProtocol {
-    public static let version = 25
+    public static let version = 26
 }
 
 public struct IPCNoPayload: Codable, Equatable, Sendable {

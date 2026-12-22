@@ -123,6 +123,16 @@ extension IPCJSONWriter {
             self.key("workspaceTarget", &first)
             try self.value(target)
             end(125)
+        case let .moveWindows(target, destination):
+            begin(123)
+            var first = true
+            self.key("destination", &first)
+            try self.value(destination)
+            self.key("name", &first)
+            try self.value("move-windows")
+            self.key("workspaceTarget", &first)
+            try self.value(target)
+            end(125)
         case let .rename(target, displayName):
             begin(123)
             var first = true
@@ -250,16 +260,6 @@ extension IPCJSONWriter {
         try self.value("set")
         self.key("value", &first)
         try self.value(text)
-        end(125)
-    }
-
-    mutating func shellRequestUnset(_ key: borrowing String) throws {
-        begin(123)
-        var first = true
-        self.key("key", &first)
-        try self.value(key)
-        self.key("name", &first)
-        try self.value("unset")
         end(125)
     }
 }

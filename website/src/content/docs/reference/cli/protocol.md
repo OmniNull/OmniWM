@@ -11,7 +11,7 @@ sidebar:
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<uuid>",
   "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|dwindle|shell|subscribe>",
   "authorizationToken": "<token>",
@@ -143,6 +143,16 @@ The display result uses `externallyClaimed` for that field. `display-changed` ev
 }
 ```
 
+**Move all windows between workspaces**
+
+```json
+{
+  "name": "move-windows",
+  "workspaceTarget": { "kind": "raw-id", "value": "1" },
+  "destination": { "kind": "display-name", "value": "Design" }
+}
+```
+
 **Workspace rename:**
 ```json
 {
@@ -247,7 +257,7 @@ Both fields are required. `from` is `workspace`, `monitor`, or `all`; `omniwmctl
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<request-id>",
   "ok": true,
   "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|dwindle|shell|subscribe>",
@@ -283,7 +293,7 @@ Authorization, protocol, validation, and routing failures keep the originating r
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<request-id>",
   "ok": false,
   "kind": "query",
@@ -300,7 +310,7 @@ Events are sent on subscription connections after the initial response.
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<event-id>",
   "kind": "event",
   "channel": "focus",
