@@ -25,7 +25,8 @@ extension AXEventHandler {
 
     func retireManagedWindow(
         _ entry: WindowState,
-        reason: ManagedWindowRetirementReason
+        reason: ManagedWindowRetirementReason,
+        suppressWindowActivation: Bool = false
     ) {
         guard let controller else { return }
         let token = entry.token
@@ -73,7 +74,8 @@ extension AXEventHandler {
                 niriOldFrames: oldFrames,
                 shouldRecoverFocus: policy.shouldRecoverFocus,
                 allowsPreferredRecoveryToken: policy.allowsPreferredRecoveryToken
-            )
+            ),
+            suppressWindowActivation: suppressWindowActivation
         )
         if case .terminalFrameRefusal = reason {
             controller.surfaceReconciler.noteRestackOccurred()

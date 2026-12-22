@@ -26,6 +26,28 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let recorder: OperationRecorder
     }
 
+    func testFocusPolicyKeepsAppActiveWithOnlyIneligibleWindows() throws {
+        let fixture = try makeFixture(suffix: 41)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        controller.scriptFocusPolicies = [ConfigFocusPolicy(keepAppActiveAfterLastWindow: true)]
+        let departingPID = fixture.departingToken.pid
+        controller.axEventHandler.frontmostApplicationPIDProvider = { departingPID }
+        let minimized = WindowToken(pid: departingPID, windowId: fixture.departingToken.windowId + 1)
+        _ = addWindow(minimized, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
+        XCTAssertTrue(controller.workspaceManager.setWindowMinimized(true, token: minimized))
+
+        controller.axEventHandler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
+
+        XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
+        XCTAssertEqual(
+            controller.workspaceManager.nativeFocusOwner,
+            .external(pid: fixture.departingToken.pid, windowId: nil, verifiedManagedParentToken: nil)
+        )
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+    }
+
     func testTerminationFirstSuppressesNativeFallbackAndPreservesNiriViewport() throws {
         let fixture = try makeFixture(suffix: 1)
         defer { stop(fixture) }

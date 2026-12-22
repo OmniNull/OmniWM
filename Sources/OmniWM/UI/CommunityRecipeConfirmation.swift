@@ -29,6 +29,9 @@ struct CommunityRecipeConfirmation: View {
                                     .isEmpty ? "" : " for \(preview.ruleBundles.joined(separator: ", "))")
                         ])
                     }
+                    if preview.focusPolicyCount > 0 {
+                        section("Focus policies", ["\(preview.focusPolicyCount)"])
+                    }
                     if preview.placementCount > 0 {
                         section("Placements", ["\(preview.placementCount)"])
                     }

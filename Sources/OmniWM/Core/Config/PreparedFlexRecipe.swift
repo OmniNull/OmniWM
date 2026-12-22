@@ -15,6 +15,7 @@ final class PreparedFlexRecipe: Sendable {
         let ruleCount: Int
         let ruleBundles: [String]
         let placementCount: Int
+        let focusPolicyCount: Int
         let commands: [String]
         let events: [ConfigScriptEventKind]
         let timerCount: Int
@@ -55,6 +56,7 @@ final class PreparedFlexRecipe: Sendable {
             ruleCount: evaluation.rules.count,
             ruleBundles: Array(Set(evaluation.rules.map(\.rule.bundleId).filter { !$0.isEmpty })).sorted(),
             placementCount: evaluation.placements.count,
+            focusPolicyCount: evaluation.focusPolicies.count,
             commands: evaluation.namedCommands.map(\.name),
             events: Set(evaluation.events.map(\.kind)).sorted { $0.rawValue < $1.rawValue },
             timerCount: evaluation.timers.count
