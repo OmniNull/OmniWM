@@ -137,9 +137,9 @@ enum WorkspaceBarMenuBuilder {
     ) -> [WorkspaceBarMenuItem] {
         let canMoveFocusedWindow = facts.focusedWindowWorkspaceId.map { $0 != target.id } ?? false
         let otherDisplays = facts.displays.filter { $0.id != target.monitorId }
-        let destinations = workspaceTargetItems(excluding: target.id, facts: facts) {
+        let destinations = target.hasWindows ? workspaceTargetItems(excluding: target.id, facts: facts) {
             .moveAllWindows(from: target.id, to: $0)
-        }
+        } : []
         return [
             .action("Focus Workspace", .focusWorkspace(target.id)),
             .action(
@@ -149,7 +149,7 @@ enum WorkspaceBarMenuBuilder {
             ),
             .submenu(
                 "Move All Windows to Workspace", destinations,
-                isEnabled: target.hasWindows && !destinations.isEmpty
+                isEnabled: !destinations.isEmpty
             ),
             .separator,
             .action(

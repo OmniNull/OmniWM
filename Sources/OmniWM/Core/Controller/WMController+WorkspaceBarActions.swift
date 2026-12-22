@@ -90,8 +90,8 @@ extension WMController {
             id: workspaceId,
             monitorId: monitorId,
             isConfigured: settings.workspaces.configurations.contains { $0.name == descriptor.name },
-            hasWindows: workspaceManager.entries(in: workspaceId).contains {
-                !workspaceManager.isScratchpadToken($0.token)
+            hasWindows: workspaceManager.windowQueries.tokens(in: workspaceId).contains {
+                !workspaceManager.isScratchpadToken($0)
             },
             layout: workspaceManager.activeLayoutKind(for: workspaceId)
         )
@@ -127,7 +127,7 @@ extension WMController {
         case let .moveFocusedWindow(workspaceId):
             workspaceNavigationHandler.moveFocusedWindowFromBar(toWorkspaceId: workspaceId)
         case let .moveAllWindows(source, target):
-            _ = workspaceNavigationHandler.moveAllWindows(from: source, to: target, focusOrigin: .pointerSelection)
+            moveAllWindowsFromBar(from: source, to: target)
         case .renameWorkspace,
              .editShellWidget,
              .openBarWidgetSettings,
@@ -170,6 +170,18 @@ extension WMController {
             windowActionHandler.revealScratchpadWindowFromBar(handle: handle, index: index, monitorId: barMonitorId)
         case let .unassignScratchpadWindows(tokens):
             unassignScratchpadWindowsFromBar(tokens, barMonitorId: barMonitorId)
+        }
+    }
+
+    private func moveAllWindowsFromBar(from source: WorkspaceDescriptor.ID, to target: WorkspaceDescriptor.ID) {
+        let result = workspaceNavigationHandler.moveAllWindows(
+            from: source, to: target, focusOrigin: .pointerSelection
+        )
+        if result == .workspaceStateConflict {
+            commandHandler.scriptNotice.showTransient(
+                "No windows moved. Check for hidden, minimized or full-screen windows and finish any drag.",
+                at: currentMouseLocation()
+            )
         }
     }
 

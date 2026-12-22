@@ -23,6 +23,35 @@ final class WorkspaceBarActionsTests: XCTestCase {
         let ws3: WorkspaceDescriptor.ID
     }
 
+    func testMoveAllWindowsExplainsAConflictWithoutMovingAnyWindows() throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let available = try addWindow(pid: 700_001, windowId: 1, to: fixture.ws1, fixture: fixture)
+        let minimized = try addWindow(pid: 700_002, windowId: 2, to: fixture.ws1, fixture: fixture)
+        XCTAssertTrue(manager.setWindowMinimized(true, token: minimized.id))
+        let bounds = NSScreen.screens.reduce(CGRect.zero) { $0.union($1.frame) }
+        controller.currentMouseLocation = {
+            CGPoint(x: bounds.maxX + bounds.width, y: bounds.minY - bounds.height)
+        }
+        let notice = controller.commandHandler.scriptNotice
+        defer { notice.dismissalTimer?.fire() }
+        XCTAssertNil(notice.text)
+
+        controller.performWorkspaceBarMenuAction(
+            .moveAllWindows(from: fixture.ws1, to: fixture.ws2), barMonitorId: fixture.mainMonitor.id
+        )
+
+        XCTAssertEqual(
+            notice.text,
+            "No windows moved. Check for hidden, minimized or full-screen windows and finish any drag."
+        )
+        XCTAssertNotNil(notice.dismissalTimer)
+        XCTAssertEqual(manager.workspace(for: available.id), fixture.ws1)
+        XCTAssertEqual(manager.workspace(for: minimized.id), fixture.ws1)
+        XCTAssertTrue(manager.entries(in: fixture.ws2).isEmpty)
+    }
+
     func testMenuMoveOfAnUnfocusedWindowHonorsTheFollowSettingWithoutWarping() async throws {
         for followsFocus in [false, true] {
             let fixture = try makeFixture(followsFocus: followsFocus)

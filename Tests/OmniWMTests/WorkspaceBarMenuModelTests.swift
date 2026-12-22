@@ -109,7 +109,7 @@ final class WorkspaceBarMenuModelTests: XCTestCase {
         )
         let items = WorkspaceBarMenuBuilder.workspaceMenu(for: target, facts: facts(displays: 1, focusedWorkspace: ws1))
         XCTAssertEqual(action(items, titled: "Move All Windows to Workspace"), .submenu(
-            "Move All Windows to Workspace", [.action("2", .moveAllWindows(from: ws1, to: ws2))], isEnabled: false
+            "Move All Windows to Workspace", [], isEnabled: false
         ))
 
         XCTAssertEqual(action(items, titled: "Move Focused Window Here"), .action(
