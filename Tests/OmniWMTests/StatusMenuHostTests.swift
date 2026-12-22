@@ -68,8 +68,56 @@ final class StatusMenuHostTests: XCTestCase {
             let item = try XCTUnwrap(menu.item(withTitle: control.label))
 
             XCTAssertEqual(item.state, isOn ? .on : .off)
-            XCTAssertEqual(item.toolTip, showsHelp ? control.explanation : nil)
+            XCTAssertEqual(item.accessibilityHelp(), showsHelp ? control.explanation : nil)
             XCTAssertNil(menu.item(withTitle: StatusMenuControl.mouseWarpEnabled.label))
+        }
+    }
+
+    func testExampleLeavesTheMenuSizeUnchanged() throws {
+        let fixture = StatusMenuHostFixture()
+        defer { fixture.cleanup() }
+        fixture.model.settings.statusMenu.showControlHelp = false
+        let plainSize = try fixture.openMenu().size
+        fixture.model.settings.statusMenu.showControlHelp = true
+        let menu = try fixture.openMenu()
+
+        XCTAssertEqual(menu.size, plainSize)
+        XCTAssertTrue(menu.items.allSatisfy { $0.view == nil })
+    }
+
+    func testExampleFollowsControlsBesideTheMenuAndHidesElsewhere() throws {
+        let fixture = StatusMenuHostFixture()
+        defer { fixture.cleanup() }
+        let menu = try fixture.openMenu()
+        let example = fixture.host.controlExample
+        let visible = try XCTUnwrap(NSScreen.main).visibleFrame
+        let menuFrame = CGRect(x: visible.midX - 113, y: visible.maxY - 600, width: 226, height: 600)
+        for (index, control) in StatusMenuControl.allCases.enumerated() {
+            let row = CGRect(x: menuFrame.minX, y: menuFrame.maxY - 100 - CGFloat(index) * 24, width: 226, height: 24)
+            example.show(control, row: row, menu: menuFrame)
+            let frame = try XCTUnwrap(example.frame, control.label)
+            XCTAssertEqual(example.control, control)
+            XCTAssertFalse(frame.intersects(menuFrame), control.label)
+            XCTAssertTrue(visible.contains(frame), control.label)
+        }
+        fixture.host.menu(menu, willHighlight: menu.item(withTitle: StatusMenuItem.settings.title))
+        XCTAssertNil(example.frame)
+
+        example.show(.focusFollowsMouse, row: menuFrame, menu: menuFrame)
+        _ = try fixture.openMenu()
+        XCTAssertNil(example.frame, "Closing the menu must remove its example")
+    }
+
+    func testExampleMovesToTheSideWithRoom() {
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 870)
+        let size = CGSize(width: 240, height: 220)
+        for (x, isRight) in [(400.0, true), (1150.0, false)] {
+            let menu = CGRect(x: x, y: 270, width: 226, height: 600)
+            let row = CGRect(x: x, y: 500, width: 226, height: 24)
+            let frame = StatusMenuControlExample.placement(size: size, row: row, menu: menu, visibleFrame: visible)
+            XCTAssertEqual(frame.minX > menu.maxX, isRight)
+            XCTAssertEqual(frame.maxX < menu.minX, !isRight)
+            XCTAssertEqual(frame.midY, row.midY, accuracy: 0.5)
         }
     }
 
@@ -182,7 +230,9 @@ private final class StatusMenuHostFixture {
         model = StatusMenuModel(settings: settings, controller: controller)
         host = StatusMenuHost(
             model: model,
-            focusPolicyEngine: controller.focusPolicyEngine
+            focusPolicyEngine: controller.focusPolicyEngine,
+            motionPolicy: controller.motionPolicy,
+            ownedWindowRegistry: controller.ownedWindowRegistry
         ) { [weak self] menu, _ in self?.onPresent(menu) }
     }
 

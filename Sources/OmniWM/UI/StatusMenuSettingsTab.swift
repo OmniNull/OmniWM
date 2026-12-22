@@ -20,7 +20,7 @@ struct StatusMenuSettingsTab: View {
                     .settingsField(.statusMenuShowMenuItems)
                     .id("Show OmniWM Items")
                 SettingsCaption(
-                    "Show Controls is the master switch for the Controls section, and Show Control Help adds a tooltip to each control. OmniWM Items are Settings, App Rules, updates, and the Advanced, Diagnostics, and Help pages; Quit always stays available."
+                    "Show Controls is the master switch for the Controls section, and Show Control Help shows an example beside the highlighted control. OmniWM Items are Settings, App Rules, updates, and the Advanced, Diagnostics, and Help pages; Quit always stays available."
                 )
             }
             Section("Controls") {

@@ -73,7 +73,12 @@ final class StatusBarController: NSObject {
         model.checkForUpdatesAction = { [weak self] in
             self?.updateCoordinator?.checkForUpdatesManually()
         }
-        menuHost = StatusMenuHost(model: model, focusPolicyEngine: controller.focusPolicyEngine)
+        menuHost = StatusMenuHost(
+            model: model,
+            focusPolicyEngine: controller.focusPolicyEngine,
+            motionPolicy: controller.motionPolicy,
+            ownedWindowRegistry: controller.ownedWindowRegistry
+        )
         communityUpdatesWaiting = communityService.updateCount > 0
         communityService.onUpdateCountChange = { [weak self] count in
             guard let self, communityUpdatesWaiting != (count > 0) else { return }

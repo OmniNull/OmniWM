@@ -9,7 +9,7 @@ enum StatusMenuAnchor {
 }
 
 @MainActor
-final class StatusMenuHost: NSObject {
+final class StatusMenuHost: NSObject, NSMenuDelegate {
     typealias Action = @MainActor () -> Void
     typealias Presenter = @MainActor (NSMenu, StatusMenuAnchor) -> Void
 
@@ -19,6 +19,7 @@ final class StatusMenuHost: NSObject {
     private var activeMenu: NSMenu?
     private var actions: [Action] = []
     private var selectedAction: Action?
+    let controlExample: StatusMenuControlExample
 
     var isVisible: Bool {
         activeMenu != nil
@@ -27,10 +28,13 @@ final class StatusMenuHost: NSObject {
     init(
         model: StatusMenuModel,
         focusPolicyEngine: FocusPolicyEngine,
+        motionPolicy: MotionPolicy,
+        ownedWindowRegistry: OwnedWindowRegistry,
         presenter: @escaping Presenter = StatusMenuHost.present
     ) {
         self.model = model
         self.focusPolicyEngine = focusPolicyEngine
+        controlExample = StatusMenuControlExample(registry: ownedWindowRegistry, motionPolicy: motionPolicy)
         self.presenter = presenter
         super.init()
     }
@@ -43,6 +47,7 @@ final class StatusMenuHost: NSObject {
         activeMenu = menu
         focusPolicyEngine.beginLease(owner: .statusPanel, reason: "status_panel", duration: nil)
         presenter(menu, anchor)
+        controlExample.hide()
         focusPolicyEngine.endLease(owner: .statusPanel)
         activeMenu = nil
         actions.removeAll()
@@ -52,6 +57,11 @@ final class StatusMenuHost: NSObject {
 
     func dismiss() {
         activeMenu?.cancelTracking()
+    }
+
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+        guard model.settings.statusMenu.showControlHelp else { return }
+        controlExample.highlight(item, in: menu)
     }
 
     private static func present(_ menu: NSMenu, from anchor: StatusMenuAnchor) {
@@ -76,7 +86,7 @@ final class StatusMenuHost: NSObject {
 extension StatusMenuHost {
     private func makeMenu() -> NSMenu {
         actions.removeAll()
-        return menu(sections: [
+        let menu = menu(sections: [
             [headerItem()],
             noticeItems(),
             controlItems(),
@@ -84,6 +94,8 @@ extension StatusMenuHost {
             submenuItems(),
             footerItems()
         ])
+        menu.delegate = self
+        return menu
     }
 
     private func headerItem() -> NSMenuItem {
@@ -130,7 +142,8 @@ extension StatusMenuHost {
                 tile.isOn.wrappedValue = $0
             }
             item.setAccessibilityLabel(tile.control.accessibilityName)
-            item.toolTip = showsHelp ? tile.control.explanation : nil
+            item.setAccessibilityHelp(showsHelp ? tile.control.explanation : nil)
+            item.representedObject = tile.control
             return item
         }
     }
