@@ -12,11 +12,13 @@ struct StatusItemPublication {
 final class StatusItemBridgeController {
     struct Targets: Equatable {
         var bundles: Set<String> = []
+        var pins: Set<StatusItemTarget> = []
         var mirrors: Set<StatusItemTarget> = []
         var readouts = false
 
         mutating func merge(_ other: Targets) {
             bundles.formUnion(other.bundles)
+            pins.formUnion(other.pins)
             mirrors.formUnion(other.mirrors)
             readouts = readouts || other.readouts
         }
@@ -24,6 +26,14 @@ final class StatusItemBridgeController {
 
     struct Sources {
         var running: @MainActor (Set<String>) -> [String: [pid_t]] = StatusItemBridgeController.runningTargets
+        var observeRunning: @MainActor (@escaping @MainActor @Sendable () -> Void)
+            -> (@MainActor () -> Void) = { changed in
+                let observation = NSWorkspace.shared.observe(\.runningApplications) { _, _ in
+                    Task { @MainActor in changed() }
+                }
+                return { observation.invalidate() }
+            }
+
         var resolve: (@MainActor ([MenuBarAppCandidate]) async -> [String: [ResolvedMenuBarItem]]?)?
         var capture: @MainActor ([ResolvedMenuBarItem], [MenuBarItemKey: CapturedIcon]) async
             -> [MenuBarItemKey: CapturedIcon] = StatusItemBridgeController.changedIcons
@@ -68,6 +78,7 @@ final class StatusItemBridgeController {
     private var mirrors: [StatusItemTarget: Mirror] = [:]
     private var mirrorGeneration = 0
     private var appObservers: [NSObjectProtocol] = []
+    private var stopObservingRunning: (@MainActor () -> Void)?
     private var pending: Set<String> = []
     private var refreshing: Set<String> = []
     private var capturing: Set<StatusItemTarget> = []
@@ -161,22 +172,26 @@ final class StatusItemBridgeController {
         let starting = previous.live.bundles.isEmpty
         itemService.start()
         installAppObserversIfNeeded()
+        var refresh = Self.revealed(live, after: previous.live)
         if starting || previous.configured.bundles != configured.bundles {
-            running = sources.running(configured.bundles)
+            refresh.formUnion(updateRunning())
         }
-        if starting { dropEndedProcesses() }
         if starting || previous.live.readouts != live.readouts {
             armAgentWatch()
         } else {
             agentWatch?.watch(owners: liveOwners)
         }
         if starting || previous.configured != configured { publish() }
-        setNeedsRefresh(starting ? live.bundles : Self.revealed(live, after: previous.live))
+        setNeedsRefresh(refresh)
     }
 
-    private func dropEndedProcesses() {
+    private func updateRunning() -> Set<String> {
+        let current = sources.running(configured.bundles)
+        let changed = configured.bundles.filter { Set(current[$0] ?? []) != Set(running[$0] ?? []) }
+        running = current
         let live = Set(running.values.joined())
         items = items.mapValues { $0.filter { live.contains($0.pid) } }
+        return changed
     }
 
     private func yieldRefresh() {
@@ -194,6 +209,8 @@ final class StatusItemBridgeController {
         pending = []
         refreshing = []
         capturing = []
+        stopObservingRunning?()
+        stopObservingRunning = nil
         appObservers.forEach(sources.notifications.removeObserver)
         appObservers = []
         if let agentWatch {
@@ -205,6 +222,14 @@ final class StatusItemBridgeController {
 
     private func installAppObserversIfNeeded() {
         guard appObservers.isEmpty else { return }
+        stopObservingRunning = sources.observeRunning { [weak self] in
+            guard let self, isNeeded else { return }
+            let changed = updateRunning()
+            guard !changed.isEmpty else { return }
+            agentWatch?.watch(owners: liveOwners)
+            publish()
+            setNeedsRefresh(changed)
+        }
         let center = sources.notifications
         let names = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification]
         appObservers = names.map { name in
@@ -229,9 +254,15 @@ final class StatusItemBridgeController {
         }
         guard configured.bundles.contains(bundle) else { return }
         if launched {
-            running[bundle, default: []].append(pid)
+            let previousName = names[bundle]
             if let name, !name.isEmpty { names[bundle] = name }
+            if running[bundle]?.contains(pid) == true {
+                refreshKnownProcess(bundle, pid: pid, previousName: previousName)
+                return
+            }
+            running[bundle, default: []].append(pid)
         } else {
+            guard running[bundle]?.contains(pid) == true else { return }
             running[bundle]?.removeAll { $0 == pid }
             items[bundle]?.removeAll { $0.pid == pid }
             if running[bundle]?.isEmpty == true {
@@ -306,24 +337,15 @@ final class StatusItemBridgeController {
 }
 
 extension StatusItemBridgeController {
-    static func slots(in config: ShellConfig) -> [String: Targets] {
-        var slots: [String: Targets] = [:]
-        let placed = config.leading + config.center + config.trailing + config.drawers.flatMap(\.widgets)
-        for slot in placed where ShellSlotID.base(slot) == "status-item" {
-            let fields = ShellWidgetSettingsModel.fields(widget: slot, config: config)
-            guard let bundle = fields["bundleID"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !bundle.isEmpty
-            else { continue }
-            let display = fields["display"]?.string ?? "themed"
-            var targets = Targets(bundles: [bundle], readouts: display == "themed" || display == "text_only")
-            let identifier = fields["identifier"]?.string.flatMap { $0.isEmpty ? nil : $0 }
-            let configuredOrdinal = (fields["ordinal"]?.number ?? 0).rounded(.down)
-            if display == "mirror", let ordinal = Int(exactly: identifier == nil ? max(0, configuredOrdinal) : 0) {
-                targets.mirrors.insert(StatusItemTarget(bundleID: bundle, ordinal: ordinal, identifier: identifier))
-            }
-            slots[slot, default: Targets()].merge(targets)
+    private func refreshKnownProcess(_ bundle: String, pid: pid_t, previousName: String?) {
+        if names[bundle] != previousName { publish() }
+        let resolved = items[bundle] ?? []
+        let display = CGDisplayBounds(CGMainDisplayID())
+        let displays = StatusItemSession.activeDisplays()
+        let missingPin = live.pins.contains {
+            $0.bundleID == bundle && $0.item(in: resolved, on: display, displays: displays) == nil
         }
-        return slots
+        if missingPin || !resolved.contains(where: { $0.pid == pid }) { setNeedsRefresh([bundle]) }
     }
 
     private func retarget() {
@@ -339,6 +361,9 @@ extension StatusItemBridgeController {
     private static func revealed(_ live: Targets, after previous: Targets) -> Set<String> {
         if live.readouts, !previous.readouts { return live.bundles }
         var bundles = live.bundles.subtracting(previous.bundles)
+        for pin in live.pins where !previous.pins.contains(pin) {
+            bundles.insert(pin.bundleID)
+        }
         for mirror in live.mirrors where !previous.mirrors.contains(mirror) {
             bundles.insert(mirror.bundleID)
         }

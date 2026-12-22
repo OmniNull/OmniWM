@@ -80,3 +80,27 @@ enum StatusItemDiscovery {
         return icons
     }
 }
+
+extension StatusItemBridgeController {
+    static func slots(in config: ShellConfig) -> [String: Targets] {
+        var slots: [String: Targets] = [:]
+        let placed = config.leading + config.center + config.trailing + config.drawers.flatMap(\.widgets)
+        for slot in placed where ShellSlotID.base(slot) == "status-item" {
+            let fields = ShellWidgetSettingsModel.fields(widget: slot, config: config)
+            guard let bundle = fields["bundleID"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !bundle.isEmpty
+            else { continue }
+            let display = fields["display"]?.string ?? "themed"
+            var targets = Targets(bundles: [bundle], readouts: display == "themed" || display == "text_only")
+            let identifier = fields["identifier"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+            let configuredOrdinal = (fields["ordinal"]?.number ?? 0).rounded(.down)
+            if let ordinal = Int(exactly: identifier == nil ? max(0, configuredOrdinal) : 0) {
+                let pin = StatusItemTarget(bundleID: bundle, ordinal: ordinal, identifier: identifier)
+                targets.pins.insert(pin)
+                if display == "mirror" { targets.mirrors.insert(pin) }
+            }
+            slots[slot, default: Targets()].merge(targets)
+        }
+        return slots
+    }
+}
