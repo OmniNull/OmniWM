@@ -11,6 +11,12 @@ final class ConfigScriptPlacementDeclarationTests: XCTestCase {
     private let loader = ConfigScriptLoader()
     private let countLimit = Int(OMNI_CONFIG_PLACEMENT_COLUMN_COUNT_LIMIT)
 
+    func testTopmostPolicy() async throws {
+        let evaluation = try await load(["omniwm.focusPolicy { fallback = 'topmost' }"])
+        XCTAssertEqual(evaluation.focusPolicies.first?.topmost, true)
+        try await assertRejected("omniwm.focusPolicy { fallback = 'unknown' }", reason: "fallback expects")
+    }
+
     func testPolicyOrderAndExactSelectors() async throws {
         let bundle = "test.Editor"
         let source = "Café"

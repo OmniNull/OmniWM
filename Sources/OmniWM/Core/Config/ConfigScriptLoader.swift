@@ -151,6 +151,7 @@ struct ConfigScriptEvaluation: Sendable {
     var events: [ConfigScriptEventListener] = []
     var timers: [ConfigScriptTimer] = []
     var placements: [ConfigPlacementPolicy] = []
+    var focusPolicies: [ConfigFocusPolicy] = []
     let moduleReads: Int
     let moduleExecutions: Int
     let generation: ConfigScriptGeneration?

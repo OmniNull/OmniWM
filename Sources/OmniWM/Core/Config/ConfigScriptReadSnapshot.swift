@@ -142,6 +142,9 @@ extension WMController {
     ) {
         let manager = workspaceManager
         let session = origin.session
+        scratch.topmost = reads.contains(.topmost) ? axEventHandler.frontToBackWindowProvider()?.first {
+            axEventHandler.isEligibleTopmostFocusWindow($0, controller: self)
+        } : nil
         lazy var resolution = manager.monitorResolutionContext()
         if !reads.isDisjoint(with: .windowDetailSections) {
             manager.indexWindowFocusRanks(into: &scratch.focusRanks)
@@ -295,6 +298,7 @@ extension WMController {
                             ? niri?.isWindowFullscreen(token, in: workspace.id) == true
                             : dwindle?.isWindowFullscreen(token) == true))
                     let flags = (floating ? OMNI_CONFIG_WINDOW_FLOATING : 0) |
+                        (scratch.topmost == token ? OMNI_CONFIG_WINDOW_TOPMOST : 0) |
                         (fullscreen ? OMNI_CONFIG_WINDOW_FULLSCREEN : 0) |
                         (native ? OMNI_CONFIG_WINDOW_NATIVE_FULLSCREEN : 0) |
                         (entry.observedState.isMinimized ? OMNI_CONFIG_WINDOW_MINIMIZED : 0)

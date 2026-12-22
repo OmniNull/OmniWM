@@ -140,15 +140,72 @@ extension AXEventHandler {
             return
         }
 
-        let recovery = prepareManagedWindowRemoval(entry, destroyedAXWindow: destroyedAXWindow)
+        let usesTopmostFocus = controller.usesTopmostFocus
+        let followsMissingFocus = missingFocusCloseCandidate == token
+        if followsMissingFocus { missingFocusCloseCandidate = nil }
+        let wasFocused = followsMissingFocus || controller.workspaceManager.nativeManagedFocusToken == token
+        let recovery = prepareManagedWindowRemoval(
+            entry, destroyedAXWindow: destroyedAXWindow, suppressRecovery: usesTopmostFocus
+        )
         retireManagedWindow(
             entry,
             reason: .destroyed(
                 shouldRecoverFocus: recovery.shouldRecoverFocus,
                 allowsPreferredRecoveryToken: recovery.prefersLayoutFocus
-            )
+            ),
+            suppressWindowActivation: usesTopmostFocus
         )
+        if usesTopmostFocus, wasFocused {
+            if followsMissingFocus,
+               controller.intentLedger.activeManagedRequest == nil,
+               controller.workspaceManager.nativeFocusOwner == .external(pid: token.pid, windowId: nil)
+            {
+                controller.workspaceManager.clearNativeFocusOwner()
+            }
+            recoverTopmostFocusAfterClose(entry, controller: controller)
+        }
         scheduleWindowRuleReevaluationIfNeeded(targets: [.pid(token.pid)])
+    }
+
+    func invalidateWindowlessClose(ifFocusMovedTo owner: NativeFocusOwner) {
+        if let candidate = missingFocusCloseCandidate,
+           owner != .external(pid: candidate.pid, windowId: nil)
+        {
+            missingFocusCloseCandidate = nil
+        }
+    }
+
+    private func recoverTopmostFocusAfterClose(_ entry: WindowState, controller: WMController) {
+        guard controller.intentLedger.activeManagedRequest == nil,
+              !controller.shouldSuppressManagedFocusRecovery,
+              isWorkspaceActive(entry.workspaceId),
+              !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: entry.workspaceId)
+        else { return }
+
+        guard let windows = frontToBackWindowProvider() else {
+            if let frontmostPID = frontmostApplicationPIDProvider() {
+                requestTargetedFullRescan(for: [frontmostPID])
+            }
+            return
+        }
+        let frontmostPID = frontmostApplicationPIDProvider()
+        let hasNewMouseFocus = !hasRecentMouseFocusIntent(for: entry.token)
+            && hasRecentMouseFocusIntent(forPID: frontmostPID ?? entry.pid)
+        guard !hasNewMouseFocus,
+              let next = windows.first(where: {
+                  $0 != entry.token && isEligibleTopmostFocusWindow($0, controller: controller)
+              })
+        else { return }
+        controller.focusWindow(next)
+    }
+
+    func isEligibleTopmostFocusWindow(_ token: WindowToken, controller: WMController) -> Bool {
+        guard let entry = controller.workspaceManager.entry(for: token) else { return false }
+        return isWorkspaceActive(entry.workspaceId)
+            && controller.isManagedWindowDisplayable(entry)
+            && !controller.isManagedWindowSuspendedForNativeFullscreen(token)
+            && !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: entry.workspaceId)
+            && controller.canFocusWindow(pid: token.pid, windowId: token.windowId)
     }
 
     private func discardRemovedWindowRuntimeState(_ token: WindowToken) {
@@ -167,11 +224,12 @@ extension AXEventHandler {
     }
 
     private func prepareManagedWindowRemoval(
-        _ entry: WindowState, destroyedAXWindow: AXWindowRef?
+        _ entry: WindowState, destroyedAXWindow: AXWindowRef?, suppressRecovery: Bool
     ) -> (shouldRecoverFocus: Bool, prefersLayoutFocus: Bool) {
         guard let controller else { return (false, false) }
         let manager = controller.workspaceManager
-        let shouldRecoverFocus = manager.nativeManagedFocusToken == entry.token
+        if suppressRecovery { endWindowCloseFocusRecovery(reason: "script_focus_policy") }
+        let shouldRecoverFocus = !suppressRecovery && manager.nativeManagedFocusToken == entry.token
         let closeRecoveryArmed: Bool
         if shouldRecoverFocus {
             closeRecoveryArmed = beginWindowCloseFocusRecovery(

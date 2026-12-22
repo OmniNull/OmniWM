@@ -15,6 +15,7 @@ extension AXEventHandler {
         {
             return
         }
+        let usesTopmostFocus = controller.usesTopmostFocus
         let focusRecovery = controller.axEventHandler.beginAppTerminationFocusRecovery(
             pid: pid,
             fallbackPID: frontmostPID
@@ -45,11 +46,28 @@ extension AXEventHandler {
             wasHidden: wasHidden,
             controller: controller
         )
-        validateFocusAfterAppTermination(
-            affectedWorkspaces: affectedWorkspaces,
-            focusRecovery: focusRecovery,
-            controller: controller
-        )
+        let wasMissingFocus = missingFocusCloseCandidate?.pid == pid
+        if wasMissingFocus { missingFocusCloseCandidate = nil }
+        if wasMissingFocus,
+           controller.workspaceManager.nativeFocusOwner == .external(pid: pid, windowId: nil)
+        {
+            controller.workspaceManager.clearNativeFocusOwner()
+        }
+        if usesTopmostFocus {
+            if let token = focusRecovery?.preferredToken,
+               controller.intentLedger.activeManagedRequest == nil,
+               !controller.shouldSuppressManagedFocusRecovery,
+               isEligibleTopmostFocusWindow(token, controller: controller)
+            {
+                controller.focusWindow(token)
+            }
+        } else {
+            validateFocusAfterAppTermination(
+                affectedWorkspaces: affectedWorkspaces,
+                focusRecovery: focusRecovery,
+                controller: controller
+            )
+        }
         invalidateTerminatedApplication(
             pid: pid,
             dependentTargetPIDs: dependentTargetPIDs,
@@ -75,7 +93,8 @@ extension AXEventHandler {
         if !affectedWorkspaces.isEmpty {
             controller.layoutRefreshController.requestRelayout(
                 reason: .appTerminated,
-                affectedWorkspaceIds: affectedWorkspaces
+                affectedWorkspaceIds: affectedWorkspaces,
+                suppressWindowActivation: controller.usesTopmostFocus
             )
         }
     }

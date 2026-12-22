@@ -328,6 +328,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_RULE_PASS_THROUGH_LIMIT 64u
 #define OMNI_CONFIG_RULE_CHORD_BYTE_LIMIT 256u
 #define OMNI_CONFIG_PLACEMENT_LIMIT 32u
+#define OMNI_CONFIG_FOCUS_POLICY_LIMIT 32u
 #define OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT 255u
 #define OMNI_CONFIG_PLACEMENT_COLUMN_COUNT_LIMIT 2147483647
 #define OMNI_CONFIG_ARG_BYTE_LIMIT 4096u
@@ -363,6 +364,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_READ_SHELL (1u << 23)
 #define OMNI_CONFIG_READ_MARKS (1u << 24)
 #define OMNI_CONFIG_READ_INACTIVE_DIMMING (1u << 25)
+#define OMNI_CONFIG_READ_TOPMOST (1u << 26)
 
 #define OMNI_CONFIG_SECTION_TRUNCATED 1u
 #define OMNI_CONFIG_SECTION_FRAMES 2u
@@ -375,6 +377,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_WINDOW_FULLSCREEN 2u
 #define OMNI_CONFIG_WINDOW_MINIMIZED 4u
 #define OMNI_CONFIG_WINDOW_NATIVE_FULLSCREEN 8u
+#define OMNI_CONFIG_WINDOW_TOPMOST 16u
 
 #define OMNI_CONFIG_DETAIL_VISIBLE 1u
 #define OMNI_CONFIG_DETAIL_APP_HIDDEN 2u
@@ -673,6 +676,13 @@ typedef struct omni_config_placement_policy {
     omni_config_niri_placement at_count_action;
 } omni_config_placement_policy;
 
+typedef struct omni_config_focus_policy {
+    bool has_fallback;
+    bool topmost;
+} omni_config_focus_policy;
+
+typedef bool (*omni_config_focus_callback)(void *context, const omni_config_focus_policy *policy);
+
 typedef bool (*omni_config_placement_callback)(void *context, const omni_config_placement_policy *policy);
 
 typedef struct omni_config_callbacks {
@@ -709,6 +719,7 @@ typedef struct omni_config_callbacks {
     omni_config_launch_capture_callback launch_capture;
     omni_config_batch_callback batch;
     omni_config_placement_callback placement;
+    omni_config_focus_callback focus;
 } omni_config_callbacks;
 
 typedef struct omni_config_stats {

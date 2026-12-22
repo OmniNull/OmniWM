@@ -286,6 +286,36 @@ A window `id` is text such as `"9b2f6c0e4d1a7b3c5e8f0a2d4c6e8b1f.48213.912345"`.
 
 Each list holds up to 256 rows and 128 KiB of base fields. `truncated.<list>` is `true` when a list was cut. Frames and column numbers have separate allowances. Each list declared with `details` has a separate 16 KiB allowance for them. When it fills, the remaining rows still have their base fields and any requested frames and column numbers, and `truncated.details.<list>` is `true`.
 
+## Focus after closing a window
+
+Declare the global recovery order at load time. The first declaration wins.
+
+```luau
+omniwm.focusPolicy {
+    fallback = "topmost",
+}
+```
+
+Declare `fallback` globally without `match`. With `fallback = "topmost"`, recovery after a close or quit uses the frontmost eligible managed window across active displays, floating or tiled. Use `"default"` for ordinary recovery.
+
+### Read the topmost window
+
+Include `"topmost"` alongside `"windows"` or `"workspaceWindows"` in callback reads.
+Only the frontmost eligible managed window across all active displays has `row.topmost == true`.
+Other rows omit it. No row is marked if the window list is unavailable or the winner is outside the returned list.
+Reading the order does not change focus or require a focus policy.
+
+```luau
+omniwm.on("window.close", function(ctx)
+    for _, window in ctx.windows do
+        if window.topmost then
+            omniwm.log(window.id)
+            break
+        end
+    end
+end, { reads = { "windows", "topmost" } })
+```
+
 ## Events
 
 `omniwm.on(name, function(e) … end, opts?)`. Use `opts.reads` to include the lists you declare. Use `opts.filter` to select events by name or bundle ID.

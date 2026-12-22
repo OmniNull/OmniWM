@@ -13,6 +13,7 @@ struct ConfigScriptStage {
     var bindings: [ConfigScriptBinding] = []
     var rules: [ConfigScriptRule] = []
     var placements: [ConfigPlacementPolicy] = []
+    var focusPolicies: [ConfigFocusPolicy] = []
     var namedCommands: [ConfigScriptNamedCommand] = []
     var events: [ConfigScriptEventListener] = []
     var namedModes: [ConfigScriptNamedMode] = []
@@ -234,7 +235,7 @@ extension ConfigScriptStage {
             },
             store: storeCallbacks,
             launch_capture: launchCaptureCallback,
-            batch: batchCallback, placement: placementCallback
+            batch: batchCallback, placement: placementCallback, focus: focusCallback
         )
     }
 

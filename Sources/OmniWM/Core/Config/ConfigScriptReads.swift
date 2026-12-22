@@ -5,6 +5,7 @@ import OmniWMScriptHost
 
 struct ConfigScriptReads: OptionSet, Sendable {
     let rawValue: UInt32
+    static let topmost = Self(rawValue: UInt32(OMNI_CONFIG_READ_TOPMOST))
     static let workspaceWindows = Self(rawValue: UInt32(OMNI_CONFIG_READ_WORKSPACE_WINDOWS))
     static let windows = Self(rawValue: UInt32(OMNI_CONFIG_READ_WINDOWS))
     static let workspaces = Self(rawValue: UInt32(OMNI_CONFIG_READ_WORKSPACES))

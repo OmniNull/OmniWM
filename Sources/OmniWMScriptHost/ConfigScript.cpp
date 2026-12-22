@@ -194,6 +194,7 @@ struct ConfigVM : ModuleRuntime {
     unsigned bindings = 0;
     unsigned rules = 0;
     unsigned placements = 0;
+    unsigned focusPolicies = 0;
 
     ConfigVM(const omni_config_callbacks &callbacks, void *context)
         : ModuleRuntime(callbacks.read_module, context, trackConfigMetrics ? &vmEntries : nullptr), callbacks(callbacks) {}
@@ -345,13 +346,13 @@ constexpr std::string_view inactiveDimmingRead = "inactiveDimming";
 constexpr std::array readNames{
     "workspaceWindows", "windows", "workspaces", "monitors", "placement", "focusTarget", dwindleRead.data(),
     marksRead.data(), appsRead.data(), rulesRead.data(), workspaceBarRead.data(), shellRead.data(),
-    inactiveDimmingRead.data()
+    inactiveDimmingRead.data(), "topmost"
 };
 constexpr std::array readBits{
     OMNI_CONFIG_READ_WORKSPACE_WINDOWS, OMNI_CONFIG_READ_WINDOWS, OMNI_CONFIG_READ_WORKSPACES, OMNI_CONFIG_READ_MONITORS,
     OMNI_CONFIG_READ_PLACEMENT, OMNI_CONFIG_READ_FOCUS_TARGET, OMNI_CONFIG_READ_DWINDLE, OMNI_CONFIG_READ_MARKS,
     OMNI_CONFIG_READ_APPS, OMNI_CONFIG_READ_RULES, OMNI_CONFIG_READ_WORKSPACE_BAR, OMNI_CONFIG_READ_SHELL,
-    OMNI_CONFIG_READ_INACTIVE_DIMMING
+    OMNI_CONFIG_READ_INACTIVE_DIMMING, OMNI_CONFIG_READ_TOPMOST
 };
 static_assert(readNames.size() == readBits.size());
 constexpr std::string_view framesRead = "frames";
@@ -408,7 +409,7 @@ uint32_t readMask(lua_State *L, ConfigVM &vm, omni_config_location site) {
         if (it == readNames.end() && !modifier) {
             reject(L, vm, site,
                 "unknown read; expected workspaceWindows, windows, workspaces, monitors, placement, focusTarget, dwindle, "
-                "marks, apps, rules, frames, columns or details");
+                "marks, apps, rules, frames, columns, details or topmost");
         }
         const uint32_t bit = modifier ? 0 : readBits[it - readNames.begin()];
         if (framesName ? frames : columnsName ? columns : detailsName ? details : (mask & bit) != 0) {
@@ -425,6 +426,9 @@ uint32_t readMask(lua_State *L, ConfigVM &vm, omni_config_location site) {
         reject(L, vm, site, "reads expects consecutive array indices");
     }
     const uint32_t lists = mask;
+    if ((mask & OMNI_CONFIG_READ_TOPMOST) && !(mask & (OMNI_CONFIG_READ_WINDOWS | OMNI_CONFIG_READ_WORKSPACE_WINDOWS))) {
+        reject(L, vm, site, "topmost needs windows or workspaceWindows in the same reads");
+    }
     if (frames) {
         const uint16_t framed = lists & framedLists;
         if (!framed) {
@@ -905,7 +909,7 @@ int addRule(lua_State *L) {
     return 0;
 }
 
-struct PlacementParser {
+struct PolicyParser {
     lua_State *L;
     ConfigVM &vm;
     omni_config_location site;
@@ -941,6 +945,9 @@ struct PlacementParser {
         return value;
     }
 
+};
+
+struct PlacementParser : PolicyParser {
     void readMatch(omni_config_placement_policy &policy) {
         fields(-1, "placement match expects a table", [&](std::string_view key) {
             if (key == "bundleId") {
@@ -1062,6 +1069,43 @@ struct PlacementParser {
     }
 };
 
+int addFocusPolicy(lua_State *L) {
+    ConfigVM &vm = declarations(L);
+    const auto site = declarationSite(L, vm);
+    if (vm.invoking) {
+        reject(L, vm, site, "omniwm.focusPolicy is only available while loading the config");
+    }
+    if (!vm.callbacks.focus || lua_gettop(L) != 1) {
+        reject(L, vm, site, "omniwm.focusPolicy expects one policy table");
+    }
+    if (vm.focusPolicies >= OMNI_CONFIG_FOCUS_POLICY_LIMIT) {
+        reject(L, vm, site, "config focus policy limit exceeded");
+    }
+    PolicyParser parser{L, vm, site};
+    omni_config_focus_policy policy{};
+    parser.fields(1, "focusPolicy expects a table", [&](std::string_view key) {
+        if (key == "fallback") {
+            const auto value = token(L, vm, -1, site);
+            const std::string_view name(value.data, value.length);
+            if (name != "topmost" && name != "default") {
+                reject(L, vm, site, "fallback expects topmost or default");
+            }
+            policy.has_fallback = true;
+            policy.topmost = name == "topmost";
+        } else {
+            reject(L, vm, site, "unknown focusPolicy field");
+        }
+    });
+    if (!policy.has_fallback) {
+        reject(L, vm, site, "focusPolicy requires an action");
+    }
+    if (!vm.callbacks.focus(vm.context, &policy)) {
+        reject(L, vm, site, "invalid focus policy");
+    }
+    ++vm.focusPolicies;
+    return 0;
+}
+
 int addPlacement(lua_State *L) {
     ConfigVM &vm = declarations(L);
     const auto site = declarationSite(L, vm);
@@ -1074,7 +1118,7 @@ int addPlacement(lua_State *L) {
     if (vm.placements == OMNI_CONFIG_PLACEMENT_LIMIT) {
         reject(L, vm, site, "config placement limit exceeded");
     }
-    const auto policy = PlacementParser{L, vm, site}.read();
+    const auto policy = PlacementParser{{L, vm, site}}.read();
     if (!vm.callbacks.placement(vm.context, &policy)) {
         reject(L, vm, site, "invalid placement declaration");
     }
@@ -2081,6 +2125,8 @@ void installConfig(lua_State *L) {
     lua_setfield(L, -2, "rule");
     lua_pushcfunction(L, addPlacement, "placement");
     lua_setfield(L, -2, "placement");
+    lua_pushcfunction(L, addFocusPolicy, "focusPolicy");
+    lua_setfield(L, -2, "focusPolicy");
     lua_pushcfunction(L, dispatchAction, "dispatch");
     lua_setfield(L, -2, "dispatch");
     lua_pushcfunction(L, writeConfigLog, "log");
@@ -2406,6 +2452,9 @@ void pushLookupRow(lua_State *L, std::string_view &rows, uint8_t kind, RowLayout
         if (flags & OMNI_CONFIG_WINDOW_FULLSCREEN) {
             lua_pushstring(L, flags & OMNI_CONFIG_WINDOW_NATIVE_FULLSCREEN ? "native" : "omniwm");
             lua_rawsetfield(L, -2, "fullscreen");
+        }
+        if (flags & OMNI_CONFIG_WINDOW_TOPMOST) {
+            pushDetailFlag(L, "topmost", true);
         }
         lua_pushboolean(L, flags & OMNI_CONFIG_WINDOW_MINIMIZED);
         lua_rawsetfield(L, -2, "minimized");

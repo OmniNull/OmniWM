@@ -169,6 +169,10 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
 
     export type ConfigInitialNiriPlacement =
         { kind: "default" } | { kind: "own-column", tabbed: boolean? } | { kind: "focused-tab" }
+    export type ConfigFocusPolicy = {
+        read fallback: ("topmost" | "default")?,
+    }
+
     export type ConfigPlacementPolicy = {
         match: { bundleId: string?, workspace: string?, display: string? }?,
         workspace: string?,
@@ -195,6 +199,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         read log: (...any) -> (),
         read rule: (rule: ConfigRule) -> (),
         read placement: (policy: ConfigPlacementPolicy) -> (),
+        read focusPolicy: (policy: ConfigFocusPolicy) -> (),
         read store: ConfigStore,
     }
     """
@@ -456,13 +461,13 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
 }
 
 private let lookupDefinitions = """
-export type ConfigRead = "workspaceWindows" | "windows" | "workspaces" | "monitors" | "placement" | "focusTarget" | "dwindle" | "marks" | "apps" | "rules" | "workspaceBar" | "shell" | "inactiveDimming" | "frames" | "columns" | "details"
+export type ConfigRead = "workspaceWindows" | "windows" | "workspaces" | "monitors" | "placement" | "focusTarget" | "dwindle" | "marks" | "apps" | "rules" | "workspaceBar" | "shell" | "inactiveDimming" | "frames" | "columns" | "details" | "topmost"
 export type ConfigReadOptions = { reads: { ConfigRead } }
 export type ConfigCommandOptions = { read reads: { read [number]: ConfigRead }?, read fromWidgets: boolean? }
 export type ConfigRect = { read x: number, read y: number, read width: number, read height: number }
 export type ConfigWindowRow = {
     read id: string, read bundleId: string?, read title: string?, read workspace: string,
-    read monitor: string?, read floating: boolean, read fullscreen: ("native" | "omniwm")?, read minimized: boolean,
+    read monitor: string?, read floating: boolean, read fullscreen: ("native" | "omniwm")?, read minimized: boolean, read topmost: boolean?,
     read frame: ConfigRect?, read column: number?,
     read pid: number?, read windowNumber: number?, read app: string?, read mode: ("tiling" | "floating")?,
     read layoutReason: ("standard" | "native-fullscreen")?, read manualOverride: ("force-tile" | "force-float")?,

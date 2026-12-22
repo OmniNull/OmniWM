@@ -283,7 +283,9 @@ final class ConfigScriptWindowDetailsTests: XCTestCase {
         let targetSpan = area.width / CGFloat(tiled.count)
         manager.withEngineMutationScope(in: here) { column.targetWidth = targetSpan }
         var pool = ConfigScriptSnapshotPool()
-        let reads: ConfigScriptReads = [.windows, .windowDetails]
+        let recentToken = base.token(mru)
+        controller.axEventHandler.frontToBackWindowProvider = { [recentToken] }
+        let reads: ConfigScriptReads = [.windows, .windowDetails, .topmost]
         let snapshot = controller.configScriptSnapshot(
             reads: reads,
             target: controller.configScriptTarget(),
@@ -298,6 +300,7 @@ final class ConfigScriptWindowDetailsTests: XCTestCase {
             "local recent, older = rows['\(fixture.id(mru))'], rows['\(fixture.id(older))']",
             "assert(recent.app == '\(recentTitle)' and older.app == nil)",
             "assert(recent.focusRank == \(rank[0]) and older.focusRank == \(rank[1]))",
+            "assert(recent.topmost == true and older.topmost == nil)",
             "assert(recent.visible == true and older.visible == true)",
             "assert(recent.appHidden == false and recent.scratchpad == false)",
             "assert(recent.scratchpadSlot == nil and recent.hiddenReason == nil and recent.manualOverride == nil)",
@@ -320,7 +323,7 @@ final class ConfigScriptWindowDetailsTests: XCTestCase {
             "    assert(row.columnSpan == nil and row.columnPosition == nil and row.columnSize == nil)",
             "end",
             "assert(ctx.truncated.details.windows == false)",
-            "end, { reads = { 'windows', 'details' } })"
+            "end, { reads = { 'windows', 'details', 'topmost' } })"
         ].joined(separator: "\n")
         let result = try await ConfigScriptLoader().evaluate(Data(source.utf8), hyperMask: 0)
         let generation = try XCTUnwrap(result.generation)

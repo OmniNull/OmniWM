@@ -36,6 +36,7 @@ final class WMController {
 
     @ObservationIgnored weak var registeredEventInput: ConfigScriptEventInput?
     @ObservationIgnored var initialPlacementPolicies = ConfigPlacementPolicies()
+    @ObservationIgnored var scriptFocusPolicies: [ConfigFocusPolicy] = []
     var configScript: ConfigScriptController?
     let configScriptLoader = ConfigScriptLoader()
     @ObservationIgnored lazy var flexRecipeStore = FlexRecipeStore.shared(for: settings)
