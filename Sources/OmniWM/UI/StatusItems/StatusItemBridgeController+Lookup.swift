@@ -82,6 +82,41 @@ enum StatusItemDiscovery {
 }
 
 extension StatusItemBridgeController {
+    struct Targets: Equatable {
+        var bundles: Set<String> = []
+        var pins: Set<StatusItemTarget> = []
+        var mirrors: Set<StatusItemTarget> = []
+        var readouts = false
+
+        mutating func merge(_ other: Targets) {
+            bundles.formUnion(other.bundles)
+            pins.formUnion(other.pins)
+            mirrors.formUnion(other.mirrors)
+            readouts = readouts || other.readouts
+        }
+    }
+
+    static func runningTargets(_ bundles: Set<String>) -> [String: [pid_t]] {
+        var running: [String: [pid_t]] = [:]
+        for app in NSWorkspace.shared.runningApplications {
+            guard let bundle = app.bundleIdentifier, bundles.contains(bundle), !app.isTerminated else { continue }
+            running[bundle, default: []].append(app.processIdentifier)
+        }
+        return running
+    }
+
+    static func appName(for bundleID: String) -> String {
+        if let name = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName,
+           !name.isEmpty
+        {
+            return name
+        }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return FileManager.default.displayName(atPath: url.path)
+        }
+        return bundleID
+    }
+
     static func slots(in config: ShellConfig) -> [String: Targets] {
         var slots: [String: Targets] = [:]
         let placed = config.leading + config.center + config.trailing + config.drawers.flatMap(\.widgets)

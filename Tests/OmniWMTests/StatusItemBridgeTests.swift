@@ -275,6 +275,62 @@ final class StatusItemBridgeTests: XCTestCase {
         XCTAssertFalse(bridge.isRefreshing)
     }
 
+    func testPublicationRetainsMainDisplayItemsWhenCopiesSpanActiveDisplays() async {
+        let bundle = "com.example.per-display"
+        let pid: pid_t = 4101
+        let titles = ["first", "second"]
+        let primary = CGDisplayBounds(CGMainDisplayID())
+        let mainItems = Self.items(bundle, pid: pid, titles: titles)
+        let copies = StatusItemSession.activeDisplays().filter { $0 != primary }.map { frame in
+            ResolvedMenuBarItem(
+                key: .init(bundleID: bundle, ordinal: mainItems.count), pid: pid,
+                bounds: frame, semanticIdentity: .init(
+                    identifier: nil,
+                    title: "copy",
+                    accessibilityDescription: nil,
+                    help: nil
+                )
+            )
+        }
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bridge = bridge(record, running: [bundle: [pid]], resolve: { _ in
+            [bundle: mainItems + copies]
+        }, changed: changed)
+        defer { bridge.stop() }
+        let targets = StatusItemBridgeController.Targets(bundles: [bundle], readouts: true)
+        bridge.setTargets(targets, live: targets)
+        await changes.wait("display items published") { !bridge.isRefreshing && !record.resolves.isEmpty }
+        XCTAssertEqual(record.publications.last?.items.map(\.title), titles)
+    }
+
+    func testLaunchRetriesAMissingIdentifierButAcceptsASingleMatchingPin() async throws {
+        let bundle = "com.example.by-identifier"
+        let pid: pid_t = 4101
+        let pin = StatusItemTarget(bundleID: bundle, ordinal: 0, identifier: "pinned")
+        let record = Record()
+        let (changes, changed) = boundedChanges()
+        let bridge = bridge(record, running: [bundle: [pid]], resolve: { _ in
+            let identifier = record.resolves.count == 1 ? "other" : pin.identifier
+            let item = ResolvedMenuBarItem(
+                key: .init(bundleID: bundle, ordinal: pin.ordinal), pid: pid, bounds: .zero,
+                semanticIdentity: .init(identifier: identifier, title: nil, accessibilityDescription: nil, help: nil)
+            )
+            return [bundle: [item]]
+        }, changed: changed)
+        defer { bridge.stop() }
+        let targets = StatusItemBridgeController.Targets(bundles: [bundle], pins: [pin], readouts: true)
+        bridge.setTargets(targets, live: targets)
+        await changes.wait("initial resolution") { !bridge.isRefreshing && record.resolves.count == 1 }
+        bridge.applicationChanged(bundle, pid: pid, name: nil, launched: true)
+        await changes.wait("matching item published") {
+            !bridge.isRefreshing && record.publications.last?.items.first?.identifier == pin.identifier
+        }
+        bridge.applicationChanged(bundle, pid: pid, name: nil, launched: true)
+        XCTAssertFalse(bridge.isRefreshing)
+        XCTAssertEqual(record.resolves, [[bundle], [bundle]])
+    }
+
     func testLaunchRefreshesAPartialReadWhenTheSecondPinIsMissing() async throws {
         let bundle = "com.example.stats"
         let processes = Processes([:])
