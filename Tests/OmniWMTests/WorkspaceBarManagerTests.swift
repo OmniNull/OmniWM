@@ -783,7 +783,7 @@ final class WorkspaceBarManagerTests: XCTestCase {
             popup,
             surfaceId: "test-popup",
             policy: SurfacePolicy(
-                kind: .statusPanel,
+                kind: .hiddenBarPanel,
                 hitTestPolicy: .interactive,
                 capturePolicy: .excluded,
                 suppressesManagedFocusRecovery: false

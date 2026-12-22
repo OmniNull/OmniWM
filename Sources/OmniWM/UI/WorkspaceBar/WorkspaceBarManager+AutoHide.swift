@@ -60,7 +60,7 @@ extension WorkspaceBarManager {
     func refreshAutoHide() {
         guard let controller, needsAutoHideMouseMoves else { return }
         let popupFrames = controller.ownedWindowRegistry.visibleSurfaceInfos().filter {
-            [.hiddenBarPanel, .statusPanel].contains($0.kind)
+            $0.kind == .hiddenBarPanel
         }.compactMap(\.frame)
         for index in autoHideState.targets.indices {
             guard let instance = barsByMonitor[autoHideState.targets[index].id] else { continue }

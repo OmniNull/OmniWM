@@ -2,23 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import SwiftUI
-
-struct StatusMenuDismissAction: Sendable {
-    let dismiss: @MainActor () -> Void
-
-    @MainActor
-    func callAsFunction(then action: @escaping @MainActor () -> Void) {
-        dismiss()
-        Task { @MainActor in
-            action()
-        }
-    }
-}
-
-extension EnvironmentValues {
-    @Entry var statusMenuDismiss = StatusMenuDismissAction(dismiss: {})
-}
 
 enum StatusMenuAnchor {
     case statusItem(NSStatusItem)

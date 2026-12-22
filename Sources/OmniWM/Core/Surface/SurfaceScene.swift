@@ -22,7 +22,6 @@ enum SurfaceKind: String, CaseIterable, Hashable, Sendable {
     case launchOverlay
     case secureInputIndicator
     case hiddenBarPanel
-    case statusPanel
 
     static let gestureTransparent: [SurfaceKind] = [.parkingEdgeMask, .niriEdgePicture]
 }

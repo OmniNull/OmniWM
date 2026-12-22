@@ -19,7 +19,6 @@ final class StatusMenuModel {
     var confirmationAlertPresenter: (String, String, String, String) -> Bool
     var settingsFileActionPerformer: (SettingsFileAction, SettingsStore) throws -> SettingsFileStatus
     private(set) var cliStatus: AppCLIExposureStatus?
-    private(set) var menuPresentationGeneration = 0
 
     init(settings: SettingsStore, controller: WMController, communityService: CommunityCatalogService = .shared) {
         self.settings = settings
@@ -77,7 +76,6 @@ final class StatusMenuModel {
     }
 
     func menuWillOpen() {
-        menuPresentationGeneration += 1
         controller?.refreshDiagnosticsIssues()
         refreshCLIStatus()
     }
@@ -90,23 +88,8 @@ final class StatusMenuModel {
         settings.statusMenu.isMenuItemVisible(item)
     }
 
-    var hasVisiblePrimaryRows: Bool {
-        if canShowHiddenIcons, isMenuItemVisible(.hiddenIcons) { return true }
-        if checkForUpdatesAction != nil, isMenuItemVisible(.checkForUpdates) { return true }
-        return [StatusMenuItem.settings, .appRules, .openShellFolder, .community]
-            .contains { isMenuItemVisible($0) }
-    }
-
-    var hasVisiblePageRows: Bool {
-        [StatusMenuItem.advanced, .diagnostics, .helpLinks].contains { isMenuItemVisible($0) }
-    }
-
     func refreshCLIStatus() {
         cliStatus = cliManager?.exposureStatus()
-    }
-
-    func menuDidClose() {
-        menuPresentationGeneration += 1
     }
 
     var toggleTiles: [ToggleTileSpec] {
