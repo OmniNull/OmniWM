@@ -35,6 +35,11 @@ struct CommandPaletteEnvironment {
         LauncherEntryRemovalPrompt.confirm($0, clearsShortcut: $1, from: $2, completion: $3)
     }
 
+    var canUninstallApplication: (LauncherApplicationResult) -> Bool = { ApplicationUninstaller.isEligible($0) }
+    var uninstallApplication: (LauncherApplicationResult) throws -> Void = { item in
+        try ApplicationUninstaller.uninstall(item, confirm: ApplicationUninstallPrompt.confirm)
+    }
+
     var requestWindowMarkName: () -> String? = { CommandPaletteMarkNamePrompt.requestName() }
     var chooseWindowMarkNameToRemove: ([String]) -> String? = { markNames in
         CommandPaletteMarkRemovalPrompt.requestName(from: markNames)

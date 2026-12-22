@@ -89,6 +89,10 @@ Select an app in Launcher or unified search and press `Cmd + K`. Type to filter 
 
 You can open the app, show it in Finder, copy the app itself, or copy its path, name or bundle identifier when available. Running apps also offer **Hide**, **Quit** and **Restart**. OmniWM excludes itself and protected system apps from these controls. Restart asks the app to quit normally and waits up to 30 seconds for it to exit before reopening it.
 
+Quit the app before choosing **Uninstall App…**. Check the app path, then select any related files you want to move to the Trash with it. Nothing else is selected by default. Application Support folders can contain your work. Leave them unchecked if you might use the app again.
+
+OmniWM only offers this action for eligible apps directly in `/Applications` or `~/Applications`. It looks for exact bundle identifier matches in your Library, not every file the app may have created. For apps managed by Homebrew or another package manager, use that manager to uninstall them.
+
 To change the shortcut, edit **Application Actions** in **Settings > Keyboard Shortcuts > Command Palette**.
 
 ## Files

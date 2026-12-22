@@ -7,6 +7,7 @@ struct CommandPaletteApplicationActions {
     enum Action: Equatable {
         case open, reveal, copy, copyPath, copyName, copyIdentifier(String)
         case running(CommandPaletteRunningAction)
+        case uninstall
 
         var title: String {
             switch self {
@@ -19,6 +20,7 @@ struct CommandPaletteApplicationActions {
             case .running(.hide): "Hide"
             case .running(.quit): "Quit"
             case .running(.restart): "Restart"
+            case .uninstall: "Uninstall App…"
             }
         }
 
@@ -33,6 +35,7 @@ struct CommandPaletteApplicationActions {
             case .running(.hide): "eye.slash"
             case .running(.quit): "power"
             case .running(.restart): "arrow.clockwise"
+            case .uninstall: "trash"
             }
         }
     }
@@ -58,6 +61,7 @@ struct CommandPaletteApplicationActions {
         }
         let running = CommandPaletteRunningAction.available(for: item, runtime: .live(environment))
         actions.append(contentsOf: running.map(Action.running))
+        if environment.canUninstallApplication(item) { actions.append(.uninstall) }
         self.actions = actions
         filtered = actions
     }
@@ -134,6 +138,12 @@ extension CommandPaletteController {
         case .copyPath: environment.copyText(item.bundleURL.path)
         case .copyName: environment.copyText(item.displayName)
         case let .copyIdentifier(identifier): environment.copyText(identifier)
+        case .uninstall:
+            do {
+                try environment.uninstallApplication(panel.item)
+            } catch {
+                environment.presentCommandFailure(error.localizedDescription)
+            }
         case let .running(operation):
             Task { @MainActor [environment] in
                 await operation.perform(on: item, environment: environment, runtime: .live(environment))

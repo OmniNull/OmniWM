@@ -17,6 +17,8 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
         var revealed: [URL] = []
         var copiedFiles: [[URL]] = []
         var copiedText: [String] = []
+        var uninstallRequests: [URL] = []
+        var eligible: URL?
     }
 
     private let apps = [
@@ -41,6 +43,8 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
             environment.revealInFinder = { recorder.revealed.append($0) }
             environment.copyFiles = { recorder.copiedFiles.append($0) }
             environment.copyText = { recorder.copiedText.append($0) }
+            environment.canUninstallApplication = { $0.bundleURL == recorder.eligible }
+            environment.uninstallApplication = { recorder.uninstallRequests.append($0.bundleURL) }
         }
         fixture.controller.settings.commandPalette.unifiedSearch = unified
         fixture.controller.settings.commandPalette.searchedModes = [.applications]
@@ -72,6 +76,29 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
     private func type(_ text: String, in fixture: CommandPaletteFocusFixture) throws {
         fixture.palette.publishShellData()
         try fixture.insertText(text)
+    }
+
+    func testUninstallOnlyRequestsReviewForEligibleSelectionInBothModes() throws {
+        for unified in [false, true] {
+            let recorder = Recorder()
+            let fixture = fixture(recorder, unified: unified)
+            defer { fixture.cleanup() }
+            _ = try fixture.show(mode: unified ? nil : .applications)
+            try type("Alpha", in: fixture)
+            try publish(recorder, items: apps)
+            try shortcut(fixture, .applicationActions)
+            XCTAssertFalse(data(fixture).rows.contains { $0.title.hasPrefix("Uninstall") })
+            try shortcut(fixture, .applicationActions)
+            recorder.eligible = apps[0].bundleURL
+            try shortcut(fixture, .applicationActions)
+            try type("uninstall", in: fixture)
+            XCTAssertEqual(data(fixture).rows.map(\.title), ["Uninstall App…"])
+            XCTAssertTrue(recorder.uninstallRequests.isEmpty)
+            try key(fixture, kVK_Return, "\r")
+            XCTAssertEqual(recorder.uninstallRequests, [apps[0].bundleURL])
+            XCTAssertTrue(recorder.opened.isEmpty)
+            XCTAssertFalse(fixture.palette.isVisible)
+        }
     }
 
     func testShellDrawsFilteredActionsAndClickCopiesTheApp() throws {
