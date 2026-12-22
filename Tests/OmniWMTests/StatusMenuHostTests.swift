@@ -220,6 +220,36 @@ final class StatusMenuHostTests: XCTestCase {
         XCTAssertEqual(saved, [controller.traceCaptureStatus.lastArtifact?.url])
     }
 
+    func testMenuOpenedFromATaskLetsOtherTasksRunWhileItIsOpen() async throws {
+        let fixture = StatusMenuHostFixture()
+        defer { fixture.cleanup() }
+        let screen = try XCTUnwrap(NSScreen.main)
+        let statusBar = StatusBarController(
+            settings: fixture.model.settings,
+            controller: fixture.controller,
+            hiddenBarController: fixture.controller.hiddenBarController
+        )
+        statusBar.menuHost = fixture.host
+        let closed = expectation(description: "The menu closed")
+        var taskRan = false
+        fixture.onPresent = { _ in
+            Task { taskRan = true }
+            // Menu tracking runs a nested run loop like this one.
+            let deadline = Date(timeIntervalSinceNow: 1)
+            while !taskRan, Date() < deadline {
+                RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+            }
+            XCTAssertTrue(taskRan)
+            closed.fulfill()
+        }
+
+        await Task {
+            statusBar.routeClick(route: .menu, anchorFrame: .zero, screen: screen, edge: .below, monitorId: nil)
+        }.value
+
+        await fulfillment(of: [closed], timeout: failureBound)
+    }
+
     func testClosingWithoutAChoiceReturnsNothingAndForgetsEarlierChoices() throws {
         let fixture = StatusMenuHostFixture()
         defer { fixture.cleanup() }

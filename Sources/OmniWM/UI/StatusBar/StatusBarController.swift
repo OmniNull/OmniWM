@@ -7,7 +7,7 @@ import QuartzCore
 @MainActor
 final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
-    private var menuHost: StatusMenuHost?
+    var menuHost: StatusMenuHost?
     private var menuBarAppearanceObservation: NSKeyValueObservation?
     private var menuBarColorsObservation: NSObjectProtocol?
     private var displayedWorkspace: WMController.StatusBarWorkspaceSummary?
@@ -147,10 +147,10 @@ final class StatusBarController: NSObject {
             )
         case .menu:
             guard let screen else { return }
-            toggleMenu(
-                from: .frame(anchorFrame, edge: edge, visibleFrame: screen.visibleFrame),
-                monitorId: monitorId
-            )
+            // Widget scripts get here inside a main-actor task. A menu opened there holds up every other task,
+            // including the one that shows the first control example, until it closes.
+            let anchor = StatusMenuAnchor.frame(anchorFrame, edge: edge, visibleFrame: screen.visibleFrame)
+            scheduleOnMainRunLoop { [weak self] in self?.toggleMenu(from: anchor, monitorId: monitorId) }
         }
     }
 
