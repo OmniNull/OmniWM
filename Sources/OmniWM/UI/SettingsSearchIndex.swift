@@ -110,7 +110,7 @@ extension SettingsSearchIndex {
         setting("Show Controls", section: .menuBar, tab: "statusMenu", anchor: "Show Controls"),
         setting("Show Control Help", section: .menuBar, tab: "statusMenu", anchor: "Show Control Help"),
         setting("Show OmniWM Items", section: .menuBar, tab: "statusMenu", anchor: "Show OmniWM Items"),
-        setting("Controls Grid", section: .menuBar, tab: "statusMenu", anchor: "Show Controls"),
+        setting("Status Menu Controls", section: .menuBar, tab: "statusMenu", anchor: "Show Controls"),
         setting("Status Menu Items", section: .menuBar, tab: "statusMenu", anchor: "Show OmniWM Items"),
         setting("Layout", section: .layouts, tab: "spacing", anchor: "Layout"),
         setting("Inner Gaps", section: .layouts, tab: "spacing", anchor: "Inner Gaps"),
