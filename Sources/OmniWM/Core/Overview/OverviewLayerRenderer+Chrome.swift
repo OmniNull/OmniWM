@@ -245,11 +245,18 @@ extension OverviewLayerRenderer {
             }
             let frame = searchText.frame
             let width = isEmpty ? 0 : ceil((text as NSString).size(withAttributes: [.font: font]).width)
-            let x = isEmpty ? max(0, frame.minX - 4) : frame.minX + min(width, frame.width) + 2
+            let visibleWidth = min(width, frame.width)
+            searchSelection.frame = CGRect(
+                origin: frame.origin,
+                size: CGSize(width: visibleWidth, height: frame.height)
+            )
+            let x = isEmpty ? max(0, frame.minX - 4) : frame.minX + visibleWidth + 2
             let height = max(14, 18 * field.scale)
             caret.frame = CGRect(x: x, y: search.bounds.midY - height / 2, width: 2, height: height)
-            caret.isHidden = frame.width <= 0
         }
+        searchSelection.isHidden = isEmpty || !state.isSearchTextSelected
+        searchSelection.backgroundColor = state.palette.selectedBorder.copy(alpha: 0.4)
+        caret.isHidden = !searchSelection.isHidden || searchText.frame.width <= 0
         caret.backgroundColor = state.palette.selectedBorder.copy(alpha: 1)
         updateSearchCaret(animated: caretAnimated)
     }

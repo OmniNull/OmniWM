@@ -219,6 +219,7 @@ final class OverviewWindowSession {
                 layout,
                 state: state,
                 searchQuery: projection.searchQuery,
+                isSearchTextSelected: projection.isSearchTextSelected,
                 selectedWindowHandle: projection.selectedWindowHandle,
                 palette: palette,
                 animationsEnabled: motionPolicy.animationsEnabled,

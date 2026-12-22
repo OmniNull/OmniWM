@@ -12,6 +12,7 @@ final class OverviewViewportProjection {
     private let overviewSnapshot: OverviewSnapshot
     private(set) var layoutsByMonitor: [Monitor.ID: OverviewLayout] = [:]
     var searchQuery = ""
+    var isSearchTextSelected = false
     var scale: CGFloat = 1.0
     var selection: OverviewSelection?
     var selectedWindowHandle: WindowHandle? {

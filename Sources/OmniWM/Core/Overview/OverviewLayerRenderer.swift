@@ -31,6 +31,7 @@ final class OverviewLayerRenderer {
     let selectionOutline = CAShapeLayer()
     var searchFieldLayout: SearchFieldLayout?
     let search = CALayer()
+    let searchSelection = CALayer()
     let searchText = OverviewRenderer.textLayer(
         size: OverviewLayoutMetrics.searchFontSize,
         color: Colors.searchPlaceholder
@@ -64,6 +65,7 @@ final class OverviewLayerRenderer {
         content.addSublayer(dropTarget)
         content.addSublayer(selectionOutline)
         root.addSublayer(search)
+        search.addSublayer(searchSelection)
         search.addSublayer(searchText)
         search.addSublayer(caret)
         search.addSublayer(searchStatus)

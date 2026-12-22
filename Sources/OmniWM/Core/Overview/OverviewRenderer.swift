@@ -7,6 +7,7 @@ import QuartzCore
 
 struct OverviewRenderState {
     let searchQuery: String
+    let isSearchTextSelected: Bool
     let selection: OverviewSelection?
     var selectedWindowHandle: WindowHandle? {
         selection?.windowHandle
@@ -20,6 +21,7 @@ struct OverviewRenderState {
 
     init(
         searchQuery: String,
+        isSearchTextSelected: Bool = false,
         selectedWindowHandle: WindowHandle?,
         hoveredWindowHandle: WindowHandle?,
         closeButtonHovered: Bool,
@@ -29,6 +31,7 @@ struct OverviewRenderState {
         selection: OverviewSelection? = nil
     ) {
         self.searchQuery = searchQuery
+        self.isSearchTextSelected = isSearchTextSelected
         self.selection = selection ?? selectedWindowHandle.map(OverviewSelection.window)
         self.hoveredWindowHandle = hoveredWindowHandle
         self.closeButtonHovered = closeButtonHovered

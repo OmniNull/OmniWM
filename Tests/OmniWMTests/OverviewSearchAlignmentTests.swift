@@ -73,9 +73,9 @@ final class OverviewSearchAlignmentTests: XCTestCase {
             x: 0, y: 0, width: OverviewLayoutMetrics.searchBarMinimumWidth,
             height: OverviewLayoutMetrics.searchBarHeight
         )
-        func update(_ query: String, blink: Bool) {
+        func update(_ query: String, blink: Bool, selected: Bool = false) {
             let state = OverviewRenderState(
-                searchQuery: query, selectedWindowHandle: nil, hoveredWindowHandle: nil,
+                searchQuery: query, isSearchTextSelected: selected, selectedWindowHandle: nil, hoveredWindowHandle: nil,
                 closeButtonHovered: false, progress: 1, bounds: layout.searchBarFrame, palette: .default
             )
             renderer.updateSearch(layout, state: state, caretAnimated: blink)
@@ -86,6 +86,16 @@ final class OverviewSearchAlignmentTests: XCTestCase {
         XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
         XCTAssertFalse(renderer.searchClear.isHidden)
         XCTAssertEqual(renderer.searchStatus.string as? String, "No matching windows")
+        update("Safari", blink: true, selected: true)
+        XCTAssertFalse(renderer.searchSelection.isHidden)
+        XCTAssertGreaterThan(renderer.searchSelection.frame.width, 0)
+        XCTAssertTrue(renderer.searchText.frame.contains(renderer.searchSelection.frame))
+        XCTAssertTrue(renderer.caret.isHidden)
+        XCTAssertNil(renderer.caret.animation(forKey: "blink"))
+        update("Safari", blink: true)
+        XCTAssertTrue(renderer.searchSelection.isHidden)
+        XCTAssertFalse(renderer.caret.isHidden)
+        XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
         update("Safari", blink: false)
         XCTAssertNil(renderer.caret.animation(forKey: "blink"))
         XCTAssertEqual(renderer.caret.frame, typed)
@@ -96,7 +106,9 @@ final class OverviewSearchAlignmentTests: XCTestCase {
         XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
         XCTAssertEqual(renderer.searchStatus.string as? String, "No matches")
         XCTAssertEqual(renderer.searchText.contentsScale, renderer.contentsScale)
-        update("", blink: false)
+        update("", blink: false, selected: true)
+        XCTAssertTrue(renderer.searchSelection.isHidden)
+        XCTAssertFalse(renderer.caret.isHidden)
         XCTAssertTrue(renderer.searchClear.isHidden)
         XCTAssertTrue(renderer.searchStatus.isHidden)
         XCTAssertLessThan(renderer.caret.frame.minX, typed.minX)

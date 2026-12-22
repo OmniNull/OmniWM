@@ -8,6 +8,7 @@ import Foundation
 final class OverviewView: NSView {
     private(set) var layout: OverviewLayout = .init()
     private(set) var searchQuery: String = ""
+    private var isSearchTextSelected = false
     private(set) var palette: OverviewRenderPalette
     private(set) var selection: OverviewSelection?
     var selectedWindowHandle: WindowHandle? {
@@ -72,6 +73,7 @@ final class OverviewView: NSView {
         _ layout: OverviewLayout,
         state: OverviewState,
         searchQuery: String,
+        isSearchTextSelected: Bool = false,
         selectedWindowHandle: WindowHandle?,
         palette: OverviewRenderPalette? = nil,
         animationsEnabled: Bool = true,
@@ -81,6 +83,7 @@ final class OverviewView: NSView {
         self.layout = layout
         camera.updateLayout(layout, state: state, animationsEnabled: animationsEnabled)
         self.searchQuery = searchQuery
+        self.isSearchTextSelected = isSearchTextSelected
         self.selection = selection ?? selectedWindowHandle.map(OverviewSelection.window)
         if let tabPicker,
            !state.isOpen || state.isAnimating || layout.window(for: tabPicker.handle)?.isDisplayed != true
@@ -409,6 +412,7 @@ extension OverviewView {
     private var renderState: OverviewRenderState {
         OverviewRenderState(
             searchQuery: searchQuery,
+            isSearchTextSelected: isSearchTextSelected,
             selectedWindowHandle: selectedWindowHandle,
             hoveredWindowHandle: hoveredWindowHandle,
             closeButtonHovered: closeButtonHovered,
