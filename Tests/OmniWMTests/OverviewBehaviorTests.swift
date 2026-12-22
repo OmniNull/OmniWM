@@ -551,6 +551,13 @@ final class OverviewBehaviorTests: XCTestCase {
         XCTAssertFalse(overview.state.isOpen)
     }
 
+    func testSearchPasteNormalizesLineBreaksAndTabsWithoutSplittingCharacters() {
+        let plain = "Cafe\u{301} 👩🏽‍💻"
+        XCTAssertEqual(OverviewInputHandler.normalizedSearchPaste(plain), plain)
+        let multiline = "\(plain)\r\nA\tB\u{2028}C\n"
+        XCTAssertEqual(OverviewInputHandler.normalizedSearchPaste(multiline), "\(plain) A B C ")
+    }
+
     func testSearchClipboardCommandsRespectSelection() throws {
         let fixture = try makeRuntimeOverviewFixture(windowCount: 2)
         let overview = OverviewController(

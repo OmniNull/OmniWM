@@ -15,6 +15,7 @@ enum OverviewRenderStyle {
         static let closeButtonX = CGColor(gray: 1.0, alpha: 1.0)
         static let searchBarBackground = CGColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 0.96)
         static let searchBarBorder = CGColor(gray: 1, alpha: 0.14)
+        static let searchSelectionAlpha: CGFloat = 0.4
         static let searchPlaceholder = CGColor(gray: 0.60, alpha: 1)
         static let searchCount = CGColor(gray: 0.68, alpha: 1)
         static let searchClearBackground = CGColor(gray: 1, alpha: 0.10)

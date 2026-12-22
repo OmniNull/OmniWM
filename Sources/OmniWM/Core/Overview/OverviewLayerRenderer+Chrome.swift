@@ -254,10 +254,15 @@ extension OverviewLayerRenderer {
             let height = max(14, 18 * field.scale)
             caret.frame = CGRect(x: x, y: search.bounds.midY - height / 2, width: 2, height: height)
         }
-        searchSelection.isHidden = isEmpty || !state.isSearchTextSelected
-        searchSelection.backgroundColor = state.palette.selectedBorder.copy(alpha: 0.4)
-        caret.isHidden = !searchSelection.isHidden || searchText.frame.width <= 0
-        caret.backgroundColor = state.palette.selectedBorder.copy(alpha: 1)
+        let selected = !isEmpty && state.isSearchTextSelected
+        searchSelection.isHidden = !selected
+        caret.isHidden = selected || searchText.frame.width <= 0
+        let border = state.palette.selectedBorder
+        if searchTintSource !== border {
+            searchTintSource = border
+            searchSelection.backgroundColor = border.copy(alpha: Colors.searchSelectionAlpha)
+            caret.backgroundColor = border.alpha == 1 ? border : border.copy(alpha: 1)
+        }
         updateSearchCaret(animated: caretAnimated)
     }
 

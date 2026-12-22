@@ -30,6 +30,7 @@ final class OverviewLayerRenderer {
     let dropTarget = CAShapeLayer()
     let selectionOutline = CAShapeLayer()
     var searchFieldLayout: SearchFieldLayout?
+    var searchTintSource: CGColor?
     let search = CALayer()
     let searchSelection = CALayer()
     let searchText = OverviewRenderer.textLayer(

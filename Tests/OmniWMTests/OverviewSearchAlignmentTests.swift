@@ -65,6 +65,37 @@ final class OverviewSearchAlignmentTests: XCTestCase {
         }
     }
 
+    func testSearchTintFollowsOnlyPaletteChanges() throws {
+        let renderer = OverviewLayerRenderer()
+        var layout = OverviewLayout()
+        layout.scale = 1
+        layout.searchBarFrame = CGRect(
+            x: 0, y: 0, width: OverviewLayoutMetrics.searchBarMinimumWidth,
+            height: OverviewLayoutMetrics.searchBarHeight
+        )
+        func apply(_ palette: OverviewRenderPalette) {
+            let state = OverviewRenderState(
+                searchQuery: "Safari", isSearchTextSelected: true, selectedWindowHandle: nil, hoveredWindowHandle: nil,
+                closeButtonHovered: false, progress: 1, bounds: layout.searchBarFrame, palette: palette
+            )
+            renderer.updateSearch(layout, state: state, caretAnimated: false)
+        }
+
+        apply(.default)
+        let initial = try XCTUnwrap(renderer.searchSelection.backgroundColor)
+        apply(.default)
+        XCTAssertTrue(renderer.searchSelection.backgroundColor === initial)
+        let green = SettingsColor(red: 0, green: 1, blue: 0, alpha: 0.5)
+        let palette = OverviewRenderPalette(
+            backdropColor: green, normalBorderColor: green, hoveredBorderColor: green, selectedBorderColor: green
+        )
+        apply(palette)
+        let updated = try XCTUnwrap(renderer.searchSelection.backgroundColor)
+        XCTAssertNotEqual(updated, initial)
+        XCTAssertEqual(updated, palette.selectedBorder.copy(alpha: OverviewRenderStyle.Colors.searchSelectionAlpha))
+        XCTAssertEqual(renderer.caret.backgroundColor, palette.selectedBorder.copy(alpha: 1))
+    }
+
     func testSearchKeepsCaretAndStatusCurrentWhenReusingTheField() {
         let renderer = OverviewLayerRenderer()
         var layout = OverviewLayout()

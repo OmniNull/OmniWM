@@ -339,7 +339,7 @@ extension OverviewInputHandler {
             }
         case .paste:
             guard let text = searchPasteboard.string(forType: .string), !text.isEmpty else { return }
-            insertSearchText(String(text.map { $0.isNewline || $0 == "\t" ? " " : $0 }))
+            insertSearchText(Self.normalizedSearchPaste(text))
         case .deleteBackward,
              .deleteWordBackward,
              .clear:
@@ -354,6 +354,17 @@ extension OverviewInputHandler {
                 updateSearchQuery(String(searchQuery.dropLast()))
             }
         }
+    }
+
+    static func normalizedSearchPaste(_ text: String) -> String {
+        guard let first = text.firstIndex(where: { $0.isNewline || $0 == "\t" }) else { return text }
+        var result = String()
+        result.reserveCapacity(text.utf8.count)
+        result.append(contentsOf: text[..<first])
+        for character in text[first...] {
+            result.append(character.isNewline || character == "\t" ? " " : character)
+        }
+        return result
     }
 
     private func insertSearchText(_ text: String) {
