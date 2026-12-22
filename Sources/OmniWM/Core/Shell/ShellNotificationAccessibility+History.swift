@@ -180,20 +180,30 @@ extension ShellNotificationAccessibility.Session {
     }
 
     private func ownWindowMayBeAtPoint(_ point: CGPoint) -> Bool {
-        var hit: AXUIElement?
         var pid: pid_t = 0
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit)
-            == .success, let hit, AXUIElementGetPid(hit, &pid) == .success
+        guard let hit = Self.clockHit(at: point), AXUIElementGetPid(hit, &pid) == .success
         else { return true }
         return pid == getpid()
     }
 
     private func clockIsAtPoint(_ clock: AXUIElement, point: CGPoint) -> Bool {
+        guard let hit = Self.clockHit(at: point) else { return false }
+        return CFEqual(hit, clock)
+    }
+
+    static func clockHit(
+        at point: CGPoint,
+        using lookup: @Sendable (CGPoint) -> AXUIElement? = systemHit
+    ) -> AXUIElement? {
+        if Thread.isMainThread { return lookup(point) }
+        return DispatchQueue.main.sync { lookup(point) }
+    }
+
+    private static func systemHit(at point: CGPoint) -> AXUIElement? {
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit)
-            == .success, let hit
-        else { return false }
-        return CFEqual(hit, clock)
+            == .success else { return nil }
+        return hit
     }
 }
 
