@@ -118,12 +118,7 @@ import XCTest
             try await Task.detached { () throws -> Hit in
                 let session = ShellNotificationAccessibility.Session(notificationPID: notificationPID, menuPID: menuPID)
                 let clock = try session.clock(checkCancellation: false)
-                var element: AXUIElement?
-                let result = AXUIElementCopyElementAtPosition(
-                    AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &element
-                )
-                XCTAssertEqual(result, .success)
-                let hit = try XCTUnwrap(element)
+                let hit = try XCTUnwrap(ShellNotificationAccessibility.Session.clockHit(at: point))
                 if CFEqual(hit, clock) { return .clock }
                 return .window(try XCTUnwrap(getWindowId(from: hit)))
             }.value
