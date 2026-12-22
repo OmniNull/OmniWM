@@ -163,6 +163,7 @@ extension AXEventHandler {
                 )
             )
             discardCreatePlacementContext(windowId: windowId)
+            if reason == .externallyHeld { return .finished(.handled) }
             return .finished(.admissionRejected(reason, verifiedManagedParentToken: verifiedManagedParentToken))
         }
     }

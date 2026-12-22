@@ -875,6 +875,90 @@ final class PointerEdgeBarrierTests: XCTestCase {
         XCTAssertTrue(warps.all.isEmpty)
     }
 
+    func testChangingTapOrderReusesTheWorkerAndStopWins() {
+        var tap = PointerEdgeTapState()
+        XCTAssertTrue(tap.requestStart())
+        XCTAssertEqual(tap.nextAction(at: .headInsertEventTap), .wait)
+        tap.setPlacement(.tailAppendEventTap)
+        XCTAssertFalse(tap.requestStart())
+        XCTAssertEqual(tap.nextAction(at: .headInsertEventTap), .remove)
+        XCTAssertTrue(tap.finishRemoval())
+        tap.needsReenable = true
+        XCTAssertEqual(tap.nextAction(at: .tailAppendEventTap), .reenable)
+        XCTAssertEqual(tap.nextAction(at: .tailAppendEventTap), .wait)
+        tap.setPlacement(.headInsertEventTap)
+        XCTAssertEqual(tap.nextAction(at: .tailAppendEventTap), .remove)
+        tap.requestStop()
+        XCTAssertFalse(tap.finishRemoval())
+        XCTAssertTrue(tap.requestStart())
+        XCTAssertEqual(tap.nextAction(at: .headInsertEventTap), .wait)
+    }
+
+    func testTapRestartDuringRemovalKeepsTheLatestPlacement() {
+        var tap = PointerEdgeTapState()
+        XCTAssertTrue(tap.requestStart())
+        tap.requestStop()
+        XCTAssertEqual(tap.nextAction(at: .headInsertEventTap), .remove)
+        tap.setPlacement(.tailAppendEventTap)
+        XCTAssertFalse(tap.requestStart())
+        XCTAssertTrue(tap.finishRemoval())
+        tap.installationFailed()
+        XCTAssertFalse(tap.ownsCrossings)
+        XCTAssertTrue(tap.requestStart())
+        XCTAssertEqual(tap.nextAction(at: .tailAppendEventTap), .wait)
+    }
+
+    func testViewerPreservesRemappedMotionAndPhysicalEdgeRouting() throws {
+        let warps = PointRecorder()
+        let barrier = PointerEdgeBarrier(
+            installsTap: false,
+            displayBounds: { _ in .infinite },
+            warpCursor: { warps.record($0)
+                return .success
+            },
+            postMove: { _ in }
+        )
+        let route = topology(staircase, fin: false)
+        let viewer = CGRect(
+            x: staircase.frame.maxX, y: route.flipY - staircase.frame.maxY - adjoining.frame.height,
+            width: adjoining.frame.width, height: adjoining.frame.height
+        )
+        barrier.publish(route)
+        XCTAssertEqual(barrier.requestedPlacement, .headInsertEventTap)
+        let frame = CGRect(x: viewer.minX, y: route.flipY - viewer.maxY, width: viewer.width, height: viewer.height)
+        barrier.publishExternalDisplays([.init(appKit: frame, windowServer: viewer)])
+        XCTAssertEqual(barrier.requestedPlacement, .tailAppendEventTap)
+        let origin = CGPoint(x: main.frame.midX, y: route.flipY - main.frame.midY)
+        for target in [viewer.center, viewer.origin] {
+            let start = try moveEvent(origin)
+            XCTAssertTrue(barrier.handleTapEvent(.mouseMoved, start)?.takeUnretainedValue() === start)
+            let event = try moveEvent(target)
+            event.setDoubleValueField(.mouseEventDeltaX, value: target.x - origin.x)
+            event.setDoubleValueField(.mouseEventDeltaY, value: target.y - origin.y)
+            XCTAssertTrue(barrier.handleTapEvent(.mouseMoved, event)?.takeUnretainedValue() === event)
+            XCTAssertEqual(event.location, target)
+        }
+        XCTAssertTrue(warps.all.isEmpty)
+        let edge = try moveEvent(CGPoint(x: main.frame.maxX - route.margin, y: origin.y))
+        XCTAssertNil(barrier.handleTapEvent(.mouseMoved, edge))
+        XCTAssertEqual(warps.all.count, 1)
+        barrier.publishExternalDisplays([])
+        XCTAssertEqual(barrier.requestedPlacement, .headInsertEventTap)
+    }
+
+    func testClaimedDragBypassesHoldsUntilTheDisplayIsReleased() throws {
+        let warps = PointRecorder()
+        let barrier = liveDragBarrier(staircase, warps: warps)
+        let display = adjoining.frame
+        barrier.publishExternalDisplays([.init(appKit: display, windowServer: display)])
+        barrier.publishResizeHold(.init(maximum: main.frame.midX))
+        let point = CGPoint(x: display.minX, y: display.midY)
+        XCTAssertEqual(try drag(barrier, point, dx: LiveDragHold.flickDistance), point)
+        XCTAssertTrue(warps.all.isEmpty)
+        barrier.publishExternalDisplays([])
+        XCTAssertEqual(try drag(barrier, point, dx: 0).x, main.frame.midX)
+    }
+
     func testHostCrossingWarpsSuppressesTriggerAndPostsMove() throws {
         let warps = PointRecorder()
         let posts = PointRecorder()

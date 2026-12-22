@@ -41,6 +41,15 @@ extension LayoutRefreshController {
         displayLink.add(to: .main, forMode: .common)
     }
 
+    func cancelClosingAnimation(for token: WindowToken) {
+        for (displayId, animations) in layoutState.closingAnimationsByDisplay
+            where animations[token.windowId]?.pid == token.pid
+        {
+            rollbackClosingAnimationRegistration(windowId: token.windowId, displayId: displayId)
+            stopDisplayLinkIfIdle(for: displayId)
+        }
+    }
+
     private func rollbackClosingAnimationRegistration(windowId: Int, displayId: CGDirectDisplayID) {
         var animations = layoutState.closingAnimationsByDisplay[displayId] ?? [:]
         if let animation = animations.removeValue(forKey: windowId) {

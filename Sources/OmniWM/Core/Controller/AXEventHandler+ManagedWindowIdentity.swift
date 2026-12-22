@@ -21,11 +21,10 @@ extension AXEventHandler {
     ) -> ManagedWindowIdentityRebindResult {
         assert(preparedSubscriptionRetainContribution >= 0)
         guard let controller else { return .rejected }
+        if isExternallyHeld(newToken, axRef: axRef, frame: nil) { return .rejected }
         guard let oldEntry = managedIdentityRebindSource(from: oldToken, to: newToken, controller: controller),
               let oldAXRef = oldEntry.axRef
-        else {
-            return .rejected
-        }
+        else { return .rejected }
         let rebind = ManagedWindowIdentityRebind(
             oldWindow: .init(token: oldToken, axRef: oldAXRef),
             newWindow: .init(token: newToken, axRef: axRef),

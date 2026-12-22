@@ -4,6 +4,7 @@
 import CoreGraphics
 import Foundation
 @testable import OmniWM
+import OmniWMExternalClaims
 import XCTest
 
 @MainActor
@@ -100,6 +101,44 @@ final class CursorContainmentHandlerTests: XCTestCase {
         let handler = controller.mouseWarpHandler
         handler.activeDisplayBounds = { _ in .infinite }
         return ReporterFixture(controller: controller, handler: handler, source: source, target: target)
+    }
+
+    func testViewerMovementDoesNotWarpFromTheLastPhysicalMonitor() async throws {
+        let fixture = makeFixture()
+        let source = fixture.bottom.frame
+        let other = fixture.top.frame
+        let frame = CGRect(origin: CGPoint(x: other.maxX, y: other.maxY), size: other.size)
+        let monitor = makeMonitor(fixture.top.displayId + 1, "Viewer", frame)
+        let display = ClaimDisplay(
+            monitor: monitor, windowServerFrame: ScreenCoordinateSpace.toWindowServer(rect: frame),
+            vendor: 1, product: 2, serial: monitor.displayId
+        )
+        let claim = ProducerClaims(
+            producerID: UUID(), process: try XCTUnwrap(.init(livePID: getpid())),
+            generation: 1, displays: [display.identity]
+        )
+        let snapshot = ClaimSnapshot(session: UUID(), revision: claim.generation, producers: [claim])
+        let runtime = ExternalClaims(controller: fixture.controller, platform: ClaimPlatform(screens: { [display] }))
+        runtime.snapshot = snapshot
+        await runtime.apply(snapshot)
+        XCTAssertEqual(fixture.controller.pointerEdgeBarrier.requestedPlacement, .tailAppendEventTap)
+        var warped: [CGPoint] = []
+        fixture.handler.warpCursor = {
+            warped.append($0)
+            return .success
+        }
+        fixture.handler.postMouseMovedEvent = { _ in }
+        defer { fixture.handler.resetTransientState() }
+        fixture.handler.handleMouseWarpMoved(at: source.center)
+        fixture.handler.handleMouseWarpMoved(at: frame.center)
+        XCTAssertTrue(warped.isEmpty)
+        XCTAssertNil(fixture.handler.state.lastMonitorId)
+        fixture.handler.handleMouseWarpMoved(at: source.center)
+        fixture.handler.handleMouseWarpMoved(at: CGPoint(x: source.maxX, y: source.midY))
+        XCTAssertEqual(warped.count, 1)
+        XCTAssertEqual(fixture.handler.state.lastMonitorId, fixture.top.id)
+        await runtime.stop()
+        XCTAssertEqual(fixture.controller.pointerEdgeBarrier.requestedPlacement, .headInsertEventTap)
     }
 
     func testWallFiresAfterFreshSourceSampleInsideForbiddenMonitor() {

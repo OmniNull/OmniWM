@@ -138,19 +138,11 @@ final class PointerEdgeBarrier: Sendable {
         }
     }
 
-    private struct TapState {
-        var runLoop: CFRunLoop?
-        var running = false
-        var installed = false
-        var stopRequested = false
-        var needsReenable = false
-    }
-
     static let eventsOfInterest: CGEventMask = 1 << CGEventType.mouseMoved.rawValue
         | 1 << CGEventType.leftMouseDragged.rawValue
 
     private let state = Mutex(State())
-    private let tapState = Mutex(TapState())
+    private let tapState = Mutex(PointerEdgeTapState())
     private let installsTap: Bool
     private let displayBounds: DisplayBounds
     private let warpCursor: WarpCursor
@@ -172,7 +164,7 @@ final class PointerEdgeBarrier: Sendable {
     }
 
     var ownsCrossings: Bool {
-        tapState.withLock { $0.installed && !$0.stopRequested }
+        tapState.withLock { $0.ownsCrossings }
     }
 
     var isStarted: Bool {
@@ -181,6 +173,19 @@ final class PointerEdgeBarrier: Sendable {
 
     func publish(_ topology: PointerEdgeTopology) {
         state.withLock { $0.topology = topology }
+    }
+
+    var requestedPlacement: CGEventTapPlacement {
+        tapState.withLock { $0.placement }
+    }
+
+    func publishExternalDisplays(_ bounds: [ExternalDisplayBounds]) {
+        state.withLock { current in
+            current.recognizer.externalDisplays = bounds
+            current.recognizer.reset()
+            current.liveDragPush = .init()
+        }
+        tapState.withLock { $0.setPlacement(bounds.isEmpty ? .headInsertEventTap : .tailAppendEventTap) }
     }
 
     func publishBarRevealTargets(_ targets: [WorkspaceBarAutoHideTarget]) {
@@ -217,14 +222,7 @@ final class PointerEdgeBarrier: Sendable {
 
     func start() {
         state.withLock { $0.isStarted = true }
-        guard installsTap else { return }
-        let shouldStart = tapState.withLock { current -> Bool in
-            current.stopRequested = false
-            guard !current.running else { return false }
-            current.running = true
-            return true
-        }
-        guard shouldStart else { return }
+        guard installsTap, tapState.withLock({ $0.requestStart() }) else { return }
         let thread = Thread { [self] in runTap() }
         thread.name = "OmniWM.PointerEdge"
         thread.qualityOfService = .userInteractive
@@ -237,24 +235,21 @@ final class PointerEdgeBarrier: Sendable {
             current.topology.isEnabled = false
             current.recognizer.reset()
         }
-        tapState.withLock { current in
-            current.stopRequested = true
-            guard let runLoop = current.runLoop else { return }
-            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) {
-                CFRunLoopStop(CFRunLoopGetCurrent())
-            }
-            CFRunLoopWakeUp(runLoop)
-        }
+        tapState.withLock { $0.requestStop() }
     }
 
     private func runTap() {
+        while runTap(at: requestedPlacement) {}
+    }
+
+    private func runTap(at placement: CGEventTapPlacement) -> Bool {
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             return Unmanaged<PointerEdgeBarrier>.fromOpaque(info).takeUnretainedValue().handleTapEvent(type, event)
         }
         guard let port = CGEvent.tapCreate(
                   tap: .cghidEventTap,
-                  place: .headInsertEventTap,
+                  place: placement,
                   options: .defaultTap,
                   eventsOfInterest: Self.eventsOfInterest,
                   callback: callback,
@@ -263,28 +258,18 @@ final class PointerEdgeBarrier: Sendable {
               let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
         else {
             MouseTrace.record("pointer-edge tap unavailable")
-            tapState.withLock { $0 = TapState() }
-            return
+            tapState.withLock { $0.installationFailed() }
+            return false
         }
         CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
-        tapState.withLock { current in
-            current.runLoop = CFRunLoopGetCurrent()
-            current.installed = true
-        }
+        tapState.withLock { $0.didInstall(on: CFRunLoopGetCurrent()) }
         EventIntake.post(.pointerEdgeOwnershipChanged)
-        while true {
-            let (stop, reenable) = tapState.withLock { current -> (Bool, Bool) in
-                if current.stopRequested {
-                    current = TapState()
-                    return (true, false)
-                }
-                defer { current.needsReenable = false }
-                return (false, current.needsReenable)
-            }
-            if stop { break }
-            if reenable {
-                CGEvent.tapEnable(tap: port, enable: true)
+        pump: while true {
+            switch tapState.withLock({ $0.nextAction(at: placement) }) {
+            case .remove: break pump
+            case .reenable: CGEvent.tapEnable(tap: port, enable: true)
+            case .wait: break
             }
             CFRunLoopRun()
         }
@@ -292,6 +277,7 @@ final class PointerEdgeBarrier: Sendable {
         CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
         CFMachPortInvalidate(port)
         EventIntake.post(.pointerEdgeOwnershipChanged)
+        return tapState.withLock { $0.finishRemoval() }
     }
 
     func handleTapEvent(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -360,7 +346,7 @@ final class PointerEdgeBarrier: Sendable {
         }
         MouseTrace.record(
             "edge-warp \(Self.traceRoute(crossing, warpPoint))\(crossing.pushed ? " pushed" : "") "
-                + "callbackUs=\((now - receivedAt) / 1000)"
+                + "callbackUs=\((now - receivedAt) / 1000) input=\(TraceFormat.point(event.location))"
         )
         EventIntake.post(.pointerEdgeCrossed(target: crossing.target.id))
         postMove(warpPoint)
@@ -368,7 +354,18 @@ final class PointerEdgeBarrier: Sendable {
     }
 
     private func handleLeftDrag(_ event: CGEvent) -> Unmanaged<CGEvent>? {
-        let (resizeHold, holdsLiveDrag) = state.withLock { ($0.resizeHold, $0.liveDragHold != nil) }
+        let (resizeHold, holdsLiveDrag) = state.withLock { current -> (ResizeHold?, Bool) in
+            if current.resizeHold != nil || current.liveDragHold != nil,
+               !current.recognizer.externalDisplays.isEmpty
+            {
+                let point = event.location
+                if current.recognizer.externalDisplays.contains(where: { $0.windowServer.contains(point) }) {
+                    current.liveDragPush = .init()
+                    return (nil, false)
+                }
+            }
+            return (current.resizeHold, current.liveDragHold != nil)
+        }
         if let resizeHold {
             let location = event.location
             let clamped = resizeHold.clamped(location)

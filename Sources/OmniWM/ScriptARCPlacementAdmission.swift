@@ -31,7 +31,7 @@ func measurePlacementAdmissions(in directory: URL, baseline: Bool = false) async
 }
 
 @MainActor
-private final class PlacementAdmissionAudit {
+final class PlacementAdmissionAudit {
     enum Route: String, CaseIterable {
         case absent
         case unmatched
@@ -75,24 +75,24 @@ private final class PlacementAdmissionAudit {
     private static let pid: pid_t = 1_800_000_000
     private static let diagnosticURL = URL(fileURLWithPath: "/script-arc-audit/placement/init.luau")
     private let route: Route
-    private let fixture: ScriptARCFixture
-    private let source: WorkspaceDescriptor.ID
+    let fixture: ScriptARCFixture
+    let source: WorkspaceDescriptor.ID
     private let target: WorkspaceDescriptor.ID
-    private let token: WindowToken
+    let token: WindowToken
     private let engine: NiriLayoutEngine
-    private let axRef: AXWindowRef
+    let axRef: AXWindowRef
     private let expectedFrames: [WindowToken: CGRect]
     private let counts = Counts()
 
-    private var controller: WMController {
+    var controller: WMController {
         fixture.controller
     }
 
-    private var manager: WorkspaceManager {
+    var manager: WorkspaceManager {
         controller.workspaceManager
     }
 
-    private var handler: AXEventHandler {
+    var handler: AXEventHandler {
         controller.axEventHandler
     }
 
@@ -100,14 +100,15 @@ private final class PlacementAdmissionAudit {
         controller.layoutRefreshController
     }
 
-    private var windowId: UInt32 {
+    var windowId: UInt32 {
         UInt32(token.windowId)
     }
 
-    init(in directory: URL, route: Route) throws {
+    init(in directory: URL, route: Route, deferRuntimeSaves: Bool = false) throws {
         self.route = route
         let fixture = try ScriptARCFixture(
-            directory: directory, diagnosticFileURL: Self.diagnosticURL, nativeRowsPerWorkspace: Self.baseColumns
+            directory: directory, diagnosticFileURL: Self.diagnosticURL, nativeRowsPerWorkspace: Self.baseColumns,
+            deferRuntimeSaves: deferRuntimeSaves
         )
         self.fixture = fixture
         let controller = fixture.controller

@@ -44,13 +44,13 @@ final class ScriptARCFixture {
 
     init(
         directory: URL, snapshotRows: Int? = nil, ownedWindowRegistry: OwnedWindowRegistry = .shared,
-        diagnosticFileURL: URL? = nil, nativeRowsPerWorkspace: Int? = nil,
+        diagnosticFileURL: URL? = nil, nativeRowsPerWorkspace: Int? = nil, deferRuntimeSaves: Bool = false,
         recipeStore: FlexRecipeStore? = nil,
         timerSleep: @escaping ConfigScriptTimerSleep = { try await Task.sleep(for: $0) }
     ) throws {
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
-            runtimeState: RuntimeStateStore(directory: directory, deferSaves: false),
+            runtimeState: RuntimeStateStore(directory: directory, deferSaves: deferRuntimeSaves),
             autosaveEnabled: false
         )
         settings.animationsEnabled = false

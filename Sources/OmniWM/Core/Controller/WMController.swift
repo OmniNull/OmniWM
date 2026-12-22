@@ -66,6 +66,7 @@ final class WMController {
     var isLockScreenActive: Bool = false {
         didSet {
             guard oldValue != isLockScreenActive else { return }
+            if !isLockScreenActive { serviceLifecycleManager.externalClaims?.requestApplication() }
             workspaceBarManager.setShellLocked(isLockScreenActive)
             publishPointerEdgeTopology()
             if isLockScreenActive {
@@ -235,6 +236,7 @@ final class WMController {
         layoutRefreshController.dwindleHandler
     }
 
+    var externalClaimsStatus: String?
     @ObservationIgnored
     private(set) lazy var serviceLifecycleManager = ServiceLifecycleManager(controller: self)
     @ObservationIgnored
@@ -315,9 +317,7 @@ final class WMController {
         keyboardModeIndicator = KeyboardModeIndicatorController(ownedWindowRegistry: ownedWindowRegistry)
         workspaceManager = WorkspaceManager(settings: settings)
         focusPolicyEngine = FocusPolicyEngine()
-        if self.workspaceBarIconResolver.synchronize(
-            overrides: settings.workspaceBar.iconOverrides
-        ) {
+        if self.workspaceBarIconResolver.synchronize(overrides: settings.workspaceBar.iconOverrides) {
             workspaceBarIconResolutionRevision = 1
         }
         configureInputRouting()

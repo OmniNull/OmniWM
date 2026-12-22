@@ -49,6 +49,7 @@ struct SettingsFileModel: Codable, Equatable {
         var updateChecksEnabled: Bool
         var tileSettingsWindow: Bool?
         var ipcEnabled: Bool
+        var externalClaimsEnabled: Bool?
         var animationsEnabled: Bool
         var animationSpeed: Double?
         var slideWorkspaceSwitches: Bool?
@@ -83,6 +84,7 @@ extension SettingsFileModel.General {
             updateChecksEnabled: export.updateChecksEnabled,
             tileSettingsWindow: export.tileSettingsWindow,
             ipcEnabled: export.ipcEnabled,
+            externalClaimsEnabled: export.externalClaimsEnabled,
             animationsEnabled: export.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(export.animationSpeed),
             slideWorkspaceSwitches: export.slideWorkspaceSwitches,
@@ -99,6 +101,7 @@ extension SettingsFileModel.General {
 
     func applyWorkspaceBehavior(to export: inout SettingsExport) {
         export.tileSettingsWindow = tileSettingsWindow ?? false
+        export.externalClaimsEnabled = externalClaimsEnabled ?? SettingsStore.defaultExport.externalClaimsEnabled
         export.workspaceSlideDirection = workspaceSlideDirection ?? .swipe
         export.workspaceAutoBackAndForth = workspaceAutoBackAndForth ?? false
         export.workspaceSwitchWrapAround = workspaceSwitchWrapAround ?? true

@@ -32,6 +32,7 @@ final class AXEventHandler {
     var activatingTabAnchor: InitialTabAnchor?
     var terminalFrameFailureStateByWindowId: [Int: TerminalFrameFailureState] = [:]
     var admissionQuarantineByWindowId: [Int: AdmissionQuarantine] = [:]
+    var externalAdmission: ExternalClaims?
     var identityAliasesByWindowId: [Int: WindowIdentityAliasHistory] = [:]
     var focusLossRescans = FocusLossRescans()
     private var windowCloseFocusRecoveryContext: WindowCloseFocusRecoveryContext?
@@ -291,6 +292,10 @@ extension AXEventHandler {
         }
         guard let callbackGeneration = continuation.callbackGeneration else { return true }
         return AppAXContextRegistry.contexts[continuation.token.pid]?.callbackGeneration == callbackGeneration
+    }
+
+    var hasPendingManagedReplacementBursts: Bool {
+        !pendingManagedReplacementTasks.isEmpty
     }
 
     func awaitPendingManagedReplacementBursts(for appPIDs: Set<pid_t>? = nil) async {

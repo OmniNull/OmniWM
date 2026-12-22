@@ -4,6 +4,7 @@
 import ApplicationServices
 import CoreGraphics
 @testable import OmniWM
+import OmniWMExternalClaims
 import XCTest
 
 @MainActor
@@ -100,6 +101,44 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
 
         XCTAssertNil(staged.controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
         XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
+    }
+
+    func testExternalHandoffCancelsUnsubmittedParkBeforeIncomingWriteCompletes() async throws {
+        let staged = try stageWorkspaceSwitch()
+        let controller = staged.controller
+        let manager = controller.axManager
+        let token = staged.outgoing
+        let id = UInt32(token.windowId)
+        let entry = try XCTUnwrap(controller.workspaceManager.entry(for: token))
+        let ref = try XCTUnwrap(entry.axRef)
+        XCTAssertTrue(manager.hasDeferredPark(for: token.windowId))
+        let info = WindowServerInfo(id: id, pid: token.pid, level: 0, frame: staged.incomingFrame)
+        controller.axEventHandler.windowSubscriptionProvider = { _ in true }
+        controller.layoutRefreshController.layoutState.isRefreshSuspendedForLockScreen = true
+        let runtime = ExternalClaims(controller: controller, platform: ClaimPlatform(
+            screens: { [] }, inventory: { _ in [id: info] }, settledInventory: { _ in [id: info] },
+            resolve: { _, _ in ref }
+        ))
+        let producer = ProducerClaims(
+            producerID: UUID(), process: try XCTUnwrap(.init(livePID: getpid())), generation: 1,
+            windows: [ClaimedWindow(id: id, ownerPID: token.pid)]
+        )
+        let snapshot = ClaimSnapshot(session: UUID(), revision: producer.generation, producers: [producer])
+        runtime.snapshot = snapshot
+        await runtime.apply(snapshot)
+        XCTAssertEqual(runtime.windows.bindings[token]?.state, .settled)
+        XCTAssertNil(runtime.windows.bindings[token]?.target)
+        XCTAssertNil(controller.workspaceManager.entry(for: token))
+        XCTAssertFalse(manager.hasDeferredPark(for: token.windowId))
+        XCTAssertNil(manager.pendingParkFrameRequest(for: token.windowId))
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        manager
+            .handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: staged.incomingWrite)])
+        XCTAssertFalse(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
+        XCTAssertEqual(manager.lastAppliedFrame(for: staged.incomingWrite.windowId), staged.incomingFrame)
+        runtime.retire(token)
+        await runtime.stop()
     }
 
     func testRevealingAWindowCancelsItsDeferredSkyLightMove() throws {

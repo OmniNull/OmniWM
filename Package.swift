@@ -159,6 +159,13 @@ let package = Package(
             ]
         ),
         .target(
+            name: "OmniWMExternalClaims",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
+        ),
+        .target(
             name: "OmniWM",
             dependencies: [
                 "GhosttyKit",
@@ -172,6 +179,7 @@ let package = Package(
                 "OmniWMMaterialColor",
                 "OmniWMMetadata",
                 "OmniWMScriptHost",
+                "OmniWMExternalClaims",
                 "OmniWMShellCore",
                 .product(name: "TOML", package: "swift-toml")
             ],
@@ -189,6 +197,7 @@ let package = Package(
                 "ScriptARCOneShotModeWorkload.swift", "ScriptARCWidgetFlexWorkload.swift",
                 "ScriptARCAppEvents.swift", "ScriptARCWindowGeometry.swift", "ScriptARCShortcutYield.swift",
                 "ScriptARCCalibration.swift", "ScriptARCLaunchCapture.swift", "ScriptARCBatchWorkload.swift",
+                "ScriptARCExternalClaims.swift",
                 "ScriptARCPlacementAdmission.swift", "ScriptARCGesturePreviews.swift", "ScriptARCProviderApproval.swift"
             ] : [],
             resources: [
@@ -249,6 +258,7 @@ let package = Package(
                 "OmniWM", "OmniWMAudioTap", "OmniWMAutomation", "OmniWMCatalog", "OmniWMCtl", "OmniWMLayerCorners",
                 "OmniWMMaterialColor",
                 "OmniWMScriptHost",
+                "OmniWMExternalClaims",
                 "OmniWMShellCore", "LauncherCaptureFixture"
             ],
             path: "Tests/OmniWMTests",

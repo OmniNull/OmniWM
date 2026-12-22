@@ -209,6 +209,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let configDirectory = settings.settingsFileURL.deletingLastPathComponent()
         ConfigAuthoringFiles.install(in: configDirectory)
         controller.startConfigScript(at: configDirectory.appendingPathComponent(ConfigScriptController.fileName))
+        settings.onExternalClaimsChanged = { [weak controller] in
+            controller?.serviceLifecycleManager.updateExternalClaims()
+        }
+        controller.serviceLifecycleManager.checkExternalClaimsAtLaunch()
         settings.onIPCEnabledChanged = { [weak self, weak controller] isEnabled in
             guard let self, let controller else { return }
             do {

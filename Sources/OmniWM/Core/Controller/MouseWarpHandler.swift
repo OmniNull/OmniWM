@@ -4,6 +4,11 @@
 import AppKit
 import Foundation
 
+struct ExternalDisplayBounds: Equatable, Sendable {
+    let appKit: CGRect
+    let windowServer: CGRect
+}
+
 @MainActor
 final class MouseWarpHandler: NSObject {
     struct State {
@@ -17,6 +22,7 @@ final class MouseWarpHandler: NSObject {
 
     weak var controller: WMController?
     var state = State()
+    private var externalDisplays: [ExternalDisplayBounds] = []
     var activeDisplayBounds: (CGDirectDisplayID) -> CGRect? = { displayId in
         guard CGDisplayIsActive(displayId) == 1 else { return nil }
         let bounds = CGDisplayBounds(displayId)
@@ -69,6 +75,13 @@ final class MouseWarpHandler: NSObject {
         state.lastSampleAt = nil
     }
 
+    func publishExternalDisplays(_ bounds: [ExternalDisplayBounds]) {
+        guard externalDisplays != bounds else { return }
+        externalDisplays = bounds
+        resetTransientState()
+        controller?.pointerEdgeBarrier.publishExternalDisplays(bounds)
+    }
+
     func handleMouseWarpMoved(at location: CGPoint) {
         guard let controller else { return }
         guard !state.isWarping else { return }
@@ -97,6 +110,11 @@ final class MouseWarpHandler: NSObject {
             return
         }
 
+        if externalDisplays.contains(where: { $0.appKit.contains(location) }) {
+            state.lastMonitorId = nil
+            state.lastSampleAt = nil
+            return
+        }
         guard let lastMonitorId = state.lastMonitorId,
               let lastMonitor = controller.workspaceManager.monitor(byId: lastMonitorId)
         else { return }

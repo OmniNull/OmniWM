@@ -119,14 +119,14 @@ struct WindowRuleReevaluation {
     ) -> RuleReevaluationWindow? {
         let existingEntry = controller.workspaceManager.entry(for: token)
         guard existingEntry?.target.hostedMetadata == nil else { return nil }
-        let axRef = liveWindowsByToken[token] ?? existingEntry?.axRef
-        guard let axRef else { return nil }
+        guard let axRef = liveWindowsByToken[token] ?? existingEntry?.axRef else { return nil }
         let isTracked = existingEntry?.token != nil
+        if !isTracked, controller.axEventHandler.isExternallyHeld(
+            token, axRef: axRef, frame: evidence?.windowInfo?.frame
+        ) { return nil }
         let createPlacementContext = isTracked
             ? nil : controller.axEventHandler.pendingCreatePlacementContext(for: token.windowId)
-        let placementOrigin: WorkspacePlacementOrigin = createPlacementContext == nil
-            ? .discovery
-            : .liveCreate
+        let placementOrigin: WorkspacePlacementOrigin = createPlacementContext == nil ? .discovery : .liveCreate
 
         evaluatedAnyWindow = true
         let (evaluation, scratchpadRelease) = evaluate(
@@ -185,7 +185,9 @@ struct WindowRuleReevaluation {
             controller.axEventHandler.discardCreatePlacementContext(for: token.windowId)
         }
     }
+}
 
+extension WindowRuleReevaluation {
     private mutating func apply(_ window: RuleReevaluationWindow) {
         let candidate = ManagedReplacementCandidateFacts(
             bundleId: window.evaluation.facts.ax.bundleId,
@@ -412,7 +414,9 @@ extension WindowRuleReevaluation {
             switch target {
             case let .window(token):
                 let existingEntry = controller.workspaceManager.entry(for: token)
-                if let axRef = resolveAXWindowRef(for: token) {
+                if let axRef = existingEntry?.axRef ?? controller.axEventHandler.ruleReevaluation
+                    .axWindowRefProvider(token)
+                {
                     resolvedAnyTarget = true
                     tokensToReevaluate.insert(token)
                     liveWindowsByToken[token] = axRef
@@ -487,10 +491,5 @@ extension WindowRuleReevaluation {
             }
             result[token] = Evidence(windowInfo: info)
         }
-    }
-
-    private func resolveAXWindowRef(for token: WindowToken) -> AXWindowRef? {
-        controller.workspaceManager.entry(for: token)?.axRef
-            ?? controller.axEventHandler.ruleReevaluation.axWindowRefProvider(token)
     }
 }

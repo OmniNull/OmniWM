@@ -32,6 +32,16 @@ struct MonitorConfigurationHandler {
         observer.sampleNow()
     }
 
+    func applyExternalTopology(_ monitors: [Monitor]) {
+        guard let controller, Monitor.isUsableConfiguration(monitors),
+              monitors != controller.workspaceManager.monitors else { return }
+        let old = controller.workspaceManager.monitors
+        for monitor in old where !monitors.contains(where: { $0.id == monitor.id }) {
+            handleMonitorDisconnect(monitorId: monitor.id)
+        }
+        applyMonitorConfigurationChanged(currentMonitors: monitors)
+    }
+
     func handle(_ event: DisplayConfigurationObserver.DisplayEvent) {
         let currentMonitors = currentMonitorsProvider()
         if case let .disconnected(monitorId) = event,

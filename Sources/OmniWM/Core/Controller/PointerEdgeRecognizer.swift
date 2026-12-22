@@ -94,6 +94,7 @@ struct PointerEdgeRecognizer: Sendable {
     }
 
     var barRevealTargets: [WorkspaceBarAutoHideTarget] = []
+    var externalDisplays: [ExternalDisplayBounds] = []
     private(set) var hold: Hold?
     private var lastLocation: CGPoint?
     private var lastMonitorId: Monitor.ID?
@@ -144,6 +145,10 @@ struct PointerEdgeRecognizer: Sendable {
             return .pass
         }
         let inside = source.frame.contains(location)
+        if !inside, isExternal(location, flipY: topology.flipY) {
+            reset()
+            return .pass
+        }
         let direction = heldDirection(at: location, in: source, inside: inside, margin: topology.margin)
             ?? (inside
                 ? MouseWarpGeometry.crossing(location: location, frame: source.frame, margin: topology.margin)?
@@ -311,6 +316,14 @@ struct PointerEdgeRecognizer: Sendable {
         case .down: point.y <= frame.minY + reach
         }
         return reached ? held.direction : nil
+    }
+}
+
+extension PointerEdgeRecognizer {
+    private func isExternal(_ location: CGPoint, flipY: CGFloat) -> Bool {
+        guard !externalDisplays.isEmpty else { return false }
+        let point = CGPoint(x: location.x, y: flipY - location.y)
+        return externalDisplays.contains { $0.windowServer.contains(point) }
     }
 
     static func exitDirection(of point: CGPoint, from frame: CGRect) -> Direction? {

@@ -199,6 +199,22 @@ extension SkyLight {
         return !overlap.isNull && overlap.width > 4 && overlap.height > 4
     }
 
+    func queryAfterSubmittedMoves(windowIds: Set<UInt32>) async throws -> [UInt32: WindowServerInfo]? {
+        try Task.checkCancellation()
+        guard !isTransactionScopeActive, let connection = windowInfoConnection() else { return nil }
+        let main = getMainConnectionID()
+        guard main != 0 else { return nil }
+        let create = transactions.transactionCreate
+        let commit = transactions.transactionCommit
+        let query = windowInfoQuery(windowIds)
+        return try await connection.perform { independent in
+            guard let marker = create(main)?.takeRetainedValue() else { return nil }
+            let synchronous: Int32 = 1
+            commit(marker, synchronous)
+            return query.read(connectionId: independent)
+        }
+    }
+
     func queryWindowInfoDeferred(
         windowIds: Set<UInt32>,
         includeOrderedIn: Bool = false

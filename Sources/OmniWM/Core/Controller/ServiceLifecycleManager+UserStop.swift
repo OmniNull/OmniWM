@@ -26,6 +26,7 @@ extension ServiceLifecycleManager {
         Task {
             await recoverStopWindows(targets, deadline: deadline)
             await updaterRestoration?.value
+            await claimsTransition?.value
             finishStopRestoration(deadline: deadline)
         }
     }

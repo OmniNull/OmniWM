@@ -49,6 +49,7 @@ struct SettingsExport: Equatable {
     var updateChecksEnabled: Bool
     var tileSettingsWindow = false
     var ipcEnabled: Bool
+    var externalClaimsEnabled = false
     var gestures: Gestures
     var statusBar: StatusBar
     var statusMenu = StatusMenu.defaults()

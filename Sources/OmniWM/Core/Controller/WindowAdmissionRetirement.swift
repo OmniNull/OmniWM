@@ -32,10 +32,6 @@ extension AXEventHandler {
         let workspaceId = entry.workspaceId
         let layoutType = controller.workspaceManager.descriptor(for: workspaceId)
             .map { controller.settings.workspaces.layoutType(for: $0.name) } ?? .defaultLayout
-        let ownsLiveFocus = controller.workspaceManager.nativeManagedFocusToken == token
-            || controller.workspaceManager.externalFocusToken == token
-        let removesScratchpadResources = controller.workspaceManager.isScratchpadToken(token)
-            || controller.workspaceManager.hiddenState(for: token)?.isScratchpad == true
         let policy = retirementPolicy(for: reason)
 
         var oldFrames: [WindowToken: CGRect] = [:]
@@ -48,22 +44,7 @@ extension AXEventHandler {
             removedNiriColumn = node.flatMap { engine.column(of: $0) }?.windowNodes.count == 1
         }
 
-        prepareRetirementFocus(entry, policy: policy, ownsLiveFocus: ownsLiveFocus, controller: controller)
-        controller.mouseEventHandler.discardNativeTitleBarDrag(for: token)
-        _ = controller.workspaceManager.removeWindow(pid: token.pid, windowId: token.windowId)
-        if let axRef = entry.axRef {
-            noteManagedWindowSubscriptionIdentityChanged()
-            finishDeferredReplacementAfterTracking(windowId: token.windowId)
-            controller.axManager.removeWindowState(pid: token.pid, expectedWindow: axRef)
-        }
-        if removesScratchpadResources {
-            controller.cleanupScratchpadWindowResources(for: token)
-        }
-        controller.clearManualWindowOverride(for: token)
-        if policy.removesIdentityAliases {
-            identityAliasesByWindowId.removeValue(forKey: token.windowId)
-        }
-
+        relinquishMembership(entry, controller: controller, policy: policy, transfer: false)
         controller.layoutRefreshController.requestWindowRemoval(
             .init(
                 workspaceId: workspaceId,
@@ -77,6 +58,55 @@ extension AXEventHandler {
         )
         if case .terminalFrameRefusal = reason {
             controller.surfaceReconciler.noteRestackOccurred()
+        }
+    }
+
+    func transferManagedWindow(_ entry: WindowState, controller: WMController) {
+        let workspace = entry.workspaceId
+        relinquishMembership(
+            entry,
+            controller: controller,
+            policy: retirementPolicy(for: .decisionRejection),
+            transfer: true
+        )
+        controller.layoutRefreshController.requestRelayout(
+            reason: .externalTransfer, affectedWorkspaceIds: [workspace], suppressWindowActivation: true
+        )
+    }
+
+    @inline(__always)
+    private func relinquishMembership(
+        _ entry: WindowState, controller: WMController, policy: ManagedWindowRetirementPolicy, transfer: Bool
+    ) {
+        let token = entry.token
+        let ownsLiveFocus = controller.workspaceManager.nativeManagedFocusToken == token
+            || controller.workspaceManager.externalFocusToken == token
+        let removesScratchpadResources = controller.workspaceManager.isScratchpadToken(token)
+            || controller.workspaceManager.hiddenState(for: token)?.isScratchpad == true
+        prepareRetirementFocus(
+            entry,
+            policy: policy,
+            ownsLiveFocus: ownsLiveFocus,
+            controller: controller,
+            transfer: transfer
+        )
+        controller.mouseEventHandler.discardNativeTitleBarDrag(for: token)
+        if transfer {
+            controller.workspaceManager.detachTransferredWindow(entry)
+        } else {
+            _ = controller.workspaceManager.removeWindow(pid: token.pid, windowId: token.windowId)
+        }
+        if let axRef = entry.axRef {
+            noteManagedWindowSubscriptionIdentityChanged()
+            finishDeferredReplacementAfterTracking(windowId: token.windowId)
+            controller.axManager.removeWindowState(pid: token.pid, expectedWindow: axRef)
+        }
+        if removesScratchpadResources {
+            controller.cleanupScratchpadWindowResources(for: token)
+        }
+        controller.clearManualWindowOverride(for: token)
+        if policy.removesIdentityAliases {
+            identityAliasesByWindowId.removeValue(forKey: token.windowId)
         }
     }
 
@@ -243,14 +273,14 @@ extension AXEventHandler {
         _ entry: WindowState,
         policy: ManagedWindowRetirementPolicy,
         ownsLiveFocus: Bool,
-        controller: WMController
+        controller: WMController, transfer: Bool
     ) {
         let token = entry.token
         let workspaceId = entry.workspaceId
         clearTerminalFrameFailure(windowId: token.windowId)
         cancelCreatedWindowRetry(windowId: token.windowId)
         cancelSameAppCloseProbe(matchingFocusedToken: token, reason: policy.traceReason)
-        if let request = controller.intentLedger.activeManagedRequest(for: token),
+        if !transfer, let request = controller.intentLedger.activeManagedRequest(for: token),
            case .awaitingSameAppActivation = request.phase
         {
             controller.cancelManagedFocusRequestAndRestoreSource(request)

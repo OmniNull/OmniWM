@@ -79,6 +79,7 @@ enum SettingsFieldID: String, CaseIterable {
     case generalAnimationSpeed = "general.animationSpeed"
     case generalAnimationsEnabled = "general.animationsEnabled"
     case generalDefaultLayoutType = "general.defaultLayoutType"
+    case generalExternalClaimsEnabled = "general.externalClaimsEnabled"
     case generalFocusBorderFadeIn = "general.focusBorderFadeIn"
     case generalFocusBorderFadeInDuration = "general.focusBorderFadeInDuration"
     case generalHotkeysEnabled = "general.hotkeysEnabled"

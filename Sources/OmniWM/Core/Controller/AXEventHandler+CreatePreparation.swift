@@ -80,8 +80,12 @@ extension AXEventHandler {
             script_arc_placement_external_end()
         #endif
         recordCreatePIDMismatch(axPid, token: token, windowId: windowId)
-        if isAdmissionQuarantined(windowId: Int(windowId), axRef: axRef) {
-            return .ignored(token: token, reason: .quarantined)
+        if let reason = admissionExclusion(
+            for: token,
+            axRef: axRef,
+            frame: windowInfo?.frame
+        ) {
+            return .ignored(token: token, reason: reason)
         }
 
         let bundleId = createBundleId(for: token.pid)
@@ -100,11 +104,7 @@ extension AXEventHandler {
 
         guard let decidedMode = evaluation.decision.trackedMode else {
             if evaluation.decision.disposition == .undecided {
-                return .pending(
-                    token: token,
-                    axRef: axRef,
-                    reason: evaluation.decision.admissionPendingReason
-                )
+                return .pending(token: token, axRef: axRef, reason: evaluation.decision.admissionPendingReason)
             }
             return .ignored(token: token, reason: evaluation.decision.admissionRejectionReason)
         }

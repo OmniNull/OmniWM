@@ -108,6 +108,11 @@ struct Monitor: Identifiable, Hashable {
     }
 
     static func current() -> [Monitor] {
+        sampleScreens(preserveAmbiguousUUIDs: false)
+    }
+
+    @inline(__always)
+    static func sampleScreens(preserveAmbiguousUUIDs: Bool) -> [Monitor] {
         let screens = NSScreen.screens
         var menuBar = MenuBarInsetSample(autoHides: MenuBarInsetSample.autohidePreference == true)
         let mainDisplayId = Self.mainDisplayId { screens.first { $0.frame.origin == .zero }?.displayId }
@@ -137,7 +142,7 @@ struct Monitor: Identifiable, Hashable {
                 isMain: isMain(displayId: displayId, frame: screen.frame, mainDisplayId: mainDisplayId)
             )
         }
-        return discardingAmbiguousDisplayUUIDs(in: monitors)
+        return preserveAmbiguousUUIDs ? monitors : discardingAmbiguousDisplayUUIDs(in: monitors)
     }
 
     static func physicalSize(reported: CGSize, logical: CGSize) -> CGSize? {

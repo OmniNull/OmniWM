@@ -25,6 +25,27 @@ extension AXEventHandler {
         deferredCreatedWindowIds.contains(windowId)
     }
 
+    func admissionExclusion(
+        for token: WindowToken,
+        axRef: AXWindowRef,
+        frame: CGRect?
+    ) -> WindowAdmissionRejectionReason? {
+        if isExternallyHeld(token, axRef: axRef, frame: frame) { return .externallyHeld }
+        return isAdmissionQuarantined(windowId: token.windowId, axRef: axRef) ? .quarantined : nil
+    }
+
+    @inline(__always)
+    func isExternallyHeld(_ token: WindowToken, axRef: AXWindowRef, frame: CGRect?) -> Bool {
+        guard let claims = externalAdmission else { return false }
+        switch claims.windows.admission(for: token, axRef: axRef) {
+        case .held: return true
+        case .ordinary:
+            guard claims.isOnClaimedScreen(frame) else { return false }
+        case .evaluate: break
+        }
+        return claims.withhold(token, axRef: axRef, frame: frame)
+    }
+
     func isAdmissionQuarantined(windowId: Int, axRef: AXWindowRef) -> Bool {
         guard let quarantine = admissionQuarantineByWindowId[windowId] else { return false }
         guard CFEqual(quarantine.axRef.element, axRef.element)

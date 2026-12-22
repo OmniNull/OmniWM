@@ -58,6 +58,7 @@ extension WMController {
         updateHiddenBarSettings()
         _ = syncMouseWarpPolicy()
 
+        serviceLifecycleManager.updateExternalClaims()
         if startServices {
             setEnabled(true)
         }
