@@ -105,15 +105,12 @@ struct StatusMenuControlExampleCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            StatusMenuControlPreviewView(preview: control.preview, animationsEnabled: animationsEnabled)
-                .frame(width: 96, height: 96)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Color.primary.opacity(0.05))
-                }
-                .padding(.bottom, 6)
+            if let illustration = try? LottieIllustration(resource: control.illustrationResource) {
+                StatusMenuControlIllustration(illustration: illustration, animationsEnabled: animationsEnabled)
+                    .background(Color.primary.opacity(0.05))
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .padding(.bottom, 6)
+            }
             Text(control.label)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color(nsColor: .labelColor))
@@ -126,5 +123,42 @@ struct StatusMenuControlExampleCard: View {
         .frame(width: 240)
         .omniGlassEffect(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityHidden(true)
+    }
+}
+
+private struct StatusMenuControlIllustration: View {
+    private static let darkColors: [String: Color] = [
+        "surface": Color(red: 0.26, green: 0.26, blue: 0.28),
+        "desk": Color(red: 0.12, green: 0.13, blue: 0.15),
+        "bezel": Color(red: 0.35, green: 0.36, blue: 0.38),
+        "ink": Color(red: 0.92, green: 0.92, blue: 0.96)
+    ]
+
+    let illustration: LottieIllustration
+    let animationsEnabled: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var start = Date.now
+
+    var body: some View {
+        TimelineView(.animation(paused: !animationsEnabled)) { timeline in
+            Canvas { context, _ in
+                illustration.draw(
+                    in: context,
+                    at: animationsEnabled
+                        ? illustration.frame(after: timeline.date.timeIntervalSince(start))
+                        : illustration.restFrame,
+                    colors: colors
+                )
+            }
+        }
+        .frame(width: illustration.size.width, height: illustration.size.height)
+    }
+
+    // The files hold the light palette.
+    private var colors: [String: Color] {
+        var colors = colorScheme == .dark ? Self.darkColors : [:]
+        colors["accent"] = Color(nsColor: .controlAccentColor)
+        return colors
     }
 }
