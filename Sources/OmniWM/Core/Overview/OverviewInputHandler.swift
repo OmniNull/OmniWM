@@ -91,7 +91,7 @@ final class OverviewInputHandler {
         let result = Self.keyHandlingResult(
             keyCode: event.keyCode,
             modifierFlags: event.modifierFlags,
-            charactersIgnoringModifiers: event.charactersIgnoringModifiers,
+            characters: event.modifierFlags.contains(.command) ? event.characters : event.charactersIgnoringModifiers,
             isRepeat: event.isARepeat,
             shortcuts: shortcuts
         )
@@ -149,7 +149,7 @@ final class OverviewInputHandler {
     static func keyHandlingResult(
         keyCode: UInt16,
         modifierFlags: NSEvent.ModifierFlags,
-        charactersIgnoringModifiers: @autoclosure () -> String?,
+        characters: @autoclosure () -> String?,
         isRepeat: Bool = false,
         shortcuts: borrowing PresentationShortcuts = .defaults
     ) -> KeyHandlingResult {
@@ -184,7 +184,7 @@ final class OverviewInputHandler {
             break
         }
 
-        if let edit = searchEdit(keyCode, relevantModifiers, charactersIgnoringModifiers) {
+        if let edit = searchEdit(keyCode, relevantModifiers, characters) {
             return .init(action: .editSearch(edit), shouldConsume: true)
         }
 

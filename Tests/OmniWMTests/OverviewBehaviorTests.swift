@@ -432,31 +432,31 @@ final class OverviewBehaviorTests: XCTestCase {
         let repeatedReturn = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_Return),
             modifierFlags: [],
-            charactersIgnoringModifiers: "\r",
+            characters: "\r",
             isRepeat: true
         )
         let repeatedEscape = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_Escape),
             modifierFlags: [],
-            charactersIgnoringModifiers: nil,
+            characters: nil,
             isRepeat: true
         )
         let repeatedArrow = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_DownArrow),
             modifierFlags: [],
-            charactersIgnoringModifiers: nil,
+            characters: nil,
             isRepeat: true
         )
         let repeatedTab = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(backward.keyCode),
             modifierFlags: .init(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: backward.modifiers))),
-            charactersIgnoringModifiers: "\t",
+            characters: "\t",
             isRepeat: true
         )
         let forwardTab = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(forward.keyCode),
             modifierFlags: .init(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: forward.modifiers))),
-            charactersIgnoringModifiers: "\t"
+            characters: "\t"
         )
 
         XCTAssertEqual(repeatedReturn.action, .consume)
@@ -472,13 +472,13 @@ final class OverviewBehaviorTests: XCTestCase {
         let firstEscape = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_Escape),
             modifierFlags: [],
-            charactersIgnoringModifiers: nil,
+            characters: nil,
             isRepeat: false
         )
         let repeatedEscape = OverviewInputHandler.keyHandlingResult(
             keyCode: UInt16(kVK_Escape),
             modifierFlags: [],
-            charactersIgnoringModifiers: nil,
+            characters: nil,
             isRepeat: true
         )
 
@@ -487,11 +487,12 @@ final class OverviewBehaviorTests: XCTestCase {
     }
 
     private func pressSearchKey(
-        _ key: Int, _ flags: NSEvent.ModifierFlags = [], text: String = "", in input: OverviewInputHandler
+        _ key: Int, _ flags: NSEvent.ModifierFlags = [], text: String = "", unmodified: String? = nil,
+        in input: OverviewInputHandler
     ) throws {
         let event = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-            windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text,
+            windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: unmodified ?? text,
             isARepeat: false, keyCode: UInt16(key)
         ))
         XCTAssertTrue(input.handleKeyDown(event))
@@ -576,7 +577,7 @@ final class OverviewBehaviorTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "one two")
         pasteboard.clearContents()
         pasteboard.setString("three\r\nfour", forType: .string)
-        try command(kVK_ANSI_V, "v")
+        try pressSearchKey(kVK_ANSI_V, .command, text: "v", unmodified: "k", in: input)
         XCTAssertEqual(input.searchQuery, "three four")
         try command(kVK_ANSI_A, "a")
         try command(kVK_ANSI_X, "x")
@@ -596,7 +597,7 @@ final class OverviewBehaviorTests: XCTestCase {
                     let code = character.lowercased() == "w" ? kVK_ANSI_W : kVK_ANSI_Q
                     let result = OverviewInputHandler.keyHandlingResult(
                         keyCode: UInt16(code), modifierFlags: character.isUppercase ? .shift : [],
-                        charactersIgnoringModifiers: String(character), isRepeat: repeats
+                        characters: String(character), isRepeat: repeats
                     )
                     XCTAssertEqual(result.action, .editSearch(.insert(String(character))))
                     if case let .editSearch(.insert(text)) = result.action { query += text }
@@ -700,14 +701,14 @@ final class OverviewBehaviorTests: XCTestCase {
             .ModifierFlags(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: binding.modifiers)))
 
         XCTAssertEqual(OverviewInputHandler.keyHandlingResult(
-            keyCode: typedW, modifierFlags: modifiers, charactersIgnoringModifiers: "w", shortcuts: switchLayout
+            keyCode: typedW, modifierFlags: modifiers, characters: "w", shortcuts: switchLayout
         ).action, .closeSelection)
         XCTAssertNotEqual(OverviewInputHandler.keyHandlingResult(
-            keyCode: physicalDefault, modifierFlags: modifiers, charactersIgnoringModifiers: "z",
+            keyCode: physicalDefault, modifierFlags: modifiers, characters: "z",
             shortcuts: switchLayout
         ).action, .closeSelection)
         XCTAssertEqual(OverviewInputHandler.keyHandlingResult(
-            keyCode: physicalDefault, modifierFlags: modifiers, charactersIgnoringModifiers: "ц", shortcuts: noLatinW
+            keyCode: physicalDefault, modifierFlags: modifiers, characters: "ц", shortcuts: noLatinW
         ).action, .closeSelection)
     }
 
@@ -723,15 +724,15 @@ final class OverviewBehaviorTests: XCTestCase {
             .ModifierFlags(rawValue: UInt(ModifierFlagMask.independentFlags(carbon: recorded.modifiers)))
 
         XCTAssertEqual(OverviewInputHandler.keyHandlingResult(
-            keyCode: UInt16(recorded.keyCode), modifierFlags: modifiers, charactersIgnoringModifiers: "c",
+            keyCode: UInt16(recorded.keyCode), modifierFlags: modifiers, characters: "c",
             shortcuts: shortcuts
         ).action, .closeSelection)
         XCTAssertEqual(OverviewInputHandler.keyHandlingResult(
-            keyCode: UInt16(recorded.keyCode), modifierFlags: modifiers, charactersIgnoringModifiers: "c",
+            keyCode: UInt16(recorded.keyCode), modifierFlags: modifiers, characters: "c",
             isRepeat: true, shortcuts: shortcuts
         ).action, .consume)
         XCTAssertNotEqual(OverviewInputHandler.keyHandlingResult(
-            keyCode: UInt16(binding.keyCode), modifierFlags: modifiers, charactersIgnoringModifiers: "w",
+            keyCode: UInt16(binding.keyCode), modifierFlags: modifiers, characters: "w",
             shortcuts: shortcuts
         ).action, .closeSelection)
     }
