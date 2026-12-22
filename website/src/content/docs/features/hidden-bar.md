@@ -1,6 +1,6 @@
 ---
 title: Hidden Bar & Status Menu
-description: Conceal menu-bar icons behind a panel, and flip OmniWM's key behaviors from the status-menu toggle tiles.
+description: Conceal menu-bar icons behind a panel, and flip OmniWM's key behaviors from the status menu.
 sidebar:
   order: 5
 ---
@@ -28,18 +28,18 @@ If you need more features for hiding status bar icons, we recommend [Thaw](https
 
 ## The status-bar menu
 
-Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often. To hide the icon, turn off **Show OmniWM in Menu Bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
+Clicking OmniWM's status bar icon opens a native macOS menu with the behaviors you flip most often. To hide the icon, turn off **Show OmniWM in Menu Bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
 
 To see the active workspace beside the icon, turn on **Show Workspace** in **Settings → Menu Bar → macOS Status Item**. Choose **Use Workspace Number** to display its number in place of its name.
 
 **Workspace Pills** displays the active workspace in a colored pill and disables the separate **Show Workspace** switch. With pills on, you can turn on **Show All Displays** or turn off **Show Workspace State Badges**. See the [status bar settings](/config/settings-reference/#statusbar).
 
-Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
+The menu works like any other macOS menu. Controls that are on have a checkmark. Choosing a control turns it on or off and closes the menu. Hover over a submenu row to open it.
 
-The menu opens with nothing selected. Down or Tab selects the first item, Up or Shift + Tab the last, and Return or Space closes the menu while nothing is selected. Hovering over an item selects it and moving the pointer off clears that selection, so Return or Space acts on the item under the pointer. Keyboard focus uses the hover highlight on rows and draws a ring on toggle tiles. Right enters a selected submenu at its first item, and Left returns to the main menu.
+From the keyboard, Up and Down move between items, Right opens a submenu and Left returns from it. Return or Space chooses the selected item, and Escape closes the menu.
 
-| Tile | What it does |
-|------|--------------|
+| Control | What it does |
+|---------|--------------|
 | **Borders** | Shows an outline around the focused managed window. On by default, with optional [gradient and glow effects](/config/settings-reference/#borders). |
 | **Workspace Bar** | Shows the clickable [workspace bar](/features/workspace-bar/) on each display. |
 | **Keep Awake** | Prevents idle display sleep while your user session is active; manual sleep and closing the laptop lid still work. |
@@ -52,7 +52,7 @@ The menu opens with nothing selected. Down or Tab selects the first item, Up or 
 | **Hide Menu Icons** | Hides the menu-bar items selected in Settings (shown only where Hidden Bar concealment is available). |
 | **Dim Inactive** | Turns [Dim Inactive Windows](/features/dim-inactive-windows/) on or off. |
 
-Hovering a tile shows a help card explaining the toggle, with a live preview of the behavior.
+Highlighting a control shows a card beside the menu that explains it, with a looping illustration of the behavior. To hide these cards, turn off **Show Control Help** in **Settings → Menu Bar → Status Menu**.
 
 :::tip
 When Focus Mouse is on, hold the Focus Lock modifier to move the pointer across windows without changing focus.
