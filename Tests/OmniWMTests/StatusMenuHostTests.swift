@@ -165,6 +165,45 @@ final class StatusMenuHostTests: XCTestCase {
         XCTAssertEqual(performed, [.open])
     }
 
+    func testCaptureRowsNeverReverseACaptureThatChangedWhileTheMenuWasOpen() async throws {
+        let fixture = StatusMenuHostFixture()
+        defer { fixture.cleanup() }
+        let controller = fixture.controller
+        var saved: [URL] = []
+        fixture.model.traceArtifactPresenter = { saved.append($0) }
+
+        let record = try fixture.chooseDiagnosticsRow("Record a Problem")
+        guard case .started = await controller.toggleTraceCapture(desiredState: .active) else {
+            return XCTFail("The capture did not start")
+        }
+        let first = controller.traceCaptureStatus.startedAt
+        record()
+        await settleTasks()
+        XCTAssertEqual(controller.traceCaptureStatus.phase, .recording, "An old start row must not stop a capture")
+        XCTAssertEqual(controller.traceCaptureStatus.startedAt, first)
+
+        let stop = try fixture.chooseDiagnosticsRow("Stop & Save Recording")
+        _ = await controller.toggleTraceCapture(desiredState: .inactive)
+        stop()
+        await settleTasks()
+        XCTAssertEqual(controller.traceCaptureStatus.phase, .idle, "An old stop row must not start a capture")
+        _ = await controller.toggleTraceCapture(desiredState: .active)
+        stop()
+        await settleTasks()
+        XCTAssertEqual(controller.traceCaptureStatus.phase, .recording, "An old stop row must not stop a newer capture")
+        XCTAssertEqual(saved, [])
+
+        let finished = expectation(description: "The capture shown in the menu is saved")
+        fixture.model.traceArtifactPresenter = {
+            saved.append($0)
+            finished.fulfill()
+        }
+        try fixture.chooseDiagnosticsRow("Stop & Save Recording")()
+        await fulfillment(of: [finished], timeout: failureBound)
+        XCTAssertEqual(controller.traceCaptureStatus.phase, .idle)
+        XCTAssertEqual(saved, [controller.traceCaptureStatus.lastArtifact?.url])
+    }
+
     func testClosingWithoutAChoiceReturnsNothingAndForgetsEarlierChoices() throws {
         let fixture = StatusMenuHostFixture()
         defer { fixture.cleanup() }
@@ -192,6 +231,10 @@ final class StatusMenuHostTests: XCTestCase {
         menuActionReturned = true
 
         await fulfillment(of: [terminated], timeout: failureBound)
+    }
+
+    private func settleTasks() async {
+        for _ in 0 ..< 3 { await Task {}.value }
     }
 
     private func assertSeparatorsOnlySplitSections(_ menu: NSMenu, line: UInt = #line) {
@@ -241,6 +284,16 @@ private final class StatusMenuHostFixture {
         onPresent = { opened = $0 }
         XCTAssertNil(host.trackMenu(from: anchor))
         return try XCTUnwrap(opened)
+    }
+
+    func chooseDiagnosticsRow(_ title: String) throws -> () -> Void {
+        onPresent = { menu in
+            guard let submenu = menu.item(withTitle: StatusMenuItem.diagnostics.title)?.submenu,
+                  let row = submenu.item(withTitle: title)
+            else { return XCTFail("\(title) is missing") }
+            submenu.performActionForItem(at: submenu.index(of: row))
+        }
+        return try XCTUnwrap(host.trackMenu(from: anchor))
     }
 
     func cleanup() {

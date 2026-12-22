@@ -16,6 +16,7 @@ final class StatusMenuModel {
     var checkForUpdatesAction: (() -> Void)?
     var ipcMenuEnabled = false
     var infoAlertPresenter: (String, String) -> Void
+    var traceArtifactPresenter: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     var confirmationAlertPresenter: (String, String, String, String) -> Bool
     var settingsFileActionPerformer: (SettingsFileAction, SettingsStore) throws -> SettingsFileStatus
     private(set) var cliStatus: AppCLIExposureStatus?
@@ -69,6 +70,10 @@ final class StatusMenuModel {
 
     var traceCaptureProfile: TraceCaptureProfile? {
         controller?.traceCaptureStatus.profile
+    }
+
+    var traceCaptureStartedAt: Date? {
+        controller?.traceCaptureStatus.startedAt
     }
 
     var canShowHiddenIcons: Bool {
@@ -266,23 +271,29 @@ final class StatusMenuModel {
         scheduleOnMainRunLoop(terminate)
     }
 
-    func toggleTraceRecording(profile: TraceCaptureProfile = .problem) {
-        guard let controller else { return }
-        let wasRecording = controller.isTraceCaptureActive
-        Task {
-            switch await controller.toggleTraceCapture(desiredState: .toggle, profile: profile) {
+    // The open menu keeps its rows while a capture can change elsewhere, so each row asks only for what it shows.
+    func startTraceRecording(profile: TraceCaptureProfile) {
+        Task { [weak self] in
+            guard let self, let controller else { return }
+            if case let .writeFailed(reason) = await controller.toggleTraceCapture(
+                desiredState: .active, profile: profile
+            ) {
+                infoAlertPresenter("Recording could not be started", reason)
+            }
+        }
+    }
+
+    func stopTraceRecording(startedAt: Date?) {
+        Task { [weak self] in
+            guard let self, let controller, controller.traceCaptureStatus.startedAt == startedAt else { return }
+            switch await controller.toggleTraceCapture(desiredState: .inactive) {
             case .noChange,
                  .started:
                 break
             case let .stopped(artifact):
-                NSWorkspace.shared.activateFileViewerSelecting([artifact.url])
+                traceArtifactPresenter(artifact.url)
             case let .writeFailed(reason):
-                infoAlertPresenter(
-                    wasRecording
-                        ? "Recording could not be saved"
-                        : "Recording could not be started",
-                    reason
-                )
+                infoAlertPresenter("Recording could not be saved", reason)
             }
         }
     }

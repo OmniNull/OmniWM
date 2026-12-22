@@ -231,9 +231,9 @@ extension StatusMenuHost {
         switch model.traceCapturePhase {
         case .idle:
             return [
-                actionItem("Record a Problem", icon: "record.circle") { model.toggleTraceRecording(profile: .problem) },
+                actionItem("Record a Problem", icon: "record.circle") { model.startTraceRecording(profile: .problem) },
                 actionItem("Measure Performance", icon: "gauge.with.dots.needle.67percent") {
-                    model.toggleTraceRecording(profile: .performance)
+                    model.startTraceRecording(profile: .performance)
                 }
             ]
         case .starting:
@@ -242,10 +242,11 @@ extension StatusMenuHost {
                 image: Self.symbol("hourglass")
             )]
         case .recording:
+            let startedAt = model.traceCaptureStartedAt
             return [actionItem(
                 measuresPerformance ? "Stop & Save Performance Capture" : "Stop & Save Recording",
                 icon: "stop.circle"
-            ) { model.toggleTraceRecording(profile: model.traceCaptureProfile ?? .problem) }]
+            ) { model.stopTraceRecording(startedAt: startedAt) }]
         case .finalizing:
             return [infoItem(
                 measuresPerformance ? "Finalizing performance capture…" : "Finalizing diagnostics…",
