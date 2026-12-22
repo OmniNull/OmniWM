@@ -38,6 +38,16 @@ final class StatusMenuControlHelpTests: XCTestCase {
         }
     }
 
+    func testEveryControlHasAnIllustrationThatFitsTheCard() throws {
+        for control in StatusMenuControl.allCases {
+            let illustration = try LottieIllustration(resource: control.illustrationResource)
+
+            XCTAssertEqual(illustration.size, CGSize(width: 216, height: 120), control.id)
+            XCTAssertLessThan(illustration.restFrame, illustration.endFrame, control.id)
+            XCTAssertTrue((3 ... 6).contains(illustration.endFrame / illustration.frameRate), control.id)
+        }
+    }
+
     func testEveryControlHasTheExpectedPreview() {
         let expectedPreviews: [StatusMenuControl: StatusMenuControlPreview] = [
             .bordersEnabled: .focusedWindow,

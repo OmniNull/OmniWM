@@ -174,6 +174,11 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
             .dimInactiveWindows
         }
     }
+
+    // Drawn by `Scripts/generate-control-examples.py`.
+    var illustrationResource: String {
+        "control-example-\(rawValue)"
+    }
 }
 
 struct ToggleTileSpec: Identifiable {
