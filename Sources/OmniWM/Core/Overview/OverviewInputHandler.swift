@@ -14,9 +14,14 @@ final class OverviewInputHandler {
         case navigate(Direction)
         case cycleSelection(forward: Bool)
         case cycleMonitor(forward: Bool)
-        case deleteBackward
-        case appendToSearch(String)
+        case editSearch(SearchEdit)
         case consume
+    }
+
+    enum SearchEdit: Equatable {
+        case insert(String)
+        case selectAll, copy, cut, paste
+        case deleteBackward, deleteWordBackward, clear
     }
 
     struct KeyHandlingResult: Equatable {
@@ -41,13 +46,17 @@ final class OverviewInputHandler {
     private let windowSession: OverviewWindowSession
     private let overviewSnapshot: OverviewSnapshot
     var shortcuts = PresentationShortcuts.defaults
+    lazy var searchPasteboard = NSPasteboard.general
     private var state: OverviewState {
         controller?.state ?? .closed
     }
 
     var searchQuery: String {
         get { projection.searchQuery }
-        set { projection.searchQuery = newValue }
+        set {
+            projection.searchQuery = newValue
+            projection.isSearchTextSelected = false
+        }
     }
 
     init(
@@ -103,8 +112,7 @@ final class OverviewInputHandler {
                  .navigate,
                  .cycleSelection,
                  .cycleMonitor,
-                 .deleteBackward,
-                 .appendToSearch,
+                 .editSearch,
                  .consume:
                 break
             }
@@ -131,14 +139,8 @@ final class OverviewInputHandler {
             cycleSelection(forward: forward)
         case let .cycleMonitor(forward):
             cycleMonitor(forward: forward, controller: controller)
-        case .deleteBackward:
-            if !searchQuery.isEmpty {
-                searchQuery = String(searchQuery.dropLast())
-                updateSearchQuery(searchQuery)
-            }
-        case let .appendToSearch(text):
-            searchQuery += text
-            updateSearchQuery(searchQuery)
+        case let .editSearch(edit):
+            editSearch(edit)
         case .consume:
             break
         }
@@ -178,23 +180,41 @@ final class OverviewInputHandler {
              KeyCode.upArrow:
             guard relevantModifiers.isEmpty, let direction = navigationDirection(for: keyCode) else { break }
             return .init(action: .navigate(direction), shouldConsume: true)
-        case KeyCode.delete:
-            guard relevantModifiers.isEmpty else { break }
-            return .init(action: .deleteBackward, shouldConsume: true)
         default:
             break
         }
 
-        if relevantModifiers.isDisjoint(with: [.command, .control, .option]),
-           let charactersIgnoringModifiers = charactersIgnoringModifiers(),
-           let character = charactersIgnoringModifiers.first,
-           charactersIgnoringModifiers.count == 1,
-           character.isLetter || character.isNumber || character == " "
-        {
-            return .init(action: .appendToSearch(String(character)), shouldConsume: true)
+        if let edit = searchEdit(keyCode, relevantModifiers, charactersIgnoringModifiers) {
+            return .init(action: .editSearch(edit), shouldConsume: true)
         }
 
         return .init(action: .consume, shouldConsume: true)
+    }
+
+    private static func searchEdit(
+        _ keyCode: UInt16, _ modifiers: NSEvent.ModifierFlags, _ characters: () -> String?
+    ) -> SearchEdit? {
+        if keyCode == KeyCode.delete {
+            return switch modifiers {
+            case []: .deleteBackward
+            case .option: .deleteWordBackward
+            case .command: .clear
+            default: nil
+            }
+        }
+        if modifiers == .command {
+            return switch characters()?.lowercased() {
+            case "a": .selectAll
+            case "c": .copy
+            case "x": .cut
+            case "v": .paste
+            default: nil
+            }
+        }
+        guard modifiers.isDisjoint(with: [.command, .control, .option]),
+              let text = characters(), let character = text.first, text.count == 1,
+              character.isLetter || character.isNumber || character == " " else { return nil }
+        return .insert(text)
     }
 
     private static func navigationDirection(for keyCode: UInt16) -> Direction? {
@@ -300,6 +320,44 @@ extension OverviewInputHandler {
         guard case .open = state else { return }
         projection.setSelectedWindowHandle(handle)
         controller?.dismiss(reason: .selection, targetWindow: handle, animated: true)
+    }
+
+    private func editSearch(_ edit: SearchEdit) {
+        switch edit {
+        case let .insert(text):
+            insertSearchText(text)
+        case .selectAll:
+            guard !searchQuery.isEmpty, !projection.isSearchTextSelected else { return }
+            projection.isSearchTextSelected = true
+            updateWindowDisplays()
+        case .copy,
+             .cut:
+            guard projection.isSearchTextSelected else { return }
+            searchPasteboard.clearContents()
+            if searchPasteboard.setString(searchQuery, forType: .string), edit == .cut {
+                updateSearchQuery("")
+            }
+        case .paste:
+            guard let text = searchPasteboard.string(forType: .string), !text.isEmpty else { return }
+            insertSearchText(String(text.map { $0.isNewline || $0 == "\t" ? " " : $0 }))
+        case .deleteBackward,
+             .deleteWordBackward,
+             .clear:
+            guard !searchQuery.isEmpty else { return }
+            if projection.isSearchTextSelected || edit == .clear {
+                updateSearchQuery("")
+            } else if edit == .deleteWordBackward {
+                let text = NSAttributedString(string: searchQuery)
+                let start = text.nextWord(from: text.length, forward: false)
+                updateSearchQuery((searchQuery as NSString).substring(to: start))
+            } else {
+                updateSearchQuery(String(searchQuery.dropLast()))
+            }
+        }
+    }
+
+    private func insertSearchText(_ text: String) {
+        updateSearchQuery(projection.isSearchTextSelected ? text : searchQuery + text)
     }
 
     func updateSearchQuery(_ query: String) {

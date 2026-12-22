@@ -73,9 +73,9 @@ final class OverviewSearchAlignmentTests: XCTestCase {
             x: 0, y: 0, width: OverviewLayoutMetrics.searchBarMinimumWidth,
             height: OverviewLayoutMetrics.searchBarHeight
         )
-        func update(_ query: String, blink: Bool) {
+        func update(_ query: String, blink: Bool, selected: Bool = false) {
             let state = OverviewRenderState(
-                searchQuery: query, selectedWindowHandle: nil, hoveredWindowHandle: nil,
+                searchQuery: query, isSearchTextSelected: selected, selectedWindowHandle: nil, hoveredWindowHandle: nil,
                 closeButtonHovered: false, progress: 1, bounds: layout.searchBarFrame, palette: .default
             )
             renderer.updateSearch(layout, state: state, caretAnimated: blink)
@@ -86,7 +86,15 @@ final class OverviewSearchAlignmentTests: XCTestCase {
         XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
         XCTAssertFalse(renderer.searchClear.isHidden)
         XCTAssertEqual(renderer.searchStatus.string as? String, "No matching windows")
+        update("Safari", blink: true, selected: true)
+        XCTAssertFalse(renderer.searchSelection.isHidden)
+        XCTAssertGreaterThan(renderer.searchSelection.frame.width, 0)
+        XCTAssertTrue(renderer.searchText.frame.contains(renderer.searchSelection.frame))
+        XCTAssertTrue(renderer.caret.isHidden)
+        XCTAssertNil(renderer.caret.animation(forKey: "blink"))
         update("Safari", blink: false)
+        XCTAssertTrue(renderer.searchSelection.isHidden)
+        XCTAssertFalse(renderer.caret.isHidden)
         XCTAssertNil(renderer.caret.animation(forKey: "blink"))
         XCTAssertEqual(renderer.caret.frame, typed)
 
