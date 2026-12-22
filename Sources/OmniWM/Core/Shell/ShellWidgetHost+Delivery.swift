@@ -176,15 +176,25 @@ extension ShellWidgetHost {
         } ?? [:]
         if state.isBarComponent { return placed }
         if let headless, headless.widget == state.name, placed[headless.key] == nil {
-            placed[headless.key] = ShellBarData()
+            placed[headless.key] = placeholderBar(for: headless.key)
         }
         if let key = drawerKeys[state.name], placed[key] == nil {
-            placed[key] = ShellBarData()
+            placed[key] = placeholderBar(for: key)
         }
         if state.name == config.island?.root {
             placed.merge(islandData) { _, island in island }
         }
         return placed
+    }
+
+    private func placeholderBar(for key: ShellBarKey) -> ShellBarData {
+        let monitor = key.monitor
+        if let scale = displayScales[monitor] { return ShellBarData(scale: scale) }
+        let bar = bars[key] ?? bars[ShellBarKey(monitor: monitor, island: .active)]
+        let island = islandData[ShellBarKey(monitor: monitor, placement: .island)]
+        let scale = bar?.scale ?? island?.scale
+            ?? Double(NSScreen.screens.first { $0.displayId == monitor.displayId }?.backingScaleFactor ?? 1)
+        return ShellBarData(scale: scale)
     }
 
     func receive(_ batch: [String: ShellWidgetDelivery]) {

@@ -88,7 +88,7 @@ final class ShellHiddenBarMenu {
         self.package = package
         let mailbox = startWorker(package, source: source)
         update(page: page)
-        mailbox.yield(.bars([key: ShellBarData()]))
+        mailbox.yield(.bars([key: ShellBarData(scale: screen.backingScaleFactor)]))
         mailbox.yield(.popout(key, true))
         parent?.setCompanion(popout)
         installKeyboardForwarding()
@@ -125,6 +125,12 @@ final class ShellHiddenBarMenu {
 
     isolated deinit {
         close()
+    }
+
+    func updateDisplayContext(scale: CGFloat) {
+        guard !closed, popout.surface.scale != scale else { return }
+        popout.surface.updateDisplayContext(scale: scale)
+        mailbox?.yield(.bars([popout.key: ShellBarData(scale: popout.surface.scale)]))
     }
 
     func update(page: HiddenBarMenuPage) {

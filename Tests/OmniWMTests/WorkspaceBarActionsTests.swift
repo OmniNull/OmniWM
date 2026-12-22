@@ -634,7 +634,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
     }
 
     func testVisibleContainersReachEachBarOnlyWhileAWidgetReadsThem() async throws {
-        let fixture = try makeFixture(followsFocus: false)
+        let fixture = try makeFixture(followsFocus: false, mainScale: 2)
         let controller = fixture.controller
         let bars = controller.workspaceBarManager
         let settings = controller.settings
@@ -680,6 +680,8 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertFalse(defaultHost.demandsVisibleContainers)
         XCTAssertTrue(controller.setVisibleContainerCount(counts.upperBound - 1))
         var data = try barData()
+        XCTAssertEqual(data.main.scale, 2)
+        XCTAssertEqual(data.side.scale, 1)
         XCTAssertNil(data.main.visibleContainers)
         XCTAssertNil(data.side.visibleContainers)
         bars.cleanup()
@@ -1009,13 +1011,13 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(layouts(), [.some(nil), .some(nil)])
     }
 
-    private func makeFixture(followsFocus: Bool) throws -> Fixture {
+    private func makeFixture(followsFocus: Bool, mainScale: CGFloat = 1) throws -> Fixture {
         let root = TestTemporaryDirectory.make(prefix: "WorkspaceBarActionsTests")
         let mainMonitor = Monitor(
             id: .init(displayId: 700_000), displayId: 700_000,
             frame: CGRect(x: 0, y: 0, width: 1600, height: 900),
             visibleFrame: CGRect(x: 0, y: 0, width: 1600, height: 900),
-            hasNotch: false, name: "Main"
+            hasNotch: false, backingScale: mainScale, name: "Main"
         )
         let sideMonitor = Monitor(
             id: .init(displayId: 700_001), displayId: 700_001,

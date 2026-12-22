@@ -155,6 +155,30 @@ final class ShellHiddenBarMenuTests: XCTestCase {
         XCTAssertFalse(parent.contains(screenPoint: childPoint, in: menu.popout.panel))
     }
 
+    func testOpenMenuRedrawsWhenOnlyTheDisplayScaleChanges() async throws {
+        guard let screen = NSScreen.screens.first else { throw MissingTestPrerequisite("menu panels need a screen") }
+        let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let parent = makeParent(screen: screen, resources: resources)
+        defer { parent.close(animated: false) }
+        let source = ShellWidgetSource(chunk: "=scale", main: """
+        function render(ctx) return ui.row{} end
+        function popout(ctx) return ui.box{ w = 180, h = 60 * ctx.select("bar", "scale") } end
+        """, modules: [])
+        let menu = ShellHiddenBarMenu(
+            page: HiddenBarMenuPage(title: nil, rows: [], backID: nil),
+            anchor: ShellAnchor(frame: parent.panel.frame, level: parent.panel.level),
+            parent: parent, key: parent.key, screen: screen, resources: resources,
+            source: source, directories: [], onSelect: { _ in }, onFailure: { XCTFail("Menu failed to render") }
+        )
+        defer { menu.close() }
+        let surface = menu.popout.surface
+        await waitForApply(to: [surface]) { surface.size.height == 60 * screen.backingScaleFactor }
+        let scale: CGFloat = screen.backingScaleFactor == 1 ? 2 : 1
+        menu.updateDisplayContext(scale: scale)
+        await waitForApply(to: [surface]) { surface.size.height == 60 * scale }
+        XCTAssertEqual(surface.scale, scale)
+    }
+
     func testFailedScriptClosesOnlyItsChildPresentation() async throws {
         executionTimeAllowance = failureBound
         guard let screen = NSScreen.screens.first else { throw MissingTestPrerequisite("menu panels need a screen") }

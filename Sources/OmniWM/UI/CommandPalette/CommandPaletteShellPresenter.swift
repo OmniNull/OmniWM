@@ -165,7 +165,7 @@ final class CommandPaletteShellPresenter {
         )
         self.package = package
         let mailbox = startWorker(package, source: source.source, generation: generation)
-        mailbox.yield(.bars([key: ShellBarData()]))
+        mailbox.yield(.bars([key: ShellBarData(scale: surface.scale)]))
         mailbox.yield(.popout(key, true))
         if let published {
             var widgetData = ShellWidgetData()
@@ -330,6 +330,13 @@ final class CommandPaletteShellPresenter {
 }
 
 extension CommandPaletteShellPresenter {
+    func updateDisplayContext(scale: CGFloat) {
+        let previous = surface.scale
+        surface.updateDisplayContext(scale: scale)
+        guard surface.scale != previous else { return }
+        mailbox?.yield(.bars([key: ShellBarData(scale: surface.scale)]))
+    }
+
     private func loadFailed(_ failure: ShellScriptFailure, generation: Int) {
         guard !closed, generation == self.generation else { return }
         onProblem?(failure)

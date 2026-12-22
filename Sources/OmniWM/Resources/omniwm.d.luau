@@ -282,6 +282,7 @@ export type BarDrag = {
 export type Bar = {
     monitor: string,
     monitorId: string,
+    scale: number,
     island: "all" | "active" | "secondary",
     drag: BarDrag?,
     badges: "off" | "dot" | "text",
