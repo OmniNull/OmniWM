@@ -101,7 +101,7 @@ extension NiriLayoutHandler {
         guard isShownOnADisplay(workspaceId) else { return .keep("rule=not-shown") }
         guard let step = engine.newestLayoutStep(in: workspaceId) else { return .keep("rule=no-newest-step") }
         let age = layoutStepClock() - step.timing.recordedAt
-        guard controller?.userActionCount == step.timing.userActionCountAtStart,
+        guard let controller, !controller.hasUserActed(since: step.timing.userActionCountAtStart, in: workspaceId),
               reportedAt >= step.timing.startedAt
         else {
             return .keep("rule=user-acted-since")
@@ -129,8 +129,7 @@ extension NiriLayoutHandler {
         guard asked < stacking(CGRect(origin: .zero, size: startSize)) - 1 else {
             return .keep("rule=not-squeezed")
         }
-        guard let controller,
-              let axRef = controller.workspaceManager.entry(for: token)?.axRef,
+        guard let axRef = controller.workspaceManager.entry(for: token)?.axRef,
               let shownFrame = controller.mouseEventHandler.nativeWindowFrameProvider(axRef),
               stacking(shownFrame) > asked + AXRecentFrameWriteFailure.maxAcceptedSizeSnap
         else { return .keep("rule=fits-now") }
@@ -158,8 +157,31 @@ extension NiriLayoutHandler {
     }
 }
 
+struct UserActionCounter {
+    fileprivate var total: UInt64 = 0
+    fileprivate var lastGlobal: UInt64 = 0
+    fileprivate var lastByMonitor: [Monitor.ID: UInt64] = [:]
+}
+
 extension WMController {
-    func noteUserAction() {
-        userActionCount &+= 1
+    var userActionCount: UInt64 {
+        userActions.total
+    }
+
+    func noteUserAction(on monitorId: Monitor.ID? = nil) {
+        userActions.total &+= 1
+        if let monitorId {
+            userActions.lastByMonitor[monitorId] = userActionCount
+        } else {
+            userActions.lastGlobal = userActionCount
+        }
+    }
+
+    func hasUserActed(since count: UInt64, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        guard count != userActionCount else { return false }
+        guard count >= userActions.lastGlobal, let monitorId = workspaceManager.monitorId(for: workspaceId) else {
+            return true
+        }
+        return userActions.lastByMonitor[monitorId, default: 0] > count
     }
 }
