@@ -5,6 +5,32 @@
 import XCTest
 
 final class SpringAnimationTests: XCTestCase {
+    func testInterruptedColumnMovePreservesSpeedAndKeepsTheReversalRate() throws {
+        let config = SpringConfig.niriWindowMovement
+        let frequency = sqrt(config.stiffness)
+        let columnWidth: CGFloat = 1
+        for displacement in [columnWidth, -columnWidth] {
+            let column = NiriContainer()
+            let clock = AnimationClock()
+            let prior = SpringAnimation.UnitDecay(startTime: clock.now(), config: config, initialVelocity: -frequency)
+            column.shift(by: columnWidth, orientation: .horizontal, timing: prior)
+            column.animateMoveFrom(
+                displacement: CGPoint(x: displacement, y: 0), clock: clock, config: config, animated: true
+            )
+
+            let move = try XCTUnwrap(column.moveAnimation)
+            let interruption = move.animation.startTime
+            let rate = prior.velocity(at: interruption)
+            XCTAssertLessThan(rate, 0)
+            XCTAssertEqual(move.fromOffset, displacement + columnWidth * prior.value(at: interruption))
+            if displacement > 0 {
+                XCTAssertEqual(move.speed(at: interruption), columnWidth * rate, accuracy: config.velocityEpsilon)
+            } else {
+                XCTAssertEqual(move.animation.velocity(at: interruption), rate, accuracy: config.velocityEpsilon)
+            }
+        }
+    }
+
     func testNavigationReversalBrakesBeforeTheOrdinarySpringTurns() {
         let config = SpringConfig.niriHorizontalViewMovement
         let frequency = sqrt(config.stiffness)
