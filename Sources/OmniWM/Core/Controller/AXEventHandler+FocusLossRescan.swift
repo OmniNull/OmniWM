@@ -43,16 +43,16 @@ extension AXEventHandler {
         defer { previouslyFocusedManagedToken = focusedToken }
         guard let previousToken = previouslyFocusedManagedToken,
               previousToken != focusedToken,
-              let previous = controller.workspaceManager.entry(for: previousToken)
+              let previousWorkspaceId = controller.workspaceManager.workspace(for: previousToken)
         else { return }
         if let newFocusWindowId, awaitsFirstFrame(windowId: newFocusWindowId, controller: controller) {
             holdFocusLossRescan(of: previousToken.pid, until: .firstFrame(newFocusWindowId))
         } else if let focusedToken,
-                  controller.niriLayoutHandler.hasScrollAnimation(for: previous.workspaceId),
-                  controller.workspaceManager.animationDriver.hasMotion(in: previous.workspaceId),
-                  controller.workspaceManager.workspace(for: focusedToken) == previous.workspaceId
+                  controller.niriLayoutHandler.hasScrollAnimation(for: previousWorkspaceId),
+                  controller.workspaceManager.animationDriver.hasMotion(in: previousWorkspaceId),
+                  controller.workspaceManager.workspace(for: focusedToken) == previousWorkspaceId
         {
-            holdFocusLossRescan(of: previousToken.pid, until: .scrollEnd(previous.workspaceId))
+            holdFocusLossRescan(of: previousToken.pid, until: .scrollEnd(previousWorkspaceId))
         } else {
             requestTargetedFullRescan(for: [previousToken.pid])
         }

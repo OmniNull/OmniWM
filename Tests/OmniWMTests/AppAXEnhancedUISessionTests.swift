@@ -247,19 +247,23 @@ extension AppAXEnhancedUISessionTests {
         XCTAssertEqual(app.calls, [.read, .write(false), .write(false), .write(true)])
     }
 
-    func testActivationDuringMotionRechecksDisabledAnswerOnSettlingWrite() {
-        let app = SimulatedApp(pid: 410_327, isEnabled: false)
+    func testActivationDuringMotionRechecksDisabledAnswerBeforeNextWrite() {
+        let app = SimulatedApp(pid: pid_t(managedWindowId), isEnabled: false)
         let session = app.makeSession()
         write(to: app, through: session, holding: true)
-        app.cache.invalidateDisabled(app.pid)
+        XCTAssertEqual(app.calls, [.read])
+        app.activate()
+        XCTAssertTrue(app.isEnabled)
 
         for _ in 0 ..< animationTicks {
             write(to: app, through: session, holding: true)
+            XCTAssertFalse(app.isEnabled)
         }
-        XCTAssertEqual(app.calls, [.read])
+        XCTAssertEqual(app.calls, [.read, .read, .write(false)])
 
         write(to: app, through: session, holding: false)
-        XCTAssertEqual(app.calls, [.read, .read])
+        XCTAssertEqual(app.calls, [.read, .read, .write(false), .write(true)])
+        XCTAssertTrue(app.isEnabled)
     }
 
     func testMotionDoesNotExtendTheDisabledLifetimeAcrossActivation() {
@@ -782,7 +786,7 @@ extension AppAXEnhancedUISessionTests {
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
             axApp: session,
-            enhancedUIHold: holding ? 1 : nil,
+            holdEnhancedUI: holding,
             isCancelled: { skip == .cancelled }
         ).map(\.writeResult.failureReason)
     }

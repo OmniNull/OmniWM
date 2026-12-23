@@ -25,13 +25,13 @@ struct AppAXFrameBatchWriter {
     func execute(
         _ items: Span<AppAXFrameMailbox.Item>,
         axApp: borrowing AppAXEnhancedUISession,
-        enhancedUIHold: UInt64? = nil,
+        holdEnhancedUI: Bool = false,
         isCancelled: () -> Bool
     ) -> [AXFrameApplyResult] {
         let hasEligibleRequest = hasEligibleRequest(in: items, isCancelled: isCancelled)
         let latencyActive = trace.lane.supportsFrameEffectTracing && AXWriteLatencyTrace.shared.isActive
         guard hasEligibleRequest else {
-            if enhancedUIHold == nil { axApp.restoreNow() }
+            if !holdEnhancedUI { axApp.restoreNow() }
             return skippedResults(
                 for: items,
                 trace: latencyActive ? trace : nil,
@@ -40,7 +40,7 @@ struct AppAXFrameBatchWriter {
         }
         let batchStartNs = latencyActive ? DispatchTime.now().uptimeNanoseconds : 0
         var enhancedUI = axApp.acquire(
-            pid: trace.context.pid, tracing: latencyActive, hold: enhancedUIHold
+            pid: trace.context.pid, tracing: latencyActive, confirming: holdEnhancedUI
         )
         var activeTrace = latencyActive ? trace : nil
         activeTrace?.enhancedUI = enhancedUI.wasEnabled
@@ -49,7 +49,7 @@ struct AppAXFrameBatchWriter {
             trace: activeTrace,
             isCancelled: isCancelled
         )
-        if enhancedUIHold == nil, enhancedUI.wasEnabled {
+        if !holdEnhancedUI, enhancedUI.wasEnabled {
             let start = latencyActive ? DispatchTime.now().uptimeNanoseconds : 0
             axApp.restoreNow(confirming: false)
             if latencyActive {

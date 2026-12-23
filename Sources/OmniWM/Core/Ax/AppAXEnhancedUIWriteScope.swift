@@ -59,7 +59,6 @@ final class AppAXEnhancedUISession {
     private let cache: LockedEnhancedUIStateMap
     private let operations: AppAXEnhancedUIOperations
     private var disabledAtActivation: UInt64?
-    private var disabledAnswerHold: UInt64?
     let restore: AppAXEnhancedUIRestore
 
     init(
@@ -74,18 +73,16 @@ final class AppAXEnhancedUISession {
         self.operations = operations
     }
 
-    func acquire(pid: pid_t, tracing: Bool, hold: UInt64? = nil) -> Acquisition {
+    func acquire(pid: pid_t, tracing: Bool, confirming: Bool = true) -> Acquisition {
         let start = tracing ? DispatchTime.now().uptimeNanoseconds : 0
-        let observation = cache.observation(for: pid, continuingDisabledHold: hold != nil && hold == disabledAnswerHold)
-        disabledAnswerHold = nil
+        let observation = cache.observation(for: pid)
         let enabled: Bool
         if restore.isOwed {
             enabled = true
         } else if let cached = observation.enabled {
-            if !cached { disabledAnswerHold = hold }
             enabled = cached
         } else if let value = read() {
-            if cache.store(value, for: pid, observedAt: observation.activation), !value { disabledAnswerHold = hold }
+            cache.store(value, for: pid, observedAt: observation.activation)
             enabled = value
         } else {
             enabled = false
@@ -98,7 +95,7 @@ final class AppAXEnhancedUISession {
         )
         if enabled, disabledAtActivation != observation.activation {
             restore.setOwed(true)
-            disabledAtActivation = write(false, confirming: hold != nil) ? observation.activation : nil
+            disabledAtActivation = write(false, confirming: confirming) ? observation.activation : nil
             if tracing {
                 timing.disableNs = AppAXFrameWriteTrace.elapsedNanoseconds(
                     from: probed, to: DispatchTime.now().uptimeNanoseconds
@@ -109,12 +106,12 @@ final class AppAXEnhancedUISession {
     }
 
     static func restoreIfOwed(in app: ThreadGuardedValue<AppAXEnhancedUISession>) {
-        _ = app.valueIfExists?.restoreNow()
+        guard app.valueIfExists?.restore.isOwed == true else { return }
+        _ = app.valueIfExists?.restoreEnabledState(confirming: true)
     }
 
     @discardableResult
     func restoreNow(confirming: Bool = true) -> Bool {
-        disabledAnswerHold = nil
         guard restore.isOwed else { return false }
         return restoreEnabledState(confirming: confirming)
     }

@@ -41,12 +41,22 @@ final class FocusLossRescanTests: XCTestCase {
             ))
         }
 
-        func startSnap(in workspace: WorkspaceDescriptor.ID) {
-            controller.workspaceManager.animationDriver.reconcileViewportCommit(
-                workspaceId: workspace, previous: ViewportState(), next: ViewportState(viewOffset: 400),
-                transition: OffsetTransition(kind: .spring(.niriHorizontalViewMovement)), at: 0
+        @discardableResult
+        func startSnap(in workspace: WorkspaceDescriptor.ID) throws -> (monitor: Monitor, end: TimeInterval) {
+            let manager = controller.workspaceManager
+            let monitor = try XCTUnwrap(manager.monitor(for: workspaceId))
+            let previous = ViewportState()
+            let next = ViewportState(viewOffset: monitor.frame.width)
+            let spring = SpringAnimation(
+                from: Double(previous.viewOffset), to: Double(next.viewOffset), startTime: 0,
+                config: .niriHorizontalViewMovement, displayRefreshRate: next.displayRefreshRate
             )
-            _ = controller.niriLayoutHandler.registerScrollAnimation(workspace, on: 913_301)
+            manager.animationDriver.reconcileViewportCommit(
+                workspaceId: workspace, previous: previous, next: next,
+                transition: OffsetTransition(kind: .spring(.niriHorizontalViewMovement)), at: spring.startTime
+            )
+            _ = controller.niriLayoutHandler.registerScrollAnimation(workspace, on: monitor.displayId)
+            return (monitor, (spring.startTime + spring.duration).nextUp)
         }
 
         func assertRescanRequested(file: StaticString = #filePath, line: UInt = #line) throws {
@@ -272,7 +282,11 @@ final class FocusLossRescanTests: XCTestCase {
             AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: fixture.newWindowId),
             pid: pid, windowId: fixture.newWindowId, to: fixture.workspaceId
         )
-        fixture.startSnap(in: fixture.workspaceId)
+        let engine = NiriLayoutEngine()
+        engine.animationClock = controller.animationClock
+        controller.niriEngine = engine
+        controller.niriLayoutHandler.syncMonitorsToNiriEngine()
+        let snap = try fixture.startSnap(in: fixture.workspaceId)
         defer { controller.layoutRefreshController.resetState() }
 
         for token in [other, fixture.previous, other] {
@@ -282,12 +296,46 @@ final class FocusLossRescanTests: XCTestCase {
             fixture.assertNoRefresh()
         }
 
-        controller.layoutRefreshController.stopScrollAnimation(for: 913_301)
+        controller.niriLayoutHandler.tickScrollAnimation(targetTime: snap.end, displayId: snap.monitor.displayId)
+        XCTAssertFalse(controller.niriLayoutHandler.hasScrollAnimation(for: fixture.workspaceId))
+        XCTAssertTrue(fixture.handler.focusLossRescans.held.isEmpty)
 
         let refresh = try XCTUnwrap(fixture.layoutState.activeRefresh)
         XCTAssertEqual(refresh.kind, .fullRescan)
         XCTAssertEqual(refresh.rescanScope, .targeted(appPIDs: [fixture.previous.pid, pid], nativeSpaceIds: []))
         XCTAssertNil(fixture.layoutState.pendingRefresh)
+    }
+
+    func testWorkspaceSwitchDuringSnapPlacesWindowsBeforeTheHeldRescan() async throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let other = fixture.addWindow(windowId: fixture.newWindowId)
+        let destination = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "2", createIfMissing: true))
+        let (expiry, expire) = AsyncStream<Void>.makeStream()
+        fixture.handler.focusLossRescans.sleeper = { _ in
+            for await _ in expiry { return }
+        }
+        let snap = try fixture.startSnap(in: fixture.workspaceId)
+        defer { controller.layoutRefreshController.resetState() }
+        fixture.focus(other)
+        fixture.handler.rescanAppThatLostFocus()
+        fixture.assertNoRefresh()
+
+        controller.workspaceNavigationHandler.commitWorkspaceTransitionFocusHandoff(
+            targetWorkspaceId: destination, monitor: snap.monitor, startScrollAnimation: false,
+            affectedWorkspaces: [fixture.workspaceId, destination]
+        )
+        XCTAssertEqual(fixture.layoutState.activeRefresh?.kind, .immediateRelayout)
+        XCTAssertNil(fixture.layoutState.pendingRefresh)
+        let held = try XCTUnwrap(fixture.handler.focusLossRescans.held[.scrollEnd(fixture.workspaceId)])
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        fixture.assertNoRefresh()
+
+        expire.yield()
+        await held.deadline.value
+        try fixture.assertRescanRequested()
+        XCTAssertNil(fixture.layoutState.pendingRefresh)
+        XCTAssertTrue(fixture.handler.focusLossRescans.held.isEmpty)
     }
 
     func testScrollingCannotPostponeARescanPastItsDeadline() async throws {
@@ -298,7 +346,7 @@ final class FocusLossRescanTests: XCTestCase {
         handler.focusLossRescans.sleeper = { _ in
             for await _ in expiry { return }
         }
-        fixture.startSnap(in: fixture.workspaceId)
+        try fixture.startSnap(in: fixture.workspaceId)
         defer { fixture.controller.layoutRefreshController.resetState() }
         fixture.focus(other)
         handler.rescanAppThatLostFocus()
@@ -315,7 +363,7 @@ final class FocusLossRescanTests: XCTestCase {
     func testMotionInAnotherWorkspaceDoesNotHoldTheRescan() throws {
         let fixture = try makeFixture()
         let other = fixture.addWindow(windowId: fixture.newWindowId)
-        fixture.startSnap(in: WorkspaceDescriptor.ID())
+        try fixture.startSnap(in: WorkspaceDescriptor.ID())
         defer { fixture.controller.layoutRefreshController.resetState() }
 
         fixture.focus(other)

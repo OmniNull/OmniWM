@@ -9,7 +9,6 @@ import Foundation
 @MainActor
 final class AppAXFrameDelivery {
     private(set) var animationDisplay: CGDirectDisplayID?
-    private(set) var animationGeneration: UInt64 = 0
 
     func endAnimation(on display: CGDirectDisplayID) -> Bool {
         guard animationDisplay == display else { return false }
@@ -121,8 +120,7 @@ final class AppAXFrameDelivery {
         callbackGeneration: UInt64,
         completion: @escaping AppAXFrameMailbox.Completion
     ) -> AppAXFrameMailbox.Outcome {
-        if let animationDisplay {
-            if self.animationDisplay != animationDisplay { animationGeneration &+= 1 }
+        if animationDisplay != nil {
             replaceEnhancedUIRestore(with: nil)
         }
         self.animationDisplay = animationDisplay
