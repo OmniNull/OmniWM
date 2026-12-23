@@ -11,6 +11,7 @@ final class TabRailManager {
     var ringOrderedAbove: (@MainActor (UInt32) -> UInt32?)?
     var onDrag: ((TabRailDrag) -> Void)?
     var acceptsDrags: (TabRailInfo) -> Bool = { _ in false }
+    var makeWindow = TabRailWindow.init(owner:workspaceId:motionPolicy:appInfoCache:)
 
     private var railWindows: [TabRailKey: TabRailWindow] = [:]
     private var railInfos: [TabRailKey: TabRailInfo] = [:]
@@ -102,9 +103,7 @@ final class TabRailManager {
     private func updateRail(_ info: TabRailInfo, forceOrdering: Bool) {
         let key = info.key
         let window = railWindows[key] ?? {
-            let window = TabRailWindow(
-                owner: info.owner, workspaceId: info.workspaceId, motionPolicy: motionPolicy, appInfoCache: appInfoCache
-            )
+            let window = makeWindow(info.owner, info.workspaceId, motionPolicy, appInfoCache)
             window.onSelect = { [weak self] info, visualIndex, token in
                 self?.onSelect?(info, visualIndex, token)
             }

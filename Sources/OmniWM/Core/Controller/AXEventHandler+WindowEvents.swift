@@ -48,6 +48,7 @@ extension AXEventHandler {
             handleAppActivation(pid: pid, source: .cgsFrontAppChanged)
 
         case let .orderChanged(windowId):
+            controller.surfaceReconciler.keepOverlayRail(above: windowId)
             noteHostedWindowRestack(windowId: windowId)
             enqueueLifecycleQuery(windowId: windowId, kind: .orderChanged)
 

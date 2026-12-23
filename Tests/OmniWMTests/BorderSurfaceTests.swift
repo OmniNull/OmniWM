@@ -909,6 +909,76 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testRaisedWindowGetsItsOverlayRailBackWithoutWaitingForAFocusCheck() async throws {
+        final class Rail: TabRailWindow {
+            var windowServerOrders: [UInt32?] = []
+            var directOrders: [UInt32] = []
+
+            override func orderInWindowServer(above target: UInt32?) {
+                windowServerOrders.append(target)
+            }
+
+            override func orderDirectly(above target: UInt32) {
+                directOrders.append(target)
+            }
+        }
+
+        let (controller, entry) = try reconcileFixture()
+        controller.settings.borders.aboveWindows = true
+        controller.settings.tabRailMode = .overlay
+        let manager = controller.tabRailManager
+        manager.makeWindow = Rail.init(owner:workspaceId:motionPolicy:appInfoCache:)
+        let info = TabRailInfo(
+            workspaceId: entry.workspaceId, owner: .niriColumn(NodeId()), plannedSeq: 1,
+            tileFrame: frame, tabCount: 2, activeVisualIndex: 0, activeWindowId: entry.windowId
+        )
+        let recorder = BorderOperationsRecorder()
+        recorder.windowInfoProvider = { WindowServerInfo(id: $0, pid: entry.pid, level: 0, frame: .zero) }
+        let applier = makeApplier(recorder) { _ in self.sample(WindowCornerRadii(uniform: 13)) }
+        let reconciler = SurfaceReconciler(
+            controller: controller,
+            borderApplier: applier,
+            applyTabRails: { _, _, force in manager.updateRails([info], forceOrdering: force) }
+        )
+        controller.setSurfaceReconcilerForTesting(reconciler)
+        defer {
+            controller.axEventHandler.cancelLifecycleQueries()
+            controller.isLockScreenActive = false
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+            manager.removeAll()
+        }
+        reconciler.reconcileNow()
+        await applier.cornerQueryTask?.value
+        reconciler.reconcileNow()
+        manager.updateRails([info])
+        let target = CGWindowID(entry.windowId)
+        let ring = try XCTUnwrap(reconciler.ringWindowId(orderedAbove: target))
+        manager.ringOrderedAbove = { _ in ring }
+        let rail = try XCTUnwrap(manager.existingWindow(for: info.key) as? Rail)
+        rail.windowServerOrders = []
+        rail.directOrders = []
+        func raise(_ window: CGWindowID) {
+            controller.axEventHandler.handleCGSEvent(.orderChanged(windowId: window))
+        }
+
+        raise(target)
+        XCTAssertEqual(rail.windowServerOrders, [target])
+        raise(target)
+        XCTAssertEqual(rail.windowServerOrders, [target, target])
+        XCTAssertNil(reconciler.overlayOrderCheckTask)
+
+        raise(target + 1)
+        controller.isLockScreenActive = true
+        raise(target)
+        controller.isLockScreenActive = false
+        controller.settings.tabRailMode = .reserved
+        raise(target)
+        XCTAssertEqual(rail.windowServerOrders, [target, target])
+        XCTAssertTrue(rail.directOrders.isEmpty)
+    }
+
+    @MainActor
     func testMouseUpOnAnOwnedRailStillChecksItsOrdering() throws {
         let (controller, entry) = try reconcileFixture()
         controller.settings.borders.enabled = false

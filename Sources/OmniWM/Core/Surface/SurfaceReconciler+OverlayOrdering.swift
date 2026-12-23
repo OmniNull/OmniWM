@@ -33,6 +33,14 @@ extension SurfaceReconciler {
         scheduleOverlayOrderCheck(for: token)
     }
 
+    func keepOverlayRail(above target: CGWindowID) {
+        guard let controller, controller.settings.tabRailModeUntracked == .overlay,
+              controller.isEnabled, !controller.isLockScreenActive,
+              let rail = controller.tabRailManager.rail(orderedAbove: Int(target), at: nil)
+        else { return }
+        rail.orderInWindowServer(above: target)
+    }
+
     func recheckOverlayOrderingAfterMouseUp(at location: CGPoint, in controller: WMController) {
         guard let token = controller.workspaceManager.nativeManagedFocusToken,
               let target = CGWindowID(exactly: token.windowId) else { return }
