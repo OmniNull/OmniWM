@@ -109,40 +109,31 @@ extension DwindleLayoutEngine {
             interactiveMove?.target = hit.target
             return (nil, hit.region)
         }
-        let target = hitTestFocusableWindow(point: currentLocation, in: move.workspaceId, at: time)
-            .flatMap { candidate -> WindowToken? in
-                guard let node = findNode(for: candidate, in: move.workspaceId),
-                      node !== source,
-                      !isWindowFullscreen(candidate, in: move.workspaceId)
-                else { return nil }
-                return candidate
-            }
-        var direction: Direction?
-        if move.allowsInsertion, let target, let frame = presentedFrame(for: target, in: move.workspaceId, at: time) {
-            direction = WindowMoveGeometry.insertionDirection(at: currentLocation, in: frame)
-            if let carriedCenter, frame.contains(carriedCenter), let pointed = direction,
-               keepsPlace(source, inserting: pointed, beside: target, in: move.workspaceId, at: time)
-            {
-                direction = WindowMoveGeometry.insertionDirection(at: carriedCenter, in: frame)
-            }
+        guard let target = hitTestFocusableWindow(point: currentLocation, in: move.workspaceId, at: time),
+              let node = findNode(for: target, in: move.workspaceId), node !== source,
+              !isWindowFullscreen(target, in: move.workspaceId)
+        else {
+            interactiveMove?.target = nil
+            return (nil, nil)
         }
-        interactiveMove?.target = target.map { .tile($0, direction: direction) }
-        return (target, nil)
+        guard move.allowsInsertion, let frame = node.presentedFrame(at: time) else {
+            interactiveMove?.target = .tile(target, direction: nil)
+            return (target, nil)
+        }
+        var direction = WindowMoveGeometry.insertionDirection(at: currentLocation, in: frame)
+        if let carriedCenter, let side = direction, source.sibling() === node,
+           let own = source.presentedFrame(at: time), keepsPlace(own, inserting: side, beside: frame)
+        {
+            let sibling = DwindleLiveMove.KeptSibling(token: target, frame: frame, side: side)
+            direction = sibling.direction(for: carriedCenter)
+            if direction == side { liveMove?.keptSibling = sibling }
+        }
+        interactiveMove?.target = .tile(target, direction: direction)
+        return (target, WindowMoveGeometry.targetFrame(in: frame, direction: direction))
     }
 
-    private func keepsPlace(
-        _ source: DwindleNode,
-        inserting direction: Direction,
-        beside token: WindowToken,
-        in workspaceId: WorkspaceDescriptor.ID,
-        at time: TimeInterval
-    ) -> Bool {
-        guard let target = findNode(for: token, in: workspaceId),
-              source.sibling() === target,
-              let own = source.presentedFrame(at: time),
-              let other = target.presentedFrame(at: time)
-        else { return false }
-        return switch direction {
+    private func keepsPlace(_ own: CGRect, inserting direction: Direction, beside other: CGRect) -> Bool {
+        switch direction {
         case .left: own.maxX <= other.minX
         case .right: own.minX >= other.maxX
         case .up: own.minY >= other.maxY

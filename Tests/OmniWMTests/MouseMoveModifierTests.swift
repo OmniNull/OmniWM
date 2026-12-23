@@ -110,6 +110,42 @@ final class MouseMoveModifierTests: XCTestCase {
         }
     }
 
+    func testDwindleReleaseCanSwapAfterEnteringTheNearSideOfASibling() throws {
+        for rightToLeft in [true, false] {
+            try withMoveTap(.dwindle) { fixture, tap in
+                let left = fixture.startFrame
+                let right = fixture.targetFrame
+                let gap = right.minX - left.maxX
+                let source = rightToLeft ? right : left
+                let target = rightToLeft ? left : right
+                let dragged = rightToLeft ? fixture.target : fixture.moved
+                let neighbor = rightToLeft ? fixture.moved : fixture.target
+                let outerEdge = rightToLeft ? source.maxX : source.minX
+                let grab = CGPoint(x: (outerEdge + source.midX) / 2, y: source.midY)
+                let entry = CGPoint(x: rightToLeft ? left.maxX - gap : right.minX + gap, y: grab.y)
+                let release = CGPoint(x: grab.x + target.midX - source.midX, y: grab.y)
+                let side: Direction = rightToLeft ? .right : .left
+                XCTAssertEqual(WindowMoveGeometry.insertionDirection(at: entry, in: target), side)
+                XCTAssertEqual(WindowMoveGeometry.insertionDirection(at: release, in: target), side)
+
+                let down = try event(.leftMouseDown, at: grab, on: dragged)
+                down.flags = .maskAlternate
+                XCTAssertNil(tap.evaluateTap(type: .leftMouseDown, event: down))
+                let drag = try event(.leftMouseDragged, at: entry, on: neighbor)
+                XCTAssertNil(tap.evaluateTap(type: .leftMouseDragged, event: drag))
+                fixture.controller.eventIntake.drainNow()
+                let initial = [[fixture.moved], [fixture.target]]
+                XCTAssertEqual(fixture.order(), initial)
+                let up = try event(.leftMouseUp, at: release, on: neighbor)
+                XCTAssertNil(tap.evaluateTap(type: .leftMouseUp, event: up))
+                fixture.controller.eventIntake.drainNow()
+                XCTAssertEqual(fixture.order(), [[fixture.target], [fixture.moved]])
+                XCTAssertTrue(fixture.controller.dwindleLayoutHandler.stepLayoutHistory(.undo, in: fixture.workspace))
+                XCTAssertEqual(fixture.order(), initial)
+            }
+        }
+    }
+
     func testReleaseUsesTheLastPointEvenWhenTheDragIsStillQueued() throws {
         for kind in TrackpadWindowMoveFrameTests.MoveKind.allCases {
             try withMoveTap(kind) { fixture, tap in
