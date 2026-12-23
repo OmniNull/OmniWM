@@ -121,11 +121,32 @@ final class DwindleGroupRevealTransactions {
             return
         }
 
-        guard result.writeResult.isVerifiedSuccess else {
+        guard result.writeResult.isVerifiedSuccess
+            || showsWindowAtRefusedSize(result, monitorId: transaction.targetMonitorId)
+        else {
             rollbackPendingGroupReveal(transaction)
             return
         }
         finalizePendingGroupReveal(transaction)
+    }
+
+    private func showsWindowAtRefusedSize(_ result: AXFrameApplyResult, monitorId: Monitor.ID) -> Bool {
+        switch result.writeResult.failureReason {
+        case .sizeWriteFailed,
+             .verificationMismatch: break
+        default: return false
+        }
+        guard result.writeResult.positionError == .success,
+              let observed = result.writeResult.observedFrame,
+              WMController.isMeaningfulAdmissionFrame(observed),
+              let monitor = controller?.workspaceManager.monitor(byId: monitorId)
+        else { return false }
+        let target = result.targetFrame
+        if axFrameMatches(observed, target: target, components: .position) {
+            return observed.intersects(monitor.visibleFrame)
+        }
+        return !axFrameMatches(observed, target: target, components: .size)
+            && monitor.visibleFrame.contains(observed.center)
     }
 
     func pendingGroupRevealTransactionId(for windowId: Int) -> UInt64? {

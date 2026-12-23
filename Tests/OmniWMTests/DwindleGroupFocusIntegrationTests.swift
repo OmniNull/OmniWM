@@ -950,6 +950,107 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
         )
     }
 
+    func testGroupRevealKeepsAWindowThatRefusesItsTileSize() throws {
+        try assertGroupReveal(.kept, failureReason: .verificationMismatch) { tile, _ in
+            CGRect(x: tile.minX, y: tile.minY - 40, width: tile.width + 60, height: tile.height + 40)
+        }
+    }
+
+    func testGroupRevealKeepsAnOversizedWindowCenteredPastTheDisplayEdge() throws {
+        try assertGroupReveal(.kept, failureReason: .verificationMismatch) { tile, display in
+            CGRect(x: tile.minX, y: tile.minY, width: tile.width + display.width * 2, height: tile.height)
+        }
+    }
+
+    func testGroupRevealKeepsAnOversizedWindowMovedIntoTheDisplay() throws {
+        try assertGroupReveal(.kept, failureReason: .verificationMismatch) { tile, display in
+            CGRect(x: display.midX - tile.width / 2 - 30, y: tile.minY, width: tile.width + 60, height: tile.height)
+        }
+    }
+
+    func testGroupRevealKeepsAWindowThatRejectsTheSizeWrite() throws {
+        try assertGroupReveal(.kept, failureReason: .sizeWriteFailed(.failure)) { tile, _ in
+            CGRect(x: tile.minX, y: tile.minY - 40, width: tile.width + 60, height: tile.height + 40)
+        }
+    }
+
+    func testGroupRevealRollsBackWhenThePositionIsRefused() throws {
+        try assertGroupReveal(
+            .rolledBack, failureReason: .sizeWriteFailed(.failure), positionError: .failure
+        ) { tile, _ in
+            CGRect(x: tile.minX, y: tile.minY, width: tile.width + 60, height: tile.height)
+        }
+    }
+
+    func testGroupRevealRollsBackWhenTheWindowTakesItsSizeButNotItsPosition() throws {
+        try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, display in
+            CGRect(origin: CGPoint(x: display.midX - tile.width / 2, y: tile.minY - 40), size: tile.size)
+        }
+    }
+
+    func testGroupRevealRollsBackWhenTheWindowHasNoVisibleArea() throws {
+        try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, _ in
+            CGRect(x: tile.minX, y: tile.maxY, width: 0, height: 0)
+        }
+        try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, _ in
+            CGRect(x: tile.minX, y: tile.maxY - 1, width: 1, height: 1)
+        }
+    }
+
+    func testGroupRevealRollsBackWhenTheWindowStaysOffscreen() throws {
+        try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, display in
+            CGRect(x: tile.minX + display.width, y: tile.minY, width: tile.width + 60, height: tile.height)
+        }
+    }
+
+    private enum GroupRevealOutcome {
+        case kept
+        case rolledBack
+    }
+
+    private func assertGroupReveal(
+        _ outcome: GroupRevealOutcome,
+        failureReason: AXFrameWriteFailureReason,
+        positionError: AXError = .success,
+        observed: (_ tile: CGRect, _ display: CGRect) -> CGRect,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        var frontedTokens: [WindowToken] = []
+        let fixture = try makeFixture { pid, windowId in
+            frontedTokens.append(WindowToken(pid: pid, windowId: Int(windowId)))
+        }
+        let blocker = try blockLayoutRefresh(fixture.controller, workspaceId: fixture.workspaceId)
+        defer { unblockLayoutRefresh(fixture.controller, blocker: blocker) }
+        let pending = try beginPendingReveal(fixture)
+        let reveals = fixture.controller.dwindleLayoutHandler.groupReveals
+        XCTAssertTrue(
+            reveals.deferGroupSelectionCompletion(
+                fixture.inactiveToken, workspaceId: fixture.workspaceId,
+                focusAfterReveal: true, focusOrigin: .keyboardOrProgrammatic
+            ),
+            file: file, line: line
+        )
+        let monitor = try XCTUnwrap(fixture.controller.workspaceManager.monitor(for: fixture.workspaceId))
+
+        reveals.completePendingGroupRevealTransaction(
+            with: frameResult(
+                token: fixture.inactiveToken, frame: pending.frame, failureReason: failureReason,
+                observedFrame: observed(pending.frame, monitor.visibleFrame), positionError: positionError
+            ),
+            transactionId: pending.transactionId
+        )
+
+        let kept = outcome == .kept
+        let shown = kept ? fixture.inactiveToken : fixture.activeToken
+        let hidden = kept ? fixture.activeToken : fixture.inactiveToken
+        let workspaceManager = fixture.controller.workspaceManager
+        XCTAssertEqual(fixture.engine.activeToken(in: fixture.workspaceId), shown, file: file, line: line)
+        XCTAssertNil(workspaceManager.hiddenState(for: shown), file: file, line: line)
+        XCTAssertNotNil(workspaceManager.hiddenState(for: hidden), file: file, line: line)
+        XCTAssertEqual(frontedTokens, kept ? [fixture.inactiveToken] : [], file: file, line: line)
+    }
+
     func testFailedGroupRevealRollsBackWithoutFronting() throws {
         var frontedTokens: [WindowToken] = []
         let fixture = try makeFixture { pid, windowId in
@@ -1535,9 +1636,12 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
     private func frameResult(
         token: WindowToken,
         frame: CGRect,
-        failureReason: AXFrameWriteFailureReason? = nil
+        failureReason: AXFrameWriteFailureReason? = nil,
+        observedFrame: CGRect? = nil,
+        positionError: AXError = .success
     ) -> AXFrameApplyResult {
-        AXFrameApplyResult(
+        let sizeError: AXError = if case let .sizeWriteFailed(error) = failureReason { error } else { .success }
+        return AXFrameApplyResult(
             pid: token.pid,
             windowId: token.windowId,
             expectedWindow: AXWindowRef(
@@ -1547,10 +1651,10 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
             targetFrame: frame,
             currentFrameHint: nil,
             writeResult: AXFrameWriteResult(
-                observedFrame: failureReason == nil ? frame : nil,
+                observedFrame: observedFrame ?? (failureReason == nil ? frame : nil),
                 writeOrder: .sizeThenPosition,
-                sizeError: .success,
-                positionError: .success,
+                sizeError: sizeError,
+                positionError: positionError,
                 failureReason: failureReason
             )
         )
