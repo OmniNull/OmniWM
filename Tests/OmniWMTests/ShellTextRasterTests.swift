@@ -144,15 +144,55 @@ final class ShellTextRasterTests: XCTestCase {
                 text, style: 4, color: color, maxWidth: 0, lines: 1, fontSmoothing: false
             ))
             try assertImagesEqual(defaultImage, smoothed)
-            let smoothedInk = try pixels(smoothed).reduce(0) { $0 + Int($1) }
-            let crispInk = try pixels(crisp).reduce(0) { $0 + Int($1) }
-            XCTAssertGreaterThan(smoothedInk, crispInk)
+            XCTAssertGreaterThan(try ink(smoothed), try ink(crisp))
             let fresh = ShellLayerScene(container: CALayer(), scale: 2)
             let freshCrisp = try XCTUnwrap(fresh.rasterize(
                 text, style: 4, color: color, maxWidth: 0, lines: 1, fontSmoothing: false
             ))
             try assertImagesEqual(crisp, freshCrisp)
         }
+    }
+
+    func testSingleLineTextRestoresDefaultSmoothingAfterOptOut() throws {
+        try assertSmoothingRestored(lines: ["Workspaces 123"])
+    }
+
+    func testWrappedTextHonorsSmoothingAndRestoresTheDefault() throws {
+        try assertSmoothingRestored(lines: ["Workspaces 123", "Active window"])
+    }
+
+    private func assertSmoothingRestored(lines: [String]) throws {
+        let captionStyle: UInt32 = 4
+        let firstLine = ShellTextMeasurer.measure(try XCTUnwrap(lines.first), style: captionStyle)
+        let width = lines.count > 1 ? CGFloat(firstLine.width) : 0
+        let text = lines.joined(separator: " ")
+        for scale: CGFloat in [1, 2] {
+            try ShellLayerScene.engineQueue.sync {
+                let scene = ShellLayerScene(container: CALayer(), scale: scale)
+                let color = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+                let initial = try XCTUnwrap(scene.rasterize(
+                    text, style: captionStyle, color: color, maxWidth: width, lines: lines.count
+                ))
+                if lines.count > 1 {
+                    XCTAssertGreaterThan(initial.height, Int(CGFloat(firstLine.height) * scale))
+                }
+                let context = try XCTUnwrap(scene.textContext)
+                let crisp = try XCTUnwrap(scene.rasterize(
+                    text, style: captionStyle, color: color, maxWidth: width, lines: lines.count, fontSmoothing: false
+                ))
+                XCTAssertTrue(context === scene.textContext)
+                let restored = try XCTUnwrap(scene.rasterize(
+                    text, style: captionStyle, color: color, maxWidth: width, lines: lines.count
+                ))
+                XCTAssertTrue(context === scene.textContext)
+                XCTAssertLessThan(try ink(crisp), try ink(initial))
+                try assertImagesEqual(restored, initial)
+            }
+        }
+    }
+
+    private func ink(_ image: CGImage) throws -> Int {
+        try pixels(image).reduce(0) { $0 + Int($1) }
     }
 
     func testStyleFamilyMeasuresAndRastersWithTheSameFaceAt400And700() throws {

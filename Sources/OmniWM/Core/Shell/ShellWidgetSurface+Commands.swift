@@ -42,14 +42,11 @@ extension ShellWidgetSurface {
                 commands.append(paintCommand(handle, paint))
             case let .setText(handle, id, style, color, maxWidth, lines, fontSmoothing):
                 if layout.core.kind(of: handle) == .input { continue }
-                commands.append(textCommand(
-                    handle,
-                    text: text,
-                    content: .init(
-                        id: id, style: style, color: color, maxWidth: maxWidth, lines: lines,
-                        fontSmoothing: fontSmoothing
-                    )
-                ))
+                let content = TextPatch(
+                    id: id, style: style, color: color, maxWidth: maxWidth, lines: lines,
+                    fontSmoothing: fontSmoothing
+                )
+                commands.append(textCommand(handle, text: text, content: content))
             case let .setScroll(handle, offset, vertical):
                 commands.append(.scroll(slot: handle.slot, origin: Self.scrollOrigin(offset, vertical: vertical)))
             case let .setPath(handle):

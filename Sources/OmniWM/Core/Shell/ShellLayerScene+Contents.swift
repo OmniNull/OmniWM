@@ -64,13 +64,13 @@ extension ShellLayerScene {
         context.saveGState()
         defer { context.restoreGState() }
         context.scaleBy(x: scale, y: scale)
-        context.setAllowsFontSmoothing(fontSmoothing)
+        if !fontSmoothing { context.setShouldSmoothFonts(false) }
         context.textPosition = CGPoint(x: 0, y: pixelAligned(descent))
         CTLineDraw(line, context)
         return context.makeImage()
     }
 
-    func rasterize(_ lines: [CTLine], font: CTFont, fontSmoothing: Bool = true) -> CGImage? {
+    func rasterize(_ lines: [CTLine], font: CTFont, fontSmoothing: Bool) -> CGImage? {
         let size = ShellTextStyle.wrappedSize(of: lines, font: font)
         guard size.width > 0, size.height > 0,
               let context = textBitmapContext(
@@ -83,7 +83,7 @@ extension ShellLayerScene {
         context.saveGState()
         defer { context.restoreGState() }
         context.scaleBy(x: scale, y: scale)
-        context.setAllowsFontSmoothing(fontSmoothing)
+        if !fontSmoothing { context.setShouldSmoothFonts(false) }
         let ascent = CTFontGetAscent(font)
         let lineHeight = ascent + CTFontGetDescent(font) + CTFontGetLeading(font)
         for (index, line) in lines.enumerated() {
