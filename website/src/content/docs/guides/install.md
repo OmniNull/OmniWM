@@ -74,15 +74,18 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 ## GitHub Releases
 
 1. On macOS 26, download `OmniWM-v0.9.6.zip` from the [v0.9.6 release](https://github.com/OmniNull/OmniWM/releases/tag/v0.9.6). On macOS 27 or later, download the OmniWM app ZIP from the [latest release](https://github.com/OmniNull/OmniWM/releases/latest). New archives end in `-macos.zip`.
-2. Extract the ZIP. If you're replacing an existing copy, [verify the update](#verify-a-manual-update) first. Move `OmniWM.app` to `/Applications`.
+2. Extract the ZIP. For a new installation, move `OmniWM.app` to `/Applications`. For an update, [verify the download](#verify-a-manual-update) and replace the existing copy in its current location.
 3. Continue with the first-launch setup.
 
 ### Verify a manual update
 
-Keep your installed copy in `/Applications`. In Terminal, open the folder containing the newly extracted `OmniWM.app` and run these commands in zsh. They check the download against the installed app's signing requirement, require notarization, compare the minimum macOS version with your Mac’s version, and print the signed release version or Canary tag.
+Keep your installed copy in place. Open the folder containing the newly extracted `OmniWM.app` in Terminal. Set `installed` below to the full path of the copy you want to update. For a per-user installation, use `installed="$HOME/Applications/OmniWM.app"`.
+
+Run these commands in zsh to check the download against that copy's signing requirement and verify notarization. The check prints the signed release version or Canary tag only if your Mac meets the download's minimum macOS version.
 
 ```zsh
-requirement=$(codesign -d -r- /Applications/OmniWM.app | sed -n 's/^designated => //p')
+installed=/Applications/OmniWM.app
+requirement=$(codesign -d -r- "$installed" | sed -n 's/^designated => //p')
 plist=./OmniWM.app/Contents/Info.plist
 test -n "$requirement" &&
   codesign --verify --deep --strict -R="($requirement) and notarized" ./OmniWM.app &&
@@ -95,7 +98,7 @@ test -n "$requirement" &&
    plutil -extract CFBundleShortVersionString raw -o - "$plist")
 ```
 
-Replace the installed app only if your macOS version meets or exceeds the minimum and the check prints the release you chose. Ignore the leading `v` on stable release tags. For Canary, match the entire `canary-…` tag. If the check fails, keep your installed copy.
+If the check fails or the version differs from the release you chose, keep your installed copy. Ignore the leading `v` on stable release tags. For Canary, match the entire `canary-…` tag. Once the checks pass and the version matches, quit OmniWM and replace only the copy at `$installed` with the verified `OmniWM.app`.
 
 ## First-launch setup
 
