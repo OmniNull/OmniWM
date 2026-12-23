@@ -84,7 +84,8 @@ extension DwindleLayoutEngine {
         source: DwindleNode,
         currentLocation: CGPoint,
         at time: TimeInterval,
-        workspaceFrame: CGRect?
+        workspaceFrame: CGRect?,
+        carriedCenter: CGPoint? = nil
     ) -> (token: WindowToken?, region: CGRect?) {
         guard isInteractiveMoveTargetValid(move) else {
             interactiveMoveCancel()
@@ -119,9 +120,34 @@ extension DwindleLayoutEngine {
         var direction: Direction?
         if move.allowsInsertion, let target, let frame = presentedFrame(for: target, in: move.workspaceId, at: time) {
             direction = WindowMoveGeometry.insertionDirection(at: currentLocation, in: frame)
+            if let carriedCenter, frame.contains(carriedCenter), let pointed = direction,
+               keepsPlace(source, inserting: pointed, beside: target, in: move.workspaceId, at: time)
+            {
+                direction = WindowMoveGeometry.insertionDirection(at: carriedCenter, in: frame)
+            }
         }
         interactiveMove?.target = target.map { .tile($0, direction: direction) }
         return (target, nil)
+    }
+
+    private func keepsPlace(
+        _ source: DwindleNode,
+        inserting direction: Direction,
+        beside token: WindowToken,
+        in workspaceId: WorkspaceDescriptor.ID,
+        at time: TimeInterval
+    ) -> Bool {
+        guard let target = findNode(for: token, in: workspaceId),
+              source.sibling() === target,
+              let own = source.presentedFrame(at: time),
+              let other = target.presentedFrame(at: time)
+        else { return false }
+        return switch direction {
+        case .left: own.maxX <= other.minX
+        case .right: own.minX >= other.maxX
+        case .up: own.minY >= other.maxY
+        case .down: own.maxY <= other.minY
+        }
     }
 
     func interactiveMoveTargetFrame(at time: TimeInterval) -> CGRect? {

@@ -75,13 +75,19 @@ extension DwindleLayoutEngine {
         return applyLiveMoveTarget(in: region)
     }
 
-    func prepareLiveMoveTarget(at point: CGPoint, time: TimeInterval, workspaceFrame: CGRect) -> CGRect? {
+    func prepareLiveMoveTarget(
+        at point: CGPoint,
+        carriedCenter: CGPoint? = nil,
+        time: TimeInterval,
+        workspaceFrame: CGRect
+    ) -> CGRect? {
         guard let move = interactiveMove,
               let region = withLiveMoveSource({ source, _ -> CGRect? in
                   if liveMove?.acceptedRegion?.contains(point) == true { return nil }
                   liveMove?.acceptedRegion = nil
                   let hit = updateInteractiveMoveTarget(
-                      move, source: source, currentLocation: point, at: time, workspaceFrame: workspaceFrame
+                      move, source: source, currentLocation: point, at: time, workspaceFrame: workspaceFrame,
+                      carriedCenter: carriedCenter
                   )
                   return hit.region ?? interactiveMoveTargetFrame(at: time)
               })
