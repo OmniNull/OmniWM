@@ -93,6 +93,23 @@ final class MouseMoveModifierTests: XCTestCase {
         }
     }
 
+    func testDwindleDropFollowsTheCarriedWindowWhereverItWasGrabbed() throws {
+        for grabFraction in [0.05, 0.5, 0.95] {
+            try withMoveTap(.dwindle) { fixture, tap in
+                let start = fixture.startFrame
+                let grab = CGPoint(x: start.minX + start.width * grabFraction, y: start.midY)
+                let release = CGPoint(x: grab.x + fixture.targetFrame.midX - start.midX, y: grab.y)
+                let down = try event(.leftMouseDown, at: grab, on: fixture.moved)
+                down.flags = .maskAlternate
+                XCTAssertNil(tap.evaluateTap(type: .leftMouseDown, event: down))
+                let up = try event(.leftMouseUp, at: release, on: fixture.target)
+                XCTAssertNil(tap.evaluateTap(type: .leftMouseUp, event: up))
+                fixture.controller.eventIntake.drainNow()
+                XCTAssertEqual(fixture.order(), [[fixture.target], [fixture.moved]], "grab \(grabFraction)")
+            }
+        }
+    }
+
     func testReleaseUsesTheLastPointEvenWhenTheDragIsStillQueued() throws {
         for kind in TrackpadWindowMoveFrameTests.MoveKind.allCases {
             try withMoveTap(kind) { fixture, tap in
