@@ -305,12 +305,32 @@ final class ShellSurfaceCoreTests: XCTestCase {
         for index in 0 ..< patches.count {
             switch patches.op(at: index) {
             case let .setPaint(_, paint): clearedPaint = paint == .none
-            case let .setText(_, text, _, _, _, _): clearedText = text == 0
+            case let .setText(_, text, _, _, _, _, _): clearedText = text == 0
             default: break
             }
         }
         XCTAssertTrue(clearedPaint)
         XCTAssertTrue(clearedText)
+    }
+
+    func testChangingFontSmoothingEmitsTextPatch() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        let tree = { (smoothing: Bool) in
+            [
+                TreeNode(kind: .group, subtreeEnd: 2),
+                TreeNode(kind: .label, subtreeEnd: 2, content: Content(text: 1, fontSmoothing: smoothing))
+            ]
+        }
+        apply(tree(true), to: &core, patches: &patches)
+        apply(tree(false), to: &core, patches: &patches)
+        var sawDisabled = false
+        for index in 0 ..< patches.count {
+            if case let .setText(_, _, _, _, _, _, fontSmoothing) = patches.op(at: index) {
+                sawDisabled = !fontSmoothing
+            }
+        }
+        XCTAssertTrue(sawDisabled)
     }
 
     func testReservedTextKeepsItsWidth() {

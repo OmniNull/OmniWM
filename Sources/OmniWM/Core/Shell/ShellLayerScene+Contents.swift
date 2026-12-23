@@ -21,7 +21,14 @@ extension ShellLayerScene {
         refreshMarqueeContents(slot, contents: contents)
     }
 
-    func rasterize(_ text: String, style: UInt32, color: CGColor, maxWidth: CGFloat, lines: Int) -> CGImage? {
+    func rasterize(
+        _ text: String,
+        style: UInt32,
+        color: CGColor,
+        maxWidth: CGFloat,
+        lines: Int,
+        fontSmoothing: Bool = true
+    ) -> CGImage? {
         guard !text.isEmpty else { return nil }
         let font = fonts[style] ?? ShellTextStyle.font(for: style)
         fonts[style] = font
@@ -36,7 +43,8 @@ extension ShellLayerScene {
                     width: maxWidth,
                     limit: lines
                 ),
-                font: font
+                font: font,
+                fontSmoothing: fontSmoothing
             )
         }
         var line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
@@ -56,12 +64,13 @@ extension ShellLayerScene {
         context.saveGState()
         defer { context.restoreGState() }
         context.scaleBy(x: scale, y: scale)
+        context.setAllowsFontSmoothing(fontSmoothing)
         context.textPosition = CGPoint(x: 0, y: pixelAligned(descent))
         CTLineDraw(line, context)
         return context.makeImage()
     }
 
-    func rasterize(_ lines: [CTLine], font: CTFont) -> CGImage? {
+    func rasterize(_ lines: [CTLine], font: CTFont, fontSmoothing: Bool = true) -> CGImage? {
         let size = ShellTextStyle.wrappedSize(of: lines, font: font)
         guard size.width > 0, size.height > 0,
               let context = textBitmapContext(
@@ -74,6 +83,7 @@ extension ShellLayerScene {
         context.saveGState()
         defer { context.restoreGState() }
         context.scaleBy(x: scale, y: scale)
+        context.setAllowsFontSmoothing(fontSmoothing)
         let ascent = CTFontGetAscent(font)
         let lineHeight = ascent + CTFontGetDescent(font) + CTFontGetLeading(font)
         for (index, line) in lines.enumerated() {

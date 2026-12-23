@@ -127,7 +127,8 @@ extension SurfaceCore {
                 style: current.style,
                 color: current.color,
                 maxWidth: current.maxWidth,
-                lines: current.lines
+                lines: current.lines,
+                fontSmoothing: current.fontSmoothing
             ))
         }
         if changes.value, kind[slotIndex] == .progress || kind[slotIndex] == .slider {
@@ -158,6 +159,7 @@ extension SurfaceCore {
             || old.iconRef != new.iconRef
             || old.placeholder != new.placeholder
             || old.evenOdd != new.evenOdd
+            || old.fontSmoothing != new.fontSmoothing
             || old.textureRef != new.textureRef
             || old.resourceImageRef != new.resourceImageRef || old.thumbnail != new.thumbnail
         let needsMeasure = old.reserve != new.reserve

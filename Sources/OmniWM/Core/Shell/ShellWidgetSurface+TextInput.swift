@@ -231,6 +231,7 @@ extension ShellWidgetSurface {
                 color: palette.color(appearance.color, default: .foreground),
                 maxWidth: appearance.width,
                 lines: appearance.lines,
+                fontSmoothing: true,
                 animation: nil
             )
         }

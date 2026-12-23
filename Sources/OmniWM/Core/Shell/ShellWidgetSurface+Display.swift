@@ -36,7 +36,8 @@ extension ShellWidgetSurface {
                  .image:
                 commands.append(textCommand(handle, text: text, content: TextPatch(
                     id: content.text, style: content.style, color: content.color,
-                    maxWidth: content.maxWidth, lines: content.lines
+                    maxWidth: content.maxWidth, lines: content.lines,
+                    fontSmoothing: content.fontSmoothing
                 )))
             case .bitmap:
                 if content.resourceImageRef != 0 {
