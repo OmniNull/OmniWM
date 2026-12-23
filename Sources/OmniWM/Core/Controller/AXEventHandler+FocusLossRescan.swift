@@ -4,13 +4,18 @@
 import Foundation
 
 struct FocusLossRescans {
+    enum Trigger: Hashable {
+        case firstFrame(Int)
+        case scrollEnd(WorkspaceDescriptor.ID)
+    }
+
     struct Held {
         var appPIDs: Set<pid_t>
         let deadline: Task<Void, Never>
     }
 
     var previouslyFocusedToken: WindowToken?
-    var heldByWindowId: [Int: Held] = [:]
+    var held: [Trigger: Held] = [:]
     var sleeper: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 }
 
@@ -38,24 +43,34 @@ extension AXEventHandler {
         defer { previouslyFocusedManagedToken = focusedToken }
         guard let previousToken = previouslyFocusedManagedToken,
               previousToken != focusedToken,
-              controller.workspaceManager.entry(for: previousToken) != nil
+              let previous = controller.workspaceManager.entry(for: previousToken)
         else { return }
         if let newFocusWindowId, awaitsFirstFrame(windowId: newFocusWindowId, controller: controller) {
-            holdFocusLossRescan(of: previousToken.pid, until: newFocusWindowId)
+            holdFocusLossRescan(of: previousToken.pid, until: .firstFrame(newFocusWindowId))
+        } else if let focusedToken,
+                  controller.niriLayoutHandler.hasScrollAnimation(for: previous.workspaceId),
+                  controller.workspaceManager.animationDriver.hasMotion(in: previous.workspaceId),
+                  controller.workspaceManager.workspace(for: focusedToken) == previous.workspaceId
+        {
+            holdFocusLossRescan(of: previousToken.pid, until: .scrollEnd(previous.workspaceId))
         } else {
             requestTargetedFullRescan(for: [previousToken.pid])
         }
     }
 
     func releaseFocusLossRescan(windowId: Int) {
-        guard let held = focusLossRescans.heldByWindowId.removeValue(forKey: windowId) else { return }
+        releaseFocusLossRescan(.firstFrame(windowId))
+    }
+
+    func releaseFocusLossRescan(_ trigger: FocusLossRescans.Trigger) {
+        guard let held = focusLossRescans.held.removeValue(forKey: trigger) else { return }
         held.deadline.cancel()
         requestTargetedFullRescan(for: held.appPIDs)
     }
 
     func cancelFocusLossRescans() {
-        for held in focusLossRescans.heldByWindowId.values { held.deadline.cancel() }
-        focusLossRescans.heldByWindowId.removeAll()
+        for held in focusLossRescans.held.values { held.deadline.cancel() }
+        focusLossRescans.held.removeAll()
     }
 
     private func awaitsFirstFrame(windowId: Int, controller: WMController) -> Bool {
@@ -64,16 +79,17 @@ extension AXEventHandler {
         return !retry.exhausted
     }
 
-    private func holdFocusLossRescan(of pid: pid_t, until windowId: Int) {
-        if focusLossRescans.heldByWindowId[windowId] != nil {
-            focusLossRescans.heldByWindowId[windowId]?.appPIDs.insert(pid)
+    private func holdFocusLossRescan(of pid: pid_t, until trigger: FocusLossRescans.Trigger) {
+        if focusLossRescans.held[trigger] != nil {
+            focusLossRescans.held[trigger]?.appPIDs.insert(pid)
             return
         }
         let sleeper = focusLossRescans.sleeper
         let deadline = Task { @MainActor [weak self] in
             do { try await sleeper(Self.focusLossRescanDeadline) } catch { return }
-            self?.releaseFocusLossRescan(windowId: windowId)
+            guard !Task.isCancelled else { return }
+            self?.releaseFocusLossRescan(trigger)
         }
-        focusLossRescans.heldByWindowId[windowId] = .init(appPIDs: [pid], deadline: deadline)
+        focusLossRescans.held[trigger] = .init(appPIDs: [pid], deadline: deadline)
     }
 }

@@ -40,7 +40,7 @@ struct AppAXFrameBatchWriter {
         }
         let batchStartNs = latencyActive ? DispatchTime.now().uptimeNanoseconds : 0
         var enhancedUI = axApp.acquire(
-            pid: trace.context.pid, tracing: latencyActive, confirming: holdEnhancedUI
+            pid: trace.context.pid, tracing: latencyActive, holding: holdEnhancedUI
         )
         var activeTrace = latencyActive ? trace : nil
         activeTrace?.enhancedUI = enhancedUI.wasEnabled

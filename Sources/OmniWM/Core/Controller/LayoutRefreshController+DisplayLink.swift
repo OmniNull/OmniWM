@@ -78,12 +78,13 @@ extension LayoutRefreshController {
             }
         }
 
-        if migrateAnimations {
-            if let workspaceId = niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId) {
+        if let workspaceId = niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId) {
+            if migrateAnimations {
                 startScrollAnimation(for: workspaceId)
+            } else {
+                niriHandler.cancelAnimationMotion(for: workspaceId)
             }
-        } else if let workspaceId = niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId) {
-            niriHandler.cancelAnimationMotion(for: workspaceId)
+            niriHandler.releaseRescanAfterScroll(in: workspaceId)
         }
         stopDwindleAnimation(for: displayId)
     }
@@ -188,6 +189,7 @@ extension LayoutRefreshController {
         guard let displayLink = getOrCreateDisplayLink(for: targetDisplayId) else {
             niriHandler.cancelAnimationMotion(for: workspaceId, gestureDisposition: .settleLiveOffset)
             niriHandler.scrollAnimationByDisplay.removeValue(forKey: targetDisplayId)
+            niriHandler.releaseRescanAfterScroll(in: workspaceId)
             return
         }
         displayLink.add(to: .main, forMode: .common)
@@ -201,7 +203,9 @@ extension LayoutRefreshController {
             )
             controller?.mouseEventHandler.finishInterruptedLiveStackDrop(in: workspaceId, whileSettling: true)
         }
-        niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId)
+        if let workspaceId = niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId) {
+            niriHandler.releaseRescanAfterScroll(in: workspaceId)
+        }
         stopDisplayLinkIfIdle(for: displayId)
     }
 
