@@ -1049,6 +1049,7 @@ export type TextProps = Props & {
     read size: number?,
     read weight: Weight?,
     read lines: number?,
+    read fontSmoothing: boolean?,
     read color: Color?,
     read reserve: string?,
 }

@@ -151,6 +151,7 @@ enum Atom : int16_t {
     AtomEditable,
     AtomWrap,
     AtomMarquee,
+    AtomFontSmoothing,
     AtomCount
 };
 
@@ -181,7 +182,7 @@ const Name atomNames[AtomCount] = {
     {"manipulationFollow", 18}, {"reveal", 6}, {"morph", 5}, {"cursor", 6},
     {"shadowOffset", 12}, {"pulse", 5}, {"backdrop", 8}, {"rim", 3}, {"gradient", 8},
     {"follow", 6}, {"hit", 3}, {"followRadius", 12},
-    {"editable", 8}, {"wrap", 4}, {"marquee", 7},
+    {"editable", 8}, {"wrap", 4}, {"marquee", 7}, {"fontSmoothing", 13},
 };
 
 static_assert(sizeof(omni_wire_node) == 448);
@@ -1916,6 +1917,12 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
     case AtomHoverAnimate: node.hover_motion = motionValue(L, -1); break;
     case AtomHoverMaterial: node.hover_material = enumValue(L, -1, materialNames, materialCount); break;
     case AtomLines: node.lines = static_cast<uint8_t>(unsignedValue(L, -1, 255.0)); break;
+    case AtomFontSmoothing:
+        if (!lua_isboolean(L, -1)) { luaL_error(L, "fontSmoothing must be a boolean"); }
+        node.behavior_flags = lua_toboolean(L, -1)
+            ? node.behavior_flags & ~OMNI_NODE_BEHAVIOR_NO_FONT_SMOOTHING
+            : node.behavior_flags | OMNI_NODE_BEHAVIOR_NO_FONT_SMOOTHING;
+        break;
     case AtomBridge:
         if (lua_toboolean(L, -1)) {
             node.options |= OMNI_NODE_OPTION_BRIDGE;

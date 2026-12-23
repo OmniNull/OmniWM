@@ -191,7 +191,8 @@ enum ShellWireDecoder {
             closeDuration: wire.close_duration,
             evenOdd: UInt32(wire.options) & OMNI_NODE_OPTION_EVEN_ODD != 0,
             attaches: UInt32(wire.options) & OMNI_NODE_OPTION_ATTACH != 0,
-            audio: UInt32(wire.options) & OMNI_NODE_OPTION_AUDIO != 0
+            audio: UInt32(wire.options) & OMNI_NODE_OPTION_AUDIO != 0,
+            fontSmoothing: wire.behavior_flags & UInt32(OMNI_NODE_BEHAVIOR_NO_FONT_SMOOTHING) == 0
         )
         applyInteraction(wire, to: &content)
         applyGesture(wire, to: &content)

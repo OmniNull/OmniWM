@@ -233,6 +233,7 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
     public var evenOdd: Bool
     public var attaches: Bool
     public var audio: Bool
+    public var fontSmoothing: Bool = true
     public var hoverAction: UInt32 = 0
     public var pressAction: UInt32 = 0
     public var gestureAction: UInt32 = 0
@@ -334,7 +335,8 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
         closeDuration: Float = -1,
         evenOdd: Bool = false,
         attaches: Bool = false,
-        audio: Bool = false
+        audio: Bool = false,
+        fontSmoothing: Bool = true
     ) {
         self.text = text
         self.reserve = reserve
@@ -375,6 +377,7 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
         self.evenOdd = evenOdd
         self.attaches = attaches
         self.audio = audio
+        self.fontSmoothing = fontSmoothing
     }
 }
 
@@ -409,7 +412,15 @@ public enum PatchOp: Sendable, BitwiseCopyable {
     case move(ElementHandle, parent: ElementHandle, after: ElementHandle)
     case setFrame(ElementHandle, Rect)
     case setPaint(ElementHandle, Paint)
-    case setText(ElementHandle, text: UInt32, style: UInt32, color: Color, maxWidth: Float, lines: UInt8)
+    case setText(
+        ElementHandle,
+        text: UInt32,
+        style: UInt32,
+        color: Color,
+        maxWidth: Float,
+        lines: UInt8,
+        fontSmoothing: Bool
+    )
     case setValue(ElementHandle, value: UInt32, color: Color)
     case setShader(ElementHandle)
     case setPath(ElementHandle)

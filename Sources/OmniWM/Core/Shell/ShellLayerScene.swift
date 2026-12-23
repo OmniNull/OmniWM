@@ -221,8 +221,11 @@ final class ShellLayerScene: @unchecked Sendable {
             applyFrame(slot, rect, preset: preset, animated: animated)
         case let .paint(slot, paint, preset):
             applyPaint(slot, paint, preset: preset, animated: animated)
-        case let .text(slot, text, style, color, maxWidth, lines, preset):
-            let image = rasterize(text, style: style, color: color, maxWidth: maxWidth, lines: lines)
+        case let .text(slot, text, style, color, maxWidth, lines, fontSmoothing, preset):
+            let image = rasterize(
+                text, style: style, color: color, maxWidth: maxWidth, lines: lines,
+                fontSmoothing: fontSmoothing
+            )
             replaceContents(slot, image, preset: preset, animated: animated)
         case let .image(slot, image, preset, frames):
             applyImage(slot, image, frames: frames, preset: preset, animated: animated)

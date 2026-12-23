@@ -2121,7 +2121,7 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-textprops",
-      "declaration": "export type TextProps = Props & {\n    read text: string,\n    read style: TextStyle?,\n    read font: Font?,\n    read filled: boolean?,\n    read size: number?,\n    read weight: Weight?,\n    read lines: number?,\n    read color: Color?,\n    read reserve: string?,\n}",
+      "declaration": "export type TextProps = Props & {\n    read text: string,\n    read style: TextStyle?,\n    read font: Font?,\n    read filled: boolean?,\n    read size: number?,\n    read weight: Weight?,\n    read lines: number?,\n    read fontSmoothing: boolean?,\n    read color: Color?,\n    read reserve: string?,\n}",
       "fields": [
         "text",
         "style",
@@ -2130,6 +2130,7 @@
         "size",
         "weight",
         "lines",
+        "fontSmoothing",
         "color",
         "reserve"
       ],

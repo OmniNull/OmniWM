@@ -29,7 +29,7 @@ extension ShellManipulationSurfaceTests {
 
     private func rasterTexts(_ commands: [ShellLayerCommand], for input: ShellTextInput) -> [String] {
         commands.compactMap {
-            if case let .text(slot, text, _, _, _, _, _) = $0, slot == input.handle.slot { return text }
+            if case let .text(slot, text, _, _, _, _, _, _) = $0, slot == input.handle.slot { return text }
             return nil
         }
     }

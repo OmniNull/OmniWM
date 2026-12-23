@@ -17,6 +17,7 @@ enum ShellLayerCommand: Sendable {
         color: CGColor,
         maxWidth: CGFloat,
         lines: Int,
+        fontSmoothing: Bool,
         animation: ShellAnimation?
     )
     case image(slot: Int32, image: CGImage?, animation: ShellAnimation?, frames: ShellImageFrames? = nil)

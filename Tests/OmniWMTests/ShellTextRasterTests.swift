@@ -129,6 +129,32 @@ final class ShellTextRasterTests: XCTestCase {
         }
     }
 
+    func testFontSmoothingDefaultsOnAndCanBeDisabled() throws {
+        try ShellLayerScene.engineQueue.sync {
+            let scene = ShellLayerScene(container: CALayer(), scale: 2)
+            let color = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+            let text = "Workspaces 123"
+            let defaultImage = try XCTUnwrap(scene.rasterize(
+                text, style: 4, color: color, maxWidth: 0, lines: 1
+            ))
+            let smoothed = try XCTUnwrap(scene.rasterize(
+                text, style: 4, color: color, maxWidth: 0, lines: 1, fontSmoothing: true
+            ))
+            let crisp = try XCTUnwrap(scene.rasterize(
+                text, style: 4, color: color, maxWidth: 0, lines: 1, fontSmoothing: false
+            ))
+            try assertImagesEqual(defaultImage, smoothed)
+            let smoothedInk = try pixels(smoothed).reduce(0) { $0 + Int($1) }
+            let crispInk = try pixels(crisp).reduce(0) { $0 + Int($1) }
+            XCTAssertGreaterThan(smoothedInk, crispInk)
+            let fresh = ShellLayerScene(container: CALayer(), scale: 2)
+            let freshCrisp = try XCTUnwrap(fresh.rasterize(
+                text, style: 4, color: color, maxWidth: 0, lines: 1, fontSmoothing: false
+            ))
+            try assertImagesEqual(crisp, freshCrisp)
+        }
+    }
+
     func testStyleFamilyMeasuresAndRastersWithTheSameFaceAt400And700() throws {
         let family = UInt32(try ShellFontFixture.id()) << OMNI_STYLE_FONT_SHIFT
         let text = "Grotesk 42 wide glyphs"
