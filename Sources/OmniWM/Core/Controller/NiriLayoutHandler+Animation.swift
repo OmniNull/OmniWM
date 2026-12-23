@@ -37,11 +37,18 @@ extension NiriLayoutHandler {
         if scrollAnimationByDisplay[displayId] == workspaceId {
             return false
         }
-        if let displacedWorkspaceId = scrollAnimationByDisplay[displayId] {
+        let displacedWorkspaceId = scrollAnimationByDisplay[displayId]
+        if let displacedWorkspaceId {
             cancelAnimationMotion(for: displacedWorkspaceId, gestureDisposition: .settleLiveOffset)
         }
         scrollAnimationByDisplay[displayId] = workspaceId
+        if let displacedWorkspaceId { releaseRescanAfterScroll(in: displacedWorkspaceId) }
         return true
+    }
+
+    func releaseRescanAfterScroll(in workspaceId: WorkspaceDescriptor.ID) {
+        guard !hasScrollAnimation(for: workspaceId) else { return }
+        controller?.axEventHandler.releaseFocusLossRescan(.scrollEnd(workspaceId))
     }
 
     func hasScrollAnimation(for workspaceId: WorkspaceDescriptor.ID) -> Bool {

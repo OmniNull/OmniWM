@@ -18,7 +18,8 @@ extension AppAXContext {
                 )
             ),
             axApp: axApp,
-            holdEnhancedUI: lane == .ordinary && frameDelivery.animationDisplay != nil
+            enhancedUIHold: lane == .ordinary && frameDelivery.animationDisplay != nil
+                ? frameDelivery.animationGeneration : nil
         )
     }
 

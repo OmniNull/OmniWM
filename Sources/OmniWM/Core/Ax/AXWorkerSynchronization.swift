@@ -139,28 +139,31 @@ final class LockedEnhancedUIStateMap: @unchecked Sendable {
         observation(for: pid).enabled
     }
 
-    func observation(for pid: pid_t) -> (enabled: Bool?, activation: UInt64) {
+    func observation(for pid: pid_t, continuingDisabledHold: Bool = false) -> (enabled: Bool?, activation: UInt64) {
         lock.lock()
         defer { lock.unlock() }
         guard let state = statesByPid[pid] else {
             statesByPid[pid] = State()
             return (nil, 0)
         }
-        if let expiresAt = state.expiresAt, clock() >= expiresAt {
-            return (nil, state.activation)
+        if let expiresAt = state.expiresAt {
+            guard clock() < expiresAt else { return (nil, state.activation) }
+            if continuingDisabledHold { return (false, state.activation) }
         }
         return (state.enabled, state.activation)
     }
 
-    func store(_ enabled: Bool, for pid: pid_t, observedAt activation: UInt64? = nil) {
+    @discardableResult
+    func store(_ enabled: Bool, for pid: pid_t, observedAt activation: UInt64? = nil) -> Bool {
         let expiresAt = enabled ? nil : clock().advanced(by: Self.disabledStateLifetime)
         lock.lock()
         defer { lock.unlock() }
         let state = statesByPid[pid] ?? State()
         if !enabled {
-            guard state.enabled != true, activation == nil || activation == state.activation else { return }
+            guard state.enabled != true, activation == nil || activation == state.activation else { return false }
         }
         statesByPid[pid] = State(enabled: enabled, expiresAt: expiresAt, activation: state.activation)
+        return true
     }
 
     func invalidate(_ pid: pid_t) {
@@ -176,7 +179,6 @@ final class LockedEnhancedUIStateMap: @unchecked Sendable {
         state.activation &+= 1
         if state.enabled == false {
             state.enabled = nil
-            state.expiresAt = nil
         }
         statesByPid[pid] = state
     }

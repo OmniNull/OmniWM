@@ -247,6 +247,96 @@ extension AppAXEnhancedUISessionTests {
         XCTAssertEqual(app.calls, [.read, .write(false), .write(false), .write(true)])
     }
 
+    func testActivationDuringMotionRechecksDisabledAnswerOnSettlingWrite() {
+        let app = SimulatedApp(pid: 410_327, isEnabled: false)
+        let session = app.makeSession()
+        write(to: app, through: session, holding: true)
+        app.cache.invalidateDisabled(app.pid)
+
+        for _ in 0 ..< animationTicks {
+            write(to: app, through: session, holding: true)
+        }
+        XCTAssertEqual(app.calls, [.read])
+
+        write(to: app, through: session, holding: false)
+        XCTAssertEqual(app.calls, [.read, .read])
+    }
+
+    func testMotionDoesNotExtendTheDisabledLifetimeAcrossActivation() {
+        let app = SimulatedApp(pid: 410_328, isEnabled: false)
+        let session = app.makeSession()
+        write(to: app, through: session, holding: true)
+        app.activate()
+        app.clock.advance(by: LockedEnhancedUIStateMap.disabledStateLifetime)
+
+        write(to: app, through: session, holding: true)
+
+        XCTAssertEqual(app.calls, [.read, .read, .write(false)])
+        XCTAssertTrue(session.restoreNow())
+        XCTAssertTrue(app.isEnabled)
+    }
+
+    func testLinkEndWithoutSettlingWriteDoesNotCarryAnInvalidatedAnswerIntoAnotherSwipe() {
+        let app = SimulatedApp(pid: 410_330, isEnabled: false)
+        withContext(for: app) { context in
+            wait(for: [sendFrame(for: app, to: context, animatedOn: display)], timeout: failureBound)
+            app.activate()
+            context.endAnimation(on: display)
+            finishQueuedWork()
+
+            wait(for: [sendFrame(for: app, to: context, animatedOn: display)], timeout: failureBound)
+
+            XCTAssertEqual(app.calls, [.read, .read, .write(false)])
+            context.endAnimation(on: display)
+            finishQueuedWork()
+            XCTAssertTrue(app.isEnabled)
+        }
+    }
+
+    func testNewHoldRechecksDisabledAnswerWhenItCancelsTheQueuedRestore() {
+        let app = SimulatedApp(pid: 410_351, isEnabled: false)
+        withContext(for: app) { context in
+            wait(for: [sendFrame(for: app, to: context, animatedOn: display)], timeout: failureBound)
+            context.endAnimation(on: display)
+            app.activate()
+            let next = sendFrame(for: app, to: context, animatedOn: display)
+            wait(for: [next], timeout: failureBound)
+
+            XCTAssertEqual(app.calls, [.read, .read, .write(false)])
+            context.endAnimation(on: display)
+            finishQueuedWork()
+            XCTAssertTrue(app.isEnabled)
+        }
+    }
+
+    func testFailedReadAtStartOfMotionRetriesOnTheNextFrame() {
+        let app = SimulatedApp(pid: 410_352, isEnabled: false)
+        let session = app.makeSession()
+        write(to: app, through: session, holding: false)
+        app.activate()
+        app.failNextRead()
+
+        write(to: app, through: session, holding: true)
+        XCTAssertEqual(app.calls, [.read, .read])
+        write(to: app, through: session, holding: true)
+
+        XCTAssertEqual(app.calls, [.read, .read, .read, .write(false)])
+        XCTAssertTrue(session.restoreNow())
+    }
+
+    func testActivationBetweenAnimationsRechecksBeforeTheFirstFrame() {
+        let app = SimulatedApp(pid: 410_329, isEnabled: false)
+        let session = app.makeSession()
+        write(to: app, through: session, holding: true)
+        write(to: app, through: session, holding: false)
+        app.activate()
+
+        write(to: app, through: session, holding: true)
+
+        XCTAssertEqual(app.calls, [.read, .read, .write(false)])
+        XCTAssertTrue(session.restoreNow())
+    }
+
     func testActivationReprobesACachedDisabledAnswer() {
         let app = SimulatedApp(pid: 410_323, isEnabled: false)
         let session = app.makeSession()
@@ -692,7 +782,7 @@ extension AppAXEnhancedUISessionTests {
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
             axApp: session,
-            holdEnhancedUI: holding,
+            enhancedUIHold: holding ? 1 : nil,
             isCancelled: { skip == .cancelled }
         ).map(\.writeResult.failureReason)
     }
@@ -841,6 +931,7 @@ private final class SimulatedApp: Sendable {
         var appliesWrites = true
         var writeResult = AXError.success
         var calls: [Call] = []
+        var failsNextRead = false
         var readInterruption: (@Sendable () -> Void)?
         var writeInterruption: (@Sendable () -> Void)?
     }
@@ -905,9 +996,17 @@ private final class SimulatedApp: Sendable {
         state.withLock { $0.readInterruption = interruption }
     }
 
+    func failNextRead() {
+        state.withLock { $0.failsNextRead = true }
+    }
+
     private func read() -> Bool? {
-        let sample = state.withLock { state -> Bool in
+        let sample = state.withLock { state -> Bool? in
             state.calls.append(.read)
+            if state.failsNextRead {
+                state.failsNextRead = false
+                return nil
+            }
             return state.isEnabled
         }
         let interruption = state.withLock { $0.readInterruption.take() }
