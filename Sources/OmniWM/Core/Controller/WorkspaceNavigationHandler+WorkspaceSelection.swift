@@ -138,7 +138,7 @@ extension WorkspaceNavigationHandler {
               ),
               activateWorkspaceInOrder(target, from: current.id, on: monitorId, focusOrigin: .pointerSelection)
         else { return false }
-        controller.noteUserAction(on: monitorId)
+        controller.noteStatusItemScroll(from: current.id, to: target.id)
         return true
     }
 

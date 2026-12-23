@@ -1796,6 +1796,26 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         }
     }
 
+    func testStatusItemScrollStillCancelsAnOverflowMessageAfterWorkspaceReassignment() throws {
+        let fixture = try makeFixture(pid: 938_605, animated: true)
+        let other = try addScrollDisplay(to: fixture)
+        let controller = fixture.controller
+        let watch = watchOverflows(fixture)
+        try stackDrop(fixture.tokens[1], onto: fixture.tokens[2], in: fixture)
+        try appTakes(40, more: fixture.tokens[1], in: fixture, watch)
+        checkOverflows(fixture)
+        XCTAssertNotNil(controller.niriLayoutHandler.pendingColumnMessage)
+        XCTAssertTrue(controller.workspaceNavigationHandler.scrollStatusItem(by: 1, on: fixture.monitor.id))
+        controller.performWorkspaceBarMenuAction(
+            .moveWorkspaceToMonitor(fixture.workspaceId, other), barMonitorId: fixture.monitor.id
+        )
+        XCTAssertEqual(fixture.manager.visibleWorkspaceId(on: other), fixture.workspaceId)
+        settle(fixture)
+        controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
+        XCTAssertNil(controller.niriLayoutHandler.pendingColumnMessage)
+        XCTAssertNil(controller.columnModeToast.message)
+    }
+
     func testStatusItemScrollOnlyCancelsColumnMessagesOnItsOwnDisplay() throws {
         for sameDisplay in [false, true] {
             let fixture = try makeFixture(pid: sameDisplay ? 938_603 : 938_604, stackFirstTwo: true)

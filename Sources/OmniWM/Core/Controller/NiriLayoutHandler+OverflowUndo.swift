@@ -160,7 +160,7 @@ extension NiriLayoutHandler {
 struct UserActionCounter {
     fileprivate var total: UInt64 = 0
     fileprivate var lastGlobal: UInt64 = 0
-    fileprivate var lastByMonitor: [Monitor.ID: UInt64] = [:]
+    fileprivate var lastScroll: [WorkspaceDescriptor.ID: UInt64] = [:]
 }
 
 extension WMController {
@@ -168,20 +168,21 @@ extension WMController {
         userActions.total
     }
 
-    func noteUserAction(on monitorId: Monitor.ID? = nil) {
+    func noteUserAction() {
         userActions.total &+= 1
-        if let monitorId {
-            userActions.lastByMonitor[monitorId] = userActionCount
-        } else {
-            userActions.lastGlobal = userActionCount
+        userActions.lastGlobal = userActionCount
+        if !userActions.lastScroll.isEmpty {
+            userActions.lastScroll.removeAll(keepingCapacity: true)
         }
     }
 
+    func noteStatusItemScroll(from source: WorkspaceDescriptor.ID, to destination: WorkspaceDescriptor.ID) {
+        userActions.total &+= 1
+        userActions.lastScroll[source] = userActionCount
+        userActions.lastScroll[destination] = userActionCount
+    }
+
     func hasUserActed(since count: UInt64, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
-        guard count != userActionCount else { return false }
-        guard count >= userActions.lastGlobal, let monitorId = workspaceManager.monitorId(for: workspaceId) else {
-            return true
-        }
-        return userActions.lastByMonitor[monitorId, default: 0] > count
+        userActions.lastGlobal > count || userActions.lastScroll[workspaceId, default: 0] > count
     }
 }
