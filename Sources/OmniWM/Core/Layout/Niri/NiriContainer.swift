@@ -369,13 +369,18 @@ extension NiriContainer {
         let horizontal = displacement.x != 0
         let orientation: Monitor.Orientation = horizontal ? .horizontal : .vertical
         let now = clock?.now() ?? CACurrentMediaTime()
-        let velocity = moveAnimation?.orientation == orientation
-            ? moveAnimation?.animation.velocity(at: now) ?? 0
-            : 0
-        shift(
-            by: horizontal ? displacement.x : displacement.y,
-            orientation: orientation,
-            timing: .init(startTime: now, config: config, initialVelocity: velocity)
+        let delta = horizontal ? displacement.x : displacement.y
+        var from = delta
+        var velocity = 0.0
+        if let running = moveAnimation, running.orientation == orientation {
+            from += running.fromOffset * running.animation.value(at: now)
+            velocity = delta.sign == running.fromOffset.sign && from != 0
+                ? running.speed(at: now) / from
+                : running.animation.velocity(at: now)
+        }
+        moveAnimation = ColumnMove(
+            animation: .init(startTime: now, config: config, initialVelocity: velocity),
+            fromOffset: from, orientation: orientation
         )
     }
 

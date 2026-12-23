@@ -24,6 +24,92 @@ extension TrackpadWindowMoveFrameTests {
         return fixture
     }
 
+    func testDwindleTrackpadMoveReconsidersOnlyTheUnchangedSiblingPlacement() throws {
+        for grabAtCenter in [false, true] {
+            let fixture = try liveDwindleFixture()
+            let start = fixture.startFrame
+            let target = fixture.targetFrame
+            let gap = target.minX - start.maxX
+            let grab = CGPoint(x: grabAtCenter ? start.midX : (start.minX + start.midX) / 2, y: start.midY)
+            let entry = CGPoint(x: target.minX + gap, y: grab.y)
+            let nearEdge = CGPoint(x: (target.minX + entry.x) / 2, y: grab.y)
+            let middle = CGPoint(x: target.midX - gap, y: grab.y)
+            let quarter = CGPoint(x: (target.minX + target.midX) / 2, y: grab.y)
+            let after = CGPoint(x: quarter.x + gap, y: grab.y)
+            let original = [[fixture.moved], [fixture.target]]
+            fixture.send(Fixture.event(location: grab, touch: fixture.startTouch, phase: .began, sample: 0))
+            let points = [entry, nearEdge, middle, quarter, after]
+            for (index, point) in points.enumerated() {
+                let center = CGPoint(x: point.x + start.midX - grab.x, y: point.y)
+                let pointerSide = WindowMoveGeometry.insertionDirection(at: point, in: target)
+                let centerSide = WindowMoveGeometry.insertionDirection(at: center, in: target)
+                XCTAssertEqual(pointerSide, point == middle ? nil : .left)
+                if point == middle { XCTAssertNotEqual(centerSide, .left) }
+                if point == entry || point == nearEdge { XCTAssertEqual(centerSide, .left) }
+                if point == quarter || point == after { XCTAssertEqual(centerSide, grabAtCenter ? .left : nil) }
+                let sequence = fixture.base.manager.worldSeq
+                let touch = fixture.touch(at: point, grabbedAt: grab)
+                fixture.send(Fixture.event(location: grab, touch: touch, phase: .changed, sample: index + 1))
+                if point == entry { try executePendingRelayout(fixture.controller.layoutRefreshController) }
+                if point != entry, grabAtCenter || point != quarter {
+                    XCTAssertEqual(fixture.base.manager.worldSeq, sequence)
+                }
+                let swapped = pointerSide == .left && centerSide == nil
+                XCTAssertEqual(fixture.order(), swapped ? [[fixture.target], [fixture.moved]] : original)
+            }
+            fixture.cancel()
+            XCTAssertEqual(fixture.order(), original)
+        }
+    }
+
+    func testDwindleSiblingDropDuringSplitReset() throws {
+        let fixture = try makeMoveFixture(.dwindle) { base, _ in
+            base.manager.withEngineMutationScope(in: base.source) {
+                XCTAssertTrue(base.dwindle.resizeSelected(
+                    toward: .left,
+                    by: base.dwindle.settings.resizeStep,
+                    in: base.source
+                ))
+            }
+        }
+        let engine = fixture.base.dwindle
+        let start = fixture.startFrame
+        let target = fixture.targetFrame
+        XCTAssertLessThan(start.width, target.width)
+        let offset = target.width / 4
+        let grab = CGPoint(x: start.midX - offset, y: start.midY)
+        let entry = CGPoint(x: target.minX + (target.minX - start.maxX), y: grab.y)
+        fixture.send(Fixture.event(location: grab, touch: fixture.startTouch, phase: .began, sample: 0))
+        let touch = fixture.touch(at: entry, grabbedAt: grab)
+        fixture.send(Fixture.event(location: grab, touch: touch, phase: .changed, sample: 1))
+        fixture.base.layout()
+        XCTAssertEqual(fixture.order(), [[fixture.moved], [fixture.target]])
+        let split = try XCTUnwrap(engine.root(for: fixture.workspace))
+        XCTAssertEqual(split.splitRatio, DwindleSettings.physicalRatios.upperBound / 2)
+        let initial = fixture.initialFrames
+        let reset = engine.currentFrames(in: fixture.workspace)
+        let startTime: TimeInterval = 0
+        engine.animateWindowMovements(
+            .init(oldFrames: initial, previousTargetFrames: initial, newFrames: reset),
+            in: fixture.workspace, startTime: startTime, motion: .enabled
+        )
+        let peer = try XCTUnwrap(engine.findNode(for: fixture.target, in: fixture.workspace)?.frameAnimation)
+        let sample = startTime + peer.animation.config.duration / 2
+        let frame = peer.currentFrame(at: sample)
+        XCTAssertGreaterThan(frame.width, peer.toFrame.width)
+        XCTAssertLessThan(frame.width, peer.fromFrame.width)
+        let point = CGPoint(x: frame.midX - offset, y: grab.y)
+        XCTAssertEqual(WindowMoveGeometry.insertionDirection(at: point, in: frame), .left)
+        let region = try XCTUnwrap(engine.prepareLiveMoveTarget(
+            at: point, carriedCenter: frame.center, time: sample, workspaceFrame: fixture.monitor.frame
+        ))
+        fixture.base.manager.withEngineMutationScope(in: fixture.workspace) {
+            XCTAssertTrue(engine.applyLiveMoveTarget(in: region))
+        }
+        XCTAssertEqual(fixture.order(), [[fixture.target], [fixture.moved]])
+        fixture.cancel()
+    }
+
     func testLiveDwindleGroupKeepsItsGrabPointAndTabsAcrossDistinctLatchedPoints() throws {
         let fixture = try liveDwindleFixture(grouped: true)
         let group = try XCTUnwrap(fixture.base.dwindle.tile(containing: fixture.moved, in: fixture.workspace))

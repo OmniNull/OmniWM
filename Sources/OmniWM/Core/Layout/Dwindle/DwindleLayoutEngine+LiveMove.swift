@@ -5,10 +5,21 @@ import CoreGraphics
 import Foundation
 
 struct DwindleLiveMove: ~Copyable {
+    struct KeptSibling {
+        let token: WindowToken
+        let frame: CGRect
+        let side: Direction
+
+        func direction(for center: CGPoint) -> Direction? {
+            frame.contains(center) ? WindowMoveGeometry.insertionDirection(at: center, in: frame) : side
+        }
+    }
+
     let token: WindowToken
     let workspaceId: WorkspaceDescriptor.ID
     var before: DwindleLayoutSnapshot?
     var acceptedRegion: CGRect?
+    var keptSibling: KeptSibling?
     var floatingFrame: CGRect?
 
     init(
@@ -75,13 +86,30 @@ extension DwindleLayoutEngine {
         return applyLiveMoveTarget(in: region)
     }
 
-    func prepareLiveMoveTarget(at point: CGPoint, time: TimeInterval, workspaceFrame: CGRect) -> CGRect? {
+    func prepareLiveMoveTarget(
+        at point: CGPoint,
+        carriedCenter: CGPoint? = nil,
+        time: TimeInterval,
+        workspaceFrame: CGRect
+    ) -> CGRect? {
         guard let move = interactiveMove,
-              let region = withLiveMoveSource({ source, _ -> CGRect? in
-                  if liveMove?.acceptedRegion?.contains(point) == true { return nil }
+              let region = withLiveMoveSource({ source, state -> CGRect? in
+                  if liveMove?.acceptedRegion?.contains(point) == true {
+                      guard let carriedCenter, let sibling = liveMove?.keptSibling,
+                            WindowMoveGeometry.insertionDirection(at: point, in: sibling.frame) == sibling.side
+                      else { return nil }
+                      let direction = sibling.direction(for: carriedCenter)
+                      guard direction != sibling.side, let node = state.leafByToken[sibling.token],
+                            source.sibling() === node else { return nil }
+                      liveMove?.keptSibling = nil
+                      interactiveMove?.target = .tile(sibling.token, direction: direction)
+                      return WindowMoveGeometry.targetFrame(in: sibling.frame, direction: direction)
+                  }
                   liveMove?.acceptedRegion = nil
+                  liveMove?.keptSibling = nil
                   let hit = updateInteractiveMoveTarget(
-                      move, source: source, currentLocation: point, at: time, workspaceFrame: workspaceFrame
+                      move, source: source, currentLocation: point, at: time, workspaceFrame: workspaceFrame,
+                      carriedCenter: carriedCenter
                   )
                   return hit.region ?? interactiveMoveTargetFrame(at: time)
               })
