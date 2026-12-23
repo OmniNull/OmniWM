@@ -94,6 +94,12 @@ struct omni_vm : omni_detail::ScriptRuntime {
     omni_measurer measurer = nullptr;
     void *measurerContext = nullptr;
     std::vector<std::pair<std::string, uint8_t>> fonts;
+    struct FontData {
+        std::string family;
+        std::string tag;
+        std::string data;
+    };
+    std::vector<FontData> fontData;
     std::vector<std::string> unknownFonts;
     bool longFontReported = false;
     omni_detail::ShellPackage package;
@@ -142,6 +148,7 @@ int popoutAction(lua_State *L);
 int runRequest(lua_State *L);
 int invokeFlexCommand(lua_State *L);
 int logMessage(lua_State *L);
+int fontDataLookup(lua_State *L);
 void installFormat(lua_State *L, ShellPackage &package);
 int requireModule(lua_State *L);
 void markTimeReads(lua_State *L);

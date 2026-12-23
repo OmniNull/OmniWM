@@ -8,17 +8,20 @@ import Synchronization
 
 struct ShellFontSet: Equatable, Sendable {
     var ids: [String: UInt8] = [:]
+    var metadata: [String: [String: Data]] = [:]
 }
 
 final class ShellFontLibrary: Sendable {
     private struct Scan {
         let fingerprint: SettingsFileAccess.Fingerprint?
         let families: [String]?
+        let metadata: [String: Data]?
     }
 
     private struct Registry {
         var files: [URL: Scan] = [:]
         var owners: [String: UInt8] = [:]
+        var metadata: [String: [String: Data]] = [:]
         var exhausted = false
     }
 
@@ -57,18 +60,33 @@ final class ShellFontLibrary: Sendable {
                 for file in Self.files(in: folder).map(\.standardizedFileURL) {
                     let fingerprint = SettingsFileAccess.currentFingerprint(at: file)
                     let scan = registry.files[file].flatMap { $0.fingerprint == fingerprint ? $0 : nil }
-                        ?? Scan(fingerprint: fingerprint, families: Self.families(of: file, in: folder))
+                        ?? Scan(
+                            fingerprint: fingerprint,
+                            families: Self.families(of: file, in: folder),
+                            metadata: Self.metadata(of: file, in: folder)
+                        )
                     registry.files[file] = scan
                     for family in scan.families ?? [] {
+                        if let metadata = scan.metadata {
+                            registry.metadata[family] = metadata
+                        } else {
+                            registry.metadata.removeValue(forKey: family)
+                        }
                         if let id = registry.owners[family] {
                             set.ids[family] = id
                         } else {
                             unowned[family, default: []].append(file)
                         }
+                        if let metadata = registry.metadata[family] {
+                            set.metadata[family] = metadata
+                        }
                     }
                 }
                 for (family, files) in unowned.sorted(by: { $0.key < $1.key }) {
                     set.ids[family] = register(family, files, in: &registry)
+                    if let metadata = registry.metadata[family] {
+                        set.metadata[family] = metadata
+                    }
                 }
             }
             return set
@@ -101,7 +119,11 @@ final class ShellFontLibrary: Sendable {
             {
                 registered = true
             } else {
-                registry.files[file] = Scan(fingerprint: registry.files[file]?.fingerprint, families: nil)
+                registry.files[file] = Scan(
+                    fingerprint: registry.files[file]?.fingerprint,
+                    families: nil,
+                    metadata: nil
+                )
                 Log.shell.error("Failed to load the style font \(file.path)")
             }
         }
@@ -112,6 +134,65 @@ final class ShellFontLibrary: Sendable {
         }
         registry.owners[family] = id
         return id
+    }
+
+    private static func metadata(of listed: URL, in folder: URL) -> [String: Data]? {
+        let file = listed.resolvingSymlinksInPath().standardizedFileURL
+        guard problem(with: file, in: folder) == nil,
+              let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return nil }
+        return metadata(in: data)
+    }
+
+    static func metadata(in data: Data) -> [String: Data]? {
+        guard data.count >= 12 else { return nil }
+        func u16(_ offset: Int) -> Int? {
+            guard offset >= 0, offset + 2 <= data.count else { return nil }
+            return Int(data[data.index(data.startIndex, offsetBy: offset)])
+                << 8 | Int(data[data.index(data.startIndex, offsetBy: offset + 1)])
+        }
+        func u32(_ offset: Int) -> Int? {
+            guard offset >= 0, offset + 4 <= data.count else { return nil }
+            var value = 0
+            for index in 0 ..< 4 {
+                value = value << 8 | Int(data[data.index(data.startIndex, offsetBy: offset + index)])
+            }
+            return value
+        }
+        guard let tableCount = u16(4), tableCount <= (data.count - 12) / 16 else { return nil }
+        var metaOffset: Int?
+        var metaLength: Int?
+        for index in 0 ..< tableCount {
+            let record = 12 + index * 16
+            let tagBytes = data[data.index(data.startIndex, offsetBy: record) ..< data.index(
+                data.startIndex,
+                offsetBy: record + 4
+            )]
+            guard String(bytes: tagBytes, encoding: .ascii) == "meta", let offset = u32(record + 8),
+                  let length = u32(record + 12) else { continue }
+            metaOffset = offset
+            metaLength = length
+            break
+        }
+        guard let metaOffset, let metaLength, metaOffset >= 0, metaLength >= 12,
+              metaOffset <= data.count, metaLength <= data.count - metaOffset,
+              let mapCount = u32(metaOffset + 8), mapCount <= (metaLength - 12) / 12 else { return nil }
+        var result: [String: Data] = [:]
+        for index in 0 ..< mapCount {
+            let map = metaOffset + 12 + index * 12
+            let tagBytes = data[data.index(data.startIndex, offsetBy: map) ..< data.index(
+                data.startIndex,
+                offsetBy: map + 4
+            )]
+            guard tagBytes.allSatisfy({ (32 ... 126).contains($0) }),
+                  let tag = String(bytes: tagBytes, encoding: .ascii),
+                  let offset = u32(map + 4), let length = u32(map + 8),
+                  offset >= 0, length >= 0, offset <= metaLength, length <= metaLength - offset,
+                  offset + length <= data.count - metaOffset else { continue }
+            let start = data.index(data.startIndex, offsetBy: metaOffset + offset)
+            let end = data.index(start, offsetBy: length)
+            result[tag] = data[start ..< end]
+        }
+        return result.isEmpty ? nil : result
     }
 
     private static func families(of listed: URL, in folder: URL) -> [String]? {

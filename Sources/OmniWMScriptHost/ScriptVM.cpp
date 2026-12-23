@@ -674,6 +674,8 @@ omni_vm *omni_vm_create(size_t memory_limit_bytes, const char *data_keys, size_t
         lua_setfield(L, -2, "log");
         lua_pushcfunction(L, assetReference, "asset");
         lua_setfield(L, -2, "asset");
+        lua_pushcfunction(L, fontDataLookup, "fontData");
+        lua_setfield(L, -2, "fontData");
         lua_setglobal(L, "omniwm");
         installFormat(L, owned->package);
         lua_pushcfunction(L, logMessage, "print");
@@ -772,6 +774,28 @@ void omni_vm_set_measurer(omni_vm *vm, omni_measurer measurer, void *context) no
     vm->measurerContext = context;
 }
 
+namespace omni_detail {
+
+int fontDataLookup(lua_State *L) {
+    auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
+    size_t familyLength = 0;
+    size_t tagLength = 0;
+    const char *family = luaL_checklstring(L, 1, &familyLength);
+    const char *tag = luaL_checklstring(L, 2, &tagLength);
+    const std::string_view familyView(family, familyLength);
+    const std::string_view tagView(tag, tagLength);
+    for (const auto &entry : vm->fontData) {
+        if (entry.family == familyView && entry.tag == tagView) {
+            lua_pushlstring(L, entry.data.data(), entry.data.size());
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+}
+
 omni_status omni_vm_set_fonts(omni_vm *vm, const omni_font_family *families, size_t count) noexcept {
     if (vm->inCall) {
         return OMNI_ERR_REENTRANT;
@@ -800,6 +824,50 @@ omni_status omni_vm_set_fonts(omni_vm *vm, const omni_font_family *families, siz
             fonts.emplace_back(std::string(families[i].name, families[i].length), families[i].id);
         }
         vm->fonts = std::move(fonts);
+        return OMNI_OK;
+    } catch (...) {
+        return OMNI_ERR_MEMORY;
+    }
+}
+
+omni_status omni_vm_set_font_data(omni_vm *vm, const omni_font_data *entries, size_t count) noexcept {
+    if (vm->inCall) {
+        return OMNI_ERR_REENTRANT;
+    }
+    if (vm->loads != 0 || (count > 0 && entries == nullptr)) {
+        return OMNI_ERR_RUNTIME;
+    }
+    for (size_t i = 0; i < count; i++) {
+        const omni_font_data &entry = entries[i];
+        if (entry.family == nullptr || entry.family_length == 0 || entry.family_length > OMNI_FONT_NAME_LIMIT
+            || entry.tag == nullptr || entry.tag_length != 4 || (entry.data == nullptr && entry.data_length != 0)
+            || entry.data_length > (16u << 20)) {
+            return OMNI_ERR_RUNTIME;
+        }
+        for (size_t j = 0; j < entry.family_length; j++) {
+            unsigned char byte = static_cast<unsigned char>(entry.family[j]);
+            if (byte < 32 || byte == 127) {
+                return OMNI_ERR_RUNTIME;
+            }
+        }
+        for (size_t j = 0; j < entry.tag_length; j++) {
+            unsigned char byte = static_cast<unsigned char>(entry.tag[j]);
+            if (byte < 32 || byte == 127) {
+                return OMNI_ERR_RUNTIME;
+            }
+        }
+    }
+    try {
+        std::vector<omni_vm::FontData> data;
+        data.reserve(count);
+        for (size_t i = 0; i < count; i++) {
+            data.push_back({
+                std::string(entries[i].family, entries[i].family_length),
+                std::string(entries[i].tag, entries[i].tag_length),
+                std::string(entries[i].data, entries[i].data_length),
+            });
+        }
+        vm->fontData = std::move(data);
         return OMNI_OK;
     } catch (...) {
         return OMNI_ERR_MEMORY;

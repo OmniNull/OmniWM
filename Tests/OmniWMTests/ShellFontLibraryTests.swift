@@ -156,6 +156,43 @@ final class ShellFontLibraryTests: XCTestCase {
         XCTAssertEqual(ShellFontFixture.registered(file), 0)
     }
 
+    func testSFNTMetaMapsAreParsed() throws {
+        var data = Data()
+        func u16(_ value: UInt16) {
+            data.append(UInt8(value >> 8))
+            data.append(UInt8(value & 0xff))
+        }
+        func u32(_ value: UInt32) {
+            u16(UInt16(value >> 16))
+            u16(UInt16(value & 0xffff))
+        }
+        let payload = Array("{\"icons\":[]}".utf8)
+        u32(0x0001_0000)
+        u16(1)
+        u16(0)
+        u16(0)
+        u16(0)
+        data.append(contentsOf: Array("meta".utf8))
+        u32(0)
+        u32(28)
+        u32(UInt32(12 + 2 * 12 + payload.count))
+        u32(1)
+        u32(0)
+        u32(2)
+        data.append(contentsOf: Array("APPM".utf8))
+        u32(36)
+        u32(UInt32(payload.count))
+        data.append(contentsOf: Array("EVNT".utf8))
+        u32(UInt32(36 + payload.count))
+        u32(0)
+        data.append(contentsOf: payload)
+
+        let maps = try XCTUnwrap(ShellFontLibrary.metadata(in: data))
+        XCTAssertEqual(String(data: try XCTUnwrap(maps["APPM"]), encoding: .utf8), "{\"icons\":[]}")
+        XCTAssertEqual(maps["EVNT"], Data())
+        XCTAssertNil(ShellFontLibrary.metadata(in: Data()))
+    }
+
     func testAnotherFolderShippingAnOwnedFamilyUsesTheOwnersFace() throws {
         let owner = try ShellFontFixture.fonts()
         let other = try folder().appendingPathComponent("SpaceGrotesk.otf")

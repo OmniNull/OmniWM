@@ -758,7 +758,17 @@ typedef struct omni_font_family {
     uint8_t id;
 } omni_font_family;
 
+typedef struct omni_font_data {
+    const char *family;
+    size_t family_length;
+    const char *tag;
+    size_t tag_length;
+    const char *data;
+    size_t data_length;
+} omni_font_data;
+
 omni_status omni_vm_set_fonts(omni_vm *vm, const omni_font_family *families, size_t count) OMNI_NOEXCEPT;
+omni_status omni_vm_set_font_data(omni_vm *vm, const omni_font_data *entries, size_t count) OMNI_NOEXCEPT;
 omni_status omni_vm_global_number(omni_vm *vm, const char *name, double *out) OMNI_NOEXCEPT;
 omni_status omni_vm_global_boolean(omni_vm *vm, const char *name, bool *out) OMNI_NOEXCEPT;
 omni_status omni_vm_global_function(omni_vm *vm, const char *name) OMNI_NOEXCEPT;

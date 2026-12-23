@@ -34,6 +34,20 @@ if not handle then omniwm.log(err) end
 
 <LuauDeclaration name="json" />
 
+## Font data
+
+<LuauDeclaration name="omniwm.fontData" />
+
+`omniwm.fontData(family, tag)` returns the bytes of a data map stored in a style font's SFNT `meta` table as a Luau string, or `nil` when the family or tag is absent. `tag` is the four-byte table tag, such as `"APPM"`. The data comes from the font file selected for that family and is available during rendering without starting a process or reading files.
+
+```lua
+local metadata = omniwm.fontData("sketchybar-app-font", "APPM")
+if metadata then
+    local appm = json.decode(metadata)
+    -- appm.icons maps ligature names to app names
+end
+```
+
 ## HTTP
 
 `omniwm.http(request, callback)` starts an asynchronous HTTP(S) request. It returns a cancellable service handle, or `nil, error` when admission fails. At most six HTTP requests are outstanding per package, within the shared 32-per-owner and 256-per-package service limits. A result waiting for delivery still occupies its native reservation. There are no automatic retries.

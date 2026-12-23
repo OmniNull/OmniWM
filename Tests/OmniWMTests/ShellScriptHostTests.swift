@@ -732,6 +732,62 @@ final class ShellScriptHostTests: XCTestCase {
         XCTAssertEqual(set(vm, "Space Grotesk", custom), OMNI_ERR_RUNTIME)
     }
 
+    func testFontDataIsLookedUpByFamilyAndTag() throws {
+        let source = """
+        assert(omniwm.fontData("Space Grotesk", "APPM") == "hello", "missing font data")
+        assert(omniwm.fontData("Space Grotesk", "NOPE") == nil, "unexpected font data")
+        function render(ctx) return ui.box{ w = 0, h = 0 } end
+        """
+        var fonts = ShellFontSet()
+        fonts.metadata["Space Grotesk"] = ["APPM": Data("hello".utf8)]
+        let script = try Script(source, fonts: fonts)
+        XCTAssertEqual(script.render().status, OMNI_OK, script.message)
+    }
+
+    func testFontDataIsSetBeforeTheFirstLoadAndValidated() throws {
+        func set(_ vm: OpaquePointer, family: String, tag: String, data: String) -> omni_status {
+            var familyBytes = Array(family.utf8).map { CChar(bitPattern: $0) }
+            var tagBytes = Array(tag.utf8).map { CChar(bitPattern: $0) }
+            var dataBytes = Array(data.utf8).map { CChar(bitPattern: $0) }
+            return familyBytes.withUnsafeMutableBufferPointer { familyPointer in
+                tagBytes.withUnsafeMutableBufferPointer { tagPointer in
+                    dataBytes.withUnsafeMutableBufferPointer { dataPointer in
+                        var entry = omni_font_data(
+                            family: familyPointer.baseAddress,
+                            family_length: familyPointer.count,
+                            tag: tagPointer.baseAddress,
+                            tag_length: tagPointer.count,
+                            data: dataPointer.baseAddress,
+                            data_length: dataPointer.count
+                        )
+                        return omni_vm_set_font_data(vm, &entry, 1)
+                    }
+                }
+            }
+        }
+        let vm = try XCTUnwrap(ShellVM.make(memoryLimit: ShellWidgetPackage.memoryLimit))
+        defer { _ = omni_vm_destroy(vm) }
+        XCTAssertEqual(set(vm, family: "", tag: "APPM", data: "x"), OMNI_ERR_RUNTIME)
+        XCTAssertEqual(set(vm, family: "Space Grotesk", tag: "APP", data: "x"), OMNI_ERR_RUNTIME)
+        XCTAssertEqual(set(vm, family: "Space Grotesk", tag: "APPM", data: "hello"), OMNI_OK)
+        XCTAssertEqual(omni_vm_set_font_data(vm, nil, 0), OMNI_OK)
+        let source = "function render(ctx) return ui.box{ w = 0, h = 0 } end"
+        var error = [CChar](repeating: 0, count: 256)
+        XCTAssertEqual(
+            omni_vm_load(
+                vm,
+                "=fontData",
+                source,
+                source.utf8.count,
+                ShellWidgetPackage.loadBudget,
+                &error,
+                error.count
+            ),
+            OMNI_OK
+        )
+        XCTAssertEqual(set(vm, family: "Space Grotesk", tag: "APPM", data: "after"), OMNI_ERR_RUNTIME)
+    }
+
     func testTextChoosesAStyleFontAndIconsAreLigatures() throws {
         let fonts = ShellFontLibrary.shared
             .fonts(in: [try ShellStyleFixture.source("celestial").appendingPathComponent("fonts")])

@@ -84,7 +84,53 @@ enum ShellVM {
             _ = omni_vm_destroy(vm)
             return nil
         }
+        guard setFontMetadata(fonts, in: vm) == OMNI_OK else {
+            _ = omni_vm_destroy(vm)
+            return nil
+        }
         return vm
+    }
+
+    private static func setFontMetadata(_ fonts: ShellFontSet, in vm: OpaquePointer) -> omni_status {
+        var storage: [CChar] = []
+        struct Span {
+            let family: (start: Int, length: Int)
+            let tag: (start: Int, length: Int)
+            let data: (start: Int, length: Int)
+        }
+        var spans: [Span] = []
+        for family in fonts.metadata.keys.sorted() {
+            guard let tables = fonts.metadata[family] else { continue }
+            for tag in tables.keys.sorted() {
+                guard let value = tables[tag], tag.utf8.count == 4 else { continue }
+                let familyStart = storage.count
+                storage.append(contentsOf: family.utf8.map { CChar(bitPattern: $0) })
+                let familyLength = storage.count - familyStart
+                let tagStart = storage.count
+                storage.append(contentsOf: tag.utf8.map { CChar(bitPattern: $0) })
+                let dataStart = storage.count
+                storage.append(contentsOf: value.map { CChar(bitPattern: $0) })
+                spans.append(Span(
+                    family: (familyStart, familyLength),
+                    tag: (tagStart, tag.utf8.count),
+                    data: (dataStart, value.count)
+                ))
+            }
+        }
+        guard !spans.isEmpty else { return omni_vm_set_font_data(vm, nil, 0) }
+        return storage.withUnsafeBufferPointer { bytes in
+            let entries = spans.map { span in
+                omni_font_data(
+                    family: bytes.baseAddress?.advanced(by: span.family.start),
+                    family_length: span.family.length,
+                    tag: bytes.baseAddress?.advanced(by: span.tag.start),
+                    tag_length: span.tag.length,
+                    data: bytes.baseAddress?.advanced(by: span.data.start),
+                    data_length: span.data.length
+                )
+            }
+            return entries.withUnsafeBufferPointer { omni_vm_set_font_data(vm, $0.baseAddress, $0.count) }
+        }
     }
 
     private static func setFonts(_ fonts: ShellFontSet, in vm: OpaquePointer) -> omni_status {

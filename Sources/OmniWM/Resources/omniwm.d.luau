@@ -1269,6 +1269,7 @@ declare omniwm: {
         status: StoreStatus,
     },
     asset: (path: string) -> Asset,
+    fontData: (family: string, tag: string) -> string?,
     components: {
         activity: (id: string) -> ComponentActivity?,
         add: (widget: string, options: { [string]: ComponentValue }?, callback: ConfigCallback?) -> (ServiceHandle?, string?),
