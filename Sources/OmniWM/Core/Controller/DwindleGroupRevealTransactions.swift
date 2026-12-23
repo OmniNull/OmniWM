@@ -116,37 +116,44 @@ final class DwindleGroupRevealTransactions {
               transaction.targetFrame.approximatelyEqual(
                   to: result.targetFrame,
                   tolerance: FrameTolerance.frameWrite
-              )
+              ),
+              let controller,
+              controller.workspaceManager.activeLayoutKind(for: transaction.workspaceId) == .dwindle,
+              controller.workspaceManager.visibleWorkspaceIds().contains(transaction.workspaceId),
+              let engine = controller.dwindleEngine,
+              let revealTile = engine.tileSnapshot(for: transaction.token, in: transaction.workspaceId),
+              revealTile.id == transaction.tileId,
+              revealTile.activeToken == transaction.token
         else {
             return
         }
 
-        guard result.writeResult.isVerifiedSuccess
-            || showsWindowAtRefusedSize(result, monitorId: transaction.targetMonitorId)
-        else {
-            rollbackPendingGroupReveal(transaction)
-            return
-        }
-        finalizePendingGroupReveal(transaction)
+        resolvePendingGroupReveal(transaction, result: result, controller: controller, engine: engine)
     }
 
-    private func showsWindowAtRefusedSize(_ result: AXFrameApplyResult, monitorId: Monitor.ID) -> Bool {
+    private static func monitorForRefusedSize(
+        _ result: AXFrameApplyResult,
+        monitorId: Monitor.ID,
+        controller: WMController
+    ) -> Monitor? {
         switch result.writeResult.failureReason {
         case .sizeWriteFailed,
              .verificationMismatch: break
-        default: return false
+        default: return nil
         }
         guard result.writeResult.positionError == .success,
               let observed = result.writeResult.observedFrame,
               WMController.isMeaningfulAdmissionFrame(observed),
-              let monitor = controller?.workspaceManager.monitor(byId: monitorId)
-        else { return false }
+              let monitor = controller.workspaceManager.monitor(byId: monitorId)
+        else { return nil }
         let target = result.targetFrame
         if axFrameMatches(observed, target: target, components: .position) {
-            return observed.intersects(monitor.visibleFrame)
+            return observed.intersects(monitor.visibleFrame) ? monitor : nil
         }
-        return !axFrameMatches(observed, target: target, components: .size)
-            && monitor.visibleFrame.contains(observed.center)
+        guard !axFrameMatches(observed, target: target, components: .size),
+              monitor.visibleFrame.contains(observed.center)
+        else { return nil }
+        return monitor
     }
 
     func pendingGroupRevealTransactionId(for windowId: Int) -> UInt64? {
@@ -252,21 +259,34 @@ final class DwindleGroupRevealTransactions {
 }
 
 extension DwindleGroupRevealTransactions {
-    private func finalizePendingGroupReveal(
-        _ transaction: PendingGroupRevealTransaction
+    private func resolvePendingGroupReveal(
+        _ transaction: PendingGroupRevealTransaction,
+        result: AXFrameApplyResult,
+        controller: WMController,
+        engine: DwindleLayoutEngine
     ) {
-        guard let controller,
-              controller.workspaceManager.activeLayoutKind(for: transaction.workspaceId) == .dwindle,
-              controller.workspaceManager.visibleWorkspaceIds().contains(transaction.workspaceId),
-              let engine = controller.dwindleEngine,
-              let revealTile = engine.tileSnapshot(for: transaction.token, in: transaction.workspaceId),
-              revealTile.id == transaction.tileId,
-              revealTile.activeToken == transaction.token,
-              let revealEntry = controller.workspaceManager.entry(for: transaction.token),
-              revealEntry.workspaceId == transaction.workspaceId,
-              revealEntry.layoutReason == .standard,
-              !controller.workspaceManager.isWindowSuppressedByMacOS(revealEntry.token)
-        else {
+        var canFinalize: Bool {
+            guard let entry = controller.workspaceManager.entry(for: transaction.token) else { return false }
+            return entry.workspaceId == transaction.workspaceId
+                && entry.layoutReason == .standard
+                && !controller.workspaceManager.isWindowSuppressedByMacOS(entry.token)
+        }
+
+        let monitor: Monitor
+        if result.writeResult.isVerifiedSuccess {
+            guard canFinalize else { return }
+            monitor = controller.workspaceManager.monitor(byId: transaction.targetMonitorId)
+                ?? controller.workspaceManager.monitor(for: transaction.workspaceId)
+                ?? Monitor.fallback()
+        } else if let refusalMonitor = Self.monitorForRefusedSize(
+            result,
+            monitorId: transaction.targetMonitorId,
+            controller: controller
+        ) {
+            guard canFinalize else { return }
+            monitor = refusalMonitor
+        } else {
+            rollbackPendingGroupReveal(transaction, controller: controller, engine: engine)
             return
         }
 
@@ -281,13 +301,9 @@ extension DwindleGroupRevealTransactions {
         let hiddenEntries = deferredHides(
             for: transaction,
             engine: engine,
-            revealTileId: revealTile.id,
             controller: controller
         )
 
-        let monitor = controller.workspaceManager.monitor(byId: transaction.targetMonitorId)
-            ?? controller.workspaceManager.monitor(for: transaction.workspaceId)
-            ?? Monitor.fallback()
         controller.withRuntimeFrameJobCancellationSuppressed {
             controller.workspaceManager.setHiddenState(nil, for: transaction.token)
             controller.layoutRefreshController.applyLayoutTransientHides(
@@ -323,14 +339,13 @@ extension DwindleGroupRevealTransactions {
     private func deferredHides(
         for transaction: PendingGroupRevealTransaction,
         engine: DwindleLayoutEngine,
-        revealTileId: DwindleTileId,
         controller: WMController
     ) -> [(entry: WindowState, side: HideSide)] {
         var hiddenEntries: [(entry: WindowState, side: HideSide)] = []
         hiddenEntries.reserveCapacity(transaction.hides.count)
         for change in transaction.hides {
             guard engine.isInactiveGroupMember(change.token, in: transaction.workspaceId),
-                  engine.tileSnapshot(for: change.token, in: transaction.workspaceId)?.id == revealTileId,
+                  engine.tileSnapshot(for: change.token, in: transaction.workspaceId)?.id == transaction.tileId,
                   let entry = controller.workspaceManager.entry(for: change.token),
                   entry.workspaceId == transaction.workspaceId,
                   entry.layoutReason != .nativeFullscreen,
@@ -345,20 +360,15 @@ extension DwindleGroupRevealTransactions {
     }
 
     private func rollbackPendingGroupReveal(
-        _ transaction: PendingGroupRevealTransaction
+        _ transaction: PendingGroupRevealTransaction,
+        controller: WMController,
+        engine: DwindleLayoutEngine
     ) {
-        guard let controller,
-              controller.workspaceManager.activeLayoutKind(for: transaction.workspaceId) == .dwindle,
-              controller.workspaceManager.visibleWorkspaceIds().contains(transaction.workspaceId),
-              let engine = controller.dwindleEngine,
-              let revealTile = engine.tileSnapshot(for: transaction.token, in: transaction.workspaceId),
-              revealTile.id == transaction.tileId,
-              revealTile.activeToken == transaction.token,
-              let rollbackToken = transaction.hides.lazy.map(\.token).first(where: {
-                  engine.tileSnapshot(for: $0, in: transaction.workspaceId)?.id == transaction.tileId
-                      && controller.workspaceManager.entry(for: $0)?.layoutReason == .standard
-                      && !controller.workspaceManager.isWindowSuppressedByMacOS($0)
-              })
+        guard let rollbackToken = transaction.hides.lazy.map(\.token).first(where: {
+            engine.tileSnapshot(for: $0, in: transaction.workspaceId)?.id == transaction.tileId
+                && controller.workspaceManager.entry(for: $0)?.layoutReason == .standard
+                && !controller.workspaceManager.isWindowSuppressedByMacOS($0)
+        })
         else {
             return
         }

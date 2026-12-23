@@ -952,25 +952,32 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
 
     func testGroupRevealKeepsAWindowThatRefusesItsTileSize() throws {
         try assertGroupReveal(.kept, failureReason: .verificationMismatch) { tile, _ in
-            CGRect(x: tile.minX, y: tile.minY - 40, width: tile.width + 60, height: tile.height + 40)
+            topLeftFrame(in: tile, resizedBy: Self.refusedSizeDelta)
+        }
+    }
+
+    func testGroupRevealKeepsAWindowThatRefusesToGrowToItsTile() throws {
+        try assertGroupReveal(.kept, failureReason: .verificationMismatch) { tile, _ in
+            topLeftFrame(in: tile, resizedBy: -Self.refusedSizeDelta)
         }
     }
 
     func testGroupRevealKeepsAnOversizedWindowCenteredPastTheDisplayEdge() throws {
         try assertGroupReveal(.kept, failureReason: .verificationMismatch) { tile, display in
-            CGRect(x: tile.minX, y: tile.minY, width: tile.width + display.width * 2, height: tile.height)
+            let centerX = display.maxX + Self.refusedSizeDelta
+            return CGRect(x: tile.minX, y: tile.minY, width: (centerX - tile.minX) * 2, height: tile.height)
         }
     }
 
     func testGroupRevealKeepsAnOversizedWindowMovedIntoTheDisplay() throws {
-        try assertGroupReveal(.kept, failureReason: .verificationMismatch) { tile, display in
-            CGRect(x: display.midX - tile.width / 2 - 30, y: tile.minY, width: tile.width + 60, height: tile.height)
+        try assertGroupReveal(.kept, failureReason: .verificationMismatch) { tile, _ in
+            tile.insetBy(dx: -Self.refusedSizeDelta, dy: 0)
         }
     }
 
     func testGroupRevealKeepsAWindowThatRejectsTheSizeWrite() throws {
         try assertGroupReveal(.kept, failureReason: .sizeWriteFailed(.failure)) { tile, _ in
-            CGRect(x: tile.minX, y: tile.minY - 40, width: tile.width + 60, height: tile.height + 40)
+            topLeftFrame(in: tile, resizedBy: Self.refusedSizeDelta)
         }
     }
 
@@ -978,29 +985,36 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
         try assertGroupReveal(
             .rolledBack, failureReason: .sizeWriteFailed(.failure), positionError: .failure
         ) { tile, _ in
-            CGRect(x: tile.minX, y: tile.minY, width: tile.width + 60, height: tile.height)
+            topLeftFrame(in: tile, resizedBy: Self.refusedSizeDelta)
         }
     }
 
     func testGroupRevealRollsBackWhenTheWindowTakesItsSizeButNotItsPosition() throws {
-        try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, display in
-            CGRect(origin: CGPoint(x: display.midX - tile.width / 2, y: tile.minY - 40), size: tile.size)
+        try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, _ in
+            tile.offsetBy(dx: 0, dy: -Self.refusedSizeDelta)
         }
     }
 
     func testGroupRevealRollsBackWhenTheWindowHasNoVisibleArea() throws {
-        try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, _ in
-            CGRect(x: tile.minX, y: tile.maxY, width: 0, height: 0)
-        }
-        try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, _ in
-            CGRect(x: tile.minX, y: tile.maxY - 1, width: 1, height: 1)
+        for length in [CGFloat.zero, FrameTolerance.frameWrite] {
+            try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, _ in
+                let observed = CGRect(x: tile.minX, y: tile.maxY - length, width: length, height: length)
+                XCTAssertNil(WindowAdmissionGeometryEvidence.usableFrame(observed))
+                return observed
+            }
         }
     }
 
     func testGroupRevealRollsBackWhenTheWindowStaysOffscreen() throws {
         try assertGroupReveal(.rolledBack, failureReason: .verificationMismatch) { tile, display in
-            CGRect(x: tile.minX + display.width, y: tile.minY, width: tile.width + 60, height: tile.height)
+            CGRect(x: display.maxX, y: tile.minY, width: tile.width + Self.refusedSizeDelta, height: tile.height)
         }
+    }
+
+    private static let refusedSizeDelta = AXRecentFrameWriteFailure.maxAcceptedSizeSnap + FrameTolerance.frameWrite
+
+    private func topLeftFrame(in tile: CGRect, resizedBy delta: CGFloat) -> CGRect {
+        CGRect(x: tile.minX, y: tile.minY - delta, width: tile.width + delta, height: tile.height + delta)
     }
 
     private enum GroupRevealOutcome {
