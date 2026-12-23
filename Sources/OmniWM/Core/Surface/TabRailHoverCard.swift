@@ -25,6 +25,20 @@ enum TabRailHoverCardPlacement {
             size: cardSize
         )
     }
+
+    static func frameBelow(
+        barFrame: CGRect, itemRect: CGRect, cardSize: CGSize, visibleFrame: CGRect, gap: CGFloat
+    ) -> CGRect {
+        let centeredX = barFrame.minX + itemRect.midX - cardSize.width / 2
+        let x = max(visibleFrame.minX, min(centeredX, visibleFrame.maxX - cardSize.width))
+        let belowY = barFrame.minY - gap - cardSize.height
+        let unclampedY = belowY >= visibleFrame.minY ? belowY : barFrame.maxY + gap
+        let y = min(
+            max(unclampedY, visibleFrame.minY),
+            max(visibleFrame.minY, visibleFrame.maxY - cardSize.height)
+        )
+        return CGRect(origin: CGPoint(x: x, y: y), size: cardSize)
+    }
 }
 
 @MainActor

@@ -35,7 +35,7 @@ extension NiriWindow {
         applyResolvedLayout(layout, orientation: geometry.orientation)
         let frame = animatedFrame(
             from: layout.renderedBaseFrame,
-            within: geometry.renderedRect,
+            within: geometry.renderedClampRect,
             at: time,
             orientation: geometry.orientation
         )

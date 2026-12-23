@@ -188,7 +188,8 @@ extension DwindleLayoutEngine {
                     id: tile.id,
                     activeToken: activeMember.token,
                     tileFrame: node.cachedFrame,
-                    contentFrame: node.cachedContentFrame
+                    contentFrame: node.cachedContentFrame,
+                    isActiveFullscreen: activeMember.isFullscreen
                 )
             )
             return

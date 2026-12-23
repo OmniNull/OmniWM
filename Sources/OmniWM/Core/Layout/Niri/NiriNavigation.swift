@@ -285,7 +285,11 @@ extension NiriLayoutEngine {
                     contentInset: tabContentInset(for: container)
                 )
             case .vertical where container.cachedHeight <= 0:
-                container.resolveAndCacheHeight(workingAreaHeight: workingFrame.height, gaps: gaps)
+                container.resolveAndCacheHeight(
+                    workingAreaHeight: workingFrame.height,
+                    gaps: gaps,
+                    contentInset: tabHeightInset(for: container)
+                )
             case .horizontal,
                  .vertical:
                 break

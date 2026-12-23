@@ -151,7 +151,11 @@ extension NiriLayoutEngine {
             return addedCol.cachedWidth
         case .vertical:
             if addedCol.cachedHeight <= 0 {
-                addedCol.resolveAndCacheHeight(workingAreaHeight: context.workingFrame.height, gaps: context.gaps)
+                addedCol.resolveAndCacheHeight(
+                    workingAreaHeight: context.workingFrame.height,
+                    gaps: context.gaps,
+                    contentInset: tabHeightInset(for: addedCol)
+                )
             }
             return addedCol.cachedHeight
         }

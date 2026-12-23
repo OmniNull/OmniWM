@@ -95,6 +95,7 @@ func normalizedTopStrut(top: CGFloat, menuBarInset: CGFloat, reservedTopInset: C
 
 struct NiriRenderStyle {
     var tabIndicatorWidth: CGFloat
+    var tabIndicatorEdge: TabRailPosition = .left
 
     static let `default` = NiriRenderStyle(
         tabIndicatorWidth: 0

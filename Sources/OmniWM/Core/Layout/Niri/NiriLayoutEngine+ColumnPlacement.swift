@@ -113,7 +113,7 @@ extension NiriLayoutEngine {
 
         let layoutFrames = NiriLayoutFrames(area: area, workspaceOffset: 0, orientation: orientation)
         let containerFrames = NiriContainerLayoutFrames(
-            canonicalRect: canonicalRect, renderedRect: renderedRect, tabOffset: 0, layoutFrames: layoutFrames
+            canonicalRect: canonicalRect, renderedRect: renderedRect, tabInset: (.left, 0), layoutFrames: layoutFrames
         )
         let frame = containerFrames.windowLayout(
             for: .normal, position: tile.position, span: tile.span, layoutFrames: layoutFrames
@@ -306,6 +306,9 @@ extension NiriLayoutEngine {
         result: inout [WindowToken: CGRect]
     ) {
         let activeTab = column.column.isTabbed ? projectedActiveWindow(in: column) : nil
+        let clampRect = activeTab != nil && column.windows.count > 1 && renderStyle.tabIndicatorEdge == .top
+            ? NiriContainerLayoutFrames.belowTopBar(visibility.visibleRect, reserve: renderStyle.tabIndicatorWidth)
+            : visibility.visibleRect
         for window in column.windows {
             guard window.sizingMode == .normal,
                   activeTab == nil || window === activeTab,
@@ -317,7 +320,7 @@ extension NiriLayoutEngine {
             )
             let frame = window.animatedFrame(
                 from: baseFrame,
-                within: visibility.visibleRect,
+                within: clampRect,
                 at: pass.context.time,
                 orientation: pass.context.orientation
             ).roundedToPhysicalPixels(scale: pass.context.area.scale)

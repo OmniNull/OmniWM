@@ -34,6 +34,31 @@ final class HostedWindowTabRailPresentationTests: XCTestCase {
         }
     }
 
+    func testBothLayoutTopBarsCarryDeclaredPresentation() throws {
+        for layout in [LayoutType.niri, .dwindle] {
+            let fixture = try HostedPresentationFixture(layout: layout)
+            defer { fixture.close() }
+            let entries = try [fixture.add(fixture.notes), fixture.add(fixture.timer)]
+            let info = try groupedRail(entries, fixture: fixture)
+            let frame = fixture.management.sourceMonitor.visibleFrame
+            let view = TabBarView(
+                frame: CGRect(x: 0, y: 0, width: frame.width, height: TabBarMetrics.height),
+                appInfoCache: fixture.controller.appInfoCache
+            )
+            view.update(tabs: info.tabs, activeVisualIndex: info.activeVisualIndex, style: .topBar)
+            XCTAssertEqual(info.tabs.count, entries.count)
+            let children = try XCTUnwrap(view.accessibilityChildren() as? [NSAccessibilityElement])
+            XCTAssertEqual(children.count, entries.count)
+            for (tab, child) in zip(info.tabs, children) {
+                let metadata = try XCTUnwrap(entries.first { $0.token == tab.token }?.target.hostedMetadata)
+                XCTAssertEqual(view.displayTitle(for: tab), metadata.title)
+                XCTAssertEqual(view.tab(atVisualIndex: tab.visualIndex)?.token, tab.token)
+                try assertHostedSymbol(tab.icon, named: metadata.icon)
+                XCTAssertTrue(child.accessibilityLabel()?.contains(metadata.title) == true)
+            }
+        }
+    }
+
     func testExternalRailRetainsProcessNameIconAndReplacementTitle() throws {
         let name = "External Application"
         let icon = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { rect in
