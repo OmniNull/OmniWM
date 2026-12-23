@@ -59,7 +59,7 @@ final class AppAXEnhancedUISession {
     private let cache: LockedEnhancedUIStateMap
     private let operations: AppAXEnhancedUIOperations
     private var disabledAtActivation: UInt64?
-    private var holdingDisabledAnswer = false
+    private var disabledAnswerHold: UInt64?
     let restore: AppAXEnhancedUIRestore
 
     init(
@@ -74,21 +74,22 @@ final class AppAXEnhancedUISession {
         self.operations = operations
     }
 
-    func acquire(pid: pid_t, tracing: Bool, holding: Bool = false) -> Acquisition {
+    func acquire(pid: pid_t, tracing: Bool, hold: UInt64? = nil) -> Acquisition {
         let start = tracing ? DispatchTime.now().uptimeNanoseconds : 0
-        let observation = cache.observation(for: pid, continuingDisabledHold: holding && holdingDisabledAnswer)
+        let observation = cache.observation(for: pid, continuingDisabledHold: hold != nil && hold == disabledAnswerHold)
+        disabledAnswerHold = nil
         let enabled: Bool
         if restore.isOwed {
             enabled = true
         } else if let cached = observation.enabled {
+            if !cached { disabledAnswerHold = hold }
             enabled = cached
         } else if let value = read() {
-            cache.store(value, for: pid, observedAt: observation.activation)
+            if cache.store(value, for: pid, observedAt: observation.activation), !value { disabledAnswerHold = hold }
             enabled = value
         } else {
             enabled = false
         }
-        holdingDisabledAnswer = holding && !enabled
         let probed = tracing ? DispatchTime.now().uptimeNanoseconds : 0
         var timing = AppAXEnhancedUITiming(
             probeNs: AppAXFrameWriteTrace.elapsedNanoseconds(from: start, to: probed),
@@ -97,7 +98,7 @@ final class AppAXEnhancedUISession {
         )
         if enabled, disabledAtActivation != observation.activation {
             restore.setOwed(true)
-            disabledAtActivation = write(false, confirming: holding) ? observation.activation : nil
+            disabledAtActivation = write(false, confirming: hold != nil) ? observation.activation : nil
             if tracing {
                 timing.disableNs = AppAXFrameWriteTrace.elapsedNanoseconds(
                     from: probed, to: DispatchTime.now().uptimeNanoseconds
@@ -113,7 +114,7 @@ final class AppAXEnhancedUISession {
 
     @discardableResult
     func restoreNow(confirming: Bool = true) -> Bool {
-        holdingDisabledAnswer = false
+        disabledAnswerHold = nil
         guard restore.isOwed else { return false }
         return restoreEnabledState(confirming: confirming)
     }

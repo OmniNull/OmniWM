@@ -293,6 +293,37 @@ extension AppAXEnhancedUISessionTests {
         }
     }
 
+    func testNewHoldRechecksDisabledAnswerWhenItCancelsTheQueuedRestore() {
+        let app = SimulatedApp(pid: 410_351, isEnabled: false)
+        withContext(for: app) { context in
+            wait(for: [sendFrame(for: app, to: context, animatedOn: display)], timeout: failureBound)
+            context.endAnimation(on: display)
+            app.activate()
+            let next = sendFrame(for: app, to: context, animatedOn: display)
+            wait(for: [next], timeout: failureBound)
+
+            XCTAssertEqual(app.calls, [.read, .read, .write(false)])
+            context.endAnimation(on: display)
+            finishQueuedWork()
+            XCTAssertTrue(app.isEnabled)
+        }
+    }
+
+    func testFailedReadAtStartOfMotionRetriesOnTheNextFrame() {
+        let app = SimulatedApp(pid: 410_352, isEnabled: false)
+        let session = app.makeSession()
+        write(to: app, through: session, holding: false)
+        app.activate()
+        app.failNextRead()
+
+        write(to: app, through: session, holding: true)
+        XCTAssertEqual(app.calls, [.read, .read])
+        write(to: app, through: session, holding: true)
+
+        XCTAssertEqual(app.calls, [.read, .read, .read, .write(false)])
+        XCTAssertTrue(session.restoreNow())
+    }
+
     func testActivationBetweenAnimationsRechecksBeforeTheFirstFrame() {
         let app = SimulatedApp(pid: 410_329, isEnabled: false)
         let session = app.makeSession()
@@ -751,7 +782,7 @@ extension AppAXEnhancedUISessionTests {
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
             axApp: session,
-            holdEnhancedUI: holding,
+            enhancedUIHold: holding ? 1 : nil,
             isCancelled: { skip == .cancelled }
         ).map(\.writeResult.failureReason)
     }
@@ -900,6 +931,7 @@ private final class SimulatedApp: Sendable {
         var appliesWrites = true
         var writeResult = AXError.success
         var calls: [Call] = []
+        var failsNextRead = false
         var readInterruption: (@Sendable () -> Void)?
         var writeInterruption: (@Sendable () -> Void)?
     }
@@ -964,9 +996,17 @@ private final class SimulatedApp: Sendable {
         state.withLock { $0.readInterruption = interruption }
     }
 
+    func failNextRead() {
+        state.withLock { $0.failsNextRead = true }
+    }
+
     private func read() -> Bool? {
-        let sample = state.withLock { state -> Bool in
+        let sample = state.withLock { state -> Bool? in
             state.calls.append(.read)
+            if state.failsNextRead {
+                state.failsNextRead = false
+                return nil
+            }
             return state.isEnabled
         }
         let interruption = state.withLock { $0.readInterruption.take() }

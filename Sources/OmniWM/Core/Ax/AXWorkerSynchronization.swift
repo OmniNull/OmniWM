@@ -153,15 +153,17 @@ final class LockedEnhancedUIStateMap: @unchecked Sendable {
         return (state.enabled, state.activation)
     }
 
-    func store(_ enabled: Bool, for pid: pid_t, observedAt activation: UInt64? = nil) {
+    @discardableResult
+    func store(_ enabled: Bool, for pid: pid_t, observedAt activation: UInt64? = nil) -> Bool {
         let expiresAt = enabled ? nil : clock().advanced(by: Self.disabledStateLifetime)
         lock.lock()
         defer { lock.unlock() }
         let state = statesByPid[pid] ?? State()
         if !enabled {
-            guard state.enabled != true, activation == nil || activation == state.activation else { return }
+            guard state.enabled != true, activation == nil || activation == state.activation else { return false }
         }
         statesByPid[pid] = State(enabled: enabled, expiresAt: expiresAt, activation: state.activation)
+        return true
     }
 
     func invalidate(_ pid: pid_t) {
