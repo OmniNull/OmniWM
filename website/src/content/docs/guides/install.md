@@ -121,7 +121,7 @@ Stable releases are recommended for everyday use. Canary builds let you try rece
 To try one with a Homebrew or GitHub Releases install:
 
 1. Back up your OmniWM config folder, normally `~/.config/omniwm/`.
-2. Quit OmniWM, then download the newest [canary build](https://github.com/OmniNull/OmniWM/releases?q=canary). Extract the ZIP and [verify the update](#verify-a-manual-update) before replacing `OmniWM.app` in `/Applications`.
+2. Quit OmniWM, then download the newest [canary build](https://github.com/OmniNull/OmniWM/releases?q=canary). Extract the ZIP and [verify the update](#verify-a-manual-update). If the checks pass and the Canary tag matches, replace only the copy at the `installed` path you used for verification.
 3. Relaunch OmniWM. For a build using Luau settings, follow the [upgrade note](#upgrading) above.
 
 Canary builds check only for newer published Canary releases. Stable builds continue to check only stable releases. Use `Install and Relaunch` in the update popup, download from the release page, or use `brew upgrade --cask omniwm@canary` if you installed that Homebrew cask and its new version is available. Older Canary builds need one manual update to gain Canary update checks.
