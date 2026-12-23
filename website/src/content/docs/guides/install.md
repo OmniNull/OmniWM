@@ -79,18 +79,23 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 
 ### Verify a manual update
 
-Keep your installed copy in `/Applications`. In Terminal, open the folder containing the newly extracted `OmniWM.app` and run these commands in zsh. They check the download against the installed app's signing requirement, require notarization and print the signed release version or Canary tag.
+Keep your installed copy in `/Applications`. In Terminal, open the folder containing the newly extracted `OmniWM.app` and run these commands in zsh. They check the download against the installed app's signing requirement, require notarization, compare the minimum macOS version with your Mac’s version, and print the signed release version or Canary tag.
 
 ```zsh
 requirement=$(codesign -d -r- /Applications/OmniWM.app | sed -n 's/^designated => //p')
 plist=./OmniWM.app/Contents/Info.plist
 test -n "$requirement" &&
   codesign --verify --deep --strict -R="($requirement) and notarized" ./OmniWM.app &&
+  minimum=$(plutil -extract LSMinimumSystemVersion raw -expect string -o - "$plist") &&
+  current=$(sw_vers -productVersion) &&
+  printf 'Minimum macOS: %s; installed: %s\n' "$minimum" "$current" &&
+  autoload -Uz is-at-least &&
+  is-at-least "$minimum" "$current" &&
   (plutil -extract OMNIWMCanaryTag raw -o - "$plist" 2>/dev/null ||
    plutil -extract CFBundleShortVersionString raw -o - "$plist")
 ```
 
-Replace the installed app only if the check succeeds and the printed value matches the release you chose. Ignore the leading `v` on stable release tags. For Canary, match the entire `canary-…` tag.
+Replace the installed app only if your macOS version meets or exceeds the minimum and the check prints the release you chose. Ignore the leading `v` on stable release tags. For Canary, match the entire `canary-…` tag. If the check fails, keep your installed copy.
 
 ## First-launch setup
 
