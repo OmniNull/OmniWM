@@ -10,7 +10,8 @@ extension DwindleLayoutHandler {
         monitor: LayoutMonitorSnapshot,
         settings: ResolvedDwindleSettings
     ) -> DwindleAnimationGeometryContext {
-        DwindleAnimationGeometryContext(
+        let reservation = tabRailReservation
+        return DwindleAnimationGeometryContext(
             monitorId: monitor.monitorId,
             displayId: monitor.displayId,
             workingFrame: monitor.workingFrame,
@@ -18,8 +19,15 @@ extension DwindleLayoutHandler {
             fullscreenLayoutFrame: monitor.fullscreenLayoutFrame,
             scale: monitor.scale,
             settings: settings,
-            tabRailWidth: controller?.tabRailReservedWidth ?? TabRailStyle.compact.reservedWidth
+            tabRailWidth: reservation.width,
+            tabRailEdge: reservation.edge
         )
+    }
+
+    var tabRailReservation: (width: CGFloat, edge: TabRailPosition) {
+        guard let controller else { return (TabRailStyle.compact.reservedWidth, TabRailStyle.compact.edge) }
+        let style = controller.tabRailStyle
+        return (controller.tabRailReservedWidth(for: style), style.edge)
     }
 
     func geometryContext(
@@ -42,7 +50,9 @@ extension DwindleLayoutHandler {
         engine.settings.splitWidthMultiplier = settings.splitWidthMultiplier
         engine.settings.singleWindowFit = settings.singleWindowFit
         engine.settings.innerGap = settings.innerGap
-        engine.tabRailWidth = controller?.tabRailReservedWidth ?? TabRailStyle.compact.reservedWidth
+        let reservation = tabRailReservation
+        engine.tabRailWidth = reservation.width
+        engine.tabRailEdge = reservation.edge
     }
 
     func calculationSettings(

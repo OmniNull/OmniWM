@@ -304,6 +304,58 @@ final class NiriPictureTabRailTests: XCTestCase {
         }
     }
 
+    func testTopBarOnAnEdgePictureIgnoresTheParkedWindow() throws {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            let fixture = try railFixture(orientation: orientation)
+            let (controller, engine, column) = (fixture.controller, fixture.engine, fixture.column)
+            defer { controller.niriEdgePictures.reset() }
+            controller.settings.niri.showSharedEdgePreviews = true
+            let monitor = controller.layoutRefreshController.buildMonitorSnapshot(
+                for: fixture.monitor, orientation: orientation
+            )
+            let active = try XCTUnwrap(engine.projectedActiveWindow(in: column, workspaceId: fixture.workspaceId))
+            let geometry = try XCTUnwrap(NiriEdgePictureGeometry(frame: display, displayFrame: display))
+            let picture = NiriEdgePictures.Picture(
+                workspaceId: fixture.workspaceId,
+                monitor: monitor,
+                geometry: geometry
+            )
+            picture.surface = PictureSurface(windowId: UInt32(secondToken.windowId + 1))
+            controller.niriEdgePictures.pictures = [active.token: picture]
+            let pictureShift: CGFloat = -30
+            for (edge, mode) in [(TabRailPosition.left, TabRailMode.reserved), (.top, .reserved), (.top, .overlay)] {
+                let label = "\(orientation) \(edge) \(mode)"
+                controller.setTabRailPosition(edge)
+                controller.setTabRailMode(mode)
+                _ = engine.calculateLayout(
+                    state: ViewportState(selectedNodeId: active.id), workspaceId: fixture.workspaceId,
+                    monitorFrame: display, gaps: (horizontal: 16, vertical: 16), orientation: orientation
+                )
+                let window = try XCTUnwrap(active.frame)
+                let settledColumn = try XCTUnwrap(column.frame)
+                let preview = settledColumn.offsetBy(dx: pictureShift, dy: 0)
+                column.edgeHiddenFrame = preview
+                column.renderedFrame = settledColumn.offsetBy(dx: display.width, dy: 0)
+                active.renderedFrame = window.offsetBy(dx: 2 * display.width, dy: 0)
+                let info = try XCTUnwrap(controller.niriLayoutHandler.desiredTabRailInfos().first, label)
+                let command = try XCTUnwrap(controller.niriLayoutHandler.niriTabRailGeometryCommands(
+                    engine: engine, workspaceId: fixture.workspaceId, monitor: monitor,
+                    mode: controller.settings.tabRailModeUntracked, showsSharedEdgePreviews: true
+                ).first, label)
+                for tile in [info.tileFrame, command.tileFrame] {
+                    guard edge == .top else {
+                        XCTAssertEqual(tile, preview, label)
+                        continue
+                    }
+                    XCTAssertEqual(tile.minX, preview.minX + window.minX - settledColumn.minX, label)
+                    XCTAssertEqual(tile.maxX, preview.maxX - (settledColumn.maxX - window.maxX), label)
+                    XCTAssertEqual(tile.minY, preview.minY, label)
+                    XCTAssertEqual(tile.maxY, window.maxY + TabBarMetrics.reservedHeight, label)
+                }
+            }
+        }
+    }
+
     private func railFixture(orientation: Monitor.Orientation = .vertical) throws -> RailFixture {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMNiriPictureTabRailTests")
         let monitor = Monitor(

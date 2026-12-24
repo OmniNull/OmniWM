@@ -184,7 +184,10 @@ extension NiriLayoutEngine {
                 else { continue }
                 projectedColumn.column.resolveAndCacheHeight(
                     workingAreaHeight: context.area.workingFrame.height,
-                    gaps: context.primaryGap
+                    gaps: context.primaryGap,
+                    contentInset: projectedColumn.windows.count > 1
+                        ? tabHeightInset(for: projectedColumn.column)
+                        : 0
                 )
             }
         }
@@ -223,11 +226,10 @@ extension NiriLayoutEngine {
         guard !windows.isEmpty else { return }
 
         let isTabbed = container.isTabbed && windows.count > 1
-        let tabOffset = isTabbed ? renderStyle.tabIndicatorWidth : 0
         let containerFrames = NiriContainerLayoutFrames(
             canonicalRect: placement.canonicalRect,
             renderedRect: placement.renderedRect,
-            tabOffset: tabOffset,
+            tabInset: (renderStyle.tabIndicatorEdge, isTabbed ? renderStyle.tabIndicatorWidth : 0),
             layoutFrames: layoutFrames
         )
 
@@ -248,7 +250,7 @@ extension NiriLayoutEngine {
 
             let layout = containerFrames.windowLayout(
                 for: sizingMode,
-                position: pos,
+                position: isTabbed ? containerFrames.tabbedSecondaryStart(pos, span: span, gap: secondaryGap) : pos,
                 span: span,
                 layoutFrames: layoutFrames
             )

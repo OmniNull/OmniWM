@@ -73,6 +73,7 @@ struct SettingsExport: Equatable {
 
     var tabRailAppIcons = false
     var tabRailMode = TabRailMode.reserved
+    var tabRailPosition = TabRailPosition.left
     var shellPermissions = ShellPermissionDecisions()
 
     struct Island: Codable, Equatable {

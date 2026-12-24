@@ -14,7 +14,9 @@ extension NiriLayoutHandler {
         let engine = NiriLayoutEngine()
         engine.centerFocusedColumn = centerFocusedColumn
         engine.alwaysCenterSingleColumn = alwaysCenterSingleColumn
-        engine.renderStyle.tabIndicatorWidth = controller.tabRailReservedWidth
+        let tabRailStyle = controller.tabRailStyle
+        engine.renderStyle.tabIndicatorWidth = controller.tabRailReservedWidth(for: tabRailStyle)
+        engine.renderStyle.tabIndicatorEdge = tabRailStyle.edge
         engine.animationClock = controller.animationClock
         engine.edgePicturesAvailable = ScreenCapturePermissionMonitor.shared.isGranted
         controller.niriEngine = engine

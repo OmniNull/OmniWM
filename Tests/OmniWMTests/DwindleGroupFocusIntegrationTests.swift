@@ -690,7 +690,8 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
                         fullscreenLayoutFrame: monitorSnapshot.fullscreenLayoutFrame,
                         scale: monitorSnapshot.scale,
                         settings: fixture.controller.resolvedDwindleSettings(for: monitor),
-                        tabRailWidth: TabRailStyle.compact.reservedWidth
+                        tabRailWidth: TabRailStyle.compact.reservedWidth,
+                        tabRailEdge: TabRailStyle.compact.edge
                     ),
                     targetFrames: [:]
                 )

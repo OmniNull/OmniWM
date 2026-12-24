@@ -120,7 +120,8 @@ extension NiriLayoutEngine {
         let isTabbed = column.column.isTabbed && column.windows.count > 1
         let frames = NiriContainerLayoutFrames(
             canonicalRect: placement.canonicalRect, renderedRect: placement.canonicalRect,
-            tabOffset: isTabbed ? renderStyle.tabIndicatorWidth : 0, layoutFrames: context.frames
+            tabInset: (renderStyle.tabIndicatorEdge, isTabbed ? renderStyle.tabIndicatorWidth : 0),
+            layoutFrames: context.frames
         )
         let secondaryGap = isSingleWindowFit ? 0 : context.secondaryGap
         let spans = resolveWindowSpans(
@@ -133,8 +134,11 @@ extension NiriLayoutEngine {
         )
         var position = frames.secondaryStart(gap: secondaryGap)
         let tiles = column.windows.enumerated().map { index, window in
+            let start = isTabbed
+                ? frames.tabbedSecondaryStart(position, span: spans[index].value, gap: secondaryGap)
+                : position
             let layout = frames.windowLayout(
-                for: window.sizingMode, position: position, span: spans[index].value, layoutFrames: context.frames
+                for: window.sizingMode, position: start, span: spans[index].value, layoutFrames: context.frames
             )
             if !isTabbed { position += spans[index].value + secondaryGap }
             let isViewportAnchored = isSingleWindowFit || window.sizingMode != .normal

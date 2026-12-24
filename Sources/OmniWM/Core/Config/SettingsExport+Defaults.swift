@@ -50,7 +50,8 @@ extension SettingsExport {
             clipboard: Clipboard.defaults(),
             quakeTerminal: QuakeTerminal.defaults(),
             tabRailAppIcons: false,
-            tabRailMode: .reserved
+            tabRailMode: .reserved,
+            tabRailPosition: .left
         )
     }
 }

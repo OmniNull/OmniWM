@@ -29,6 +29,7 @@ final class DwindleLayoutEngine {
 
     var settings: DwindleSettings = DwindleSettings()
     var tabRailWidth: CGFloat = 12
+    var tabRailEdge: TabRailPosition = .left
     var animationClock: AnimationClock?
     var onFullscreenChange: ((WindowToken, Bool) -> Void)?
     var isMutationSanctioned = true

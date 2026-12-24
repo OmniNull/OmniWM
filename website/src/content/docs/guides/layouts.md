@@ -31,6 +31,8 @@ Both layouts show a tab rail at the leading edge of grouped windows. Click a tab
 
 Enable **Settings → Appearance → App & Motion → Show app icons in tab rails** to replace compact markers with icons; crowded icon rails scroll vertically. The rail sits beside the windows by default. Set **Tab Rails** to **Over Windows** to draw it over their leading edge, or to **Hidden** to draw no rail; both give the rail's width to the windows. See the [appearance reference](/config/settings-reference/#appearance).
 
+Set **Tab Rail Position** to **Top** to show grouped windows as tabs across the top of the group instead, each with its app icon and window title. Click a tab to switch to it. The tabs share the bar's width; when they get too narrow for titles, they show only app icons. Titles need the optional Screen Recording permission; without it, a tab shows the app name unless OmniWM already read the title for an app rule. The bar takes 32 points above the windows, including a small gap. It never covers them, so **Over Windows** looks the same as **Beside Windows** here. The bar hides while the active tab is fullscreen, or maximized in Niri. The hover card appears only for a tab whose title doesn't fit or is cut off at the screen edge. App icons in tab rails apply only to the left rail.
+
 ## Floating windows
 
 Windows can also float above the tiled layout in either engine:

@@ -21,6 +21,7 @@ extension DwindleLayoutHandler {
             let presentationTime = controller.animationClock.now()
             let scale = controller.layoutRefreshController.buildMonitorSnapshot(for: monitor).scale
             for snapshot in engine.groupedTileSnapshots(in: workspace.id) {
+                if engine.tabRailEdge == .top, snapshot.members[snapshot.activeIndex].isFullscreen { continue }
                 let presentedFrame = presentedTileFrame(
                     geometry: .init(
                         id: snapshot.id,
@@ -108,7 +109,8 @@ extension DwindleLayoutHandler {
         var commands: [TabRailGeometryCommand] = []
         engine.forEachGroupedTileGeometry(in: workspaceId) { geometry in
             let key = TabRailKey(workspaceId: workspaceId, owner: .dwindleTile(geometry.id))
-            guard let frame = presentedTileFrame(
+            let hidesBar = engine.tabRailEdge == .top && geometry.isActiveFullscreen
+            guard !hidesBar, let frame = presentedTileFrame(
                 geometry: geometry,
                 engine: engine,
                 workspaceId: workspaceId,

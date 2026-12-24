@@ -68,11 +68,18 @@ extension MouseEventHandler {
         if let hit, hit.workspaceId == workspaceId, case .dwindleTile = hit.owner {
             target = DwindleTabMoveTarget(token: hit.token, index: hit.visualIndex)
         } else { target = nil }
+        let workingFrame = controller.insetWorkingFrame(for: monitor)
+        let staysPut = target == nil
+            && isAlongTopBar(
+                at: location, in: workspaceId, workingFrame: workingFrame,
+                controller: controller, engine: engine
+            )
         controller.workspaceManager.withEngineMutationScope(in: workspaceId, source: .mouse) {
             engine.liveMoveSetFloatingFrame(frame)
+            guard !staysPut else { return }
             _ = engine.liveTabMoveUpdate(
                 currentLocation: location, at: controller.animationClock.now(),
-                workspaceFrame: controller.insetWorkingFrame(for: monitor), railTarget: target
+                workspaceFrame: workingFrame, railTarget: target
             )
         }
         guard engine.liveTabMoveToken == pull.token, engine.interactiveMove?.token == pull.token else {
@@ -81,6 +88,22 @@ extension MouseEventHandler {
         }
         controller.layoutRefreshController.requestImmediateRelayout(
             reason: .interactiveGesture, affectedWorkspaceIds: [workspaceId]
+        )
+    }
+
+    private func isAlongTopBar(
+        at location: CGPoint, in workspaceId: WorkspaceDescriptor.ID, workingFrame: CGRect,
+        controller: WMController, engine: DwindleLayoutEngine
+    ) -> Bool {
+        guard engine.tabRailEdge == .top else { return false }
+        if controller.tabRailManager.isPoint(location, levelWithRailAtTopOf: workingFrame, in: workspaceId) {
+            return true
+        }
+        guard let token = engine.liveTabMoveToken,
+              let tile = engine.tile(containing: token, in: workspaceId), tile.isGrouped
+        else { return false }
+        return controller.tabRailManager.isPoint(
+            location, overRailFor: TabRailKey(workspaceId: workspaceId, owner: .dwindleTile(tile.id))
         )
     }
 

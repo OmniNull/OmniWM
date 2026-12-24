@@ -3,7 +3,7 @@
 
 import AppKit
 
-final class TabRailView: NSView {
+final class TabRailView: NSView, TabRailContentView {
     private var tabs: [TabRailTabInfo] = []
     private let trackView: TabRailTrackView
     private let motionPolicy: MotionPolicy
@@ -64,7 +64,7 @@ final class TabRailView: NSView {
             self.style = style
             configureStyle()
         }
-        let metadataChanged = !Self.hasSameAccessibilityMetadata(self.tabs, tabs)
+        let metadataChanged = !TabRailTabInfo.haveSameAccessibilityMetadata(self.tabs, tabs)
         let tabsChanged = self.tabs != tabs
         let activeChanged = self.activeVisualIndex != activeVisualIndex
         let countChanged = self.tabs.count != tabs.count
@@ -376,22 +376,5 @@ extension TabRailView {
         guard let window, !rect.isEmpty else { return .zero }
         let windowRect = convert(rect, to: nil)
         return window.convertToScreen(windowRect)
-    }
-
-    private static func hasSameAccessibilityMetadata(
-        _ lhs: [TabRailTabInfo],
-        _ rhs: [TabRailTabInfo]
-    ) -> Bool {
-        guard lhs.count == rhs.count else { return false }
-        for (left, right) in zip(lhs, rhs) {
-            guard left.visualIndex == right.visualIndex,
-                  left.windowId == right.windowId,
-                  left.appName == right.appName,
-                  left.title == right.title
-            else {
-                return false
-            }
-        }
-        return true
     }
 }

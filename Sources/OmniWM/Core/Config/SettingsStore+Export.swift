@@ -58,6 +58,7 @@ extension SettingsStore {
     private func exportWindowBehavior(into export: inout SettingsExport) {
         export.tabRailAppIcons = tabRailAppIcons
         export.tabRailMode = tabRailMode
+        export.tabRailPosition = tabRailPosition
         export.tileSettingsWindow = tileSettingsWindow
         export.externalClaimsEnabled = externalClaimsEnabled
         export.workspaceSlideDirection = workspaceSlideDirection
@@ -87,6 +88,7 @@ extension SettingsStore {
 
         tabRailAppIcons = export.tabRailAppIcons
         tabRailMode = export.tabRailMode
+        tabRailPosition = export.tabRailPosition
         shellPermissions.apply(export.shellPermissions)
         appTheming.apply(export.appTheming)
     }
