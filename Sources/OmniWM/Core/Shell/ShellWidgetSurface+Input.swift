@@ -193,6 +193,11 @@ extension ShellWidgetSurface {
         if !momentum, scrollGesture(at: point, event: event, timestamp: timestamp) { return true }
         let target = element(at: point) { $0.scrollAction != 0 }
         if target.slot < 0 {
+            if !momentum, event.phase == nil, !event.hasModifiers, abs(event.dy) > abs(event.dx),
+               onWorkspaceScroll?(-event.dy, event.precise) == true
+            {
+                return true
+            }
             if momentum,
                element(
                    at: point,

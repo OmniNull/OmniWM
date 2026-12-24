@@ -27,6 +27,7 @@ final class ShellWidgetSurface {
     var onTooltip: (@MainActor (ShellTooltipEvent?) -> Void)?
     var onMove: (@MainActor () -> Void)?
     var onScroll: (@MainActor () -> Void)?
+    var onWorkspaceScroll: (@MainActor (CGFloat, Bool) -> Bool)?
     var onVisibleBoundsChange: (@MainActor () -> Void)?
     var onFocusChange: (@MainActor (Bool) -> Void)?
     var onUnhandledEscape: (() -> Void)?

@@ -83,16 +83,25 @@ final class StatusBarScrollTests: XCTestCase {
     }
 }
 
-private final class StatusWheelEvent: NSEvent {
+final class StatusWheelEvent: NSEvent {
     var source: NSWindow?
     private(set) var windowReads = 0
     var point = CGPoint.zero
     var x: CGFloat = 0
     var y: CGFloat = 1
     var inverted = false
+    var precise = false
     var flags: ModifierFlags = []
     var gesture: Phase = []
     var momentum: Phase = []
+
+    override var type: EventType {
+        .scrollWheel
+    }
+
+    override var hasPreciseScrollingDeltas: Bool {
+        precise
+    }
 
     override var window: NSWindow? {
         windowReads += 1

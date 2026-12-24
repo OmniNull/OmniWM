@@ -266,10 +266,8 @@ final class WMController {
     @ObservationIgnored var warpMouseCursorPosition: (CGPoint) -> Void = { CGWarpMouseCursorPosition($0) }
     @ObservationIgnored var currentMouseLocation: () -> CGPoint = { NSEvent.mouseLocation }
     @ObservationIgnored var deferredNiriFocusWarp: (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)?
-    @ObservationIgnored
-    var windowDispositionEvaluationForTests: ((WindowToken) -> WindowDecisionEvaluation?)?
-    @ObservationIgnored
-    weak var ipcApplicationBridge: IPCApplicationBridge?
+    @ObservationIgnored var windowDispositionEvaluationForTests: ((WindowToken) -> WindowDecisionEvaluation?)?
+    @ObservationIgnored weak var ipcApplicationBridge: IPCApplicationBridge?
 
     let animationClock = AnimationClock()
     let motionPolicy: MotionPolicy
@@ -277,10 +275,12 @@ final class WMController {
     private let clipboardHistoryDirectory: URL
     let windowFocusOperations: WindowFocusOperations
     weak var statusBarController: StatusBarController?
-    @ObservationIgnored
-    var effectiveAppearanceObserver: NSKeyValueObservation?
-    @ObservationIgnored
-    var borderUsesDarkAppearance = false
+    var statusBarControllerUntracked: StatusBarController? {
+        _statusBarController
+    }
+
+    @ObservationIgnored var effectiveAppearanceObserver: NSKeyValueObservation?
+    @ObservationIgnored var borderUsesDarkAppearance = false
     @ObservationIgnored var cachedMonitorLayout: MonitorLayoutCacheEntry?
     @ObservationIgnored var cachedInnerGap: InnerGapCacheEntry?
     @ObservationIgnored var cachedBorderConfig: BorderConfigCacheEntry?

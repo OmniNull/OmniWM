@@ -18,6 +18,7 @@ Open **Settings > Styles & Widgets > Bar** to arrange widgets, select a widget f
 ## Clicking the bar
 
 - Click a workspace chip to switch to that workspace.
+- With the OmniWM menu closed, roll the mouse wheel over the **OmniWM** logo or the **Workspaces** strip to switch workspaces on that display. Roll down for the next workspace or up for the previous one. Widgets with their own scroll actions keep them.
 - Right-click a workspace chip and choose **Move All Windows to Workspace** to send its windows to another workspace. Choose the destination under its display name. You can also [move the windows from the CLI](/reference/cli/actions/#workspace-actions).
 - Click an app icon to focus that window directly.
 - When the bar covers the macOS menus, use the **App Menu** widget to open the focused app’s menu. In JetBrains IDEs such as PhpStorm, selecting a heading such as **File** opens the IDE’s native menu.

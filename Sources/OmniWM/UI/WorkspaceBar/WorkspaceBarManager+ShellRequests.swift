@@ -270,10 +270,22 @@ extension WorkspaceBarManager {
 
     func shellSurfaceView(_ widget: String, key: ShellBarKey) -> NSView? {
         guard let instance = barsByMonitor[key.monitor] else { return nil }
-        return shellHost?.surfaceView(
+        let view = shellHost?.surfaceView(
             widget: widget,
             key: key,
             scale: screenProvider(instance.monitor.displayId)?.backingScaleFactor ?? 2
         )
+        connectWorkspaceScroll(to: view, widget: widget, key: key)
+        return view
+    }
+
+    func connectWorkspaceScroll(to view: NSView?, widget: String, key: ShellBarKey) {
+        guard key.placement == .bar, widget == "omniwm" || widget == "workspaces",
+              let surface = (view as? ShellSurfaceView)?.surface, surface.onWorkspaceScroll == nil
+        else { return }
+        surface.onWorkspaceScroll = { [weak controller, monitor = key.monitor] delta, precise in
+            guard let controller, let statusBar = controller.statusBarControllerUntracked else { return false }
+            return statusBar.scrollWorkspace(by: delta, precise: precise, on: monitor, using: controller)
+        }
     }
 }

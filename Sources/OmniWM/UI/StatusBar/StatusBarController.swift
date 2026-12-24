@@ -338,13 +338,12 @@ extension StatusBarController {
         button.action = #selector(handleClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let target = StatusItemScroll.target(for: event, over: button),
-                  let self, menuHost?.isVisible == false, let controller,
-                  let offset = wheel.offset(
-                      for: target.delta, precise: event.hasPreciseScrollingDeltas, on: target.monitor
+            guard let target = StatusItemScroll.target(for: event, over: button), let self, let controller,
+                  scrollWorkspace(
+                      by: target.delta, precise: event.hasPreciseScrollingDeltas, on: target.monitor, using: controller
                   )
             else { return event }
-            return controller.workspaceNavigationHandler.scrollStatusItem(by: offset, on: target.monitor) ? nil : event
+            return nil
         }
         button.setAccessibilityElement(true)
         menuBarAppearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -361,6 +360,18 @@ extension StatusBarController {
         }
         hiddenBarController.statusItems.bind(omniButton: button)
         refreshWorkspaces()
+    }
+
+    func scrollWorkspace(
+        by delta: CGFloat,
+        precise: Bool,
+        on monitor: Monitor.ID,
+        using controller: WMController
+    ) -> Bool {
+        guard menuHost?.isVisible == false,
+              let offset = wheel.offset(for: delta, precise: precise, on: monitor)
+        else { return false }
+        return controller.workspaceNavigationHandler.scrollStatusItem(by: offset, on: monitor)
     }
 
     private func removeStatusItem() {
