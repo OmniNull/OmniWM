@@ -151,7 +151,11 @@ extension NiriLayoutHandler {
             )
         case .vertical:
             for column in columns where column.cachedHeight <= 0 {
-                column.resolveAndCacheHeight(workingAreaHeight: workingFrame.height, gaps: gap)
+                column.resolveAndCacheHeight(
+                    workingAreaHeight: workingFrame.height,
+                    gaps: gap,
+                    contentInset: engine.tabHeightInset(for: column)
+                )
             }
             rebaseViewportAnchor(
                 indices: (from: currentIndex, to: targetIndex),

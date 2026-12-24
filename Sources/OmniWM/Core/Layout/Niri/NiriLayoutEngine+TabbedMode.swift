@@ -5,32 +5,50 @@ import AppKit
 import Foundation
 
 extension NiriLayoutEngine {
-    func updateTabIndicatorWidth(_ width: CGFloat, motion: MotionSnapshot) {
+    func updateTabIndicator(width: CGFloat, edge: TabRailPosition, motion: MotionSnapshot) {
         assertSanctionedMutation()
-        guard renderStyle.tabIndicatorWidth != width else { return }
+        guard renderStyle.tabIndicatorWidth != width || renderStyle.tabIndicatorEdge != edge else { return }
+        let previousHeightInset = renderStyle.tabIndicatorEdge == .top ? renderStyle.tabIndicatorWidth : 0
         renderStyle.tabIndicatorWidth = width
+        renderStyle.tabIndicatorEdge = edge
+        let heightInset = edge == .top ? width : 0
 
         for (workspaceId, state) in states {
             for column in state.root.columns where column.isTabbed {
                 cancelResizeForDisplayChange(column)
-                let previousWidth = column.cachedWidth
-                if previousWidth > 0 {
-                    column.cachedWidth = column.clampedToWidthBounds(previousWidth, contentInset: width)
-                }
-                if let target = column.targetWidth {
-                    let clampedTarget = column.clampedToWidthBounds(target, contentInset: width)
-                    if clampedTarget != target || column.cachedWidth != previousWidth {
-                        column.animateWidthTo(
-                            newWidth: clampedTarget,
-                            clock: animationClock,
-                            config: motion.scaled(windowMovementAnimationConfig),
-                            displayRefreshRate: displayRefreshRate(in: workspaceId),
-                            animated: motion.animationsEnabled
-                        )
-                    }
+                reclampTabbedSpan(column, axis: .width, in: workspaceId, motion: motion)
+                if heightInset != previousHeightInset {
+                    reclampTabbedSpan(column, axis: .height, in: workspaceId, motion: motion)
                 }
             }
         }
+    }
+
+    private enum TabbedSpanAxis {
+        case width
+        case height
+    }
+
+    private func reclampTabbedSpan(
+        _ column: NiriContainer,
+        axis: TabbedSpanAxis,
+        in workspaceId: WorkspaceDescriptor.ID,
+        motion: MotionSnapshot
+    ) {
+        let previous = axis == .width ? column.cachedWidth : column.cachedHeight
+        var cacheChanged = false
+        if previous > 0 {
+            let clamped = clampedTabbedSpan(previous, of: column, axis: axis)
+            cacheChanged = clamped != previous
+            switch axis {
+            case .width: column.cachedWidth = clamped
+            case .height: column.cachedHeight = clamped
+            }
+        }
+        guard let target = axis == .width ? column.targetWidth : column.targetHeight else { return }
+        let clampedTarget = clampedTabbedSpan(target, of: column, axis: axis)
+        guard clampedTarget != target || cacheChanged else { return }
+        animateTabbedSpan(column, axis: axis, to: clampedTarget, in: workspaceId, motion: motion)
     }
 
     @discardableResult
@@ -114,7 +132,10 @@ extension NiriLayoutEngine {
             }
         }
 
-        clampTabbedColumnWidth(column, in: workspaceId, motion: motion)
+        clampSettledTabbedSpan(column, axis: .width, in: workspaceId, motion: motion)
+        if renderStyle.tabIndicatorEdge == .top {
+            clampSettledTabbedSpan(column, axis: .height, in: workspaceId, motion: motion)
+        }
         updateTabbedColumnVisibility(column: column)
 
         return true
@@ -153,27 +174,64 @@ extension NiriLayoutEngine {
         }
     }
 
-    private func clampTabbedColumnWidth(
+    private func clampSettledTabbedSpan(
         _ column: NiriContainer,
+        axis: TabbedSpanAxis,
         in workspaceId: WorkspaceDescriptor.ID,
         motion: MotionSnapshot
     ) {
-        let currentTarget = column.settledWidth
-        if currentTarget > 0 {
-            let clampedTarget = column.clampedToWidthBounds(
-                currentTarget,
-                contentInset: tabContentInset(for: column)
-            )
-            if clampedTarget != currentTarget {
-                column.animateWidthTo(
-                    newWidth: clampedTarget,
-                    clock: animationClock,
-                    config: motion.scaled(windowMovementAnimationConfig),
-                    displayRefreshRate: displayRefreshRate(in: workspaceId),
-                    animated: motion.animationsEnabled
-                )
-            }
+        let current = axis == .width ? column.settledWidth : column.settledHeight
+        guard current > 0 else { return }
+        let clamped = clampedTabbedSpan(current, of: column, axis: axis)
+        guard clamped != current else { return }
+        animateTabbedSpan(column, axis: axis, to: clamped, in: workspaceId, motion: motion)
+    }
+
+    private func clampedTabbedSpan(_ span: CGFloat, of column: NiriContainer, axis: TabbedSpanAxis) -> CGFloat {
+        switch axis {
+        case .width: column.clampedToWidthBounds(span, contentInset: tabContentInset(for: column))
+        case .height: column.clampedToHeightBounds(span, contentInset: tabHeightInset(for: column))
         }
+    }
+
+    private func animateTabbedSpan(
+        _ column: NiriContainer,
+        axis: TabbedSpanAxis,
+        to span: CGFloat,
+        in workspaceId: WorkspaceDescriptor.ID,
+        motion: MotionSnapshot
+    ) {
+        let config = motion.scaled(windowMovementAnimationConfig)
+        let refreshRate = displayRefreshRate(in: workspaceId)
+        switch axis {
+        case .width:
+            column.animateWidthTo(
+                newWidth: span, clock: animationClock, config: config,
+                displayRefreshRate: refreshRate, animated: motion.animationsEnabled
+            )
+        case .height:
+            column.animateHeightTo(
+                newHeight: span, clock: animationClock, config: config,
+                displayRefreshRate: refreshRate, animated: motion.animationsEnabled
+            )
+        }
+    }
+
+    func hasMultipleProjectedWindows(
+        _ column: NiriContainer,
+        in workspaceId: WorkspaceDescriptor.ID,
+        excluding excluded: borrowing Set<WindowToken>
+    ) -> Bool {
+        var found = false
+        let windows = column.windowNodes
+        let members = windows.span
+        for index in members.indices {
+            let token = members[index].token
+            if excluded.contains(token) || isLiveHeldTab(token, in: workspaceId) { continue }
+            if found { return true }
+            found = true
+        }
+        return false
     }
 
     func updateTabbedColumnVisibility(column: NiriContainer) {

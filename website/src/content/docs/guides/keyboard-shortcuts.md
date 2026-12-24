@@ -213,7 +213,7 @@ The Align Focused Column shortcuts move the selected column once. They work with
 
 The three mode shortcuts change the saved global Niri setting. See the [Luau recipe for keeping two columns side by side](/config/init-luau/#recipes).
 
-Niri grow/shrink actions use a configurable increment, defaulting to 5% instead of 10%. Change **Resize Increment** in Niri settings or `niri.resizeStepPercent` in `settings.luau` (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
+Niri and Dwindle grow/shrink actions default to 5% per step. Change **Resize Increment** in the layout’s settings or set `niri.resizeStepPercent` or `dwindle.resizeStepPercent` in `settings.luau` (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
 
 `Consume or Expel Window Left / Right` exist as automation-only actions. They are reachable from `omniwmctl` but never appear in Settings > Keyboard Shortcuts, because they intentionally cannot be bound to a shortcut.
 

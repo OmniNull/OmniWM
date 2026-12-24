@@ -33,7 +33,8 @@ extension NiriLayoutEngine {
         guard !windows.isEmpty else { return [] }
         let isTabbed = column.isTabbed && windows.count > 1
         let horizontal = context.orientation == .horizontal
-        let available = horizontal ? context.workingFrame.height : availableWindowWidth(
+        let topBarReserve = isTabbed ? tabHeightInset(for: column) : 0
+        let available = horizontal ? context.workingFrame.height - topBarReserve : availableWindowWidth(
             in: column, projectedWindowCount: windows.count, workingFrame: context.workingFrame
         )
         let spans = resolveWindowSpans(
@@ -52,7 +53,10 @@ extension NiriLayoutEngine {
             : context.workingFrame.maxX - available)
         var result: [LiveColumnMove.WindowSpan] = []
         for (window, span) in zip(windows, spans) {
-            result.append(.init(window: window, minY: position, maxY: position + span.value))
+            let start = horizontal && topBarReserve > 0
+                ? min(position, context.workingFrame.minY + available - context.gaps - span.value)
+                : position
+            result.append(.init(window: window, minY: start, maxY: start + span.value))
             if !isTabbed {
                 position += span.value + context.gaps
             }
@@ -399,9 +403,10 @@ extension NiriLayoutEngine {
         guard let placed = strip.first(where: { $0.column === column }),
               let place = liveWindowPlaces(in: [column], context: context)[window.id]
         else { return nil }
+        let topBarReserve = tabHeightInset(for: column)
         let frame = context.orientation == .horizontal
             ? CGRect(x: placed.minX + place.minX, y: place.minY, width: placed.width - place.minX, height: place.height)
-            : CGRect(x: place.minX, y: placed.minX, width: place.width, height: placed.width)
+            : CGRect(x: place.minX, y: placed.minX, width: place.width, height: placed.width - topBarReserve)
         return frame.roundedToPhysicalPixels(scale: scale)
     }
 

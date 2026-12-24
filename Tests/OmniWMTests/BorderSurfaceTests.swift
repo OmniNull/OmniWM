@@ -927,7 +927,7 @@ final class BorderSurfaceTests: XCTestCase {
         controller.settings.borders.aboveWindows = true
         controller.settings.tabRailMode = .overlay
         let manager = controller.tabRailManager
-        manager.makeWindow = Rail.init(owner:workspaceId:motionPolicy:appInfoCache:)
+        manager.makeWindow = Rail.init(owner:workspaceId:motionPolicy:appInfoCache:style:)
         let info = TabRailInfo(
             workspaceId: entry.workspaceId, owner: .niriColumn(NodeId()), plannedSeq: 1,
             tileFrame: frame, tabCount: 2, activeVisualIndex: 0, activeWindowId: entry.windowId
@@ -972,6 +972,9 @@ final class BorderSurfaceTests: XCTestCase {
         controller.isLockScreenActive = true
         raise(target)
         controller.isLockScreenActive = false
+        controller.settings.tabRailPosition = .top
+        raise(target)
+        controller.settings.tabRailPosition = .left
         controller.settings.tabRailMode = .reserved
         raise(target)
         XCTAssertEqual(rail.windowServerOrders, [target, target])

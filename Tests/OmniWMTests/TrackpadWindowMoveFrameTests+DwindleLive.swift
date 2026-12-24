@@ -67,7 +67,7 @@ extension TrackpadWindowMoveFrameTests {
             base.manager.withEngineMutationScope(in: base.source) {
                 XCTAssertTrue(base.dwindle.resizeSelected(
                     toward: .left,
-                    by: base.dwindle.settings.resizeStep,
+                    by: base.controller.settings.dwindle.resizeStepRatio,
                     in: base.source
                 ))
             }

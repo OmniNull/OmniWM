@@ -165,14 +165,15 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     init(
         motionPolicy: MotionPolicy,
         environment: CommandPaletteEnvironment = .init(),
-        ownedWindowRegistry: OwnedWindowRegistry = .shared
+        ownedWindowRegistry: OwnedWindowRegistry = .shared,
+        pointer: CommandPalettePanel.Pointer = .init()
     ) {
         self.environment = environment
         menuSession = CommandPaletteMenuSession(environment: environment)
         let focusSession = CommandPaletteFocusSession(environment: environment)
         self.focusSession = focusSession
         actionExecutor = CommandPaletteActionExecutor(environment: environment, focusSession: focusSession)
-        presentation = CommandPalettePanel(motionPolicy: motionPolicy, ownedWindowRegistry: ownedWindowRegistry)
+        presentation = CommandPalettePanel(motionPolicy: motionPolicy, registry: ownedWindowRegistry, pointer: pointer)
         super.init()
     }
 

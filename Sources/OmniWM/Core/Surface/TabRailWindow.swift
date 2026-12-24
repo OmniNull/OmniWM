@@ -6,7 +6,9 @@ import OmniWMLayerCorners
 
 @MainActor
 class TabRailWindow: NSPanel {
-    private let railView: TabRailView
+    private var railView: any TabRailContentView
+    private let motionPolicy: MotionPolicy
+    private let appInfoCache: AppInfoCache
     let hoverCard: TabRailHoverCardWindow
     private let surfaceID: String
     private let surfaceCoordinator = SurfaceCoordinator.shared
@@ -15,6 +17,8 @@ class TabRailWindow: NSPanel {
     private var isOrderedOutInWindowServer = false
     private var lastOrderingWindowId: Int?
     private var visibleTileFrame = CGRect.null
+    private(set) var barFrame = CGRect.zero
+    private(set) var barClipOrigin = CGPoint.zero
     private var currentInfo: TabRailInfo?
     private var style: TabRailStyle = .compact
     private var animationGeometryNeedsAccessibilityRefresh = false
@@ -28,10 +32,15 @@ class TabRailWindow: NSPanel {
 
     init(
         owner: TabRailOwner, workspaceId: WorkspaceDescriptor.ID, motionPolicy: MotionPolicy,
-        appInfoCache: AppInfoCache = AppInfoCache()
+        appInfoCache: AppInfoCache = AppInfoCache(), style: TabRailStyle = .compact
     ) {
         surfaceID = Self.surfaceID(workspaceId: workspaceId, owner: owner)
-        railView = TabRailView(frame: .zero, motionPolicy: motionPolicy, appInfoCache: appInfoCache)
+        self.motionPolicy = motionPolicy
+        self.appInfoCache = appInfoCache
+        self.style = style
+        railView = Self.makeContentView(
+            for: style, frame: .zero, motionPolicy: motionPolicy, appInfoCache: appInfoCache
+        )
         hoverCard = TabRailHoverCardWindow()
 
         omniwm_window_manager_begin_coordinator_capture()
@@ -56,31 +65,17 @@ class TabRailWindow: NSPanel {
         isReleasedWhenClosed = false
         omniwm_window_manager_end_coordinator_capture()
 
-        railView.onSelect = { [weak self] visualIndex in
-            guard let self, let currentInfo else { return }
-            let token = currentInfo.tabs.first(where: { $0.visualIndex == visualIndex })?.token
-            self.onSelect?(currentInfo, visualIndex, token)
-        }
-        railView.onDrag = { [weak self] event, location in
-            self?.forwardDrag(event, at: location)
-        }
-        railView.acceptsDrags = { [weak self] in
-            guard let self, let currentInfo else { return false }
-            return acceptsDrags(currentInfo)
-        }
-        railView.onHoverChange = { [weak self] tab, itemRect in
-            self?.updateHoverCard(tab: tab, itemRect: itemRect)
-        }
+        connect(railView)
         contentView = railView
 
         accessibilityDisplayObserver = NotificationCenter.default.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
             object: nil,
             queue: .main
-        ) { [weak railView, weak hoverCard] _ in
-            Task { @MainActor [weak railView, weak hoverCard] in
-                railView?.refreshAppearance()
-                hoverCard?.refreshAppearance()
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.railView.refreshAppearance()
+                self?.hoverCard.refreshAppearance()
             }
         }
     }
@@ -131,9 +126,15 @@ class TabRailWindow: NSPanel {
     }
 
     func update(info: TabRailInfo, forceOrdering: Bool, style: TabRailStyle = .compact) {
-        let frame = TabRailPlacement.frame(
-            for: info.visibleTileFrame, tabCount: info.tabCount, style: style, displayFrame: info.displayFrame
+        let placement = TabRailPlacement.placement(
+            tileFrame: info.tileFrame, visibleTileFrame: info.visibleTileFrame,
+            tabCount: info.tabCount, style: style, displayFrame: info.displayFrame
         )
+        let frame = placement.windowFrame
+        if style.edge != self.style.edge {
+            replaceContentView(for: style)
+        }
+        let barGeometryChanged = setBarGeometry(placement, style: style)
         let placedFrame = appliedFrame
         let settledFrame = Self.appKitPlacement(of: frame)
         let needsPlacement = lastFrame != settledFrame || placedFrame != settledFrame
@@ -162,7 +163,7 @@ class TabRailWindow: NSPanel {
         }
         railView.update(tabs: info.normalizedTabs, activeVisualIndex: clampedActiveVisualIndex, style: style)
 
-        if animationGeometryNeedsAccessibilityRefresh || placedFrame != settledFrame {
+        if animationGeometryNeedsAccessibilityRefresh || placedFrame != settledFrame || barGeometryChanged {
             railView.refreshAccessibilityFrames()
         }
         animationGeometryNeedsAccessibilityRefresh = false
@@ -183,11 +184,16 @@ class TabRailWindow: NSPanel {
     func updateAnimationGeometry(_ command: TabRailGeometryCommand) {
         guard let currentInfo, currentInfo.key == command.key else { return }
         visibleTileFrame = command.visibleTileFrame
-        let target = TabRailPlacement.frame(
-            for: Self.appKitPlacement(of: command.visibleTileFrame),
+        let placementVisibleFrame = style.edge == .top
+            ? command.visibleTileFrame : Self.appKitPlacement(of: command.visibleTileFrame)
+        let placement = TabRailPlacement.placement(
+            tileFrame: command.tileFrame, visibleTileFrame: placementVisibleFrame,
             tabCount: currentInfo.tabCount, style: style, displayFrame: command.displayFrame
         )
-        let frame = Self.appKitPlacement(of: target)
+        if setBarGeometry(placement, style: style) {
+            animationGeometryNeedsAccessibilityRefresh = true
+        }
+        let frame = Self.appKitPlacement(of: placement.windowFrame)
         guard frame.width > 1, frame.height > 1 else {
             dismissHover()
             orderOutOfWindowServer()
@@ -287,28 +293,6 @@ class TabRailWindow: NSPanel {
         hoverCard.hide()
     }
 
-    private func updateHoverCard(tab: TabRailTabInfo?, itemRect: CGRect?) {
-        guard let tab, let itemRect, let currentInfo, isOrderedIn else {
-            hoverCard.hide()
-            return
-        }
-        let screenFrame = screen?.visibleFrame
-            ?? NSScreen.screens.first(where: { $0.frame.intersects(appliedFrame) })?.visibleFrame
-            ?? NSScreen.main?.visibleFrame
-        guard let screenFrame else {
-            hoverCard.hide()
-            return
-        }
-        let cardFrame = TabRailHoverCardPlacement.frame(
-            railFrame: lastFrame ?? appliedFrame,
-            itemRect: itemRect,
-            cardSize: TabRailMetrics.hoverCardSize,
-            visibleFrame: screenFrame,
-            gap: TabRailMetrics.hoverCardGap
-        )
-        hoverCard.show(tab: tab, tabCount: currentInfo.tabCount, frame: cardFrame)
-    }
-
     private func syncSurfaceRegistration() {
         let currentWindowNumber = windowNumber
         guard currentWindowNumber > 0 else {
@@ -362,10 +346,119 @@ extension TabRailWindow {
         }
     }
 
+    func isLevel(with point: CGPoint, atTopOf workingFrame: CGRect) -> Bool {
+        guard isOrderedIn else { return false }
+        let frame = appliedFrame
+        return frame.maxY > workingFrame.maxY - frame.height && point.y >= frame.minY && point.y <= workingFrame.maxY
+    }
+
+    func covers(_ point: CGPoint) -> Bool {
+        isOrderedIn && appliedFrame.contains(point)
+    }
+
     func dragTarget(at point: CGPoint) -> (token: WindowToken, visualIndex: Int)? {
         guard isOrderedIn else { return nil }
         let frame = appliedFrame
         guard frame.contains(point) else { return nil }
         return railView.dragTarget(at: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY))
+    }
+
+    @discardableResult
+    private func setBarGeometry(_ placement: TabRailPlacementResult, style: TabRailStyle) -> Bool {
+        let previousBarFrame = barFrame
+        let previousClipOrigin = barClipOrigin
+        barFrame = placement.barFrame
+        guard style.edge == .top else {
+            barClipOrigin = .zero
+            return false
+        }
+        let panelOrigin = Self.appKitPlacement(of: placement.windowFrame).origin
+        let barOrigin = Self.appKitPlacement(of: placement.barFrame).origin
+        barClipOrigin = placement.windowFrame.isEmpty ? .zero : CGPoint(
+            x: panelOrigin.x - barOrigin.x,
+            y: panelOrigin.y - barOrigin.y
+        )
+        let clipChanged = barClipOrigin != previousClipOrigin
+        if clipChanged || barFrame.width != previousBarFrame.width || self.style.edge != style.edge,
+           let bar = railView as? TabBarView
+        {
+            bar.performWithoutAccessibilityGeometryUpdates {
+                bar.setBarGeometry(barWidth: barFrame.width, clipOrigin: barClipOrigin)
+            }
+        }
+        return clipChanged || barFrame != previousBarFrame
+    }
+
+    private func connect(_ view: any TabRailContentView) {
+        view.onSelect = { [weak self] visualIndex in
+            guard let self, let currentInfo else { return }
+            let token = currentInfo.tabs.first(where: { $0.visualIndex == visualIndex })?.token
+            self.onSelect?(currentInfo, visualIndex, token)
+        }
+        view.onDrag = { [weak self] event, location in
+            self?.forwardDrag(event, at: location)
+        }
+        view.acceptsDrags = { [weak self] in
+            guard let self, let currentInfo else { return false }
+            return acceptsDrags(currentInfo)
+        }
+        view.onHoverChange = { [weak self] tab, itemRect in
+            self?.updateHoverCard(tab: tab, itemRect: itemRect)
+        }
+    }
+
+    private static func makeContentView(
+        for style: TabRailStyle, frame: CGRect, motionPolicy: MotionPolicy, appInfoCache: AppInfoCache
+    ) -> any TabRailContentView {
+        switch style.edge {
+        case .top:
+            TabBarView(frame: frame, appInfoCache: appInfoCache)
+        case .left:
+            TabRailView(frame: frame, motionPolicy: motionPolicy, appInfoCache: appInfoCache)
+        }
+    }
+
+    private func replaceContentView(for style: TabRailStyle) {
+        dismissHover()
+        let view = Self.makeContentView(
+            for: style, frame: CGRect(origin: .zero, size: frame.size),
+            motionPolicy: motionPolicy, appInfoCache: appInfoCache
+        )
+        connect(view)
+        railView = view
+        contentView = view
+    }
+
+    private func updateHoverCard(tab: TabRailTabInfo?, itemRect: CGRect?) {
+        guard let tab, let itemRect, let currentInfo, isOrderedIn else {
+            hoverCard.hide()
+            return
+        }
+        let screenFrame = screen?.visibleFrame
+            ?? NSScreen.screens.first(where: { $0.frame.intersects(appliedFrame) })?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+        guard let screenFrame else {
+            hoverCard.hide()
+            return
+        }
+        let cardSize = TabRailMetrics.hoverCardSize
+        let cardFrame = if style.edge == .top {
+            TabRailHoverCardPlacement.frameBelow(
+                barFrame: barFrame,
+                itemRect: itemRect.offsetBy(dx: barClipOrigin.x, dy: barClipOrigin.y),
+                cardSize: cardSize,
+                visibleFrame: screenFrame,
+                gap: TabRailMetrics.hoverCardGap
+            )
+        } else {
+            TabRailHoverCardPlacement.frame(
+                railFrame: lastFrame ?? appliedFrame,
+                itemRect: itemRect,
+                cardSize: cardSize,
+                visibleFrame: screenFrame,
+                gap: TabRailMetrics.hoverCardGap
+            )
+        }
+        hoverCard.show(tab: tab, tabCount: currentInfo.tabCount, frame: cardFrame)
     }
 }

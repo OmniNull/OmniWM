@@ -55,6 +55,7 @@ final class DwindleResizeCommandContractTests: XCTestCase {
         ]
 
         XCTAssertEqual(Set(expected.map(\.command)).count, expected.count)
+        let plan = HotkeyCenter.registrationPlan(for: ActionCatalog.defaultHotkeyBindings())
         for action in expected {
             let spec = try XCTUnwrap(ActionCatalog.spec(for: action.id))
             XCTAssertEqual(spec.command, action.command)
@@ -63,8 +64,19 @@ final class DwindleResizeCommandContractTests: XCTestCase {
             XCTAssertEqual(spec.visibility, .advanced)
             XCTAssertEqual(spec.layoutCompatibility, .dwindle)
             XCTAssertEqual(spec.defaultBinding, .unassigned)
+            XCTAssertNil(plan.failures[action.command])
+            XCTAssertFalse(plan.registrations.contains { $0.command == action.command })
             XCTAssertEqual(spec.ipcCommandName, action.ipcCommandName)
         }
+    }
+
+    func testExplicitAxisResizeBindingRegisters() throws {
+        let shortcut = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("Hyper+Minus"))
+        let binding = try XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: "resizeShrink.horizontal", binding: shortcut))
+        let plan = HotkeyCenter.registrationPlan(for: [binding])
+        XCTAssertNil(plan.failures[binding.command])
+        XCTAssertEqual(plan.registrations.map(\.command), [binding.command])
+        XCTAssertEqual(plan.registrations.map(\.binding), [shortcut])
     }
 
     func testDirectionalResizeActionIDsAreAbsent() {

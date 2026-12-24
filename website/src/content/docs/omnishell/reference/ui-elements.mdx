@@ -45,6 +45,7 @@ ui.row{ gap = 8, pad = 10, radius = 12, fill = "surface",
 | `font` | `system`, or the family name of a font in the style's `fonts/` folder, for example `"Space Grotesk"`; unknown names use the system font and are logged once. `filled = true` sets the font's `FILL` axis; with Material Symbols, `text` is an icon name. |
 | `size`, `weight`, `color` | Explicit font size in points, font weight, and [color](/omnishell/reference/layout-styling/#api-color). |
 | `maxWidth`, `lines` | Bound text width and line count; without explicit limits text uses its measured size. |
+| `fontSmoothing` | Whether CoreText font smoothing is enabled while rasterizing the text. Defaults to `true`; set `false` for lighter, sharper glyphs in small labels. |
 | `reserve` | Measure a stable placeholder string instead of the displayed text, for example `reserve = "00:00:00"` for a clock. |
 | `ui.symbol.name` | An SF Symbol name, with optional `size`, `weight`, and `color`. |
 | `ui.icon.app`, `window`, `pid` | An app bundle ID, opaque managed-window ID, or process ID. Use one identity source per icon; `placeholder` supplies a fallback symbol and `color` a tint. |

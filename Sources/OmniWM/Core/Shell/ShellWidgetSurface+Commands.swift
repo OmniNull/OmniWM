@@ -40,13 +40,13 @@ extension ShellWidgetSurface {
             case let .setPaint(handle, paint):
                 trackMask(handle, masks: paint.masks)
                 commands.append(paintCommand(handle, paint))
-            case let .setText(handle, id, style, color, maxWidth, lines):
+            case let .setText(handle, id, style, color, maxWidth, lines, fontSmoothing):
                 if layout.core.kind(of: handle) == .input { continue }
-                commands.append(textCommand(
-                    handle,
-                    text: text,
-                    content: .init(id: id, style: style, color: color, maxWidth: maxWidth, lines: lines)
-                ))
+                let content = TextPatch(
+                    id: id, style: style, color: color, maxWidth: maxWidth, lines: lines,
+                    fontSmoothing: fontSmoothing
+                )
+                commands.append(textCommand(handle, text: text, content: content))
             case let .setScroll(handle, offset, vertical):
                 commands.append(.scroll(slot: handle.slot, origin: Self.scrollOrigin(offset, vertical: vertical)))
             case let .setPath(handle):
@@ -86,6 +86,7 @@ extension ShellWidgetSurface {
         let color: Color
         let maxWidth: Float
         let lines: UInt8
+        let fontSmoothing: Bool
     }
 
     func textCommand(_ handle: ElementHandle, text: ShellTextStore, content: TextPatch) -> ShellLayerCommand {
@@ -97,6 +98,7 @@ extension ShellWidgetSurface {
             color: palette.color(content.color, default: .foreground),
             maxWidth: CGFloat(content.maxWidth),
             lines: Int(content.lines),
+            fontSmoothing: content.fontSmoothing,
             animation: animation(for: handle)
         )
     }

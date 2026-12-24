@@ -8,6 +8,10 @@ enum TabRailMode: String, Codable, CaseIterable, Equatable, Sendable {
     case overlay
     case hidden
 
+    func effective(at position: TabRailPosition) -> TabRailMode {
+        self == .overlay && position == .top ? .reserved : self
+    }
+
     func reservedWidth(for style: TabRailStyle) -> CGFloat {
         self == .reserved ? style.reservedWidth : 0
     }

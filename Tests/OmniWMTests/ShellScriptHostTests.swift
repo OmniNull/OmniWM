@@ -561,6 +561,23 @@ final class ShellScriptHostTests: XCTestCase {
         XCTAssertEqual(ShellTextStyle.symbolSize(for: expected), 15)
     }
 
+    func testTextFontSmoothingDefaultsOnAndCanBeDisabled() throws {
+        let script = try Script("""
+        function render(ctx)
+            return ui.row{
+                ui.text{ text = "default" },
+                ui.text{ text = "crisp", fontSmoothing = false },
+                ui.text{ text = "smoothed", fontSmoothing = true },
+            }
+        end
+        """)
+        XCTAssertEqual(script.render().status, OMNI_OK, script.message)
+        let nodes = decode(script.output)
+        XCTAssertTrue(nodes[1].content.fontSmoothing)
+        XCTAssertFalse(nodes[2].content.fontSmoothing)
+        XCTAssertTrue(nodes[3].content.fontSmoothing)
+    }
+
     func testStyleFontsUseUncompressedSFNT() throws {
         let styles = try ShellStyleFixture.names().map { try ShellStyleFixture.source($0) }
         let styleFonts = styles.flatMap { ShellFontLibrary.files(in: $0.appendingPathComponent("fonts")) }

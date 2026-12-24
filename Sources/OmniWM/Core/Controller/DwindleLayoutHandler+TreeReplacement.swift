@@ -140,6 +140,7 @@ extension DwindleLayoutHandler {
         )
         let probe = DwindleLayoutEngine()
         probe.tabRailWidth = engine.tabRailWidth
+        probe.tabRailEdge = engine.tabRailEdge
         for member in candidate.members {
             probe.updateWindowConstraints(
                 for: member.token, constraints: refresh.cachedLayoutConstraints(for: member.token, bounds: bounds)

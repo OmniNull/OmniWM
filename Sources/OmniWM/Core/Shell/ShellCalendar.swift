@@ -150,7 +150,60 @@ extension ShellCalendarEvent {
     }
 }
 
+struct CalendarChoices: Sendable {
+    struct Item: Identifiable, Sendable {
+        let id: String
+        let title: String
+        let account: String
+        let color: CGColor?
+
+        static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
+            let accountOrder = lhs.account.localizedStandardCompare(rhs.account)
+            if accountOrder != .orderedSame { return accountOrder == .orderedAscending }
+            let titleOrder = lhs.title.localizedStandardCompare(rhs.title)
+            return titleOrder == .orderedSame ? lhs.id < rhs.id : titleOrder == .orderedAscending
+        }
+    }
+
+    let access: EKAuthorizationStatus
+    let calendars: [Item]
+}
+
 extension CalendarReader {
+    static func withVisibleCalendars<Source>(
+        _ calendars: @autoclosure () -> [Source], hiding hidden: Set<String>, id: (Source) -> String,
+        perform: ([Source]?) -> Void
+    ) {
+        guard !hidden.isEmpty else { return perform(nil) }
+        let available = calendars()
+        let visible = available.filter { !hidden.contains(id($0)) }
+        guard !visible.isEmpty else { return }
+        perform(visible.count == available.count ? nil : visible)
+    }
+
+    static func month(
+        _ month: DateInterval,
+        now: Date,
+        marked: Set<Int>,
+        calendar: Calendar
+    ) -> ShellCalendarMonth {
+        let title = DateFormatter()
+        title.setLocalizedDateFormatFromTemplate("MMMM y")
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let first = calendar.firstWeekday - 1
+        let weekday = calendar.component(.weekday, from: month.start) - 1
+        return ShellCalendarMonth(
+            title: title.string(from: month.start),
+            year: calendar.component(.year, from: month.start),
+            month: calendar.component(.month, from: month.start),
+            days: calendar.range(of: .day, in: .month, for: month.start)?.count ?? 0,
+            offset: (weekday - first + 7) % 7,
+            today: month.contains(now) ? calendar.component(.day, from: now) : 0,
+            weekdays: Array(symbols[first...] + symbols[..<first]),
+            marked: marked.sorted()
+        )
+    }
+
     nonisolated static func name(of status: EKAuthorizationStatus) -> String {
         switch status {
         case .fullAccess: "full"
@@ -165,9 +218,19 @@ extension CalendarReader {
     struct Operations: Sendable {
         let eventAccess: @Sendable () -> EKAuthorizationStatus
         let reminderAccess: @Sendable () -> EKAuthorizationStatus
-        let events: @Sendable (DateInterval) -> [ShellCalendarEvent]
+        let calendarIDs: @Sendable () -> [String]
+        let events: @Sendable (DateInterval, [String]?) -> [ShellCalendarEvent]
         let reminders: @Sendable (DateInterval?) async -> ShellReminders
         let saveReminder: @Sendable (ShellReminderDraft) throws -> Void
+
+        func eventValues(
+            in interval: DateInterval, ids: [String]?, after threshold: TimeInterval, limit: Int
+        ) -> [ShellCalendarEvent] {
+            Array(events(interval, ids).filter {
+                $0.end > interval.start.timeIntervalSince1970 && $0.start < interval.end.timeIntervalSince1970
+                    && $0.end > threshold
+            }.sorted { $0.start < $1.start }.prefix(limit))
+        }
     }
 
     static func markedDays(_ events: [ShellCalendarEvent], in month: DateInterval, calendar: Calendar) -> Set<Int> {

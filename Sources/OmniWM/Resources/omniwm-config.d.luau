@@ -45,6 +45,7 @@ export type OmniWMSettings = {
     appearance: {
         tabRailAppIcons: boolean?,
         tabRailMode: ("reserved" | "overlay" | "hidden")?,
+        tabRailPosition: ("left" | "top")?,
     }?,
     borders: {
         aboveWindows: boolean?,
@@ -143,6 +144,7 @@ export type OmniWMSettings = {
     dwindle: {
         defaultSplitRatio: number?,
         moveToRootStable: boolean?,
+        resizeStepPercent: number?,
         singleWindowFit: string?,
         smartSplit: boolean?,
         splitWidthMultiplier: number?,

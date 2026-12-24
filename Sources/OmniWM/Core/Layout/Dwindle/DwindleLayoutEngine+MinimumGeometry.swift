@@ -106,7 +106,10 @@ extension DwindleLayoutEngine {
             result.height = max(result.height, minimum.height)
         }
         if visibleCount > 1 {
-            result.width += tabRailWidth
+            switch tabRailEdge {
+            case .left: result.width += tabRailWidth
+            case .top: result.height += tabRailWidth
+            }
         }
         return result
     }

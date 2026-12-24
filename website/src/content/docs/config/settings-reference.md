@@ -212,6 +212,9 @@ Options for the Dwindle (BSP) layout.
 | `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`) or `WIDTHxHEIGHT` (no span mode in Dwindle). |
 | `useGlobalGaps` | boolean | `true` | Uses the [`gaps`](#gaps) values; when `false`, the inner gap comes from a per-monitor `innerGap` override (falling back to `gaps.size`), clamped to the same 0–64 range as `gaps.size`. |
 | `moveToRootStable` | boolean | `true` | Keeps a window on the same screen side when moving it to the root. |
+| `resizeStepPercent` *(optional)* | integer | `5` | Increment for Dwindle grow/shrink actions in percentage points, clamped to 1–100. |
+
+Use **Settings → Layouts → Dwindle → Resize Increment** to change the step for axis, focused-window and directional resizing. Dwindle resize shortcuts start unassigned. Assign them in **Settings → Keyboard Shortcuts**.
 
 ## borders
 
@@ -638,15 +641,17 @@ Appearance of OmniWM's own UI.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. The rail is 28 points wide instead of 10, which each tab group reserves in `"reserved"` mode; crowded rails scroll vertically. |
+| `tabRailPosition` *(optional)* | string | `"left"` | Where tab rails sit in Niri and Dwindle. `"left"` keeps the rail at the windows' leading edge. `"top"` draws a bar across the top of each tab group with a tab per window showing its app icon and title; the tabs share the bar's width, and tabs too narrow for a title show only the icon. Without Screen Recording permission, a tab shows the app name unless OmniWM already read the title through Accessibility, for example for an app rule that matches titles. The bar is 28 points tall and takes 32 points above the windows, including a 4-point gap. It never covers them, so `tabRailMode = "overlay"` works like `"reserved"` here; `"hidden"` draws no bar. The bar hides while the active tab is fullscreen, or maximized in Niri. `tabRailAppIcons` only affects the left rail. |
 | `tabRailMode` *(optional)* | string | `"reserved"` | How tab rails use the screen in Niri and Dwindle. `"reserved"` gives the rail its own strip beside the windows. `"overlay"` reserves no width and draws the rail over the windows' leading edge, where it takes clicks and hover in its first 10 points and up to 12 points to the left of the window, which can cover a neighbouring window when gaps are zero (with `tabRailAppIcons`, 28 points over the window and none beside it). Clicking the grouped window can briefly raise it above the rail until OmniWM puts the rail back on top. `"hidden"` reserves no width and draws no rail; tabs switch with the keyboard, a shell bar can still show tabbed Niri columns, and clicking a tab, pulling a tab out by its rail entry and dropping a window onto a Dwindle group aren't available. |
 
-The **Tab Rails** picker and the **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** control the same options. Changes apply live without restarting.
+The **Tab Rails** and **Tab Rail Position** pickers and the **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** control the same options. Changes apply live without restarting.
 
 ```lua
 return {
     appearance = {
         tabRailAppIcons = true,
         tabRailMode = "overlay",
+        tabRailPosition = "left",
     },
 }
 ```

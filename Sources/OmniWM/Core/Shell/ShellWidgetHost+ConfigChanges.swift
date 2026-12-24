@@ -76,6 +76,7 @@ extension ShellWidgetHost {
 
     private func updateConfiguredWidgets(_ next: ShellConfig, from previous: ShellConfig) {
         feed?.setWeatherLocation(next.weather)
+        feed?.calendar?.setHiddenCalendars(next.hiddenCalendars)
         for state in widgets.values where next.widgetSettings[state.name] != previous.widgetSettings[state.name] {
             state.mailbox?.yield(.settings(next.widgetSettings[state.name] ?? []))
             guard state.isBarComponent else { continue }

@@ -4,6 +4,23 @@
 import Foundation
 
 extension NiriContainer {
+    func resolveAndCacheHeight(
+        workingAreaHeight: CGFloat,
+        gaps: CGFloat,
+        contentInset: CGFloat = 0
+    ) {
+        if let liveSlotSpan, liveSlotSpan.orientation == .vertical {
+            cachedHeight = liveSlotSpan.span
+            return
+        }
+        cachedHeight = resolvedHeightPixels(
+            isFullHeight ? .proportion(1) : height,
+            availableSpan: workingAreaHeight,
+            gaps: gaps,
+            contentInset: contentInset
+        )
+    }
+
     func cachedPrimarySpan(orientation: Monitor.Orientation) -> CGFloat {
         orientation == .horizontal ? cachedWidth : cachedHeight
     }
@@ -125,13 +142,14 @@ extension NiriContainer {
 
     func currentHeightForSizing(
         workingAreaHeight: CGFloat,
-        gaps: CGFloat
+        gaps: CGFloat,
+        contentInset: CGFloat = 0
     ) -> CGFloat {
         if let targetHeight {
             return targetHeight
         }
         if cachedHeight <= 0 {
-            resolveAndCacheHeight(workingAreaHeight: workingAreaHeight, gaps: gaps)
+            resolveAndCacheHeight(workingAreaHeight: workingAreaHeight, gaps: gaps, contentInset: contentInset)
         }
 
         return cachedHeight
@@ -155,9 +173,16 @@ extension NiriContainer {
     func resolvedHeightPixels(
         _ height: ProportionalSize,
         availableSpan: CGFloat,
-        gaps: CGFloat
+        gaps: CGFloat,
+        contentInset: CGFloat
     ) -> CGFloat {
-        resolvedPrimarySpan(height, orientation: .vertical, availableSpace: availableSpan, gaps: gaps)
+        resolvedPrimarySpan(
+            height,
+            orientation: .vertical,
+            availableSpace: availableSpan,
+            gaps: gaps,
+            contentInset: contentInset
+        )
     }
 
     func nextHeightPresetIndex(
@@ -165,14 +190,16 @@ extension NiriContainer {
         currentHeight: CGFloat,
         presets: [PresetSize],
         availableSpan: CGFloat,
-        gaps: CGFloat
+        gaps: CGFloat,
+        contentInset: CGFloat = 0
     ) -> Int {
         if forwards {
             return presets.firstIndex { preset in
                 currentHeight + 1 < resolvedHeightPixels(
                     preset.asProportionalSize,
                     availableSpan: availableSpan,
-                    gaps: gaps
+                    gaps: gaps,
+                    contentInset: contentInset
                 )
             } ?? 0
         } else {
@@ -180,7 +207,8 @@ extension NiriContainer {
                 resolvedHeightPixels(
                     preset.asProportionalSize,
                     availableSpan: availableSpan,
-                    gaps: gaps
+                    gaps: gaps,
+                    contentInset: contentInset
                 ) + 1 < currentHeight
             } ?? (presets.count - 1)
         }

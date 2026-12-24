@@ -50,7 +50,8 @@ extension SettingsExport {
             clipboard: Clipboard.defaults(),
             quakeTerminal: QuakeTerminal.defaults(),
             tabRailAppIcons: false,
-            tabRailMode: .reserved
+            tabRailMode: .reserved,
+            tabRailPosition: .left
         )
     }
 }
@@ -148,7 +149,8 @@ extension SettingsExport.Dwindle {
             splitWidthMultiplier: 1.0,
             singleWindowFit: .fullScreen,
             useGlobalGaps: true,
-            moveToRootStable: true
+            moveToRootStable: true,
+            resizeStepPercent: BuiltInSettingsDefaults.dwindleResizeStepPercent
         )
     }
 }
