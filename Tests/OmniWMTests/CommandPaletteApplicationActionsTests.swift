@@ -223,7 +223,7 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
             XCTAssertEqual(data(fixture).rows.map(\.title), ["Uninstall App…"])
             XCTAssertTrue(recorder.uninstallRequests.isEmpty)
             try key(fixture, kVK_Return, "\r")
-            await fulfillment(of: [recorder.uninstallRequested], timeout: 2)
+            await fulfillment(of: [recorder.uninstallRequested], timeout: failureBound)
             XCTAssertEqual(recorder.uninstallRequests, [apps[0].bundleURL])
             XCTAssertEqual(recorder.prompts, [apps[0].bundleURL])
             XCTAssertTrue(recorder.opened.isEmpty)
@@ -252,14 +252,14 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
             )
             palette.updatePaletteQuery("uninstall")
             palette.performApplicationAction()
-            await fulfillment(of: [started], timeout: 2)
+            await fulfillment(of: [started], timeout: failureBound)
             switch change {
             case .none: break
             case .focusLost: recorder.frontmost = nil
             case .newSession: palette.resetLauncherState(settings: fixture.controller.settings)
             }
             try XCTUnwrap(recorder.resumeScan).resume()
-            await fulfillment(of: [recorder.uninstallRequested], timeout: 2)
+            await fulfillment(of: [recorder.uninstallRequested], timeout: failureBound)
             XCTAssertEqual(recorder.prompts, change == .none ? [apps[0].bundleURL] : [])
             XCTAssertEqual(recorder.restored, change == .none ? [recorder.ownPID] : [])
         }
@@ -282,7 +282,7 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
             if !remainsFrontmost { recorder.ownPID = -1 }
             recorder.quitDuringReview = !originalRunning
             try key(fixture, kVK_Return, "\r")
-            await fulfillment(of: [recorder.uninstallRequested], timeout: 2)
+            await fulfillment(of: [recorder.uninstallRequested], timeout: failureBound)
             XCTAssertEqual(
                 recorder.restored,
                 cancel && remainsFrontmost && originalRunning ? [NSRunningApplication.current.processIdentifier] : []
