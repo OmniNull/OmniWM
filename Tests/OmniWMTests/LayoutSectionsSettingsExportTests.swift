@@ -116,6 +116,7 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
         XCTAssertNil(decoded.dwindle.resizeStepPercent)
 
         let settings = DwindlePreferences(gaps: GapSettings())
+        settings.resizeStepPercent = 12
         settings.apply(decoded.dwindle)
         XCTAssertEqual(settings.resizeStepPercent, 5)
         XCTAssertEqual(settings.resizeStepRatio, 0.1, accuracy: 0.0001)
