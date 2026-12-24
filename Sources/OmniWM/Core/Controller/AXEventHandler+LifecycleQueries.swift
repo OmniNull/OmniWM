@@ -448,15 +448,18 @@ extension AXEventHandler {
         return lifecycleQueries.active.map(matches) == true || lifecycleQueries.pending.contains(where: matches)
     }
 
-    func hasPendingLifecycleDestruction(_ token: WindowToken) -> Bool {
-        guard let windowId = UInt32(exactly: token.windowId), let controller,
-              let entry = controller.workspaceManager.entry(for: token), let entryAXRef = entry.axRef
-        else { return false }
-        let handle = controller.workspaceManager.handle(for: token)
-        func matches(_ request: LifecycleQuery) -> Bool {
-            guard let identity = request.destructionIdentity else { return false }
-            return identity.token == token && identity.handle === handle
-                && CFEqual(identity.axRef?.element, entryAXRef.element)
+    func hasPendingLifecycleDestruction(_ token: WindowToken, closeOnly: Bool = false) -> Bool {
+        guard let windowId = UInt32(exactly: token.windowId) else { return false }
+        func matches(_ request: borrowing LifecycleQuery) -> Bool {
+            guard request.windowId == windowId else { return false }
+            if closeOnly, case .spaceDestroyed = request.kind { return false }
+            guard let identity = request.destructionIdentity, identity.token == token,
+                  let manager = controller?.workspaceManager, identity.handle === manager.handle(for: token)
+            else { return false }
+            return manager.withEntry(token) { entry in
+                guard let axRef = entry.axRef else { return false }
+                return CFEqual(identity.axRef?.element, axRef.element)
+            } == true
         }
         return lifecycleQueries.destructionProbes[windowId].map { matches($0.request) } == true
             || lifecycleQueries.active.map(matches) == true || lifecycleQueries.pending.contains(where: matches)
