@@ -95,7 +95,17 @@ struct SettingsLuauDocument {
         fields[path]?.literal == true
     }
 
+    // Older readers reject the entire profile if the Dwindle increment is present.
+    static func forWriting(_ export: SettingsExport) -> SettingsExport {
+        var result = export
+        if result.dwindle.resizeStepPercent == BuiltInSettingsDefaults.dwindleResizeStepPercent {
+            result.dwindle.resizeStepPercent = nil
+        }
+        return result
+    }
+
     static func initialSource(_ export: SettingsExport) throws -> Data {
+        let export = forWriting(export)
         guard case let .record(fields) = try SettingsLuauValue.fields(of: export) else {
             throw SettingsLuauError(message: "Expected a settings table.")
         }

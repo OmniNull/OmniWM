@@ -68,7 +68,8 @@ final class DwindlePreferences {
             singleWindowFit: singleWindowFit,
             useGlobalGaps: useGlobalGaps,
             moveToRootStable: moveToRootStable,
-            resizeStepPercent: resizeStepPercent
+            resizeStepPercent: resizeStepPercent == BuiltInSettingsDefaults.dwindleResizeStepPercent
+                ? nil : resizeStepPercent
         )
     }
 

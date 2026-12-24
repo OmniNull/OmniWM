@@ -45,8 +45,7 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
             "splitWidthMultiplier": .integer(1),
             "singleWindowFit": .string("fill"),
             "useGlobalGaps": .boolean(true),
-            "moveToRootStable": .boolean(true),
-            "resizeStepPercent": .integer(5)
+            "moveToRootStable": .boolean(true)
         ]))
         XCTAssertEqual(try SettingsLuauFixture.decode(data), defaults)
     }
@@ -113,10 +112,8 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
 
     @MainActor
     func testDwindleResizeIncrementDefaultsWhenOmittedAndClampsInSettings() throws {
-        let source = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
-        let omitted = try removing(key: "resizeStepPercent", from: "dwindle", in: source)
-        let decoded = try SettingsLuauFixture.decode(Data(omitted.utf8))
-        XCTAssertEqual(decoded.dwindle.resizeStepPercent, SettingsExport.Dwindle.defaults().resizeStepPercent)
+        let decoded = try SettingsLuauFixture.decode(SettingsLuauDocument.initialSource(.defaults()))
+        XCTAssertNil(decoded.dwindle.resizeStepPercent)
 
         let settings = DwindlePreferences(gaps: GapSettings())
         settings.apply(decoded.dwindle)
@@ -137,6 +134,30 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
         exported.resizeStepPercent = -1
         settings.apply(exported)
         XCTAssertEqual(settings.resizeStepPercent, 1)
+    }
+
+    @MainActor
+    func testDwindleIncrementIsOnlyWrittenForCustomSteps() throws {
+        let settings = DwindlePreferences(gaps: GapSettings())
+        var model = SettingsExport.defaults()
+        model.ipcEnabled = true
+        model.dwindle.resizeStepPercent = 5
+        let initial = try SettingsLuauDocument(SettingsLuauDocument.initialSource(model))
+        XCTAssertNil(initial.sourceValue["dwindle"]?["resizeStepPercent"])
+        XCTAssertEqual(initial.sourceValue["niri"]?["resizeStepPercent"], .integer(5))
+
+        settings.resizeStepPercent = 12
+        model.dwindle = settings.export()
+        let custom = try SettingsLuauDocument(initial.edit(from: initial.export, to: model).source)
+        XCTAssertEqual(custom.export.dwindle.resizeStepPercent, 12)
+        XCTAssertTrue(custom.export.ipcEnabled)
+
+        settings.resizeStepPercent = 5
+        model.dwindle = settings.export()
+        let reset = try SettingsLuauDocument(custom.edit(from: custom.export, to: model).source)
+        XCTAssertNil(reset.sourceValue["dwindle"]?["resizeStepPercent"])
+        XCTAssertTrue(reset.export.ipcEnabled)
+        XCTAssertEqual(reset.export, initial.export)
     }
 
     @MainActor

@@ -59,6 +59,31 @@ final class SettingsFilePersistenceTests: XCTestCase {
     }
 
     @MainActor
+    func testUnrelatedSaveRemovesPreviouslyWrittenDwindleDefault() throws {
+        let fixture = try makeFixture()
+        defer { fixture.remove() }
+        var model = SettingsExport.defaults()
+        model.dwindle.resizeStepPercent = 5
+        let file = settingsURL(in: fixture)
+        try SettingsLuauFixture.source(SettingsLuauFixture.fields(model)).write(to: file)
+        let settings = SettingsStore(
+            persistence: makePersistence(in: fixture),
+            runtimeState: RuntimeStateStore(directory: fixture.root.appendingPathComponent("state"), deferSaves: false),
+            autosaveEnabled: true
+        )
+        XCTAssertEqual(settings.dwindle.resizeStepPercent, 5)
+        settings.ipcEnabled = true
+        settings.flushNow()
+
+        let fields = try SettingsLuauFixture.fields(in: Data(contentsOf: file))
+        XCTAssertNil(fields["dwindle"]?["resizeStepPercent"])
+        XCTAssertEqual(fields["niri"]?["resizeStepPercent"], .integer(5))
+        let reloaded = makePersistence(in: fixture).loadOutcome()
+        XCTAssertNil(reloaded.notice)
+        XCTAssertEqual(reloaded.export?.ipcEnabled, true)
+    }
+
+    @MainActor
     func testSaveThroughAbsoluteSymlinkPreservesLinkTargetAndPermissions() throws {
         let fixture = try makeFixture()
         defer { fixture.remove() }
