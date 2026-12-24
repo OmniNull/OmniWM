@@ -18,6 +18,7 @@ final class CommandPaletteShellInteractionTests: XCTestCase {
         let firstID = fixture.palette.cachedShellRow(items[0]).id
         await drawn(shell) { shell.drawsPublishedList() && self.fullyVisible(shell, id: firstID) }
         let hoveredID = fixture.palette.cachedShellRow(items[1]).id
+        fixture.pointer.move()
         shell.surface.hover(at: try point(shell, id: hoveredID))
         XCTAssertEqual(fixture.palette.selectedItemID, .clipboard(items[1].id))
 

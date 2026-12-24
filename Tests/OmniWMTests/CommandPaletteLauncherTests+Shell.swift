@@ -164,6 +164,7 @@ extension CommandPaletteLauncherTests {
         )
 
         fixture.palette.selectLauncherItem(appSelection, activate: false)
+        fixture.pointer.move()
         fixture.palette.performShellCommand("highlight " + suggested.id)
         XCTAssertEqual(fixture.palette.selectedItemID, .application(.suggestions, app.id))
         fixture.palette.performShellCommand("highlight " + saved.id)
