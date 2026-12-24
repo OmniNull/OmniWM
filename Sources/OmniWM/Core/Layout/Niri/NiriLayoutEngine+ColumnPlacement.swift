@@ -306,7 +306,9 @@ extension NiriLayoutEngine {
         result: inout [WindowToken: CGRect]
     ) {
         let activeTab = column.column.isTabbed ? projectedActiveWindow(in: column) : nil
-        let clampRect = activeTab != nil && column.windows.count > 1 && renderStyle.tabIndicatorEdge == .top
+        let hasTopBar = activeTab != nil && column.windows.count > 1
+            && renderStyle.tabIndicatorEdge == .top && renderStyle.tabIndicatorWidth > 0
+        let clampRect = hasTopBar
             ? NiriContainerLayoutFrames.belowTopBar(visibility.visibleRect, reserve: renderStyle.tabIndicatorWidth)
             : visibility.visibleRect
         for window in column.windows {
@@ -322,7 +324,8 @@ extension NiriLayoutEngine {
                 from: baseFrame,
                 within: clampRect,
                 at: pass.context.time,
-                orientation: pass.context.orientation
+                orientation: pass.context.orientation,
+                staysBelowTopBar: hasTopBar
             ).roundedToPhysicalPixels(scale: pass.context.area.scale)
             guard NiriMonitorPlaneGeometry.overlaps(frame, pass.context.area.viewFrame) else { continue }
             result[window.token] = frame

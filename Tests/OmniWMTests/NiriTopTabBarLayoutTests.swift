@@ -4,6 +4,7 @@
 import CoreGraphics
 import Foundation
 @testable import OmniWM
+import QuartzCore
 import XCTest
 
 final class NiriTopTabBarLayoutTests: XCTestCase {
@@ -186,6 +187,71 @@ final class NiriTopTabBarLayoutTests: XCTestCase {
         XCTAssertEqual(frame.height, columnFrame.height - bar)
         XCTAssertGreaterThanOrEqual(columnFrame.height, minimumSpan + bar)
         XCTAssertLessThanOrEqual(columnFrame.height, maximumSpan + bar)
+    }
+
+    func testNiriShrinkingWindowStaysBelowTheTopBar() throws {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            for maximumHeight in [0, screen.height / 3] {
+                for initialGap in [0, gap] {
+                    let fixture = makeTabbedColumn(orientation: orientation)
+                    let before = try activeFrame(fixture, orientation: orientation, gap: initialGap)
+                    fixture.windows[0].constraints = WindowSizeConstraints(
+                        minSize: CGSize(width: 1, height: 1),
+                        maxSize: CGSize(width: 0, height: maximumHeight), isFixed: false
+                    )
+                    fixture.engine.updateTabIndicator(width: bar, edge: .top, motion: .disabled)
+                    let after = try activeFrame(fixture, orientation: orientation, gap: gap)
+                    XCTAssertGreaterThanOrEqual(before.height - after.height, bar)
+                    let active = try XCTUnwrap(fixture.engine.projectedActiveWindow(
+                        in: fixture.column, workspaceId: fixture.workspace
+                    ))
+                    XCTAssertTrue(fixture.engine.animateFilledSizeChanges(
+                        in: fixture.workspace, oldFrames: [active.token: before], newFrames: [active.token: after],
+                        motion: .enabled, orientation: orientation
+                    ))
+                    let spring = try XCTUnwrap(active.heightAnimation).animation
+                    XCTAssertGreaterThan(spring.duration, 0)
+                    for time in frameTimes(fixture, start: spring.startTime, duration: spring.duration) {
+                        let frame = try activeFrame(fixture, orientation: orientation, gap: gap, at: time)
+                        let column = try XCTUnwrap(fixture.column.frame)
+                        let label = "\(orientation) \(maximumHeight) gap \(initialGap) at \(time)"
+                        XCTAssertLessThanOrEqual(frame.maxY, after.maxY, label)
+                        XCTAssertGreaterThanOrEqual(frame.minY, column.minY, label)
+                        XCTAssertGreaterThanOrEqual(frame.minY, after.minY, label)
+                        XCTAssertGreaterThanOrEqual(frame.height, after.height, label)
+                    }
+                }
+            }
+        }
+    }
+
+    func testNiriTransferredWindowStaysBelowTheTopBar() throws {
+        for minimumHeight in [CGFloat(1), screen.height - gap] {
+            let fixture = makeTabbedColumn(orientation: .horizontal)
+            fixture.windows[0].constraints = WindowSizeConstraints(
+                minSize: CGSize(width: 1, height: minimumHeight), maxSize: .zero, isFixed: false
+            )
+            fixture.engine.updateTabIndicator(width: 0, edge: .top, motion: .disabled)
+            let before = try activeFrame(fixture, orientation: .horizontal, gap: 0)
+            fixture.engine.updateTabIndicator(width: bar, edge: .top, motion: .disabled)
+            let active = try XCTUnwrap(fixture.engine.projectedActiveWindow(
+                in: fixture.column, workspaceId: fixture.workspace
+            ))
+            XCTAssertEqual(active.renderedFrame, before)
+            let timing = SpringAnimation.UnitDecay(startTime: CACurrentMediaTime(), config: .niriWindowMovement)
+            active.beginTransferResize(timing: timing, curve: 0, orientation: .horizontal, crossing: nil)
+            XCTAssertNotNil(active.transferResize)
+            XCTAssertGreaterThan(timing.duration, 0)
+            let after = try activeFrame(fixture, orientation: .horizontal, gap: gap, at: .infinity)
+            XCTAssertGreaterThan(before.maxY, after.maxY)
+            for time in frameTimes(fixture, start: timing.startTime, duration: timing.duration) {
+                let frame = try activeFrame(fixture, orientation: .horizontal, gap: gap, at: time)
+                let column = try XCTUnwrap(fixture.column.frame)
+                let label = "\(minimumHeight) \(time)"
+                XCTAssertLessThanOrEqual(frame.maxY, after.maxY, label)
+                XCTAssertGreaterThanOrEqual(frame.minY, min(column.minY, after.minY), label)
+            }
+        }
     }
 
     func testNiriPositionSwitchRetargetsRunningAnimations() throws {
@@ -408,22 +474,29 @@ final class NiriTopTabBarLayoutTests: XCTestCase {
         return Fixture(engine: engine, workspace: workspace, column: column, windows: windows)
     }
 
+    private func frameTimes(_ fixture: Fixture, start: TimeInterval, duration: TimeInterval) -> [TimeInterval] {
+        let interval = 1 / fixture.engine.displayRefreshRate(in: fixture.workspace)
+        return Array(stride(from: start, to: start + duration, by: interval)) + [.infinity]
+    }
+
     private func activeFrame(
         _ fixture: Fixture,
         orientation: Monitor.Orientation,
-        gap: CGFloat
+        gap: CGFloat,
+        at time: TimeInterval? = nil
     ) throws -> CGRect {
         let active = try XCTUnwrap(fixture.engine.projectedActiveWindow(
             in: fixture.column, workspaceId: fixture.workspace
         ))
-        let frames = fixture.engine.calculateLayout(
+        let frames = fixture.engine.calculateLayoutWithVisibility(
             state: ViewportState(selectedNodeId: active.id),
             workspaceId: fixture.workspace,
             monitorFrame: screen,
             gaps: (horizontal: gap, vertical: gap),
             orientation: orientation,
+            animationTime: time,
             excludedTokens: fixture.engine.projectionExclusions(in: fixture.workspace)
-        )
+        ).frames
         return try XCTUnwrap(frames[active.token])
     }
 }

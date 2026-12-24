@@ -728,7 +728,13 @@ final class NiriLiveStackModeTests: XCTestCase {
         let drawn = CGRect(x: 0, y: 0, width: 400, height: 500 + delta)
         let predicted = CGRect(x: 0, y: 0, width: 400, height: 400)
 
-        let newFrames = [token: window.animatedFrame(from: predicted, within: drawn, at: now, orientation: .horizontal)]
+        let newFrames = [token: window.animatedFrame(
+            from: predicted,
+            within: drawn,
+            at: now,
+            orientation: .horizontal,
+            staysBelowTopBar: false
+        )]
         XCTAssertEqual(newFrames, [token: CGRect(
             x: predicted.minX, y: predicted.minY, width: predicted.width, height: predicted.height + delta
         )])
@@ -823,11 +829,18 @@ final class NiriLiveStackModeTests: XCTestCase {
             window.animateWidthFrom(delta: oldWidth - settled.width, clock: nil, animated: true)
             let spring = try XCTUnwrap(window.widthAnimation).animation
             let start = window.animatedFrame(
-                from: settled, within: bounds, at: spring.startTime, orientation: orientation
+                from: settled, within: bounds, at: spring.startTime, orientation: orientation,
+                staysBelowTopBar: false
             )
             XCTAssertEqual(start, CGRect(x: settled.minX, y: settled.minY, width: oldWidth, height: settled.height))
             XCTAssertEqual(
-                window.animatedFrame(from: settled, within: bounds, at: .infinity, orientation: orientation),
+                window.animatedFrame(
+                    from: settled,
+                    within: bounds,
+                    at: .infinity,
+                    orientation: orientation,
+                    staysBelowTopBar: false
+                ),
                 settled
             )
             window.stopMoveAnimations()

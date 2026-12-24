@@ -147,6 +147,22 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
         }
     }
 
+    func testEdgePictureOfAShrinkingTabStaysBelowTheTopBar() throws {
+        let neighbor = display.offsetBy(dx: display.width, dy: 0)
+        let engine = NiriLayoutEngine()
+        engine.renderStyle.tabIndicatorEdge = .top
+        engine.renderStyle.tabIndicatorWidth = TabBarMetrics.reservedHeight
+        let span = display.width / 2
+        let result = layout(
+            ready: [], parked: [], position: display.width - span / 2, tokens: [first, second], tabbed: true,
+            span: span, active: false, orientation: .horizontal, adjacent: neighbor,
+            engine: engine, heightDelta: engine.renderStyle.tabIndicatorWidth
+        )
+        let picture = try XCTUnwrap(result.edgeHiddenFrames[first])
+        XCTAssertEqual(picture.maxY, display.maxY - TabBarMetrics.reservedHeight)
+        XCTAssertEqual(picture.minY, display.minY)
+    }
+
     private func layout(
         ready: Set<WindowToken>,
         parked: Set<WindowToken>,
@@ -159,7 +175,8 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
         active: Bool = true,
         available: Bool = true,
         orientation: Monitor.Orientation = .vertical, adjacent: CGRect? = nil, samplesTarget: Bool = true,
-        engine: NiriLayoutEngine = NiriLayoutEngine(), gap: CGFloat = 0, minimumHeight: CGFloat? = nil
+        engine: NiriLayoutEngine = NiriLayoutEngine(), gap: CGFloat = 0, minimumHeight: CGFloat? = nil,
+        heightDelta: CGFloat = 0
     ) -> LayoutResult {
         let column = NiriContainer()
         for token in tokens ?? [first] {
@@ -170,6 +187,9 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
                 )
             }
             column.appendChild(window)
+        }
+        if heightDelta != 0 {
+            column.windowNodes.first?.animateHeightFrom(delta: heightDelta, clock: nil, animated: true)
         }
         if tabbed { column.displayMode = .tabbed }
         if maximized { column.windowNodes.first?.sizingMode = .maximized }
@@ -182,7 +202,8 @@ final class NiriEdgePictureVisibilityTests: XCTestCase {
             geometry: NiriLayoutGeometry(
                 workingArea: area, gaps: LayoutGaps(horizontal: gap, vertical: gap), orientation: orientation
             ),
-            time: 0, hiddenPlacementMonitor: monitor, hiddenPlacementMonitors: monitors,
+            time: column.windowNodes.first?.heightAnimation?.animation.startTime ?? 0,
+            hiddenPlacementMonitor: monitor, hiddenPlacementMonitors: monitors,
             edgePictures: NiriEdgePictureState(isAvailable: available, readyTokens: ready, parkedAboveTokens: parked)
         )
         let pass = NiriColumnLayoutPass(
