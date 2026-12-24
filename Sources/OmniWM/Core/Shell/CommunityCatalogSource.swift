@@ -39,11 +39,11 @@ struct CommunityCatalogSource: Sendable {
     }
 
     static func production(
-        stateDirectory: URL = OmniWMStoragePaths.live.stateDirectory, bundle: Bundle = .main
+        stateDirectory: URL = OmniWMStoragePaths.live.stateDirectory, appVersion: ReleaseVersion? = nil
     ) -> Self {
         Self(
             index: productionIndex,
-            appVersion: (bundle.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(ReleaseVersion.init),
+            appVersion: appVersion ?? Bundle.main.releaseVersion,
             cache: stateDirectory.appendingPathComponent(cacheName)
         )
     }
@@ -54,10 +54,12 @@ struct CommunityCatalogSource: Sendable {
         while directory.pathComponents.count > 1 {
             if FileManager.default.fileExists(atPath: directory.appendingPathComponent("Package.swift").path) {
                 let info = NSDictionary(contentsOf: directory.appendingPathComponent("Info.plist"))
-                return Self(
-                    index: directory.appending(path: developmentFolder).appending(path: "index.json"),
-                    appVersion: (info?["CFBundleShortVersionString"] as? String).flatMap(ReleaseVersion.init)
-                )
+                let version = (info?["CFBundleShortVersionString"] as? String).flatMap(ReleaseVersion.init)
+                let index = directory.appending(path: developmentFolder).appending(path: "index.json")
+                guard FileManager.default.fileExists(atPath: index.path) else {
+                    return production(appVersion: version)
+                }
+                return Self(index: index, appVersion: version)
             }
             directory.deleteLastPathComponent()
         }

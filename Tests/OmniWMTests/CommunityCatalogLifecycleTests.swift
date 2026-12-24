@@ -268,7 +268,7 @@ extension CommunityCatalogTests {
         }
     }
 
-    func testACheckoutSourceReadsTheCheckoutVersion() throws {
+    func testACheckoutUsesThePublicCatalogUnlessALocalIndexExists() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("CommunityCheckout-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
@@ -278,16 +278,21 @@ extension CommunityCatalogTests {
             fromPropertyList: ["CFBundleShortVersionString": firstVersion], format: .xml, options: 0
         ).write(to: root.appendingPathComponent("Info.plist"))
 
-        let source = try XCTUnwrap(CommunityCatalogSource.checkout(
-            executable: root.appending(path: ".build/debug/OmniWM")
-        ))
+        let executable = root.appending(path: ".build/debug/OmniWM")
+        let folder = root.appending(path: CommunityCatalogSource.developmentFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let remote = try XCTUnwrap(CommunityCatalogSource.checkout(executable: executable))
+        XCTAssertEqual(remote.index, CommunityCatalogSource.productionIndex)
+        let state = OmniWMStoragePaths.live.stateDirectory
+        XCTAssertEqual(remote.cache, state.appendingPathComponent(CommunityCatalogSource.cacheName))
+        XCTAssertEqual(remote.appVersion, ReleaseVersion(firstVersion))
 
+        let index = folder.appending(path: "index.json")
+        try Data().write(to: index)
+        let source = try XCTUnwrap(CommunityCatalogSource.checkout(executable: executable))
         XCTAssertEqual(source.appVersion, ReleaseVersion(firstVersion))
-        XCTAssertEqual(
-            source.index.standardizedFileURL,
-            root.appending(path: CommunityCatalogSource.developmentFolder).appending(path: "index.json")
-                .standardizedFileURL
-        )
+        XCTAssertEqual(source.index.standardizedFileURL, index.standardizedFileURL)
+        XCTAssertNil(source.cache)
     }
 
     func testAnIncompatibleNewerListingKeepsTheInstalledCopyListedAndRemovable() async throws {
