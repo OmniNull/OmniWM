@@ -91,7 +91,8 @@ extension SettingsLuauDocument {
         let desired = Self.forWriting(desired)
         if desired.dwindle.resizeStepPercent == nil,
            export.dwindle.resizeStepPercent == BuiltInSettingsDefaults.dwindleResizeStepPercent,
-           hasLiteral(at: ["dwindle", "resizeStepPercent"]) {
+           hasLiteral(at: ["dwindle", "resizeStepPercent"])
+        {
             previous.dwindle.resizeStepPercent = export.dwindle.resizeStepPercent
         }
         let (old, new) = try editableFields(from: previous, to: desired)
