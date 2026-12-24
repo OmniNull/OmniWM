@@ -7,11 +7,13 @@ import XCTest
 
 @MainActor
 final class TabBarViewTests: XCTestCase {
+    private let midY = TabBarMetrics.height / 2
+
     func testClickingATabSelectsIt() throws {
         let view = makeView(width: 800, tabs: makeTabs(4))
         var selected: [Int] = []
         view.onSelect = { selected.append($0) }
-        let point = CGPoint(x: 450, y: 14)
+        let point = CGPoint(x: 450, y: midY)
         view.mouseDown(with: try mouseEvent(.leftMouseDown, at: point))
         view.mouseUp(with: try mouseEvent(.leftMouseUp, at: point))
         XCTAssertEqual(selected, [2])
@@ -21,10 +23,10 @@ final class TabBarViewTests: XCTestCase {
         let view = makeView(width: 800, tabs: makeTabs(4))
         let container = NSView(frame: view.frame)
         container.addSubview(view)
-        let hit = try XCTUnwrap(container.hitTest(CGPoint(x: 450, y: 14)))
+        let hit = try XCTUnwrap(container.hitTest(CGPoint(x: 450, y: midY)))
         XCTAssertIdentical(hit, view)
         XCTAssertTrue(hit.acceptsFirstMouse(for: nil))
-        XCTAssertNil(view.hitTest(CGPoint(x: 900, y: 14)))
+        XCTAssertNil(view.hitTest(CGPoint(x: 900, y: midY)))
     }
 
     func testClippedBarKeepsTabsWhereTheWholeBarPutsThem() throws {
@@ -34,22 +36,23 @@ final class TabBarViewTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(view.tabRect(for: 2)).width, 150)
         var selected: [Int] = []
         view.onSelect = { selected.append($0) }
-        view.mouseDown(with: try mouseEvent(.leftMouseDown, at: CGPoint(x: 110, y: 14)))
+        view.mouseDown(with: try mouseEvent(.leftMouseDown, at: CGPoint(x: 110, y: midY)))
         XCTAssertEqual(selected, [2])
-        XCTAssertEqual(view.dragTarget(at: CGPoint(x: 110, y: 14))?.visualIndex, 2)
+        XCTAssertEqual(view.dragTarget(at: CGPoint(x: 110, y: midY))?.visualIndex, 2)
     }
 
     func testHoverCardOnlyForTruncatedTitles() throws {
         let short = makeView(width: 800, tabs: makeTabs(4, title: "Notes"))
         var shortReports: [Int?] = []
         short.onHoverChange = { tab, _ in shortReports.append(tab?.visualIndex) }
-        short.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: 450, y: 14)))
+        short.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: 450, y: midY)))
         XCTAssertEqual(shortReports, [nil])
 
-        let long = makeView(width: 800, tabs: makeTabs(8, title: String(repeating: "A long window title ", count: 4)))
+        let long = makeView(width: 800, tabs: makeTabs(4, title: String(repeating: "A long window title ", count: 4)))
+        XCTAssertTrue(long.barLayout.showsTitles)
         var longReports: [(Int?, CGRect?)] = []
         long.onHoverChange = { tab, rect in longReports.append((tab?.visualIndex, rect)) }
-        long.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: 250, y: 14)))
+        long.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: 450, y: midY)))
         XCTAssertEqual(longReports.map(\.0), [2])
         XCTAssertEqual(longReports.first?.1, long.tabRect(for: 2))
     }
@@ -66,7 +69,7 @@ final class TabBarViewTests: XCTestCase {
             view.setBarGeometry(barWidth: 600, clipOrigin: CGPoint(x: clipX, y: 0))
             var reports: [Int?] = []
             view.onHoverChange = { tab, _ in reports.append(tab?.visualIndex) }
-            view.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: cursorX, y: 14)))
+            view.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: cursorX, y: midY)))
             XCTAssertEqual(reports, [reported], name)
         }
     }
@@ -83,8 +86,8 @@ final class TabBarViewTests: XCTestCase {
         let view = makeView(width: tabWidth * 4, tabs: makeTabs(4, active: 0, title: title))
         var reports: [Int?] = []
         view.onHoverChange = { tab, _ in reports.append(tab?.visualIndex) }
-        view.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: tabWidth * 2.5, y: 14)))
-        view.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: tabWidth * 0.5, y: 14)))
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: tabWidth * 2.5, y: midY)))
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, at: CGPoint(x: tabWidth * 0.5, y: midY)))
         XCTAssertEqual(reports, [nil, 0])
     }
 
@@ -194,23 +197,49 @@ final class TabBarViewTests: XCTestCase {
         XCTAssertEqual(view.accessibilityTabElements.map(\.visualIndex), [0, 1, 2, 3])
     }
 
+    func testWideTabsDrawTheirTitleAndFillTheActiveOne() throws {
+        let title = String(repeating: "A long window title ", count: 4)
+        for (name, isDark) in [(NSAppearance.Name.aqua, false), (.darkAqua, true)] {
+            let view = makeView(width: 800, tabs: makeTabs(4, active: 0, title: title))
+            view.appearance = NSAppearance(named: name)
+            XCTAssertTrue(view.barLayout.showsTitles)
+            for visualIndex in [0, 2] {
+                let label = "\(name.rawValue) tab \(visualIndex)"
+                let tab = try XCTUnwrap(view.tabRect(for: visualIndex))
+                let pastCenteredIcon = tab.midX + TabBarMetrics.iconSize
+                let titleArea = CGRect(x: pastCenteredIcon, y: tab.midY - 6, width: tab.width / 4, height: 12)
+                let minimumAlpha: CGFloat = visualIndex == 0 ? 0.5 : 0.25
+                let text = try drawnColors(in: titleArea, of: view).filter { $0.alphaComponent > minimumAlpha }
+                    .map(\.brightnessComponent)
+                let ink = try XCTUnwrap(isDark ? text.max() : text.min(), label)
+                XCTAssertTrue(isDark ? ink > 0.5 : ink < 0.5, label)
+                let besideIcon = CGRect(x: tab.minX + 5, y: tab.midY - 1, width: 2, height: 2)
+                let background = try drawnColors(in: besideIcon, of: view)
+                XCTAssertFalse(background.isEmpty, label)
+                XCTAssertEqual(background.allSatisfy { $0.alphaComponent > 0.1 }, visualIndex == 0, label)
+            }
+        }
+    }
+
     private func iconBrightness(of visualIndex: Int, in view: TabBarView) throws -> [CGFloat] {
-        view.tabsView.layer?.backgroundColor = nil
-        let rep = try XCTUnwrap(view.tabsView.bitmapImageRepForCachingDisplay(in: view.tabsView.bounds))
-        view.tabsView.cacheDisplay(in: view.tabsView.bounds, to: rep)
         let iconRect = try XCTUnwrap(TabBarView.iconRect(
             in: XCTUnwrap(view.tabRect(for: visualIndex)), contentWidth: TabBarMetrics.iconSize, showsTitle: false
         ))
+        return try drawnColors(in: iconRect, of: view).filter { $0.alphaComponent > 0.5 }.map(\.brightnessComponent)
+    }
+
+    private func drawnColors(in rect: CGRect, of view: TabBarView) throws -> [NSColor] {
+        view.tabsView.layer?.backgroundColor = nil
+        let rep = try XCTUnwrap(view.tabsView.bitmapImageRepForCachingDisplay(in: view.tabsView.bounds))
+        view.tabsView.cacheDisplay(in: view.tabsView.bounds, to: rep)
         let scale = CGFloat(rep.pixelsWide) / view.tabsView.bounds.width
-        var brightness: [CGFloat] = []
-        for x in Int(iconRect.minX * scale) ..< Int(iconRect.maxX * scale) {
-            for y in Int(iconRect.minY * scale) ..< Int(iconRect.maxY * scale) {
-                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                      color.alphaComponent > 0.5 else { continue }
-                brightness.append(color.brightnessComponent)
+        var colors: [NSColor] = []
+        for x in Int(rect.minX * scale) ..< Int(rect.maxX * scale) {
+            for y in Int(rect.minY * scale) ..< Int(rect.maxY * scale) {
+                if let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) { colors.append(color) }
             }
         }
-        return brightness
+        return colors
     }
 
     func makeView(
@@ -229,7 +258,7 @@ final class TabBarViewTests: XCTestCase {
         (0 ..< count).map { index in
             TabRailTabInfo(
                 visualIndex: index,
-                token: WindowToken(pid: 91_300, windowId: 3000 + index),
+                token: WindowToken(pid: .max, windowId: 3000 + index),
                 windowId: 3000 + index,
                 appName: "App",
                 title: title ?? "Window \(index + 1)",

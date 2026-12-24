@@ -28,7 +28,7 @@ final class TabRailTopLayoutTests: XCTestCase {
             constraints: WindowSizeConstraints(minSize: CGSize(width: 400, height: 300), maxSize: .zero, isFixed: false)
         )
         engine.tabRailEdge = .top
-        engine.tabRailWidth = TabBarMetrics.height
+        engine.tabRailWidth = TabBarMetrics.reservedHeight
 
         let frames = engine.calculateLayout(for: workspace, screen: tilingArea)
         let leaf = try XCTUnwrap(engine.existingState(for: workspace)?.leafByToken[first])
@@ -39,11 +39,11 @@ final class TabRailTopLayoutTests: XCTestCase {
         let content = try XCTUnwrap(frames[tile.activeToken])
         XCTAssertEqual(content.minX, tileFrame.minX)
         XCTAssertEqual(content.width, tileFrame.width)
-        XCTAssertEqual(content.maxY, tileFrame.maxY - TabBarMetrics.height)
-        XCTAssertEqual(content.height, tileFrame.height - TabBarMetrics.height)
+        XCTAssertEqual(content.maxY, tileFrame.maxY - TabBarMetrics.reservedHeight)
+        XCTAssertEqual(content.height, tileFrame.height - TabBarMetrics.reservedHeight)
         XCTAssertEqual(
             engine.minimumSize(for: tile, excluding: []),
-            CGSize(width: 400, height: 300 + TabBarMetrics.height)
+            CGSize(width: 400, height: 300 + TabBarMetrics.reservedHeight)
         )
         XCTAssertEqual(engine.minimumSize(for: tile, excluding: [second]), CGSize(width: 400, height: 300))
         XCTAssertEqual(
