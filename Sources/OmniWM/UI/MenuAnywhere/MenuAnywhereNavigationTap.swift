@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+@preconcurrency import AppKit
 @preconcurrency import Carbon
 @preconcurrency import CoreGraphics
 import Foundation
@@ -14,8 +15,10 @@ final class MenuAnywhereNavigationTap {
         UnsafeMutableRawPointer?
     ) -> CFMachPort?
 
-    private let processIdentifier: pid_t
+    private static let trackingMode = CFRunLoopMode(rawValue: RunLoop.Mode.eventTracking.rawValue as CFString)
+    private let frontmostProcessIdentifier: @MainActor () -> pid_t?
     private let createTap: Factory
+    private var trackingProcessIdentifier: pid_t?
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var next: [KeyBinding] = []
@@ -26,15 +29,18 @@ final class MenuAnywhereNavigationTap {
     }
 
     init(
-        processIdentifier: pid_t = ProcessInfo.processInfo.processIdentifier,
+        frontmostProcessIdentifier: @escaping @MainActor () -> pid_t? = {
+            NSWorkspace.shared.frontmostApplication?.processIdentifier
+        },
         createTap: @escaping Factory = CGEvent.tapCreate
     ) {
-        self.processIdentifier = processIdentifier
+        self.frontmostProcessIdentifier = frontmostProcessIdentifier
         self.createTap = createTap
     }
 
     func start(next: [KeyBinding], previous: [KeyBinding]) {
-        guard tap == nil, !next.isEmpty || !previous.isEmpty else { return }
+        guard tap == nil, !next.isEmpty || !previous.isEmpty,
+              let frontmost = frontmostProcessIdentifier(), frontmost > 0 else { return }
         self.next = next
         self.previous = previous
         let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.tapDisabledByTimeout.rawValue)
@@ -49,23 +55,41 @@ final class MenuAnywhereNavigationTap {
         guard let created = createTap(
             .cgSessionEventTap, .tailAppendEventTap, .defaultTap, CGEventMask(mask), callback,
             Unmanaged.passUnretained(self).toOpaque()
-        ), let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0)
-        else { return }
+        ) else {
+            self.next = []
+            self.previous = []
+            return
+        }
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0) else {
+            CFMachPortInvalidate(created)
+            self.next = []
+            self.previous = []
+            return
+        }
+        trackingProcessIdentifier = frontmost
         tap = created
         runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, Self.trackingMode)
     }
 
     func stop() {
+        trackingProcessIdentifier = nil
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, Self.trackingMode)
+        }
         EventTapTeardown.tearDown(tap: &tap, runLoopSource: &runLoopSource)
         next = []
         previous = []
     }
 
     func arrowKeyCode(for event: CGEvent) -> CGKeyCode? {
-        guard event.type == .keyDown,
-              event.getIntegerValueField(.eventTargetUnixProcessID) == Int64(processIdentifier)
-        else { return nil }
+        // Session-tap events are not reliably targeted at the process hosting the tracking menu.
+        guard event.type == .keyDown, let trackingProcessIdentifier else { return nil }
+        guard frontmostProcessIdentifier() == trackingProcessIdentifier else {
+            self.trackingProcessIdentifier = nil
+            return nil
+        }
         let keyCode = UInt32(event.getIntegerValueField(.keyboardEventKeycode))
         let rawFlags = UInt64(event.flags.rawValue)
         let matches: ([KeyBinding]) -> Bool = { chords in

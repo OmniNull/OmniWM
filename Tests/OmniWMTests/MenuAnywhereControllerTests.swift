@@ -178,7 +178,7 @@ final class MenuAnywhereControllerTests: XCTestCase {
     func testResultChordsAreRewrittenOnlyWhileTheMenuTracks() {
         let app = NSRunningApplication.current
         let navigation = MenuAnywhereNavigationTap(
-            processIdentifier: app.processIdentifier,
+            frontmostProcessIdentifier: { app.processIdentifier },
             createTap: { _, _, _, _, _, _ in
                 CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil)
             }
@@ -186,7 +186,13 @@ final class MenuAnywhereControllerTests: XCTestCase {
         var rewritingWhilePresenting: Bool?
         let controller = MenuAnywhereController(
             menuLoader: { _, _, _, _ in .loaded([NSMenuItem(title: "Action", action: nil, keyEquivalent: "")]) },
-            menuPresenter: { _, _ in rewritingWhilePresenting = navigation.isActive },
+            menuPresenter: { menu, _ in
+                XCTAssertFalse(navigation.isActive)
+                menu.delegate?.menuWillOpen?(menu)
+                rewritingWhilePresenting = navigation.isActive
+                menu.delegate?.menuDidClose?(menu)
+                XCTAssertFalse(navigation.isActive)
+            },
             navigationTap: navigation,
             submenuLoader: { _, _, _, _ in .unavailable }
         )

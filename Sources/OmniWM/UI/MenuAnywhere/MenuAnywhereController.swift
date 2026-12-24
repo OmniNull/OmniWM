@@ -125,6 +125,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     func cancelTracking() {
         selectedNativeSubmenu = nil
         cancelNativeSubmenu()
+        navigationTap.stop()
         activeMenu?.cancelTracking()
     }
 
@@ -151,8 +152,6 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         activeMenu = menu
 
         onMenuTrackingChanged?(true)
-        let chords = navigationChords()
-        navigationTap.start(next: chords.next, previous: chords.previous)
         menuPresenter(menu, location(menu))
         let selection = selectedNativeSubmenu
         selectedNativeSubmenu = nil
@@ -282,6 +281,17 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             guard let menu = item.submenu, let root = menu.axRootElement else { return }
             level = submenuLoader(root, nil, nil, menu.identifier == NSMenu.appleSubmenuIdentifier)
         }
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        guard menu === activeMenu else { return }
+        let chords = navigationChords()
+        navigationTap.start(next: chords.next, previous: chords.previous)
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        guard menu === activeMenu else { return }
+        navigationTap.stop()
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

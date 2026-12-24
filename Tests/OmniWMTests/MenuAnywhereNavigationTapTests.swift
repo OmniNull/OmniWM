@@ -10,13 +10,17 @@ import XCTest
 @MainActor
 final class MenuAnywhereNavigationTapTests: XCTestCase {
     private let processIdentifier: pid_t = 42
+    private var frontmost: pid_t?
     private let next = KeyBinding(keyCode: UInt32(kVK_ANSI_J), modifiers: UInt32(controlKey))
     private let previous = KeyBinding(keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(controlKey))
 
     private func makeTap() -> MenuAnywhereNavigationTap {
-        MenuAnywhereNavigationTap(processIdentifier: processIdentifier, createTap: { _, _, _, _, _, _ in
-            CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil)
-        })
+        MenuAnywhereNavigationTap(
+            frontmostProcessIdentifier: { self.processIdentifier },
+            createTap: { _, _, _, _, _, _ in
+                CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil)
+            }
+        )
     }
 
     private func key(_ code: Int, _ flags: CGEventFlags, target: pid_t? = nil, type: CGEventType = .keyDown) throws
@@ -41,7 +45,7 @@ final class MenuAnywhereNavigationTapTests: XCTestCase {
         XCTAssertEqual(tap.arrowKeyCode(for: try key(kVK_ANSI_K, .maskControl)), CGKeyCode(kVK_UpArrow))
     }
 
-    func testOtherKeysOtherAppsAndReleasesPassThrough() throws {
+    func testOtherKeysAndReleasesPassThrough() throws {
         let tap = makeTap()
         defer { tap.stop() }
         tap.start(next: [next], previous: [previous])
@@ -49,8 +53,39 @@ final class MenuAnywhereNavigationTapTests: XCTestCase {
         XCTAssertNil(tap.arrowKeyCode(for: try key(kVK_ANSI_L, .maskControl)))
         XCTAssertNil(tap.arrowKeyCode(for: try key(kVK_ANSI_J, .maskCommand)))
         XCTAssertNil(tap.arrowKeyCode(for: try key(kVK_ANSI_J, [])))
-        XCTAssertNil(tap.arrowKeyCode(for: try key(kVK_ANSI_J, .maskControl, target: processIdentifier + 1)))
+        XCTAssertEqual(
+            tap.arrowKeyCode(for: try key(kVK_ANSI_J, .maskControl, target: 0)), CGKeyCode(kVK_DownArrow)
+        )
+        XCTAssertEqual(
+            tap.arrowKeyCode(for: try key(kVK_ANSI_J, .maskControl, target: processIdentifier + 1)),
+            CGKeyCode(kVK_DownArrow)
+        )
         XCTAssertNil(tap.arrowKeyCode(for: try key(kVK_ANSI_J, .maskControl, type: .keyUp)))
+    }
+
+    func testFocusChangeStopsRewriting() throws {
+        frontmost = processIdentifier
+        let tap = MenuAnywhereNavigationTap(
+            frontmostProcessIdentifier: { self.frontmost },
+            createTap: { _, _, _, _, _, _ in CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil) }
+        )
+        defer { tap.stop() }
+        tap.start(next: [next], previous: [previous])
+        let event = try key(kVK_ANSI_J, .maskControl, target: 0)
+
+        XCTAssertEqual(tap.arrowKeyCode(for: event), CGKeyCode(kVK_DownArrow))
+        frontmost = processIdentifier + 1
+        XCTAssertNil(tap.arrowKeyCode(for: event))
+        frontmost = processIdentifier
+        XCTAssertNil(tap.arrowKeyCode(for: event))
+    }
+
+    func testMissingFrontmostAppLeavesTapClosed() {
+        let tap = MenuAnywhereNavigationTap(frontmostProcessIdentifier: { nil })
+
+        tap.start(next: [next], previous: [previous])
+
+        XCTAssertFalse(tap.isActive)
     }
 
     func testPassThroughEventsReachTheTapUnchanged() throws {
