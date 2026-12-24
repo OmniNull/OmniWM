@@ -1574,24 +1574,11 @@ final class CommandPaletteFocusTests: XCTestCase {
 
 @MainActor
 final class PalettePointerProbe {
-    var location = CGPoint(x: -10_000, y: -10_000)
-    var moves: UInt32 = 0
+    var location = NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }.origin
     var hideRequests = 0
-
-    func stubbing(_ environment: CommandPaletteEnvironment) -> CommandPaletteEnvironment {
-        var environment = environment
-        environment.pointerLocation = { self.location }
-        environment.pointerMoveCount = { self.moves }
-        environment.hideCursorUntilItMoves = { self.hideRequests += 1 }
-        return environment
-    }
 
     func rest(over panel: NSPanel) {
         location = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
-    }
-
-    func move() {
-        moves += 1
     }
 }
 
@@ -1600,7 +1587,7 @@ final class CommandPaletteFocusFixture {
     let root = TestTemporaryDirectory.makeProcessScoped(prefix: "OmniWMPaletteFocusTests")
     let controller: WMController
     let palette: CommandPaletteController
-    let pointer: PalettePointerProbe
+    let pointer = PalettePointerProbe()
     let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
     private(set) var panel: NSPanel?
 
@@ -1610,7 +1597,6 @@ final class CommandPaletteFocusFixture {
         configureEnvironment: ((inout CommandPaletteEnvironment) -> Void)? = nil
     ) {
         _ = NSApplication.shared
-        let pointer = PalettePointerProbe()
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config"),
@@ -1631,7 +1617,7 @@ final class CommandPaletteFocusFixture {
                 raiseWindow: { _ in }
             )
         )
-        var environment = pointer.stubbing(CommandPaletteEnvironment())
+        var environment = CommandPaletteEnvironment()
         environment.presentationShortcuts = { controller in
             PresentationShortcuts(bindings: controller.settings.hotkeyBindings)
         }
@@ -1656,9 +1642,12 @@ final class CommandPaletteFocusFixture {
         palette = CommandPaletteController(
             motionPolicy: MotionPolicy(animationsEnabled: animationsEnabled),
             environment: environment,
-            ownedWindowRegistry: registry
+            ownedWindowRegistry: registry,
+            pointer: .init(
+                location: { [pointer] in pointer.location },
+                hideUntilMoved: { [pointer] in pointer.hideRequests += 1 }
+            )
         )
-        self.pointer = pointer
     }
 
     func show(mode: CommandPaletteMode? = nil) throws -> NSPanel {

@@ -49,7 +49,7 @@ The palette opens with only its search field, except in Launcher and Files. Typi
 - In Files, `Cmd + Y` toggles the selected file's preview. `Space` opens or closes Quick Look once results are focused, for example after pressing `Down`.
 - `Escape` closes an open file preview first, or dismisses the palette when no preview is open.
 
-A pointer that rests over the palette when it opens leaves the selection where it is. If the pointer rests on the palette, the cursor also stays hidden until the mouse moves. Hovering selects a row again from the first mouse move.
+When the palette opens or expands under the pointer, the cursor and hover highlight stay hidden until you move the pointer. Return activates the keyboard selection. You can still click a row without moving first.
 
 Windows from macOS-hidden apps remain searchable and carry a **Hidden** badge; selecting one unhides its app and focuses that exact window. In Menu mode, results always show keyboard shortcuts when available.
 

@@ -4,6 +4,7 @@
 import AppKit
 import Carbon
 @testable import OmniWM
+import OmniWMShellCore
 import XCTest
 
 @MainActor
@@ -137,6 +138,73 @@ extension CommandPaletteLauncherTests {
         XCTAssertTrue(try XCTUnwrap(wholeList(fixture.palette).launcher).views.isEmpty)
     }
 
+    func testSavedRowUnderRestingPointerTakesSelectionOnFirstMovementWithinIt() throws {
+        try checkSavedRowActivation(clickWithoutMoving: false)
+    }
+
+    func testSavedRowUnderRestingPointerAcceptsClickWithoutMovement() throws {
+        try checkSavedRowActivation(clickWithoutMoving: true)
+    }
+
+    private func checkSavedRowActivation(clickWithoutMoving: Bool) throws {
+        let recorder = Recorder()
+        let fixture = makeFixture(mode: .applications, recorder: recorder)
+        defer { fixture.cleanup() }
+        var calculator = LauncherEntry()
+        calculator.kind = .application
+        calculator.path = "/System/Applications/Calculator.app"
+        calculator.name = "Calculator"
+        var clock = LauncherEntry()
+        clock.kind = .application
+        clock.path = "/System/Applications/Clock.app"
+        clock.name = "Clock"
+        fixture.controller.settings.launcher.entries = [calculator, clock]
+        let palette = fixture.palette
+
+        func showClock() throws -> (ShellWidgetSurface, ElementHandle) {
+            _ = try fixture.show(mode: .applications)
+            try publishApplications(recorder, palette, [])
+            let shell = try XCTUnwrap(palette.presentation.shell)
+            let id = palette.shellRowKey(.launcherEntry(clock.id))
+            try awaitPaletteTree(shell) {
+                shell.drawsPublishedList() && shell.surface.layout.handle(forKey: id) != nil
+            }
+            return (shell.surface, try XCTUnwrap(shell.surface.layout.handle(forKey: id)))
+        }
+
+        let (initial, row) = try showClock()
+        let panel = try XCTUnwrap(fixture.panel)
+        let frame = CGRect(initial.layout.core.absoluteFrame(of: row))
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        let shifted = CGPoint(x: center.x + 1 / panel.backingScaleFactor, y: center.y)
+        XCTAssertTrue(frame.contains(shifted))
+        initial.hover(at: center)
+        XCTAssertEqual(palette.selectedItemID, .launcherEntry(clock.id))
+        fixture.pointer.location = panel.convertPoint(toScreen: initial.view.convert(center, to: nil))
+        palette.toggle(wmController: fixture.controller)
+
+        let (surface, reopened) = try showClock()
+        XCTAssertEqual(CGRect(surface.layout.core.absoluteFrame(of: reopened)), frame)
+        surface.hover(at: center, screenLocation: fixture.pointer.location)
+        XCTAssertEqual(palette.selectedItemID, .launcherEntry(calculator.id))
+        XCTAssertFalse(surface.hovered.contains(reopened))
+        XCTAssertNil(surface.hoverIntent)
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+        if clickWithoutMoving {
+            surface.press(at: center)
+            surface.release(at: center)
+        } else {
+            let moved = panel.convertPoint(toScreen: surface.view.convert(shifted, to: nil))
+            surface.hover(at: shifted, screenLocation: moved)
+            XCTAssertEqual(palette.selectedItemID, .launcherEntry(clock.id))
+            XCTAssertTrue(surface.hovered.contains(reopened))
+            XCTAssertTrue(recorder.openedApplications.isEmpty)
+            XCTAssertTrue(palette.handleKeyDown(try key(kVK_Return, "\r")))
+        }
+        XCTAssertEqual(recorder.openedApplications, [URL(fileURLWithPath: clock.path)])
+        XCTAssertFalse(palette.isVisible)
+    }
+
     func testShellLauncherRowsOfferTheirKindsMenusAndSavedRowsSelectOnHover() throws {
         let recorder = Recorder()
         let fixture = makeFixture(mode: .applications, recorder: recorder)
@@ -164,7 +232,6 @@ extension CommandPaletteLauncherTests {
         )
 
         fixture.palette.selectLauncherItem(appSelection, activate: false)
-        fixture.pointer.move()
         fixture.palette.performShellCommand("highlight " + suggested.id)
         XCTAssertEqual(fixture.palette.selectedItemID, .application(.suggestions, app.id))
         fixture.palette.performShellCommand("highlight " + saved.id)

@@ -76,6 +76,7 @@ final class ShellWidgetSurface {
     var symbolImages: [SymbolKey: CGImage] = [:]
     var iconImages: [IconKey: CGImage] = [:]
     var pointer: CGPoint?
+    var restingPointer: CGPoint?
     private(set) var visibleBounds: CGRect?
     var followedTarget: String? {
         didSet {
@@ -430,9 +431,7 @@ extension ShellWidgetSurface {
         if !isVisible {
             onResourceDropInvalidated?()
             cancelResourceDrop()
-            pointer = nil
-            updatePreview()
-            hideTooltip()
+            clearPointerOnHide()
             cancelInput()
             finishSettle()
             finishReveals()

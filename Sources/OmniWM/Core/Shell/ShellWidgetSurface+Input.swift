@@ -392,7 +392,23 @@ extension ShellWidgetSurface {
         return view.window?.convertToScreen(frame) ?? frame
     }
 
-    func hover(at point: CGPoint?) {
+    func deferHover(at screenLocation: CGPoint) {
+        restingPointer = screenLocation
+        if pointer != nil || !hovered.isEmpty { hover(at: nil) }
+    }
+
+    func clearPointerOnHide() {
+        pointer = nil
+        restingPointer = nil
+        updatePreview()
+        hideTooltip()
+    }
+
+    func hover(at point: CGPoint?, screenLocation: @autoclosure () -> CGPoint = NSEvent.mouseLocation) {
+        if point != nil, let restingPointer {
+            guard screenLocation() != restingPointer else { return }
+            self.restingPointer = nil
+        }
         pointer = point
         updateHoverIntent(at: point)
         updatePreview()

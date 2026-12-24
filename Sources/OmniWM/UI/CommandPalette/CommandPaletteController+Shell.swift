@@ -393,9 +393,7 @@ extension CommandPaletteController {
     }
 
     private func highlightShellRow(_ id: String) {
-        guard environment.pointerMoveCount() != pointerMoveCountAtOpen, let selection = shellSelection(for: id) else {
-            return
-        }
+        guard let selection = shellSelection(for: id) else { return }
         switch selection {
         case .clipboard:
             if isUnifiedSearch { highlightUnifiedRow(selection) } else { selectedItemID = selection }

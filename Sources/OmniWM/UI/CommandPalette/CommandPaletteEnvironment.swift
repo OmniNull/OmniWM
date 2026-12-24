@@ -50,12 +50,6 @@ struct CommandPaletteEnvironment {
     var runningApplication: (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) }
     var ownBundleIdentifier: () -> String? = { Bundle.main.bundleIdentifier }
     var ownProcessIdentifier: () -> pid_t = { NSRunningApplication.current.processIdentifier }
-    var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
-    var pointerMoveCount: () -> UInt32 = {
-        CGEventSource.counterForEventType(.hidSystemState, eventType: .mouseMoved)
-    }
-
-    var hideCursorUntilItMoves: () -> Void = { NSCursor.setHiddenUntilMouseMoves(true) }
     var presentationShortcuts: (WMController) -> PresentationShortcuts = { $0.presentationShortcuts() }
     var fetchMenuItems: (pid_t) -> [MenuItemModel] = { MenuAnywhereFetcher().fetchMenuItemsSync(for: $0) }
     var applicationActivationNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter
