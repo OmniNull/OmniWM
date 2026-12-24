@@ -85,6 +85,24 @@ App discovery combines macOS's registered app catalog with standard app folders,
 
 For declarative entries and execution defaults, see the [Launcher settings reference](/config/settings-reference/#launcher).
 
+### Application actions
+
+Select an app in Launcher or unified search and press `Cmd + K`. In unified search, you can also select an open window and press `Cmd + K` for its app's actions. `Return` on the window itself still focuses that window.
+
+Type to filter actions, move with the result keys, then press `Return` or click an action. `Escape` or `Cmd + K` takes you back to the same search and selection.
+
+You can open the app, show it in Finder, copy the app itself, or copy its path, name or bundle identifier when available. Running apps also offer **Hide**, **Quit** and **Restart**. OmniWM excludes itself and protected system apps from these controls. Restart asks the app to quit normally and waits up to 30 seconds for it to exit before reopening it.
+
+Quit the app before choosing **Uninstall App…**. Check the app path and review the listed files. They may contain your work.
+
+If another installed app shares the bundle identifier or OmniWM cannot finish checking for other copies, it leaves the Library files alone. It preselects files only when it can verify the app's registration, Mac App Store signature and app ID. Otherwise, choose the files yourself. Cancel returns focus to the previous app unless you've switched away.
+
+Use **Select All** to include every listed item or **Deselect All** to remove only the app. A message confirms what went to the Trash.
+
+OmniWM only offers this action for eligible apps directly in `/Applications` or `~/Applications`. It looks for exact bundle identifier matches in your Library, not every file the app may have created. For apps managed by Homebrew or another package manager, use that manager to uninstall them.
+
+To change the shortcut, edit **Application Actions** in **Settings > Keyboard Shortcuts > Command Palette**.
+
 ## Files
 
 Files opens as a browse grid, with a remembered grid/list choice. Type to search the macOS metadata index, use type chips to narrow results, and press `Enter` to open or `Cmd + Enter` to reveal the selection. Before typing, Files shows recent documents and, when the local prediction cache is readable, suggested documents.

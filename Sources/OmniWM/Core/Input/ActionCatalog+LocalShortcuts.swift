@@ -8,7 +8,7 @@ enum PaletteShortcut: Hashable {
     case mode(CommandPaletteMode)
     case topHit(Int)
     case nextGroup, previousGroup, nextResult, previousResult
-    case togglePreview, quickLook, reveal, alternate, setMark, removeMark
+    case togglePreview, quickLook, reveal, alternate, setMark, removeMark, applicationActions
 }
 
 enum OverviewShortcut: Hashable, CaseIterable {
@@ -34,6 +34,7 @@ extension ActionCatalog {
         appendPalette(.togglePreview, "togglePreview", key: kVK_ANSI_Y, modifiers: command)
         appendPalette(.quickLook, "quickLook", key: kVK_Space)
         appendPalette(.reveal, "reveal", key: kVK_ANSI_R, modifiers: command)
+        appendPalette(.applicationActions, "applicationActions", key: kVK_ANSI_K, modifiers: command)
         appendPalette(.alternate, "alternate", key: kVK_Return, modifiers: shift)
         appendPalette(.setMark, "setMark", key: kVK_ANSI_M, modifiers: mark)
         appendPalette(.removeMark, "removeMark", key: kVK_ANSI_R, modifiers: mark)
@@ -70,6 +71,7 @@ extension PaletteShortcut {
         case .togglePreview: "Toggle file preview"
         case .quickLook: "Quick Look"
         case .reveal: "Reveal in Finder"
+        case .applicationActions: "Application Actions"
         case .alternate: "Alternate action"
         case .setMark: "Set window mark"
         case .removeMark: "Remove window mark"

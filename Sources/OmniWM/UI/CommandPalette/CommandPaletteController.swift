@@ -12,6 +12,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     private(set) var isVisible = false
     private(set) var isExpanded = false
     var actionFeedbackText: String?
+    var applicationActions: CommandPaletteApplicationActions?
     var searchText = "" {
         didSet {
             if searchText != oldValue { actionFeedbackText = nil }
@@ -46,6 +47,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     var selectedItemID: CommandPaletteSelectionID? {
         didSet {
             if selectedItemID != oldValue {
+                applicationActions = nil
                 actionFeedbackText = nil
                 loadSelectedClipboardPreview()
             }
@@ -264,6 +266,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     }
 
     func activateSelectedMode() {
+        applicationActions = nil
         guard let mode = resolvedInitialMode(selectedMode) else {
             dismiss(reason: .superseded)
             return
@@ -290,7 +293,9 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         updateSelectionAfterFilterChange()
         if isVisible { syncShellContent() }
     }
+}
 
+extension CommandPaletteController {
     func filterInputDidChange() {
         if isUnifiedSearch {
             refreshUnifiedResults()
@@ -339,9 +344,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
             }
         })
     }
-}
 
-extension CommandPaletteController {
     func dismissForLauncherSelection() {
         dismiss(reason: .selection)
     }
@@ -356,6 +359,7 @@ extension CommandPaletteController {
         let wasVisible = isVisible
         if reason == .failure { deferredShellSource = nil }
         nativeMenu.cancel()
+        applicationActions = nil
         shellPreviewCache = nil
         shellImageCache.removeAll(keepingCapacity: true)
         finishShellFileIconDemand([])

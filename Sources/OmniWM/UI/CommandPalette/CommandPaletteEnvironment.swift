@@ -35,6 +35,13 @@ struct CommandPaletteEnvironment {
         LauncherEntryRemovalPrompt.confirm($0, clearsShortcut: $1, from: $2, completion: $3)
     }
 
+    var canUninstallApplication: (LauncherApplicationResult) -> Bool = { ApplicationUninstaller.isEligible($0) }
+    var uninstallApplication: @MainActor (LauncherApplicationResult, ApplicationUninstaller.Confirmation) async throws
+        -> Void = { try await ApplicationUninstaller.uninstall($0, confirm: $1) }
+    var confirmUninstall: ApplicationUninstaller.Confirmation = { app, related, policy in
+        ApplicationUninstallPrompt.confirm(app, related: related, policy: policy)
+    }
+
     var requestWindowMarkName: () -> String? = { CommandPaletteMarkNamePrompt.requestName() }
     var chooseWindowMarkNameToRemove: ([String]) -> String? = { markNames in
         CommandPaletteMarkRemovalPrompt.requestName(from: markNames)
@@ -48,6 +55,15 @@ struct CommandPaletteEnvironment {
 
     var frontmostApplication: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
     var runningApplication: (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) }
+    var windowApplicationForPID: (pid_t) -> LauncherApplicationResult? = { pid in
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+              let url = app.bundleURL, url.isFileURL, url.pathExtension.lowercased() == "app" else { return nil }
+        return LauncherApplicationResult(
+            bundleURL: url, bundleIdentifier: app.bundleIdentifier,
+            displayName: app.localizedName ?? url.deletingPathExtension().lastPathComponent
+        )
+    }
+
     var ownBundleIdentifier: () -> String? = { Bundle.main.bundleIdentifier }
     var ownProcessIdentifier: () -> pid_t = { NSRunningApplication.current.processIdentifier }
     var presentationShortcuts: (WMController) -> PresentationShortcuts = { $0.presentationShortcuts() }
@@ -157,9 +173,9 @@ struct CommandPaletteEnvironment {
         NSPasteboard.general.writeObjects(urls.map { $0 as NSURL })
     }
 
-    var copyPath: (String) -> Void = { path in
+    var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(path, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     var recordLauncherLaunch: (WMController, String, String, String)

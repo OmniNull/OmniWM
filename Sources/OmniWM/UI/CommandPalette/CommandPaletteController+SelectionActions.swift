@@ -149,7 +149,7 @@ extension CommandPaletteController {
             if action == .copy {
                 environment.copyFiles([selectedLauncherURL])
             } else {
-                environment.copyPath(selectedLauncherURL.path)
+                environment.copyText(selectedLauncherURL.path)
             }
         }
     }
