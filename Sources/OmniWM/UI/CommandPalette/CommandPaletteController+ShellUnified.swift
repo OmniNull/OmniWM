@@ -56,6 +56,9 @@ extension CommandPaletteController {
                 row.hint = hint?.title
                 row.hintShortcut = hint?.shortcut
             }
+            if row.selected, case .window = selection {
+                addWindowApplicationActionsHint(to: &row)
+            }
             if let hit = unifiedResults.topHits.firstIndex(of: selection) {
                 let shortcut = shortcuts.paletteLabel(for: .topHit(hit))
                 if !shortcut.isEmpty {

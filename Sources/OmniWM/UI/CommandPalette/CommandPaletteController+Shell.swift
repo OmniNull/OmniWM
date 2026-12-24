@@ -185,6 +185,7 @@ extension CommandPaletteController {
                     row.hint = hint?.title
                     row.hintShortcut = hint?.shortcut
                 }
+                addWindowApplicationActionsHint(to: &row)
             }
             data.rows.append(row)
         }

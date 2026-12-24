@@ -36,8 +36,10 @@ struct CommandPaletteEnvironment {
     }
 
     var canUninstallApplication: (LauncherApplicationResult) -> Bool = { ApplicationUninstaller.isEligible($0) }
-    var uninstallApplication: (LauncherApplicationResult) throws -> Void = { item in
-        try ApplicationUninstaller.uninstall(item, confirm: ApplicationUninstallPrompt.confirm)
+    var uninstallApplication: @MainActor (LauncherApplicationResult, ApplicationUninstaller.Confirmation) async throws
+        -> Void = { try await ApplicationUninstaller.uninstall($0, confirm: $1) }
+    var confirmUninstall: ApplicationUninstaller.Confirmation = { app, related, policy in
+        ApplicationUninstallPrompt.confirm(app, related: related, policy: policy)
     }
 
     var requestWindowMarkName: () -> String? = { CommandPaletteMarkNamePrompt.requestName() }
@@ -53,6 +55,15 @@ struct CommandPaletteEnvironment {
 
     var frontmostApplication: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
     var runningApplication: (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) }
+    var windowApplicationForPID: (pid_t) -> LauncherApplicationResult? = { pid in
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+              let url = app.bundleURL, url.isFileURL, url.pathExtension.lowercased() == "app" else { return nil }
+        return LauncherApplicationResult(
+            bundleURL: url, bundleIdentifier: app.bundleIdentifier,
+            displayName: app.localizedName ?? url.deletingPathExtension().lastPathComponent
+        )
+    }
+
     var ownBundleIdentifier: () -> String? = { Bundle.main.bundleIdentifier }
     var ownProcessIdentifier: () -> pid_t = { NSRunningApplication.current.processIdentifier }
     var presentationShortcuts: (WMController) -> PresentationShortcuts = { $0.presentationShortcuts() }
