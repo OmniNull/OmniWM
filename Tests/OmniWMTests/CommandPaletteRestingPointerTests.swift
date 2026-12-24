@@ -28,6 +28,26 @@ final class CommandPaletteRestingPointerTests: XCTestCase {
         return Row(surface: surface, center: CGPoint(x: frame.midX, y: frame.midY), selection: .clipboard(item.id))
     }
 
+    func testTypingRestoresTheCursorOnlyOnMovementInTheSameSession() {
+        var location = CGPoint(x: 80, y: 120)
+        var shows = 0
+        var pointer = CommandPalettePanel.Pointer(location: { location }, show: { shows += 1 })
+        pointer.keyDown()
+        pointer.mouseMoved()
+        XCTAssertEqual(shows, 0)
+        location.x += 0.5
+        pointer.mouseMoved()
+        location.y += 1
+        pointer.mouseMoved()
+        XCTAssertEqual(shows, 1)
+
+        pointer.keyDown()
+        pointer.endSession()
+        location.x += 1
+        pointer.mouseMoved()
+        XCTAssertEqual(shows, 1)
+    }
+
     func testPointerAwayFromThePaletteStaysVisible() throws {
         let fixture = CommandPaletteFocusFixture(initialMode: .clipboard)
         defer { fixture.cleanup() }

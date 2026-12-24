@@ -440,14 +440,18 @@ extension CommandPaletteController {
 
     private func installEventMonitor() {
         removeEventMonitor()
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+        let mask: NSEvent.EventTypeMask = [.keyDown, .flagsChanged, .mouseMoved]
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
             guard let self, isVisible else { return event }
-            if event.type == .flagsChanged {
+            if event.type == .mouseMoved {
+                if event.window === presentation.panel { presentation.pointer.mouseMoved() }
+            } else if event.type == .flagsChanged {
                 syncLauncherPaths(event.modifierFlags)
-                return event
+            } else if handlesLocalKey(event) {
+                presentation.pointer.keyDown()
+                return handleKeyDown(event) ? nil : event
             }
-            guard handlesLocalKey(event) else { return event }
-            return handleKeyDown(event) ? nil : event
+            return event
         }
     }
 
@@ -457,6 +461,7 @@ extension CommandPaletteController {
     }
 
     private func removeEventMonitor() {
+        presentation.pointer.endSession()
         if let monitor = eventMonitor {
             NSEvent.removeMonitor(monitor)
             eventMonitor = nil

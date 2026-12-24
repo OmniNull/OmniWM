@@ -9,12 +9,6 @@ import QuartzCore
 
 @MainActor
 final class CommandPalettePanel {
-    @MainActor
-    struct Pointer {
-        var location: () -> CGPoint = { NSEvent.mouseLocation }
-        var hideUntilMoved: () -> Void = { NSCursor.setHiddenUntilMouseMoves(true) }
-    }
-
     static let width: CGFloat = 640
     static let expandedHeight: CGFloat = 430
     static let collapsedHeight: CGFloat = 56
@@ -25,7 +19,7 @@ final class CommandPalettePanel {
 
     private(set) var panel: NSPanel?
     private(set) var shell: CommandPaletteShellPresenter?
-    private let pointer: Pointer
+    var pointer: Pointer
     private var container: NSView?
     private var rebuildFromBundled = false
     private var appliedChrome: ShellPopoutChrome?
@@ -70,6 +64,7 @@ final class CommandPalettePanel {
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.becomesKeyOnlyIfNeeded = false
+        panel.acceptsMouseMovedEvents = true
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -331,5 +326,30 @@ final class CommandPalettePanel {
         let completion = dismissalCompletion
         dismissalCompletion = nil
         completion?()
+    }
+}
+
+extension CommandPalettePanel {
+    @MainActor
+    struct Pointer {
+        var location: () -> CGPoint = { NSEvent.mouseLocation }
+        var hideUntilMoved: () -> Void = { NSCursor.setHiddenUntilMouseMoves(true) }
+        var show: () -> Void = { NSCursor.setHiddenUntilMouseMoves(false) }
+        private(set) var locationAtKeyDown: CGPoint?
+
+        mutating func keyDown() {
+            locationAtKeyDown = location()
+        }
+
+        mutating func mouseMoved() {
+            // Text input can leave the cursor hidden even after hover resumes.
+            guard let locationAtKeyDown, location() != locationAtKeyDown else { return }
+            self.locationAtKeyDown = nil
+            show()
+        }
+
+        mutating func endSession() {
+            locationAtKeyDown = nil
+        }
     }
 }
