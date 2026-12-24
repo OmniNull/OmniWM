@@ -20,6 +20,7 @@ struct WindowRuleReevaluation {
     private var resolvedAnyTarget = false
     private var relayoutNeeded = false
     private var ruleRelayoutNeeded = false
+    private var cancelledDisplacedFocus = false
     private var evaluatedAnyWindow = false
     private var affectedWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
 
@@ -254,7 +255,7 @@ extension WindowRuleReevaluation {
         ).workspaceId
     }
 
-    private func admitIfNeeded(_ window: RuleReevaluationWindow, workspaceId: WorkspaceDescriptor.ID) {
+    private mutating func admitIfNeeded(_ window: RuleReevaluationWindow, workspaceId: WorkspaceDescriptor.ID) {
         let shouldAdmit = window.existingEntry.map {
             LayoutRefreshController.shouldReadmitTrackedWindow(
                 entry: $0,
@@ -296,6 +297,7 @@ extension WindowRuleReevaluation {
             if let displacedFocusRequest,
                controller.intentLedger.cancelManagedRequest(requestId: displacedFocusRequest) != nil
             {
+                cancelledDisplacedFocus = true
                 controller.scratchpadStacking.abortScratchpadStacking(matching: displacedFocusRequest)
             }
         }
@@ -385,9 +387,7 @@ extension WindowRuleReevaluation {
     }
 
     private func finish() {
-        controller.workspaceManager.promoteLifetimeAuthorityForObservedTopLevelWindows(
-            topLevelInventoryTokens
-        )
+        controller.workspaceManager.promoteLifetimeAuthorityForObservedTopLevelWindows(topLevelInventoryTokens)
 
         let evaluatedPIDs = Set(tokensToReevaluate.map(\.pid))
         controller.axManager.bindManagedWindows(
@@ -399,6 +399,10 @@ extension WindowRuleReevaluation {
                 reason: .windowRuleReevaluation,
                 affectedWorkspaceIds: affectedWorkspaceIds
             )
+        }
+        // Moving a target can notify the session before its focus request is cancelled.
+        if cancelledDisplacedFocus {
+            controller.layoutRefreshController.workspaceSwipe.retryDeferredFocusIfNeeded()
         }
     }
 

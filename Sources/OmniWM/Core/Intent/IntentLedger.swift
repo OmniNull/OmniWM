@@ -20,6 +20,7 @@ final class IntentLedger {
     private(set) var lastConfirmedManagedFocus: (token: WindowToken, origin: ManagedFocusOrigin)?
     private var nextIntentId: IntentID = 1
     private var intentIssuanceGeneration: UInt64 = 0
+    private(set) var focusIssuanceGeneration: UInt64 = 0
     private var deferredRetryRaise: WorkerRaise?
 
     func enableDeferredRetryRaise(for request: ManagedFocusRequest, required: Bool = false) {
@@ -243,15 +244,12 @@ final class IntentLedger {
     func reset() {
         cancelDeferredRetryRaise()
         intentIssuanceGeneration &+= 1
+        focusIssuanceGeneration &+= 1
         entries.removeAll(keepingCapacity: false)
         lastConfirmedManagedFocus = nil
     }
 
-    private func append(
-        kind: IntentKind,
-        origin: ManagedFocusOrigin,
-        isFocusRestoration: Bool = false
-    ) -> Intent {
+    private func append(kind: IntentKind, origin: ManagedFocusOrigin, isFocusRestoration: Bool = false) -> Intent {
         let intent = Intent(
             id: nextIntentId,
             kind: kind,
@@ -308,6 +306,8 @@ extension IntentLedger {
         origin: ManagedFocusOrigin = .keyboardOrProgrammatic,
         isFocusRestoration: Bool = false
     ) -> ManagedFocusRequest {
+        // A repeated request can reuse its pending intent ID.
+        focusIssuanceGeneration &+= 1
         if let index = openIndex(where: {
             guard case let .focusWindow(currentToken, currentWorkspaceId, _) = $0.kind else {
                 return false

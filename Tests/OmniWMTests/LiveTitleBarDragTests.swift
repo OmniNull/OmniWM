@@ -1768,6 +1768,100 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         XCTAssertNotNil(fixture.controller.columnModeToast.message)
     }
 
+    func testStatusItemScrollOnAnotherDisplayPreservesOverflowUndoAndItsMessage() throws {
+        for scrollBeforeUndo in [true, false] {
+            let fixture = try makeFixture(pid: scrollBeforeUndo ? 938_601 : 938_602, animated: true)
+            let other = try addScrollDisplay(to: fixture)
+            let navigation = fixture.controller.workspaceNavigationHandler
+            let watch = watchOverflows(fixture)
+            try stackDrop(fixture.tokens[1], onto: fixture.tokens[2], in: fixture)
+            try appTakes(40, more: fixture.tokens[1], in: fixture, watch)
+            if scrollBeforeUndo {
+                XCTAssertTrue(navigation.scrollStatusItem(by: 1, on: other))
+            }
+            checkOverflows(fixture)
+            let stack = try column(holding: fixture.tokens[2], in: fixture)
+            XCTAssertEqual(stack.windowNodes.count, 1)
+            if !scrollBeforeUndo {
+                XCTAssertNotNil(fixture.controller.niriLayoutHandler.pendingColumnMessage)
+                XCTAssertTrue(navigation.scrollStatusItem(by: 1, on: other))
+            }
+            settle(fixture)
+            XCTAssertTrue(layOut(fixture))
+            fixture.controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
+            XCTAssertEqual(
+                fixture.controller.columnModeToast.message,
+                .overflowUndone(columnId: stack.id, window: fixture.tokens[1])
+            )
+        }
+    }
+
+    func testStatusItemScrollStillCancelsAnOverflowMessageAfterWorkspaceReassignment() throws {
+        let fixture = try makeFixture(pid: 938_605, animated: true)
+        let other = try addScrollDisplay(to: fixture)
+        let controller = fixture.controller
+        let watch = watchOverflows(fixture)
+        try stackDrop(fixture.tokens[1], onto: fixture.tokens[2], in: fixture)
+        try appTakes(40, more: fixture.tokens[1], in: fixture, watch)
+        checkOverflows(fixture)
+        XCTAssertNotNil(controller.niriLayoutHandler.pendingColumnMessage)
+        XCTAssertTrue(controller.workspaceNavigationHandler.scrollStatusItem(by: 1, on: fixture.monitor.id))
+        controller.performWorkspaceBarMenuAction(
+            .moveWorkspaceToMonitor(fixture.workspaceId, other), barMonitorId: fixture.monitor.id
+        )
+        XCTAssertEqual(fixture.manager.visibleWorkspaceId(on: other), fixture.workspaceId)
+        settle(fixture)
+        controller.niriLayoutHandler.followColumnMessage(in: fixture.workspaceId)
+        XCTAssertNil(controller.niriLayoutHandler.pendingColumnMessage)
+        XCTAssertNil(controller.columnModeToast.message)
+    }
+
+    func testStatusItemScrollOnlyCancelsColumnMessagesOnItsOwnDisplay() throws {
+        for sameDisplay in [false, true] {
+            let fixture = try makeFixture(pid: sameDisplay ? 938_603 : 938_604, stackFirstTwo: true)
+            let other = try addScrollDisplay(to: fixture)
+            let controller = fixture.controller
+            defer { controller.columnModeToast.destroy() }
+            let handler = controller.niriLayoutHandler
+            let token = fixture.tokens[0]
+            let node = try XCTUnwrap(fixture.engine.findNode(for: token, in: fixture.workspaceId))
+            fixture.manager.withNiriViewportState(for: fixture.workspaceId) { $0.selectedNodeId = node.id }
+            XCTAssertTrue(handler.toggleColumnTabbed(target: .focused))
+            let pending = try XCTUnwrap(handler.pendingColumnMessage)
+            let navigation = controller.workspaceNavigationHandler
+            if sameDisplay {
+                XCTAssertTrue(navigation.scrollStatusItem(by: 1, on: fixture.monitor.id))
+                XCTAssertTrue(navigation.scrollStatusItem(by: -1, on: fixture.monitor.id))
+            }
+            XCTAssertTrue(navigation.scrollStatusItem(by: 1, on: other))
+            handler.followColumnMessage(in: fixture.workspaceId)
+            XCTAssertEqual(controller.columnModeToast.message, sameDisplay ? nil : pending.message)
+        }
+    }
+
+    private func addScrollDisplay(to fixture: Fixture) throws -> Monitor.ID {
+        let frame = fixture.monitor.frame.offsetBy(dx: fixture.monitor.frame.width, dy: 0)
+        let other = Monitor(
+            id: .init(displayId: 93_802), displayId: 93_802, frame: frame,
+            visibleFrame: frame, hasNotch: false, name: "Status item"
+        )
+        let settings = fixture.controller.settings
+        settings.workspaceBar.hideEmptyWorkspaces = false
+        settings.workspaces.configurations += [
+            WorkspaceConfiguration(name: "2", monitorAssignment: .specificDisplay(OutputId(from: fixture.monitor))),
+            WorkspaceConfiguration(name: "3", monitorAssignment: .specificDisplay(OutputId(from: other))),
+            WorkspaceConfiguration(name: "4", monitorAssignment: .specificDisplay(OutputId(from: other)))
+        ]
+        fixture.manager.applyMonitorConfigurationChange([fixture.monitor, other])
+        fixture.manager.applySettings()
+        fixture.controller.niriLayoutHandler.syncMonitorsToNiriEngine()
+        let third = try XCTUnwrap(fixture.manager.workspaceId(named: "3"))
+        XCTAssertTrue(fixture.manager.setActiveWorkspace(third, on: other.id, updateInteractionMonitor: false))
+        XCTAssertTrue(fixture.manager.setActiveWorkspace(fixture.workspaceId, on: fixture.monitor.id))
+        fixture.controller.layoutRefreshController.dropQueuedRefreshes()
+        return other.id
+    }
+
     func testAKeyboardMoveIntoAStackThatOverflowsIsUndone() throws {
         let fixture = try makeFixture(pid: 938_133)
         let watch = watchOverflows(fixture)

@@ -166,6 +166,12 @@ extension IntentLedger {
         lastIntent { $0.kind.isFocusWindow }?.id
     }
 
+    func allowsFocusRecovery(since generation: UInt64?) -> Bool {
+        if generation == focusIssuanceGeneration { return true }
+        guard let latest = lastIntent(where: { $0.kind.isFocusWindow }) else { return false }
+        return latest.phase == .cancelled || latest.phase == .expired
+    }
+
     func allowsMouseToFocusedWarp(for token: WindowToken) -> Bool {
         if let request = activeManagedRequest, request.token == token {
             return request.origin.allowsMouseToFocusedWarp

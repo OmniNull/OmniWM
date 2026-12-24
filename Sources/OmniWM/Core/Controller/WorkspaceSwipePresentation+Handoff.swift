@@ -6,6 +6,57 @@ import AppKit
 extension WorkspaceSwipePresentation {
     static let handoffTimeout: Duration = .milliseconds(250)
 
+    struct DeferredFocus {
+        let owner: WindowToken
+        let source: WorkspaceDescriptor.ID
+        let destination: WorkspaceDescriptor.ID
+        let interactionMonitor: Monitor.ID?
+    }
+
+    func settleOwedFocus(on monitor: Monitor, ifStillShowing source: WorkspaceDescriptor.ID? = nil) {
+        guard let controller else { return }
+        let manager = controller.workspaceManager
+        guard let workspace = manager.activeWorkspaceOrFirst(on: monitor.id),
+              source == nil || source == workspace.id
+        else { return }
+        guard controller.intentLedger.allowsFocusRecovery(since: focusGenerationAtGesture) else {
+            if controller.intentLedger.activeManagedRequest != nil, let owner = manager.nativeManagedFocusToken,
+               let hidden = manager.entry(for: owner)?.workspaceId, manager.monitorIdShowingWorkspace(hidden) == nil
+            {
+                deferredFocus = DeferredFocus(
+                    owner: owner, source: hidden, destination: workspace.id,
+                    interactionMonitor: manager.interactionMonitorId
+                )
+            }
+            return
+        }
+        trace("focus-owed")
+        _ = manager.setInteractionMonitor(monitor.id)
+        controller.workspaceNavigationHandler.commitWorkspaceTransitionFocusHandoff(
+            targetWorkspaceId: workspace.id, monitor: monitor, startScrollAnimation: false,
+            focusOrigin: latestGesture?.focusOrigin ?? .keyboardOrProgrammatic
+        )
+    }
+
+    func retryDeferredFocusIfNeeded() {
+        guard let pending = deferredFocus, let controller else { return }
+        let manager = controller.workspaceManager
+        guard manager.nativeManagedFocusToken == pending.owner,
+              manager.entry(for: pending.owner)?.workspaceId == pending.source,
+              manager.monitorIdShowingWorkspace(pending.source) == nil,
+              manager.interactionMonitorId == pending.interactionMonitor,
+              let id = latestGesture?.monitor, let monitor = manager.monitor(byId: id),
+              manager.visibleWorkspaceId(on: id) == pending.destination
+        else {
+            deferredFocus = nil
+            return
+        }
+        guard controller.intentLedger.activeManagedRequest == nil else { return }
+        // Changing the interaction monitor can synchronously notify us again.
+        deferredFocus = nil
+        settleOwedFocus(on: monitor)
+    }
+
     @MainActor
     final class Handoff {
         let incoming: [UInt32: CGRect]

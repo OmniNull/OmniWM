@@ -864,6 +864,292 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         swipe.cancelAll(reason: "test-complete")
     }
 
+    func testStatusItemScrollKeepsFocusWhenAnOlderSwipeCommitsOnAnotherDisplay() async throws {
+        for overlapping in [false, true] {
+            for focusedOnWheelDisplay in [false, true] {
+                try await checkStatusItemFocus(overlapping: overlapping, focusedOnWheelDisplay: focusedOnWheelDisplay)
+            }
+        }
+    }
+
+    private func checkStatusItemFocus(overlapping: Bool, focusedOnWheelDisplay: Bool) async throws {
+        var mediaTime = 1.06
+        let (controller, swipe, monitor, other, source, otherSource) = try twoMonitorFixture { mediaTime }
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let manager = controller.workspaceManager
+        controller.setMoveMouseToFocusedWindow(true)
+        let destination = try XCTUnwrap(manager.workspaceId(for: "4", createIfMissing: true))
+        let prior = WindowToken(pid: 764_991, windowId: 764_992)
+        let target = WindowToken(pid: 764_993, windowId: 764_994)
+        let focused = focusedOnWheelDisplay ? otherSource : source
+        _ = WindowAdmissionTestSupport.track(prior, in: focused, controller: controller)
+        _ = WindowAdmissionTestSupport.track(target, in: destination, controller: controller)
+        XCTAssertTrue(manager.confirmManagedFocus(prior, in: focused, activateWorkspaceOnMonitor: false))
+        let first = try settleForwardSwipe(swipe, on: monitor)
+        mediaTime = 1.1
+        if overlapping {
+            _ = swipe.prepare(monitorId: other.id, timestamp: 1.1)
+            XCTAssertTrue(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
+        }
+
+        XCTAssertTrue(controller.workspaceNavigationHandler.scrollStatusItem(by: 1, on: other.id))
+        XCTAssertEqual(manager.activeWorkspace(on: other.id)?.id, destination)
+        XCTAssertEqual(manager.interactionMonitorId, other.id)
+        XCTAssertEqual(manager.nativeManagedFocusToken, prior)
+        swipe.tick(displayId: monitor.displayId, timestamp: 3)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertEqual(manager.interactionMonitorId, other.id)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, target)
+        XCTAssertFalse(controller.intentLedger.allowsMouseToFocusedWarp(for: target))
+    }
+
+    func testWheelReversingAnOverlappingSwipeKeepsPointerFocus() async throws {
+        var mediaTime = 1.06
+        let (controller, swipe, monitor, other, source, destination) = try twoMonitorFixture { mediaTime }
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let manager = controller.workspaceManager
+        controller.setMoveMouseToFocusedWindow(true)
+        controller.settings.workspaces.configurations.append(
+            WorkspaceConfiguration(name: "5", monitorAssignment: .specificDisplay(OutputId(from: other)))
+        )
+        manager.applySettings()
+        let middle = try XCTUnwrap(manager.workspaceId(for: "4", createIfMissing: true))
+        let next = try XCTUnwrap(manager.workspaceId(for: "5", createIfMissing: true))
+        XCTAssertTrue(manager.setActiveWorkspace(middle, on: other.id))
+        let prior = WindowToken(pid: 764_991, windowId: 764_992)
+        let target = WindowToken(pid: 764_993, windowId: 764_994)
+        _ = WindowAdmissionTestSupport.track(prior, in: middle, controller: controller)
+        _ = WindowAdmissionTestSupport.track(target, in: destination, controller: controller)
+        XCTAssertTrue(manager.confirmManagedFocus(prior, in: middle, activateWorkspaceOnMonitor: false))
+        let first = try settleForwardSwipe(swipe, on: monitor)
+        mediaTime = 1.1
+        _ = swipe.prepare(monitorId: other.id, timestamp: 1.1)
+        XCTAssertTrue(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
+        XCTAssertEqual(swipe.flights[other.id]?.destination.id, next)
+
+        XCTAssertTrue(controller.workspaceNavigationHandler.scrollStatusItem(by: -1, on: other.id))
+        XCTAssertNil(swipe.flights[other.id])
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, source)
+        XCTAssertEqual(manager.activeWorkspace(on: other.id)?.id, destination)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, target)
+        XCTAssertFalse(controller.intentLedger.allowsMouseToFocusedWarp(for: target))
+
+        swipe.tick(displayId: monitor.displayId, timestamp: 3)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, target)
+        XCTAssertFalse(controller.intentLedger.allowsMouseToFocusedWarp(for: target))
+    }
+
+    func testKeyboardSwitchAfterStatusItemScrollRetainsKeyboardFocusDuringSettlement() async throws {
+        for drainFirst in [false, true] {
+            var mediaTime = 1.06
+            let (controller, swipe, monitor, other, source, otherSource) = try twoMonitorFixture { mediaTime }
+            defer { swipe.cancelAll(reason: "test-complete") }
+            let manager = controller.workspaceManager
+            controller.setMoveMouseToFocusedWindow(true)
+            controller.settings.slideWorkspaceSwitches = false
+            let destination = try XCTUnwrap(manager.workspaceId(for: "4", createIfMissing: true))
+            let prior = WindowToken(pid: 764_991, windowId: 764_992)
+            let wheel = WindowToken(pid: 764_993, windowId: 764_994)
+            let keyboard = WindowToken(pid: 764_995, windowId: 764_996)
+            _ = WindowAdmissionTestSupport.track(prior, in: source, controller: controller)
+            _ = WindowAdmissionTestSupport.track(wheel, in: destination, controller: controller)
+            _ = WindowAdmissionTestSupport.track(keyboard, in: otherSource, controller: controller)
+            XCTAssertTrue(manager.confirmManagedFocus(prior, in: source, activateWorkspaceOnMonitor: false))
+            let first = try settleForwardSwipe(swipe, on: monitor)
+            mediaTime = 1.1
+            let navigation = controller.workspaceNavigationHandler
+            XCTAssertTrue(navigation.scrollStatusItem(by: 1, on: other.id))
+            XCTAssertEqual(manager.activeWorkspace(on: other.id)?.id, destination)
+            XCTAssertEqual(navigation.switchWorkspaceSlotResult(1, autoBackAndForth: false, on: other.id), .executed)
+            XCTAssertEqual(manager.activeWorkspace(on: other.id)?.id, otherSource)
+            if drainFirst { await WindowAdmissionTestSupport.drainLayoutRefreshes(controller) }
+            XCTAssertEqual(manager.nativeManagedFocusToken, prior)
+
+            swipe.tick(displayId: monitor.displayId, timestamp: 3)
+            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            XCTAssertEqual(manager.interactionMonitorId, other.id)
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, keyboard)
+            XCTAssertTrue(controller.intentLedger.allowsMouseToFocusedWarp(for: keyboard), "drainFirst=\(drainFirst)")
+        }
+    }
+
+    func testWheelRoundTripSupersedesTheUnfinishedSwipe() async throws {
+        var mediaTime = 1.06
+        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let manager = controller.workspaceManager
+        let prior = WindowToken(pid: 764_991, windowId: 764_992)
+        _ = WindowAdmissionTestSupport.track(prior, in: source, controller: controller)
+        XCTAssertTrue(manager.confirmManagedFocus(prior, in: source, activateWorkspaceOnMonitor: false))
+        let first = try settleForwardSwipe(swipe, on: monitor)
+        mediaTime = 1.1
+        let navigation = controller.workspaceNavigationHandler
+        XCTAssertTrue(navigation.scrollStatusItem(by: 1, on: monitor.id))
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
+        XCTAssertNil(swipe.flights[monitor.id])
+        XCTAssertTrue(navigation.scrollStatusItem(by: -1, on: monitor.id))
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, source)
+        swipe.tick(displayId: monitor.displayId, timestamp: 3)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, source)
+        XCTAssertFalse(controller.intentLedger.allowsMouseToFocusedWarp(for: prior))
+    }
+
+    func testBackgroundSwipeCannotReclaimFocusFromANewerRequestOnAThirdDisplay() async throws {
+        try await checkBackgroundSwipeFocus(.pending)
+    }
+
+    func testBackgroundSwipeCannotReclaimFocusFromAReissuedRequestOnAThirdDisplay() async throws {
+        try await checkBackgroundSwipeFocus(.reissued)
+    }
+
+    func testBackgroundSwipeRecoversHiddenFocusAfterANewerRequestIsCancelled() async throws {
+        try await checkBackgroundSwipeFocus(.cancelled)
+    }
+
+    func testBackgroundSwipeKeepsConfirmedFocusOnAThirdDisplay() async throws {
+        try await checkBackgroundSwipeFocus(.confirmed)
+        try await checkBackgroundSwipeFocus(.confirmedAfterCommit)
+    }
+
+    func testBackgroundSwipeRecoversHiddenFocusIfThePendingRequestFailsAfterCommit() async throws {
+        try await checkBackgroundSwipeFocus(.cancelledAfterCommit)
+    }
+
+    func testBackgroundSwipeRecoversHiddenFocusWhenRulesMoveThePendingTarget() async throws {
+        try await checkBackgroundSwipeFocus(.ruleMove)
+    }
+
+    func testBackgroundSwipeDiscardsRecoveryWhenTheUserMovesOnBeforeCancellation() async throws {
+        for change in [ThirdDisplayRequest.sourceVisible, .destinationReplaced, .newGesture] {
+            try await checkBackgroundSwipeFocus(change)
+        }
+    }
+
+    private enum ThirdDisplayRequest {
+        case pending, reissued, cancelled, confirmed, cancelledAfterCommit, confirmedAfterCommit
+        case sourceVisible, destinationReplaced, newGesture, ruleMove
+    }
+
+    private func checkBackgroundSwipeFocus(_ request: ThirdDisplayRequest) async throws {
+        var mediaTime = 1.06
+        let (controller, swipe, monitor, other, source, otherSource) = try twoMonitorFixture { mediaTime }
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let manager = controller.workspaceManager
+        let third = makeMonitor(3, x: 3200, y: 0)
+        controller.settings.workspaces.configurations.append(
+            WorkspaceConfiguration(name: "5", monitorAssignment: .specificDisplay(OutputId(from: third)))
+        )
+        if request == .ruleMove {
+            controller.settings.workspaces.configurations.append(
+                WorkspaceConfiguration(name: "6", monitorAssignment: .specificDisplay(OutputId(from: third)))
+            )
+        }
+        manager.applyMonitorConfigurationChange([monitor, other, third])
+        manager.applySettings()
+        let last = try XCTUnwrap(manager.workspaceId(for: "5", createIfMissing: true))
+        let destination = try XCTUnwrap(manager.workspaceId(for: "4", createIfMissing: true))
+        _ = manager.setActiveWorkspace(last, on: third.id)
+        _ = manager.setActiveWorkspace(otherSource, on: other.id)
+        _ = manager.setActiveWorkspace(source, on: monitor.id)
+        let prior = WindowToken(pid: 764_991, windowId: 764_992)
+        let target = WindowToken(pid: 764_993, windowId: 764_994)
+        let newer = WindowToken(pid: 764_995, windowId: 764_996)
+        _ = WindowAdmissionTestSupport.track(prior, in: source, controller: controller)
+        _ = WindowAdmissionTestSupport.track(target, in: destination, controller: controller)
+        _ = WindowAdmissionTestSupport.track(newer, in: last, controller: controller)
+        XCTAssertTrue(manager.confirmManagedFocus(prior, in: source, activateWorkspaceOnMonitor: false))
+        let first = try settleForwardSwipe(swipe, on: monitor)
+        if request == .reissued { XCTAssertNotNil(controller.focusWindow(newer)) }
+        let pending = controller.intentLedger.activeManagedRequest?.requestId
+        mediaTime = 1.1
+        XCTAssertTrue(controller.workspaceNavigationHandler.scrollStatusItem(by: 1, on: other.id))
+        XCTAssertEqual(manager.activeWorkspace(on: other.id)?.id, destination)
+        _ = manager.setInteractionMonitor(third.id)
+        let generation = controller.intentLedger.focusIssuanceGeneration
+        let issued = try XCTUnwrap(controller.focusWindow(newer))
+        if request == .reissued { XCTAssertEqual(issued.requestId, pending) }
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, newer)
+        func confirmThirdDisplay() {
+            XCTAssertTrue(manager.confirmManagedFocus(
+                newer, in: last, activateWorkspaceOnMonitor: false, requestId: issued.requestId
+            ))
+            XCTAssertNotNil(controller.intentLedger.confirmManagedRequest(token: newer, source: .focusedWindowChanged))
+        }
+        if request == .cancelled {
+            XCTAssertNotNil(controller.cancelManagedFocusRequest(issued))
+            XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        } else if request == .confirmed {
+            confirmThirdDisplay()
+        }
+        XCTAssertEqual(manager.nativeManagedFocusToken, request == .confirmed ? newer : prior)
+        XCTAssertEqual(controller.intentLedger.allowsFocusRecovery(since: generation), request == .cancelled)
+        swipe.tick(displayId: monitor.displayId, timestamp: 3)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        if request != .cancelled { XCTAssertEqual(manager.interactionMonitorId, third.id) }
+        switch request {
+        case .pending,
+             .reissued:
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, newer)
+            return
+        case .confirmed,
+             .confirmedAfterCommit:
+            if request == .confirmedAfterCommit {
+                confirmThirdDisplay()
+                await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            }
+            XCTAssertNil(swipe.deferredFocus)
+            XCTAssertEqual(manager.interactionMonitorId, third.id)
+            XCTAssertNil(controller.intentLedger.activeManagedRequest)
+            XCTAssertEqual(manager.nativeManagedFocusToken, newer)
+            return
+        case .sourceVisible,
+             .destinationReplaced,
+             .newGesture:
+            if request == .sourceVisible {
+                XCTAssertTrue(manager.setActiveWorkspace(source, on: monitor.id, updateInteractionMonitor: false))
+            } else if request == .destinationReplaced {
+                XCTAssertTrue(manager.setActiveWorkspace(otherSource, on: other.id, updateInteractionMonitor: false))
+            } else {
+                swipe.noteSwitchWithoutPresentation(on: other.id)
+            }
+            XCTAssertNotNil(controller.cancelManagedFocusRequest(issued))
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            XCTAssertEqual(manager.interactionMonitorId, third.id)
+            XCTAssertNil(controller.intentLedger.activeManagedRequest)
+            return
+        case .ruleMove:
+            let moved = try XCTUnwrap(manager.workspaceId(for: "6", createIfMissing: true))
+            let evaluation = titleReevaluation(
+                for: newer, oldMetadata: titleMetadata(in: last, title: Self.oldTitle), workspaceName: "6"
+            )
+            controller.windowDispositionEvaluationForTests = { $0 == newer ? evaluation : nil }
+            controller.axEventHandler.windowInfoBatchProvider = { _ in [:] }
+            let outcome = await controller.reevaluateWindowRules(for: [.window(newer)], context: .explicitRuleApply)
+            XCTAssertTrue(outcome.evaluatedAnyWindow)
+            XCTAssertTrue(outcome.relayoutNeeded)
+            XCTAssertEqual(manager.workspace(for: newer), moved)
+            XCTAssertNil(controller.intentLedger.activeManagedRequest(requestId: issued.requestId))
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        case .cancelledAfterCommit:
+            XCTAssertEqual(manager.nativeManagedFocusToken, prior)
+            XCTAssertNotNil(controller.cancelManagedFocusRequest(issued))
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        case .cancelled:
+            break
+        }
+        XCTAssertEqual(manager.interactionMonitorId, other.id)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, target)
+        XCTAssertFalse(controller.intentLedger.allowsMouseToFocusedWarp(for: target))
+    }
+
     func testInstantSwitchOnAnotherDisplayKeepsFocusFromTheSettlingSwitch() throws {
         var mediaTime = 1.06
         let (controller, swipe, monitor, other, _, otherSource) = try twoMonitorFixture { mediaTime }
@@ -1526,7 +1812,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     }
 
     private func titleReevaluation(
-        for token: WindowToken, oldMetadata: ManagedReplacementMetadata
+        for token: WindowToken, oldMetadata: ManagedReplacementMetadata, workspaceName: String? = nil
     ) -> WMController.WindowDecisionEvaluation {
         let facts = WindowRuleFacts(
             appName: nil,
@@ -1542,8 +1828,9 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         return WMController.WindowDecisionEvaluation(
             token: token, facts: facts,
             decision: WindowDecision(
-                disposition: .managed, source: .heuristic, layoutDecisionKind: .fallbackLayout,
-                workspaceName: nil, ruleEffects: .none, admissionHints: .none, ruleProvenance: .none,
+                disposition: .managed, source: workspaceName == nil ? .heuristic : .userRule(UUID()),
+                layoutDecisionKind: .fallbackLayout,
+                workspaceName: workspaceName, ruleEffects: .none, admissionHints: .none, ruleProvenance: .none,
                 heuristicReasons: [], deferredReason: nil
             ),
             appFullscreen: false, manualOverride: nil, admissionGeometry: nil

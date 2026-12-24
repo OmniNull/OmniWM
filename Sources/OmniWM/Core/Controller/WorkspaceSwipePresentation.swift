@@ -13,8 +13,13 @@ final class WorkspaceSwipePresentation {
     private var pendingPreviewMonitorId: Monitor.ID?
     private var chainMonitorId: Monitor.ID?
     private var latestSerial = 0
-    private var latestGestureMonitorId: Monitor.ID?
+    private(set) var latestGesture: (monitor: Monitor.ID, focusOrigin: ManagedFocusOrigin)? {
+        didSet { deferredFocus = nil }
+    }
+
+    private(set) var focusGenerationAtGesture: UInt64?
     private var focusOwed = false
+    var deferredFocus: DeferredFocus?
     var pendingFlight: Flight? {
         didSet {
             if let oldValue { previews[oldValue.preparation.monitor.id]?.onFrameAvailable = nil }
@@ -232,21 +237,23 @@ final class WorkspaceSwipePresentation {
         cancel(reason: "other-gesture")
     }
 
-    func noteSwitchWithoutPresentation(on monitorId: Monitor.ID) {
-        if pendingFlight?.preparation.monitor.id == monitorId { pendingFlight = nil }
-        noteNewestGesture(on: monitorId)
+    func noteSwitchWithoutPresentation(on id: Monitor.ID, focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic) {
+        if pendingFlight?.preparation.monitor.id == id { pendingFlight = nil }
+        noteNewestGesture(on: id, origin: focusOrigin)
     }
 
     func forgetNewestGesture(onDisplay displayId: CGDirectDisplayID) {
-        guard latestGestureMonitorId?.displayId == displayId else { return }
+        guard latestGesture?.monitor.displayId == displayId else { return }
         let survivor = flights.values.max { $0.serial < $1.serial }
-        latestGestureMonitorId = survivor?.preparation.monitor.id
+        latestGesture = survivor.map { ($0.preparation.monitor.id, .keyboardOrProgrammatic) }
+        focusGenerationAtGesture = controller?.intentLedger.focusIssuanceGeneration
         if let survivor { latestSerial = survivor.serial }
     }
 
-    private func noteNewestGesture(on monitorId: Monitor.ID) {
+    private func noteNewestGesture(on monitorId: Monitor.ID, origin: ManagedFocusOrigin = .keyboardOrProgrammatic) {
         latestSerial += 1
-        latestGestureMonitorId = monitorId
+        latestGesture = (monitorId, origin)
+        focusGenerationAtGesture = controller?.intentLedger.focusIssuanceGeneration
     }
 
     func tick(displayId: CGDirectDisplayID, timestamp: TimeInterval) {
@@ -340,6 +347,7 @@ extension WorkspaceSwipePresentation {
 
     func cancelAll(reason: String) {
         focusOwed = false
+        deferredFocus = nil
         for flight in Array(flights.values) {
             cancel(flight, reason: reason, settlingFocus: false)
         }
@@ -361,7 +369,9 @@ extension WorkspaceSwipePresentation {
         if settlingFocus, flight.serial == latestSerial, !flight.committing, reason != "chained",
            focusOwed || flights.values.contains(where: { $0.preparation.monitor.id != monitorId })
         {
-            settleOwedFocus(on: flight.preparation.monitor)
+            focusOwed = false
+            // A switch that already replaced the source owns its own focus handoff.
+            settleOwedFocus(on: flight.preparation.monitor, ifStillShowing: flight.preparation.source.id)
         }
         if ["completed", "placement-failed", "handoff-unconfirmed", "cancelled"].contains(reason) {
             refreshController?.collectUnusedWorkspacesIfIdle()
@@ -397,7 +407,7 @@ extension WorkspaceSwipePresentation {
             cancel(flight, reason: "superseded")
             return
         }
-        let takesFocus = flight.serial == latestSerial || latestGestureMonitorId == monitor.id
+        let takesFocus = flight.serial == latestSerial || latestGesture?.monitor == monitor.id
         flight.phase = .committing
         previews[monitor.id]?.freezeSource()
         let settlement =
@@ -446,7 +456,7 @@ extension WorkspaceSwipePresentation {
         guard let flight = flights[target.monitorId], ObjectIdentifier(flight) == target.flight,
               flight.isKeyboard, flight.committing
         else { return false }
-        return flight.serial == latestSerial || latestGestureMonitorId == target.monitorId
+        return flight.serial == latestSerial || latestGesture?.monitor == target.monitorId
     }
 
     private func tracePreview(for flight: Flight) -> WorkspacePostLayoutTrace.Preview? {
@@ -472,22 +482,11 @@ extension WorkspaceSwipePresentation {
     }
 
     private func keepFocusOffHiddenWorkspace(_ workspaceId: WorkspaceDescriptor.ID) {
-        guard let controller, let monitorId = latestGestureMonitorId,
+        guard let controller, let monitorId = latestGesture?.monitor,
               let monitor = controller.workspaceManager.monitor(byId: monitorId),
               let token = controller.workspaceManager.nativeManagedFocusToken,
               controller.workspaceManager.entry(for: token)?.workspaceId == workspaceId
         else { return }
         settleOwedFocus(on: monitor)
-    }
-
-    private func settleOwedFocus(on monitor: Monitor) {
-        focusOwed = false
-        guard let controller, let workspace = controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)
-        else { return }
-        trace("focus-owed")
-        _ = controller.workspaceManager.setInteractionMonitor(monitor.id)
-        controller.workspaceNavigationHandler.commitWorkspaceTransitionFocusHandoff(
-            targetWorkspaceId: workspace.id, monitor: monitor, startScrollAnimation: false
-        )
     }
 }

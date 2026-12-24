@@ -30,6 +30,8 @@ If you need more features for hiding status bar icons, we recommend [Thaw](https
 
 Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often. To hide the icon, turn off **Show OmniWM in Menu Bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
 
+With the menu closed, roll the mouse wheel over the icon to switch workspaces on that display. Scroll up for the previous workspace or down for the next. This follows the same wraparound and empty-workspace settings as keyboard navigation.
+
 To see the active workspace beside the icon, turn on **Show Workspace** in **Settings → Menu Bar → macOS Status Item**. Choose **Use Workspace Number** to display its number in place of its name.
 
 **Workspace Pills** displays the active workspace in a colored pill and disables the separate **Show Workspace** switch. With pills on, you can turn on **Show All Displays** or turn off **Show Workspace State Badges**. See the [status bar settings](/config/settings-reference/#statusbar).
