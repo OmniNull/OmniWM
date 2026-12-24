@@ -109,4 +109,4 @@ History is deduplicated — copying identical content again updates the existing
 
 ## Menu Anywhere
 
-`Control + Option + M` opens the frontmost app's menus at your cursor. Available items depend on what the app exposes through macOS Accessibility.
+`Control + Option + M` opens the frontmost app's menus at your cursor. Available items depend on what the app exposes through macOS Accessibility. `Up` / `Down` move through the items, and so do the palette's **Next result** and **Previous result** [palette shortcuts](#palette-shortcuts).

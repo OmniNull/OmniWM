@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 @testable import OmniWM
 import Synchronization
 import XCTest
@@ -172,6 +173,40 @@ final class MenuAnywhereControllerTests: XCTestCase {
         XCTAssertNil(item.representedObject)
         XCTAssertNil(item.target)
         XCTAssertNil(item.action)
+    }
+
+    func testResultChordsAreRewrittenOnlyWhileTheMenuTracks() {
+        let app = NSRunningApplication.current
+        let navigation = MenuAnywhereNavigationTap(
+            frontmostProcessIdentifier: { app.processIdentifier },
+            createTap: { _, _, _, _, _, _ in
+                CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil)
+            }
+        )
+        var rewritingWhilePresenting: Bool?
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in .loaded([NSMenuItem(title: "Action", action: nil, keyEquivalent: "")]) },
+            menuPresenter: { menu, _ in
+                XCTAssertFalse(navigation.isActive)
+                menu.delegate?.menuWillOpen?(menu)
+                rewritingWhilePresenting = navigation.isActive
+                menu.delegate?.menuDidClose?(menu)
+                XCTAssertFalse(navigation.isActive)
+            },
+            navigationTap: navigation,
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+        controller.navigationChords = {
+            (next: [KeyBinding(keyCode: UInt32(kVK_ANSI_J), modifiers: UInt32(controlKey))], previous: [])
+        }
+
+        controller.showNativeMenu(
+            for: app, content: .application, anchor: .zero, edge: .below,
+            visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 1000)
+        )
+
+        XCTAssertEqual(rewritingWhilePresenting, true)
+        XCTAssertFalse(navigation.isActive)
     }
 
     func testApplicationMenuOpensNativeSubmenuAfterTrackingEnds() {
