@@ -45,7 +45,8 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
             "splitWidthMultiplier": .integer(1),
             "singleWindowFit": .string("fill"),
             "useGlobalGaps": .boolean(true),
-            "moveToRootStable": .boolean(true)
+            "moveToRootStable": .boolean(true),
+            "resizeStepPercent": .integer(5)
         ]))
         XCTAssertEqual(try SettingsLuauFixture.decode(data), defaults)
     }
@@ -107,6 +108,34 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
         var exported = SettingsExport.Niri.defaults()
         exported.resizeStepPercent = -1
         settings.apply(exported, baseline: .defaults())
+        XCTAssertEqual(settings.resizeStepPercent, 1)
+    }
+
+    @MainActor
+    func testDwindleResizeIncrementDefaultsWhenOmittedAndClampsInSettings() throws {
+        let source = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
+        let omitted = try removing(key: "resizeStepPercent", from: "dwindle", in: source)
+        let decoded = try SettingsLuauFixture.decode(Data(omitted.utf8))
+        XCTAssertEqual(decoded.dwindle.resizeStepPercent, SettingsExport.Dwindle.defaults().resizeStepPercent)
+
+        let settings = DwindlePreferences(gaps: GapSettings())
+        settings.apply(decoded.dwindle)
+        XCTAssertEqual(settings.resizeStepPercent, 5)
+        XCTAssertEqual(settings.resizeStepRatio, 0.1, accuracy: 0.0001)
+
+        var savedValues: [Int] = []
+        settings.onChange = { savedValues.append(settings.resizeStepPercent) }
+        for (input, expected) in [(0, 1), (-7, 1), (101, 100), (1, 1), (100, 100), (12, 12)] {
+            settings.resizeStepPercent = input
+            XCTAssertEqual(settings.resizeStepPercent, expected)
+            XCTAssertEqual(savedValues.last, expected)
+        }
+        XCTAssertEqual(savedValues.count, 6)
+        settings.onChange = nil
+
+        var exported = SettingsExport.Dwindle.defaults()
+        exported.resizeStepPercent = -1
+        settings.apply(exported)
         XCTAssertEqual(settings.resizeStepPercent, 1)
     }
 
