@@ -173,12 +173,8 @@ extension WMController {
             )
             self?.surfaceReconciler.reapplyParkingEdgeMasks()
         }
-        MenuAnywhereController.shared.navigationChords = { [weak self] in
-            let shortcuts = self?.presentationShortcuts() ?? .defaults
-            return (
-                shortcuts.chords(for: .paletteShortcut(.nextResult)),
-                shortcuts.chords(for: .paletteShortcut(.previousResult))
-            )
+        MenuAnywhereController.shared.navigationKeys = { [weak presentationShortcutCache] in
+            presentationShortcutCache?.shortcuts.menuNavigation ?? .init()
         }
         MenuAnywhereController.shared.onMenuTrackingChanged = { [weak self] isTracking in
             guard let self else { return }

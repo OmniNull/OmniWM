@@ -109,4 +109,4 @@ History is deduplicated — copying identical content again updates the existing
 
 ## Menu Anywhere
 
-`Control + Option + M` opens the frontmost app's menus at your cursor. Available items depend on what the app exposes through macOS Accessibility. `Up` / `Down` move through the items, and so do the palette's **Next result** and **Previous result** [palette shortcuts](#palette-shortcuts).
+`Control + Option + M` opens the frontmost app's menus at your cursor. Available items depend on what the app exposes through macOS Accessibility. Use `Up` and `Down` to move through the items. Menu Anywhere also uses your [palette shortcuts](#palette-shortcuts) for **Next result** and **Previous result**. Changing either shortcut affects both menus and the palette. The native arrow keys still work if you clear these shortcuts.

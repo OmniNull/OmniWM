@@ -25,13 +25,13 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     private let makeMenu: @MainActor () -> NSMenu
     private let usesNativeSubmenus: @MainActor (NSRunningApplication) -> Bool
     private let openNativeSubmenu: NativeSubmenuOpener
-    private let navigationTap: MenuAnywhereNavigationTap
+    private let createNavigationTap: MenuNavigationKeys.TapFactory
     private var currentSource: (NSRunningApplication, MenuContent)?
     private var activeMenu: NSMenu?
     private var selectedNativeSubmenu: AXUIElement?
     private var nativeSubmenuTask: Task<Void, Never>?
     var onMenuTrackingChanged: ((Bool) -> Void)?
-    var navigationChords: @MainActor () -> (next: [KeyBinding], previous: [KeyBinding]) = { ([], []) }
+    var navigationKeys: @MainActor () -> MenuNavigationKeys = { .init() }
 
     private static let kAXPressAction = "AXPress" as CFString
     private static let appActivationDelay: TimeInterval = 0.1
@@ -68,7 +68,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         usesNativeSubmenus: @escaping @MainActor (NSRunningApplication) -> Bool = MenuAnywhereController
             .bundlesJetBrainsScreenMenu,
         openNativeSubmenu: @escaping NativeSubmenuOpener = MenuAnywhereController.scheduleNativeSubmenu,
-        navigationTap: MenuAnywhereNavigationTap = MenuAnywhereNavigationTap(),
+        createNavigationTap: @escaping MenuNavigationKeys.TapFactory = CGEvent.tapCreateForPid,
         submenuLoader: @escaping SubmenuLoader
     ) {
         self.menuLoader = menuLoader
@@ -76,7 +76,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         self.makeMenu = makeMenu
         self.usesNativeSubmenus = usesNativeSubmenus
         self.openNativeSubmenu = openNativeSubmenu
-        self.navigationTap = navigationTap
+        self.createNavigationTap = createNavigationTap
         self.submenuLoader = submenuLoader
         super.init()
     }
@@ -125,7 +125,6 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     func cancelTracking() {
         selectedNativeSubmenu = nil
         cancelNativeSubmenu()
-        navigationTap.stop()
         activeMenu?.cancelTracking()
     }
 
@@ -152,7 +151,10 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         activeMenu = menu
 
         onMenuTrackingChanged?(true)
-        menuPresenter(menu, location(menu))
+        let point = location(menu)
+        navigationKeys().duringMenu(create: createNavigationTap) {
+            menuPresenter(menu, point)
+        }
         let selection = selectedNativeSubmenu
         selectedNativeSubmenu = nil
         cleanupActiveMenu()
@@ -195,7 +197,6 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     private func cleanupActiveMenu() {
         guard let menu = activeMenu else { return }
 
-        navigationTap.stop()
         cleanupMenuItems(menu.items)
         menu.removeAllItems()
         activeMenu = nil
@@ -281,17 +282,6 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             guard let menu = item.submenu, let root = menu.axRootElement else { return }
             level = submenuLoader(root, nil, nil, menu.identifier == NSMenu.appleSubmenuIdentifier)
         }
-    }
-
-    func menuWillOpen(_ menu: NSMenu) {
-        guard menu === activeMenu else { return }
-        let chords = navigationChords()
-        navigationTap.start(next: chords.next, previous: chords.previous)
-    }
-
-    func menuDidClose(_ menu: NSMenu) {
-        guard menu === activeMenu else { return }
-        navigationTap.stop()
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
