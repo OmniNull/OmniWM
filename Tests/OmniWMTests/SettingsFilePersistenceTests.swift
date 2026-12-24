@@ -64,6 +64,7 @@ final class SettingsFilePersistenceTests: XCTestCase {
         defer { fixture.remove() }
         var model = SettingsExport.defaults()
         model.dwindle.resizeStepPercent = 5
+        model.niri.resizeStepPercent = 9
         let file = settingsURL(in: fixture)
         try SettingsLuauFixture.source(SettingsLuauFixture.fields(model)).write(to: file)
         let settings = SettingsStore(
@@ -72,12 +73,13 @@ final class SettingsFilePersistenceTests: XCTestCase {
             autosaveEnabled: true
         )
         XCTAssertEqual(settings.dwindle.resizeStepPercent, 5)
+        XCTAssertEqual(settings.niri.resizeStepPercent, 9)
         settings.ipcEnabled = true
         settings.flushNow()
 
         let fields = try SettingsLuauFixture.fields(in: Data(contentsOf: file))
         XCTAssertNil(fields["dwindle"]?["resizeStepPercent"])
-        XCTAssertEqual(fields["niri"]?["resizeStepPercent"], .integer(5))
+        XCTAssertEqual(fields["niri"]?["resizeStepPercent"], .integer(9))
         let reloaded = makePersistence(in: fixture).loadOutcome()
         XCTAssertNil(reloaded.notice)
         XCTAssertEqual(reloaded.export?.ipcEnabled, true)
