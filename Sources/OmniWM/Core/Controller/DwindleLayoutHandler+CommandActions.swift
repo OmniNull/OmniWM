@@ -72,45 +72,33 @@ extension DwindleLayoutHandler {
     }
 
     func resizeAlongAxisInDwindle(orientation: DwindleOrientation, grow: Bool) -> Bool {
-        guard let controller else { return false }
-        var changed = false
-        controller.dwindleLayoutHandler.withDwindleContext(recordingHistory: true) { engine, wsId in
-            let delta = grow ? engine.settings.resizeStep : -engine.settings.resizeStep
-            changed = engine.resizeSelected(by: delta, orientation: orientation, in: wsId)
-            guard changed else { return }
-            controller.dwindleLayoutHandler.recordLayoutOperation(.splitRatioChanged, in: wsId)
-            controller.layoutRefreshController.requestLayoutCommandRelayout(
-                affectedWorkspaceIds: [wsId]
-            )
+        resizeInDwindle { engine, workspace, step in
+            engine.resizeSelected(by: grow ? step : -step, orientation: orientation, in: workspace)
         }
-        return changed
     }
 
     func resizeFocusedWindowInDwindle(grow: Bool) -> Bool {
-        guard let controller else { return false }
-        var changed = false
-        controller.dwindleLayoutHandler.withDwindleContext(recordingHistory: true) { engine, wsId in
-            let delta = grow ? engine.settings.resizeStep : -engine.settings.resizeStep
-            changed = engine.resizeFocusedWindow(by: delta, in: wsId)
-            guard changed else { return }
-            controller.dwindleLayoutHandler.recordLayoutOperation(.splitRatioChanged, in: wsId)
-            controller.layoutRefreshController.requestLayoutCommandRelayout(
-                affectedWorkspaceIds: [wsId]
-            )
+        resizeInDwindle { engine, workspace, step in
+            engine.resizeFocusedWindow(by: grow ? step : -step, in: workspace)
         }
-        return changed
     }
 
     func resizeInDirectionInDwindle(direction: Direction) -> Bool {
+        resizeInDwindle { engine, workspace, step in
+            engine.resizeSelected(toward: direction, by: step, in: workspace)
+        }
+    }
+
+    private func resizeInDwindle(
+        _ resize: (DwindleLayoutEngine, WorkspaceDescriptor.ID, CGFloat) -> Bool
+    ) -> Bool {
         guard let controller else { return false }
         var changed = false
-        controller.dwindleLayoutHandler.withDwindleContext(recordingHistory: true) { engine, wsId in
-            changed = engine.resizeSelected(toward: direction, by: engine.settings.resizeStep, in: wsId)
+        withDwindleContext(recordingHistory: true) { engine, workspace in
+            changed = resize(engine, workspace, controller.settings.dwindle.resizeStepRatio)
             guard changed else { return }
-            controller.dwindleLayoutHandler.recordLayoutOperation(.splitRatioChanged, in: wsId)
-            controller.layoutRefreshController.requestLayoutCommandRelayout(
-                affectedWorkspaceIds: [wsId]
-            )
+            recordLayoutOperation(.splitRatioChanged, in: workspace)
+            controller.layoutRefreshController.requestLayoutCommandRelayout(affectedWorkspaceIds: [workspace])
         }
         return changed
     }

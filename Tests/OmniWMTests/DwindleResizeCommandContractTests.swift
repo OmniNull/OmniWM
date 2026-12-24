@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Carbon
 @testable import OmniWM
 import OmniWMAutomation
 import OmniWMIPC
@@ -13,65 +12,50 @@ final class DwindleResizeCommandContractTests: XCTestCase {
         let command: HotkeyCommand
         let title: String
         let ipcCommandName: IPCCommandName
-        let binding: KeyBinding
     }
 
-    private var expectedActions: [ExpectedAction] {
-        [
+    func testResizeActionsExposeSixDistinctGUICommands() throws {
+        let expected = [
             ExpectedAction(
                 id: "resizeGrow.horizontal",
                 command: .dwindle(.resizeAlongAxis(.horizontal, true)),
                 title: "Grow Horizontally",
-                ipcCommandName: .dwindle(.resize),
-                binding: KeyBinding(keyCode: UInt32(kVK_ANSI_Equal), modifiers: UInt32(controlKey | optionKey))
+                ipcCommandName: .dwindle(.resize)
             ),
             ExpectedAction(
                 id: "resizeGrow.vertical",
                 command: .dwindle(.resizeAlongAxis(.vertical, true)),
                 title: "Grow Vertically",
-                ipcCommandName: .dwindle(.resize),
-                binding: KeyBinding(
-                    keyCode: UInt32(kVK_ANSI_Equal),
-                    modifiers: UInt32(controlKey | optionKey | shiftKey)
-                )
+                ipcCommandName: .dwindle(.resize)
             ),
             ExpectedAction(
                 id: "resizeShrink.horizontal",
                 command: .dwindle(.resizeAlongAxis(.horizontal, false)),
                 title: "Shrink Horizontally",
-                ipcCommandName: .dwindle(.resize),
-                binding: KeyBinding(keyCode: UInt32(kVK_ANSI_Minus), modifiers: UInt32(controlKey | optionKey))
+                ipcCommandName: .dwindle(.resize)
             ),
             ExpectedAction(
                 id: "resizeShrink.vertical",
                 command: .dwindle(.resizeAlongAxis(.vertical, false)),
                 title: "Shrink Vertically",
-                ipcCommandName: .dwindle(.resize),
-                binding: KeyBinding(
-                    keyCode: UInt32(kVK_ANSI_Minus),
-                    modifiers: UInt32(controlKey | optionKey | shiftKey)
-                )
+                ipcCommandName: .dwindle(.resize)
             ),
             ExpectedAction(
                 id: "resizeFocusedWindow.grow",
                 command: .dwindle(.resizeFocusedWindow(true)),
                 title: "Grow Focused Window",
-                ipcCommandName: .dwindle(.resizeFocused),
-                binding: .unassigned
+                ipcCommandName: .dwindle(.resizeFocused)
             ),
             ExpectedAction(
                 id: "resizeFocusedWindow.shrink",
                 command: .dwindle(.resizeFocusedWindow(false)),
                 title: "Shrink Focused Window",
-                ipcCommandName: .dwindle(.resizeFocused),
-                binding: .unassigned
+                ipcCommandName: .dwindle(.resizeFocused)
             )
         ]
-    }
 
-    func testResizeActionsExposeSixDistinctGUICommands() throws {
-        let expected = expectedActions
         XCTAssertEqual(Set(expected.map(\.command)).count, expected.count)
+        let plan = HotkeyCenter.registrationPlan(for: ActionCatalog.defaultHotkeyBindings())
         for action in expected {
             let spec = try XCTUnwrap(ActionCatalog.spec(for: action.id))
             XCTAssertEqual(spec.command, action.command)
@@ -79,17 +63,20 @@ final class DwindleResizeCommandContractTests: XCTestCase {
             XCTAssertEqual(spec.category, .layout)
             XCTAssertEqual(spec.visibility, .advanced)
             XCTAssertEqual(spec.layoutCompatibility, .dwindle)
-            XCTAssertEqual(spec.defaultBinding, action.binding)
+            XCTAssertEqual(spec.defaultBinding, .unassigned)
+            XCTAssertNil(plan.failures[action.command])
+            XCTAssertFalse(plan.registrations.contains { $0.command == action.command })
             XCTAssertEqual(spec.ipcCommandName, action.ipcCommandName)
         }
     }
 
-    func testAxisResizeDefaultsRegisterWithoutConflict() {
-        let plan = HotkeyCenter.registrationPlan(for: ActionCatalog.defaultHotkeyBindings())
-        for action in expectedActions where action.binding != .unassigned {
-            XCTAssertNil(plan.failures[action.command])
-            XCTAssertTrue(plan.registrations.contains { $0.command == action.command })
-        }
+    func testExplicitAxisResizeBindingRegisters() throws {
+        let shortcut = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("Hyper+Minus"))
+        let binding = try XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: "resizeShrink.horizontal", binding: shortcut))
+        let plan = HotkeyCenter.registrationPlan(for: [binding])
+        XCTAssertNil(plan.failures[binding.command])
+        XCTAssertEqual(plan.registrations.map(\.command), [binding.command])
+        XCTAssertEqual(plan.registrations.map(\.binding), [shortcut])
     }
 
     func testDirectionalResizeActionIDsAreAbsent() {

@@ -87,14 +87,6 @@ extension SettingsLuauDocument {
         to desired: SettingsExport,
         origins: SettingsListOrigins = [:]
     ) throws -> SettingsLuauEdit {
-        var previous = previous
-        let desired = Self.forWriting(desired)
-        if desired.dwindle.resizeStepPercent == nil,
-           export.dwindle.resizeStepPercent == BuiltInSettingsDefaults.dwindleResizeStepPercent,
-           hasLiteral(at: ["dwindle", "resizeStepPercent"])
-        {
-            previous.dwindle.resizeStepPercent = export.dwindle.resizeStepPercent
-        }
         let (old, new) = try editableFields(from: previous, to: desired)
         let patch = try table.edit(from: old, to: new, origins: origins, settings: export)
         guard let expected = patch.expected else { return patch }

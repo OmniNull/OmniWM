@@ -8,7 +8,7 @@ import XCTest
 
 @MainActor
 final class DwindleResizeIncrementTests: XCTestCase {
-    func testApplyResolvedSettingsUsesConfiguredResizeStep() throws {
+    func testResizeCommandsUseUpdatedIncrementImmediately() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWM Dwindle resize increment")
         controller.motionPolicy.animationsEnabled = false
         let frame = CGRect(x: 0, y: 0, width: 1600, height: 1000)
@@ -33,11 +33,27 @@ final class DwindleResizeIncrementTests: XCTestCase {
             _ = engine.calculateLayout(for: wsId, screen: frame)
             engine.setSelectedNode(engine.findNode(for: first, in: wsId), in: wsId)
         }
-        XCTAssertEqual(engine.root(for: wsId)?.splitRatio ?? 0, 1.0, accuracy: 0.0001)
+        let root = try XCTUnwrap(engine.root(for: wsId))
+        let actions = controller.dwindleLayoutHandler
+        let initial = engine.settings.ratioToFraction(engine.settings.defaultSplitRatio)
+        let customPercent = 12
+        let custom = CGFloat(customPercent) / 100
+        let standard = CGFloat(BuiltInSettingsDefaults.dwindleResizeStepPercent) / 100
+        func checkFraction(_ expected: CGFloat) throws {
+            let ratio = try XCTUnwrap(root.splitRatio)
+            XCTAssertEqual(engine.settings.ratioToFraction(ratio), expected, accuracy: CGFloat.ulpOfOne)
+        }
 
-        controller.settings.dwindle.resizeStepPercent = 12
-        XCTAssertTrue(controller.dwindleLayoutHandler.resizeAlongAxisInDwindle(orientation: .horizontal, grow: true))
-        XCTAssertEqual(engine.settings.resizeStep, 0.24, accuracy: 0.0001)
-        XCTAssertEqual(engine.root(for: wsId)?.splitRatio ?? 0, 1.24, accuracy: 0.0001)
+        try checkFraction(initial)
+        controller.settings.dwindle.resizeStepPercent = customPercent
+        XCTAssertTrue(actions.resizeAlongAxisInDwindle(orientation: .horizontal, grow: true))
+        try checkFraction(initial + custom)
+        XCTAssertTrue(actions.resizeFocusedWindowInDwindle(grow: false))
+        try checkFraction(initial)
+        XCTAssertTrue(actions.resizeInDirectionInDwindle(direction: .right))
+        try checkFraction(initial + custom)
+        controller.settings.dwindle.resizeStepPercent = BuiltInSettingsDefaults.dwindleResizeStepPercent
+        XCTAssertTrue(actions.resizeAlongAxisInDwindle(orientation: .horizontal, grow: false))
+        try checkFraction(initial + custom - standard)
     }
 }

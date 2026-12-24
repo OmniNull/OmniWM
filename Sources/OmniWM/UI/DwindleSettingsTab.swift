@@ -136,9 +136,6 @@ private struct GlobalDwindleSettingsSection: View {
                 }
             }
             .settingsField(.dwindleResizeStepPercent)
-            .onChange(of: settings.dwindle.resizeStepPercent) { _, _ in
-                controller.updateDwindleConfig()
-            }
         }
         .id("Dwindle Layout")
     }

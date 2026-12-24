@@ -11,7 +11,7 @@ extension ActionCatalog {
                 id: "resizeGrow.horizontal",
                 command: .dwindle(.resizeAlongAxis(.horizontal, true)),
                 category: .layout,
-                binding: KeyBinding(keyCode: UInt32(kVK_ANSI_Equal), modifiers: UInt32(controlKey | optionKey)),
+                binding: .unassigned,
                 visibility: .advanced,
                 keywords: ["resize", "grow"]
             ),
@@ -19,10 +19,7 @@ extension ActionCatalog {
                 id: "resizeGrow.vertical",
                 command: .dwindle(.resizeAlongAxis(.vertical, true)),
                 category: .layout,
-                binding: KeyBinding(
-                    keyCode: UInt32(kVK_ANSI_Equal),
-                    modifiers: UInt32(controlKey | optionKey | shiftKey)
-                ),
+                binding: .unassigned,
                 visibility: .advanced,
                 keywords: ["resize", "grow"]
             ),
@@ -30,7 +27,7 @@ extension ActionCatalog {
                 id: "resizeShrink.horizontal",
                 command: .dwindle(.resizeAlongAxis(.horizontal, false)),
                 category: .layout,
-                binding: KeyBinding(keyCode: UInt32(kVK_ANSI_Minus), modifiers: UInt32(controlKey | optionKey)),
+                binding: .unassigned,
                 visibility: .advanced,
                 keywords: ["resize", "shrink"]
             ),
@@ -38,10 +35,7 @@ extension ActionCatalog {
                 id: "resizeShrink.vertical",
                 command: .dwindle(.resizeAlongAxis(.vertical, false)),
                 category: .layout,
-                binding: KeyBinding(
-                    keyCode: UInt32(kVK_ANSI_Minus),
-                    modifiers: UInt32(controlKey | optionKey | shiftKey)
-                ),
+                binding: .unassigned,
                 visibility: .advanced,
                 keywords: ["resize", "shrink"]
             )

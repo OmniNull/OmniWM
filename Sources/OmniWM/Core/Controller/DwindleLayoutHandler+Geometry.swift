@@ -42,9 +42,6 @@ extension DwindleLayoutHandler {
         engine.settings.splitWidthMultiplier = settings.splitWidthMultiplier
         engine.settings.singleWindowFit = settings.singleWindowFit
         engine.settings.innerGap = settings.innerGap
-        if let controller {
-            engine.settings.resizeStep = controller.settings.dwindle.resizeStepRatio
-        }
         engine.tabRailWidth = controller?.tabRailReservedWidth ?? TabRailStyle.compact.reservedWidth
     }
 

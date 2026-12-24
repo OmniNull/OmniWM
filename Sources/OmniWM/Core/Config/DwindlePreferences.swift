@@ -9,6 +9,7 @@ import OmniWMIPC
 @MainActor @Observable
 final class DwindlePreferences {
     private nonisolated static let defaults = SettingsExport.Dwindle.defaults()
+    nonisolated static let resizeStepPercentRange = 1 ... 100
     @ObservationIgnored var onChange: (() -> Void)?
 
     private let gaps: GapSettings
@@ -43,7 +44,7 @@ final class DwindlePreferences {
 
     var resizeStepPercent = BuiltInSettingsDefaults.dwindleResizeStepPercent {
         didSet {
-            let validated = min(100, max(1, resizeStepPercent))
+            let validated = resizeStepPercent.clamped(to: Self.resizeStepPercentRange)
             if validated != resizeStepPercent {
                 resizeStepPercent = validated
                 return
@@ -53,7 +54,7 @@ final class DwindlePreferences {
     }
 
     var resizeStepRatio: CGFloat {
-        CGFloat(resizeStepPercent) / 50
+        CGFloat(resizeStepPercent) * DwindleSettings.physicalRatios.upperBound / 100
     }
 
     var monitorOverrides: [MonitorDwindleSettings] = [] {
@@ -68,8 +69,7 @@ final class DwindlePreferences {
             singleWindowFit: singleWindowFit,
             useGlobalGaps: useGlobalGaps,
             moveToRootStable: moveToRootStable,
-            resizeStepPercent: resizeStepPercent == BuiltInSettingsDefaults.dwindleResizeStepPercent
-                ? nil : resizeStepPercent
+            resizeStepPercent: resizeStepPercent
         )
     }
 
