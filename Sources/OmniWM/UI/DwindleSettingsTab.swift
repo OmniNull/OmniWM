@@ -122,6 +122,23 @@ private struct GlobalDwindleSettingsSection: View {
                     controller.updateDwindleConfig()
                 }
             SettingsCaption("When enabled, uses the gap values from General settings")
+
+            LabeledContent("Resize Increment") {
+                HStack {
+                    TextField("Resize Increment", value: Bindable(settings.dwindle).resizeStepPercent, format: .number)
+                        .id("Resize Increment")
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 48)
+                        .multilineTextAlignment(.trailing)
+                    Text("%")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .settingsField(.dwindleResizeStepPercent)
+            .onChange(of: settings.dwindle.resizeStepPercent) { _, _ in
+                controller.updateDwindleConfig()
+            }
         }
         .id("Dwindle Layout")
     }

@@ -5,6 +5,7 @@ import Foundation
 
 enum BuiltInSettingsDefaults {
     static let niriResizeStepPercent = 5
+    static let dwindleResizeStepPercent = 5
     static let niriEdgePeekPercent = 0.0
 
     static let niriContainerPrimarySpanPresets: [Double] = [

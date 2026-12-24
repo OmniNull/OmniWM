@@ -212,6 +212,13 @@ Options for the Dwindle (BSP) layout.
 | `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`) or `WIDTHxHEIGHT` (no span mode in Dwindle). |
 | `useGlobalGaps` | boolean | `true` | Uses the [`gaps`](#gaps) values; when `false`, the inner gap comes from a per-monitor `innerGap` override (falling back to `gaps.size`), clamped to the same 0–64 range as `gaps.size`. |
 | `moveToRootStable` | boolean | `true` | Keeps a window on the same screen side when moving it to the root. |
+| `resizeStepPercent` *(optional)* | integer | `5` | Increment for Dwindle grow/shrink actions in percentage points, clamped to 1–100. |
+
+OmniWM omits `dwindle.resizeStepPercent` when it writes the default 5% increment. Setting a custom increment back to 5% in Settings removes the literal entry.
+
+**Before downgrading or sharing a profile with an older Mac**, check that the `dwindle` table returned by `settings.luau` omits `resizeStepPercent`. Remove only that Dwindle key, including from any helper that supplies it, or restore a compatible profile. Leave `niri.resizeStepPercent` alone. Even an explicit Dwindle value of `5` causes older builds to reject the entire profile.
+
+An older build keeps its last working settings on reload but starts with defaults after a cold launch. It leaves the file intact and blocks Settings saves until the profile is valid. After restarting the older build, verify a nondefault setting. If you enabled IPC, run `omniwmctl ping` and check for `pong`.
 
 ## borders
 

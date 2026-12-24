@@ -41,6 +41,21 @@ final class DwindlePreferences {
         didSet { onChange?() }
     }
 
+    var resizeStepPercent = BuiltInSettingsDefaults.dwindleResizeStepPercent {
+        didSet {
+            let validated = min(100, max(1, resizeStepPercent))
+            if validated != resizeStepPercent {
+                resizeStepPercent = validated
+                return
+            }
+            onChange?()
+        }
+    }
+
+    var resizeStepRatio: CGFloat {
+        CGFloat(resizeStepPercent) / 50
+    }
+
     var monitorOverrides: [MonitorDwindleSettings] = [] {
         didSet { onChange?() }
     }
@@ -52,7 +67,9 @@ final class DwindlePreferences {
             splitWidthMultiplier: splitWidthMultiplier,
             singleWindowFit: singleWindowFit,
             useGlobalGaps: useGlobalGaps,
-            moveToRootStable: moveToRootStable
+            moveToRootStable: moveToRootStable,
+            resizeStepPercent: resizeStepPercent == BuiltInSettingsDefaults.dwindleResizeStepPercent
+                ? nil : resizeStepPercent
         )
     }
 
@@ -63,6 +80,7 @@ final class DwindlePreferences {
         singleWindowFit = dwindle.singleWindowFit
         useGlobalGaps = dwindle.useGlobalGaps
         moveToRootStable = dwindle.moveToRootStable
+        resizeStepPercent = dwindle.resizeStepPercent ?? BuiltInSettingsDefaults.dwindleResizeStepPercent
     }
 
     func settings(for monitor: Monitor) -> MonitorDwindleSettings? {
